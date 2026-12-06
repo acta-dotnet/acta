@@ -1607,11 +1607,15 @@ test('a build version with its whole commit hash ends in an ellipsis on a worker
 
   const version = page.getByRole('button', { name: `${built}. Show full version.` });
   await expect(version).toBeVisible();
-  const row = await version.evaluate((value) => {
+  const row = () => version.evaluate((value) => {
     const wrap = value.closest('.table-wrap')!;
     return { clipped: value.scrollWidth > value.clientWidth, sideways: wrap.scrollWidth - wrap.clientWidth };
   });
-  expect(row).toEqual({ clipped: true, sideways: 0 });
+  // In a face wider than Windows' the other columns need more than that window: it takes the room they ask for, and the
+  // version still asks for none beyond its start.
+  const wider = (await row()).sideways;
+  if (wider > 0) await page.setViewportSize({ width: 1250 + wider, height: 900 });
+  expect(await row()).toEqual({ clipped: true, sideways: 0 });
   await version.click();
   await expect(page.getByRole('note').filter({ hasText: built })).toBeVisible();
 });
@@ -3348,9 +3352,22 @@ test.describe('the jobs toolbar', () => {
   test('breaks into two rows before its search field or a toggle gives way', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'kras', textSize: 'large' })));
     await mockDashboard(page, { controls: true });
-    await page.setViewportSize({ width: 1204, height: 900 });
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/#/jobs');
     await expect(page.getByRole('radio', { name: 'All' })).toBeChecked();
+    // The room the row has left with the search at its narrowest, in whichever face the browser sets: a window one
+    // pixel narrower than that leaves it none, wherever the face puts that width.
+    const spare = await page.locator('.list-toolbar').evaluate((toolbar) => {
+      const row = toolbar.querySelector('.toolbar-row')!;
+      const [choice, end] = Array.from(toolbar.querySelectorAll('.toolbar-zone'));
+      const parts = Array.from(end.children).map((part) =>
+        part.matches('.toolbar-search') ? parseFloat(getComputedStyle(part).minWidth) : part.getBoundingClientRect().width);
+      const narrowest = parts.reduce((sum, width) => sum + width, 0) + parseFloat(getComputedStyle(end).columnGap) * (parts.length - 1);
+      const style = getComputedStyle(row);
+      const inner = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return inner - choice.getBoundingClientRect().width - parseFloat(style.columnGap) - narrowest;
+    });
+    await page.setViewportSize({ width: 1600 - Math.ceil(spare) - 1, height: 900 });
     expect(await toolbarLayout(page)).toMatchObject({ stacked: true, spills: false, search: 230 });
     // A toggle keeps its words on one line: it is no taller than the picker beside the segments.
     const heights = await page.locator('.list-toolbar').evaluate((toolbar) =>

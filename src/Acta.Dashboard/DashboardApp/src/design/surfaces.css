@@ -471,10 +471,11 @@ main.fill-page { display: flex; flex-direction: column; }
   table.data.ledger th:nth-child(2) { width: 20%; }
   table.data.ledger th:nth-child(3) { width: 32%; }
   table.data.ledger th:nth-child(4) { width: 16%; }
-  /* Times written out: the time column is as wide as a date and time ending in Z, at any text size
-     and in the widest face a theme sets, and namespace gives it the room. */
+  /* Times written out: the time column is as wide as a date and time ending in Z, at any text size and in
+     any face, and namespace gives it the room. Its width is set on its column, which takes the cells' face:
+     the time is under nineteen of that face's digits wide, and the cell pads it 10px each side. */
   :root:is([data-timestamps='utc'], [data-timestamps='local']) table.data.ledger th:nth-child(3) { width: auto; }
-  :root:is([data-timestamps='utc'], [data-timestamps='local']) table.data.ledger th:nth-child(4) { width: calc(var(--text-md) * 12.5); }
+  :root:is([data-timestamps='utc'], [data-timestamps='local']) table.data.ledger col.ledger-time { width: calc(19ch + 20px); }
 }
 
 .mono { font-family: var(--mono); font-size: 0.94em; }

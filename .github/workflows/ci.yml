@@ -71,16 +71,7 @@ jobs:
       - name: npm test
         working-directory: src/Acta.Dashboard/DashboardApp
         run: npm test
-      # `npm test` is svelte-check + helpers + components. The Playwright smoke drives the real routes end to
-      # end (job investigation, controls, quick search, read-only deployment, mobile and appearance),
-      # with every API call mocked in the spec, so it needs no .NET host and no database - just Vite,
-      # which its own playwright.config webServer starts. It also scans the states it stages for accessibility.
-      - name: Install Playwright browser
-        working-directory: src/Acta.Dashboard/DashboardApp
-        run: npx playwright install --with-deps chromium
-      - name: Dashboard smoke (Playwright)
-        working-directory: src/Acta.Dashboard/DashboardApp
-        run: npm run test:smoke
+      # `npm test` is svelte-check + helpers + components. The Playwright smoke is its own job, dashboard-smoke.
       - name: npm run build
         working-directory: src/Acta.Dashboard/DashboardApp
         run: npm run build
@@ -97,6 +88,36 @@ jobs:
           name: dashboard-dist
           path: src/Acta.Dashboard/DashboardApp/dist
           if-no-files-found: error
+
+  dashboard-smoke:
+    name: Dashboard smoke (Playwright, ${{ matrix.os }})
+    # The smoke drives the real routes end to end (job investigation, controls, quick search, read-only
+    # deployment, mobile and appearance), with every API call mocked in the spec, so it needs no .NET host
+    # and no database - just Vite, which its own playwright.config webServer starts. It also scans the
+    # states it stages for accessibility. It runs twice because its layout tests measure text: Windows
+    # has the first faces of the dashboard's stacks (Segoe UI, Consolas), and Linux falls back to wider
+    # ones (DejaVu), and the layout holds in both.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/Acta.Dashboard/DashboardApp/package-lock.json
+      - name: npm ci
+        working-directory: src/Acta.Dashboard/DashboardApp
+        run: npm ci
+      - name: Install Playwright browser
+        working-directory: src/Acta.Dashboard/DashboardApp
+        run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - name: Dashboard smoke (Playwright)
+        working-directory: src/Acta.Dashboard/DashboardApp
+        run: npm run test:smoke
 
   build-test:
     name: Build + test (all providers)
@@ -516,7 +537,7 @@ jobs:
   publish-nuget:
     name: Publish to nuget.org
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [quality, build-test, sqlserver-majors, postgres-majors, net11, pack-smoke, aot-publish]
+    needs: [quality, dashboard-smoke, build-test, sqlserver-majors, postgres-majors, net11, pack-smoke, aot-publish]
     runs-on: ubuntu-latest
     environment: release
     permissions:

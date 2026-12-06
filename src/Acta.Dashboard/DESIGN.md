@@ -165,7 +165,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 - Lead every child node with the name its parent gave it, then its job name and compact reference, since siblings often share a job name. A wait on a child names it the same way.
 - Inspect a child's real state within the page and load its details on demand. A changed parent read refreshes the inspected child and the explored branch.
 - Allow drilling into descendants and returning through the lineage path. Inspecting this job's failed child leaves an explored branch.
-- Use a readable vertical stack on narrow screens: in the diagram the children stand under their parent, joined by one rule, with no wires; in the waterfall a job takes the whole line and its bar the line under it, beside its length. There the name a parent gave tells its children apart, and a child without one keeps its compact reference.
+- Use a readable vertical stack on narrow screens: in the diagram the children stand under their parent, joined by one rule, with no wires; in the waterfall a job takes the whole line and its bar the line under it, beside its length. There the name a parent gave tells its children apart, and a child without one keeps its compact reference, under its job name where the face leaves the two no room on one line: neither is cut for the other.
 - State when an API read is capped. Derive descendant information from actual reads.
 
 ## Other detail screens

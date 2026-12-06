@@ -10,6 +10,8 @@
 
 <div class="table-wrap">
   <table class="data" class:ledger class:mobile-cards={mobileCards}>
+    <!-- A column takes the table's face, so the time column can be sized in the digits its cells are set in. -->
+    {#if ledger}<colgroup><col /><col /><col /><col class="ledger-time" /></colgroup>{/if}
     {@render children()}
   </table>
 </div>

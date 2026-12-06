@@ -28,7 +28,7 @@
 <!-- One line of the waterfall: the status and the name, the bar from the first start to the last end, and its length. -->
 {#snippet cells(status: string, jobs: JobLineageNode[], name: string, jobName: string | null, ref: string | null)}
   {@const span = lineageSpan(jobs, axis)}
-  <span class="job"><StatusBadge {status} /><span class="child-name">{name}</span>{#if jobName}<span class="child-job">{jobName}</span>{/if}{#if ref}<span class="child-ref mono">{compactRef(ref)}</span>{/if}</span>
+  <span class="job"><StatusBadge {status} /><span class="names"><span class="child-name">{name}</span>{#if jobName}<span class="child-job">{jobName}</span>{/if}{#if ref}<span class="child-ref mono">{compactRef(ref)}</span>{/if}</span></span>
   <span class="lane"><span class="bar {lineageTone(status)}" class:live={jobs.some(isActiveChild)} style:left="{span.left}%" style:width="{span.width}%"></span></span>
   <span class="elapsed">{elapsedText(span.elapsedMs)}</span>
 {/snippet}
@@ -67,6 +67,7 @@
   /* The status words differ in length: one width for them keeps the names in a column. */
   .job :global(.badge) { flex: none; width: 7.6em; color: var(--muted); font-size: var(--text-micro); }
   .child .job { padding-left: 14px; }
+  .names { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .child-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
   .child-job, .child-ref { color: var(--muted); font-size: var(--text-micro); }
   /* Where the line is short the job name gives way first, whole, before the name its parent gave loses a letter. */
@@ -82,10 +83,12 @@
   .head .elapsed { font-family: inherit; }
 
   /* On a narrow page a job takes the whole line, and its bar the line under it, beside its length. The name a parent
-     gave tells its children apart; a job without one keeps its reference. */
+     gave tells its children apart; a job without one keeps its reference, under its job name where the face leaves
+     the two no room on one line, so neither is cut for the other. */
   @container (max-width: 700px) {
     .lineage-line { grid-template-columns: minmax(0, 1fr) 5.5em; }
     .job { grid-column: 1 / -1; }
+    .names { flex-wrap: wrap; row-gap: 2px; }
     .axis, .child-job, .child-job + .child-ref { display: none; }
   }
 </style>
