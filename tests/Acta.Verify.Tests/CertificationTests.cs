@@ -159,7 +159,7 @@ public sealed class CertificationTests
         );
 
         using var command = db.CreateCommand();
-        command.CommandText = Check("step-replay");
+        command.CommandText = LedgerValidation.Render(Check("step-replay"), "", "sqlite", TimeSpan.Zero);
         using var reader = command.ExecuteReader();
         List<(long Job, long Execution)> replays = [];
         while (reader.Read())

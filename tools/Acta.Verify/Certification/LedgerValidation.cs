@@ -175,8 +175,9 @@ internal static partial class LedgerValidation
     /// <summary>
     /// A check's statement for <paramref name="provider"/>: <c>{s}</c> becomes <paramref name="prefix"/>, and
     /// <c>{reclaim_due}</c> the instant <paramref name="window"/> after <c>r.lease_expires_at_utc</c> in the provider's
-    /// instant encoding, and <c>{reclaim_batch}</c> the most orphaned events one instant may hold: a reclaim batch, two on
-    /// SQLite, whose millisecond instant two consecutive batches can share.
+    /// instant encoding, <c>{reclaim_batch}</c> the most orphaned events one instant may hold: a reclaim batch, two on
+    /// SQLite, whose millisecond instant two consecutive batches can share, and <c>{bytewise}</c> SQL Server's name
+    /// collation, stated on a column that is no name where it is compared with one.
     /// </summary>
     internal static string Render(string sql, string prefix, string provider, TimeSpan window)
     {
@@ -190,7 +191,8 @@ internal static partial class LedgerValidation
         var batch = ReclaimStuckJobsCommand.BatchSize * (provider == "sqlite" ? 2 : 1);
         return sql.Replace("{s}", prefix, StringComparison.Ordinal)
             .Replace("{reclaim_due}", due, StringComparison.Ordinal)
-            .Replace("{reclaim_batch}", batch.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            .Replace("{reclaim_batch}", batch.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{bytewise}", provider == "mssql" ? " COLLATE Latin1_General_100_BIN2_UTF8" : "", StringComparison.Ordinal);
     }
 
     private static async Task<(List<(string Column, object? Value)[]> Rows, int Total)> ReadAsync(

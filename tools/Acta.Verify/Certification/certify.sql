@@ -174,7 +174,7 @@ JOIN   (SELECT entity_id, event_message, execution_number, COUNT(*) AS notes
         WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */
         GROUP BY entity_id, event_message, execution_number) n
   ON   n.entity_id = s.job_id
- AND   n.event_message = CONCAT('step-body ', s.step_name)   -- CONCAT: || is not SQL Server
+ AND   n.event_message{bytewise} = CONCAT('step-body ', s.step_name)   -- CONCAT: || is not SQL Server
 WHERE  s.step_status_code = 100 /* StepStatusCode.Succeeded */
   AND  n.notes > 1
 UNION  ALL
@@ -303,7 +303,7 @@ JOIN   {s}jobs j ON j.job_id = e.entity_id
 LEFT   JOIN {s}tenants t ON t.tenant_id = j.tenant_id
 WHERE  e.entity_code = 4 /* EntityCode.Job */ AND e.event_code = 15 /* EventCode.JobNoteRecorded */
   AND  e.event_message LIKE 'tenant %'
-  AND  e.event_message <> CONCAT('tenant ', COALESCE(t.tenant_name, '-'));
+  AND  e.event_message{bytewise} <> CONCAT('tenant ', COALESCE(t.tenant_name, '-'));
 
 -- ---------------------------------------------------------------------------------------------
 -- 14. the rate meter never over-admitted                 [COMPUTED IN PROCESS: see LedgerValidation]
