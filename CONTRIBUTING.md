@@ -399,7 +399,7 @@ hand-written page goes in `docs/`. A stale contract test names its own regenerat
 | `docs/reference/operations.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter OperationsIndexTests` |
 | `docs/reference/openapi.json` | `ACTA_EMIT_OPENAPI=1 dotnet test tests/Acta.Tests --filter OpenApiContractTests` |
 | `tests/Acta.Tests/Contracts/PublicApiSurface.approved.txt` | `ACTA_EMIT_API=1 dotnet test tests/Acta.Tests --filter PublicApiContractTests` |
-| `docs/reference/benchmark.md` and `site/benchmark.html` | `acta-verify publish <run-directory> --to docs/reference/benchmark.md`; the title and the lines above the verdict are then written by hand, and publishing the record onto itself renders the site page again |
+| `docs/reference/benchmark.md` and `site/benchmark.html` | `acta-verify publish <run-directory> [--rerun <run-directory>]... --to docs/reference/benchmark.md`; the title and the lines above the verdict are then written by hand, and publishing the record onto itself renders the site page again |
 | The persisted-code hash in `PersistedCodeContractTests` | re-pin by hand |
 
 `site/learn/first-project.html` is written by hand. `TutorialListingTests` compiles its listings against
@@ -1005,7 +1005,7 @@ push the packages to nuget.org through Trusted Publishing (the `publish-nuget` j
 
 - The certified commit, A, is the last commit that touches code, schema, routines, tests, tools, anvil, project files, or a generated artifact. Every suite, the benchmark round, and the certification run against exactly A.
 - The tag commit, B, adds only documentation after A: the benchmark report, the release notes' evidence paragraph, and the release-notes header flip. `A..B` touches only `docs/`, `site/`, `README.md`, and `llms.txt`.
-- A defect found by any of A's runs abandons A: the fix makes a new candidate, and every piece of evidence is re-run against it. A fix that touches only `tests/` keeps the evidence, since the certification and the benchmark round measured the same binaries: the fix becomes A without a re-run, and the release notes say what it changed. A fix that touches only `tools/Acta.Verify` keeps the engine evidence the same way: the cases it affects are rerun with the fixed bench against the same engine, and the evidence paragraph names those reruns.
+- A defect found by any of A's runs abandons A: the fix makes a new candidate, and every piece of evidence is re-run against it. A fix that touches only `tests/` keeps the evidence, since the certification and the benchmark round measured the same binaries: the fix becomes A without a re-run, and the release notes say what it changed. A fix that touches only `tools/Acta.Verify` keeps the engine evidence the same way: the cases it affects are rerun with the fixed bench against the same engine, and the evidence paragraph names those reruns. A database the fix affects is run again whole (`acta-verify release --db <database>` on the fixed commit), and `publish --rerun` takes that run as the database's results when it passed there, on the same machine, both runs built from clean trees, on a commit that differs from the first run's only in `tools/Acta.Verify` and `tests/`, and the first run found no failure there other than a missed floor.
 
 ### Benchmark and conformance evidence
 

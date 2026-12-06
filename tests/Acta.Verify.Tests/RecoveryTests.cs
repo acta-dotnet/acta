@@ -387,8 +387,8 @@ public sealed class RecoveryTests : IDisposable
                 Cases = held ? [Trial("measure", "PASS", "VALID", null, p99)] : Missed(p99),
             };
 
-        var settled = Report.Markdown(bundle.DirectoryPath, round, [Rerun(1, held: false, 7000), Rerun(2, held: true, 900)]);
-        var unsettled = Report.Markdown(bundle.DirectoryPath, round, [Rerun(1, held: true, 900), Rerun(2, held: false, 8000)]);
+        var settled = Report.Markdown(bundle.DirectoryPath, round, [Rerun(1, held: false, 7000), Rerun(2, held: true, 900)], []);
+        var unsettled = Report.Markdown(bundle.DirectoryPath, round, [Rerun(1, held: true, 900), Rerun(2, held: false, 8000)], []);
 
         Assert.StartsWith("# Acta Verify: PASS after reruns", settled);
         Assert.Contains("| Performance floors | missed 1, held on rerun |", settled);
@@ -400,8 +400,135 @@ public sealed class RecoveryTests : IDisposable
         Assert.Contains("held in 1 of 2, not the last one.", unsettled);
         // A rerun whose only case of the cell is not applicable, as a suite that does not gate on floors reports, holds nothing.
         var skipped = Rerun(1, held: false, 0) with { Cases = [Trial("reconcile", "NOT_APPLICABLE", "NOT_MEASURED", "Not gated.")] };
-        Assert.StartsWith("# Acta Verify: FAIL", Report.Markdown(bundle.DirectoryPath, round, [skipped]));
+        Assert.StartsWith("# Acta Verify: FAIL", Report.Markdown(bundle.DirectoryPath, round, [skipped], []));
     }
+
+    [Fact]
+    public void A_database_run_again_whole_stands_for_the_run_there_and_reads_pass_after_reruns()
+    {
+        var directory = Bundle(
+            ["pg", "sqlite"],
+            "INCONCLUSIVE",
+            [Checked("pg", "PASS", null), Checked("sqlite", "INCONCLUSIVE", "Scenario did not finish.")],
+            new() { ["chaos pg | 1 d:"] = "PostgreSQL's disk", ["chaos sqlite | 1 d:"] = "SQLite's disk in the stopped run" }
+        );
+        var run = BundleVerifier.Load(directory);
+        var rerun = run with
+        {
+            RunId = "20261206T070534957Z-rerun",
+            Status = "PASS",
+            Provenance = run.Provenance with { SourceCommit = new string('1', 40) },
+            Scope = new(["sqlite"], ["sqlite"], []),
+            Cases = [Checked("sqlite", "PASS", null)],
+        };
+
+        var report = Report.Markdown(directory, run, [], [rerun]);
+        var harnessFailed = Report.Markdown(directory, run, [], [rerun with { HarnessError = true }]);
+        var noSelfChecks = Report.Markdown(directory, run with { Cases = [.. run.Cases.Where(c => c.Provider != "harness")] }, [], [rerun]);
+
+        Assert.StartsWith("# Acta Verify: PASS after reruns", report);
+        Assert.Contains("| Correctness | pass | pass |", report);
+        Assert.Contains(
+            "SQLite's results are from its rerun, started 2026-12-06 07:05 UTC, on commit `111111111`, which changes only Verify and the tests.",
+            report
+        );
+        Assert.Contains("- SQLite's rerun: `20261206T070534957Z-rerun`.", report);
+        Assert.DoesNotContain("Scenario did not finish.", report);
+        Assert.Contains("PostgreSQL's disk", report);
+        Assert.DoesNotContain("SQLite's disk in the stopped run", report);
+        Assert.StartsWith("# Acta Verify: INCOMPLETE", harnessFailed);
+        Assert.StartsWith("# Acta Verify: INCOMPLETE", noSelfChecks);
+    }
+
+    [Fact]
+    public void A_rerun_of_the_whole_suite_stands_for_a_database_only_when_it_passed_there_on_the_same_engine_and_machine()
+    {
+        var plan = Protocol.Plan("release", ["pg", "sqlite"], 1729);
+        var again = Protocol.Plan("release", ["sqlite"], 1729);
+        var run = Result(
+            plan,
+            "INCONCLUSIVE",
+            "a",
+            Checked("pg", "PASS", null),
+            Checked("sqlite", "INCONCLUSIVE", "Scenario did not finish.")
+        );
+        var rerun = Result(again, "PASS", "b", Checked("sqlite", "PASS", null));
+        string? Refusal(RunResult run, RunResult rerun, RunPlan? rerunPlan = null, string machine = "cpu", bool sameEngine = true) =>
+            VerifyCommand.Refusal(run, plan, "cpu", rerun, rerunPlan ?? again, machine, sameEngine);
+
+        Assert.Null(Refusal(run, rerun));
+        Assert.Contains("did not pass", Refusal(run, rerun with { Status = "INCONCLUSIVE" }));
+        Assert.Contains("another machine", Refusal(run, rerun, machine: "another cpu"));
+        Assert.Contains("changes more than Verify", Refusal(run, rerun, sameEngine: false));
+        Assert.Contains("uncommitted changes", Refusal(run, rerun with { Provenance = run.Provenance with { SourceDirty = true } }));
+        Assert.Contains("uncommitted changes", Refusal(run with { Provenance = run.Provenance with { SourceDirty = true } }, rerun));
+        Assert.Contains("a database the run did not", Refusal(run, rerun with { Scope = new(["mssql"], ["mssql"], []) }));
+        Assert.Contains(
+            "never for a failure",
+            Refusal(run with { Cases = [Checked("sqlite", "FAIL", "Ledger checks returned 1 violation.")] }, rerun)
+        );
+        Assert.Null(
+            Refusal(run with { Cases = [Checked("sqlite", "FAIL", "Pass 1 missed the floor.") with { Measurement = "MISSED" }] }, rerun)
+        );
+        // A rerun of one scenario runs missed floors again, on the run's own commit.
+        var floors = Protocol.Plan("release", ["sqlite"], 1729, ["three-steps"]);
+        Assert.Contains("another commit", Refusal(run, rerun, floors));
+        Assert.Null(Refusal(run, rerun with { Provenance = run.Provenance }, floors));
+        // As many scenarios as the suite holds are not the suite: one of another name makes it a rerun of missed floors.
+        var renamed = again with { Scenarios = [.. again.Scenarios.Skip(1), again.Scenarios[0] with { Id = "another" }] };
+        Assert.Contains("another commit", Refusal(run, rerun, renamed));
+    }
+
+    /// <summary>
+    /// A finished bundle of the one scenario checkpoint-depths on <paramref name="providers"/>, its harness self-checks
+    /// passed, with its disk record if given.
+    /// </summary>
+    private string Bundle(string[] providers, string status, CaseResult[] cases, Dictionary<string, string>? disk = null)
+    {
+        var plan = Protocol.Plan("release", providers, 1729, ["checkpoint-depths"]);
+        var bundle = new EvidenceBundle(_root, plan.RunId);
+        bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
+        bundle.Write("histories/trial-checks.json", new[] { new Check("trial", "root", true, "") }, VerifyJson.Default.CheckArray);
+        if (disk is not null)
+        {
+            bundle.Write("histories/host-disk.json", disk, VerifyJson.Default.DictionaryStringString);
+        }
+        var selfChecks = HarnessControls.Names.Select(name => Checked("harness", "PASS", null) with { Id = name, Phase = "self_test" });
+        Finish(bundle, status, [.. selfChecks, .. cases]);
+        return bundle.DirectoryPath;
+    }
+
+    /// <summary>A run's result on commit <paramref name="commit"/>, repeated to 40 characters, with no bundle behind it.</summary>
+    private static RunResult Result(RunPlan plan, string status, string commit, params CaseResult[] cases) =>
+        new(
+            "acta-verify.result/1",
+            plan.RunId,
+            "real_execution",
+            status,
+            new(plan.ProtocolId, plan.ProtocolSha256, "", string.Concat(Enumerable.Repeat(commit, 40)), false, [], "environment.json"),
+            new(plan.Providers, status == "PASS" ? plan.Providers : [], []),
+            new(cases.Length, 0, 0, 0),
+            new(Protocol.DurabilityTrack(plan.Providers), true, false),
+            cases,
+            []
+        );
+
+    /// <summary>A correctness scenario's case, its trial checked.</summary>
+    private static CaseResult Checked(string provider, string status, string? reason) =>
+        new(
+            "checkpoint-depths",
+            provider,
+            "verify",
+            1,
+            status,
+            reason,
+            "PASS",
+            "PASS",
+            "COMPLETE",
+            "NOT_MEASURED",
+            [],
+            ["histories/trial-checks.json"]
+        );
 
     [Fact]
     public void A_run_stopped_before_its_first_trial_reports_ledger_checks_and_floors_as_not_run()

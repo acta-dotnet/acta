@@ -182,7 +182,7 @@ public static class VerifyCommand
         {
             // A bundle is rendered afresh by this build; a Markdown record already published renders its site page only.
             var markdown =
-                Directory.Exists(source) ? PublishedReport(source, rerunDirectories)
+                Directory.Exists(source) ? await PublishedReportAsync(source, rerunDirectories, ct)
                 : rerunDirectories.Length > 0
                     ? throw new ArgumentException("--rerun needs a run directory to publish, not a Markdown record.")
                 : File.ReadAllText(source);
@@ -345,29 +345,125 @@ public static class VerifyCommand
         return target is null ? null : (target, reruns.ToArray());
     }
 
-    /// <summary>A bundle's report with its reruns, each refused unless it ran the same commit, protocol, and suite.</summary>
-    private static string PublishedReport(string source, string[] rerunDirectories)
+    /// <summary>A bundle's report with its reruns, each refused for the reason <see cref="Refusal"/> gives.</summary>
+    private static async Task<string> PublishedReportAsync(string source, string[] rerunDirectories, CancellationToken ct)
     {
         var result = Load(source);
-        var suite = SuiteOf(source);
-        var reruns = rerunDirectories.Select(Load).ToArray();
-        for (var i = 0; i < reruns.Length; i++)
+        var plan = PlanOf(source);
+        var reruns = new List<RunResult>();
+        var databases = new List<RunResult>();
+        foreach (var directory in rerunDirectories)
         {
-            if (
-                reruns[i].Provenance.SourceCommit != result.Provenance.SourceCommit
-                || reruns[i].Provenance.ProtocolSha256 != result.Provenance.ProtocolSha256
-                || SuiteOf(rerunDirectories[i]) != suite
-            )
+            var rerun = Load(directory);
+            var rerunPlan = PlanOf(directory);
+            var (commit, again) = (result.Provenance.SourceCommit, rerun.Provenance.SourceCommit);
+            var sameEngine = commit == again || await SameEngineAsync(commit, again, ct);
+            var refusal = Refusal(result, plan, MachineOf(source), rerun, rerunPlan, MachineOf(directory), sameEngine);
+            if (refusal is not null)
             {
-                throw new ArgumentException(
-                    $"The rerun {reruns[i].RunId} ran another commit, protocol, or suite; a rerun must run the published run's commit and protocol under its suite."
-                );
+                throw new ArgumentException($"The rerun {rerun.RunId} {refusal}");
             }
+            (Whole(plan, rerunPlan) ? databases : reruns).Add(rerun);
         }
-        return reruns.Length == 0 ? Report.Markdown(source, result) : Report.Markdown(source, result, reruns);
+        // A rerun of missed floors ran the run's commit; it says nothing of a database that a later commit's rerun stands for.
+        var replaced = databases.SelectMany(r => r.Scope.RequestedProviders).ToHashSet(StringComparer.Ordinal);
+        if (reruns.FirstOrDefault(r => r.Scope.RequestedProviders.Any(replaced.Contains)) is { } overlap)
+        {
+            throw new ArgumentException(
+                $"The rerun {overlap.RunId} ran missed floors on a database that a rerun of the whole suite stands for; publish one or the other."
+            );
+        }
+        return Report.Markdown(source, result, reruns, databases);
     }
 
-    private static string SuiteOf(string directory) =>
-        JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(directory, "resolved-plan.json")), VerifyJson.Default.RunPlan)?.SuiteName
+    /// <summary>
+    /// Why <paramref name="rerun"/> may not stand in the published record of <paramref name="run"/>, or null when it may.
+    /// Every rerun runs the run's protocol under its suite. A rerun of the whole suite stands for the run on the databases
+    /// it ran: it passed there, on the run's machine, on a commit with the same engine (CONTRIBUTING's "Two commits" lets
+    /// it change Verify and the tests), neither build with uncommitted changes, and it never stands for a database where
+    /// the run found a failure other than a missed floor. Any other rerun runs missed floors again, on the run's own commit.
+    /// </summary>
+    internal static string? Refusal(
+        RunResult run,
+        RunPlan plan,
+        string? machine,
+        RunResult rerun,
+        RunPlan rerunPlan,
+        string? rerunMachine,
+        bool sameEngine
+    )
+    {
+        var otherCommit = rerun.Provenance.SourceCommit != run.Provenance.SourceCommit;
+        if (rerun.Provenance.ProtocolSha256 != run.Provenance.ProtocolSha256 || rerunPlan.SuiteName != plan.SuiteName)
+        {
+            return "ran another protocol or suite; a rerun must run the published run's protocol under its suite.";
+        }
+        if (!Whole(plan, rerunPlan))
+        {
+            return otherCommit ? "ran another commit; a rerun of missed floors must run the published run's commit." : null;
+        }
+        var requested = rerun.Scope.RequestedProviders;
+        if (requested.Count == 0 || !requested.All(plan.Providers.Contains))
+        {
+            return "ran a database the run did not; a rerun stands for the run's own databases.";
+        }
+        if (rerun.Status != "PASS")
+        {
+            return "did not pass; a rerun of the whole suite stands for a database only when it passed there.";
+        }
+        if (machine is null || machine != rerunMachine)
+        {
+            return "ran on another machine; a rerun's figures stand beside the run's only from the same one.";
+        }
+        if (run.Provenance.SourceDirty || rerun.Provenance.SourceDirty)
+        {
+            return "or the run was built with uncommitted changes; a rerun of the whole suite stands for a database only when both builds are their commits and nothing more.";
+        }
+        if (otherCommit && !sameEngine)
+        {
+            return $"ran commit {rerun.Provenance.SourceCommit}, which this repository does not hold or which changes more than Verify and the tests.";
+        }
+        return
+            run.Cases.FirstOrDefault(c => requested.Contains(c.Provider) && c.Status == "FAIL" && c.Measurement != "MISSED") is { } failed
+            ? $"stands for {failed.Provider}, where the run failed {failed.Id}; a rerun stands for a database's unfinished cases and missed floors, never for a failure."
+            : null;
+    }
+
+    /// <summary>Whether a run and its rerun each ran their suite's scenarios, every one and no other.</summary>
+    private static bool Whole(RunPlan plan, RunPlan rerunPlan) =>
+        new[] { plan, rerunPlan }.All(p => p.Scenarios.Select(s => s.Id).ToHashSet(StringComparer.Ordinal).SetEquals(p.Suite.Scenarios));
+
+    /// <summary>Whether two commits this repository holds have trees that differ only in Verify and the tests.</summary>
+    private static async Task<bool> SameEngineAsync(string run, string rerun, CancellationToken ct)
+    {
+        foreach (var commit in new[] { run, rerun })
+        {
+            if (
+                commit.Length != 40
+                || !commit.All(Uri.IsHexDigit)
+                || await SuiteRunner.GitAsync(["rev-parse", "--verify", "--quiet", $"{commit}^{{commit}}"], ct) != commit
+            )
+            {
+                return false;
+            }
+        }
+        // A user's diff.relative would list only the paths under the working directory.
+        return await SuiteRunner.GitAsync(["-c", "diff.relative=false", "diff", "--no-renames", "--name-only", run, rerun], ct)
+                is { } changed
+            && changed
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .All(path =>
+                    path.StartsWith("tools/Acta.Verify/", StringComparison.Ordinal) || path.StartsWith("tests/", StringComparison.Ordinal)
+                );
+    }
+
+    private static RunPlan PlanOf(string directory) =>
+        JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(directory, "resolved-plan.json")), VerifyJson.Default.RunPlan)
         ?? throw new InvalidDataException($"The bundle {directory} has no readable plan.");
+
+    /// <summary>The CPU a bundle's run recorded, which its report's claims name.</summary>
+    private static string? MachineOf(string directory) =>
+        JsonSerializer
+            .Deserialize(File.ReadAllText(Path.Combine(directory, "environment.json")), VerifyJson.Default.DictionaryStringString)
+            ?.GetValueOrDefault("cpu_model");
 }

@@ -466,7 +466,7 @@ internal static class SuiteRunner
         var commit =
             compiledCommit is { Length: 40 } && compiledCommit.All(Uri.IsHexDigit)
                 ? compiledCommit
-                : await GitAsync(["rev-parse", "HEAD"], ct);
+                : await GitAsync(["rev-parse", "HEAD"], ct) ?? "";
         if (commit.Length != 40 || !commit.All(Uri.IsHexDigit))
         {
             commit = new string('0', 40);
@@ -531,7 +531,8 @@ internal static class SuiteRunner
         }
     }
 
-    private static async Task<string> GitAsync(string[] arguments, CancellationToken ct)
+    /// <summary>Git's trimmed output, or null when git could not start or exited with an error.</summary>
+    internal static async Task<string?> GitAsync(string[] arguments, CancellationToken ct)
     {
         try
         {
@@ -554,11 +555,11 @@ internal static class SuiteRunner
             var error = process.StandardError.ReadToEndAsync(ct);
             await process.WaitForExitAsync(ct);
             await error;
-            return process.ExitCode == 0 ? (await output).Trim() : "";
+            return process.ExitCode == 0 ? (await output).Trim() : null;
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            return "";
+            return null;
         }
     }
 }

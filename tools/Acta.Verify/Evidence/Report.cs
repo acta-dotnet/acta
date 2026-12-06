@@ -14,34 +14,76 @@ namespace Acta.Verify;
 /// </summary>
 public static partial class Report
 {
-    public static string Markdown(string directory, RunResult result) => Write(directory, result, full: true, []);
+    public static string Markdown(string directory, RunResult result) => Write(directory, result, full: true, [], []);
 
     /// <summary>
-    /// The report of a run published with reruns of its missed floors on the same commit: each missed cell's section
-    /// lists every rerun trial, and the verdict reads PASS after reruns when every failure was a missed performance floor
-    /// that its latest rerun held.
+    /// The report of a run published with its reruns. Each of <paramref name="databases"/> ran the whole suite again on
+    /// some of the run's databases, and its cases stand for the run's there. Each of <paramref name="reruns"/> ran missed
+    /// floors again on the same commit, and each missed cell's section lists every rerun trial. The verdict reads PASS
+    /// after reruns when every failure left was a missed performance floor that its latest rerun held.
     /// </summary>
-    public static string Markdown(string directory, RunResult result, IReadOnlyList<RunResult> reruns) =>
-        Write(directory, result, full: true, reruns);
+    public static string Markdown(
+        string directory,
+        RunResult result,
+        IReadOnlyList<RunResult> reruns,
+        IReadOnlyList<RunResult> databases
+    ) => Write(directory, result, full: true, reruns, databases);
 
     /// <summary>The verdict, the verdict table and the claim lines; the console prints it at the end of a run.</summary>
-    public static string Lead(string directory, RunResult result) => Write(directory, result, full: false, []);
+    public static string Lead(string directory, RunResult result) => Write(directory, result, full: false, [], []);
 
-    private static string Write(string directory, RunResult result, bool full, IReadOnlyList<RunResult> reruns)
+    private static string Write(
+        string directory,
+        RunResult result,
+        bool full,
+        IReadOnlyList<RunResult> reruns,
+        IReadOnlyList<RunResult> databases
+    )
     {
         ArgumentNullException.ThrowIfNull(result);
         var plan = Read(directory, "resolved-plan.json", VerifyJson.Default.RunPlan)
             ?? throw new InvalidDataException("The bundle has no readable plan.");
         var environment = Read(directory, "environment.json", VerifyJson.Default.DictionaryStringString) ?? [];
         var providers = Protocol.KnownProviders.Where(plan.Providers.Contains).ToArray();
+        // A database run again whole stands for the run there: the latest such rerun's cases replace the run's.
+        var again = new Dictionary<string, RunResult>(StringComparer.Ordinal);
+        foreach (var rerun in databases)
+        {
+            foreach (var provider in rerun.Scope.RequestedProviders.Where(providers.Contains))
+            {
+                again[provider] = rerun;
+            }
+        }
+        if (again.Count > 0)
+        {
+            CaseResult[] merged =
+            [
+                .. result.Cases.Where(c => !again.ContainsKey(c.Provider)),
+                .. again.SelectMany(a => a.Value.Cases.Where(c => c.Provider == a.Key)),
+            ];
+            var harnessError = result.HarnessError || again.Values.Any(r => r.HarnessError);
+            var status = Verdicts.Overall(
+                merged,
+                result.Status == "ABORTED" || again.Values.Any(r => r.Status == "ABORTED"),
+                result.Durability.SettingsVerified && again.Values.All(r => r.Durability.SettingsVerified)
+            );
+            // The merged cases pass only where a run's own would: no harness error, and the plan's whole scope answered.
+            result = result with
+            {
+                Cases = merged,
+                HarnessError = harnessError,
+                Status = status == "PASS" && (harnessError || BundleVerifier.Incomplete(plan, merged)) ? "INCONCLUSIVE" : status,
+            };
+        }
         var cases = result.Cases.Where(c => c.Provider != "harness").ToArray();
         var held = HeldOnRerun(result, reruns);
+        var settled = again.Count > 0 && result.Status == "PASS" || PassedAfterReruns(plan, result, held);
         var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"# Acta Verify: {(settled ? "PASS after reruns" : Word(result.Status))}\n\n");
         text.Append(
             CultureInfo.InvariantCulture,
-            $"# Acta Verify: {(PassedAfterReruns(plan, result, held) ? "PASS after reruns" : Word(result.Status))}\n\n"
+            $"{Opening(plan, result, environment, providers)}{string.Concat(again.Select(a => FromRerun(result, a.Key, a.Value)))}\n\n"
         );
-        text.Append(CultureInfo.InvariantCulture, $"{Opening(plan, result, environment, providers)}\n\n");
         VerdictTable(text, plan, cases, providers, held);
         foreach (var claim in Claims(plan, cases, providers, environment))
         {
@@ -68,15 +110,31 @@ public static partial class Report
         }
         Correctness(text, plan, cases, providers);
         NotPassing(text, plan, result, reruns);
-        Made(text, directory, plan, result, environment, providers);
+        Made(text, directory, plan, result, environment, [.. providers.Where(p => !again.ContainsKey(p))]);
+        var named = again.Select(a => $"- {Name(a.Key)}'s rerun: `{a.Value.RunId}`.\n").ToList();
         if (reruns.Count > 0)
         {
-            text.Append(
-                CultureInfo.InvariantCulture,
-                $"\n- Reruns of the missed floors, on the same commit, in order: {string.Join(", ", reruns.Select(r => $"`{r.RunId}`"))}.\n\n"
+            named.Add(
+                $"- Reruns of the missed floors, on the same commit, in order: {string.Join(", ", reruns.Select(r => $"`{r.RunId}`"))}.\n"
             );
         }
+        if (named.Count > 0)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"\n{string.Concat(named)}\n");
+        }
         return text.ToString();
+    }
+
+    /// <summary>Where a database's results come from when a rerun of the whole suite stands for the run there.</summary>
+    private static string FromRerun(RunResult run, string provider, RunResult rerun)
+    {
+        var commit = rerun.Provenance.SourceCommit;
+        return $" {Name(provider)}'s results are from its rerun, started {Started(rerun.RunId)}"
+            + (
+                commit == run.Provenance.SourceCommit
+                    ? "."
+                    : $", on commit `{commit[..Math.Min(9, commit.Length)]}`, which changes only Verify and the tests."
+            );
     }
 
     /// <summary>A run's failed cells, each a scenario on one database.</summary>
@@ -109,15 +167,7 @@ public static partial class Report
     private static string Opening(RunPlan plan, RunResult result, Dictionary<string, string> environment, string[] providers)
     {
         var commit = result.Provenance.SourceCommit;
-        var started = DateTime.TryParseExact(
-            plan.RunId.Split('-')[0],
-            "yyyyMMdd'T'HHmmssfff'Z'",
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
-            out var start
-        )
-            ? start.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)
-            : "an unrecorded time";
+        var started = Started(plan.RunId);
         var wall = double.TryParse(environment.GetValueOrDefault("run_wall_seconds"), CultureInfo.InvariantCulture, out var seconds)
             ? $", {Duration(seconds)}"
             : "";
@@ -125,6 +175,18 @@ public static partial class Report
             + (result.Provenance.SourceDirty ? " with uncommitted changes" : "")
             + $", started {started}{wall}, on {environment.GetValueOrDefault("cpu_model", "an unrecorded machine")}.";
     }
+
+    /// <summary>When a run started, read from its id.</summary>
+    private static string Started(string runId) =>
+        DateTime.TryParseExact(
+            runId.Split('-')[0],
+            "yyyyMMdd'T'HHmmssfff'Z'",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+            out var start
+        )
+            ? start.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)
+            : "an unrecorded time";
 
     private static void VerdictTable(
         StringBuilder text,
@@ -616,6 +678,10 @@ public static partial class Report
     [GeneratedRegex(@"^Pass (\d+) missed the floor")]
     private static partial Regex FloorPass();
 
+    /// <summary>
+    /// How the run was made. Its containers, connections, disk and wall time are told for <paramref name="providers"/>
+    /// only: the databases whose results are the bundle's own, not a rerun's.
+    /// </summary>
     private static void Made(
         StringBuilder text,
         string directory,
@@ -626,13 +692,14 @@ public static partial class Report
     )
     {
         var wholeSuite = plan.Suite.Scenarios.Count == plan.Scenarios.Count;
+        var planned = Protocol.KnownProviders.Where(plan.Providers.Contains).ToArray();
         var command =
             (
                 wholeSuite
                     ? $"acta-verify {plan.SuiteName}"
                     : $"acta-verify run {string.Join(' ', plan.Scenarios.Select(s => s.Id))} --suite {plan.SuiteName}"
             )
-            + $" --db {(providers.SequenceEqual(Protocol.AllProviders) ? "all" : string.Join(",", providers))}"
+            + $" --db {(planned.SequenceEqual(Protocol.AllProviders) ? "all" : string.Join(",", planned))}"
             + (plan.Seed == 1729 ? "" : $" --seed {plan.Seed}");
         text.Append("## How this run was made\n\n");
         text.Append(CultureInfo.InvariantCulture, $"- Command: `{command}`.\n");
@@ -723,7 +790,13 @@ public static partial class Report
         if (Read(directory, "histories/host-disk.json", VerifyJson.Default.DictionaryStringString) is { Count: > 0 } disk)
         {
             text.Append("\n| Disk, by phase and drive | Windows counters |\n|---|---|\n");
-            foreach (var (key, value) in disk.OrderBy(e => DiskPhaseRank(e.Key)).ThenBy(e => e.Key, StringComparer.Ordinal))
+            // A key names its phase, its database where it ran one, and its drive: "chaos pg | 1 d:".
+            var rerun = planned.Except(providers).ToArray();
+            foreach (
+                var (key, value) in disk.Where(e => !e.Key.Split(' ').Intersect(rerun).Any())
+                    .OrderBy(e => DiskPhaseRank(e.Key))
+                    .ThenBy(e => e.Key, StringComparer.Ordinal)
+            )
             {
                 text.Append(CultureInfo.InvariantCulture, $"| {Cell(key)} | {Cell(value)} |\n");
             }

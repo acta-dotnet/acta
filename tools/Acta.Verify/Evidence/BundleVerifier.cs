@@ -75,13 +75,8 @@ public static class BundleVerifier
         }
         if (result.Status == "PASS")
         {
-            var missing = HarnessControls.Names.Any(name =>
-                !result.Cases.Any(r => r.Id == name && r.Provider == "harness" && r.Status == "PASS")
-            );
-            missing |= plan.Providers.Any(p => plan.Scenarios.Any(s => !result.Cases.Any(r => r.Provider == p && r.Id == s.Id)));
-            missing |= plan.Providers.Any(p => CoveragePolicy.Missing(plan, p, result.Cases).Any(g => g.Status != "NOT_APPLICABLE"));
             if (
-                missing
+                Incomplete(plan, result.Cases)
                 || result.Cases.Any(c => c.Status is not ("PASS" or "NOT_APPLICABLE"))
                 || !result.Durability.SettingsVerified
                 || result.Coverage.UnresolvedRequiredInstances != 0
@@ -93,4 +88,13 @@ public static class BundleVerifier
         }
         return result;
     }
+
+    /// <summary>
+    /// Whether <paramref name="cases"/> leave a plan's scope open, so that they cannot read PASS: a harness self-check
+    /// that did not pass, a planned scenario with no case on a planned database, or a required pass that is missing.
+    /// </summary>
+    internal static bool Incomplete(RunPlan plan, IReadOnlyList<CaseResult> cases) =>
+        HarnessControls.Names.Any(name => !cases.Any(r => r.Id == name && r.Provider == "harness" && r.Status == "PASS"))
+        || plan.Providers.Any(p => plan.Scenarios.Any(s => !cases.Any(r => r.Provider == p && r.Id == s.Id)))
+        || plan.Providers.Any(p => CoveragePolicy.Missing(plan, p, cases).Any(g => g.Status != "NOT_APPLICABLE"));
 }
