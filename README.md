@@ -1,13 +1,17 @@
 # Acta
 
-**Durable jobs and workflows for .NET.** Everything is a job, and every job is a row.
+**Workflows and jobs that survive restarts.** Everything is a job, and every job is a row.
+
+Write workflows and jobs as plain C# handlers, and Acta keeps them as rows in the Postgres, SQL Server, or SQLite database you already run.
+
+Made for developers who want to read every job in SQL, and for the [AI agents](https://useacta.net/llms.txt) that build with them.
 
 [![CI](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml)
 [![NuGet](https://img.shields.io/nuget/vpre/Acta.svg?label=nuget)](https://www.nuget.org/packages/Acta)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
 [![Website](https://img.shields.io/badge/website-useacta.net-2fd6a8.svg)](https://useacta.net/)
 
-> **1.0.0-rc.15.** A release candidate: the data model, the schema and the persisted codes, freezes at 1.0.0, and until then a new candidate may still change it. This one re-cuts the baseline, so a database an earlier candidate provisioned is dropped and reprovisioned, and a SQLite file is deleted. 1.0.0 may still ask for a fresh database once more ([release notes](./docs/release-notes.md)). Bring a real workload; the evidence behind each tag is in the repository.
+> **1.0.0-rc.16.** A release candidate: the data model, the schema and the persisted codes, freezes at 1.0.0, and until then a new candidate may still change it. This one re-cuts the baseline, so a database an earlier candidate provisioned is dropped and reprovisioned, and a SQLite file is deleted. 1.0.0 may still ask for a fresh database once more ([release notes](./docs/release-notes.md)). Bring a real workload; the evidence behind each tag is in the repository.
 
 Acta is for background work that has to survive a crash and be explained afterwards. Jobs, retries, schedules, durable steps, long waits, child jobs, and operator controls are rows in the PostgreSQL, SQL Server, or SQLite database your application already uses, with no broker, sidecar, or separate server to run. `Acta.Postgres` also runs on CockroachDB and YugabyteDB (conformance on one node and 3-node failover verified locally; release validation and the published benchmark stay on PostgreSQL, SQL Server, and SQLite; see [compatibility and support](./docs/compatibility-and-support.md)). A finished step is recorded and never runs again. Put each outside effect in a step of its own; a line outside a step runs on every entry. As in every durable execution engine, work that was not yet recorded can run again after a crash, so an outside effect takes an idempotency key or a step that checks first.
 

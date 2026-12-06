@@ -4,8 +4,8 @@
 > handlers, and their steps, waits, retries, schedules, and history are rows in the application's own PostgreSQL,
 > SQL Server, or SQLite database. There is no broker and no separate server to run.
 
-Describes Acta 1.0.0-rc.15: the packages Acta.Sqlite, Acta.Postgres, Acta.SqlServer, Acta.Dashboard, and
-Acta.AspNetCore at that version. Verified 2026-11-22. When this file and an installed package disagree, the
+Describes Acta 1.0.0-rc.16: the packages Acta.Sqlite, Acta.Postgres, Acta.SqlServer, Acta.Dashboard, and
+Acta.AspNetCore at that version. Verified 2026-12-06. When this file and an installed package disagree, the
 package wins: the compiler and `<app> jobs help` outrank this file. In an existing app, read its resolved Acta
 version first and follow the docs at that tag, github.com/acta-dotnet/acta/tree/v<version>; do not upgrade
 the app to match an example. An upgrade made on purpose applies the "What a consumer must change" items of every
