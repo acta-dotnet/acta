@@ -24,24 +24,18 @@ public sealed class ProcessPaymentJob(IJobs jobs)
             Console.WriteLine($"[{order.OrderId}] fraud review approved by {decision.Reviewer}");
         }
 
-        await ctx.RunStepAsync(
-            "reserve-stock",
-            async step =>
-            {
-                await Task.Delay(150, ct);
-                Console.WriteLine($"[{order.OrderId}] stock reserved");
-            }
-        );
+        await ctx.RunStepAsync("reserve-stock", async step =>
+        {
+            await Task.Delay(150, ct);
+            Console.WriteLine($"[{order.OrderId}] stock reserved");
+        });
 
-        var charge = await ctx.RunStepAsync(
-            "charge-card",
-            async step =>
-            {
-                await Task.Delay(150, ct);
-                Console.WriteLine($"[{order.OrderId}] card charged {order.Amount:0.00}");
-                return new ChargeResult($"ch_{Guid.CreateVersion7():N}");
-            }
-        );
+        var charge = await ctx.RunStepAsync("charge-card", async step =>
+        {
+            await Task.Delay(150, ct);
+            Console.WriteLine($"[{order.OrderId}] card charged {order.Amount:0.00}");
+            return new ChargeResult($"ch_{Guid.CreateVersion7():N}");
+        });
 
         // Handoff: map lines onto shipping's line type and enqueue into the shipping namespace.
         // ship:{userId}:{orderId} dedupes the re-enqueue (Acta job creation only).
