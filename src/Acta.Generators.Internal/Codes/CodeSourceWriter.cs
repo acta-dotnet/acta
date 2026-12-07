@@ -3,10 +3,11 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Acta.Generators;
 using Microsoft.CodeAnalysis;
-using static Acta.Generators.CodeGenerator;
+using static Acta.Generators.Internal.CodeGenerator;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>Writes each code family's extensions and JSON converter, and the code-families report.</summary>
 internal static class CodeSourceWriter
@@ -59,7 +60,7 @@ internal static class CodeSourceWriter
         sb.AppendLine($"        public static string CodeKind => \"{family.CodeKind}\";");
         sb.AppendLine();
         sb.AppendLine(
-            "        public static global::System.Collections.Generic.IReadOnlyList<global::Acta.CodeManifestEntry> Manifest => _manifest;"
+            "        internal static global::System.Collections.Generic.IReadOnlyList<global::Acta.CodeManifestEntry> Manifest => _manifest;"
         );
         sb.AppendLine();
         if (family.Codes.Length == 0)
@@ -176,6 +177,7 @@ internal static class CodeSourceWriter
         sb.AppendLine(
             $"/// <summary>Reads / writes <see cref=\"{typeName}\"/> as its kebab <c>Code</c> string. Numeric JSON is not accepted.</summary>"
         );
+        sb.AppendLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
         sb.AppendLine($"public sealed class {typeName}JsonConverter : global::System.Text.Json.Serialization.JsonConverter<{typeName}>");
         sb.AppendLine("{");
         sb.AppendLine(
@@ -224,7 +226,7 @@ internal static class CodeSourceWriter
         src.AppendLine();
         src.AppendLine("namespace Acta;");
         src.AppendLine();
-        src.AppendLine("public static partial class CodeManifests");
+        src.AppendLine("internal static partial class CodeManifests");
         src.AppendLine("{");
         src.AppendLine(
             "    private static readonly global::System.Collections.Generic.IReadOnlyList<global::Acta.CodeManifestEntry> _all = new global::Acta.CodeManifestEntry[]"

@@ -65,14 +65,6 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             )
             .Where(static d => d is not null);
 
-        // The SDK sets EnableAotAnalyzer for PublishAot and IsAotCompatible and hands it to analyzers; PublishAot itself
-        // never reaches a generator.
-        var aotAnalysis = context.AnalyzerConfigOptionsProvider.Select(
-            static (provider, _) =>
-                provider.GlobalOptions.TryGetValue("build_property.EnableAotAnalyzer", out var value)
-                && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)
-        );
-
         context.RegisterSourceOutput(orphanSchedules, static (spc, d) => ReportDiagnostic(spc, d!));
 
         // The framework is the assembly named Acta, which no project that references Acta can be. A project that only sets
@@ -96,15 +88,13 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             .Collect()
             .Combine(customFormats.Collect())
             .Combine(rootNamespace)
-            .Combine(aotAnalysis)
             .Combine(assembly)
             .Combine(classNamespaces.Collect());
 
         context.RegisterSourceOutput(collected, static (spc, tuple) =>
             Emit(
                 spc,
-                tuple.Left.Left.Left.Left.Left,
-                tuple.Left.Left.Left.Left.Right,
+                tuple.Left.Left.Left.Left,
                 tuple.Left.Left.Left.Right,
                 tuple.Left.Left.Right,
                 tuple.Left.Right.Declared,
@@ -276,7 +266,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             diagnostics.Add(ManifestDiagnostics.ResultFormatOnVoidHandler(method, location));
         }
 
-        // No input parameter (zero-input handler) ⇒ none format, same as a parameterless data-less
+        // No input parameter (zero-input handler) uses the none format, same as a parameterless data-less
         // input record. The descriptor's InputType is filled with the NoInput sentinel at emit.
         // Several input parameters travel as the generated argument record, a JSON object by default.
         var inputFormatName =
@@ -291,14 +281,19 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
 
         // A scheduled definition seeds its slot from a fabricated default input (`new TIn()`).
         // A TIn without an accessible parameterless ctor cannot be fabricated, nor can an argument record.
+        var canDefaultConstruct = inputType is not null && CanDefaultConstruct(inputType, method.ContainingAssembly);
         if (!schedules.IsDefaultOrEmpty && takesArguments)
         {
             diagnostics.Add(ManifestDiagnostics.ScheduledArguments(method, location));
         }
-        else if (!schedules.IsDefaultOrEmpty && inputType is not null && !HasAccessibleParameterlessCtor(inputType))
+        else if (!schedules.IsDefaultOrEmpty && inputType is not null && !canDefaultConstruct)
         {
             diagnostics.Add(ManifestDiagnostics.ScheduledInputNotConstructible(method, inputType, location));
         }
+
+        // Emit CreateDefaultInput + SerializeInput for every non-none single-input job whose input can be
+        // default-constructed, so code-first IWorkerBuilder.AddSchedule can schedule it without reflection.
+        var canCreateDefaultInput = inputFormatName != "none" && !takesArguments && canDefaultConstruct;
 
         // Operator-tooling shape hint, json inputs only: any other format has no object shape to
         // seed, and a zero-input handler (NoInput) has no members at all.
@@ -346,6 +341,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             RunbookUrl: policy.RunbookUrl,
             DisplayName: policy.DisplayName,
             Description: policy.Description,
+            CanCreateDefaultInput: canCreateDefaultInput,
             Schedules: schedules,
             Location: location,
             Diagnostics: [.. diagnostics]
@@ -357,7 +353,6 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         ImmutableArray<DiscoveredJob> jobs,
         ImmutableArray<CustomPayloadFormat> customFormats,
         string rootNamespace,
-        bool aotAnalysis,
         DeclaredNamespace? declaredNamespace,
         ImmutableArray<DeclaredNamespace> classNamespaces,
         bool isFrameworkAssembly
@@ -417,7 +412,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         string[] registered = isFrameworkAssembly ? [] : [.. manifests.Select(m => m.TypeName)];
         foreach (var manifest in manifests)
         {
-            EmitManifest(spc, manifest, invalid, registered, rootNamespace, aotAnalysis, isFrameworkAssembly, customFormatById);
+            EmitManifest(spc, manifest, invalid, registered, rootNamespace, isFrameworkAssembly, customFormatById);
         }
     }
 
@@ -431,7 +426,6 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         HashSet<DiscoveredJob> invalid,
         string[] registered,
         string rootNamespace,
-        bool aotAnalysis,
         bool isFrameworkAssembly,
         Dictionary<string, byte> customFormatById
     )
@@ -470,16 +464,6 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             foreach (var job in g)
             {
                 ReportDiagnostic(spc, ManifestDiagnostics.DuplicateInputType(job, g.Key));
-            }
-        }
-
-        // ACTA0107: a JSON argument record under the AOT analyzer. Reported apart from the job's own diagnostics, which
-        // would drop it from the manifest and bury this error under the missing members.
-        if (aotAnalysis)
-        {
-            foreach (var job in valid.Where(j => j.TakesArguments && j.InputPayloadFormatName == "json"))
-            {
-                ReportDiagnostic(spc, ManifestDiagnostics.GeneratedInputUnderAot(job));
             }
         }
 

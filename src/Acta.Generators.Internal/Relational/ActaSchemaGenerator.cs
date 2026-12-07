@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
+using Acta.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using static Acta.Generators.EntityReader;
-using static Acta.Generators.SchemaSourceWriter;
+using static Acta.Generators.Internal.EntityReader;
+using static Acta.Generators.Internal.SchemaSourceWriter;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>
 /// AOT-first schema generator. Emits per-entity <c>ActaSchema.{Entity}Table</c> accessors, the
@@ -148,10 +149,14 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
         string EntityFqn,
         string TableName,
         bool PageCompression,
+        bool RowCompression,
         bool DisableLockEscalation,
         bool DisablePageLocks,
+        int FillFactor,
+        bool AggressiveAutovacuum,
         string PrimaryKeyName,
         EquatableArray<string> PrimaryKeyColumns,
+        EquatableArray<string> PrimaryKeySqlServerColumns,
         bool PrimaryKeyManual,
         string? PrimaryKeyIdentity,
         bool PrimaryKeyOptimizeForSequentialKey,
@@ -191,9 +196,11 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
         EquatableArray<string> Descending,
         EquatableArray<string> Include,
         string? Filter,
+        string? SqlServerFilter,
         string Usage,
         bool IsUnique,
-        bool OptimizeForSequentialKey
+        bool OptimizeForSequentialKey,
+        bool OmitWhenPrimaryKeyLeads
     );
 
     internal readonly record struct CheckInfo(string Name, string Sql);

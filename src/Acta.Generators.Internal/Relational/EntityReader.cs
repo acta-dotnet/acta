@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
+using Acta.Generators;
 using Microsoft.CodeAnalysis;
-using static Acta.Generators.ActaSchemaGenerator;
-using static Acta.Generators.EntityReader;
 using static Acta.Generators.GeneratorSymbols;
+using static Acta.Generators.Internal.ActaSchemaGenerator;
+using static Acta.Generators.Internal.EntityReader;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>Reads one <c>[DbTable]</c> entity: its columns, keys, indexes, checks, and foreign keys, with the declaration checks.</summary>
 internal static class EntityReader
@@ -30,8 +31,11 @@ internal static class EntityReader
             return null;
         }
         var pageCompression = ReadNamedArg(tableAttr, "PageCompression") is bool pc && pc;
+        var rowCompression = ReadNamedArg(tableAttr, "RowCompression") is bool rc && rc;
         var disableLockEscalation = ReadNamedArg(tableAttr, "DisableLockEscalation") is bool dle && dle;
         var disablePageLocks = ReadNamedArg(tableAttr, "DisablePageLocks") is bool dpl && dpl;
+        var fillFactor = ReadNamedArgInt(tableAttr, "FillFactor") ?? 0;
+        var aggressiveAutovacuum = ReadNamedArg(tableAttr, "AggressiveAutovacuum") is bool aav && aav;
 
         // A PK-less entity still transforms so ACTA0401 can report it; Emit skips it for codegen.
         var pk = ReadPrimaryKey(cls);
@@ -59,10 +63,14 @@ internal static class EntityReader
             EntityFqn: entityFqn,
             TableName: tableName,
             PageCompression: pageCompression,
+            RowCompression: rowCompression,
             DisableLockEscalation: disableLockEscalation,
             DisablePageLocks: disablePageLocks,
+            FillFactor: fillFactor,
+            AggressiveAutovacuum: aggressiveAutovacuum,
             PrimaryKeyName: pk.Name,
             PrimaryKeyColumns: pk.Columns,
+            PrimaryKeySqlServerColumns: pk.SqlServerColumns,
             PrimaryKeyManual: pk.Manual,
             PrimaryKeyIdentity: pk.Identity,
             PrimaryKeyOptimizeForSequentialKey: pk.OptimizeForSequentialKey,
@@ -83,6 +91,7 @@ internal static class EntityReader
         bool Declared,
         string Name,
         ImmutableArray<string> Columns,
+        ImmutableArray<string> SqlServerColumns,
         bool Manual,
         string? Identity,
         bool OptimizeForSequentialKey
@@ -92,11 +101,12 @@ internal static class EntityReader
     {
         var pkAttr = cls.GetAttributes().FirstOrDefault(a => Match(a, DbPrimaryKeyAttr));
         return pkAttr is null
-            ? new PrimaryKeyDecl(false, "", [], false, null, false)
+            ? new PrimaryKeyDecl(false, "", [], [], false, null, false)
             : new PrimaryKeyDecl(
                 true,
                 ReadNamedArg(pkAttr, "Name") as string ?? "",
                 ReadArrayNamedArg(pkAttr, "Columns"),
+                ReadArrayNamedArg(pkAttr, "SqlServerColumns"),
                 ReadNamedArg(pkAttr, "Manual") is bool b && b,
                 ReadNamedArg(pkAttr, "Identity") as string,
                 ReadNamedArg(pkAttr, "OptimizeForSequentialKey") is bool osk && osk
@@ -316,9 +326,11 @@ internal static class EntityReader
         var desc = ReadArrayNamedArg(a, "Descending");
         var include = ReadArrayNamedArg(a, "Include");
         var filt = ReadNamedArg(a, "Filter") as string;
+        var sqlServerFilt = ReadNamedArg(a, "SqlServerFilter") as string;
         var usage = ReadNamedArg(a, "Usage") as string ?? "";
         var sequential = ReadNamedArg(a, "OptimizeForSequentialKey") is bool osk && osk;
-        return new IndexInfo(name, cols, desc, include, filt, usage, isUnique, sequential);
+        var omitWhenPkLeads = ReadNamedArg(a, "OmitWhenPrimaryKeyLeads") is bool owpl && owpl;
+        return new IndexInfo(name, cols, desc, include, filt, sqlServerFilt, usage, isUnique, sequential, omitWhenPkLeads);
     }
 
     internal static object? ReadNamedArg(AttributeData a, string name)
@@ -459,7 +471,7 @@ internal static class EntityChecks
         var compatible = defaultName switch
         {
             "UtcNow" => kindName == "UtcInstant",
-            "Zero" or "One" => kindName is "Byte" or "Int16" or "Int32" or "Int64",
+            "Zero" or "One" or "Ten" => kindName is "Byte" or "Int16" or "Int32" or "Int64",
             _ => true,
         };
         if (!compatible)
@@ -513,12 +525,32 @@ internal static class EntityChecks
                     $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' references unknown column '{col}'"
                 );
             }
+            foreach (var col in e.PrimaryKeySqlServerColumns.Where(c => !columnNames.Contains(c)))
+            {
+                diagnostics.Add(
+                    SchemaDeclaration,
+                    classLoc,
+                    $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' SqlServerColumns references unknown column '{col}'"
+                );
+            }
             if (e.PrimaryKeyIdentity is { } identity && !e.Columns.Any(c => c.ColumnName == identity && c.IsIdentity))
             {
                 diagnostics.Add(
                     SchemaDeclaration,
                     classLoc,
                     $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' names Identity '{identity}', which is not an integer column of its key"
+                );
+            }
+            if (
+                e.PrimaryKeySqlServerColumns.Length > 0
+                && e.PrimaryKeyIdentity is { } mssqlIdentity
+                && !e.PrimaryKeySqlServerColumns.Contains(mssqlIdentity)
+            )
+            {
+                diagnostics.Add(
+                    SchemaDeclaration,
+                    classLoc,
+                    $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' SqlServerColumns must include Identity '{mssqlIdentity}'"
                 );
             }
         }

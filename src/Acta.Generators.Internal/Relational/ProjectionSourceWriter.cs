@@ -3,9 +3,10 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using static Acta.Generators.DbProjectionGenerator;
+using Acta.Generators;
+using static Acta.Generators.Internal.DbProjectionGenerator;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>Writes the projection binders and the resolver that hands each projected row its binder.</summary>
 internal static class ProjectionSourceWriter
@@ -61,20 +62,82 @@ internal static class ProjectionSourceWriter
         return sb.ToString();
     }
 
-    // A [DbProjection(ByName = true)] row binds by column name: the ordinals are looked up on the first row a
-    // reader hands over and reused for the rest of it, so each query resolves its own binder and never shares
-    // one across readers. Every other row binds by position, its columns in SELECT order. Either hands each row's
-    // refs the ledger name its query was resolved with.
+    /// <summary>
+    /// A <c>[DbProjection(ByName = true)]</c> row binds by column name: ordinals are looked up on the first row and reused
+    /// for the rest of the reader. Every other row binds by position in SELECT order, forwarding the query's ledger name.
+    /// </summary>
     internal const string RowBindingSource = """
-            internal static Func<DbDataReader, T> ByPosition<T>(int columns, Func<DbDataReader, int[], string?, T> bind, string? ledger)
+            private static readonly int[][] SequentialOrdinalCache = BuildSequentialOrdinalCache();
+            private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type ReaderType, string Projection), CachedByNameOrdinals> ByNameCache = new();
+
+            private sealed record CachedByNameOrdinals(string[] ActualNames, int[] Ordinals);
+
+            private static int[][] BuildSequentialOrdinalCache()
             {
+                var cache = new int[65][];
+                for (var len = 0; len < cache.Length; len++)
+                {
+                    var ordinals = new int[len];
+                    for (var i = 0; i < len; i++)
+                    {
+                        ordinals[i] = i;
+                    }
+                    cache[len] = ordinals;
+                }
+                return cache;
+            }
+
+            private static int[] SequentialOrdinals(int columns)
+            {
+                if ((uint)columns < (uint)SequentialOrdinalCache.Length)
+                {
+                    return SequentialOrdinalCache[columns];
+                }
+
                 var ordinals = new int[columns];
                 for (var i = 0; i < columns; i++)
                 {
                     ordinals[i] = i;
                 }
+                return ordinals;
+            }
 
-                return r => bind(r, ordinals, ledger);
+            private static class PositionCache<T>
+            {
+                public static Func<DbDataReader, T>? Default;
+                public static System.Collections.Concurrent.ConcurrentDictionary<string, Func<DbDataReader, T>>? ByLedger;
+            }
+
+            internal static Func<DbDataReader, T> ByPosition<T>(int columns, Func<DbDataReader, int[], string?, T> bind, string? ledger)
+            {
+                if (ledger is null)
+                {
+                    var cached = System.Threading.Volatile.Read(ref PositionCache<T>.Default);
+                    if (cached is not null)
+                    {
+                        return cached;
+                    }
+
+                    var ordinals = SequentialOrdinals(columns);
+                    Func<DbDataReader, T> created = r => bind(r, ordinals, null);
+                    System.Threading.Volatile.Write(ref PositionCache<T>.Default, created);
+                    return created;
+                }
+
+                var byLedger = System.Threading.LazyInitializer.EnsureInitialized(
+                    ref PositionCache<T>.ByLedger,
+                    static () => new System.Collections.Concurrent.ConcurrentDictionary<string, Func<DbDataReader, T>>(StringComparer.Ordinal)
+                );
+                return byLedger.GetOrAdd(
+                    ledger,
+                    static (name, state) =>
+                    {
+                        var ordinals = SequentialOrdinals(state.Columns);
+                        var b = state.Bind;
+                        return r => b(r, ordinals, name);
+                    },
+                    (Columns: columns, Bind: bind)
+                );
             }
 
             internal static Func<DbDataReader, T> ByName<T>(string projection, string[] columns, Func<DbDataReader, int[], string?, T> bind, string? ledger)
@@ -85,7 +148,7 @@ internal static class ProjectionSourceWriter
                 {
                     if (!ReferenceEquals(r, reader))
                     {
-                        ordinals = Ordinals(r, projection, columns);
+                        ordinals = ResolveByNameOrdinals(r, projection, columns);
                         reader = r;
                     }
 
@@ -93,7 +156,38 @@ internal static class ProjectionSourceWriter
                 };
             }
 
-            private static int[] Ordinals(DbDataReader r, string projection, string[] columns)
+            private static int[] ResolveByNameOrdinals(DbDataReader r, string projection, string[] columns)
+            {
+                var key = (r.GetType(), projection);
+                if (ByNameCache.TryGetValue(key, out var cached) && MatchesSchema(r, cached.ActualNames))
+                {
+                    return cached.Ordinals;
+                }
+
+                var (actual, ordinals) = Ordinals(r, projection, columns);
+                ByNameCache[key] = new CachedByNameOrdinals(actual, ordinals);
+                return ordinals;
+            }
+
+            private static bool MatchesSchema(DbDataReader r, string[] expected)
+            {
+                if (r.FieldCount != expected.Length)
+                {
+                    return false;
+                }
+
+                for (var i = 0; i < expected.Length; i++)
+                {
+                    if (!string.Equals(r.GetName(i), expected[i], StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            private static (string[] Actual, int[] Ordinals) Ordinals(DbDataReader r, string projection, string[] columns)
             {
                 // Each name read once: on some providers GetName is a native call.
                 var actual = new string[r.FieldCount];
@@ -135,7 +229,7 @@ internal static class ProjectionSourceWriter
                     );
                 }
 
-                return ordinals;
+                return (actual, ordinals);
             }
 
         """;
@@ -215,7 +309,7 @@ internal static class ProjectionSourceWriter
         sb.AppendLine();
     }
 
-    // `column` indexes the projection's column list; o[column] is that column's ordinal in the reader.
+    /// <summary><paramref name="column"/> indexes the projection's column list; <c>o[column]</c> is that column's reader ordinal.</summary>
     internal static string BindExpression(ProjectionMemberInfo member, int column)
     {
         var ord = "o[" + column.ToString(CultureInfo.InvariantCulture) + "]";
@@ -227,10 +321,10 @@ internal static class ProjectionSourceWriter
     {
         var readExpr = member.Kind switch
         {
-            ProjectionMemberKind.Boolean => "Convert.ToBoolean(r.GetValue(" + ord + "), CultureInfo.InvariantCulture)",
-            ProjectionMemberKind.Byte => "Convert.ToByte(r.GetValue(" + ord + "), CultureInfo.InvariantCulture)",
-            ProjectionMemberKind.Int32 => "Convert.ToInt32(r.GetValue(" + ord + "), CultureInfo.InvariantCulture)",
-            ProjectionMemberKind.Int64 => "Convert.ToInt64(r.GetValue(" + ord + "), CultureInfo.InvariantCulture)",
+            ProjectionMemberKind.Boolean => "r.GetBooleanCell(" + ord + ")",
+            ProjectionMemberKind.Byte => "r.GetByteFromNumeric(" + ord + ")",
+            ProjectionMemberKind.Int32 => "r.GetInt32Cell(" + ord + ")",
+            ProjectionMemberKind.Int64 => "r.GetInt64Cell(" + ord + ")",
             ProjectionMemberKind.Guid => "r.GetGuid(" + ord + ")",
             ProjectionMemberKind.Ref => "new " + member.RefTypeFqn + "(r.GetGuid(" + ord + "), l)",
             ProjectionMemberKind.UtcInstant => "r.GetDateTimeUtc(" + ord + ")",

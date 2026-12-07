@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using Acta.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using static Acta.Generators.CodeFamilyReader;
-using static Acta.Generators.CodeSourceWriter;
+using static Acta.Generators.Internal.CodeFamilyReader;
+using static Acta.Generators.Internal.CodeSourceWriter;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>
 /// Emits a <c>{Enum}Extensions</c> companion for every <c>[CodeKind]</c>-bearing enum,

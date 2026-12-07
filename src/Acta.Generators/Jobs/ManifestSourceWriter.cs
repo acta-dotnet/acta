@@ -43,14 +43,15 @@ internal static class ManifestSourceWriter
         // A job whose generated names collide names its argument record by its dispatch suffix, which no member name
         // can match, since a member name has no underscore.
         jobs = [.. jobs];
-        var argumentRecords = new List<(DiscoveredJob Job, string Name)>();
+        var argumentRecords = new List<(DiscoveredJob Job, string Name, string Suffix)>();
         for (var i = 0; i < jobs.Length; i++)
         {
             if (jobs[i].TakesArguments)
             {
-                var name = contractCollisions.Contains(jobs[i].JobName) ? $"Args_{jobs[i].DispatchSuffix(i)}" : ArgumentsName(jobs[i]);
+                var suffix = jobs[i].DispatchSuffix(i);
+                var name = contractCollisions.Contains(jobs[i].JobName) ? $"Args_{suffix}" : ArgumentsName(jobs[i]);
                 jobs[i] = jobs[i] with { ArgumentsTypeName = $"global::{namespaceName}.{manifestTypeName}.{name}" };
-                argumentRecords.Add((jobs[i], name));
+                argumentRecords.Add((jobs[i], name, suffix));
             }
         }
 
@@ -92,7 +93,7 @@ internal static class ManifestSourceWriter
         {
             EmitCalls(sb, jobs, jobNamespaceLiteral, contractCollisions, customFormatById);
         }
-        foreach (var (job, name) in argumentRecords)
+        foreach (var (job, name, _) in argumentRecords)
         {
             var parameters = job.InputParameters.Select(p => $"{ArgumentTypeName(p.Type)} {GeneratorText.EscapeIdentifier(p.Name)}");
             sb.AppendLine();
@@ -133,6 +134,11 @@ internal static class ManifestSourceWriter
             sb.AppendLine();
         }
         EmitGeneratedHandlerDispatchClass(sb, jobs);
+        if (!isFramework)
+        {
+            var jsonArgs = argumentRecords.Where(a => a.Job.InputPayloadFormatName == "json").ToArray();
+            ArgsJsonWriter.EmitCodecs(sb, jsonArgs);
+        }
         return sb.ToString();
     }
 
@@ -176,6 +182,7 @@ internal static class ManifestSourceWriter
         sb.AppendLine(
             $"                    DurableNames = global::{namespaceName}.{DurableNameGenerator.TypeName}.{j.DurableNamesMember},"
         );
+        ArgsJsonWriter.EmitParameterTypesLine(sb, j);
         foreach (var line in PolicyLines(j))
         {
             sb.AppendLine($"                    {line}");
@@ -187,12 +194,13 @@ internal static class ManifestSourceWriter
             );
             EmitScheduleDescriptors(sb, j);
             sb.AppendLine("                    ),");
-            // A none-format job seeds an empty payload; the registrar never asks it for a default input.
-            if (j.InputPayloadFormatName != "none")
-            {
-                sb.AppendLine($"                    CreateDefaultInput = static () => new {InputTypeExpr(j)}(),");
-                sb.AppendLine($"                    SerializeInput = {dispatch}.SerializeInput_{dispatchSuffix},");
-            }
+        }
+        // Emitted whenever the non-none single input compiles under `new T()`, so code-first
+        // IWorkerBuilder.AddSchedule can seed default inputs without reflection.
+        if (j.CanCreateDefaultInput)
+        {
+            sb.AppendLine($"                    CreateDefaultInput = static () => new {InputTypeExpr(j)}(),");
+            sb.AppendLine($"                    SerializeInput = {dispatch}.SerializeInput_{dispatchSuffix},");
         }
         sb.AppendLine($"                }}{trailing}");
     }
@@ -330,21 +338,30 @@ internal static class ManifestSourceWriter
     {
         sb.AppendLine("file static class GeneratedHandlerDispatch");
         sb.AppendLine("{");
+        if (jobs.Any(static j => j.InputPayloadFormatName == "none" && j.InputType is null && !j.TakesArguments))
+        {
+            sb.AppendLine("    private static readonly object NoInputBoxed = default(global::Acta.NoInput);");
+            sb.AppendLine();
+        }
         for (var i = 0; i < jobs.Length; i++)
         {
             var j = jobs[i];
             var suffix = j.DispatchSuffix(i);
             var inputTypeName = InputTypeExpr(j);
             // "none" format means a parameterless data-less contract (or a zero-input handler whose
-            // input type is the NoInput sentinel). Fabricate `new TIn()` instead
-            // of deserializing: the descriptor declared no payload, so the runtime never asks a
-            // serializer to materialize this type.
+            // input type is the NoInput sentinel). Fabricate `new TIn()` (or reuse the cached boxed
+            // NoInput) instead of deserializing: the descriptor declared no payload, so the runtime
+            // never asks a serializer to materialize this type.
             var fabricateInput = j.InputPayloadFormatName == "none";
 
             sb.AppendLine(
                 $"    public static object DeserializeInput_{suffix}(global::Acta.IJobPayloadSerializer serializer, global::Acta.JobPayload payload) =>"
             );
-            if (fabricateInput)
+            if (fabricateInput && j.InputType is null && !j.TakesArguments)
+            {
+                sb.AppendLine("        NoInputBoxed;");
+            }
+            else if (fabricateInput)
             {
                 sb.AppendLine($"        new {inputTypeName}();");
             }
@@ -364,7 +381,7 @@ internal static class ManifestSourceWriter
                 sb.AppendLine();
             }
 
-            if (!j.Schedules.IsDefaultOrEmpty && j.InputPayloadFormatName != "none")
+            if (j.CanCreateDefaultInput)
             {
                 sb.AppendLine(
                     $"    public static global::Acta.JobPayload SerializeInput_{suffix}(global::Acta.IJobPayloadSerializer serializer, object value) =>"
@@ -518,7 +535,7 @@ internal static class ManifestSourceWriter
     /// <summary>
     /// <see cref="DisplayName"/> with a reference type's nullable annotation, since an argument record's member may be null.
     /// </summary>
-    private static string ArgumentTypeName(ITypeSymbol type) =>
+    internal static string ArgumentTypeName(ITypeSymbol type) =>
         type.ToDisplayString(
             SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(
                 SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier

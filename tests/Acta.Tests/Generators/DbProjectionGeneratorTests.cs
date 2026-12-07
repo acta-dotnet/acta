@@ -1,4 +1,4 @@
-using Acta.Generators;
+using Acta.Generators.Internal;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
@@ -24,6 +24,10 @@ public sealed class DbProjectionGeneratorTests
             internal static class DbCellCoercion
             {
                 public static DateTime GetDateTimeUtc(this IDataRecord reader, int ordinal) => default;
+                public static bool GetBooleanCell(this IDataRecord reader, int ordinal) => default;
+                public static byte GetByteFromNumeric(this IDataRecord reader, int ordinal) => default;
+                public static int GetInt32Cell(this IDataRecord reader, int ordinal) => default;
+                public static long GetInt64Cell(this IDataRecord reader, int ordinal) => default;
             }
         }
 
@@ -55,13 +59,10 @@ public sealed class DbProjectionGeneratorTests
             "public static global::GenTests.EnqueueOutcomeRow BindEnqueueOutcomeRow(DbDataReader r, int[] o, string? l)",
             source
         );
-        Assert.Contains("Ordinal: Convert.ToInt32(r.GetValue(o[0]), CultureInfo.InvariantCulture)", source);
-        Assert.Contains("JobId: Convert.ToInt64(r.GetValue(o[1]), CultureInfo.InvariantCulture)", source);
+        Assert.Contains("Ordinal: r.GetInt32Cell(o[0])", source);
+        Assert.Contains("JobId: r.GetInt64Cell(o[1])", source);
         Assert.Contains("JobRef: r.GetGuid(o[2])", source);
-        Assert.Contains(
-            "Action: (global::GenTests.ProjectionAction)Convert.ToByte(r.GetValue(o[3]), CultureInfo.InvariantCulture)",
-            source
-        );
+        Assert.Contains("Action: (global::GenTests.ProjectionAction)r.GetByteFromNumeric(o[3])", source);
         Assert.Contains("internal static void __ActaTryResolveDbProjection<T>(ref Func<DbDataReader, T>? read, string? ledger)", source);
         Assert.Contains("if (typeof(T) == typeof(global::GenTests.EnqueueOutcomeRow))", source);
         Assert.Contains(
@@ -114,15 +115,12 @@ public sealed class DbProjectionGeneratorTests
 
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindCodedRow");
+        Assert.Contains("Open: global::GenTests.OpenCodeExtensions.FromId(r.GetByteFromNumeric(o[0]))", source);
         Assert.Contains(
-            "Open: global::GenTests.OpenCodeExtensions.FromId(Convert.ToByte(r.GetValue(o[0]), CultureInfo.InvariantCulture))",
+            "MaybeOpen: r.IsDBNull(o[1]) ? null : global::GenTests.OpenCodeExtensions.FromId(r.GetByteFromNumeric(o[1]))",
             source
         );
-        Assert.Contains(
-            "MaybeOpen: r.IsDBNull(o[1]) ? null : global::GenTests.OpenCodeExtensions.FromId(Convert.ToByte(r.GetValue(o[1]), CultureInfo.InvariantCulture))",
-            source
-        );
-        Assert.Contains("Plain: (global::GenTests.PlainCode)Convert.ToByte(r.GetValue(o[2]), CultureInfo.InvariantCulture)", source);
+        Assert.Contains("Plain: (global::GenTests.PlainCode)r.GetByteFromNumeric(o[2])", source);
     }
 
     [Fact]
@@ -195,7 +193,7 @@ public sealed class DbProjectionGeneratorTests
 
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindPayloadRow");
-        Assert.Contains("Id: Convert.ToInt32(r.GetValue(o[0]), CultureInfo.InvariantCulture)", source);
+        Assert.Contains("Id: r.GetInt32Cell(o[0])", source);
         Assert.Contains("Name: r.IsDBNull(o[1]) ? null : r.GetString(o[1])", source);
         Assert.Contains("Payload: (byte[])r.GetValue(o[2])", source);
         Assert.Contains("CreatedAtUtc: r.GetDateTimeUtc(o[3])", source);

@@ -37,6 +37,7 @@ internal static class DurableNameCollector
             "WaitSignalAsync" => "signal",
             "SleepAsync" or "SleepUntilAsync" => "timer",
             "SetVariableAsync"
+            or "TryGetVariableAsync"
             or "GetVariableAsync"
             or "GetVariableOrDefaultAsync"
             or "GetOrSetVariableAsync"

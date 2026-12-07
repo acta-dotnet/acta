@@ -1,7 +1,8 @@
 using System.Linq;
+using Acta.Generators;
 using Microsoft.CodeAnalysis;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>
 /// Names the relational generators share with CodeGenerator's output, so a row binder can call into a

@@ -4,11 +4,12 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Acta.Generators;
 using Microsoft.CodeAnalysis;
-using static Acta.Generators.ActaSchemaGenerator;
 using static Acta.Generators.GeneratorText;
+using static Acta.Generators.Internal.ActaSchemaGenerator;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>Writes the <c>ActaSchema</c> table accessors, the entity manifest, and the ordinal entity binders.</summary>
 internal static class SchemaSourceWriter
@@ -80,7 +81,7 @@ internal static class SchemaSourceWriter
         return sb.ToString();
     }
 
-    // ActaSchema names a table model by its subject: JobEntity is ActaSchema.Job.
+    /// <summary>ActaSchema names a table model by its subject: JobEntity is ActaSchema.Job.</summary>
     internal static string Accessor(EntityInfo e) =>
         e.EntityName.EndsWith("Entity", StringComparison.Ordinal)
             ? e.EntityName.Substring(0, e.EntityName.Length - "Entity".Length)
@@ -121,6 +122,10 @@ internal static class SchemaSourceWriter
         {
             sb.AppendLine("                PageCompression = true,");
         }
+        if (e.RowCompression)
+        {
+            sb.AppendLine("                RowCompression = true,");
+        }
         if (e.DisableLockEscalation)
         {
             sb.AppendLine("                DisableLockEscalation = true,");
@@ -128,6 +133,14 @@ internal static class SchemaSourceWriter
         if (e.DisablePageLocks)
         {
             sb.AppendLine("                DisablePageLocks = true,");
+        }
+        if (e.FillFactor > 0)
+        {
+            sb.AppendLine($"                FillFactor = {e.FillFactor.ToString(CultureInfo.InvariantCulture)},");
+        }
+        if (e.AggressiveAutovacuum)
+        {
+            sb.AppendLine("                AggressiveAutovacuum = true,");
         }
         sb.AppendLine("                Columns = new DbColumnSpec[]");
         sb.AppendLine("                {");
@@ -141,6 +154,10 @@ internal static class SchemaSourceWriter
             $"                PrimaryKey = new DbPrimaryKeySpec(\"{e.PrimaryKeyName}\", new string[] {{ {QuotedList(e.PrimaryKeyColumns)} }}, {Bool(e.PrimaryKeyManual)})"
         );
         var pkInits = new List<string>();
+        if (e.PrimaryKeySqlServerColumns.Length > 0)
+        {
+            pkInits.Add("SqlServerColumns = new string[] { " + QuotedList(e.PrimaryKeySqlServerColumns) + " }");
+        }
         if (e.PrimaryKeyIdentity is not null)
         {
             pkInits.Add("Identity = " + StringLiteral(e.PrimaryKeyIdentity));
@@ -219,9 +236,22 @@ internal static class SchemaSourceWriter
         sb.AppendLine($"                        Filter: {StringLiteral(ix.Filter)},");
         sb.AppendLine($"                        Usage: {StringLiteral(ix.Usage)},");
         sb.Append($"                        IsUnique: {Bool(ix.IsUnique)})");
+        var inits = new List<string>(3);
         if (ix.OptimizeForSequentialKey)
         {
-            sb.Append(" { OptimizeForSequentialKey = true }");
+            inits.Add("OptimizeForSequentialKey = true");
+        }
+        if (ix.SqlServerFilter is not null)
+        {
+            inits.Add("SqlServerFilter = " + StringLiteral(ix.SqlServerFilter));
+        }
+        if (ix.OmitWhenPrimaryKeyLeads)
+        {
+            inits.Add("OmitWhenPrimaryKeyLeads = true");
+        }
+        if (inits.Count > 0)
+        {
+            sb.Append(" { ").Append(string.Join(", ", inits)).Append(" }");
         }
         sb.AppendLine(",");
     }

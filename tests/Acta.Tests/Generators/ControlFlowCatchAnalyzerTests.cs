@@ -105,6 +105,7 @@ public sealed class ControlFlowCatchAnalyzerTests
             "SetVariableAsync",
             "EnqueueChildAsync",
             "TryGetChildResultAsync",
+            "TryGetVariableAsync",
         ];
 
         var unclassified = typeof(JobContext)

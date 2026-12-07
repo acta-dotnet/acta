@@ -1,5 +1,5 @@
 using System.Globalization;
-using Acta.Generators;
+using Acta.Generators.Internal;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
@@ -23,7 +23,7 @@ public class CodeGeneratorDiagnosticTests
         };
 
         var compilation = CSharpCompilation.Create(
-            "CodeGeneratorDiagnosticTests",
+            "Acta.Tests",
             [CSharpSyntaxTree.ParseText(source)],
             referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
@@ -395,7 +395,7 @@ public class CodeGeneratorDiagnosticTests
     public void An_edit_to_another_file_reruns_no_output()
     {
         var compilation = CSharpCompilation.Create(
-            "CodeGeneratorDiagnosticTests",
+            "Acta.Tests",
             [
                 CSharpSyntaxTree.ParseText(
                     """

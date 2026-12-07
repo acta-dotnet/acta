@@ -11,7 +11,6 @@ ACTA0103 | Acta | Error | Invalid handler signature (per-variant message)
 ACTA0104 | Acta | Warning | Duplicate input type; typed enqueue cannot route uniquely
 ACTA0105 | Acta | Error | Invalid [Job] policy value (duration, bounds, undefined code)
 ACTA0106 | Acta | Warning | Duplicate contract member name; colliding members are omitted
-ACTA0107 | Acta | Error | Several input parameters (a generated JSON input record) where the AOT analyzer runs
 ACTA0108 | Acta | Warning | A schedule faster than once a minute on a job that states no EventRecording (and, per occurrence, no JobRetention)
 ACTA0121 | Acta | Error | Invalid [Schedule] declaration
 ACTA0122 | Acta | Error | Invalid schedule expression (cron, or a positive interval of days or less)
@@ -30,11 +29,3 @@ ACTA0153 | Acta | Error | Invalid [JobNamespace] name on the assembly or a class
 ACTA0154 | Acta | Error | A project with [Job] methods and no [JobNamespace] on its assembly or a job's class
 ACTA0155 | Acta | Error | A job's class without [JobNamespace] in a project whose assembly declares none, beside classes that do
 ACTA0156 | Acta | Error | Two namespaces of one project whose manifest type names differ at most in case
-ACTA0201 | ActaCodes | Error | Invalid code-family declaration
-ACTA0202 | ActaCodes | Error | Invalid [Code] value (shape or id outside 0..254)
-ACTA0203 | ActaCodes | Error | Duplicate [Code] value (code string or numeric value)
-ACTA0204 | ActaCodes | Error | Retired or reserved code identity reuse and invalid reserve declarations
-ACTA0401 | ActaSchema | Error | Incomplete schema declaration
-ACTA0402 | ActaSchema | Error | Column mapping does not match the CLR type
-ACTA0403 | ActaSchema | Error | Column DEFAULT incompatible with kind or allocation
-ACTA0501 | ActaProjection | Error | Invalid [DbProjection] materializer shape

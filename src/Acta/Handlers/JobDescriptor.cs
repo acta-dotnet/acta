@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.ComponentModel;
 
 namespace Acta;
 
@@ -7,6 +8,7 @@ namespace Acta;
 /// compile-time signature plus its <c>[Job]</c> attribute; the runtime does not re-infer result
 /// behavior at invocation time.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public sealed record JobDescriptor(
     string JobName,
     Type HandlerType,
@@ -90,11 +92,30 @@ public sealed record JobDescriptor(
     /// </summary>
     public Func<IJobPayloadSerializer, object, JobPayload>? SerializeInput { get; init; }
 
+    private static readonly Backoff DefaultBackoff = Acta.Backoff.Parse(JobDefinitionRegistration.DefaultBackoffExpression);
+
     /// <summary>
     /// Retry backoff policy as an Acta backoff expression, e.g. <c>"1m..8h x2 ~10%"</c>. Null =
-    /// framework default (<c>"1m..1d x2 ~10%"</c>) at registration.
+    /// framework default (<c>"1m..1d x2 ~10%"</c>) at registration. Parsed into <see cref="ParsedBackoff"/> as it is
+    /// set so retries never re-parse.
     /// </summary>
-    public string? Backoff { get; init; }
+    public string? Backoff
+    {
+        get => _backoff;
+        init
+        {
+            _backoff = value;
+            ParsedBackoff =
+                value is null ? DefaultBackoff
+                : Acta.Backoff.TryParse(value, out var parsed) ? parsed
+                : null;
+        }
+    }
+
+    private readonly string? _backoff;
+
+    /// <summary>The parsed <see cref="Backoff"/> policy, or null when the configured expression is invalid.</summary>
+    internal Backoff? ParsedBackoff { get; private init; } = DefaultBackoff;
 
     /// <summary>
     /// Per-attempt wall-clock cap in whole seconds. Null = framework default at registration.
@@ -149,4 +170,11 @@ public sealed record JobDescriptor(
     /// leaves every kind unknown.
     /// </summary>
     public string? DurableNames { get; init; }
+
+    /// <summary>
+    /// For a multi-parameter handler whose input is a generated argument record, the non-nullable underlying CLR type of
+    /// each parameter so Native AOT startup validation checks every parameter type against the configured JSON resolver.
+    /// Empty for zero-input and single-input handlers.
+    /// </summary>
+    public ImmutableArray<Type> InputParameterTypes { get; init; } = [];
 }

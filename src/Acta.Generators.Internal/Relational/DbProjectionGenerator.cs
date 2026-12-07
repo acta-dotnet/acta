@@ -2,13 +2,14 @@ using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
+using Acta.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using static Acta.Generators.GeneratorSymbols;
-using static Acta.Generators.ProjectionReader;
-using static Acta.Generators.ProjectionSourceWriter;
+using static Acta.Generators.Internal.ProjectionReader;
+using static Acta.Generators.Internal.ProjectionSourceWriter;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>
 /// Emits <c>DbDataReader</c> binders: for each type marked <c>[DbProjection]</c>, by position unless it
@@ -185,7 +186,7 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
                 },
             };
 
-        // A ref is a struct built from a Guid and the ledger it is addressed to: JobRef, AlertRef, WorkerRef.
+        /// <summary>A ref is a struct built from a Guid and the ledger it is addressed to: JobRef, AlertRef, WorkerRef.</summary>
         internal static bool IsRef(ITypeSymbol type) =>
             type is INamedTypeSymbol { TypeKind: TypeKind.Struct } named
             && named.InstanceConstructors.Any(static c =>

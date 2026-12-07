@@ -80,8 +80,13 @@
   </Target>
 
   <ItemGroup>
-    <!-- Generates the code families, the system-job manifest, the table binders, and the row projections. -->
+    <!-- Consumer generators (system-job manifest and durable names) plus repo-internal code/schema/projection generators. -->
     <ProjectReference Include="..\Acta.Generators\Acta.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference
+      Include="..\Acta.Generators.Internal\Acta.Generators.Internal.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
     <!-- Generated per-handler invokers call ActivatorUtilities.CreateInstance<T>(IServiceProvider).
          Carried transitively so consuming assemblies (how-tos / user manifests) compile cleanly
          without an explicit reference. -->

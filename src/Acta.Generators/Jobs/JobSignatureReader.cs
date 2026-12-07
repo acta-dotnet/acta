@@ -350,6 +350,87 @@ internal static class JobSignatureReader
     }
 
     /// <summary>
+    /// True when <c>new T()</c> compiles inside <paramref name="compilationAssembly"/> and yields a non-null instance.
+    /// Rejects arrays, tuples, <c>Nullable&lt;T&gt;</c>, ref structs, abstract/interface/delegate types, types whose
+    /// parameterless constructor is inaccessible, obsolete, or experimental, and types with unsatisfied C#
+    /// <c>required</c> members.
+    /// </summary>
+    internal static bool CanDefaultConstruct(ITypeSymbol type, IAssemblySymbol compilationAssembly)
+    {
+        if (type is not INamedTypeSymbol nt)
+        {
+            return false;
+        }
+        if (
+            nt.IsRefLikeType
+            || nt.IsAbstract
+            || nt.IsTupleType
+            || nt.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            || nt.TypeKind is TypeKind.Interface or TypeKind.Delegate or TypeKind.Error or TypeKind.Unknown
+        )
+        {
+            return false;
+        }
+        if (nt.TypeKind == TypeKind.Enum)
+        {
+            return true;
+        }
+
+        var ctor = nt.InstanceConstructors.FirstOrDefault(static c => c.Parameters.IsEmpty);
+        if (ctor is null)
+        {
+            return false;
+        }
+
+        var accessible =
+            ctor.DeclaredAccessibility == Accessibility.Public
+            || (
+                ctor.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
+                && (
+                    SymbolEqualityComparer.Default.Equals(nt.ContainingAssembly, compilationAssembly)
+                    || nt.ContainingAssembly.GivesAccessTo(compilationAssembly)
+                )
+            );
+        if (!accessible)
+        {
+            return false;
+        }
+
+        if (
+            ctor.GetAttributes()
+                .Any(static a =>
+                    a.AttributeClass is not null
+                    && TypeFullName(a.AttributeClass)
+                        is "System.ObsoleteAttribute"
+                            or "System.Diagnostics.CodeAnalysis.ExperimentalAttribute"
+                            or "System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute"
+                            or "System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute"
+                            or "System.Runtime.Versioning.RequiresPreviewFeaturesAttribute"
+                )
+        )
+        {
+            return false;
+        }
+
+        var setsRequired = ctor.GetAttributes()
+            .Any(static a =>
+                a.AttributeClass is not null
+                && TypeFullName(a.AttributeClass) == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"
+            );
+        if (setsRequired)
+        {
+            return true;
+        }
+
+        return !GeneratorSymbols
+            .SelfAndBaseTypes(nt)
+            .TakeWhile(static t => t.SpecialType != SpecialType.System_Object)
+            .Any(static t =>
+                t.GetMembers().Any(static m => m is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true })
+            );
+    }
+
+    /// <summary>
     /// Arity-suffixed metadata name (e.g. `System.Threading.Tasks.Task`1`) for comparison
     /// against the *MetadataName constants in ActaManifestGenerator.
     /// </summary>

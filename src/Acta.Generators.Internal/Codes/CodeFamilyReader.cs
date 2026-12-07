@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using Acta.Generators;
 using Microsoft.CodeAnalysis;
-using static Acta.Generators.CodeGenerator;
+using static Acta.Generators.Internal.CodeGenerator;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>Reads one code family's <c>[CodeKind]</c>, members, and reservations, with the ACTA020x checks.</summary>
 internal static class CodeFamilyReader
@@ -35,7 +36,7 @@ internal static class CodeFamilyReader
                     Fatal: true
                 )
             );
-            return enumType.Name; // Placeholder: emission skips on diagnostic anyway.
+            return enumType.Name; // Fallback value; emission skips on fatal diagnostic.
         }
 
         if (!IsValidCodeShape(declaredKind))

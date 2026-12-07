@@ -12,4 +12,7 @@ public static class FormatInvoiceHandler
 {
     [Job("format-invoice")]
     public static InvoiceLine Run(int invoiceId, string customer) => new($"{customer}-{invoiceId}");
+
+    [Job("format-invoice-complex")]
+    public static InvoiceLine RunComplex(InvoiceLine line, int? count, string? note) => new($"{line.Text}:{count}:{note}");
 }

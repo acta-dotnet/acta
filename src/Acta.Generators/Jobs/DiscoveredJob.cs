@@ -44,6 +44,7 @@ internal sealed record DiscoveredJob(
     string? RunbookUrl,
     string? DisplayName,
     string? Description,
+    bool CanCreateDefaultInput,
     ImmutableArray<DiscoveredSchedule> Schedules,
     Location Location,
     ImmutableArray<DiagnosticRecord> Diagnostics

@@ -12,7 +12,7 @@ internal static class ShippedCode
         .. Directory
             .EnumerateFiles(Path.Combine(IntegrationConfig.FindRepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories)
             .Select(Path.GetFileNameWithoutExtension)
-            .Where(name => name != "Acta.Generators")
+            .Where(name => name is not ("Acta.Generators" or "Acta.Generators.Internal"))
             .Select(name => Assembly.Load(name!)),
     ];
 

@@ -92,16 +92,6 @@ internal static class ManifestDiagnostics
         helpLinkUri: HelpBase + "acta0106"
     );
 
-    internal static readonly DiagnosticDescriptor GeneratedInputAot = new(
-        id: "ACTA0107",
-        title: "A multi-parameter handler needs a declared input under Native AOT",
-        messageFormat: "{0}",
-        category: "Acta",
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        helpLinkUri: HelpBase + "acta0107"
-    );
-
     internal static readonly DiagnosticDescriptor FrequentSchedule = new(
         id: "ACTA0108",
         title: "A job on a schedule faster than once a minute should state what it keeps",
@@ -399,16 +389,6 @@ internal static class ManifestDiagnostics
         new(
             ContractCollision,
             $"`[Job(\"{job.JobName}\")]` produces generated member `{memberName}`, which collides with another job's in this manifest, or with `Descriptors`, the manifest type name, or an `object` member, once separators are removed and case is ignored (e.g. `send-mail` and `sendmail`, or `descriptors`). Rename the job for a call factory; the colliding members are omitted (`Descriptors` and the typed/raw enqueue paths are unaffected).",
-            job.Location
-        );
-
-    /// <summary>
-    /// ACTA0107: a JSON argument record in a project the AOT analyzer runs on (error; the job stays in the manifest).
-    /// </summary>
-    public static DiagnosticRecord GeneratedInputUnderAot(DiscoveredJob job) =>
-        new(
-            GeneratedInputAot,
-            $"Job '{job.JobName}' takes several input parameters, so its input record is generated, and System.Text.Json writes no metadata for a generated type: under Native AOT the first enqueue would throw. Declare the input record and give the handler that one parameter.",
             job.Location
         );
 

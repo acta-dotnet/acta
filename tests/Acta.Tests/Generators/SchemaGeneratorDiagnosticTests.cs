@@ -1,4 +1,4 @@
-using Acta.Generators;
+using Acta.Generators.Internal;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;

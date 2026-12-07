@@ -669,46 +669,75 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Empty(Of(result, "ACTA0104"));
     }
 
-    // ACTA0107: a generated JSON input record where the AOT analyzer runs
+    // Multi-parameter handlers emit AOT-safe JSON converters and InputParameterTypes, so Native AOT needs no ACTA0107 error.
 
-    [Fact]
-    public void Several_input_parameters_under_the_aot_analyzer_error_ACTA0107_and_keep_the_job_in_the_manifest()
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData(null)]
+    public void Several_input_parameters_emit_aot_safe_json_codec_without_errors(string? enableAotAnalyzer)
     {
-        var result = RunGenerator(AotSource(TwoParameters), null, out _, "true");
+        var result = RunGenerator(AotSource(TwoParameters), null, out var output, enableAotAnalyzer);
 
-        var error = Assert.Single(Of(result, "ACTA0107"));
-        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
-        Assert.Equal(
-            "Job 'add-two' takes several input parameters, so its input record is generated, and System.Text.Json writes no "
-                + "metadata for a generated type: under Native AOT the first enqueue would throw. Declare the input record and "
-                + "give the handler that one parameter.",
-            error.GetMessage()
-        );
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
         var manifest = Assert.Single(result.GeneratedTrees).ToString();
         Assert.Contains("JobName: \"add-two\"", manifest);
         Assert.Contains("AddTwo(int left, int right)", manifest);
+        Assert.Contains("GeneratedArgsJsonRegistration", manifest);
+        Assert.Contains("ArgsJsonConverter_", manifest);
+        Assert.Contains("InputParameterTypes", manifest);
     }
 
-    [Theory]
-    [InlineData("false")]
-    [InlineData(null)]
-    public void Several_input_parameters_without_the_aot_analyzer_are_silent(string? enableAotAnalyzer)
+    [Fact]
+    public void Several_input_parameters_with_nested_nullable_reference_types_compile_without_warnings_under_nullable_enable()
     {
-        var result = RunGenerator(AotSource(TwoParameters), null, out _, enableAotAnalyzer);
+        var source = """
+            #nullable enable
+            using System.Collections.Generic;
+            using Acta;
 
-        Assert.Empty(Of(result, "ACTA0107"));
+            namespace GenTests;
+
+            public static class NestedNullableHandler
+            {
+                [Job("nested-nullable")]
+                public static void Run(
+                    List<string?> items,
+                    Dictionary<string, string?>? map,
+                    string?[] tags,
+                    KeyValuePair<string, string?> pair,
+                    KeyValuePair<string, string?>? optionalPair,
+                    int? count
+                ) { }
+            }
+            """;
+
+        var result = RunGenerator(source, null, out var output, enableAotAnalyzer: "true");
+
+        Assert.Empty(result.Diagnostics);
+        var diagnostics = output
+            .GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .ToArray();
+        Assert.Empty(diagnostics);
+        var manifest = Assert.Single(result.GeneratedTrees).ToString();
+        Assert.Contains("ArgsJsonConverter_", manifest);
+        Assert.Contains("typeof(global::System.Collections.Generic.List<string>)", manifest);
     }
 
-    // A declared input, no input, or a custom format's record is not System.Text.Json's to describe.
     [Theory]
     [InlineData("[Job(\"one-input\")] public static void Run(Input input) { }")]
     [InlineData("[Job(\"no-input\")] public static void Run() { }")]
     [InlineData("[Job(\"packed-two\", InputFormat = \"packed\")] public static void Run(int left, int right) { }")]
-    public void A_declared_input_no_input_or_custom_format_under_the_aot_analyzer_is_silent(string handler)
+    public void A_declared_input_no_input_or_custom_format_under_the_aot_analyzer_emits_no_args_json_codec(string handler)
     {
-        var result = RunGenerator(AotSource(handler), null, out _, "true");
+        var result = RunGenerator(AotSource(handler), null, out var output, "true");
 
-        Assert.Empty(Of(result, "ACTA0107"));
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
+        var manifest = Assert.Single(result.GeneratedTrees).ToString();
+        Assert.DoesNotContain("GeneratedArgsJsonRegistration", manifest);
     }
 
     private const string TwoParameters = "[Job(\"add-two\")] public static void Run(int left, int right) { }";
@@ -1107,7 +1136,29 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("bad-backoff-length", Backoff = "1s..2s exact exact exact exact exact exact exact exact exact exact exact")]
+                [Job("bad-backoff-length", Backoff = "1s..2s                                                     x2 ~10%")]
+                public static void Run() { }
+            }
+            """
+        );
+
+        Assert.Single(Of(result, "ACTA0105"));
+    }
+
+    [Theory]
+    [InlineData("1s..2s exact")]
+    [InlineData("1s..2s x2 x3")]
+    [InlineData("1s..2s ~10% ~20%")]
+    public void Backoff_removed_exact_or_duplicate_clauses_error_ACTA0105(string expression)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Acta;
+            namespace GenTests;
+
+            public static class Handler
+            {
+                [Job("bad-backoff-clause", Backoff = "{{expression}}")]
                 public static void Run() { }
             }
             """

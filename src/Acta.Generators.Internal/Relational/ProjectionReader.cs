@@ -1,11 +1,12 @@
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
+using Acta.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using static Acta.Generators.DbProjectionGenerator;
+using static Acta.Generators.Internal.DbProjectionGenerator;
 
-namespace Acta.Generators;
+namespace Acta.Generators.Internal;
 
 /// <summary>Reads a <c>[DbProjection]</c> or resolved row type: its constructor, its members, and the binder it can take.</summary>
 internal static class ProjectionReader
@@ -21,15 +22,17 @@ internal static class ProjectionReader
         return Transform(type, byName);
     }
 
-    // DbProjectionResolver.Resolve<T>(), matched by shape: the resolver is this generator's own output, so the
-    // call cannot bind to a symbol while the generator runs.
+    /// <summary>
+    /// <c>DbProjectionResolver.Resolve&lt;T&gt;()</c>, matched by shape: the resolver is this generator's own output, so the
+    /// call cannot bind to a symbol while the generator runs.
+    /// </summary>
     internal static bool IsResolveCall(SyntaxNode node) =>
         node is GenericNameSyntax { Identifier.ValueText: "Resolve", TypeArgumentList.Arguments.Count: 1 } name
         && name.Parent is MemberAccessExpressionSyntax access
         && access.Name == name
         && access.Expression is IdentifierNameSyntax { Identifier.ValueText: "DbProjectionResolver" };
 
-    // A type parameter is left to the concrete call that supplies it.
+    /// <summary>A type parameter is left to the concrete call that supplies it.</summary>
     internal static ProjectionInfo? TransformResolved(GeneratorSyntaxContext ctx, CancellationToken ct) =>
         ctx.SemanticModel.GetTypeInfo(((GenericNameSyntax)ctx.Node).TypeArgumentList.Arguments[0], ct).Type is INamedTypeSymbol type
             ? Transform(type, byName: true)
