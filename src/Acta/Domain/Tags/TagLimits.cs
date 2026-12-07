@@ -1,7 +1,7 @@
 namespace Acta;
 
-/// <summary>Public validation limits shared by tag writes and typed tag filters.</summary>
-public static class TagLimits
+/// <summary>Validation limits shared by tag writes and typed tag filters.</summary>
+internal static class TagLimits
 {
     public const int MaxTagsPerTarget = 32;
     public const int MaxFiltersPerQuery = 16;

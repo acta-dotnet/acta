@@ -27,7 +27,7 @@ public sealed class ExtendWorkerLeasesReviveSpec : ActaRuntimeTestBase<Conforman
     {
         var ct = TestContext.Current.CancellationToken;
         var workers = Services.GetRequiredService<WorkersOperations>();
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
 
         var (ns, revivedId) = await StartWorkerAsync("revived-host", ct);
         var (_, drainingId) = await StartWorkerAsync("revived-draining-host", ct);

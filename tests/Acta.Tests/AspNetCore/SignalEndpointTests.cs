@@ -73,7 +73,7 @@ public sealed class SignalEndpointTests
         var fakes = new FakeOperations();
         var (app, client) = await TestDashboardHost.StartAsync(
             options => options.EnableControls = true,
-            configureBuilder: builder => builder.Services.Configure<JobsOptions>(options => options.MaxInlinePayloadBytes = 4),
+            configureBuilder: builder => builder.Services.Configure<JobsOptions>(options => options.Advanced.MaxInlinePayloadBytes = 4),
             fakes: fakes
         );
         await using var _ = app;

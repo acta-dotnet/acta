@@ -20,7 +20,7 @@ public sealed class WorkerExecutorAttemptContextTests
     [InlineData(64 * 1024)]
     public async Task Handler_writes_are_capped_at_the_configured_inline_payload_size(int? configuredCap)
     {
-        var expectedCap = configuredCap ?? new JobsOptions().MaxInlinePayloadBytes;
+        var expectedCap = configuredCap ?? new JobsOptions().Advanced.MaxInlinePayloadBytes;
         var harness = new WorkerExecutorHarness(maxInlinePayloadBytes: configuredCap);
         var oversized = new string('x', expectedCap + 1024);
         PayloadTooLargeException? rejected = null;

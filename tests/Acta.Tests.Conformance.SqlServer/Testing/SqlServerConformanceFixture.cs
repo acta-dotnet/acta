@@ -355,8 +355,8 @@ public sealed partial class SqlServerConformanceFixture : IConformanceFixture
         {
             opts.ConnectionString = connectionString;
             opts.Schema = schemaName;
-            opts.DeadlockRetryAttempts = 1;
-            opts.CommandTimeout = SpecWaits.Gate;
+            opts.Advanced.DeadlockRetryAttempts = 1;
+            opts.Advanced.CommandTimeout = SpecWaits.Gate;
         });
     }
 

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace Acta;
 
 /// <summary>
@@ -6,4 +8,5 @@ namespace Acta;
 /// never write it; the generator places it in the descriptor's <c>InputType</c> so payload-less jobs
 /// keep the non-null "one input type" shape, and it always maps to <see cref="JobPayloadFormat.None"/>.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public readonly record struct NoInput;

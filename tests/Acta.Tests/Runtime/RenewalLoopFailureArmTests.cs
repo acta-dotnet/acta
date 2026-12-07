@@ -26,7 +26,7 @@ public sealed class RenewalLoopFailureArmTests
     private const int LeaseTtlSeconds = 80;
 
     private static IOptions<JobsOptions> LoopOptions() =>
-        Options.Create(new JobsOptions { HeartbeatInterval = Interval, LeaseTtlSeconds = LeaseTtlSeconds });
+        Options.Create(new JobsOptions { Advanced = { HeartbeatInterval = Interval, LeaseTtlSeconds = LeaseTtlSeconds } });
 
     private static readonly WorkerRegistration Registration = new("orders", null, null, new("default", []), []);
 

@@ -131,7 +131,7 @@ public static class ActaDashboardEndpointRouteBuilderExtensions
         {
             var headers = httpContext.Response.Headers;
             headers.CacheControl = isIndex ? "no-cache" : "public, max-age=31536000, immutable";
-            if (options.AddSecurityHeaders)
+            if (options.Advanced.AddSecurityHeaders)
             {
                 headers["X-Content-Type-Options"] = "nosniff";
                 headers["Referrer-Policy"] = "no-referrer";

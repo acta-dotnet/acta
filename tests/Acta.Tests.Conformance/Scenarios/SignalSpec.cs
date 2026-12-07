@@ -36,8 +36,8 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         _wakeup = services.AddWakeupParkProbe();
         services.Configure<JobsOptions>(o =>
         {
-            o.RunSystemJobs = false;
-            o.SafetyPollInterval = SafetyPoll;
+            o.Advanced.RunSystemJobs = false;
+            o.Advanced.SafetyPollInterval = SafetyPoll;
         });
     }
 

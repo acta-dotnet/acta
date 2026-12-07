@@ -10,6 +10,10 @@ namespace Acta;
 [JsonConverter(typeof(JsonStringEnumConverter<ControlAction>))]
 public enum ControlAction : byte
 {
+    /// <summary>Uninitialized control outcome.</summary>
+    [JsonStringEnumMemberName("unspecified")]
+    Unspecified = 0,
+
     /// <summary>The transition was applied.</summary>
     [JsonStringEnumMemberName("applied")]
     Applied = 1,

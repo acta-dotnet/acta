@@ -1,25 +1,26 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Acta.Tests.Architecture;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace Acta.Tests.Architecture;
 
 /// <summary>
-/// Mechanical enforcement of the production comment-style policy over the runtime core and the three
-/// durable SQL providers. Five checks: no stale-marker tokens, ASCII-only comment text (bans emoji,
-/// arrows, em dashes and other decorative symbols), XML doc blocks within eight lines (a wire record's
-/// param lines aside), no comment that narrates history, and no <c>&lt;remarks&gt;</c> on internal types.
-/// Every check holds with no exception.
+/// Mechanical enforcement of the production comment-style policy across <c>src/</c>: no stale-marker tokens,
+/// ASCII-only comment text, no comment narrating history, no <c>&lt;remarks&gt;</c> on internal types, no
+/// <c>//</c> comments on public/internal/protected declarations (use <c>///</c> XML docs), and XML doc blocks
+/// within eight lines across the core and SQL providers.
 /// </summary>
 public sealed partial class CommentStyleTests
 {
     /// <summary>
-    /// Source roots subject to the comment-style policy: the runtime core plus the three durable SQL
-    /// providers (matching AotPolicyTests). Acta.AspNetCore (HTTP API), Acta.Dashboard (web dashboard), Acta.Redis
-    /// (optional wakeup), and Acta.Testing (test-support) ship too but are out of this boundary by design.
+    /// Core runtime and durable SQL providers held to the eight-line XML doc block ceiling.
+    /// All other comment-style checks apply across every project under <c>src/</c>.
     /// </summary>
-    private static readonly string[] ProductionRoots = ["src/Acta", "src/Acta.SqlServer", "src/Acta.Postgres", "src/Acta.Sqlite"];
+    private static readonly string[] CoreXmlDocLengthRoots = ["src/Acta", "src/Acta.SqlServer", "src/Acta.Postgres", "src/Acta.Sqlite"];
 
     private const int MaxXmlDocBlockLines = 8;
 
@@ -99,7 +100,7 @@ public sealed partial class CommentStyleTests
         var wireRecords = WireRecordNames(repoRoot);
         var oversized = new List<(string, string?)>();
 
-        foreach (var path in EnumerateProductionFiles(repoRoot))
+        foreach (var path in EnumerateFiles(repoRoot, CoreXmlDocLengthRoots))
         {
             var lines = File.ReadAllLines(path);
             var start = -1;
@@ -205,6 +206,45 @@ public sealed partial class CommentStyleTests
         AssertClean(failures, "an internal type carries <remarks>. Fold the text into the summary or delete it.");
     }
 
+    [Fact]
+    public void Public_and_internal_declarations_use_xml_docs_not_line_comments()
+    {
+        var repoRoot = ResolveRepoRoot();
+        var failures = new List<string>();
+
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var path in EnumerateProductionFiles(repoRoot))
+        {
+            var relative = RelativeTo(repoRoot, path);
+            var root = CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path, cancellationToken: ct).GetCompilationUnitRoot(ct);
+            foreach (var member in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
+            {
+                var mods = member.Modifiers;
+                if (!mods.Any(SyntaxKind.PublicKeyword) && !mods.Any(SyntaxKind.InternalKeyword) && !mods.Any(SyntaxKind.ProtectedKeyword))
+                {
+                    continue;
+                }
+
+                // Check leading trivia directly on the first modifier token: attribute-list comments stay exempt per CONTRIBUTING.md (CS1587).
+                var firstModifier = mods[0];
+                foreach (var trivia in firstModifier.LeadingTrivia)
+                {
+                    if (trivia.IsKind(SyntaxKind.SingleLineCommentTrivia))
+                    {
+                        var line = trivia.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                        failures.Add($"{relative}({line}): // comment on declaration ({firstModifier.ValueText}); use /// XML doc");
+                        break;
+                    }
+                }
+            }
+        }
+
+        AssertClean(
+            failures,
+            "public, internal, and protected declarations use /// XML doc comments, not // line comments (CONTRIBUTING.md)."
+        );
+    }
+
     private static void AssertClean(List<string> failures, string message)
     {
         if (failures.Count > 0)
@@ -261,7 +301,14 @@ public sealed partial class CommentStyleTests
 
     private static IEnumerable<string> EnumerateProductionFiles(string repoRoot)
     {
-        foreach (var root in ProductionRoots)
+        var srcDir = Path.Combine(repoRoot, "src");
+        var roots = Directory.EnumerateDirectories(srcDir).Select(dir => "src/" + Path.GetFileName(dir));
+        return EnumerateFiles(repoRoot, roots);
+    }
+
+    private static IEnumerable<string> EnumerateFiles(string repoRoot, IEnumerable<string> roots)
+    {
+        foreach (var root in roots)
         {
             var dir = Path.Combine(repoRoot, root);
             if (!Directory.Exists(dir))
@@ -271,7 +318,11 @@ public sealed partial class CommentStyleTests
             foreach (var path in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
             {
                 var normalized = Normalize(path);
-                if (normalized.Contains("/obj/", StringComparison.Ordinal) || normalized.Contains("/bin/", StringComparison.Ordinal))
+                if (
+                    normalized.Contains("/obj/", StringComparison.Ordinal)
+                    || normalized.Contains("/bin/", StringComparison.Ordinal)
+                    || normalized.Contains("/DashboardApp/", StringComparison.Ordinal)
+                )
                 {
                     continue;
                 }

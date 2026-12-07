@@ -216,7 +216,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
     /// pin follows a configured interval instead of a copied constant.
     /// </summary>
     private int RearmDelaySeconds =>
-        (int)Math.Ceiling(Services.GetRequiredService<IOptions<JobsOptions>>().Value.SafetyPollInterval.TotalSeconds);
+        (int)Math.Ceiling(Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.SafetyPollInterval.TotalSeconds);
 
     // The id comes from the runtime's descriptor index, which a fact empties to forget a job, so each is kept from its
     // first lookup, made before the fact removes it.

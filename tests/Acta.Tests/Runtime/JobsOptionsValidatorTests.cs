@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -45,7 +46,7 @@ public sealed class JobsOptionsValidatorTests
     [Fact]
     public void MaxInlinePayloadBytes_below_one_fails()
     {
-        var result = Validate(o => o.MaxInlinePayloadBytes = 0);
+        var result = Validate(o => o.Advanced.MaxInlinePayloadBytes = 0);
         Assert.True(result.Failed);
         Assert.Contains("MaxInlinePayloadBytes", result.FailureMessage);
     }
@@ -77,7 +78,7 @@ public sealed class JobsOptionsValidatorTests
     [Fact]
     public void Negative_LeaseTtlSeconds_fails()
     {
-        var result = Validate(o => o.LeaseTtlSeconds = -5);
+        var result = Validate(o => o.Advanced.LeaseTtlSeconds = -5);
         Assert.True(result.Failed);
         Assert.Contains("LeaseTtl, is four heartbeats", result.FailureMessage);
     }
@@ -85,7 +86,7 @@ public sealed class JobsOptionsValidatorTests
     [Fact]
     public void Negative_WorkerDeadAfter_fails()
     {
-        var result = Validate(o => o.WorkerDeadAfter = TimeSpan.FromSeconds(-5));
+        var result = Validate(o => o.Advanced.WorkerDeadAfter = TimeSpan.FromSeconds(-5));
         Assert.True(result.Failed);
         Assert.Contains("WorkerDeadAfter", result.FailureMessage);
     }
@@ -93,7 +94,7 @@ public sealed class JobsOptionsValidatorTests
     [Fact]
     public void HeartbeatInterval_non_positive_fails()
     {
-        var result = Validate(o => o.HeartbeatInterval = TimeSpan.Zero);
+        var result = Validate(o => o.Advanced.HeartbeatInterval = TimeSpan.Zero);
         Assert.True(result.Failed);
         Assert.Contains("HeartbeatInterval", result.FailureMessage);
     }
@@ -102,7 +103,7 @@ public sealed class JobsOptionsValidatorTests
     public void A_heartbeat_under_a_quarter_second_fails_under_its_own_name()
     {
         // The lease is four heartbeats in whole seconds, so under 250 ms it would be zero.
-        var result = Validate(o => o.HeartbeatInterval = TimeSpan.FromMilliseconds(200));
+        var result = Validate(o => o.Advanced.HeartbeatInterval = TimeSpan.FromMilliseconds(200));
         Assert.True(result.Failed);
         Assert.Contains("HeartbeatInterval must be at least 250 ms", result.FailureMessage);
         Assert.DoesNotContain("LeaseTtlSeconds", result.FailureMessage);
@@ -114,9 +115,9 @@ public sealed class JobsOptionsValidatorTests
         // Lease 60s, heartbeat 45s: 60 < 90, so a live worker's own jobs would reclaim mid-run.
         var result = Validate(o =>
         {
-            o.HeartbeatInterval = TimeSpan.FromSeconds(45);
-            o.LeaseTtlSeconds = 60;
-            o.WorkerDeadAfter = TimeSpan.FromMinutes(5);
+            o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(45);
+            o.Advanced.LeaseTtlSeconds = 60;
+            o.Advanced.WorkerDeadAfter = TimeSpan.FromMinutes(5);
         });
         Assert.True(result.Failed);
         Assert.Contains("LeaseTtl must be >= 2x HeartbeatInterval", result.FailureMessage);
@@ -128,9 +129,9 @@ public sealed class JobsOptionsValidatorTests
         // Heartbeat 45s needs dead-after >= 135s; 120s retires a worker that missed two beats.
         var result = Validate(o =>
         {
-            o.HeartbeatInterval = TimeSpan.FromSeconds(45);
-            o.LeaseTtlSeconds = 180;
-            o.WorkerDeadAfter = TimeSpan.FromSeconds(120);
+            o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(45);
+            o.Advanced.LeaseTtlSeconds = 180;
+            o.Advanced.WorkerDeadAfter = TimeSpan.FromSeconds(120);
         });
         Assert.True(result.Failed);
         Assert.Contains("WorkerDeadAfter must be >= 3x HeartbeatInterval", result.FailureMessage);
@@ -142,9 +143,9 @@ public sealed class JobsOptionsValidatorTests
         // Dead-after equal to the lease window retires a worker whose leases just lapsed.
         var result = Validate(o =>
         {
-            o.HeartbeatInterval = TimeSpan.FromSeconds(30);
-            o.LeaseTtlSeconds = 180;
-            o.WorkerDeadAfter = TimeSpan.FromSeconds(180);
+            o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(30);
+            o.Advanced.LeaseTtlSeconds = 180;
+            o.Advanced.WorkerDeadAfter = TimeSpan.FromSeconds(180);
         });
         Assert.True(result.Failed);
         Assert.Contains("WorkerDeadAfter must be > LeaseTtl:", result.FailureMessage);
@@ -154,7 +155,7 @@ public sealed class JobsOptionsValidatorTests
     public void SafetyPollInterval_above_one_hour_fails()
     {
         // A likely ms-vs-s unit mistake: an hour-plus idle poll means lost-wake work sits undiscovered.
-        var result = Validate(o => o.SafetyPollInterval = TimeSpan.FromHours(2));
+        var result = Validate(o => o.Advanced.SafetyPollInterval = TimeSpan.FromHours(2));
         Assert.True(result.Failed);
         Assert.Contains("SafetyPollInterval", result.FailureMessage);
     }
@@ -170,7 +171,7 @@ public sealed class JobsOptionsValidatorTests
     [Fact]
     public void LeaseTtlSeconds_above_one_day_fails()
     {
-        var result = Validate(o => o.LeaseTtlSeconds = 90_000);
+        var result = Validate(o => o.Advanced.LeaseTtlSeconds = 90_000);
         Assert.True(result.Failed);
         Assert.Contains("LeaseTtl must be <=", result.FailureMessage);
     }
@@ -179,7 +180,7 @@ public sealed class JobsOptionsValidatorTests
     public void WorkerDeadAfter_beyond_ceiling_fails()
     {
         // An extreme TimeSpan would overflow the int-second conversion in recovery.
-        var result = Validate(o => o.WorkerDeadAfter = TimeSpan.FromDays(31));
+        var result = Validate(o => o.Advanced.WorkerDeadAfter = TimeSpan.FromDays(31));
         Assert.True(result.Failed);
         Assert.Contains("WorkerDeadAfter must be <=", result.FailureMessage);
     }
@@ -223,16 +224,55 @@ public sealed class JobsOptionsValidatorTests
     }
 
     [Fact]
+    public void Unspecified_contract_drift_mode_fails()
+    {
+        var result = Validate(o => o.ContractDriftMode = ContractDriftMode.Unspecified);
+
+        Assert.True(result.Failed);
+        Assert.Contains("ContractDriftMode", result.FailureMessage);
+    }
+
+    [Fact]
     public void Multiple_violations_are_all_reported()
     {
         var result = Validate(o =>
         {
             o.MaxConcurrentExecutors = -1;
-            o.MaxInlinePayloadBytes = 0;
+            o.Advanced.MaxInlinePayloadBytes = 0;
         });
         Assert.True(result.Failed);
         var failures = result.Failures!.ToList();
         Assert.Contains(failures, f => f.Contains("MaxConcurrentExecutors"));
         Assert.Contains(failures, f => f.Contains("MaxInlinePayloadBytes"));
+    }
+
+    [Fact]
+    public void Advanced_section_binds_from_configuration()
+    {
+        var options = new JobsOptions();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["MaxConcurrentExecutors"] = "16",
+                    ["Advanced:HeartbeatInterval"] = "00:00:10",
+                    ["Advanced:SafetyPollInterval"] = "00:00:05",
+                    ["Advanced:RunSystemJobs"] = "false",
+                    ["Advanced:AllowClockSkew"] = "true",
+                    ["Advanced:MaxInlinePayloadBytes"] = "2097152",
+                }
+            )
+            .Build();
+        config.Bind(options);
+
+        Assert.Equal(16, options.MaxConcurrentExecutors);
+        Assert.Equal(TimeSpan.FromSeconds(10), options.Advanced.HeartbeatInterval);
+        Assert.Equal(TimeSpan.FromSeconds(40), options.Advanced.LeaseTtl);
+        Assert.Equal(TimeSpan.FromSeconds(70), options.Advanced.WorkerDeadAfter);
+        Assert.Equal(TimeSpan.FromSeconds(5), options.Advanced.SafetyPollInterval);
+        Assert.False(options.Advanced.RunSystemJobs);
+        Assert.True(options.Advanced.AllowClockSkew);
+        Assert.Equal(2_097_152, options.Advanced.MaxInlinePayloadBytes);
+        Assert.True(Validator.Validate(name: null, options).Succeeded);
     }
 }

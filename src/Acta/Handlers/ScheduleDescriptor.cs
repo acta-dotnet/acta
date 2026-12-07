@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.ComponentModel;
 
 namespace Acta;
 
@@ -9,6 +10,7 @@ namespace Acta;
 /// calendar, if any. A calendar is bound by name alone, which resolves afresh at every evaluation.
 /// <c>StartAtUtc</c> and <c>EndBeforeUtc</c> bound the occurrences to [start, end) as UTC instants; null is unbounded.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public sealed record ScheduleDescriptor(
     string JobName,
     string ScheduleName,

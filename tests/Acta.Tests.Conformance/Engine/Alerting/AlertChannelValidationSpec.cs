@@ -66,7 +66,7 @@ public sealed class AlertChannelValidationSpec : ActaTestBase<ConformanceFixture
         });
         services.Configure<JobsOptions>(o =>
         {
-            o.RunSystemJobs = false;
+            o.Advanced.RunSystemJobs = false;
             o.AlertChannelValidationMode = mode;
         });
 

@@ -178,7 +178,7 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
             new ActaTestHostOptions
             {
                 Schema = Schema.SchemaName,
-                ConfigureServices = static services => services.Configure<JobsOptions>(o => o.RunSystemJobs = false),
+                ConfigureServices = static services => services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false),
             },
             ct
         );

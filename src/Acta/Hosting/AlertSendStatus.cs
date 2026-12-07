@@ -5,6 +5,9 @@ namespace Acta;
 /// </summary>
 public enum AlertSendStatus : byte
 {
+    /// <summary>Uninitialized delivery outcome.</summary>
+    Unspecified = 0,
+
     /// <summary>Delivered successfully; the alert is marked <c>Delivered</c>.</summary>
     Delivered = 1,
 

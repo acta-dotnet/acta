@@ -48,15 +48,16 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
     /// <summary>The per-knob floors of the claim loop, the executors, payloads, and alert delivery.</summary>
     private static void CheckLowerBounds(JobsOptions options, List<string> failures)
     {
+        var adv = options.Advanced;
         Fail(
             failures,
-            options.SafetyPollInterval < TimeSpan.FromSeconds(1),
-            "JobsOptions.SafetyPollInterval must be >= 1s: it is the idle claim loop's DB-traffic bound."
+            adv.SafetyPollInterval < TimeSpan.FromSeconds(1),
+            "JobsOptions.Advanced.SafetyPollInterval must be >= 1s: it is the idle claim loop's DB-traffic bound."
         );
         Fail(
             failures,
-            options.MinPollFloor <= TimeSpan.Zero || options.MinPollFloor > options.SafetyPollInterval,
-            "JobsOptions.MinPollFloor must be > 0 and <= SafetyPollInterval: it is the anti-spin clamp on idle sleep."
+            options.MinPollFloor <= TimeSpan.Zero || options.MinPollFloor > adv.SafetyPollInterval,
+            "JobsOptions.MinPollFloor must be > 0 and <= Advanced.SafetyPollInterval: it is the anti-spin clamp on idle sleep."
         );
         Fail(
             failures,
@@ -76,8 +77,8 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         );
         Fail(
             failures,
-            options.MaxInlinePayloadBytes < 1,
-            "JobsOptions.MaxInlinePayloadBytes must be >= 1: it is the hard cap on inline payload size."
+            adv.MaxInlinePayloadBytes < 1,
+            "JobsOptions.Advanced.MaxInlinePayloadBytes must be >= 1: it is the hard cap on inline payload size."
         );
         Fail(
             failures,
@@ -112,36 +113,37 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         // internal decoupling the benchmark and the drain specs use, which is the only way the triple
         // can be set out of proportion. Deleting them would remove the check exactly where it still
         // applies.
-        var leaseTtl = TimeSpan.FromSeconds(options.LeaseTtlSeconds);
-        var heartbeat = options.HeartbeatInterval;
-        var leaseValid = options.LeaseTtlSeconds > 0;
+        var adv = options.Advanced;
+        var leaseTtl = TimeSpan.FromSeconds(adv.LeaseTtlSeconds);
+        var heartbeat = adv.HeartbeatInterval;
+        var leaseValid = adv.LeaseTtlSeconds > 0;
         var heartbeatValid = heartbeat > TimeSpan.Zero;
 
         Fail(
             failures,
             !leaseValid,
-            "JobsOptions.HeartbeatInterval must be at least 250 ms: the lease window, LeaseTtl, is four heartbeats in whole seconds and must be at least one."
+            "JobsOptions.Advanced.HeartbeatInterval must be at least 250 ms: the lease window, LeaseTtl, is four heartbeats in whole seconds and must be at least one."
         );
-        Fail(failures, !heartbeatValid, "JobsOptions.HeartbeatInterval must be > 0: it is the lease-refresh cadence.");
+        Fail(failures, !heartbeatValid, "JobsOptions.Advanced.HeartbeatInterval must be > 0: it is the lease-refresh cadence.");
         Fail(
             failures,
-            options.WorkerDeadAfter <= TimeSpan.Zero,
-            "JobsOptions.WorkerDeadAfter must be > 0: it is the no-heartbeat window before a worker is marked Dead."
+            adv.WorkerDeadAfter <= TimeSpan.Zero,
+            "JobsOptions.Advanced.WorkerDeadAfter must be > 0: it is the no-heartbeat window before a worker is marked Dead."
         );
         Fail(
             failures,
             leaseValid && heartbeatValid && leaseTtl < heartbeat * 2,
-            "JobsOptions.LeaseTtl must be >= 2x HeartbeatInterval: a lease at or below twice the heartbeat reclaims a live worker's own jobs mid-run (double execution); 4x is the recommended margin."
+            "JobsOptions.Advanced.LeaseTtl must be >= 2x HeartbeatInterval: a lease at or below twice the heartbeat reclaims a live worker's own jobs mid-run (double execution); 4x is the recommended margin."
         );
         Fail(
             failures,
-            heartbeatValid && options.WorkerDeadAfter < heartbeat * 3,
-            "JobsOptions.WorkerDeadAfter must be >= 3x HeartbeatInterval: a smaller window retires a worker that has only missed a beat or two."
+            heartbeatValid && adv.WorkerDeadAfter < heartbeat * 3,
+            "JobsOptions.Advanced.WorkerDeadAfter must be >= 3x HeartbeatInterval: a smaller window retires a worker that has only missed a beat or two."
         );
         Fail(
             failures,
-            leaseValid && options.WorkerDeadAfter > TimeSpan.Zero && options.WorkerDeadAfter <= leaseTtl,
-            "JobsOptions.WorkerDeadAfter must be > LeaseTtl: a worker whose leases just lapsed must not be retired while it might still recover."
+            leaseValid && adv.WorkerDeadAfter > TimeSpan.Zero && adv.WorkerDeadAfter <= leaseTtl,
+            "JobsOptions.Advanced.WorkerDeadAfter must be > LeaseTtl: a worker whose leases just lapsed must not be retired while it might still recover."
         );
     }
 
@@ -151,10 +153,11 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         // Upper bounds. Generous plausibility ceilings, not policy: they catch unit mistakes
         // (milliseconds bound where seconds were meant, ticks, ms-vs-days) before a huge value
         // overflows an int-second conversion or parks data for decades.
+        var adv = options.Advanced;
         Fail(
             failures,
-            options.SafetyPollInterval > TimeSpan.FromHours(1),
-            "JobsOptions.SafetyPollInterval must be <= 1h: it bounds discovery of work with no delivered wake."
+            adv.SafetyPollInterval > TimeSpan.FromHours(1),
+            "JobsOptions.Advanced.SafetyPollInterval must be <= 1h: it bounds discovery of work with no delivered wake."
         );
         Fail(failures, options.MaxConcurrentExecutors > 1024, "JobsOptions.MaxConcurrentExecutors must be <= 1024.");
         Fail(
@@ -164,8 +167,8 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         );
         Fail(
             failures,
-            options.MaxInlinePayloadBytes > 256 * 1024 * 1024,
-            "JobsOptions.MaxInlinePayloadBytes must be <= 256 MB: larger payloads belong behind a blob reference."
+            adv.MaxInlinePayloadBytes > 256 * 1024 * 1024,
+            "JobsOptions.Advanced.MaxInlinePayloadBytes must be <= 256 MB: larger payloads belong behind a blob reference."
         );
         Fail(
             failures,
@@ -177,15 +180,15 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         // the knob a deployment can actually assign.
         Fail(
             failures,
-            options.HeartbeatInterval > TimeSpan.FromHours(6),
-            "JobsOptions.HeartbeatInterval must be <= 6 hours: the lease window derives from it at 4x and is capped at one day."
+            adv.HeartbeatInterval > TimeSpan.FromHours(6),
+            "JobsOptions.Advanced.HeartbeatInterval must be <= 6 hours: the lease window derives from it at 4x and is capped at one day."
         );
         Fail(
             failures,
-            options.LeaseTtlSeconds > 86_400,
-            "JobsOptions.LeaseTtl must be <= 86400 seconds (1 day): long-running handlers stay alive through heartbeating, not a giant lease."
+            adv.LeaseTtlSeconds > 86_400,
+            "JobsOptions.Advanced.LeaseTtl must be <= 86400 seconds (1 day): long-running handlers stay alive through heartbeating, not a giant lease."
         );
-        Fail(failures, options.WorkerDeadAfter > TimeSpan.FromDays(30), "JobsOptions.WorkerDeadAfter must be <= 30 days.");
+        Fail(failures, adv.WorkerDeadAfter > TimeSpan.FromDays(30), "JobsOptions.Advanced.WorkerDeadAfter must be <= 30 days.");
     }
 
     /// <summary>The enum knobs hold a defined member.</summary>
@@ -200,8 +203,8 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         );
         Fail(
             failures,
-            !Enum.IsDefined(options.ContractDriftMode),
-            $"JobsOptions.ContractDriftMode has undefined value {(byte)options.ContractDriftMode}."
+            options.ContractDriftMode == ContractDriftMode.Unspecified || !Enum.IsDefined(options.ContractDriftMode),
+            $"JobsOptions.ContractDriftMode has invalid value {(byte)options.ContractDriftMode} (use Warn or Fail)."
         );
     }
 

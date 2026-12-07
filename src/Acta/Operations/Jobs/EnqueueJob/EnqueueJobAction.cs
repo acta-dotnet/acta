@@ -7,6 +7,10 @@ namespace Acta;
 [JsonConverter(typeof(JsonStringEnumConverter<EnqueueJobAction>))]
 public enum EnqueueJobAction : byte
 {
+    /// <summary>Uninitialized enqueue outcome.</summary>
+    [JsonStringEnumMemberName("unspecified")]
+    Unspecified = 0,
+
     /// <summary>A fresh <c>job</c> row was inserted.</summary>
     [JsonStringEnumMemberName("inserted")]
     Inserted = 1,

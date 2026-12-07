@@ -35,7 +35,7 @@ public sealed class ReclaimStuckJobsBatchSpec : ActaRuntimeTestBase<ConformanceF
     {
         base.ConfigureServices(services, testNamespace);
         // The namespace's only claimable rows are the enqueued ones.
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
     }
 
     [Fact(

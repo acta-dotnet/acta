@@ -45,7 +45,7 @@ public sealed class ScheduleAdmitterLoopTests
             ],
             script.Steps
         );
-        Assert.Equal([options.SafetyPollInterval], script.Waits);
+        Assert.Equal([options.Advanced.SafetyPollInterval], script.Waits);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class ScheduleAdmitterLoopTests
             ],
             script.Steps
         );
-        Assert.Equal([options.SafetyPollInterval], script.Waits);
+        Assert.Equal([options.Advanced.SafetyPollInterval], script.Waits);
     }
 
     [Fact]

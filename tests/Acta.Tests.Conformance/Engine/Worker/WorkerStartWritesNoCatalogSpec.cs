@@ -113,7 +113,7 @@ public sealed class WorkerStartWritesNoCatalogSpec : ActaTestBase<ConformanceFix
                 w.Description = "replica";
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
         return services.BuildServiceProvider(validateScopes: true);
     }
 

@@ -41,7 +41,7 @@ public sealed class AlertChannelRegistrySpec : ActaTestBase<ConformanceFixture>
             j.OverrideNamespace<CopyOf<JobsOf<AlertChannelRegistrySpec>>>(OtherNamespace);
             j.AddWorker<CopyOf<JobsOf<AlertChannelRegistrySpec>>>();
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
     }
 
     [Fact(DisplayName = "Default exists per namespace and declarations override in memory")]

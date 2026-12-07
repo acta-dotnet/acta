@@ -13,7 +13,7 @@ using Xunit;
 namespace Acta.Tests.AspNetCore;
 
 /// <summary>
-/// The aggregate request-body ceiling (<see cref="JobsOptions.MaxInlinePayloadBytes"/>):
+/// The aggregate request-body ceiling (<see cref="JobsAdvancedOptions.MaxInlinePayloadBytes"/>):
 /// a declared over-limit length rejects before the body is read, a chunked body without a declared
 /// length trips the counting stream mid-read, and both surface as 413 without reaching the store.
 /// </summary>
@@ -22,7 +22,7 @@ public sealed class RequestBodyLimitTests
     private static Task<(Microsoft.AspNetCore.Builder.WebApplication App, HttpClient Client)> StartAsync(FakeOperations fakes) =>
         TestDashboardHost.StartAsync(
             configureDashboard: o => o.EnableControls = true,
-            configureBuilder: b => b.Services.Configure<JobsOptions>(o => o.MaxInlinePayloadBytes = 64),
+            configureBuilder: b => b.Services.Configure<JobsOptions>(o => o.Advanced.MaxInlinePayloadBytes = 64),
             fakes: fakes
         );
 
@@ -93,7 +93,7 @@ public sealed class RequestBodyLimitTests
         var read = false;
         var (app, client) = await TestDashboardHost.StartAsync(
             configureDashboard: o => o.EnableControls = true,
-            configureBuilder: b => b.Services.Configure<JobsOptions>(o => o.MaxInlinePayloadBytes = 64),
+            configureBuilder: b => b.Services.Configure<JobsOptions>(o => o.Advanced.MaxInlinePayloadBytes = 64),
             configureApp: app =>
                 app.Use(
                     (http, next) =>

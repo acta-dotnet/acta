@@ -40,7 +40,7 @@ public sealed class WorkerStartGateSpec : ActaStorageTestBase<ConformanceFixture
         services.Configure<JobsOptions>(o =>
         {
             o.DeploymentVersion = version;
-            o.RunSystemJobs = false;
+            o.Advanced.RunSystemJobs = false;
         });
         if (deployLog is not null)
         {

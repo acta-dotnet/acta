@@ -5,17 +5,22 @@
 ## Acta.AspNetCore
 static class Acta.AspNetCore.ActaAuthorizationOptionsExtensions
     static System.Void AddActaScopePolicies(this Microsoft.AspNetCore.Authorization.AuthorizationOptions options)
+class Acta.AspNetCore.ActaEndpointAdvancedOptions
+    .ctor()
+    System.Boolean PropagateLedgerTraceHeaders { get;set; }
+    System.Boolean RequireControlConfirmation { get;set; }
+    System.Boolean UnsafeAllowAnonymousRemoteAccess { get;set; }
+    System.Net.Http.HttpMessageHandler? LedgerHttpHandler { get;set; }
+    System.String ControlConfirmationHeaderName { get;set; }
+    System.TimeSpan LedgerRequestTimeout { get;set; }
 class Acta.AspNetCore.ActaEndpointOptions
     .ctor()
+    Acta.AspNetCore.ActaEndpointAdvancedOptions Advanced { get; }
     System.Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? ConfigureEndpoints { get;set; }
     System.Boolean EnableControls { get;set; }
     System.Boolean LocalOnly { get;set; }
-    System.Boolean RequireControlConfirmation { get;set; }
     System.Boolean RequirePermissions { get;set; }
-    System.Boolean UnsafeAllowAnonymousRemoteAccess { get;set; }
     System.Func<Microsoft.AspNetCore.Http.HttpContext, System.Net.Http.HttpRequestMessage, System.Threading.Tasks.Task>? ConfigureLedgerRequest { get;set; }
-    System.Int32 MaxReasonMessageLength { get;set; }
-    System.String ControlConfirmationHeaderName { get;set; }
 static class Acta.AspNetCore.ActaEndpointRouteBuilderExtensions
     const System.String ApiVersionSegment = "/v1"
     static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapActaApi(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, System.String pattern = "/acta/api", System.Action<Acta.AspNetCore.ActaEndpointOptions>? configure = null)
@@ -30,13 +35,14 @@ static class Acta.AspNetCore.ActaPermissions
     const System.String Read = "acta.read"
 
 ## Acta.Dashboard
+sealed class Acta.Dashboard.ActaDashboardAdvancedOptions : Acta.AspNetCore.ActaEndpointAdvancedOptions
+    .ctor()
+    System.Boolean AddSecurityHeaders { get;set; }
 static class Acta.Dashboard.ActaDashboardEndpointRouteBuilderExtensions
     static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapActa(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, System.String pattern = "/acta", System.Action<Acta.Dashboard.ActaDashboardOptions>? configure = null)
 sealed class Acta.Dashboard.ActaDashboardOptions : Acta.AspNetCore.ActaEndpointOptions
     .ctor()
-    System.Boolean AddSecurityHeaders { get;set; }
-    System.Boolean UseViteDevServer { get;set; }
-    System.String ViteDevServerUrl { get;set; }
+    Acta.Dashboard.ActaDashboardAdvancedOptions Advanced { get; }
 
 ## Acta.EntityFrameworkCore
 static class Acta.EntityFrameworkCore.ActaDbContextExtensions
@@ -63,10 +69,10 @@ static class Acta.Postgres.PostgresActaExtensions
     static Acta.IOutboxSourceBuilder UsePostgres(this Acta.IOutboxSourceBuilder source, System.String connectionString)
 static class Acta.Postgres.PostgresMigrations
     static System.String CreateOutboxScript(System.String table = "acta_outbox", System.String? schema = null)
-    static System.Threading.Tasks.Task<System.Boolean> ApplyOutboxAsync(System.String connectionString, System.String table = "acta_outbox", System.String? schema = null, System.Threading.CancellationToken cancellationToken = default)
-    static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ApplyAsync(System.String connectionString, System.String schema = "acta", System.Threading.CancellationToken cancellationToken = default)
+    static System.Threading.Tasks.Task<System.Boolean> ApplyOutboxAsync(System.String connectionString, System.String table = "acta_outbox", System.String? schema = null, System.Threading.CancellationToken ct = default)
+    static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ApplyAsync(System.String connectionString, System.String schema = "acta", System.Threading.CancellationToken ct = default)
 static class Acta.Postgres.PostgresOutboxStagingExtensions
-    static System.Threading.Tasks.Task<Acta.JobRef> AddToActaOutboxAsync(this Npgsql.NpgsqlTransaction transaction, Acta.EnqueueJobRequest request, System.String table = "acta_outbox", System.String? schema = null, System.Threading.CancellationToken cancellationToken = default)
+    static System.Threading.Tasks.Task<Acta.JobRef> AddToActaOutboxAsync(this Npgsql.NpgsqlTransaction transaction, Acta.EnqueueJobRequest request, System.String table = "acta_outbox", System.String? schema = null, System.Threading.CancellationToken ct = default)
 
 ## Acta.Redis
 static class Acta.Redis.RedisActaBuilderExtensions
@@ -76,8 +82,6 @@ sealed class Acta.Redis.RedisWakeupOptions
     .ctor()
     System.String ChannelPrefix { get;set; }
     System.String? Configuration { get;set; }
-    System.TimeSpan RemoteWakeJitter { get;set; }
-    static readonly System.TimeSpan MaxRemoteWakeJitter
 
 ## Acta.SqlServer
 static class Acta.SqlServer.SqlServerActaExtensions
@@ -87,24 +91,27 @@ static class Acta.SqlServer.SqlServerActaExtensions
     static Acta.IOutboxSourceBuilder UseSqlServer(this Acta.IOutboxSourceBuilder source, System.String connectionString)
 static class Acta.SqlServer.SqlServerMigrations
     static System.String CreateOutboxScript(System.String table = "acta_outbox", System.String? schema = null)
-    static System.Threading.Tasks.Task<System.Boolean> ApplyOutboxAsync(System.String connectionString, System.String table = "acta_outbox", System.String? schema = null, System.Threading.CancellationToken cancellationToken = default)
-    static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ApplyAsync(System.String connectionString, System.String schema = "acta", System.Threading.CancellationToken cancellationToken = default)
+    static System.Threading.Tasks.Task<System.Boolean> ApplyOutboxAsync(System.String connectionString, System.String table = "acta_outbox", System.String? schema = null, System.Threading.CancellationToken ct = default)
+    static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ApplyAsync(System.String connectionString, System.String schema = "acta", System.Threading.CancellationToken ct = default)
 static class Acta.SqlServer.SqlServerOutboxStagingExtensions
-    static System.Threading.Tasks.Task<Acta.JobRef> AddToActaOutboxAsync(this Microsoft.Data.SqlClient.SqlTransaction transaction, Acta.EnqueueJobRequest request, System.String table = "acta_outbox", System.String? schema = null, System.Threading.CancellationToken cancellationToken = default)
+    static System.Threading.Tasks.Task<Acta.JobRef> AddToActaOutboxAsync(this Microsoft.Data.SqlClient.SqlTransaction transaction, Acta.EnqueueJobRequest request, System.String table = "acta_outbox", System.String? schema = null, System.Threading.CancellationToken ct = default)
 
 ## Acta.Sqlite
 static class Acta.Sqlite.SqliteActaExtensions
     static Acta.IActaBuilder UseSqlite(this Acta.IActaBuilder builder, System.Action<Acta.SqlProviderOptions> configure)
     static Acta.IActaBuilder UseSqlite(this Acta.IActaBuilder builder, System.String connectionString, System.Action<Acta.SqlProviderOptions>? configure = null)
     static Acta.IActaBuilder UseSqliteEphemeral(this Acta.IActaBuilder builder)
+    static Acta.IActaBuilder UseSqliteFile(this Acta.IActaBuilder builder, System.String filePath, System.Action<Acta.SqlProviderOptions>? configure = null)
     static Acta.ILedgerBuilder UseSqlite(this Acta.ILedgerBuilder ledger, System.String connectionString, System.String? schema = null)
     static Acta.IOutboxSourceBuilder UseSqlite(this Acta.IOutboxSourceBuilder source, System.String connectionString)
+    static System.Threading.Tasks.Task<Acta.ActaHost> OpenSqliteAsync(System.String filePath, System.Action<Acta.IActaBuilder>? configure = null, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configureServices = null, System.Threading.CancellationToken ct = default)
+    static System.Threading.Tasks.Task<Acta.ActaHost> OpenSqliteEphemeralAsync(System.Action<Acta.IActaBuilder>? configure = null, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configureServices = null, System.Threading.CancellationToken ct = default)
 static class Acta.Sqlite.SqliteMigrations
     static System.String CreateOutboxScript(System.String table = "acta_outbox")
-    static System.Threading.Tasks.Task<System.Boolean> ApplyOutboxAsync(System.String connectionString, System.String table = "acta_outbox", System.Threading.CancellationToken cancellationToken = default)
-    static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ApplyAsync(System.String connectionString, System.String schema = "acta", System.Threading.CancellationToken cancellationToken = default)
+    static System.Threading.Tasks.Task<System.Boolean> ApplyOutboxAsync(System.String connectionString, System.String table = "acta_outbox", System.Threading.CancellationToken ct = default)
+    static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.String>> ApplyAsync(System.String connectionString, System.String schema = "acta", System.Threading.CancellationToken ct = default)
 static class Acta.Sqlite.SqliteOutboxStagingExtensions
-    static System.Threading.Tasks.Task<Acta.JobRef> AddToActaOutboxAsync(this Microsoft.Data.Sqlite.SqliteTransaction transaction, Acta.EnqueueJobRequest request, System.String table = "acta_outbox", System.Threading.CancellationToken cancellationToken = default)
+    static System.Threading.Tasks.Task<Acta.JobRef> AddToActaOutboxAsync(this Microsoft.Data.Sqlite.SqliteTransaction transaction, Acta.EnqueueJobRequest request, System.String table = "acta_outbox", System.Threading.CancellationToken ct = default)
 
 ## Acta.Testing
 sealed record Acta.Testing.ActaAdmissionReport
@@ -120,6 +127,7 @@ enum Acta.Testing.ActaRunStatus : System.Byte
     Failed = 3
     NothingClaimed = 1
     Rearmed = 4
+    Unspecified = 0
 static class Acta.Testing.ActaTestHost
     static System.Threading.Tasks.Task<Acta.Testing.IActaTestHost> StartAsync(System.Action<Acta.IActaBuilder, System.String> configureJobs, Acta.Testing.ActaTestHostOptions? options = null, System.Threading.CancellationToken ct = default)
 sealed class Acta.Testing.ActaTestHostOptions
@@ -136,10 +144,12 @@ interface Acta.Testing.IActaTestHost : System.IAsyncDisposable
     System.Threading.Tasks.Task ForceScheduleDueAsync(Acta.ScheduleLookup schedule, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task ForceTimerDueAsync(Acta.JobLookup job, System.String? name = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task ForceWaitTimeoutDueAsync(Acta.JobLookup job, System.String? name = null, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<Acta.GetJobResponse> RunToCompletionAsync(Acta.JobLookup job, System.Int32 maxTicks = 100, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.Testing.ActaAdmissionReport> AdmitOnceAsync(System.String jobNamespace, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.Testing.ActaRecoveryReport> RunRecoveryOnceAsync(System.String jobNamespace, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.Testing.ActaRunStatus> RunOnceAsync(Acta.JobLookup job, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.Testing.ActaRunStatus> RunOnceAsync(System.String jobNamespace, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<System.Int32> DrainAsync(System.Int32 maxTicks = 100, System.Threading.CancellationToken ct = default)
 
 ## Acta
 sealed record Acta.AcknowledgeAlertResponse : Acta.IAlertControlResponse
@@ -151,6 +161,12 @@ sealed record Acta.AcknowledgeAlertResponse : Acta.IAlertControlResponse
 abstract class Acta.ActaException : System.Exception
     protected .ctor(System.String? message)
     protected .ctor(System.String? message, System.Exception? innerException)
+sealed class Acta.ActaHost : System.IAsyncDisposable
+    Acta.IJobs Jobs { get; }
+    System.IServiceProvider Services { get; }
+    System.Threading.Tasks.Task StopAsync(System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.ValueTask DisposeAsync()
+    static System.Threading.Tasks.Task<Acta.ActaHost> StartAsync(System.Action<Acta.IActaBuilder> configure, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configureServices = null, System.Threading.CancellationToken ct = default)
 static class Acta.ActaServiceCollectionExtensions
     static Microsoft.Extensions.DependencyInjection.IServiceCollection UseActa(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Acta.IActaBuilder> configure)
 sealed class Acta.AlertChannelOptions
@@ -174,7 +190,6 @@ static class Acta.AlertDeliveryStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.AlertDeliveryStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.AlertDeliveryStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.AlertDeliveryStatusCode value)
@@ -194,7 +209,6 @@ static class Acta.AlertKindCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.AlertKindCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.AlertKindCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.AlertKindCode value)
@@ -227,7 +241,6 @@ static class Acta.AlertProfileCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.AlertProfileCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.AlertProfileCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.AlertProfileCode value)
@@ -253,6 +266,7 @@ enum Acta.AlertSendStatus : System.Byte
     Delivered = 1
     Permanent = 3
     Retryable = 2
+    Unspecified = 0
 enum Acta.AlertSeverityCode : System.Byte
     Critical = 40
     Error = 30
@@ -265,7 +279,6 @@ static class Acta.AlertSeverityCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.AlertSeverityCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.AlertSeverityCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.AlertSeverityCode value)
@@ -299,14 +312,7 @@ record struct Acta.Backoff
     static Acta.Backoff Exponential(System.TimeSpan initial, System.TimeSpan max, System.Double multiplier = 2)
     static Acta.Backoff Fixed(System.TimeSpan delay)
     static Acta.Backoff Parse(System.String expression)
-    static Acta.Backoff Range(System.TimeSpan initial, System.TimeSpan max)
     static System.Boolean TryParse(System.String? expression, out Acta.Backoff backoff)
-sealed class Acta.BytesJobPayloadSerializer : Acta.IJobPayloadSerializer
-    .ctor()
-    Acta.JobPayload Serialize<T>(T value)
-    Acta.JobPayloadFormat Format { get; }
-    T Deserialize<T>(Acta.JobPayload payload)
-    static Acta.BytesJobPayloadSerializer Default { get; }
 sealed class Acta.CalendarDefinitionException : Acta.ActaException
     System.Collections.Generic.IReadOnlyList<System.String> Problems { get; }
 sealed record Acta.CalendarLookup
@@ -323,7 +329,6 @@ static class Acta.CalendarRoleCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.CalendarRoleCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.CalendarRoleCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.CalendarRoleCode value)
@@ -343,7 +348,6 @@ static class Acta.CalendarStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.CalendarStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.CalendarStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.CalendarStatusCode value)
@@ -377,7 +381,6 @@ static class Acta.CheckpointKindCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.CheckpointKindCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.CheckpointKindCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.CheckpointKindCode value)
@@ -400,7 +403,6 @@ static class Acta.CheckpointStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.CheckpointStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.CheckpointStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.CheckpointStatusCode value)
@@ -411,6 +413,8 @@ sealed class Acta.CheckpointStatusCodeJsonConverter : System.Text.Json.Serializa
 sealed class Acta.ChildGroupException : Acta.ActaException
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.JobOutcome> failed)
     System.Collections.Generic.IReadOnlyList<Acta.JobOutcome> Failed { get; }
+sealed record Acta.ChildJobHandle<TResult> : Acta.EnqueueJobResponse where TResult : notnull
+    .ctor(System.Int64 JobId, Acta.JobRef JobRef, Acta.EnqueueJobAction Action)
 sealed record Acta.ChildrenWaitOutcome
     System.Boolean Succeeded { get; }
     System.Boolean TimedOut { get; }
@@ -423,31 +427,11 @@ sealed record Acta.ClearJobSignalResponse : Acta.IJobControlResponse
     System.Int64 JobId { get;init; }
     System.Nullable<Acta.JobStatusCode> Status { get;init; }
     System.String? Reason { get;init; }
-sealed class Acta.CodeAttribute : System.Attribute
-    .ctor(System.String code, System.String description)
-    Acta.CodeLifecycle Lifecycle { get;init; }
-    System.String Code { get; }
-    System.String Description { get; }
-sealed class Acta.CodeKindAttribute : System.Attribute
-    .ctor(System.String codeKind)
-    System.String CodeKind { get; }
-enum Acta.CodeLifecycle : System.Byte
-    Active = 1
-    Deprecated = 2
-    Retired = 3
-sealed record Acta.CodeManifestEntry
-    .ctor(System.String CodeKind, System.Byte Id, System.String Code, System.String Description, Acta.CodeLifecycle Lifecycle)
-    Acta.CodeLifecycle Lifecycle { get;init; }
-    System.Byte Id { get;init; }
-    System.String Code { get;init; }
-    System.String CodeKind { get;init; }
-    System.String Description { get;init; }
-static class Acta.CodeManifests
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> All { get; }
 sealed class Acta.ContractDriftException : Acta.ActaException
     .ctor(System.String message)
 enum Acta.ContractDriftMode : System.Byte
     Fail = 2
+    Unspecified = 0
     Warn = 1
 enum Acta.ControlAction : System.Byte
     Accepted = 4
@@ -455,6 +439,7 @@ enum Acta.ControlAction : System.Byte
     Applied = 1
     NotFound = 2
     Rejected = 3
+    Unspecified = 0
     VersionConflict = 5
 static class Acta.Cron
     const System.String BusinessHours = "0 9-17 * * 1-5"
@@ -503,6 +488,7 @@ enum Acta.DbProvider : System.Byte
     Postgres = 2
     SqlServer = 1
     Sqlite = 3
+    Unspecified = 0
 enum Acta.DeadlineBehaviorCode : System.Byte
     Advisory = 20
     Strict = 10
@@ -513,7 +499,6 @@ static class Acta.DeadlineBehaviorCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.DeadlineBehaviorCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.DeadlineBehaviorCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.DeadlineBehaviorCode value)
@@ -548,7 +533,6 @@ static class Acta.DefinitionStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.DefinitionStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.DefinitionStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.DefinitionStatusCode value)
@@ -568,9 +552,25 @@ sealed class Acta.DuplicateIdempotencyKeyInBatchException : Acta.ActaException
     System.String? RootJobNamespace { get; }
     static Acta.DuplicateIdempotencyKeyInBatchException ForChild(System.Int64 parentJobId, System.String idempotencyKey, System.Int32 firstOrdinal, System.Int32 secondOrdinal)
     static Acta.DuplicateIdempotencyKeyInBatchException ForRoot(System.String rootJobNamespace, System.String idempotencyKey, System.Int32 firstOrdinal, System.Int32 secondOrdinal)
+sealed class Acta.DynamicScheduleOptions
+    .ctor()
+    Acta.MisfireStrategyCode MisfireStrategy { get;set; }
+    Acta.ScheduleFullBehaviorCode FullBehavior { get;set; }
+    System.Int32 MaxOutstanding { get;set; }
+    System.Nullable<Acta.ScheduleExpireActionCode> ExpireAction { get;set; }
+    System.Nullable<System.DateTimeOffset> EndBeforeUtc { get;set; }
+    System.Nullable<System.DateTimeOffset> StartAtUtc { get;set; }
+    System.Nullable<System.TimeSpan> ExpireAfter { get;set; }
+    System.String? Availability { get;set; }
+    System.String? Description { get;set; }
+    System.String? JobNamespace { get;set; }
+    System.String? ReasonMessage { get;set; }
+    System.String? TenantName { get;set; }
+    System.String? TimeZoneId { get;set; }
 enum Acta.EnqueueJobAction : System.Byte
     Deduplicated = 2
     Inserted = 1
+    Unspecified = 0
 sealed record Acta.EnqueueJobRequest
     .ctor(System.String JobNamespace, System.String JobName, Acta.JobPayload Input = default, System.String? IdempotencyKey = null, System.String? CorrelationKey = null, System.String? ConcurrencyKey = null, System.Nullable<Acta.JobPriorityCode> Priority = null, System.Nullable<System.DateTime> NextRunAtUtc = null, System.Nullable<System.Int32> DelaySeconds = null, System.Collections.Generic.IReadOnlyList<Acta.TagInput>? Tags = null, System.Nullable<System.Int64> ParentJobId = null, System.String? TenantName = null, System.Boolean OverrideParentTenant = false, System.String? Lane = null)
     Acta.JobPayload Input { get;init; }
@@ -611,6 +611,7 @@ enum Acta.EnqueueRejectionReason : System.Byte
     TenantRequired = 6
     TenantSuspended = 2
     TenantUnknown = 3
+    Unspecified = 0
 enum Acta.EntityCode : System.Byte
     Alert = 1
     Calendar = 2
@@ -626,7 +627,6 @@ static class Acta.EntityCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.EntityCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.EntityCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.EntityCode value)
@@ -672,10 +672,12 @@ enum Acta.EventCode : System.Byte
     ScheduleOrphaned = 36
     SchedulePauseExpired = 37
     SchedulePaused = 38
+    ScheduleRemoved = 50
     ScheduleResumed = 39
     ScheduleRetimed = 40
     ScheduleSkipped = 41
     ScheduleTriggered = 42
+    ScheduleUpserted = 49
     TenantResumed = 43
     TenantSuspended = 44
     TenantUpdated = 45
@@ -689,7 +691,6 @@ static class Acta.EventCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.EventCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.EventCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.EventCode value)
@@ -707,7 +708,6 @@ static class Acta.EventRecordingCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.EventRecordingCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.EventRecordingCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.EventRecordingCode value)
@@ -767,7 +767,6 @@ static class Acta.FiringFailurePolicyCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.FiringFailurePolicyCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.FiringFailurePolicyCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.FiringFailurePolicyCode value)
@@ -775,6 +774,8 @@ sealed class Acta.FiringFailurePolicyCodeJsonConverter : System.Text.Json.Serial
     .ctor()
     Acta.FiringFailurePolicyCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.FiringFailurePolicyCode value, System.Text.Json.JsonSerializerOptions options)
+static class Acta.GeneratedJsonMetadata
+    static System.Void Register<T>(System.Func<System.Text.Json.JsonSerializerOptions, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>> factory)
 sealed record Acta.GetAlertResponse
     .ctor(Acta.AlertRef AlertRef, System.Int64 AlertId, System.String JobNamespace, System.Nullable<System.Int64> JobId, System.Nullable<Acta.JobRef> JobRef, Acta.AlertSeverityCode Severity, Acta.AlertKindCode Kind, System.String Title, System.String Message, System.String ChannelName, System.Int32 OccurrenceCount, System.Nullable<System.DateTime> ResolvedAtUtc, Acta.AlertDeliveryStatusCode DeliveryStatus, System.Int32 RetryCount, System.Nullable<System.DateTime> RetryAfterUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<System.DateTime> AcknowledgedAtUtc)
     Acta.AlertDeliveryStatusCode DeliveryStatus { get;init; }
@@ -1036,11 +1037,12 @@ sealed record Acta.GetOverviewResponse
     System.Nullable<System.Int64> OldestReadyAgeSeconds { get;init; }
     System.Nullable<System.Int64> ScheduleLagSeconds { get;init; }
 sealed record Acta.GetScheduleResponse
-    .ctor(System.Int32 ScheduleId, System.Nullable<System.Int64> JobId, System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, System.String ScheduleName, Acta.ScheduleExpressionKindCode ExpressionKind, System.String Expression, System.String TimeZoneId, Acta.MisfireStrategyCode MisfireStrategy, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.DateTime> NextEvaluationAtUtc, Acta.ScheduleEvaluationStatusCode EvaluationStatus, Acta.ScheduleStatusCode Status, System.Nullable<System.DateTime> PausedUntilUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version, System.Nullable<Acta.JobRef> JobRef, System.Int32 MaxOutstanding, System.Int32 OutstandingCount, Acta.ScheduleFullBehaviorCode FullBehavior, Acta.ScheduledDeliveryCode ScheduledDelivery, System.Nullable<System.Int32> ExpireAfterSeconds, System.Nullable<Acta.ScheduleExpireActionCode> ExpireAction, System.String? AvailabilityCalendarName, System.Nullable<System.DateTime> StartAtUtc, System.Nullable<System.DateTime> EndBeforeUtc)
+    .ctor(System.Int32 ScheduleId, System.Nullable<System.Int64> JobId, System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, System.String ScheduleName, Acta.ScheduleExpressionKindCode ExpressionKind, System.String Expression, System.String TimeZoneId, Acta.MisfireStrategyCode MisfireStrategy, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.DateTime> NextEvaluationAtUtc, Acta.ScheduleEvaluationStatusCode EvaluationStatus, Acta.ScheduleStatusCode Status, System.Nullable<System.DateTime> PausedUntilUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version, System.Nullable<Acta.JobRef> JobRef, System.Int32 MaxOutstanding, System.Int32 OutstandingCount, Acta.ScheduleFullBehaviorCode FullBehavior, Acta.ScheduledDeliveryCode ScheduledDelivery, System.Nullable<System.Int32> ExpireAfterSeconds, System.Nullable<Acta.ScheduleExpireActionCode> ExpireAction, System.String? AvailabilityCalendarName, System.Nullable<System.DateTime> StartAtUtc, System.Nullable<System.DateTime> EndBeforeUtc, Acta.ScheduleOriginCode Origin = Acta.ScheduleOriginCode.Declared, System.String? TenantName = null, System.String? InputFormat = null, System.String? InputText = null)
     Acta.MisfireStrategyCode MisfireStrategy { get;init; }
     Acta.ScheduleEvaluationStatusCode EvaluationStatus { get;init; }
     Acta.ScheduleExpressionKindCode ExpressionKind { get;init; }
     Acta.ScheduleFullBehaviorCode FullBehavior { get;init; }
+    Acta.ScheduleOriginCode Origin { get;init; }
     Acta.ScheduleStatusCode Status { get;init; }
     Acta.ScheduledDeliveryCode ScheduledDelivery { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
@@ -1065,6 +1067,9 @@ sealed record Acta.GetScheduleResponse
     System.String ScheduleName { get;init; }
     System.String TimeZoneId { get;init; }
     System.String? AvailabilityCalendarName { get;init; }
+    System.String? InputFormat { get;init; }
+    System.String? InputText { get;init; }
+    System.String? TenantName { get;init; }
 sealed record Acta.GetTenantResponse
     .ctor(System.Int32 TenantId, System.String TenantName, System.String? DisplayName, System.String? Description, Acta.TenantStatusCode Status, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version)
     Acta.TenantStatusCode Status { get;init; }
@@ -1102,6 +1107,7 @@ interface Acta.IActaBuilder
     Acta.IActaBuilder AddPipelineBehavior<TBehavior>(Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped) where TBehavior : class, Acta.IJobPipelineBehavior
     Acta.IActaBuilder AddWorker<TManifest>(System.Action<Acta.IWorkerBuilder>? configure = null) where TManifest : class, Acta.IJobManifest
     Acta.IActaBuilder ConfigureOptions(System.Action<Acta.JobsOptions> configure)
+    Acta.IActaBuilder DisableCli()
     Acta.IActaBuilder DoNotRetry<TException>() where TException : System.Exception
     Acta.IActaBuilder OverrideNamespace<TManifest>(System.String jobNamespace) where TManifest : class, Acta.IJobManifest
     Acta.IActaBuilder UseJsonPayloads(System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver resolver)
@@ -1198,7 +1204,7 @@ interface Acta.IJobs
     System.Threading.Tasks.Task<Acta.JobOutcome> WaitAsync(Acta.JobLookup job, System.Nullable<System.TimeSpan> timeout = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListJobCheckpointsResponse> ListCheckpointsAsync(Acta.ListJobCheckpointsQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListJobStepsResponse> ListStepsAsync(Acta.ListJobStepsQuery query, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.ListJobsResponse> ListAsync(Acta.ListJobsQuery query, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<Acta.ListJobsResponse> ListAsync(Acta.ListJobsQuery? query = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.PauseJobResponse> PauseAsync(Acta.JobLookup job, System.String? reasonMessage = null, System.Nullable<System.Int64> expectedVersion = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.RaiseJobSignalResponse> RaiseSignalAsync(Acta.JobLookup job, System.String name, Acta.JobPayload value, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.RaiseJobSignalResponse> RaiseSignalAsync(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
@@ -1255,8 +1261,13 @@ interface Acta.ISchedules
     System.Threading.Tasks.Task<Acta.ListSchedulesResponse> ListAsync(Acta.ListSchedulesQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.PauseScheduleResponse> PauseAsync(Acta.ScheduleLookup schedule, System.Nullable<System.DateTimeOffset> untilUtc = null, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.PreviewScheduleResponse?> PreviewAsync(Acta.ScheduleLookup schedule, System.Int32 count = 10, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<Acta.RemoveScheduleResponse> RemoveAsync(Acta.ScheduleLookup schedule, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<Acta.RemoveScheduleResponse> RemoveAsync<TInput>(System.String scheduleName, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default) where TInput : notnull
     System.Threading.Tasks.Task<Acta.ResumeScheduleResponse> ResumeAsync(Acta.ScheduleLookup schedule, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.TriggerScheduleResponse> TriggerAsync(Acta.ScheduleLookup schedule, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<Acta.UpsertScheduleResponse> UpsertAsync(Acta.ScheduleLookup schedule, Acta.UpsertScheduleRequest request, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<Acta.UpsertScheduleResponse> UpsertAsync<TInput>(System.String scheduleName, TInput input, System.String expression, System.Action<Acta.DynamicScheduleOptions>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
+    System.Threading.Tasks.Task<Acta.UpsertScheduleResponse> UpsertCalendarAsync<TInput>(System.String scheduleName, TInput input, System.String calendarName, System.Action<Acta.DynamicScheduleOptions>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
 interface Acta.ITagMutationResponse : Acta.IControlResponse
 interface Acta.ITags
     System.Threading.Tasks.Task<Acta.ListTagsResponse> ListAsync(Acta.ListTagsQuery query, System.Threading.CancellationToken ct = default)
@@ -1272,7 +1283,11 @@ interface Acta.ITenants
     System.Threading.Tasks.Task<Acta.UpdateTenantResponse> UpdateAsync(System.String tenantName, System.Int64 expectedVersion, System.String? displayName, System.String? description, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
 interface Acta.IWorkerBuilder
     Acta.IWorkerBuilder AddAlertChannel(System.String name, System.String transportKind, System.String endpoint, System.Action<Acta.AlertChannelOptions>? configure = null)
+    Acta.IWorkerBuilder AddCalendarSchedule(System.String jobName, System.String scheduleName, System.String calendarName, System.Action<Acta.ScheduleOptions>? configure = null)
+    Acta.IWorkerBuilder AddCalendarSchedule<TInput>(System.String scheduleName, System.String calendarName, System.Action<Acta.ScheduleOptions>? configure = null)
     Acta.IWorkerBuilder AddOutboxRelay(System.String sourceName, System.Action<Acta.IOutboxSourceBuilder> configure)
+    Acta.IWorkerBuilder AddSchedule(System.String jobName, System.String scheduleName, System.String expression, System.Action<Acta.ScheduleOptions>? configure = null)
+    Acta.IWorkerBuilder AddSchedule<TInput>(System.String scheduleName, System.String expression, System.Action<Acta.ScheduleOptions>? configure = null)
     System.String? Description { get;set; }
     System.String? OwnerTeam { get;set; }
 interface Acta.IWorkerWakeup
@@ -1363,6 +1378,7 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task RescheduleUntilAsync(System.DateTimeOffset resumeAtUtc, System.String? reasonMessage = null)
     System.Threading.Tasks.Task ResetStateAsync()
     System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false)
+    System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false)
     System.Threading.Tasks.Task RunStepWithCheckAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<System.Boolean>> check)
     System.Threading.Tasks.Task RunWithLockAsync(System.String key, System.Func<System.Threading.Tasks.Task> action, System.Nullable<System.TimeSpan> timeout = null)
     System.Threading.Tasks.Task SetProgressAsync<T>(T value)
@@ -1371,15 +1387,17 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task SleepAsync(System.String name, System.TimeSpan delay, System.String? reasonMessage = null)
     System.Threading.Tasks.Task SleepUntilAsync(System.String name, System.DateTimeOffset resumeAtUtc, System.String? reasonMessage = null)
     System.Threading.Tasks.Task WaitSignalAsync(System.String name)
-    System.Threading.Tasks.Task<Acta.AlertRef> AlertAsync(System.String title, System.String message, Acta.AlertSeverityCode severityCode, System.String? channelName = null, System.String? deduplicationKey = null)
+    System.Threading.Tasks.Task<Acta.AlertRef> AlertAsync(System.String title, System.String message, Acta.AlertSeverityCode severityCode = Acta.AlertSeverityCode.Warning, System.String? channelName = null, System.String? deduplicationKey = null)
+    System.Threading.Tasks.Task<Acta.ChildJobHandle<TResult>> EnqueueChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
     System.Threading.Tasks.Task<Acta.ChildrenWaitOutcome> WaitChildrenAsync(System.Collections.Generic.IReadOnlyList<Acta.EnqueueJobResponse> children)
     System.Threading.Tasks.Task<Acta.ChildrenWaitOutcome> WaitChildrenAsync(System.Collections.Generic.IReadOnlyList<Acta.EnqueueJobResponse> children, System.TimeSpan timeout)
     System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync(System.String name, System.String jobNamespace, System.String jobName, Acta.JobPayload input = default, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null)
-    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
     System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
     System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput>(System.String name, TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
     System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> CallChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
     System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> CallChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
+    System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> WaitChildAsync<TResult>(Acta.ChildJobHandle<TResult> child) where TResult : notnull
+    System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> WaitChildAsync<TResult>(Acta.ChildJobHandle<TResult> child, System.TimeSpan timeout) where TResult : notnull
     System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
     System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
     System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
@@ -1397,6 +1415,8 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<System.Boolean> DeleteVariableAsync(System.String name)
     System.Threading.Tasks.Task<System.Boolean> ExistsVariableAsync(System.String name)
     System.Threading.Tasks.Task<System.Boolean> ResolveAlertAsync(System.String deduplicationKey, System.String? reasonMessage = null)
+    System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, T? Value>> TryGetVariableAsync<T>(System.String name)
+    System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetChildResultAsync<TResult>(Acta.ChildJobHandle<TResult> child) where TResult : notnull
     System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetChildResultAsync<TResult>(Acta.JobLookup child)
     System.Threading.Tasks.Task<T> GetOrSetVariableAsync<T>(System.String name, System.Func<System.Threading.Tasks.Task<T>> valueFactory) where T : notnull
     System.Threading.Tasks.Task<T> GetOrSetVariableAsync<T>(System.String name, System.Func<T> valueFactory) where T : notnull
@@ -1404,8 +1424,10 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<T> GetVariableOrDefaultAsync<T>(System.String name, T defaultValue) where T : notnull
     System.Threading.Tasks.Task<T?> GetVariableOrDefaultAsync<T>(System.String name)
     System.Threading.Tasks.Task<T?> WaitSignalAsync<T>(System.String name)
+    System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.ChildJobHandle<TResult> child) where TResult : notnull
     System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.JobLookup child) where TResult : notnull
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false)
+    System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false)
     System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<System.Nullable<TResult>>> check) where TResult : struct
     System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult?>> check) where TResult : class?
     System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)
@@ -1415,6 +1437,13 @@ record struct Acta.JobContract
     System.String JobName { get;init; }
     System.String JobNamespace { get;init; }
     System.String ToString()
+sealed class Acta.JobContractAttribute : System.Attribute
+    .ctor(System.String jobNamespace, System.String jobName)
+    System.String JobName { get; }
+    System.String JobNamespace { get; }
+    System.String? Format { get;set; }
+    System.String? ResultFormat { get;set; }
+    System.Type? ResultType { get;set; }
 abstract class Acta.JobControlException : Acta.ActaException
     System.String? ReasonMessage { get; }
 sealed record Acta.JobDescriptor
@@ -1429,6 +1458,7 @@ sealed record Acta.JobDescriptor
     Acta.ScheduledDeliveryCode ScheduledDelivery { get;init; }
     Acta.TenantRequirementCode TenantRequirement { get;init; }
     System.Collections.Immutable.ImmutableArray<Acta.ScheduleDescriptor> Schedules { get;init; }
+    System.Collections.Immutable.ImmutableArray<System.Type> InputParameterTypes { get;init; }
     System.Func<Acta.IJobPayloadSerializer, Acta.JobPayload, System.Object> DeserializeInput { get;init; }
     System.Func<Acta.IJobPayloadSerializer, System.Object, Acta.JobPayload>? SerializeInput { get;init; }
     System.Func<Acta.IJobPayloadSerializer, System.Object?, Acta.JobPayload>? SerializeResult { get;init; }
@@ -1475,10 +1505,12 @@ class Acta.JobEnqueueOptions
 sealed class Acta.JobEnqueueOptionsBuilder
     .ctor()
     Acta.JobEnqueueOptions Build()
+    Acta.JobEnqueueOptionsBuilder Batch(System.String? batchId = null)
     Acta.JobEnqueueOptionsBuilder ConcurrencyKey(System.String concurrencyKey)
     Acta.JobEnqueueOptionsBuilder CorrelationKey(System.String correlationKey)
     Acta.JobEnqueueOptionsBuilder Delayed(System.TimeSpan delay)
     Acta.JobEnqueueOptionsBuilder IdempotencyKey(System.String idempotencyKey)
+    Acta.JobEnqueueOptionsBuilder IdempotencyKeyFor(System.String businessKey)
     Acta.JobEnqueueOptionsBuilder JobNamespace(System.String jobNamespace)
     Acta.JobEnqueueOptionsBuilder Lane(System.String lane)
     Acta.JobEnqueueOptionsBuilder NextRunAt(System.DateTimeOffset utc)
@@ -1506,12 +1538,11 @@ record Acta.JobHandle : Acta.EnqueueJobResponse
     System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetResultAsync<TResult>(System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<TResult> GetResultAsync<TResult>(System.Threading.CancellationToken ct = default) where TResult : notnull
     protected .ctor(Acta.JobHandle original)
-record Acta.JobHandle<TResult> : Acta.JobHandle where TResult : notnull
+sealed record Acta.JobHandle<TResult> : Acta.JobHandle where TResult : notnull
     .ctor(Acta.IJobs jobs, System.Int64 jobId, Acta.JobRef jobRef, Acta.EnqueueJobAction action)
     System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> WaitAsync(System.Nullable<System.TimeSpan> timeout = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetResultAsync(System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<TResult> GetResultAsync(System.Threading.CancellationToken ct = default)
-    protected .ctor(Acta.JobHandle<TResult> original)
 delegate Acta.JobHandlerInvokeDelegate
     .ctor(System.Object object, System.IntPtr method)
     System.IAsyncResult BeginInvoke(System.IServiceProvider attemptServices, System.Object request, Acta.JobContext ctx, System.Threading.CancellationToken ct, System.AsyncCallback callback, System.Object object)
@@ -1531,7 +1562,6 @@ static class Acta.JobKindCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.JobKindCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.JobKindCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.JobKindCode value)
@@ -1559,6 +1589,7 @@ enum Acta.JobLookupKind : System.Byte
     None = 0
 static class Acta.JobManifestRegistry
     static System.Void Register<TManifest>() where TManifest : class, Acta.IJobManifest
+    static System.Void RegisterContract(System.Type inputType, System.String jobNamespace, System.String jobName, Acta.JobPayloadFormat inputFormat, System.Type? resultType = null, System.Nullable<Acta.JobPayloadFormat> resultFormat = null)
 sealed class Acta.JobNamespaceAttribute : System.Attribute
     .ctor(System.String name)
     System.String Name { get; }
@@ -1619,7 +1650,6 @@ static class Acta.JobPriorityCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.JobPriorityCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.JobPriorityCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.JobPriorityCode value)
@@ -1684,7 +1714,6 @@ static class Acta.JobStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.JobStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.JobStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.JobStatusCode value)
@@ -1698,23 +1727,26 @@ sealed class Acta.JobWaitTimeoutException : Acta.ActaException
     .ctor(System.Int64 jobId, Acta.JobRef jobRef)
     Acta.JobRef JobRef { get; }
     System.Int64 JobId { get; }
+sealed class Acta.JobsAdvancedOptions
+    .ctor()
+    System.Boolean AllowClockSkew { get;set; }
+    System.Boolean RunSystemJobs { get;set; }
+    System.Int32 MaxInlinePayloadBytes { get;set; }
+    System.TimeSpan HeartbeatInterval { get;set; }
+    System.TimeSpan LeaseTtl { get; }
+    System.TimeSpan SafetyPollInterval { get;set; }
+    System.TimeSpan WorkerDeadAfter { get; }
 sealed class Acta.JobsOptions
     .ctor()
     Acta.AlertChannelValidationMode AlertChannelValidationMode { get;set; }
     Acta.ContractDriftMode ContractDriftMode { get;set; }
-    System.Boolean AllowClockSkew { get;set; }
-    System.Boolean RunSystemJobs { get;set; }
+    Acta.JobsAdvancedOptions Advanced { get; }
     System.Int32 AlertFailureThreshold { get;set; }
     System.Int32 MaxConcurrentExecutors { get;set; }
-    System.Int32 MaxInlinePayloadBytes { get;set; }
     System.String? DeploymentVersion { get;set; }
     System.String? EnvironmentName { get;set; }
     System.TimeSpan AlertReminderInterval { get;set; }
-    System.TimeSpan HeartbeatInterval { get;set; }
-    System.TimeSpan LeaseTtl { get; }
     System.TimeSpan Retention { get;set; }
-    System.TimeSpan SafetyPollInterval { get;set; }
-    System.TimeSpan WorkerDeadAfter { get; }
 static class Acta.JobsScheduleExtensions
     static System.Threading.Tasks.Task<Acta.EnqueueJobResponse> ScheduleAsync<TInput, TResult>(this Acta.IJobs jobs, System.Data.Common.DbTransaction transaction, Acta.JobCall<TInput, TResult> job, System.DateTimeOffset runAt, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull where TResult : notnull
     static System.Threading.Tasks.Task<Acta.EnqueueJobResponse> ScheduleAsync<TInput, TResult>(this Acta.IJobs jobs, System.Data.Common.DbTransaction transaction, Acta.JobCall<TInput, TResult> job, System.TimeSpan delay, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull where TResult : notnull
@@ -1737,8 +1769,6 @@ sealed class Acta.JsonJobPayloadSerializer : Acta.IJobPayloadSerializer
     static Acta.JsonJobPayloadSerializer Default { get; }
     static Acta.JsonJobPayloadSerializer WithResolver(System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver resolver)
     static System.Text.Json.JsonSerializerOptions DefaultJsonOptions { get; }
-static class Acta.KeySyntax
-    static System.String Canonicalize(System.String value, System.String paramName, System.Int32 maxLength = 128)
 sealed class Acta.LedgerMismatchException : Acta.ActaException
     .ctor(System.String message)
 sealed class Acta.LedgerRequiredException : Acta.ActaException
@@ -2113,13 +2143,15 @@ sealed record Acta.ListQuarantinedOutboxResponse : Acta.IPagedResponse<Acta.List
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
 sealed record Acta.ListSchedulesItem
-    .ctor(System.Int32 ScheduleId, System.Nullable<System.Int64> JobId, System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, System.String ScheduleName, Acta.ScheduleExpressionKindCode ExpressionKind, System.String Expression, System.String TimeZoneId, Acta.MisfireStrategyCode MisfireStrategy, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.DateTime> NextEvaluationAtUtc, Acta.ScheduleEvaluationStatusCode EvaluationStatus, Acta.ScheduleStatusCode Status, System.Nullable<System.DateTime> PausedUntilUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version, System.Nullable<Acta.JobRef> JobRef, System.Int32 MaxOutstanding, System.Int32 OutstandingCount, Acta.ScheduleFullBehaviorCode FullBehavior, Acta.ScheduledDeliveryCode ScheduledDelivery, System.Nullable<System.Int32> ExpireAfterSeconds, System.Nullable<Acta.ScheduleExpireActionCode> ExpireAction, System.String? AvailabilityCalendarName, System.Nullable<System.DateTime> StartAtUtc, System.Nullable<System.DateTime> EndBeforeUtc)
+    .ctor(System.Int32 ScheduleId, System.Nullable<System.Int64> JobId, System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, System.String ScheduleName, Acta.ScheduleExpressionKindCode ExpressionKind, System.String Expression, System.String TimeZoneId, Acta.MisfireStrategyCode MisfireStrategy, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.DateTime> NextEvaluationAtUtc, Acta.ScheduleEvaluationStatusCode EvaluationStatus, Acta.ScheduleStatusCode Status, System.Nullable<System.DateTime> PausedUntilUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version, System.Nullable<Acta.JobRef> JobRef, System.Int32 MaxOutstanding, System.Int32 OutstandingCount, Acta.ScheduleFullBehaviorCode FullBehavior, Acta.ScheduledDeliveryCode ScheduledDelivery, System.Nullable<System.Int32> ExpireAfterSeconds, System.Nullable<Acta.ScheduleExpireActionCode> ExpireAction, System.String? AvailabilityCalendarName, System.Nullable<System.DateTime> StartAtUtc, System.Nullable<System.DateTime> EndBeforeUtc, Acta.ScheduleOriginCode Origin = Acta.ScheduleOriginCode.Declared, System.String? TenantName = null, System.Boolean HasInput = false)
     Acta.MisfireStrategyCode MisfireStrategy { get;init; }
     Acta.ScheduleEvaluationStatusCode EvaluationStatus { get;init; }
     Acta.ScheduleExpressionKindCode ExpressionKind { get;init; }
     Acta.ScheduleFullBehaviorCode FullBehavior { get;init; }
+    Acta.ScheduleOriginCode Origin { get;init; }
     Acta.ScheduleStatusCode Status { get;init; }
     Acta.ScheduledDeliveryCode ScheduledDelivery { get;init; }
+    System.Boolean HasInput { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
     System.DateTime ModifiedAtUtc { get;init; }
     System.Int32 DefinitionId { get;init; }
@@ -2142,14 +2174,17 @@ sealed record Acta.ListSchedulesItem
     System.String ScheduleName { get;init; }
     System.String TimeZoneId { get;init; }
     System.String? AvailabilityCalendarName { get;init; }
+    System.String? TenantName { get;init; }
 sealed record Acta.ListSchedulesQuery
-    .ctor(System.String? JobNamespace = null, System.String? JobName = null, System.Nullable<System.Boolean> LiveOnly = true, System.Nullable<System.Int32> PageSize = null, System.String? Cursor = null, System.Boolean IncludeTotal = false)
+    .ctor(System.String? JobNamespace = null, System.String? JobName = null, System.Nullable<System.Boolean> LiveOnly = true, System.Nullable<System.Int32> PageSize = null, System.String? Cursor = null, System.Boolean IncludeTotal = false, System.Nullable<Acta.ScheduleOriginCode> Origin = null, System.String? TenantName = null)
     System.Boolean IncludeTotal { get;init; }
+    System.Nullable<Acta.ScheduleOriginCode> Origin { get;init; }
     System.Nullable<System.Boolean> LiveOnly { get;init; }
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
     System.String? JobName { get;init; }
     System.String? JobNamespace { get;init; }
+    System.String? TenantName { get;init; }
 sealed record Acta.ListSchedulesResponse : Acta.IPagedResponse<Acta.ListSchedulesItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListSchedulesItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
@@ -2245,7 +2280,6 @@ static class Acta.LockKindCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.LockKindCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.LockKindCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.LockKindCode value)
@@ -2281,7 +2315,6 @@ static class Acta.MisfireStrategyCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.MisfireStrategyCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.MisfireStrategyCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.MisfireStrategyCode value)
@@ -2289,14 +2322,6 @@ sealed class Acta.MisfireStrategyCodeJsonConverter : System.Text.Json.Serializat
     .ctor()
     Acta.MisfireStrategyCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.MisfireStrategyCode value, System.Text.Json.JsonSerializerOptions options)
-static class Acta.NameSyntax
-    const System.Int32 DefaultMaxLength = 64
-    const System.Int32 ExtendedMaxLength = 128
-    const System.Int32 SystemNamespaceId = 1
-    const System.String ReservedSystemName = "sys"
-    const System.String SystemPrefix = "sys."
-    static System.Boolean StartsWithSystemPrefix(System.String value)
-    static System.String Canonicalize(System.String value, System.String paramName, System.Int32 maxLength = 64, System.Boolean reserveSystem = false)
 enum Acta.NamespaceStatusCode : System.Byte
     Active = 10
     Suspended = 20
@@ -2307,7 +2332,6 @@ static class Acta.NamespaceStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.NamespaceStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.NamespaceStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.NamespaceStatusCode value)
@@ -2327,7 +2351,6 @@ static class Acta.OutboxStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.OutboxStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.OutboxStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.OutboxStatusCode value)
@@ -2348,7 +2371,6 @@ static class Acta.OverdueDecisionCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.OverdueDecisionCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.OverdueDecisionCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.OverdueDecisionCode value)
@@ -2417,6 +2439,11 @@ sealed record Acta.RegisterTenantResponse
     Acta.ControlAction Action { get;init; }
     System.Int32 TenantId { get;init; }
     System.String TenantName { get;init; }
+sealed record Acta.RemoveScheduleResponse : Acta.IControlResponse
+    .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version, System.String? Reason = null)
+    Acta.ControlAction Action { get;init; }
+    System.Nullable<System.Int64> Version { get;init; }
+    System.String? Reason { get;init; }
 sealed record Acta.RemoveTagResponse : Acta.ITagMutationResponse
     .ctor(Acta.ControlAction Action)
     Acta.ControlAction Action { get;init; }
@@ -2442,10 +2469,6 @@ sealed record Acta.RescheduleJobResponse : Acta.IJobControlResponse
     System.Int64 JobId { get;init; }
     System.Nullable<Acta.JobStatusCode> Status { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed class Acta.ReservedCodeAttribute : System.Attribute
-    .ctor(System.Byte id, System.String code)
-    System.Byte Id { get; }
-    System.String Code { get; }
 sealed record Acta.ResolveAlertResponse : Acta.IAlertControlResponse
     .ctor(Acta.AlertRef AlertRef, Acta.ControlAction Action, System.Nullable<System.DateTime> AcknowledgedAtUtc, System.Nullable<System.DateTime> ResolvedAtUtc)
     Acta.AlertRef AlertRef { get;init; }
@@ -2539,7 +2562,6 @@ static class Acta.ScheduleEvaluationStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.ScheduleEvaluationStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.ScheduleEvaluationStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.ScheduleEvaluationStatusCode value)
@@ -2557,7 +2579,6 @@ static class Acta.ScheduleExpireActionCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.ScheduleExpireActionCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.ScheduleExpireActionCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.ScheduleExpireActionCode value)
@@ -2576,7 +2597,6 @@ static class Acta.ScheduleExpressionKindCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.ScheduleExpressionKindCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.ScheduleExpressionKindCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.ScheduleExpressionKindCode value)
@@ -2594,7 +2614,6 @@ static class Acta.ScheduleFullBehaviorCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.ScheduleFullBehaviorCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.ScheduleFullBehaviorCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.ScheduleFullBehaviorCode value)
@@ -2607,6 +2626,36 @@ sealed record Acta.ScheduleLookup
     System.String JobName { get;init; }
     System.String JobNamespace { get;init; }
     System.String ScheduleName { get;init; }
+sealed class Acta.ScheduleOptions
+    .ctor()
+    Acta.MisfireStrategyCode MisfireStrategy { get;set; }
+    Acta.ScheduleExpireActionCode ExpireAction { get;set; }
+    Acta.ScheduleFullBehaviorCode FullBehavior { get;set; }
+    System.Collections.Generic.IReadOnlyList<System.String>? Environments { get;set; }
+    System.Int32 MaxOutstanding { get;set; }
+    System.Nullable<System.DateTimeOffset> EndBeforeUtc { get;set; }
+    System.Nullable<System.DateTimeOffset> StartAtUtc { get;set; }
+    System.Nullable<System.TimeSpan> ExpireAfter { get;set; }
+    System.String? Availability { get;set; }
+    System.String? Description { get;set; }
+    System.String? TimeZoneId { get;set; }
+enum Acta.ScheduleOriginCode : System.Byte
+    Declared = 10
+    Dynamic = 20
+    Unspecified = 0
+static class Acta.ScheduleOriginCodeExtensions
+    static Acta.ScheduleOriginCode FromCode(System.String code)
+    static Acta.ScheduleOriginCode FromId(System.Byte id)
+    static System.Boolean IsKnownId(System.Byte id)
+    static System.Boolean IsWritableId(System.Byte id)
+    static System.Byte get_ToId(Acta.ScheduleOriginCode value)
+    static System.String get_Code(Acta.ScheduleOriginCode value)
+    static System.String get_CodeKind()
+    static System.String get_Description(Acta.ScheduleOriginCode value)
+sealed class Acta.ScheduleOriginCodeJsonConverter : System.Text.Json.Serialization.JsonConverter<Acta.ScheduleOriginCode>
+    .ctor()
+    Acta.ScheduleOriginCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+    System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.ScheduleOriginCode value, System.Text.Json.JsonSerializerOptions options)
 enum Acta.ScheduleStatusCode : System.Byte
     Active = 10
     Orphaned = 240
@@ -2618,7 +2667,6 @@ static class Acta.ScheduleStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.ScheduleStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.ScheduleStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.ScheduleStatusCode value)
@@ -2636,7 +2684,6 @@ static class Acta.ScheduledDeliveryCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.ScheduledDeliveryCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.ScheduledDeliveryCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.ScheduledDeliveryCode value)
@@ -2663,17 +2710,19 @@ sealed record Acta.SignalWaitOutcome<T>
 sealed class Acta.SignalWaitTimeoutException : Acta.ActaException
     .ctor(System.String signalName)
     System.String SignalName { get; }
+sealed class Acta.SqlProviderAdvancedOptions
+    .ctor()
+    System.Int32 DeadlockRetryAttempts { get;set; }
+    System.TimeSpan CommandTimeout { get;set; }
 sealed class Acta.SqlProviderOptions
     .ctor()
+    Acta.SqlProviderAdvancedOptions Advanced { get; }
     System.Boolean MigrateOnStartup { get;set; }
-    System.Int32 DeadlockRetryAttempts { get;set; }
     System.String ConnectionString { get;set; }
     System.String Schema { get;set; }
     System.String? Description { get;set; }
     System.String? DisplayName { get;set; }
     System.String? LedgerName { get;set; }
-    System.TimeSpan CommandTimeout { get;set; }
-    const System.Int32 MaxDeadlockRetryAttempts = 100
 record struct Acta.StepContext
     System.String IdempotencyKey { get; }
     System.String IdempotencyKeyFor(System.String discriminator)
@@ -2701,7 +2750,6 @@ static class Acta.StepStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.StepStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.StepStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.StepStatusCode value)
@@ -2725,11 +2773,6 @@ sealed record Acta.TagInput
     .ctor(System.String Name, System.String? Value = null)
     System.String Name { get;init; }
     System.String? Value { get;init; }
-static class Acta.TagLimits
-    const System.Int32 MaxFiltersPerQuery = 16
-    const System.Int32 MaxNameLength = 128
-    const System.Int32 MaxTagsPerTarget = 32
-    const System.Int32 MaxValueLength = 128
 sealed class Acta.TagTarget
     static Acta.TagTarget ForDefinition(System.String jobNamespace, System.String jobName)
     static Acta.TagTarget ForJob(Acta.JobLookup job)
@@ -2746,7 +2789,6 @@ static class Acta.TenantRequirementCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.TenantRequirementCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.TenantRequirementCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.TenantRequirementCode value)
@@ -2764,7 +2806,6 @@ static class Acta.TenantStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.TenantStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.TenantStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.TenantStatusCode value)
@@ -2772,13 +2813,6 @@ sealed class Acta.TenantStatusCodeJsonConverter : System.Text.Json.Serialization
     .ctor()
     Acta.TenantStatusCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.TenantStatusCode value, System.Text.Json.JsonSerializerOptions options)
-static class Acta.TextLimits
-    const System.Int32 AlertChannelName = 128
-    const System.Int32 NamespaceDescription = 512
-    const System.Int32 NamespaceOwnerTeam = 512
-    const System.Int32 RunbookUrl = 512
-    const System.Int32 TenantDescription = 512
-    const System.Int32 TenantDisplayName = 128
 sealed record Acta.TriggerScheduleResponse : Acta.IScheduleControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<Acta.ScheduleStatusCode> Status, System.Nullable<System.DateTime> PausedUntilUtc, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.Int64> Version, System.Nullable<Acta.JobRef> JobRef)
     Acta.ControlAction Action { get;init; }
@@ -2811,6 +2845,32 @@ sealed record Acta.UpdateTenantResponse : Acta.IControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
+sealed record Acta.UpsertScheduleRequest
+    .ctor(System.String? Expression = null, System.String? Calendar = null, System.String? TimeZoneId = null, Acta.MisfireStrategyCode MisfireStrategy = Acta.MisfireStrategyCode.Skip, System.Int32 MaxOutstanding = 1, Acta.ScheduleFullBehaviorCode FullBehavior = Acta.ScheduleFullBehaviorCode.Wait, System.Nullable<System.TimeSpan> ExpireAfter = null, System.Nullable<Acta.ScheduleExpireActionCode> ExpireAction = null, System.String? Availability = null, System.Nullable<System.DateTimeOffset> StartAtUtc = null, System.Nullable<System.DateTimeOffset> EndBeforeUtc = null, System.String? Description = null, System.String? TenantName = null, System.Nullable<Acta.JobPayload> Input = null, System.String? ReasonMessage = null)
+    Acta.MisfireStrategyCode MisfireStrategy { get;init; }
+    Acta.ScheduleFullBehaviorCode FullBehavior { get;init; }
+    System.Int32 MaxOutstanding { get;init; }
+    System.Nullable<Acta.JobPayload> Input { get;init; }
+    System.Nullable<Acta.ScheduleExpireActionCode> ExpireAction { get;init; }
+    System.Nullable<System.DateTimeOffset> EndBeforeUtc { get;init; }
+    System.Nullable<System.DateTimeOffset> StartAtUtc { get;init; }
+    System.Nullable<System.TimeSpan> ExpireAfter { get;init; }
+    System.String? Availability { get;init; }
+    System.String? Calendar { get;init; }
+    System.String? Description { get;init; }
+    System.String? Expression { get;init; }
+    System.String? ReasonMessage { get;init; }
+    System.String? TenantName { get;init; }
+    System.String? TimeZoneId { get;init; }
+sealed record Acta.UpsertScheduleResponse : Acta.IScheduleControlResponse
+    .ctor(Acta.ControlAction Action, System.Boolean Created, System.Nullable<Acta.ScheduleStatusCode> Status, System.Nullable<System.DateTime> PausedUntilUtc, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.Int64> Version, System.String? Reason = null)
+    Acta.ControlAction Action { get;init; }
+    System.Boolean Created { get;init; }
+    System.Nullable<Acta.ScheduleStatusCode> Status { get;init; }
+    System.Nullable<System.DateTime> NextOccurrenceAtUtc { get;init; }
+    System.Nullable<System.DateTime> PausedUntilUtc { get;init; }
+    System.Nullable<System.Int64> Version { get;init; }
+    System.String? Reason { get;init; }
 sealed record Acta.UpsertTagResponse : Acta.ITagMutationResponse
     .ctor(Acta.ControlAction Action)
     Acta.ControlAction Action { get;init; }
@@ -2840,7 +2900,6 @@ static class Acta.WorkerStatusCodeExtensions
     static System.Boolean IsKnownId(System.Byte id)
     static System.Boolean IsWritableId(System.Byte id)
     static System.Byte get_ToId(Acta.WorkerStatusCode value)
-    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
     static System.String get_Code(Acta.WorkerStatusCode value)
     static System.String get_CodeKind()
     static System.String get_Description(Acta.WorkerStatusCode value)

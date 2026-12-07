@@ -37,7 +37,7 @@ public sealed class EnqueueJobsConcurrencySpec : ActaRuntimeTestBase<Conformance
         services.AddSingleton(sp =>
         {
             var options = (SqlProviderOptions)provider.ImplementationFactory!(sp);
-            options.CommandTimeout = TimeSpan.FromMinutes(2);
+            options.Advanced.CommandTimeout = TimeSpan.FromMinutes(2);
             return options;
         });
     }

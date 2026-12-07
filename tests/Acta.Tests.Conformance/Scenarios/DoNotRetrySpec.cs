@@ -167,7 +167,7 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
             new ActaTestHostOptions
             {
                 Schema = Schema.SchemaName,
-                ConfigureServices = static services => services.Configure<JobsOptions>(o => o.RunSystemJobs = false),
+                ConfigureServices = static services => services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false),
             },
             ct
         );

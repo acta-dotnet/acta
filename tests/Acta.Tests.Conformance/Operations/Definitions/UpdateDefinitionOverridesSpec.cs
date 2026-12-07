@@ -372,7 +372,7 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
 
     [Theory(DisplayName = "An invalid or over-long backoff override is rejected and writes nothing")]
     [InlineData("not a backoff")]
-    [InlineData("1s..2s exact exact exact exact exact exact exact exact exact exact exact")] // 74 chars, valid DSL but > 64
+    [InlineData("1s..2s                                                     x2 ~10%")] // 66 chars, valid DSL but > 64
     public async Task Invalid_backoff_override_is_rejected(string badBackoff)
     {
         var ct = TestContext.Current.CancellationToken;

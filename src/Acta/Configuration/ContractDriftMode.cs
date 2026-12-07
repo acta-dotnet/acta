@@ -6,6 +6,9 @@ namespace Acta;
 /// </summary>
 public enum ContractDriftMode : byte
 {
+    /// <summary>Uninitialized; rejected by startup validation.</summary>
+    Unspecified = 0,
+
     /// <summary>Apply the change and log a warning. The default.</summary>
     Warn = 1,
 

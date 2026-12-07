@@ -5,6 +5,9 @@ namespace Acta;
 /// </summary>
 internal enum RunOnceStatus : byte
 {
+    /// <summary>Uninitialized tick outcome.</summary>
+    Unspecified = 0,
+
     /// <summary>Nothing executed this tick: no Ready job was claimable, so the worker mutated nothing and backs off.</summary>
     NothingClaimed = 1,
 

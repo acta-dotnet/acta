@@ -36,24 +36,23 @@ public readonly record struct Backoff
     /// default 15 attempts that is a retry horizon of roughly four and a half days, so a dependency
     /// that fails on a Friday evening still has attempts left when someone reads the alert on Monday.
     /// </summary>
-    public static Backoff Default => Range(TimeSpan.FromMinutes(1), TimeSpan.FromDays(1));
-
-    /// <summary>Exponential growth from <paramref name="initial"/> to <paramref name="max"/>, doubling, with 10% jitter.</summary>
-    public static Backoff Range(TimeSpan initial, TimeSpan max) => Exponential(initial, max).WithJitter(0.1);
+    public static Backoff Default => Exponential(TimeSpan.FromMinutes(1), TimeSpan.FromDays(1));
 
     /// <summary>
-    /// Constant <paramref name="delay"/> before every retry (multiplier 1.0, no growth).
+    /// Constant <paramref name="delay"/> before every retry (multiplier 1.0, no growth), with 10% jitter by default.
+    /// Call <see cref="WithJitter"/> with <c>0</c> for an unjittered delay.
     /// </summary>
     public static Backoff Fixed(TimeSpan delay)
     {
         return delay < TimeSpan.Zero
             ? throw new ArgumentOutOfRangeException(nameof(delay), delay, "Delay must not be negative.")
-            : new Backoff(delay, delay, multiplier: 1.0, jitter: 0.0);
+            : new Backoff(delay, delay, multiplier: 1.0, jitter: 0.1);
     }
 
     /// <summary>
     /// Exponential growth from <paramref name="initial"/>, clamped at <paramref name="max"/>, scaling
-    /// by <paramref name="multiplier"/> per failed attempt.
+    /// by <paramref name="multiplier"/> per failed attempt, with 10% jitter by default.
+    /// Call <see cref="WithJitter"/> with <c>0</c> for an unjittered curve.
     /// </summary>
     public static Backoff Exponential(TimeSpan initial, TimeSpan max, double multiplier = 2.0)
     {
@@ -67,7 +66,7 @@ public readonly record struct Backoff
         }
         return !double.IsFinite(multiplier) || multiplier < 1.0
             ? throw new ArgumentOutOfRangeException(nameof(multiplier), multiplier, "Multiplier must be a finite number of at least 1.0.")
-            : new Backoff(initial, max, multiplier, jitter: 0.0);
+            : new Backoff(initial, max, multiplier, jitter: 0.1);
     }
 
     /// <summary>
@@ -101,22 +100,34 @@ public readonly record struct Backoff
         }
 
         var multiplier = ranged ? 2.0 : 1.0;
-        var jitter = ranged ? 0.1 : 0.0;
+        var jitter = 0.1;
+        var seenMultiplier = false;
+        var seenJitter = false;
 
         for (var i = 1; i < parts.Length; i++)
         {
             var part = parts[i];
-            if (part == "exact")
+            if (part.StartsWith('x'))
             {
-                jitter = 0.0;
-            }
-            else if (part.StartsWith('x'))
-            {
+                if (seenMultiplier)
+                {
+                    throw new FormatException("Backoff expression must not specify more than one multiplier clause.");
+                }
+                seenMultiplier = true;
                 multiplier = ParsePositiveNumber(part[1..], nameof(multiplier));
+            }
+            else if (part.StartsWith('~'))
+            {
+                if (seenJitter)
+                {
+                    throw new FormatException("Backoff expression must not specify more than one jitter clause.");
+                }
+                seenJitter = true;
+                jitter = ParseJitter(part);
             }
             else
             {
-                jitter = ParseJitter(part);
+                throw new FormatException($"'{part}' is not a valid backoff clause.");
             }
         }
 
@@ -160,14 +171,7 @@ public readonly record struct Backoff
         {
             text += $" x{FormatNumber(Multiplier)}";
         }
-        if (Jitter > 0)
-        {
-            text += $" ~{FormatNumber(Jitter * 100)}%";
-        }
-        else if (ranged)
-        {
-            text += " exact";
-        }
+        text += $" ~{FormatNumber(Jitter * 100)}%";
         return text;
     }
 
@@ -179,6 +183,7 @@ public readonly record struct Backoff
     {
         return
             !double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
+            || !double.IsFinite(number)
             || number is < 1.0 or > 99999.9999
             ? throw new FormatException($"{name} must be between 1.0 and 99999.9999.")
             : number;
@@ -198,7 +203,9 @@ public readonly record struct Backoff
             throw new FormatException("Jitter must be a percentage.");
         }
 
-        return percent is < 0.0 or > 100.0 ? throw new FormatException("Jitter must be between 0% and 100%.") : percent / 100.0;
+        return !double.IsFinite(percent) || percent is < 0.0 or > 100.0
+            ? throw new FormatException("Jitter must be between 0% and 100%.")
+            : percent / 100.0;
     }
 
     private static string FormatDuration(TimeSpan value)

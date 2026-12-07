@@ -33,7 +33,8 @@ public abstract class OutboxRelayIntegrationBase : ActaRuntimeTestBase<Conforman
         SourceStore = OutboxOperations.OpenSource(SourceConnection);
     }
 
-    private protected int MaxInlinePayloadBytes => Services.GetRequiredService<IOptions<JobsOptions>>().Value.MaxInlinePayloadBytes;
+    private protected int MaxInlinePayloadBytes =>
+        Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.MaxInlinePayloadBytes;
 
     private protected JobsOperations OwnedSubmission => Services.GetRequiredService<JobsOperations>();
 
@@ -155,7 +156,7 @@ public abstract class OutboxRelayIntegrationBase : ActaRuntimeTestBase<Conforman
                 w.Description = GetType().FullName + ":" + namespaceName;
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
         return services.BuildServiceProvider(validateScopes: true);
     }
 }

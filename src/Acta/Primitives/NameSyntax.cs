@@ -6,7 +6,7 @@ namespace Acta;
 /// a trailing <c>-</c>, joined by <c>.</c>. Names are case-insensitive: <see cref="Canonicalize"/> trims and lowercases
 /// the input, so every stored name is lowercase and <c>Billing.Send</c> is <c>billing.send</c>.
 /// </summary>
-public static class NameSyntax
+internal static class NameSyntax
 {
     /// <summary>The system reservation prefix: names under it belong to Acta (<c>sys.retention</c>).</summary>
     public const string SystemPrefix = "sys.";

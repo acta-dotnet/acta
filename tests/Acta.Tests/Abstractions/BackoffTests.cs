@@ -8,24 +8,27 @@ namespace Acta.Tests.Abstractions;
 public sealed class BackoffTests
 {
     [Fact]
-    public void Fixed_uses_a_flat_curve()
+    public void Fixed_uses_a_flat_curve_with_default_ten_percent_jitter()
     {
         var backoff = Backoff.Fixed(TimeSpan.FromSeconds(30));
 
         Assert.Equal(TimeSpan.FromSeconds(30), backoff.InitialDelay);
         Assert.Equal(TimeSpan.FromSeconds(30), backoff.MaxDelay);
         Assert.Equal(1.0, backoff.Multiplier);
-        Assert.Equal(0.0, backoff.Jitter);
+        Assert.Equal(0.1, backoff.Jitter);
+        Assert.Equal("30s ~10%", backoff.ToString());
     }
 
     [Fact]
-    public void Exponential_defaults_to_doubling()
+    public void Exponential_defaults_to_doubling_with_ten_percent_jitter()
     {
         var backoff = Backoff.Exponential(TimeSpan.FromMinutes(1), TimeSpan.FromHours(8));
 
         Assert.Equal(TimeSpan.FromMinutes(1), backoff.InitialDelay);
         Assert.Equal(TimeSpan.FromHours(8), backoff.MaxDelay);
         Assert.Equal(2.0, backoff.Multiplier);
+        Assert.Equal(0.1, backoff.Jitter);
+        Assert.Equal("1m..8h x2 ~10%", backoff.ToString());
     }
 
     [Fact]
@@ -49,21 +52,31 @@ public sealed class BackoffTests
         Assert.Equal(Backoff.Default, Backoff.Parse("1m..1d x2 ~10%"));
     }
 
-    [Theory(DisplayName = "A jitter is spelled with a tilde and no other way")]
+    [Theory(DisplayName = "A jitter is spelled with a tilde, exact is removed, and duplicate clauses are rejected")]
     [InlineData("1m..8h x2 ±10%")]
     [InlineData("1m..8h x2 +-10%")]
     [InlineData("1m..8h x2 10%")]
-    public void Only_a_tilde_spells_a_jitter(string expression)
+    [InlineData("1m..8h exact")]
+    [InlineData("30s exact")]
+    [InlineData("1m..8h x2 x3")]
+    [InlineData("1m..8h ~10% ~20%")]
+    [InlineData("30s ~0% ~10%")]
+    [InlineData("1m..1h xNaN")]
+    [InlineData("1m..1h ~NaN%")]
+    public void Only_a_single_valid_clause_per_kind_is_accepted(string expression)
     {
         Assert.Throws<FormatException>(() => Backoff.Parse(expression));
+        Assert.False(Backoff.TryParse(expression, out _));
+        Assert.False(Acta.Generators.BackoffExpressionValidator.TryParseBackoff(expression, out _));
     }
 
     [Theory]
-    [InlineData("30s", 30, 30, 1.0, 0.0, "30s")]
+    [InlineData("30s", 30, 30, 1.0, 0.1, "30s ~10%")]
+    [InlineData("30s ~0%", 30, 30, 1.0, 0.0, "30s ~0%")]
     [InlineData("1m..8h", 60, 28800, 2.0, 0.1, "1m..8h x2 ~10%")]
     [InlineData("1m..8h x3", 60, 28800, 3.0, 0.1, "1m..8h x3 ~10%")]
     [InlineData("1m..8h x2 ~20%", 60, 28800, 2.0, 0.2, "1m..8h x2 ~20%")]
-    [InlineData("1m..8h exact", 60, 28800, 2.0, 0.0, "1m..8h x2 exact")]
+    [InlineData("1m..8h ~0%", 60, 28800, 2.0, 0.0, "1m..8h x2 ~0%")]
     [InlineData("PT1M..PT8H x2 ~10%", 60, 28800, 2.0, 0.1, "1m..8h x2 ~10%")]
     [InlineData("30d..90d", 2592000, 7776000, 2.0, 0.1, "30d..90d x2 ~10%")]
     public void Parse_reads_the_backoff_dsl(
@@ -159,14 +172,17 @@ public sealed class BackoffTests
     }
 
     [Theory]
-    [InlineData(1, "1ms")]
-    [InlineData(10_000_400, "1001ms")]
+    [InlineData(1, "1ms ~10%")]
+    [InlineData(10_000_400, "1001ms ~10%")]
     public void A_delay_finer_than_a_millisecond_is_written_rounded_up_and_retries_after_the_same_seconds(long ticks, string written)
     {
         var backoff = Backoff.Fixed(TimeSpan.FromTicks(ticks));
 
         Assert.Equal(written, backoff.ToString());
-        Assert.Equal(BackoffSchedule.ComputeDelaySeconds(1, backoff), BackoffSchedule.ComputeDelaySeconds(1, Backoff.Parse(written)));
+        Assert.Equal(
+            BackoffSchedule.ComputeDelaySeconds(1, backoff.WithJitter(0)),
+            BackoffSchedule.ComputeDelaySeconds(1, Backoff.Parse(written).WithJitter(0))
+        );
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace Acta;
 /// </summary>
 internal sealed class ListAlertableEventsHandler(IDbSession session, SqlProviderOptions options)
 {
-    public TimeSpan SafeHorizonLag { get; } = TimeSpan.FromSeconds(SafeHorizonLagSeconds(options.CommandTimeout));
+    public TimeSpan SafeHorizonLag { get; } = TimeSpan.FromSeconds(SafeHorizonLagSeconds(options.Advanced.CommandTimeout));
 
     public async Task<ListAlertableEventsResponse> HandleAsync(ListAlertableEventsQuery query, CancellationToken ct) =>
         new(

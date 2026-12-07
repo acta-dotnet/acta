@@ -29,7 +29,7 @@ public sealed class ClaimJobsSkewSpec : ClaimSkewTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var (ns, workerId) = await ClaimantAsync(ct);
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         var dbNow = await DbNowAsync(ct);
 
         // A parked wait carries no instant, so nothing but the claim's due test keeps it out of the due

@@ -5,7 +5,7 @@ namespace Acta;
 /// <summary><see cref="IJobs.UpdateInputAsync"/>: caps the payload, then replaces the input of a job that is not in flight, compare-and-set when an expected version is given.</summary>
 internal sealed class UpdateJobInputHandler(GetJobIdHandler getJobId, IDbSession session, IOptions<JobsOptions> options)
 {
-    private readonly int _maxInlinePayloadBytes = options.Value.MaxInlinePayloadBytes;
+    private readonly int _maxInlinePayloadBytes = options.Value.Advanced.MaxInlinePayloadBytes;
 
     public async Task<UpdateJobInputResponse> HandleAsync(UpdateJobInputCommand command, CancellationToken ct)
     {

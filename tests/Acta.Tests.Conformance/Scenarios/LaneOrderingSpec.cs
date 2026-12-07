@@ -106,7 +106,7 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var worker = await Db.From<Acta.WorkerEntity>().Where(w => w.NamespaceId == ns).SingleOrDefaultAsync(ct);
         Assert.NotNull(worker);
         var workerId = worker!.Id;
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         var claim = await Services
             .GetRequiredService<ExecutionOperations>()
             .ClaimJobsAsync(new ClaimOptions(ns, workerId, MaxBatch: 10), leaseTtl, ct);

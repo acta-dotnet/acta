@@ -265,4 +265,16 @@ public enum EventCode : byte
 
     [Code("worker.stopped", "A worker process shut down cleanly.")]
     WorkerStopped = 48,
+
+    [Code(
+        "schedule.upserted",
+        "A runtime caller created or updated a dynamic recurring schedule; details carry the schedule name and whether it was created."
+    )]
+    ScheduleUpserted = 49,
+
+    [Code(
+        "schedule.removed",
+        "A runtime caller removed a dynamic recurring schedule; details carry the schedule name, and the message carries the reason."
+    )]
+    ScheduleRemoved = 50,
 }

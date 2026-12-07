@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -71,7 +72,7 @@ public sealed class SqlProviderOptionsValidatorTests
     [Fact]
     public void DeadlockRetryAttempts_below_one_fails()
     {
-        var result = Validate(o => o.DeadlockRetryAttempts = 0);
+        var result = Validate(o => o.Advanced.DeadlockRetryAttempts = 0);
         Assert.True(result.Failed);
         Assert.Contains("DeadlockRetryAttempts", result.FailureMessage);
     }
@@ -79,14 +80,14 @@ public sealed class SqlProviderOptionsValidatorTests
     [Fact]
     public void DeadlockRetryAttempts_of_one_passes()
     {
-        var result = Validate(o => o.DeadlockRetryAttempts = 1);
+        var result = Validate(o => o.Advanced.DeadlockRetryAttempts = 1);
         Assert.True(result.Succeeded, result.FailureMessage);
     }
 
     [Fact]
     public void DeadlockRetryAttempts_above_ceiling_fails()
     {
-        var result = Validate(o => o.DeadlockRetryAttempts = SqlProviderOptions.MaxDeadlockRetryAttempts + 1);
+        var result = Validate(o => o.Advanced.DeadlockRetryAttempts = SqlProviderAdvancedOptions.MaxDeadlockRetryAttempts + 1);
         Assert.True(result.Failed);
         Assert.Contains("DeadlockRetryAttempts", result.FailureMessage);
     }
@@ -94,7 +95,7 @@ public sealed class SqlProviderOptionsValidatorTests
     [Fact]
     public void CommandTimeout_zero_fails()
     {
-        var result = Validate(o => o.CommandTimeout = TimeSpan.Zero);
+        var result = Validate(o => o.Advanced.CommandTimeout = TimeSpan.Zero);
         Assert.True(result.Failed);
         Assert.Contains("CommandTimeout", result.FailureMessage);
     }
@@ -102,7 +103,7 @@ public sealed class SqlProviderOptionsValidatorTests
     [Fact]
     public void CommandTimeout_negative_fails()
     {
-        var result = Validate(o => o.CommandTimeout = TimeSpan.FromSeconds(-1));
+        var result = Validate(o => o.Advanced.CommandTimeout = TimeSpan.FromSeconds(-1));
         Assert.True(result.Failed);
         Assert.Contains("CommandTimeout", result.FailureMessage);
     }
@@ -110,9 +111,30 @@ public sealed class SqlProviderOptionsValidatorTests
     [Fact]
     public void CommandTimeout_above_ado_net_limit_fails()
     {
-        var result = Validate(o => o.CommandTimeout = TimeSpan.FromSeconds((double)int.MaxValue + 1));
+        var result = Validate(o => o.Advanced.CommandTimeout = TimeSpan.FromSeconds((double)int.MaxValue + 1));
         Assert.True(result.Failed);
         Assert.Contains("CommandTimeout", result.FailureMessage);
+    }
+
+    [Fact]
+    public void Advanced_section_binds_from_configuration()
+    {
+        var options = new SqlProviderOptions();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["ConnectionString"] = "Data Source=:memory:",
+                    ["Advanced:CommandTimeout"] = "00:01:15",
+                    ["Advanced:DeadlockRetryAttempts"] = "8",
+                }
+            )
+            .Build();
+        config.Bind(options);
+
+        Assert.Equal(TimeSpan.FromSeconds(75), options.Advanced.CommandTimeout);
+        Assert.Equal(8, options.Advanced.DeadlockRetryAttempts);
+        Assert.True(new SqlProviderOptionsValidator().Validate(null, options).Succeeded);
     }
 
     [Theory]

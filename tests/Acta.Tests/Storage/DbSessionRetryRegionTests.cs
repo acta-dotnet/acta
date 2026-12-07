@@ -32,7 +32,7 @@ public class DbSessionRetryRegionTests
             {
                 ConnectionString = "Data Source=:memory:",
                 Schema = "acta",
-                DeadlockRetryAttempts = retryAttempts,
+                Advanced = { DeadlockRetryAttempts = retryAttempts },
             },
             dialect,
             ProviderSqlResources.Catalog("pg", "acta"),

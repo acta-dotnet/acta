@@ -48,7 +48,7 @@ public sealed class WorkerHeartbeatRecoveryChainTests
         var heartbeat = new WorkerHeartbeat(
             services.GetRequiredService<WorkersOperations>(),
             services.GetRequiredService<DefinitionsOperations>(),
-            Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) }),
+            Options.Create(new JobsOptions { Advanced = { HeartbeatInterval = TimeSpan.FromMilliseconds(20) } }),
             context,
             new InFlightJobRegistry(new JobsOptions()),
             services.GetRequiredService<RecoveryPass>(),

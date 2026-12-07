@@ -174,7 +174,7 @@ public sealed class ReleaseGoneWorkersSpec : ActaRuntimeTestBase<ConformanceFixt
                 w.Description = GetType().FullName;
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = true);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = true);
         return services.BuildServiceProvider(validateScopes: true);
     }
 }

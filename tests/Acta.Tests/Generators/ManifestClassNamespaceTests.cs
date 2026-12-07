@@ -442,7 +442,7 @@ public sealed class ManifestClassNamespaceTests
                         typeof(IActaBuilder).GetMethod(nameof(IActaBuilder.AddWorker))!.MakeGenericMethod(manifest).Invoke(j, [null]);
                     }
                 },
-                new ActaTestHostOptions { ConfigureServices = s => s.Configure<JobsOptions>(o => o.RunSystemJobs = false) },
+                new ActaTestHostOptions { ConfigureServices = s => s.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false) },
                 ct
             );
             try

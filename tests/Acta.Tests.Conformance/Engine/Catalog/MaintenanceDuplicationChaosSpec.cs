@@ -93,7 +93,7 @@ public sealed class MaintenanceDuplicationChaosSpec : ActaRuntimeTestBase<Confor
                 w.Description = GetType().FullName + ":second";
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = true);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = true);
         return services.BuildServiceProvider(validateScopes: true);
     }
 }

@@ -205,7 +205,7 @@ public sealed class RecoveryPassTests
         var options = new JobsOptions();
         if (deadAfter is { } window)
         {
-            options.WorkerDeadAfter = window;
+            options.Advanced.WorkerDeadAfter = window;
         }
 
         return new RecoveryPass(

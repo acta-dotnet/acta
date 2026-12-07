@@ -5,7 +5,7 @@ namespace Acta;
 /// passthrough accepting <c>byte[]</c> and <c>ReadOnlyMemory&lt;byte&gt;</c>; any other input type is
 /// a programming error (the descriptor's payload-format inference would not have selected <c>bytes</c>).
 /// </summary>
-public sealed class BytesJobPayloadSerializer : IJobPayloadSerializer
+internal sealed class BytesJobPayloadSerializer : IJobPayloadSerializer
 {
     /// <summary>
     /// Shared stateless instance reused by <see cref="JobPayload.Bytes"/> so callers don't

@@ -30,7 +30,7 @@ public sealed class PayloadSizeLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
         base.ConfigureServices(services, testNamespace);
-        services.Configure<JobsOptions>(o => o.MaxInlinePayloadBytes = Cap);
+        services.Configure<JobsOptions>(o => o.Advanced.MaxInlinePayloadBytes = Cap);
         services.AddSingleton<ILogger<WorkerRuntime>>(_log);
     }
 

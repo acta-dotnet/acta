@@ -6,6 +6,9 @@ namespace Acta;
 /// </summary>
 public enum EnqueueRejectionReason : byte
 {
+    /// <summary>Uninitialized rejection reason.</summary>
+    Unspecified = 0,
+
     /// <summary>The target namespace is suspended.</summary>
     NamespaceSuspended = 1,
 

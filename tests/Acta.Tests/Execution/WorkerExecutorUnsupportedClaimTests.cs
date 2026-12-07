@@ -33,7 +33,7 @@ public sealed class WorkerExecutorUnsupportedClaimTests
 
         // Held back by the safety-poll interval, the bound on how long a Ready row waits to be found
         // by a process this one shares no wakeup transport with - which is who has to run this job.
-        Assert.Equal((int)new JobsOptions().SafetyPollInterval.TotalSeconds, released.RescheduleDelaySeconds);
+        Assert.Equal((int)new JobsOptions().Advanced.SafetyPollInterval.TotalSeconds, released.RescheduleDelaySeconds);
         Assert.Null(released.RescheduleResumeAtUtc);
 
         // No catalog reason describes a worker declining a claim; Unclassified says the story is in the

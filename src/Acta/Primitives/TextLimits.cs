@@ -2,18 +2,19 @@ namespace Acta;
 
 /// <summary>
 /// Provider-independent width limits for the text fields operators edit through the admin verbs
-/// (<c>INamespaces.UpdateAsync</c>, <c>ITenants.UpdateAsync</c>, <c>IDefinitions.UpdateOverridesAsync</c>), published
-/// so callers and edit forms can validate before the write instead of harvesting a database truncation error. That
-/// admin-verb scope is the membership rule for the constants: name and key shapes live in <see cref="NameSyntax"/>
-/// and <see cref="KeySyntax"/>, and the operator-audit <c>reasonMessage</c> cap is host policy on the endpoint
-/// options, not a schema constant.
+/// (<c>INamespaces.UpdateAsync</c>, <c>ITenants.UpdateAsync</c>, <c>IDefinitions.UpdateOverridesAsync</c>), shared
+/// across the SDK and HTTP API so validation happens before the write instead of harvesting a database truncation
+/// error. That admin-verb scope is the membership rule for the constants: name and key shapes live in
+/// <see cref="NameSyntax"/> and <see cref="KeySyntax"/>, and the operator-audit <c>reasonMessage</c> cap is host
+/// policy on the endpoint options, not a schema constant.
 /// </summary>
-public static class TextLimits
+internal static class TextLimits
 {
     public const int TenantDisplayName = 128;
     public const int TenantDescription = 512;
     public const int NamespaceOwnerTeam = 512;
     public const int NamespaceDescription = 512;
+    public const int ScheduleDescription = 512;
     public const int RunbookUrl = 512;
     public const int AlertChannelName = 128;
 

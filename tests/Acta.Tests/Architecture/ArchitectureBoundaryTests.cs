@@ -31,12 +31,12 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// The operations adapter consumes the public Acta API only: provider and schema capabilities
-    /// arrive through SDK types (SqlProviderOptions), never through a provider, and Acta grants it no
-    /// internals.
+    /// The operations adapter references only the core Acta assembly: provider and schema capabilities arrive through
+    /// SDK types (SqlProviderOptions), never through a provider or dashboard assembly, while sharing Acta's internal
+    /// validation, code-manifest, and payload-depth helpers via <c>InternalsVisibleTo</c>.
     /// </summary>
     [Fact]
-    public void AspNetCore_references_only_the_public_api()
+    public void AspNetCore_references_only_core_acta()
     {
         var references = typeof(ActaEndpointRouteBuilderExtensions)
             .Assembly.GetReferencedAssemblies()
@@ -221,6 +221,46 @@ public sealed class ArchitectureBoundaryTests
         }
 
         Assert.True(failures.Count == 0, "Architecture source-layout violations:\n" + string.Join("\n", failures));
+    }
+
+    /// <summary>
+    /// Vertical-slice projects (<c>Acta</c> and <c>Acta.AspNetCore</c>) organize code by capability and operation slice
+    /// (<c>Operations/&lt;Group&gt;/&lt;Operation&gt;/</c>), never horizontal catch-all layers (<c>Services</c>,
+    /// <c>Repositories</c>, <c>Managers</c>, <c>Helpers</c>, <c>Utils</c>, <c>Utilities</c>, <c>Common</c>).
+    /// </summary>
+    [Fact]
+    public void Vertical_slice_projects_contain_no_horizontal_catch_all_folders()
+    {
+        var repoRoot = ResolveRepoRoot();
+        string[] projects = ["src/Acta", "src/Acta.AspNetCore"];
+        var banned = new HashSet<string>(
+            ["Services", "Repositories", "Managers", "Helpers", "Utils", "Utilities", "Common"],
+            StringComparer.OrdinalIgnoreCase
+        );
+        var violations = new List<string>();
+
+        foreach (var project in projects)
+        {
+            var root = Path.Combine(repoRoot, project);
+            foreach (var dir in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories))
+            {
+                var rel = Relative(repoRoot, dir);
+                if (rel.Contains("/bin/", StringComparison.Ordinal) || rel.Contains("/obj/", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                var leaf = Path.GetFileName(dir);
+                if (banned.Contains(leaf))
+                {
+                    violations.Add($"{rel}: banned horizontal catch-all folder '{leaf}'");
+                }
+            }
+        }
+
+        ArchitectureAssert.NoViolations(
+            violations,
+            "Organize code into vertical slices under Operations/<Group>/<Operation>/ or a named capability folder (CONTRIBUTING.md)."
+        );
     }
 
     private static string ProjectRootNamespace(string projectRoot)

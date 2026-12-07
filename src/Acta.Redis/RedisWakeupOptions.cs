@@ -29,12 +29,12 @@ public sealed class RedisWakeupOptions
     /// per message. Default 50ms; set <see cref="TimeSpan.Zero"/> to relay every wake immediately.
     /// Capped at <see cref="MaxRemoteWakeJitter"/>.
     /// </summary>
-    public TimeSpan RemoteWakeJitter { get; set; } = TimeSpan.FromMilliseconds(50);
+    internal TimeSpan RemoteWakeJitter { get; set; } = TimeSpan.FromMilliseconds(50);
 
     /// <summary>
     /// Upper bound on <see cref="RemoteWakeJitter"/>, matching <c>JobsOptions.ClaimIdleJitterMax</c>.
     /// Jitter exists to spread a claim herd across a moment, not to defer work: past a second it is
     /// competing with the poll floor that would have found the job anyway.
     /// </summary>
-    public static readonly TimeSpan MaxRemoteWakeJitter = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan MaxRemoteWakeJitter = TimeSpan.FromSeconds(1);
 }

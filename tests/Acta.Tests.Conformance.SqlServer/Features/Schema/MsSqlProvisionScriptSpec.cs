@@ -67,7 +67,7 @@ public sealed partial class MsSqlProvisionScriptSpec
             {
                 o.ConnectionString = database.ConnectionString;
                 o.Schema = schemaName;
-                o.DeadlockRetryAttempts = 1;
+                o.Advanced.DeadlockRetryAttempts = 1;
             });
 
         await RunScriptAsync(database.ConnectionString, script, ct);

@@ -58,7 +58,7 @@ public sealed class ExtendWorkerLeasesRaceSpec : ActaRuntimeTestBase<Conformance
         await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
         Assert.False(completion.IsCompleted, "the completion did not wait for the parent's latch");
         var store = Services.GetRequiredService<WorkersOperations>();
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         // The renewal must finish while the completion still holds the child's row; one that waited for it
         // would hold the parent's row and deadlock with the completion once the gate opened, so it would never
         // return, and the bound is only a hang guard.
@@ -103,7 +103,7 @@ public sealed class ExtendWorkerLeasesRaceSpec : ActaRuntimeTestBase<Conformance
     {
         var store = Services.GetRequiredService<ExecutionOperations>();
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         var worker = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == ns).SingleOrDefaultAsync(ct);
         var workerId = Assert.IsType<WorkerEntity>(worker).Id;
         var claimed = Assert.Single(await store.ClaimJobAsync(ns, workerId, leaseTtl, job.JobId, ct));

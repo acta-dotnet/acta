@@ -65,7 +65,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
                 });
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
         services.Configure<SqlProviderOptions>(o => o.LedgerName = LedgerName);
         services.AddSingleton<ILoggerFactory>(_logged);
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));

@@ -537,7 +537,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
                 w.Description = GetType().FullName + ":other";
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
         var provider = services.BuildServiceProvider(validateScopes: true);
         var runtime = provider.GetServices<WorkerRuntime>().Single();
         await CatalogTestOps.DeployAndStartAsync(provider, runtime, ct);

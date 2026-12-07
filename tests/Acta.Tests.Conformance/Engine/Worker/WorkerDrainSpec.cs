@@ -47,9 +47,9 @@ public sealed class WorkerDrainSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             // parallelism (a starved heartbeat tick could otherwise let a lease lapse and be reclaimed).
             // Test-only; production leases stay short. Invariants: LeaseTtl >= 2x heartbeat, WorkerDeadAfter
             // >= 3x heartbeat and > LeaseTtl.
-            o.HeartbeatInterval = TimeSpan.FromMilliseconds(500);
-            o.LeaseTtlSeconds = 120;
-            o.WorkerDeadAfter = TimeSpan.FromSeconds(300);
+            o.Advanced.HeartbeatInterval = TimeSpan.FromMilliseconds(500);
+            o.Advanced.LeaseTtlSeconds = 120;
+            o.Advanced.WorkerDeadAfter = TimeSpan.FromSeconds(300);
         });
     }
 

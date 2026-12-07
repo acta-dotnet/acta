@@ -30,7 +30,7 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
         base.ConfigureServices(services, testNamespace);
         services.Configure<JobsOptions>(o =>
         {
-            o.RunSystemJobs = false;
+            o.Advanced.RunSystemJobs = false;
             o.ConcurrencyKeyBounceDelaySeconds = 1;
         });
     }
@@ -227,7 +227,7 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
     private async Task<(IDbSession Db, int LeaseTtl, int Ns, int WorkerId)> ClaimDepsAsync(CancellationToken ct)
     {
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         var worker = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == ns).SingleOrDefaultAsync(ct);
         Assert.NotNull(worker);
         return (Db, leaseTtl, ns, worker!.Id);

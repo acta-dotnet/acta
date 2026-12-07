@@ -24,7 +24,7 @@ public sealed class WorkerHeartbeatReconcileSnapshotTests
         var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(new JobsOptions());
-        var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
+        var options = Options.Create(new JobsOptions { Advanced = { HeartbeatInterval = TimeSpan.FromMilliseconds(20) } });
 
         var heartbeat = new WorkerHeartbeat(
             db.Lifecycle(),

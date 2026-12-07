@@ -40,7 +40,7 @@ public sealed class CalendarScheduleDeploySpec : ActaTestBase<ConformanceFixture
                 w.Description = GetType().FullName;
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
     }
 
     // Each fact deploys itself, after it has put the calendars in the state it tests.

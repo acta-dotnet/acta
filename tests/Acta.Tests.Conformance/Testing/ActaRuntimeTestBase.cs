@@ -69,7 +69,7 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
                 }
             }
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = RunSystemJobs);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = RunSystemJobs);
     }
 
     protected override async ValueTask AfterInitializeAsync()
@@ -126,7 +126,7 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
                 w.Description = GetType().FullName + ":" + tag;
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
         return services.BuildServiceProvider(validateScopes: true);
     }
 

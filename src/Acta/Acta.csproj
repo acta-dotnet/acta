@@ -57,6 +57,9 @@
     <!-- The EF Core package logs a failed wake after a committed save through ActaLog, as all of src logs, and its
          outbox mode routes a staged call with the internal registries and stages the row through the staging core. -->
     <InternalsVisibleTo Include="Acta.EntityFrameworkCore" />
+    <!-- The HTTP API adapter shares internal validation constants, code-manifest metadata, and ingress JSON-depth
+         helpers so those implementation details stay off the public SDK surface. -->
+    <InternalsVisibleTo Include="Acta.AspNetCore" />
     <!-- Code-emission tool reads the [DbTable]/[DbColumn] attribute graph and the ActaSchema metadata
          to render DDL and docs. -->
     <InternalsVisibleTo Include="Acta.Emit" />

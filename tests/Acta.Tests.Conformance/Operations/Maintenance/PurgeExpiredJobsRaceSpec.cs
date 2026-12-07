@@ -68,7 +68,7 @@ public sealed class PurgeExpiredJobsRaceSpec : ActaRuntimeTestBase<ConformanceFi
     private async Task<(int Landed, int Restarted)> LandAndRestartAsync(int ns, int workerId, Stopwatch race, CancellationToken ct)
     {
         var execution = Services.GetRequiredService<ExecutionOperations>();
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         var request = new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2)));
         var (landed, restarted) = (0, 0);
         while (Racing(race))

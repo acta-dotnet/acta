@@ -6,7 +6,7 @@ namespace Acta;
 /// <c>auth0|123</c> and <c>ORDER#42</c> are keys. Keys are case-sensitive: Acta keeps the case, so two keys that
 /// differ only by case are two keys.
 /// </summary>
-public static class KeySyntax
+internal static class KeySyntax
 {
     /// <summary>
     /// Returns the stored form of a key: <paramref name="value"/> trimmed, with its case. Throws

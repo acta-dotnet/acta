@@ -24,8 +24,8 @@ public sealed class SignalStepWakeChaosSpec : ActaRuntimeTestBase<ConformanceFix
         _wakeup = services.AddControlledWakeup();
         services.Configure<JobsOptions>(o =>
         {
-            o.RunSystemJobs = false;
-            o.SafetyPollInterval = TimeSpan.FromMinutes(5);
+            o.Advanced.RunSystemJobs = false;
+            o.Advanced.SafetyPollInterval = TimeSpan.FromMinutes(5);
         });
     }
 

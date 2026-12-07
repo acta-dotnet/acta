@@ -116,8 +116,8 @@ public sealed class ClockSkewInitializationChaosSpec : ActaTestBase<ConformanceF
         });
         services.Configure<JobsOptions>(o =>
         {
-            o.RunSystemJobs = false;
-            o.AllowClockSkew = false;
+            o.Advanced.RunSystemJobs = false;
+            o.Advanced.AllowClockSkew = false;
         });
         _faults = services.AddStoreFaultInjection();
         _faults.SkewGetUtcNowBy(TimeSpan.FromSeconds(30));
@@ -168,8 +168,8 @@ public sealed class ClockSkewInitializationChaosSpec : ActaTestBase<ConformanceF
         });
         services.Configure<JobsOptions>(o =>
         {
-            o.RunSystemJobs = false;
-            o.AllowClockSkew = allowClockSkew;
+            o.Advanced.RunSystemJobs = false;
+            o.Advanced.AllowClockSkew = allowClockSkew;
         });
         var faults = services.AddStoreFaultInjection();
         faults.SkewGetUtcNowBy(TimeSpan.FromSeconds(30));

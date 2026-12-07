@@ -53,7 +53,7 @@ public sealed class PgSqliteMixedRelaySpec : ActaRuntimeTestBase<PgConformanceFi
         );
         var target = Services.GetRequiredService<JobsOperations>();
         var relay = new OutboxRelay(store, target);
-        var maxInline = Services.GetRequiredService<IOptions<JobsOptions>>().Value.MaxInlinePayloadBytes;
+        var maxInline = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.MaxInlinePayloadBytes;
 
         await relay.RunTickAsync(new OutboxRelayTickOptions("sqlite-src", 5, 180, maxInline), ct);
 

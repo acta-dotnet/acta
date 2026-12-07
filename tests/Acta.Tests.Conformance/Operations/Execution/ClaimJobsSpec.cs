@@ -45,7 +45,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         services.Configure<JobsOptions>(o =>
         {
             o.MaxConcurrentExecutors = Batch;
-            o.RunSystemJobs = false;
+            o.Advanced.RunSystemJobs = false;
         });
     }
 
@@ -55,7 +55,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         _ = Services.GetRequiredService<ISqlDialect>();
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         var workerId = await WorkerIdAsync(Db, ns, ct);
 
         // Enqueue a surplus so the claim is capped by the batch size, not by the number of Ready rows.
@@ -379,7 +379,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     {
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var dialect = Services.GetRequiredService<ISqlDialect>();
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         var workerId = await WorkerIdAsync(Db, ns, ct);
         return (Db, dialect, leaseTtl, ns, workerId);
     }

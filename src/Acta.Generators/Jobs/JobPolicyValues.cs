@@ -210,16 +210,36 @@ internal static class BackoffExpressionValidator
             return false;
         }
 
+        var seenMultiplier = false;
+        var seenJitter = false;
         for (var i = 1; i < parts.Length; i++)
         {
             var part = parts[i];
-            var valid =
-                part == "exact"
-                || (
-                    part.StartsWith("x", StringComparison.Ordinal)
-                        ? TryNumber(part.Substring(1), out var multiplier) && multiplier >= 1.0 && multiplier <= 99999.9999
-                        : IsJitter(part)
-                );
+            bool valid;
+            if (part.StartsWith("x", StringComparison.Ordinal))
+            {
+                if (seenMultiplier)
+                {
+                    error = new Error(ErrorKind.Invalid);
+                    return false;
+                }
+                seenMultiplier = true;
+                valid = TryNumber(part.Substring(1), out var multiplier) && multiplier >= 1.0 && multiplier <= 99999.9999;
+            }
+            else if (part.StartsWith("~", StringComparison.Ordinal))
+            {
+                if (seenJitter)
+                {
+                    error = new Error(ErrorKind.Invalid);
+                    return false;
+                }
+                seenJitter = true;
+                valid = IsJitter(part);
+            }
+            else
+            {
+                valid = false;
+            }
             if (!valid)
             {
                 error = new Error(ErrorKind.Invalid);

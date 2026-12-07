@@ -14,7 +14,7 @@ internal sealed class RaiseJobSignalHandler(
     IOptions<JobsOptions> options
 )
 {
-    private readonly int _maxInlinePayloadBytes = options.Value.MaxInlinePayloadBytes;
+    private readonly int _maxInlinePayloadBytes = options.Value.Advanced.MaxInlinePayloadBytes;
 
     public async Task<RaiseJobSignalResponse> HandleAsync(RaiseJobSignalCommand command, CancellationToken ct)
     {

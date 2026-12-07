@@ -275,7 +275,7 @@ public sealed partial class DashboardRouteTests
             ]
         );
         await ExpectAsync(
-            options => options.AddSecurityHeaders = false,
+            options => options.Advanced.AddSecurityHeaders = false,
             [
                 ("/acta", Answer(200, [NoCache], "text/html; charset=utf-8", index)),
                 ("/acta/" + script, Answer(200, [Immutable], "text/javascript; charset=utf-8", Embedded(script))),
@@ -306,7 +306,7 @@ public sealed partial class DashboardRouteTests
             options =>
             {
                 options.UseViteDevServer = true;
-                options.AddSecurityHeaders = false;
+                options.Advanced.AddSecurityHeaders = false;
             },
             [("/acta", Answer(200, [NoCache], "text/html; charset=utf-8", Encoding.UTF8.GetBytes(dev)))]
         );

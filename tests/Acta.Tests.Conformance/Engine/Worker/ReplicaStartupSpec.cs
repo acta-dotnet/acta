@@ -73,7 +73,7 @@ public sealed class ReplicaStartupSpec : ActaTestBase<ConformanceFixture>
                 w.Description = $"replica-{index}";
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = true);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = true);
         return services.BuildServiceProvider(validateScopes: true);
     }
 }

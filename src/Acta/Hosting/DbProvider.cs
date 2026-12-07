@@ -4,6 +4,9 @@ namespace Acta;
 /// <remarks>Surfaced by <c>IDbSession</c> and the test read helper, for the rare code that must branch on provider behavior.</remarks>
 public enum DbProvider : byte
 {
+    /// <summary>Uninitialized provider value.</summary>
+    Unspecified = 0,
+
     /// <summary>SQL Server (<c>Acta.SqlServer</c>).</summary>
     SqlServer = 1,
 

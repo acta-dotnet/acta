@@ -49,8 +49,8 @@ public sealed class WorkerLoopDispatchSpec : ActaRuntimeTestBase<ConformanceFixt
         _wakeup = services.AddWakeupParkProbe();
         services.Configure<JobsOptions>(o =>
         {
-            o.RunSystemJobs = false;
-            o.SafetyPollInterval =
+            o.Advanced.RunSystemJobs = false;
+            o.Advanced.SafetyPollInterval =
                 TestContext.Current.TestMethod?.MethodName == nameof(An_unpublished_ready_row_is_discovered_by_the_safety_poll)
                     ? SafetyPoll
                     : SpecWaits.Gate;

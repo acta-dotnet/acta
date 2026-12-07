@@ -29,7 +29,7 @@ public sealed class LoopTickCancellationFilterTests
         var logger = new RecordingLogger();
         var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.WorkerId = 1;
-        var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
+        var options = Options.Create(new JobsOptions { Advanced = { HeartbeatInterval = TimeSpan.FromMilliseconds(20) } });
 
         var heartbeat = new WorkerHeartbeat(
             Workers(_ => throw failure),
@@ -66,7 +66,7 @@ public sealed class LoopTickCancellationFilterTests
         var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
-        var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
+        var options = Options.Create(new JobsOptions { Advanced = { HeartbeatInterval = TimeSpan.FromMilliseconds(20) } });
         var services = new ScriptedSession(call =>
             call.Stem == "ListDefinitionContracts"
                 ? throw failure
@@ -104,7 +104,7 @@ public sealed class LoopTickCancellationFilterTests
         var logger = new RecordingLogger();
         var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.WorkerId = 1;
-        var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
+        var options = Options.Create(new JobsOptions { Advanced = { HeartbeatInterval = TimeSpan.FromMilliseconds(20) } });
 
         var heartbeat = new WorkerHeartbeat(
             db,

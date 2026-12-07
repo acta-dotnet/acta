@@ -6,7 +6,7 @@ namespace Acta;
 /// <c>FromId</c>, <c>IsKnownId</c>, <c>IsWritableId</c>, <c>Code</c>, and <c>Description</c>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Field, AllowMultiple = false)]
-public sealed class CodeAttribute(string code, string description) : Attribute
+internal sealed class CodeAttribute(string code, string description) : Attribute
 {
     /// <summary>Kebab string (most kinds) or dotted segments (<c>"event"</c>): <c>"done"</c>, <c>"job.cancelled"</c>, ...</summary>
     public string Code { get; } = code;

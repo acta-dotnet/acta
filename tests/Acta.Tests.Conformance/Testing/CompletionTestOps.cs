@@ -46,7 +46,7 @@ internal static class CompletionTestOps
     )
     {
         var execution = services.GetRequiredService<ExecutionOperations>();
-        var leaseTtl = services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         var workerId = await ChaosSpecHelpers.WorkerIdAsync(services.GetRequiredService<IDbSession>(), namespaceId, ct);
         var claimed = Assert.Single(await execution.ClaimJobAsync(namespaceId, workerId, leaseTtl, job.JobId, ct));
         return () => execution.CompleteAsync(workerId, Landing(claimed), ct);

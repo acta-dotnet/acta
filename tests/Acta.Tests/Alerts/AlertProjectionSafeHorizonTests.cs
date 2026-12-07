@@ -34,7 +34,7 @@ public sealed class AlertProjectionSafeHorizonTests
         var session = new BindCapturingSession();
         var handler = new ListAlertableEventsHandler(
             session,
-            new SqlProviderOptions { ConnectionString = "Data Source=:memory:", CommandTimeout = TimeSpan.FromSeconds(45) }
+            new SqlProviderOptions { ConnectionString = "Data Source=:memory:", Advanced = { CommandTimeout = TimeSpan.FromSeconds(45) } }
         );
 
         var nowUtc = new DateTime(2026, 9, 11, 12, 0, 0, DateTimeKind.Utc);

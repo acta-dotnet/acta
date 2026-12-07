@@ -100,7 +100,7 @@ public sealed class ActaTestHostDriveTests
             {
                 ConfigureServices = s =>
                 {
-                    s.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+                    s.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
                     configureServices(s);
                 },
             },

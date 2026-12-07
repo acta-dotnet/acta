@@ -57,7 +57,7 @@ internal static class WorkerTestOps
                     dotnetVersion,
                     processId,
                     maxConcurrentExecutors,
-                    services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds,
+                    services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds,
                     workerRef ?? WorkerRef.New().Value,
                     requiresDeployment: true
                 ),

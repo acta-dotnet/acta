@@ -4,7 +4,7 @@ namespace Acta;
 /// Declares a job definition on a handler method, registering it with the source generator; the
 /// operator-facing kebab-case <see cref="Name"/> is the identity copied into SQL, dashboards, and alerts. Two knobs
 /// are absent on purpose: no <c>LeaseTtl</c>, since the lease window is one worker-wide value
-/// (<c>JobsOptions.LeaseTtlSeconds</c>) the heartbeat refreshes while a handler runs and a per-definition policy
+/// (<c>JobsOptions.Advanced.LeaseTtl</c>) the heartbeat refreshes while a handler runs and a per-definition policy
 /// would re-add a JOIN on the hot claim path; and no per-definition <c>ExecutionRetention</c>, since every event row
 /// honors the single cluster knob <c>JobsOptions.Retention</c>.
 /// </summary>

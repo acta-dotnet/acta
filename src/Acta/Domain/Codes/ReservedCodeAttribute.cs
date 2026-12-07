@@ -5,7 +5,7 @@ namespace Acta;
 /// active, deprecated, or retired enum member that reuses either identity.
 /// </summary>
 [AttributeUsage(AttributeTargets.Enum, AllowMultiple = true, Inherited = false)]
-public sealed class ReservedCodeAttribute(byte id, string code) : Attribute
+internal sealed class ReservedCodeAttribute(byte id, string code) : Attribute
 {
     public byte Id { get; } = id;
 

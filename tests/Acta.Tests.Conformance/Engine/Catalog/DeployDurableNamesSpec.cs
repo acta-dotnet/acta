@@ -113,7 +113,7 @@ public abstract class DeployDurableNamesBase : ActaStorageTestBase<ConformanceFi
         {
             o.DeploymentVersion = version;
             o.EnvironmentName = "Staging";
-            o.RunSystemJobs = false;
+            o.Advanced.RunSystemJobs = false;
             o.ContractDriftMode = mode;
         });
         services.AddSingleton<ILogger<CatalogDeployer>>(new WarningLog(Warnings));

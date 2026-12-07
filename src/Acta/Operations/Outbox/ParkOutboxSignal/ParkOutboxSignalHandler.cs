@@ -79,7 +79,7 @@ internal sealed class ParkOutboxSignalHandler(
             slot.JobId,
             name,
             StoredJson.Write(payload, OutboxSignalJsonContext.Default.OutboxSignalPayload),
-            nowUtc - options.Value.WorkerDeadAfter,
+            nowUtc - options.Value.Advanced.WorkerDeadAfter,
             ct
         );
 

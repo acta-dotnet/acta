@@ -7,7 +7,7 @@ namespace Acta;
 /// <summary>
 /// One recovery pass, and the only implementation of one: the worker heartbeat that takes a pass and the test host's recovery
 /// drive both call it, so neither models recovery differently. Three steps in order: <c>mark_dead_workers</c> sweeps all
-/// namespaces, retiring <c>workers</c> rows whose process stopped heartbeating past <c>JobsOptions.WorkerDeadAfter</c>;
+/// namespaces, retiring <c>workers</c> rows whose process stopped heartbeating past <c>JobsOptions.Advanced.WorkerDeadAfter</c>;
 /// then, on the firing namespace only, <c>reclaim_stuck_jobs</c> recovers jobs whose lease expired past the heartbeat
 /// margin and releases the Blocked member of a stranded lane, and the child-latch backstop re-raises terminal statuses
 /// lost to a crash. Worker <c>last_seen</c> and per-job lease expiry are independent signals, so the order is not otherwise load-bearing.
@@ -28,7 +28,7 @@ internal sealed class RecoveryPass(
     /// tombstone a live worker up to a second early.
     /// </summary>
     private readonly int _deadPastExpirySeconds =
-        (int)Math.Ceiling(options.Value.WorkerDeadAfter.TotalSeconds) - options.Value.LeaseTtlSeconds;
+        (int)Math.Ceiling(options.Value.Advanced.WorkerDeadAfter.TotalSeconds) - options.Value.Advanced.LeaseTtlSeconds;
 
     /// <summary>Logging is optional in a host, as for the rest of the engine: without it the pass writes nothing.</summary>
     private readonly ILogger _log = (ILogger?)log ?? NullLogger.Instance;

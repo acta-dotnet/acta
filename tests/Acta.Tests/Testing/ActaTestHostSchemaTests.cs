@@ -31,7 +31,7 @@ public sealed class ActaTestHostSchemaTests
                     j.OverrideNamespace<TestJobs.TestJobsManifest>("host-schema");
                     j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
                 },
-                new ActaTestHostOptions { ConfigureServices = s => s.Configure<JobsOptions>(o => o.RunSystemJobs = false) },
+                new ActaTestHostOptions { ConfigureServices = s => s.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false) },
                 ct
             );
             try

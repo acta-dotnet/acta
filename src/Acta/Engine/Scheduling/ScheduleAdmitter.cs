@@ -58,7 +58,7 @@ internal sealed class ScheduleAdmitter(
                 // The claim loop's sleep rule: until the horizon, floored and jittered, never past the safety poll.
                 sleep = WorkerClaimer.ComputeSleep(
                     new ClaimHorizon(now, next),
-                    options.SafetyPollInterval,
+                    options.Advanced.SafetyPollInterval,
                     options.MinPollFloor,
                     options.ClaimIdleJitterMax
                 );
@@ -67,7 +67,7 @@ internal sealed class ScheduleAdmitter(
             {
                 // A failed pass backs off a full safety interval: hammering a down database would log errors many times a second.
                 ActaLog.AdmissionPassFailed(_log, ex, namespaceName);
-                sleep = options.SafetyPollInterval;
+                sleep = options.Advanced.SafetyPollInterval;
             }
             catch (OperationCanceledException)
             {

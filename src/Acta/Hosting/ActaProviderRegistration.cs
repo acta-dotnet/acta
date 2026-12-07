@@ -60,8 +60,8 @@ internal static class ActaProviderRegistration
             {
                 o.ConnectionString = connectionString;
                 o.Schema = schema ?? o.Schema;
-                o.CommandTimeout = host.CommandTimeout;
-                o.DeadlockRetryAttempts = host.DeadlockRetryAttempts;
+                o.Advanced.CommandTimeout = host.Advanced.CommandTimeout;
+                o.Advanced.DeadlockRetryAttempts = host.Advanced.DeadlockRetryAttempts;
             });
         return ledger;
     }
@@ -173,22 +173,22 @@ internal sealed class SqlProviderOptionsValidator : IValidateOptions<SqlProvider
         Fits(options.DisplayName, nameof(options.DisplayName), ActaSchema.Ledger.DisplayName.Size);
         Fits(options.Description, nameof(options.Description), ActaSchema.Ledger.Description.Size);
 
-        if (options.DeadlockRetryAttempts is < 1 or > SqlProviderOptions.MaxDeadlockRetryAttempts)
+        if (options.Advanced.DeadlockRetryAttempts is < 1 or > SqlProviderAdvancedOptions.MaxDeadlockRetryAttempts)
         {
             failures.Add(
-                $"{prefix}.DeadlockRetryAttempts must be between 1 and {SqlProviderOptions.MaxDeadlockRetryAttempts}: set 1 to disable retry."
+                $"{prefix}.Advanced.DeadlockRetryAttempts must be between 1 and {SqlProviderAdvancedOptions.MaxDeadlockRetryAttempts}: set 1 to disable retry."
             );
         }
 
-        if (options.CommandTimeout <= TimeSpan.Zero)
+        if (options.Advanced.CommandTimeout <= TimeSpan.Zero)
         {
             failures.Add(
-                $"{prefix}.CommandTimeout must be > 0: 0 is ADO.NET's infinite-timeout sentinel, which conflicts with the lease model."
+                $"{prefix}.Advanced.CommandTimeout must be > 0: 0 is ADO.NET's infinite-timeout sentinel, which conflicts with the lease model."
             );
         }
-        else if (options.CommandTimeout.TotalSeconds > int.MaxValue)
+        else if (options.Advanced.CommandTimeout.TotalSeconds > int.MaxValue)
         {
-            failures.Add($"{prefix}.CommandTimeout must not exceed {int.MaxValue} seconds, the ADO.NET command-timeout limit.");
+            failures.Add($"{prefix}.Advanced.CommandTimeout must not exceed {int.MaxValue} seconds, the ADO.NET command-timeout limit.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

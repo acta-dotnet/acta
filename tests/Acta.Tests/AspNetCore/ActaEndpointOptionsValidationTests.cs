@@ -1,6 +1,8 @@
+using Acta.Dashboard;
 using Acta.Tests.AspNetCore.Fakes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -59,7 +61,7 @@ public sealed class ActaEndpointOptionsValidationTests
     public async Task MapActa_rejects_a_confirmation_header_any_page_may_send(string name)
     {
         var thrown = await Assert.ThrowsAsync<ArgumentException>(() =>
-            TestDashboardHost.StartAsync(configureDashboard: o => o.ControlConfirmationHeaderName = name)
+            TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.ControlConfirmationHeaderName = name)
         );
 
         Assert.Contains("ControlConfirmationHeaderName", thrown.Message, StringComparison.Ordinal);
@@ -70,7 +72,7 @@ public sealed class ActaEndpointOptionsValidationTests
     [InlineData("X-Ops-Confirm")]
     public async Task MapActa_accepts_a_confirmation_header_a_page_must_preflight(string name)
     {
-        var (app, _) = await TestDashboardHost.StartAsync(configureDashboard: o => o.ControlConfirmationHeaderName = name);
+        var (app, _) = await TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.ControlConfirmationHeaderName = name);
         await using var _2 = app;
     }
 
@@ -99,8 +101,102 @@ public sealed class ActaEndpointOptionsValidationTests
         var (app, _) = await TestDashboardHost.StartAsync(configureDashboard: o =>
         {
             o.LocalOnly = false;
-            o.UnsafeAllowAnonymousRemoteAccess = true;
+            o.Advanced.UnsafeAllowAnonymousRemoteAccess = true;
         });
         await using var _2 = app;
     }
+
+    [Fact]
+    public async Task MapActa_rejects_non_positive_LedgerRequestTimeout()
+    {
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.LedgerRequestTimeout = TimeSpan.Zero)
+        );
+    }
+
+    [Fact]
+    public async Task MapActa_rejects_LedgerRequestTimeout_above_int_max_milliseconds()
+    {
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.LedgerRequestTimeout = TimeSpan.MaxValue)
+        );
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            TestDashboardHost.StartAsync(configureDashboard: o =>
+                o.Advanced.LedgerRequestTimeout = TimeSpan.FromMilliseconds((long)int.MaxValue + 1)
+            )
+        );
+
+        var (app, _) = await TestDashboardHost.StartAsync(configureDashboard: o =>
+            o.Advanced.LedgerRequestTimeout = TimeSpan.FromMilliseconds(int.MaxValue)
+        );
+        await using var _2 = app;
+    }
+
+    [Fact]
+    public async Task MapActa_rejects_LedgerHttpHandler_with_auto_redirect_or_cookies()
+    {
+        using var socketsDefault = new SocketsHttpHandler();
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.LedgerHttpHandler = socketsDefault)
+        );
+
+        using var socketsCookies = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = true };
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.LedgerHttpHandler = socketsCookies)
+        );
+
+        using var clientRedirect = new HttpClientHandler { AllowAutoRedirect = true, UseCookies = false };
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.LedgerHttpHandler = clientRedirect)
+        );
+
+        using var wrapped = new PassThroughDelegatingHandler(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = true });
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.LedgerHttpHandler = wrapped)
+        );
+
+        using var safeSockets = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false };
+        var (app1, _) = await TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.LedgerHttpHandler = safeSockets);
+        await using var _1 = app1;
+
+        using var safeWrapped = new PassThroughDelegatingHandler(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        var (app2, _) = await TestDashboardHost.StartAsync(configureDashboard: o => o.Advanced.LedgerHttpHandler = safeWrapped);
+        await using var _2 = app2;
+    }
+
+    [Fact]
+    public void Dashboard_and_endpoint_views_share_one_polymorphic_advanced_instance_and_bind_from_configuration()
+    {
+        var dashboard = new ActaDashboardOptions();
+        ActaEndpointOptions asBase = dashboard;
+        Assert.Same(dashboard.Advanced, asBase.Advanced);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["LocalOnly"] = "false",
+                    ["EnableControls"] = "true",
+                    ["Advanced:UnsafeAllowAnonymousRemoteAccess"] = "true",
+                    ["Advanced:RequireControlConfirmation"] = "false",
+                    ["Advanced:ControlConfirmationHeaderName"] = "X-Bound-Confirm",
+                    ["Advanced:LedgerRequestTimeout"] = "00:00:45",
+                    ["Advanced:PropagateLedgerTraceHeaders"] = "true",
+                    ["Advanced:AddSecurityHeaders"] = "false",
+                }
+            )
+            .Build();
+        config.Bind(dashboard);
+
+        Assert.False(dashboard.LocalOnly);
+        Assert.True(dashboard.EnableControls);
+        Assert.True(asBase.Advanced.UnsafeAllowAnonymousRemoteAccess);
+        Assert.False(asBase.Advanced.RequireControlConfirmation);
+        Assert.Equal("X-Bound-Confirm", asBase.Advanced.ControlConfirmationHeaderName);
+        Assert.Equal(TimeSpan.FromSeconds(45), asBase.Advanced.LedgerRequestTimeout);
+        Assert.True(asBase.Advanced.PropagateLedgerTraceHeaders);
+        Assert.False(dashboard.Advanced.AddSecurityHeaders);
+    }
+
+    private sealed class PassThroughDelegatingHandler(HttpMessageHandler inner) : DelegatingHandler(inner);
 }

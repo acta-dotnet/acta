@@ -167,7 +167,7 @@ public sealed class RouteNameEndpointTests
             j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
             j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
         });
-        builder.Services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        builder.Services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
         var app = builder.Build();
         app.MapActa("/acta", o => o.EnableControls = true);
         try

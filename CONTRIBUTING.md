@@ -70,7 +70,7 @@ Docker notes (all optional):
 | `ACTA_TEST_REDIS` | Redis wakeup how-to and tests | Redis endpoint |
 | `ACTA_LOCAL_PROVIDER` | how-tos, demos | provider selector; SQLite default, `postgres` or `sqlserver` to opt in |
 
-Maintainer / CI variables: `ACTA_EMIT_DOCS` (regenerate conformance contract docs), `ACTA_EMIT_API` (regenerate the public API baseline), `ACTA_EMIT_OPENAPI` (regenerate `docs/reference/openapi.json`), `ACTA_AOT_PUBLISH_TEST`, `ACTA_TEST_DOTNET_MAJOR` (the runtime major a run that rolls its test hosts forward must start on), `ASPNETCORE_ENVIRONMENT`. Compose binds SQL Server to IPv4 loopback only, so connection strings name `127.0.0.1`, not `localhost` (`.env.example` has the full set).
+Maintainer / CI variables: `ACTA_EMIT_DOCS` (regenerate conformance contract docs), `ACTA_EMIT_API` (regenerate the public API baseline), `ACTA_EMIT_OPENAPI` (regenerate `docs/reference/openapi.json` and `docs/reference/openapi-3.0.json`), `ACTA_AOT_PUBLISH_TEST`, `ACTA_TEST_DOTNET_MAJOR` (the runtime major a run that rolls its test hosts forward must start on), `ASPNETCORE_ENVIRONMENT`. Compose binds SQL Server to IPv4 loopback only, so connection strings name `127.0.0.1`, not `localhost` (`.env.example` has the full set).
 
 ## Local setup problems
 
@@ -296,18 +296,14 @@ upgrade:
 Routine and view statements need no guard: `CREATE OR REPLACE`, `CREATE OR ALTER`, and SQLite's
 drop-then-create are idempotent as written. On PostgreSQL `CREATE OR REPLACE` cannot change a function's
 parameters and result or take a column from a view, so a second run of the script would fail at an
-earlier definition. The script emitter publishes each earlier definition of a view behind a guard on the
-view's absence, which keeps a fresh install in order and leaves a DBA's grants in place. A routine has
-no such guard: one redefined by a later migration keeps its parameters and result, the second run
-replaying the earlier body and then the later one, and `PostgresObjectRedefinitionTests` refuses a
-migration that changes them until the emitter guards routines too.
+earlier definition. The script emitter (`ProvisionScriptEmitter`) publishes earlier PostgreSQL view and
+routine definitions behind catalog existence guards, keeping fresh installs in order and DBA grants intact,
+and `PostgresObjectRedefinitionTests` checks redefinition safety.
 
-`schema add` writes an added column, check, or foreign key as a bare `ALTER TABLE`, with no
-existence guard and no `TODO` saying one is missing, so a second run of the published script fails
-on it. SQLite cannot add a check or foreign key by `ALTER TABLE`, so there it fails on the first run
-and needs the table-rebuild idiom. Before the first migration after init ships, the emitter must
-write these guards (a check or foreign key behind a catalog lookup on PostgreSQL and SQL Server);
-until it does, write them by hand and run the provider's full schema script twice.
+`schema add` emits existence-guarded `ALTER TABLE` statements on PostgreSQL (`ADD COLUMN IF NOT EXISTS` and
+catalog-guarded constraints) and SQL Server (`COL_LENGTH` / `OBJECT_ID(..., N'C')` / `OBJECT_ID(..., N'F')`).
+SQLite cannot add a check or foreign key by `ALTER TABLE` and still needs the table-rebuild idiom; run each
+provider's full schema script twice to verify idempotency.
 
 Adding one:
 
@@ -397,7 +393,8 @@ hand-written page goes in `docs/`. A stale contract test names its own regenerat
 | Migrations and `src/Acta/Schema/schema-snapshot.json` | `dotnet run --project tools/Acta.Emit -- schema add --name <n>` |
 | `docs/reference/conformance-contracts.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter DocsContractTests` |
 | `docs/reference/operations.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter OperationsIndexTests` |
-| `docs/reference/openapi.json` | `ACTA_EMIT_OPENAPI=1 dotnet test tests/Acta.Tests --filter OpenApiContractTests` |
+| `docs/reference/openapi.json` and `docs/reference/openapi-3.0.json` | `ACTA_EMIT_OPENAPI=1 dotnet test tests/Acta.Tests --filter OpenApiContractTests` |
+| `docs/reference/calendar-definition.schema.json` (mirrored at `site/schemas/calendar-definition-v1.json`) | Hand-maintained JSON Schema, contract-tested against `CalendarDefinition` and OpenAPI by `CalendarDefinitionSchemaTests` |
 | `tests/Acta.Tests/Contracts/PublicApiSurface.approved.txt` | `ACTA_EMIT_API=1 dotnet test tests/Acta.Tests --filter PublicApiContractTests` |
 | `docs/reference/benchmark.md` and `site/benchmark.html` | `acta-verify publish <run-directory> [--rerun <run-directory>]... --to docs/reference/benchmark.md`; the title and the lines above the verdict are then written by hand, and publishing the record onto itself renders the site page again |
 | The persisted-code hash in `PersistedCodeContractTests` | re-pin by hand |
@@ -410,6 +407,29 @@ looks like a deliberate one once committed, so read each moved baseline and conf
 intended. From 1.0 the data model is frozen, the HTTP API under `/v1` only grows, and the .NET surface
 is not frozen: a diff that removes or renames a .NET member is a breaking change, kept minimal or not
 made, and one that removes a route, a field or a code under `/v1`, or changes what one means, is not made.
+
+### Changing the calendar definition format
+
+Calendar definition version 1 is frozen alongside the data model and `/v1` HTTP contract:
+
+- **Two identical files.** `docs/reference/calendar-definition.schema.json` and
+  `site/schemas/calendar-definition-v1.json` must remain byte-identical (`CalendarDefinitionSchemaTests`
+  fails on drift).
+- **Additive evolution only in 1.x.** Grow v1 only by new `kind` values and new optional members. Never
+  alter the canonical stored hash or computed occurrences/windows of an accepted 1.0 definition
+  (`tests/Acta.Tests/Contracts/CalendarDefinitionV1.frozen.json` pins every 1.0 kind). A breaking v2
+  format requires an explicit new root member; `$schema` is an editor aid only and is never a version
+  switch.
+- **Closed schema, open OpenAPI responses.** Every v1 object in `calendar-definition.schema.json` stays
+  closed (`additionalProperties: false`) so editors and the compiler reject unknown members by path,
+  while OpenAPI schemas reachable from any response leave `additionalProperties` open so 1.0 clients
+  tolerate additive 1.x fields (`OpenApiContractTests.No_schema_reachable_from_a_response_forbids_additional_properties`).
+- **Portable Draft 2020-12 subset.** Stay inside the keyword allow-list enforced by
+  `CalendarDefinitionSchemaTests` (no `unevaluated*`, no `oneOf`, no `format`, anchored `[0-9]` RE2
+  patterns with no lookarounds, every `$ref` resolved, and every `$defs` entry used).
+- **Verification.** After any calendar compiler or schema change, run `CalendarDefinitionSchemaTests`
+  (including the seeded differential harness and frozen 1.0 baseline) and regenerate both
+  `docs/reference/openapi.json` and `docs/reference/openapi-3.0.json` via `ACTA_EMIT_OPENAPI=1`.
 
 ## Before opening a PR
 
@@ -434,7 +454,7 @@ When a change touches PostgreSQL SQL, migrations, or storage retries, also run t
 conformance suites from [Other PostgreSQL servers](#other-postgresql-servers) (one server or cluster at a time; they
 run locally rather than in GitHub CI).
 
-Commit messages use imperative mood with no prefixes.
+Commit history stays linear (no merge commits) and every commit follows Chris Beams' rules: capitalized imperative subject line of at most 50 characters with no trailing period or `feat:`/`fix:` prefix, one blank line, and a body wrapped at 72 characters explaining what changed and why.
 
 **Warnings are errors, and which trees that covers.** The root `Directory.Build.props` sets
 `TreatWarningsAsErrors` together with a curated analyzer tier, and `src/`, `tests/`, `anvil/`, `tools/`,
@@ -442,8 +462,9 @@ Commit messages use imperative mood with no prefixes.
 stops at the first `Directory.Build.props` it finds walking up and would otherwise never read it. A rule
 that does not apply to a particular tree is switched off in `.editorconfig`, path-scoped, with the reason
 written beside it; see the `[learn/**/*.cs]` and `[demos/**/*.cs]` blocks for the shape. Do not add a
-`[SuppressMessage]` attribute to production code: the ruling belongs where the next reader will look for
-it, not at the site.
+`[SuppressMessage]` attribute, `#pragma warning disable`, or `unsafe` block to production code: the ruling
+belongs where the next reader will look for it, not at the site (`SuppressionPolicyTests` enforces this
+mechanically over `src/`).
 
 Two trees are exempt on purpose. `learn/` and `tests/PackageSmoke/` carry their own
 `Directory.Build.props` that does not chain to the root: how-tos are executable documentation whose
@@ -483,8 +504,14 @@ LIMIT 1;
   covers recurring paired predicates in `WHERE` (the tag owner `entity_code = N AND entity_id = x`
   idiom).
 - SQL Server SQL that compares a column of a temp table, a table variable or a table type with a name or a key declares
-  that column `COLLATE Latin1_General_100_BIN2_UTF8`, the collation a `CaseExact` column has: left under the database's
-  own collation, the comparison fails with a collation conflict when the routine is created or run.
+  that column `COLLATE Latin1_General_100_BIN2_UTF8` (exact canonical casing), the collation a `CaseExact` column has:
+  left under the database's own collation, the comparison fails with a collation conflict when the routine is created or
+  run.
+- Every SQL Server query that update-locks `jobs_state` and joins `jobs` lists `jobs_state` first and carries
+  `OPTION (FORCE ORDER, LOOP JOIN)` so lock order stays `jobs_state -> jobs` under RCSI-OFF too.
+- Table models in `src/Acta/Domain/Entities/` group columns by semantic section with trailing audit and concurrency
+  columns (`created_at_utc`, `modified_at_utc`, `version`) at the end (documented exceptions: `EventEntity.created_at_utc`
+  as part of `pk_events`, `JobStateEntity`'s `result*` columns before `version`, and `CalendarEntity`'s key `version`).
 - PostgreSQL SQL spells a 32-bit integer `INT4`, never `INTEGER` or `INT`, because other
   PostgreSQL-compatible databases read those words as another width.
 - PostgreSQL SQL creates no temp table and runs no `TRUNCATE` or `ANALYZE`: CockroachDB keeps temp tables behind an
@@ -542,12 +569,29 @@ compressed aphorisms are not.
 **Tests:** comments are spec claims. Keep one-liners stating the contract being proven; delete
 comments that restate the test name or the arrange block.
 
-`Acta.Tests.Architecture.CommentStyleTests` mechanically enforces the floor over `src/Acta*`: plain-ASCII
-comment text (no em dashes, arrows, emoji), XML doc blocks of 8 lines or less with a wire record's
-`<param>` lines not counted, no comment that names a date, a release candidate, a review, or a CI run,
-`<remarks>` on internal types only via its allowlist
-(reserved for concurrency/CAS/provider-difference contracts; clear an entry after a scrub), and no stale
-markers (TODO, "not yet", "placeholder"). Run that test class after any comment pass.
+`Acta.Tests.Architecture.CommentStyleTests` mechanically enforces the floor across all `src/` projects: plain-ASCII
+comment text (no em dashes, arrows, emoji), no comment that names a date, a release candidate, a review, or a CI run,
+no `<remarks>` on internal types (zero exceptions), no stale markers (TODO, "not yet", "placeholder"), no `//`
+line comments on public/internal/protected declarations (use `///` XML docs), and XML doc blocks of 8 lines or less
+(wire-record `<param>` lines excluded) across the core and SQL providers. Run that test class after any comment pass.
+
+## C# engineering conventions
+
+- **Prefer `sealed` everywhere.** Every concrete (non-`abstract`, non-`static`) class or record in `src/` (public or
+  internal) that has no derived type in `src/` is marked `sealed` (`TypeSealingTests`). Design inheritance explicitly;
+  never leave leaf types open by accident.
+- **Vertical slices, never horizontal layers.** `src/Acta` and `src/Acta.AspNetCore` organize code into vertical
+  operation slices (`Operations/<Group>/<Operation>/`) and named capability folders (`Engine/`, `Domain/`, `Hosting/`,
+  `Http/`), never catch-all horizontal folders (`Services/`, `Repositories/`, `Managers/`, `Helpers/`, `Utils/`,
+  `Common/`). `OperationLayoutTests` and `ArchitectureBoundaryTests` hold this boundary.
+- **Trailing `CancellationToken ct`.** Every non-override, non-framework-interface public method accepting a
+  `CancellationToken` names it `ct` and places it last (`CancellationTokenConventionTests`).
+- **Alphabetically sorted `[JsonSerializable]`.** Every `JsonSerializerContext` across `src/` and `tools/` keeps its
+  `[JsonSerializable(typeof(...))]` attributes sorted (`StringComparer.OrdinalIgnoreCase`) with zero duplicates
+  (`JsonContextOrderingTests`).
+- **Zero local suppressions or `unsafe`.** No `[SuppressMessage]`, `#pragma warning disable`, or `unsafe` in `src/`
+  (`SuppressionPolicyTests`; justified `[UnconditionalSuppressMessage]` annotations for Native AOT reflection bridges,
+  such as `JsonJobPayloadSerializer`, stay allowed).
 
 ## Naming conventions
 
@@ -842,10 +886,10 @@ Where code lives in `src/`, and the tests that hold it there.
 - `src/Acta` is the SDK and the engine, in one namespace, `Acta`: the facade interfaces and the models they return, configuration, the handler API, the operations, the engine, database access, the schema, hosting, and the operator CLI. Its public types are the consumer contract, pinned by `PublicApiContractTests`; everything else is internal.
 - In `src/Acta`, `UseActa` sits at the project root, where a consumer looks for the entry point, as `Use{Provider}`, `MapActaApi`, and `MapActa` do in theirs; `Operations/` holds the operations as vertical slices, `Domain/` what Acta is made of, and `Engine/` runs jobs; the rest sits by capability, in [the other folders](#the-other-folders).
 - `src/Acta.Postgres`, `src/Acta.SqlServer`, and `src/Acta.Sqlite` each hold the `Use{Provider}` registration, the `{Provider}Migrations` class, and outbox staging at the project root, the dialect and the migrator (which is also the startup bootstrap) under `Services/`, and its migrations under `Migrations/`, named `M{yyyyMMddHHmmss}_{name}.sql`.
-- `src/Acta.AspNetCore` is the HTTP API: `MapActaApi`, the routes in `Operations/<Group>/`, and the `Http/` helpers (route shapes, binding, validation, the JSON context, headers). It references only `Acta`, and sees only its public types.
+- `src/Acta.AspNetCore` is the HTTP API: `MapActaApi`, the routes in `Operations/<Group>/`, and the `Http/` helpers (route shapes, binding, validation, the JSON context, headers). It references only `Acta` (never a provider or dashboard), sharing `Acta`'s internal validation, code-manifest, and payload-depth helpers via `InternalsVisibleTo`.
 - `src/Acta.Dashboard` is the dashboard: the Svelte app in `DashboardApp/`, and at the project root `MapActa`, which maps the dashboard and the API in one call, and the code that serves the app. It references only `Acta.AspNetCore`, which grants it its internals, and names no type of `Acta`.
 - `src/Acta.EntityFrameworkCore` stages jobs on an EF Core context: `UseActa()` and `UseActaOutbox(...)` on the context's options and `Enqueue` on the context at the project root, the save interceptor that writes the jobs, and the outbox it stages into. It references `Acta`, uses its public types, `ActaLog`, and for the outbox the request routing and the staging core, and is the one shipped project that references EF Core. It names no provider package: the outbox finds the staging type of the one the context's connection needs by name, and that type's initializer adds its insert to the staging core.
-- `src/Acta.Redis` is the Redis wakeup, `src/Acta.Testing` the test host and runners, and `src/Acta.Generators` the source generators.
+- `src/Acta.Redis` is the Redis wakeup, `src/Acta.Testing` the test host and runners, `src/Acta.Generators` the consumer-shipped source generators, and `src/Acta.Generators.Internal` the non-packable repository-internal code, projection, and schema generators.
 - A file holds one top-level type and is named for it, with the generic arities of one name together and a partial type's other files named `Type.Part.cs`; a type that exactly one other type references, tests aside, sits below that type in its file instead, and a reference from an interface's implementation counts as the interface's, so a type that only an interface and its implementations reference sits below the interface, unless a layout rule gives it a file of its own, or the two files differ in namespace, analyzer rulings, or test allowlist entries.
 
 ### Operations
@@ -955,7 +999,13 @@ Definitions the boxes rest on: a worker is one process runtime registered for on
 | `LogVocabularyTests` | src logs only through `ActaLog` and `ActaAspNetCoreLog`, whose `[LoggerMessage]` methods take only the log-field vocabulary at its declared types |
 | `FileNameTests` | every file in `src/Acta` named for its first top-level type, a partial type's other files `Type.Part.cs` |
 | `PublicApiContractTests` | the public types and members of every shipped assembly match `PublicApiSurface.approved.txt` |
-| `ArchitectureBoundaryTests` | `Acta.AspNetCore` references only `Acta`, and `Acta.Dashboard` only `Acta.AspNetCore`; EF Core reaches only `Acta.EntityFrameworkCore`, its tests, its how-to, and `Acta.Tests`, through any project's whole reference closure |
+| `ArchitectureBoundaryTests` | `Acta.AspNetCore` references only `Acta`, and `Acta.Dashboard` only `Acta.AspNetCore`; EF Core reaches only `Acta.EntityFrameworkCore`, its tests, its how-to, and `Acta.Tests`, through any project's whole reference closure; no horizontal catch-all folders (`Services`, `Repositories`, `Managers`, `Helpers`, `Utils`, `Common`) in `Acta` or `Acta.AspNetCore` |
+| `TypeSealingTests` | every concrete leaf class or record across all shipped assemblies and generators is `sealed` |
+| `CancellationTokenConventionTests` | every non-override public method accepting a `CancellationToken` names it `ct` and places it last |
+| `JsonContextOrderingTests` | every `JsonSerializerContext` across `src/` and `tools/` sorts `[JsonSerializable]` alphabetically with zero duplicates |
+| `SuppressionPolicyTests` | zero `[SuppressMessage]`, zero `#pragma warning disable`, and zero `unsafe` in `src/` |
+| `CommentStyleTests` | plain-ASCII comments, no stale markers, no history narration, no `<remarks>` on internal types, and no `//` on declarations across all `src/` projects, plus 8-line XML doc cap on core and SQL providers |
+| `DocsReferenceSyncTests` | every `docs/reference/*` file is listed in `CONTRIBUTING.md`, `docs/operator-guide.md` migration stems match the shipped baseline across all three providers, and `llms.txt` matches `site/llms.txt` |
 | `ExceptionBaseTests` | every exception type a shipped assembly defines, public or not, derives from `ActaException` |
 
 Every rule holds with no known exception: a single violation fails its test.

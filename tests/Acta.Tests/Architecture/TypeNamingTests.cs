@@ -70,8 +70,12 @@ public sealed class TypeNamingTests
         {
             yield return compound;
         }
-        // Request names a route's HTTP body; the SDK's one request is the enqueue contract every EnqueueAsync takes.
-        if (suffix == "Request" && type.Assembly.GetName().Name != "Acta.AspNetCore" && name != "EnqueueJobRequest")
+        // Request names a route's HTTP body; the SDK's two public request contracts are EnqueueJobRequest and UpsertScheduleRequest.
+        if (
+            suffix == "Request"
+            && type.Assembly.GetName().Name != "Acta.AspNetCore"
+            && name is not ("EnqueueJobRequest" or "UpsertScheduleRequest")
+        )
         {
             yield return "Request outside Acta.AspNetCore";
         }

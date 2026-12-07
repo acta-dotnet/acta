@@ -185,7 +185,7 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.NotNull(folded);
 
         var worker = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == ns).SingleOrDefaultAsync(ct);
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
         var answer = await Services
             .GetRequiredService<WorkersOperations>()
             .ExtendWorkerLeasesAsync(new ExtendWorkerLeasesCommand(worker!.Id, leaseTtl, false, [], [exact.Value, folded.Value]), ct);

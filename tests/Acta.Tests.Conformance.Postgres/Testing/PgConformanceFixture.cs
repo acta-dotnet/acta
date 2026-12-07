@@ -314,13 +314,13 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
             opts.Schema = schemaName;
             if (IntegrationConfig.PostgresServer == PgServer.PostgreSql)
             {
-                opts.DeadlockRetryAttempts = 1;
+                opts.Advanced.DeadlockRetryAttempts = 1;
             }
             else if (IntegrationConfig.PostgresServer == PgServer.YugabyteDb)
             {
-                opts.DeadlockRetryAttempts = 20;
+                opts.Advanced.DeadlockRetryAttempts = 20;
             }
-            opts.CommandTimeout = SpecWaits.Gate;
+            opts.Advanced.CommandTimeout = SpecWaits.Gate;
         });
     }
 

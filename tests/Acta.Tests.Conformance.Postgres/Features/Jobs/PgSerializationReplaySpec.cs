@@ -67,8 +67,8 @@ public sealed class PgSerializationReplaySpec : ActaRuntimeTestBase<PgConformanc
             {
                 o.ConnectionString = connectionString;
                 o.Schema = Schema.SchemaName;
-                o.DeadlockRetryAttempts = attempts;
-                o.CommandTimeout = SpecWaits.Gate;
+                o.Advanced.DeadlockRetryAttempts = attempts;
+                o.Advanced.CommandTimeout = SpecWaits.Gate;
             })
         );
         return services.BuildServiceProvider(validateScopes: true);

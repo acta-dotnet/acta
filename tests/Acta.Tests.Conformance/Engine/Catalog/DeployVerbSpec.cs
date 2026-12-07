@@ -120,7 +120,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         {
             o.DeploymentVersion = version;
             o.EnvironmentName = "Staging";
-            o.RunSystemJobs = false;
+            o.Advanced.RunSystemJobs = false;
         });
         await using var provider = services.BuildServiceProvider(validateScopes: true);
         var host = provider.GetServices<IHostedService>().OfType<CliCommandHost>().Single();

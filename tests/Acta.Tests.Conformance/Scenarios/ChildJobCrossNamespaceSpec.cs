@@ -49,7 +49,7 @@ public sealed class ChildJobCrossNamespaceSpec : ActaTestBase<ConformanceFixture
                 w.Description = GetType().FullName;
             });
         });
-        services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
     }
 
     protected override async ValueTask AfterInitializeAsync()
