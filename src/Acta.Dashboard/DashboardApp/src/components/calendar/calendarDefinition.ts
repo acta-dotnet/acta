@@ -34,6 +34,7 @@ export interface WeeklyModel {
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_SECONDS = 24 * 60 * 60;
 
 /** Minutes since midnight for an HH:mm or HH:mm:ss time, or null when the text is not one. */
 export function minutesOf(time: string): number | null {
@@ -42,19 +43,27 @@ export function minutesOf(time: string): number | null {
   return Number(hours) * 60 + Number(minutes);
 }
 
+/** Seconds since midnight for an HH:mm or HH:mm:ss time, or 24:00 when endOfDay is true; null otherwise. */
+export function secondsOf(time: string, endOfDay = false): number | null {
+  if (endOfDay && time === '24:00') return DAY_SECONDS;
+  if (!TIME.test(time)) return null;
+  const [hours, minutes, seconds = '0'] = time.split(':');
+  return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+}
+
 /** Why a window would not compile, in the compiler's words, or null when it would. */
 export function windowProblem(window: LocalWindow): string | null {
-  const from = minutesOf(window.from);
-  const to = minutesOf(window.to);
+  const from = secondsOf(window.from);
+  const to = secondsOf(window.to, true);
   if (from === null || to === null) return 'a time is HH:mm or HH:mm:ss.';
   if (from === to) return 'a window ends after it starts; an overnight window ends on the next date.';
   return null;
 }
 
-/** The window's minutes of day, or null when a time is malformed or the window is empty, which draws and counts as nothing. */
+/** The window's seconds of day, or null when a time is malformed or the window is empty, which draws and counts as nothing. */
 function span(window: LocalWindow): { from: number; to: number } | null {
-  const from = minutesOf(window.from);
-  const to = minutesOf(window.to);
+  const from = secondsOf(window.from);
+  const to = secondsOf(window.to, true);
   return from === null || to === null || from === to ? null : { from, to };
 }
 
@@ -62,21 +71,22 @@ function span(window: LocalWindow): { from: number; to: number } | null {
 export function windowSpans(window: LocalWindow): { left: number; width: number }[] {
   const s = span(window);
   if (s === null) return [];
-  const pct = (minutes: number) => (minutes / 1440) * 100;
+  const pct = (seconds: number) => (seconds / DAY_SECONDS) * 100;
   if (s.to > s.from) return [{ left: pct(s.from), width: pct(s.to - s.from) }];
   return [
-    { left: pct(s.from), width: pct(1440 - s.from) },
+    { left: pct(s.from), width: pct(DAY_SECONDS - s.from) },
     { left: 0, width: pct(s.to) }
   ];
 }
 
 /** The day's open minutes, an overnight window counted on the day it starts. */
 export function openMinutes(windows: LocalWindow[]): number {
-  return windows.reduce((sum, window) => {
+  const seconds = windows.reduce((sum, window) => {
     const s = span(window);
     if (s === null) return sum;
-    return sum + (s.to > s.from ? s.to - s.from : 1440 - s.from + s.to);
+    return sum + (s.to > s.from ? s.to - s.from : DAY_SECONDS - s.from + s.to);
   }, 0);
+  return Math.floor(seconds / 60);
 }
 
 function emptyDays(): Record<Weekday, LocalWindow[]> {
@@ -205,6 +215,12 @@ export function weeklyToJson(model: WeeklyModel): string {
   }
   if (model.excludedRanges.length > 0) def.excludedRanges = model.excludedRanges;
   return JSON.stringify(def, null, 2);
+}
+
+/** Draft text for a visual edit: restores the original text when the model lands back where it started, so no version is saved. */
+export function weeklyEditText(model: WeeklyModel, originalText: string, originalWeeklyJson: string | null): string {
+  const next = weeklyToJson(model);
+  return originalWeeklyJson !== null && next === originalWeeklyJson ? originalText : next;
 }
 
 /** The model's own problems before a save, each naming the place the compiler would. */

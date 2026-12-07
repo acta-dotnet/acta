@@ -98,7 +98,7 @@ public sealed partial class CalendarDefinitionSchemaTests
         var kind = definition["properties"]!["kind"]!;
 
         Assert.Equal("object", definition["type"]!.GetValue<string>());
-        Assert.False(definition["additionalProperties"]!.GetValue<bool>());
+        Assert.Null(definition["additionalProperties"]);
         Assert.Equal(["kind"], definition["required"]!.AsArray().Select(member => member!.GetValue<string>()));
         Assert.Null(definition["oneOf"]);
         Assert.Null(definition["discriminator"]);
@@ -238,8 +238,8 @@ public sealed partial class CalendarDefinitionSchemaTests
             range,
             schemas["CalendarExcludedRange"]!["properties"]!.AsObject().Select(member => member.Key).Order(StringComparer.Ordinal)
         );
-        Assert.False(schemas["CalendarWeeklyRule"]!["additionalProperties"]!.GetValue<bool>());
-        Assert.False(schemas["CalendarExcludedRange"]!["additionalProperties"]!.GetValue<bool>());
+        Assert.Null(schemas["CalendarWeeklyRule"]!["additionalProperties"]);
+        Assert.Null(schemas["CalendarExcludedRange"]!["additionalProperties"]);
 
         foreach (var extra in new[] { "kind", "description", "timeZone" })
         {

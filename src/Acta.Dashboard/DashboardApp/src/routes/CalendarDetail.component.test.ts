@@ -101,6 +101,43 @@ describe('CalendarDetail saved version', () => {
     await fireEvent.click(within(definition).getByRole('button', { name: /^Cancel$/ }));
     expect((screen.getByRole('button', { name: 'Publish version 2' }) as HTMLButtonElement).disabled).toBe(false);
   });
+
+  it('restores the original definition text when an edit returns to its starting state', async () => {
+    const originalDefinition = {
+      kind: 'weekly-availability',
+      weekly: [{ days: ['Monday'], windows: [['09:00', '17:00']] }]
+    };
+    const draftBodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(input as string | URL);
+        if (url.pathname.endsWith('/capabilities')) return json(adminCapabilities);
+        if (url.pathname.endsWith('/preview')) return json(preview);
+        if (url.pathname.endsWith('/events')) return json(page([]));
+        if (url.pathname.endsWith('/drafts')) {
+          draftBodies.push(JSON.parse(String(init?.body ?? '{}')));
+          return json({ action: 'already-in-state', version: 2, contentHash: 'h2', problems: [] });
+        }
+        const d = detail(1);
+        d.calendar.definition = originalDefinition as typeof d.calendar.definition;
+        return json(d);
+      })
+    );
+
+    render(CalendarDetailHarness, { jobNamespace, calendarName });
+    await screen.findByRole('heading', { name: 'Version 2 definition' });
+    const definition = screen.getByRole('region', { name: 'Definition' });
+
+    await fireEvent.click(within(definition).getByRole('button', { name: 'Edit as a new draft' }));
+    const toInput = within(definition).getByLabelText('Monday window 1 to') as HTMLInputElement;
+    await fireEvent.change(toInput, { target: { value: '18:00' } });
+    await fireEvent.change(toInput, { target: { value: '17:00' } });
+    await fireEvent.click(within(definition).getByRole('button', { name: 'Save as version 3' }));
+
+    await vi.waitFor(() => expect(draftBodies).toHaveLength(1));
+    expect((draftBodies[0] as { definition: unknown }).definition).toEqual(originalDefinition);
+  });
 });
 
 describe('CalendarDetail publish', () => {

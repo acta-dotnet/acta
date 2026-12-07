@@ -28,7 +28,14 @@
   import WeeklyEditor from '../components/calendar/WeeklyEditor.svelte';
   import CalendarPreview from '../components/calendar/CalendarPreview.svelte';
   import { mergeHistory, type HistoryEvent } from '../components/changeHistory.ts';
-  import { definitionTemplate, forecastSummary, weeklyFromJson, weeklyProblems, weeklyToJson } from '../components/calendar/calendarDefinition.ts';
+  import {
+    definitionTemplate,
+    forecastSummary,
+    weeklyEditText,
+    weeklyFromJson,
+    weeklyProblems,
+    weeklyToJson
+  } from '../components/calendar/calendarDefinition.ts';
   import {
     archiveBlockedText,
     archiveBlockers,
@@ -141,6 +148,8 @@
   // through it, so the visual and JSON editors never disagree.
   let editing = $state(false);
   let draftText = $state('');
+  let draftOriginalText = '';
+  let draftOriginalWeekly: string | null = null;
   let draftRole = $state('availability');
   let editorMode = $state<'visual' | 'json'>('visual');
   let draftNote = $state('');
@@ -176,12 +185,16 @@
   });
 
   function startDraft(text: string, role: string) {
-    draftText = jsonError(text) === null ? prettyJson(text) : text;
+    const initialText = jsonError(text) === null ? prettyJson(text) : text;
+    const initialWeekly = weeklyFromJson(text);
+    draftOriginalText = initialText;
+    draftOriginalWeekly = initialWeekly ? weeklyToJson(initialWeekly) : null;
+    draftText = initialText;
     draftRole = role;
     draftNote = '';
     serverProblems = [];
     message = '';
-    editorMode = weeklyFromJson(text) ? 'visual' : 'json';
+    editorMode = initialWeekly ? 'visual' : 'json';
     editing = true;
   }
 
@@ -453,7 +466,7 @@
             </p>
           {/if}
           {#if editorMode === 'visual' && weekly}
-            <WeeklyEditor model={weekly} onChange={(model) => (draftText = weeklyToJson(model))} />
+            <WeeklyEditor model={weekly} onChange={(model) => (draftText = weeklyEditText(model, draftOriginalText, draftOriginalWeekly))} />
           {:else}
             <textarea class="json-editor mono" bind:value={draftText} rows="18" spellcheck="false" aria-label="Definition JSON"></textarea>
           {/if}

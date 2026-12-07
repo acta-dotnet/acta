@@ -48,7 +48,13 @@ internal static class ZonedTime
 
     /// <summary>The window's end on <paramref name="date"/>: a time at or before its start ends on the next date, and <c>24:00</c> is that midnight.</summary>
     public static DateTime WindowEndUtc(DateOnly date, TimeOnly start, TimeOnly end, bool endOfDay, TimeZoneInfo zone) =>
-        endOfDay ? ToUtc(date.AddDays(1), TimeOnly.MinValue, zone)
-        : end <= start ? ToUtc(date.AddDays(1), end, zone)
-        : ToUtc(date, end, zone);
+        endOfDay
+            ? date == DateOnly.MaxValue
+                ? DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)
+                : ToUtc(date.AddDays(1), TimeOnly.MinValue, zone)
+            : end <= start
+                ? date == DateOnly.MaxValue
+                    ? DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)
+                    : ToUtc(date.AddDays(1), end, zone)
+                : ToUtc(date, end, zone);
 }

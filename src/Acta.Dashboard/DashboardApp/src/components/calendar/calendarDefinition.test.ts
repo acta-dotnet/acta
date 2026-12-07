@@ -7,6 +7,8 @@ import {
   minutesOf,
   openMinutes,
   previewDiff,
+  secondsOf,
+  weeklyEditText,
   weeklyFromJson,
   weeklyProblems,
   weeklyToJson,
@@ -82,10 +84,38 @@ test('window geometry wraps an overnight window onto two spans', () => {
 
 test("window problems use the compiler's words", () => {
   assert.equal(windowProblem({ from: '09:00', to: '17:00' }), null);
+  assert.equal(windowProblem({ from: '00:00', to: '24:00' }), null);
+  assert.equal(windowProblem({ from: '09:00', to: '24:00' }), null);
+  assert.equal(windowProblem({ from: '09:00:00', to: '09:00:30' }), null);
+  assert.equal(windowProblem({ from: '09:00:30', to: '09:00:00' }), null);
+  assert.equal(windowProblem({ from: '24:00', to: '09:00' }), 'a time is HH:mm or HH:mm:ss.');
+  assert.equal(windowProblem({ from: '09:00', to: '24:00:00' }), 'a time is HH:mm or HH:mm:ss.');
   assert.equal(windowProblem({ from: '9am', to: '17:00' }), 'a time is HH:mm or HH:mm:ss.');
   assert.match(windowProblem({ from: '09:00', to: '09:00' }) ?? '', /ends after it starts/);
+  assert.match(windowProblem({ from: '09:00:30', to: '09:00:30' }) ?? '', /ends after it starts/);
+  assert.match(windowProblem({ from: '09:00', to: '09:00:00' }) ?? '', /ends after it starts/);
   assert.equal(minutesOf('23:59:30'), 1439);
   assert.equal(minutesOf('24:00'), null);
+  assert.equal(secondsOf('24:00'), null);
+  assert.equal(secondsOf('24:00', true), 86400);
+  assert.equal(secondsOf('09:00:30'), 32430);
+  assert.deepEqual(windowSpans({ from: '00:00', to: '24:00' }), [{ left: 0, width: 100 }]);
+  assert.equal(openMinutes([{ from: '00:00', to: '24:00' }]), 1440);
+  assert.equal(windowSpans({ from: '09:00:00', to: '09:00:30' }).length, 1);
+});
+
+test('a visual edit ending where it started restores the original text', () => {
+  const original = JSON.stringify(
+    { kind: 'weekly-availability', weekly: [{ days: ['Monday'], windows: [['09:00', '17:00']] }] },
+    null,
+    2
+  );
+  const initial = weeklyFromJson(original)!;
+  const baseline = weeklyToJson(initial);
+  const edited = { ...initial, days: { ...initial.days, Monday: [{ from: '09:00', to: '18:00' }] } };
+  assert.notEqual(weeklyEditText(edited, original, baseline), original);
+  const reverted = { ...edited, days: { ...edited.days, Monday: [{ from: '09:00', to: '17:00' }] } };
+  assert.equal(weeklyEditText(reverted, original, baseline), original);
 });
 
 test('the model reports its problems naming the place the compiler would', () => {

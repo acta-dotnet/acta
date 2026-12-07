@@ -51,20 +51,19 @@
 
   // A family starts as a draft on its own page: the form only names it and hands over.
   let creating = $state(false);
-  let newNamespace = $state('');
   let newName = $state('');
   let newRole = $state('availability');
+  let createScope = $derived($scope || 'sys');
   // The same name rule the server applies to a calendar family, checked as typed in the server's words.
   let nameCheck = $derived(checkName(newName));
   let newNameOk = $derived(nameCheck.value !== null);
   function openCreate() {
     creating = true;
-    newNamespace = $scope || 'sys';
   }
   function create() {
     if (nameCheck.value === null) return;
     location.hash = routes
-      .calendar(newNamespace.trim().toLowerCase() || 'sys', nameCheck.value, { namespace: $scope, role: newRole })
+      .calendar(createScope, nameCheck.value, { namespace: $scope, role: newRole })
       .slice(1);
   }
 
@@ -91,12 +90,13 @@
 
   {#if creating}
     <form class="panel create-form" aria-label="New calendar" onsubmit={(event) => { event.preventDefault(); create(); }}>
-      <label class="detail-field">
-        Scope
-        <input type="text" bind:value={newNamespace} placeholder="sys" list="calendar-scope-hints" />
-        <datalist id="calendar-scope-hints"><option value="sys"></option></datalist>
-        <span class="field-help">A namespace, or <span class="mono">sys</span> for a calendar every namespace can bind.</span>
-      </label>
+      <p class="create-scope">
+        {#if $scope}
+          Scope: <span class="mono">{$scope}</span>
+        {:else}
+          Scope: <span class="mono">shared (sys)</span> — every namespace can bind it. Switch namespace in the sidebar for a namespace-scoped calendar.
+        {/if}
+      </p>
       <label class="detail-field">
         Name
         <input type="text" bind:value={newName} placeholder="office-hours" aria-invalid={nameCheck.error !== null} />
@@ -190,6 +190,13 @@
     align-items: start;
   }
   .create-form .detail-field { margin-top: 4px; }
+  .create-scope {
+    grid-column: 1 / -1;
+    margin: 0 0 6px;
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .create-scope .mono { color: var(--ink); }
   .field-help { font-weight: 400; color: var(--muted); font-size: var(--text-xs); }
   .create-form .detail-form-actions { grid-column: 1 / -1; }
   .field-error { color: var(--bad); font-size: var(--text-xs); font-weight: 400; }

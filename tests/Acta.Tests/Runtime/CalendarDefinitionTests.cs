@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Xunit;
 
 namespace Acta.Tests.Runtime;
@@ -242,19 +243,21 @@ public sealed class CalendarDefinitionTests
         Assert.Contains(ex.Problems, p => p.StartsWith(problem, StringComparison.Ordinal));
     }
 
-    // A weekday is one English name. An enum parse also took a number, a padded name, and a comma-separated list, and
-    // read each as some day or as none.
+    // A weekday is one exact English name. An enum parse also took a number, a padded name, a comma-separated list, or
+    // another case, and read each as some day or as none.
     [Theory]
     [InlineData("\"1\"")]
     [InlineData("\"Monday,Tuesday\"")]
     [InlineData("\" Monday\"")]
+    [InlineData("\"monday\"")]
+    [InlineData("\"FRIDAY\"")]
     public void A_weekday_that_is_no_name_is_refused(string day)
     {
         var json = $$"""{"kind":"daily-local-time","times":["09:00"],"days":[{{day}}]}""";
 
         var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(CalendarRoleCode.Occurrence, json));
 
-        Assert.Contains("$.days[0]: a weekday is Monday to Sunday.", ex.Problems);
+        Assert.Contains("$.days[0]: a weekday is Monday to Sunday, spelled exactly so.", ex.Problems);
     }
 
     // A week that never closes is answered as far as its scan goes, and the next answer starts inside that window: an
@@ -352,7 +355,10 @@ public sealed class CalendarDefinitionTests
     [InlineData("""{"kind":"business-day","select":"last","of":"month","time":"16:00"}""", "$.of: ")]
     [InlineData("""{"kind":"daily-local-time","times":["25:00"]}""", "$.times[0]: a time is HH:mm")]
     [InlineData("""{"kind":"daily-local-time"}""", "$.times: required.")]
-    [InlineData("""{"kind":"daily-local-time","timeZone":" ","times":["09:00"]}""", "$.timeZone: \"schedule\" for the schedule's zone")]
+    [InlineData(
+        """{"kind":"daily-local-time","timeZone":" ","times":["09:00"]}""",
+        "$.timeZone: ' ' is not a zone id: use \"schedule\", \"UTC\", or an IANA id such as Europe/Ljubljana."
+    )]
     [InlineData("""{"kind":"daily-local-time","timeZone":"Mars/Olympus","times":["09:00"]}""", "$.timeZone: 'Mars/Olympus' is not a zone")]
     public void A_bad_occurrence_definition_names_each_problem_by_its_path(string json, string problem)
     {
@@ -403,7 +409,10 @@ public sealed class CalendarDefinitionTests
     [InlineData("""{"kind":"daily-local-time"}""", "$.times: required.")]
     [InlineData("""{"kind":"daily-local-time","times":"09:00"}""", "$.times: a list.")]
     [InlineData("""{"kind":"daily-local-time","times":["09:00"],"days":[]}""", "$.days: list at least one weekday.")]
-    [InlineData("""{"kind":"daily-local-time","times":["09:00"],"days":["Funday"]}""", "$.days[0]: a weekday is Monday to Sunday.")]
+    [InlineData(
+        """{"kind":"daily-local-time","times":["09:00"],"days":["Funday"]}""",
+        "$.days[0]: a weekday is Monday to Sunday, spelled exactly so."
+    )]
     [InlineData("""{"kind":"daily-local-time","times":["09:00"],"days":"Monday"}""", "$.days: a list.")]
     public void Operands_times_and_weekdays_with_none_that_reads_name_each_problem_once(string json, string problem)
     {
@@ -439,5 +448,179 @@ public sealed class CalendarDefinitionTests
         Assert.All(ex.Problems, p => Assert.StartsWith("$", p, StringComparison.Ordinal));
         Assert.Contains(ex.Problems, p => p.StartsWith("$.weekly[0].days[0]", StringComparison.Ordinal));
         Assert.Equal(["The calendar definition does not compile:", .. ex.Problems], ex.Message.Split(Environment.NewLine));
+    }
+
+    [Theory]
+    [InlineData("Central European Standard Time")]
+    [InlineData("localtime")]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(" UTC ")]
+    [InlineData(" Europe/Ljubljana")]
+    [InlineData("Europe/Ljubljana\n")]
+    [InlineData("../etc/passwd")]
+    public void A_zone_that_is_not_schedule_utc_or_iana_shape_is_refused(string zone)
+    {
+        var json = $$"""{"kind":"daily-local-time","timeZone":{{JsonSerializer.Serialize(zone)}},"times":["09:00"]}""";
+
+        var ex = Assert.Throws<CalendarDefinitionException>(() => Occurrence(json));
+
+        Assert.Equal(
+            [$"$.timeZone: '{zone}' is not a zone id: use \"schedule\", \"UTC\", or an IANA id such as Europe/Ljubljana."],
+            ex.Problems
+        );
+    }
+
+    [Theory]
+    [InlineData("Area/Location")]
+    [InlineData("America/Argentina")]
+    public void An_unknown_or_directory_iana_zone_is_refused_without_throwing(string zone)
+    {
+        var json = $$"""{"kind":"daily-local-time","timeZone":"{{zone}}","times":["09:00"]}""";
+
+        var ex = Assert.Throws<CalendarDefinitionException>(() => Occurrence(json));
+
+        Assert.Equal([$"$.timeZone: '{zone}' is not a zone this host knows."], ex.Problems);
+    }
+
+    [Fact]
+    public void A_duplicate_member_name_is_refused()
+    {
+        var ex = Assert.Throws<CalendarDefinitionException>(() =>
+            Occurrence("""{"kind":"daily-local-time","times":["09:00"],"times":["10:00"]}""")
+        );
+
+        Assert.Single(ex.Problems);
+        Assert.StartsWith("$: the definition cannot be read:", ex.Problems[0], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(
+        """{"kind":"daily-local-time","times":["09:00"],"description":"\ud800"}""",
+        "$.description: text holds half of a surrogate pair."
+    )]
+    [InlineData("""{"kind":"daily-local-time","times":["\udc00"]}""", "$.times[0]: text holds half of a surrogate pair.")]
+    [InlineData("""{"kind":"daily-local-time","times":["09:00"],"\ud800":1}""", "$: text holds half of a surrogate pair.")]
+    [InlineData(
+        """{"kind":"weekly-availability","dateOverrides":{"\ud800":[]}}""",
+        "$.dateOverrides: text holds half of a surrogate pair."
+    )]
+    public void A_lone_surrogate_is_reported_at_its_path_without_escaping(string json, string expected)
+    {
+        var role = json.Contains("weekly-availability", StringComparison.Ordinal)
+            ? CalendarRoleCode.Availability
+            : CalendarRoleCode.Occurrence;
+
+        var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(role, json));
+
+        Assert.Contains(expected, ex.Problems);
+    }
+
+    [Fact]
+    public void Nesting_up_to_sixteen_levels_compiles_and_seventeen_is_refused()
+    {
+        // Each union wrapper adds 2 levels ({ and "of":[); daily-local-time adds 2 ({ and "times":[).
+        static string Nested(int unions)
+        {
+            var inner = """{"kind":"daily-local-time","times":["09:00"]}""";
+            for (var i = 0; i < unions; i++)
+            {
+                inner = $$"""{"kind":"union","of":[{{inner}}]}""";
+            }
+            return inner;
+        }
+
+        // Depth 9: intersection over union over weekly-availability rules.
+        var composed = Availability($$"""{"kind":"intersection","of":[{"kind":"union","of":[{{OfficeHours}}]}]}""");
+        Assert.Equal(new CalendarWindow(Utc(1, 4, 8), Utc(1, 4, 11)), WindowAt(composed, Utc(1, 4, 6)));
+
+        // Depth 16 passes (7 union wrappers = 14 + 2 for daily-local-time); depth 18 fails (8 union wrappers).
+        Assert.NotNull(Occurrence(Nested(7)));
+        var ex = Assert.Throws<CalendarDefinitionException>(() => Occurrence(Nested(8)));
+        Assert.StartsWith("$: the definition cannot be read:", ex.Problems[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_definition_whose_stored_canonical_form_exceeds_the_byte_limit_is_refused()
+    {
+        // Eleven operands each holding 512 raw UTF-8 emoji sit well under 64 KB as sent, then expand past 64 KB when escaped.
+        var emoji = string.Concat(Enumerable.Repeat("\U0001F600", 512));
+        var operand = $$"""{"kind":"daily-local-time","description":"{{emoji}}","times":["09:00"]}""";
+        var json = $$"""{"kind":"union","of":[{{string.Join(",", Enumerable.Repeat(operand, 11))}}]}""";
+
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(json) < CalendarDefinition.MaxBytes);
+        var ex = Assert.Throws<CalendarDefinitionException>(() => Occurrence(json));
+
+        Assert.Single(ex.Problems);
+        Assert.Matches(@"^\$: the definition is \d+ bytes as stored; the limit is 65536\.$", ex.Problems[0]);
+    }
+
+    [Theory]
+    [InlineData("week", 6, null, 5)]
+    [InlineData("week", 2, "\"Monday\",\"Monday\"", 1)]
+    [InlineData("month", 24, null, 23)]
+    [InlineData("month", 11, "\"Sunday\",\"Monday\"", 10)]
+    [InlineData("month", 10, "\"Monday\",\"Thursday\"", 9)]
+    [InlineData("quarter", 15, "\"Monday\"", 14)]
+    [InlineData("quarter", 28, "\"Monday\",\"Tuesday\"", 27)]
+    public void An_unreachable_business_day_nth_is_refused(string period, int nth, string? days, int max)
+    {
+        var daysField = days is null ? "" : $$""" "businessDays":[{{days}}],""";
+        var json = $$"""{"kind":"business-day","select":"first","period":"{{period}}",{{daysField}}"nth":{{nth}},"time":"09:00"}""";
+
+        var ex = Assert.Throws<CalendarDefinitionException>(() => Occurrence(json));
+
+        Assert.Equal([$"$.nth: nth is at most {max} here: no {period} holds more of these weekdays."], ex.Problems);
+    }
+
+    [Theory]
+    [InlineData("week", 5, null)]
+    [InlineData("month", 23, null)]
+    [InlineData("month", 10, "\"Sunday\",\"Monday\"")]
+    [InlineData("month", 9, "\"Monday\",\"Thursday\"")]
+    [InlineData("quarter", 14, "\"Monday\"")]
+    [InlineData("quarter", 27, "\"Monday\",\"Tuesday\"")]
+    [InlineData("year", 31, "\"Monday\"")]
+    public void A_reachable_business_day_nth_compiles(string period, int nth, string? days)
+    {
+        var daysField = days is null ? "" : $$""" "businessDays":[{{days}}],""";
+        var json = $$"""{"kind":"business-day","select":"first","period":"{{period}}",{{daysField}}"nth":{{nth}},"time":"09:00"}""";
+
+        Assert.NotNull(Occurrence(json));
+    }
+
+    [Fact]
+    public void Overrides_and_exclusions_at_the_end_of_the_calendar_evaluate_without_overflow()
+    {
+        var overrideOpen = Availability(
+            """{"kind":"weekly-availability","timeZone":"UTC","dateOverrides":{"9999-12-31":[["09:00","17:00"]]}}"""
+        );
+        var overrideFullDay = Availability(
+            """{"kind":"weekly-availability","timeZone":"UTC","dateOverrides":{"9999-12-31":[["00:00","24:00"]]}}"""
+        );
+        var overrideOvernight = Availability(
+            """{"kind":"weekly-availability","timeZone":"UTC","dateOverrides":{"9999-12-31":[["22:00","02:00"]]}}"""
+        );
+        var overrideClosed = Availability("""{"kind":"weekly-availability","timeZone":"UTC","dateOverrides":{"9999-12-31":[]}}""");
+        var excludedOverride = Availability(
+            """{"kind":"weekly-availability","timeZone":"UTC","dateOverrides":{"2027-01-04":[["09:00","17:00"]]},"excludedRanges":[{"from":"2027-01-01","to":"9999-12-31"}]}"""
+        );
+        var excludedWeekly = Availability(
+            """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday"],"windows":[["09:00","17:00"]]}],"excludedRanges":[{"from":"2027-01-01","to":"9999-12-31"}]}"""
+        );
+
+        Assert.Equal(new CalendarWindow(Utc(12, 31, 9, year: 9999), Utc(12, 31, 17, year: 9999)), WindowAt(overrideOpen, Utc(1, 1, 0)));
+        Assert.Equal(
+            new CalendarWindow(Utc(12, 31, 0, year: 9999), DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)),
+            WindowAt(overrideFullDay, Utc(1, 1, 0))
+        );
+        Assert.Equal(
+            new CalendarWindow(Utc(12, 31, 22, year: 9999), DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)),
+            WindowAt(overrideOvernight, Utc(1, 1, 0))
+        );
+        Assert.Null(WindowAt(overrideClosed, Utc(1, 1, 0)));
+        Assert.Null(WindowAt(excludedOverride, Utc(1, 1, 0)));
+        var ex = Assert.Throws<InvalidOperationException>(() => WindowAt(excludedWeekly, Utc(1, 1, 0)));
+        Assert.Contains("close the calendar", ex.Message, StringComparison.Ordinal);
     }
 }

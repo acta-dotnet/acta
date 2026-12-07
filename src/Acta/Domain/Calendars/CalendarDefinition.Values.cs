@@ -1,10 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Acta;
 
 internal static partial class CalendarDefinition
 {
+    [GeneratedRegex(@"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+\z")]
+    private static partial Regex IanaZoneId();
+
     // The values a definition is made of, read with their paths: a window, a weekday, a date, a time, an instant, a
     // zone, a list, and the check that an object holds only its own members. The kinds are in CalendarDefinition.cs.
     private sealed partial class DefinitionReader
@@ -71,17 +75,17 @@ internal static partial class CalendarDefinition
 
         private DayOfWeek? Weekday(JsonElement item, string path)
         {
-            // By name alone: an enum parse would also take a number, a padded name, and a comma-separated list.
+            // By exact name alone: an enum parse would also take a number, a padded name, a comma-separated list, or another case.
             var day =
                 item.ValueKind == JsonValueKind.String
-                    ? Array.FindIndex(WeekdayNames, name => name.Equals(item.GetString(), StringComparison.OrdinalIgnoreCase))
+                    ? Array.FindIndex(WeekdayNames, name => name.Equals(item.GetString(), StringComparison.Ordinal))
                     : -1;
             if (day >= 0)
             {
                 return (DayOfWeek)day;
             }
 
-            Problem(path, "a weekday is Monday to Sunday.");
+            Problem(path, "a weekday is Monday to Sunday, spelled exactly so.");
             return null;
         }
 
@@ -194,27 +198,31 @@ internal static partial class CalendarDefinition
                 return null;
             }
 
-            var id = z.ValueKind == JsonValueKind.String ? z.GetString() : null;
-            if (string.IsNullOrWhiteSpace(id))
+            if (z.ValueKind != JsonValueKind.String)
             {
-                Problem($"{path}.timeZone", "\"schedule\" for the schedule's zone, or a zone id.");
+                Problem($"{path}.timeZone", "\"schedule\" for the schedule's zone, or an IANA zone id.");
                 return null;
             }
 
+            var id = z.GetString()!;
             if (id == "schedule")
             {
                 return null;
             }
 
-            try
+            if (id != "UTC" && !IanaZoneId().IsMatch(id))
             {
-                return NextOccurrenceCalculator.ResolveTimeZone(id);
+                Problem($"{path}.timeZone", $"'{id}' is not a zone id: use \"schedule\", \"UTC\", or an IANA id such as Europe/Ljubljana.");
+                return null;
             }
-            catch (TimeZoneNotFoundException)
+
+            if (!TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
             {
                 Problem($"{path}.timeZone", $"'{id}' is not a zone this host knows.");
                 return null;
             }
+
+            return NegativeDaylightTime.Corrected(zone);
         }
 
         private IEnumerable<JsonElement> Items(JsonElement? e, string path)

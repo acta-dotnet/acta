@@ -32,7 +32,8 @@ internal sealed class WeeklyAvailabilityCalendar(
             (Ranges: excludedRanges, Zone: zone)
         );
         CalendarWindow? pending = null;
-        foreach (var date in Dates(ZonedTime.LocalDate(at, zone).AddDays(-1)))
+        var startDate = ZonedTime.LocalDate(at, zone);
+        foreach (var date in Dates(startDate > DateOnly.MinValue ? startDate.AddDays(-1) : startDate))
         {
             foreach (var window in WindowsOn(date, zone))
             {
@@ -73,6 +74,11 @@ internal sealed class WeeklyAvailabilityCalendar(
         {
             for (var i = 0; i < MaxScanDays; i++)
             {
+                if (from.DayNumber > DateOnly.MaxValue.DayNumber - i)
+                {
+                    yield break;
+                }
+
                 yield return from.AddDays(i);
             }
 
@@ -89,7 +95,7 @@ internal sealed class WeeklyAvailabilityCalendar(
     {
         var overridden = dateOverrides.TryGetValue(date, out var o);
         var windows = overridden ? o! : weekly.GetValueOrDefault(date.DayOfWeek) ?? [];
-        var nextOverridden = dateOverrides.ContainsKey(date.AddDays(1));
+        var nextOverridden = date < DateOnly.MaxValue && dateOverrides.ContainsKey(date.AddDays(1));
         foreach (var w in windows.OrderBy(w => w.Start))
         {
             var start = ZonedTime.ToUtc(date, w.Start, zone);
@@ -147,6 +153,11 @@ internal readonly record struct ExcludedRange(DateOnly? FromDate, DateOnly? ToDa
 {
     public (DateTime StartUtc, DateTime EndUtc) Resolve(TimeZoneInfo zone) =>
         FromDate is { } from
-            ? (ZonedTime.ToUtc(from, TimeOnly.MinValue, zone), ZonedTime.ToUtc(ToDate!.Value.AddDays(1), TimeOnly.MinValue, zone))
+            ? (
+                ZonedTime.ToUtc(from, TimeOnly.MinValue, zone),
+                ToDate!.Value == DateOnly.MaxValue
+                    ? DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)
+                    : ZonedTime.ToUtc(ToDate.Value.AddDays(1), TimeOnly.MinValue, zone)
+            )
             : (FromInstant!.Value, ToInstant!.Value);
 }

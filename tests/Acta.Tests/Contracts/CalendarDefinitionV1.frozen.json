@@ -1,0 +1,267 @@
+[
+  {
+    "name": "weekly-availability",
+    "role": "availability",
+    "atUtc": "2027-01-04T06:00:00Z",
+    "timeZone": "Europe/Ljubljana",
+    "definition": {
+      "kind": "weekly-availability",
+      "description": "Office hours.",
+      "timeZone": "schedule",
+      "weekly": [
+        {
+          "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+          "windows": [["09:00", "12:00"], ["13:00", "17:00"]]
+        }
+      ],
+      "dateOverrides": {
+        "2027-01-05": [["09:00", "12:00"]],
+        "2027-01-06": []
+      },
+      "excludedRanges": [
+        { "from": "2027-01-18", "to": "2027-01-19" }
+      ]
+    },
+    "contentHash": "490E3C2005D8F8C317BA9BBACCB8FBAAE805FDBD669BA68605D5F8D4CC9532F2",
+    "first": [
+      "2027-01-04T08:00:00Z/2027-01-04T11:00:00Z",
+      "2027-01-04T12:00:00Z/2027-01-04T16:00:00Z",
+      "2027-01-05T08:00:00Z/2027-01-05T11:00:00Z"
+    ]
+  },
+  {
+    "name": "availability-union",
+    "role": "availability",
+    "atUtc": "2027-01-04T00:00:00Z",
+    "timeZone": "UTC",
+    "definition": {
+      "kind": "union",
+      "of": [
+        {
+          "kind": "weekly-availability",
+          "timeZone": "UTC",
+          "weekly": [{ "days": ["Monday"], "windows": [["08:00", "12:00"]] }]
+        },
+        {
+          "kind": "weekly-availability",
+          "timeZone": "UTC",
+          "weekly": [{ "days": ["Monday"], "windows": [["11:00", "15:00"]] }]
+        }
+      ]
+    },
+    "contentHash": "D01B93419B3EB3D7312498E53BC7BE8DE43F26C7E29CB77CE09B97814FF34C78",
+    "first": [
+      "2027-01-04T08:00:00Z/2027-01-04T15:00:00Z",
+      "2027-01-11T08:00:00Z/2027-01-11T15:00:00Z",
+      "2027-01-18T08:00:00Z/2027-01-18T15:00:00Z"
+    ]
+  },
+  {
+    "name": "intersection",
+    "role": "availability",
+    "atUtc": "2027-01-04T00:00:00Z",
+    "timeZone": "UTC",
+    "definition": {
+      "kind": "intersection",
+      "of": [
+        {
+          "kind": "weekly-availability",
+          "timeZone": "UTC",
+          "weekly": [{ "days": ["Monday"], "windows": [["08:00", "12:00"]] }]
+        },
+        {
+          "kind": "weekly-availability",
+          "timeZone": "UTC",
+          "weekly": [{ "days": ["Monday"], "windows": [["11:00", "15:00"]] }]
+        }
+      ]
+    },
+    "contentHash": "E0454DF7A319DF1ABDD56E258E4AD4CB99DCCB25A565FF04FC52E101034D6EAD",
+    "first": [
+      "2027-01-04T11:00:00Z/2027-01-04T12:00:00Z",
+      "2027-01-11T11:00:00Z/2027-01-11T12:00:00Z",
+      "2027-01-18T11:00:00Z/2027-01-18T12:00:00Z"
+    ]
+  },
+  {
+    "name": "subtraction",
+    "role": "availability",
+    "atUtc": "2027-01-04T00:00:00Z",
+    "timeZone": "UTC",
+    "definition": {
+      "kind": "subtraction",
+      "from": {
+        "kind": "weekly-availability",
+        "timeZone": "UTC",
+        "weekly": [{ "days": ["Monday"], "windows": [["11:00", "15:00"]] }]
+      },
+      "minus": {
+        "kind": "weekly-availability",
+        "timeZone": "UTC",
+        "weekly": [{ "days": ["Monday"], "windows": [["12:00", "13:00"]] }]
+      }
+    },
+    "contentHash": "9E1BE2CC4B43D98F143E94D93C6CAFCF3A89E296E1D06CFD706B1A8AC0A6F37B",
+    "first": [
+      "2027-01-04T11:00:00Z/2027-01-04T12:00:00Z",
+      "2027-01-04T13:00:00Z/2027-01-04T15:00:00Z",
+      "2027-01-11T11:00:00Z/2027-01-11T12:00:00Z"
+    ]
+  },
+  {
+    "name": "weekly-overnight-and-24h",
+    "role": "availability",
+    "atUtc": "2027-01-04T00:00:00Z",
+    "timeZone": "UTC",
+    "definition": {
+      "kind": "weekly-availability",
+      "timeZone": "UTC",
+      "weekly": [
+        { "days": ["Monday", "Tuesday"], "windows": [["22:00", "06:00"]] },
+        { "days": ["Saturday"], "windows": [["00:00", "24:00"]] }
+      ],
+      "dateOverrides": {
+        "2027-01-06": []
+      }
+    },
+    "contentHash": "1D7C6988C00504718C7E7B23A608191D6314B3D3C5A3C39C0700CEC0D7E86A7B",
+    "first": [
+      "2027-01-04T22:00:00Z/2027-01-05T06:00:00Z",
+      "2027-01-05T22:00:00Z/2027-01-06T00:00:00Z",
+      "2027-01-09T00:00:00Z/2027-01-10T00:00:00Z"
+    ]
+  },
+  {
+    "name": "explicit-instants",
+    "role": "occurrence",
+    "atUtc": "2027-01-01T00:00:00Z",
+    "timeZone": "Europe/Ljubljana",
+    "definition": {
+      "kind": "explicit-instants",
+      "timeZone": "schedule",
+      "instants": [
+        "2027-01-15T16:00:00Z",
+        "2027-01-15T18:00:00+02:00",
+        "2027-03-15T16:00",
+        "2027-04-15T16:00:30"
+      ]
+    },
+    "contentHash": "6197B50BEBDA7C47D653D77C7197700E781B0960C92581579E54D6C4EBCC92D8",
+    "first": [
+      "2027-01-15T16:00:00Z",
+      "2027-03-15T15:00:00Z",
+      "2027-04-15T14:00:30Z"
+    ]
+  },
+  {
+    "name": "daily-local-time",
+    "role": "occurrence",
+    "atUtc": "2027-01-04T00:00:00Z",
+    "timeZone": "UTC",
+    "definition": {
+      "kind": "daily-local-time",
+      "timeZone": "UTC",
+      "times": ["09:00", "17:30:15"],
+      "days": ["Monday", "Wednesday"],
+      "excludedDates": ["2027-01-06"]
+    },
+    "contentHash": "341421648AA11559F3C1298074DCDA2DF0D2668DE4155F4EA6D60AE1812C7160",
+    "first": [
+      "2027-01-04T09:00:00Z",
+      "2027-01-04T17:30:15Z",
+      "2027-01-11T09:00:00Z"
+    ]
+  },
+  {
+    "name": "business-day",
+    "role": "occurrence",
+    "atUtc": "2027-01-01T00:00:00Z",
+    "timeZone": "UTC",
+    "definition": {
+      "kind": "business-day",
+      "timeZone": "UTC",
+      "select": "last",
+      "period": "month",
+      "nth": 2,
+      "businessDays": ["Monday", "Tuesday", "Wednesday"],
+      "holidays": ["2027-01-27"],
+      "time": "08:00"
+    },
+    "contentHash": "E9F163B04D51E66789107FF6DD34332CCC46EC798FACB4AA57204CF33D9340C1",
+    "first": [
+      "2027-01-25T08:00:00Z",
+      "2027-02-23T08:00:00Z",
+      "2027-03-30T08:00:00Z"
+    ]
+  },
+  {
+    "name": "at-opening",
+    "role": "occurrence",
+    "atUtc": "2027-01-04T06:00:00Z",
+    "timeZone": "Europe/Ljubljana",
+    "definition": {
+      "kind": "at-opening",
+      "availability": {
+        "kind": "weekly-availability",
+        "timeZone": "Europe/Ljubljana",
+        "weekly": [
+          {
+            "days": ["Monday", "Tuesday"],
+            "windows": [["09:00", "12:00"], ["13:00", "17:00"]]
+          }
+        ]
+      }
+    },
+    "contentHash": "B3472CE1F1E0CCF97C1CB9ABE7120DE8C14CBB6BE7DBB286CE7D59111F9D6B69",
+    "first": [
+      "2027-01-04T08:00:00Z",
+      "2027-01-04T12:00:00Z",
+      "2027-01-05T08:00:00Z"
+    ]
+  },
+  {
+    "name": "occurrence-union",
+    "role": "occurrence",
+    "atUtc": "2027-01-04T00:00:00Z",
+    "timeZone": "UTC",
+    "definition": {
+      "kind": "union",
+      "of": [
+        {
+          "kind": "explicit-instants",
+          "instants": ["2027-01-04T10:00:00Z"]
+        },
+        {
+          "kind": "daily-local-time",
+          "timeZone": "UTC",
+          "times": ["09:00"],
+          "days": ["Monday", "Tuesday"]
+        }
+      ]
+    },
+    "contentHash": "D7E9ABC808A90595174BCF71AF77EB2C015F9A376BED9F065DE43095A01A43AD",
+    "first": [
+      "2027-01-04T09:00:00Z",
+      "2027-01-04T10:00:00Z",
+      "2027-01-05T09:00:00Z"
+    ]
+  },
+  {
+    "name": "dst-spring-gap",
+    "role": "occurrence",
+    "atUtc": "2027-03-21T00:00:00Z",
+    "timeZone": "Europe/Ljubljana",
+    "definition": {
+      "kind": "daily-local-time",
+      "timeZone": "Europe/Ljubljana",
+      "times": ["02:30"],
+      "days": ["Sunday"]
+    },
+    "contentHash": "FBFEB2C2DAC9DF57B3D36DD80EAB2CB2C5A5AC6E4658528430C6C96EDA86FE6B",
+    "first": [
+      "2027-03-21T01:30:00Z",
+      "2027-03-28T01:00:00Z",
+      "2027-04-04T00:30:00Z"
+    ]
+  }
+]

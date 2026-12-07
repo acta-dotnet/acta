@@ -46,16 +46,17 @@ public sealed class PreviewCalendarSpec : ActaStorageTestBase<ConformanceFixture
     public async Task A_version_that_cannot_be_evaluated_says_why()
     {
         var ct = TestContext.Current.CancellationToken;
-        var calendar = new CalendarLookup(TestNamespace, Unique("eighth-of-week"));
-        // It compiles, and no week has an eighth business day.
-        var never = """{"kind":"business-day","select":"first","period":"week","nth":8,"time":"09:00"}""";
+        var calendar = new CalendarLookup(TestNamespace, Unique("closed-by-exclusions"));
+        // It compiles, and its excluded range closes every window within the scan horizon.
+        var closed =
+            """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday"],"windows":[["09:00","17:00"]]}],"excludedRanges":[{"from":"2000-01-01","to":"2100-01-01"}]}""";
         Assert.Equal(
             ControlAction.Applied,
-            (await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, never, 0, ct: ct)).Action
+            (await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, closed, 0, ct: ct)).Action
         );
 
         var ex = await Assert.ThrowsAsync<ScheduleEvaluationException>(async () => await Calendars.PreviewAsync(calendar, 1, ct: ct));
 
-        Assert.Contains("No business day within", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("No open window within", ex.Message, StringComparison.Ordinal);
     }
 }

@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { setScope } from '../scope';
 import CalendarsListHarness from '../test/CalendarsListHarness.svelte';
 
 const at = '2026-07-14T08:00:00Z';
@@ -25,14 +26,14 @@ const families = [
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
 // Serves the list as the server would filter it, and answers the list requests it served.
-function stubApi(): URL[] {
+function stubApi(permissions: string[] = ['acta.read']): URL[] {
   const listReads: URL[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(input as string | URL);
       if (url.pathname.endsWith('/capabilities')) {
-        return json({ controlsEnabled: true, engineVersion: 'v', provider: 'sqlite', confirmationHeader: 'X-Acta-Control', permissions: ['acta.read'] });
+        return json({ controlsEnabled: true, engineVersion: 'v', provider: 'sqlite', confirmationHeader: 'X-Acta-Control', permissions });
       }
       listReads.push(url);
       const status = url.searchParams.get('latestStatus');
@@ -89,5 +90,33 @@ describe('CalendarsList', () => {
 
     const settled = row('support-window');
     expect([settled.classList.contains('due'), settled.classList.contains('trouble'), settled.cells[0].title]).toEqual([false, false, '']);
+  });
+
+  it('creates new calendars in the selected sidebar scope or shared sys without a free-text scope input', async () => {
+    try {
+      setScope('');
+      location.hash = '#/calendars';
+      stubApi(['acta.read', 'acta.admin']);
+
+      render(CalendarsListHarness);
+      await fireEvent.click(await screen.findByRole('button', { name: /New calendar/ }));
+      const form = screen.getByRole('form', { name: 'New calendar' });
+
+      expect(within(form).queryByLabelText(/Scope/i)).toBeNull();
+      expect(form.querySelector('datalist')).toBeNull();
+      expect(form.textContent).toContain('Scope: shared (sys)');
+
+      await fireEvent.input(within(form).getByLabelText(/Name/), { target: { value: 'company-holidays' } });
+      await fireEvent.click(within(form).getByRole('button', { name: 'Open the editor' }));
+      expect(location.hash).toBe('#/calendars/sys/company-holidays?role=availability');
+
+      setScope('billing');
+      await vi.waitFor(() => expect(form.textContent).toContain('Scope: billing'));
+      await fireEvent.change(within(form).getByLabelText(/Role/), { target: { value: 'occurrence' } });
+      await fireEvent.click(within(form).getByRole('button', { name: 'Open the editor' }));
+      expect(location.hash).toBe('#/calendars/billing/company-holidays?ns=billing&role=occurrence');
+    } finally {
+      setScope('');
+    }
   });
 });

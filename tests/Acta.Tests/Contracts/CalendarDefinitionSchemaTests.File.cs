@@ -33,7 +33,6 @@ public sealed partial class CalendarDefinitionSchemaTests
             .. Cases.Select(c =>
                 c.Json.Insert(c.Json.IndexOf('{') + 1, "\"$schema\":\"https://useacta.net/schemas/calendar-definition-v1.json\",")
             ),
-            """{"kind":"daily-local-time","times":["09:00"],"days":["monday","FRIDAY","Sunday"]}""",
             """{"kind":"weekly-availability","weekly":[{"days":["Saturday"],"windows":[["00:00","24:00"],["22:00","02:00"]]}]}""",
             """{"kind":"weekly-availability","dateOverrides":{"2027-01-01":[["10:00","12:00"]]}}""",
             """{"kind":"weekly-availability","weekly":[],"dateOverrides":{"2027-01-01":[]}}""",
@@ -43,6 +42,7 @@ public sealed partial class CalendarDefinitionSchemaTests
             """{"kind":"business-day","select":"first","period":"month","nth":2.0,"time":"09:00"}""",
             """{"kind":"business-day","select":"first","period":"month","nth":1e0,"time":"09:00"}""",
             $$"""{"kind":"daily-local-time","times":["09:00"],"description":"{{string.Concat(Enumerable.Repeat("\U0001F600", 512))}}"}""",
+            $$"""{"kind":"intersection","of":[{"kind":"union","of":[{{Weekly}}]}]}""",
         ];
 
     public static TheoryData<string> Refused() =>
@@ -56,11 +56,17 @@ public sealed partial class CalendarDefinitionSchemaTests
             """{"kind":"daily-local-time","times":["9:00"]}""",
             """{"kind":"daily-local-time","times":["09:00"],"days":[]}""",
             """{"kind":"daily-local-time","times":["09:00"],"days":["Funday"]}""",
+            """{"kind":"daily-local-time","times":["09:00"],"days":["monday","FRIDAY","Sunday"]}""",
             """{"kind":"daily-local-time","times":["09:00"],"days":["1"]}""",
             """{"kind":"daily-local-time","times":["09:00"],"excludedDates":["2027-13-01"]}""",
             """{"kind":"daily-local-time","times":["09:00"],"weekly":[]}""",
             """{"kind":"daily-local-time","times":["09:00"],"description":5}""",
             """{"kind":"daily-local-time","times":["09:00"],"timeZone":""}""",
+            """{"kind":"daily-local-time","times":["09:00"],"timeZone":" "}""",
+            """{"kind":"daily-local-time","times":["09:00"],"timeZone":" UTC "}""",
+            """{"kind":"daily-local-time","times":["09:00"],"timeZone":" Europe/Ljubljana"}""",
+            """{"kind":"daily-local-time","times":["09:00"],"timeZone":"Central European Standard Time"}""",
+            """{"kind":"daily-local-time","times":["09:00"],"timeZone":"localtime"}""",
             """{"$schema":5,"kind":"daily-local-time","times":["09:00"]}""",
             $$"""{"kind":"daily-local-time","times":["09:00"],"description":"{{new string('x', 513)}}"}""",
             """{"kind":"business-day","select":"last","of":"month","time":"16:00"}""",
@@ -119,7 +125,32 @@ public sealed partial class CalendarDefinitionSchemaTests
             """{"kind":"weekly-availability","weekly":[{"days":["Monday"],"windows":[["09:00","17:00"]]}],"excludedRanges":[{"fromUtc":"2027-01-05T11:00:00Z","toUtc":"2027-01-05T10:00:00Z"}]}""",
             """{"kind":"daily-local-time","times":["09:00"],"excludedDates":["2027-02-30"]}""",
             """{"kind":"daily-local-time","times":["09:00"],"timeZone":"Mars/Olympus"}""",
+            """{"kind":"daily-local-time","times":["09:00"],"timeZone":"Area/Location"}""",
+            """{"kind":"daily-local-time","times":["09:00"],"timeZone":"America/Argentina"}""",
+            """{"kind":"business-day","select":"first","period":"week","nth":6,"time":"09:00"}""",
+            """{"kind":"business-day","select":"first","period":"month","nth":24,"time":"09:00"}""",
+            """{"kind":"business-day","select":"first","period":"quarter","nth":15,"businessDays":["Monday"],"time":"09:00"}""",
+            NestedUnions(8),
+            """{"kind":"daily-local-time","times":["09:00"],"times":["10:00"]}""",
+            ElevenOperandEmojiDefinition(),
         ];
+
+    private static string NestedUnions(int wrappers)
+    {
+        var current = Daily;
+        for (var i = 0; i < wrappers; i++)
+        {
+            current = $$"""{"kind":"union","of":[{{current}}]}""";
+        }
+        return current;
+    }
+
+    private static string ElevenOperandEmojiDefinition()
+    {
+        var emoji = string.Concat(Enumerable.Repeat("\U0001F600", 512));
+        var operand = $$"""{"kind":"daily-local-time","description":"{{emoji}}","times":["09:00"]}""";
+        return $$"""{"kind":"union","of":[{{string.Join(",", Enumerable.Repeat(operand, 11))}}]}""";
+    }
 
     [Theory]
     [MemberData(nameof(Accepted))]
@@ -145,15 +176,18 @@ public sealed partial class CalendarDefinitionSchemaTests
         Assert.Equal("#/components/schemas/" + ActaOpenApiDocument.CalendarDefinitionDocumentSchema, Reference("SaveCalendarDraftRequest"));
         Assert.Equal("#/components/schemas/" + ActaOpenApiDocument.CalendarDefinitionSchema, Reference("GetCalendarResponse"));
 
-        // Apart from its description and the one member, the drafted definition is the stored one, member for member.
+        // Apart from its description, strict root closure, and the one member, the drafted definition is the stored one, member for member.
         var expected = stored.DeepClone().AsObject();
         expected["description"] = drafted["description"]!.DeepClone();
+        expected["additionalProperties"] = false;
         var members = new JsonObject { ["$schema"] = drafted["properties"]!["$schema"]!.DeepClone() };
         foreach (var (name, member) in stored["properties"]!.AsObject())
         {
             members[name] = member!.DeepClone();
         }
         expected["properties"] = members;
+        Assert.Null(stored["additionalProperties"]);
+        Assert.DoesNotContain("$schema", stored["properties"]!.AsObject().Select(p => p.Key));
         Assert.True(JsonNode.DeepEquals(expected, drafted), drafted.ToJsonString());
         Assert.Equal("string", drafted["properties"]!["$schema"]!["type"]!.GetValue<string>());
         Assert.NotEqual(stored["description"]!.GetValue<string>(), drafted["description"]!.GetValue<string>());
@@ -162,8 +196,12 @@ public sealed partial class CalendarDefinitionSchemaTests
             await PassesDraftRequestAsync($$"""{"$schema":"https://useacta.net/schemas/calendar-definition-v1.json",{{Daily[1..]}}""")
         );
         Assert.False(await PassesDraftRequestAsync($$"""{"$schema":5,{{Daily[1..]}}"""));
-        Assert.False(await PassesDraftRequestAsync($$"""{"kind":"union","of":[{"$schema":"x",{{Daily[1..]}}]}"""));
-        Assert.False(await PassesDraftRequestAsync($$"""{"kind":"at-opening","availability":{"$schema":"x",{{Weekly.Trim()[1..]}}}"""));
+        var nestedInUnion = $$"""{"kind":"union","of":[{"$schema":"x",{{Daily[1..]}}]}""";
+        var nestedInOpening = $$"""{"kind":"at-opening","availability":{"$schema":"x",{{Weekly.Trim()[1..]}}}""";
+        Assert.False(PassesSchema(nestedInUnion));
+        Assert.False(Compiles(nestedInUnion));
+        Assert.False(PassesSchema(nestedInOpening));
+        Assert.False(Compiles(nestedInOpening));
     }
 
     [Theory]
@@ -180,6 +218,165 @@ public sealed partial class CalendarDefinitionSchemaTests
     {
         Assert.True(PassesSchema(json), "The schema refuses this; move it to the refused definitions.");
         Assert.False(Compiles(json), "The compiler takes this; it is an accepted definition.");
+    }
+
+    [Theory]
+    [InlineData("""{"kind":"daily-local-time","times":["09:00"],"description":"\ud800"}""")]
+    [InlineData("""{"kind":"daily-local-time","times":["09:00"],"\ud800":1}""")]
+    [InlineData("""{"kind":"daily-local-time","times":["09:00"],"times":["10:00"]}""")]
+    public void Wire_level_hazards_never_compile(string json)
+    {
+        Assert.False(Compiles(json));
+    }
+
+    // The published schema stays within a portable 2020-12 keyword subset: no unevaluated*, no oneOf, no format,
+    // no vendor extensions, anchored RE2-safe patterns, and every $ref / $defs entry resolved and used.
+    [Fact]
+    public void The_published_schema_stays_within_its_keyword_allowlist_and_resolves_every_def()
+    {
+        HashSet<string> allowedKeywords = new(StringComparer.Ordinal)
+        {
+            "$schema",
+            "$id",
+            "$defs",
+            "$ref",
+            "title",
+            "description",
+            "default",
+            "examples",
+            "type",
+            "const",
+            "enum",
+            "pattern",
+            "maxLength",
+            "minimum",
+            "maximum",
+            "required",
+            "properties",
+            "additionalProperties",
+            "propertyNames",
+            "minProperties",
+            "items",
+            "prefixItems",
+            "minItems",
+            "allOf",
+            "anyOf",
+            "if",
+            "then",
+            "else",
+        };
+        var root = JsonNode.Parse(File.ReadAllText(SchemaFile("docs", "reference")))!.AsObject();
+        var defs = root["$defs"]!.AsObject().Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        var referencedDefs = new HashSet<string>(StringComparer.Ordinal);
+        var violations = new List<string>();
+
+        WalkSchema(root, "$", allowedKeywords, defs, referencedDefs, violations);
+        foreach (var unused in defs.Except(referencedDefs).Order(StringComparer.Ordinal))
+        {
+            violations.Add($"$.$defs.{unused}: unused $defs entry.");
+        }
+
+        Assert.True(violations.Count == 0, string.Join("\n", violations));
+
+        static void WalkSchema(
+            JsonNode? node,
+            string path,
+            HashSet<string> allowedKeywords,
+            HashSet<string> defs,
+            HashSet<string> referencedDefs,
+            List<string> violations
+        )
+        {
+            if (node is not JsonObject schema)
+            {
+                return;
+            }
+
+            if (schema.ContainsKey("type") && (schema.ContainsKey("enum") || schema.ContainsKey("const")))
+            {
+                violations.Add($"{path}: omit redundant type beside enum or const.");
+            }
+
+            foreach (var (keyword, value) in schema)
+            {
+                if (!allowedKeywords.Contains(keyword))
+                {
+                    violations.Add($"{path}.{keyword}: keyword is outside the calendar schema allow-list.");
+                    continue;
+                }
+
+                switch (keyword)
+                {
+                    case "$ref":
+                        var target = value?.GetValue<string>() ?? "";
+                        if (!target.StartsWith("#/$defs/", StringComparison.Ordinal))
+                        {
+                            violations.Add($"{path}.$ref: '{target}' must point into #/$defs/.");
+                        }
+                        else
+                        {
+                            var name = target["#/$defs/".Length..];
+                            if (!defs.Contains(name))
+                            {
+                                violations.Add($"{path}.$ref: unresolved target '{target}'.");
+                            }
+                            else
+                            {
+                                referencedDefs.Add(name);
+                            }
+                        }
+                        break;
+
+                    case "pattern":
+                        var pattern = value?.GetValue<string>() ?? "";
+                        if (!pattern.StartsWith('^') || !pattern.EndsWith('$'))
+                        {
+                            violations.Add($"{path}.pattern: '{pattern}' must be anchored with ^...$.");
+                        }
+                        if (pattern.Contains(@"\d", StringComparison.Ordinal))
+                        {
+                            violations.Add($"{path}.pattern: '{pattern}' must use [0-9] instead of \\d.");
+                        }
+                        if (pattern.Contains("(?", StringComparison.Ordinal))
+                        {
+                            violations.Add($"{path}.pattern: '{pattern}' must not use lookarounds or non-RE2 groups.");
+                        }
+                        break;
+
+                    case "$defs"
+                    or "properties":
+                        if (value is JsonObject map)
+                        {
+                            foreach (var (member, subschema) in map)
+                            {
+                                WalkSchema(subschema, $"{path}.{keyword}.{member}", allowedKeywords, defs, referencedDefs, violations);
+                            }
+                        }
+                        break;
+
+                    case "additionalProperties"
+                    or "propertyNames"
+                    or "items"
+                    or "if"
+                    or "then"
+                    or "else":
+                        WalkSchema(value, $"{path}.{keyword}", allowedKeywords, defs, referencedDefs, violations);
+                        break;
+
+                    case "allOf"
+                    or "anyOf"
+                    or "prefixItems":
+                        if (value is JsonArray list)
+                        {
+                            for (var i = 0; i < list.Count; i++)
+                            {
+                                WalkSchema(list[i], $"{path}.{keyword}[{i}]", allowedKeywords, defs, referencedDefs, violations);
+                            }
+                        }
+                        break;
+                }
+            }
+        }
     }
 
     // The site serves the file its $id names, so the two copies are one text.

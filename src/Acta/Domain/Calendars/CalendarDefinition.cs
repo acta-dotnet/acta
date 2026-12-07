@@ -17,7 +17,7 @@ internal static partial class CalendarDefinition
     /// <summary>The most bytes a definition may hold; a catalog row is content an operator edits, not a dataset.</summary>
     internal const int MaxBytes = 64 * 1024;
 
-    internal const int MaxDepth = 8;
+    internal const int MaxDepth = 16;
 
     /// <summary>List items one definition may hold in total, instants and dates included.</summary>
     internal const int MaxItems = 5000;
@@ -51,17 +51,39 @@ internal static partial class CalendarDefinition
         {
             document = JsonDocument.Parse(
                 utf8,
-                new JsonDocumentOptions { MaxDepth = MaxDepth, CommentHandling = JsonCommentHandling.Disallow }
+                new JsonDocumentOptions
+                {
+                    MaxDepth = MaxDepth,
+                    CommentHandling = JsonCommentHandling.Disallow,
+                    AllowDuplicateProperties = false,
+                }
             );
         }
         catch (JsonException ex)
         {
-            throw new CalendarDefinitionException([$"$: the definition is not JSON: {ex.Message}"]);
+            throw new CalendarDefinitionException([$"$: the definition cannot be read: {ex.Message}"]);
+        }
+        catch (InvalidOperationException)
+        {
+            // AllowDuplicateProperties = false unescapes member names during parse, which throws on a lone UTF-16 surrogate.
+            // Re-parse without the duplicate check so CheckStrings names every bad member by path.
+            using var probe = JsonDocument.Parse(
+                utf8,
+                new JsonDocumentOptions { MaxDepth = MaxDepth, CommentHandling = JsonCommentHandling.Disallow }
+            );
+            var problems = CheckStrings(probe.RootElement);
+            throw new CalendarDefinitionException(problems.Count > 0 ? problems : ["$: text holds half of a surrogate pair."]);
         }
 
         using (document)
         {
             var root = document.RootElement;
+            var surrogateProblems = CheckStrings(root);
+            if (surrogateProblems.Count > 0)
+            {
+                throw new CalendarDefinitionException(surrogateProblems);
+            }
+
             var reader = new DefinitionReader();
             var compiled = role == CalendarRoleCode.Availability ? reader.Availability(root, "$") : (object?)reader.Occurrence(root, "$");
             if (reader.Problems.Count > 0)
@@ -70,6 +92,13 @@ internal static partial class CalendarDefinition
             }
 
             var canonical = Canonical(root);
+            if (canonical.Length > MaxBytes)
+            {
+                throw new CalendarDefinitionException([
+                    $"$: the definition is {canonical.Length} bytes as stored; the limit is {MaxBytes}.",
+                ]);
+            }
+
             return new CompiledCalendar(
                 root.GetProperty("kind").GetString()!,
                 role,
@@ -78,6 +107,64 @@ internal static partial class CalendarDefinition
                 compiled as IActaCalendar,
                 compiled as IActaAvailabilityCalendar
             );
+        }
+    }
+
+    /// <summary>Reads every string and member name before the walk so lone UTF-16 surrogates report by path instead of throwing.</summary>
+    private static List<string> CheckStrings(JsonElement root)
+    {
+        var problems = new List<string>();
+        Walk(root, "$", map: false, problems);
+        return problems;
+
+        static void Walk(JsonElement element, string path, bool map, List<string> problems)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.String:
+                    try
+                    {
+                        _ = element.GetString();
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        problems.Add($"{path}: text holds half of a surrogate pair.");
+                    }
+                    break;
+
+                case JsonValueKind.Object:
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        string? name = null;
+                        try
+                        {
+                            name = property.Name;
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            problems.Add($"{path}: text holds half of a surrogate pair.");
+                        }
+
+                        if (name is not null)
+                        {
+                            var childPath = map ? $"{path}['{name}']" : $"{path}.{name}";
+                            Walk(property.Value, childPath, map: !map && name == "dateOverrides", problems);
+                        }
+                        else
+                        {
+                            Walk(property.Value, path, map: false, problems);
+                        }
+                    }
+                    break;
+
+                case JsonValueKind.Array:
+                    var i = 0;
+                    foreach (var item in element.EnumerateArray())
+                    {
+                        Walk(item, $"{path}[{i++}]", map: false, problems);
+                    }
+                    break;
+            }
         }
     }
 
@@ -352,6 +439,7 @@ internal static partial class CalendarDefinition
             var select = Choice(Required(e, path, "select"), $"{path}.select", "first", "last");
             var period = Choice(Required(e, path, "period"), $"{path}.period", "week", "month", "quarter", "year");
             var nth = 1;
+            var nthValid = true;
             if (Optional(e, "nth") is { } n)
             {
                 // A whole number however JSON spells it, 2 and 2.0 alike, as a schema's integer is.
@@ -364,6 +452,7 @@ internal static partial class CalendarDefinition
                 )
                 {
                     Problem($"{path}.nth", "nth is a whole number from 1 to 31.");
+                    nthValid = false;
                 }
                 else
                 {
@@ -374,6 +463,16 @@ internal static partial class CalendarDefinition
             List<DayOfWeek> businessDays = Optional(e, "businessDays") is { } b
                 ? Weekdays(b, $"{path}.businessDays")
                 : [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
+            var uniqueDays = businessDays.ToHashSet();
+            if (nthValid && period is not null && uniqueDays.Count > 0)
+            {
+                var max = MaxBusinessDays(period, uniqueDays);
+                if (nth > max)
+                {
+                    Problem($"{path}.nth", $"nth is at most {max} here: no {period} holds more of these weekdays.");
+                }
+            }
+
             List<DateOnly> holidays = Optional(e, "holidays") is { } h ? Dates(h, $"{path}.holidays") : [];
             var time = Time(Required(e, path, "time"), $"{path}.time");
             return Problems.Count > 0
@@ -383,10 +482,25 @@ internal static partial class CalendarDefinition
                     select == "last",
                     Enum.Parse<BusinessPeriod>(period!, ignoreCase: true),
                     nth,
-                    businessDays.ToHashSet(),
+                    uniqueDays,
                     holidays.ToHashSet(),
                     time!.Value
                 );
+        }
+
+        private static int MaxBusinessDays(string period, HashSet<DayOfWeek> days)
+        {
+            var n = days.Count;
+            return period switch
+            {
+                "week" => n,
+                "month" => (4 * n)
+                    + Enumerable
+                        .Range(0, 7)
+                        .Max(start => Enumerable.Range(0, 3).Count(offset => days.Contains((DayOfWeek)((start + offset) % 7)))),
+                "quarter" => (13 * n) + 1,
+                _ => int.MaxValue,
+            };
         }
 
         private List<T>? Operands<T>(JsonElement e, string path, Func<JsonElement, string, T?> operand)

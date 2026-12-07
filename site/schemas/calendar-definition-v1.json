@@ -2,142 +2,556 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://useacta.net/schemas/calendar-definition-v1.json",
   "title": "Acta calendar definition, version 1",
-  "description": "A calendar's definition as Acta's catalog takes it: a JSON object whose kind names its shape. An availability family takes weekly-availability, union, intersection, or subtraction; an occurrence family takes explicit-instants, daily-local-time, business-day, at-opening, or union. This schema checks a definition's shape. The rules that need more than shape are the compiler's, and the API answers them by path: a window ends after it starts, a range's end is not before its start, a date exists, a zone is one the host knows, and a definition holds at most 64 KB, 8 levels of JSON, and 5000 list items.",
+  "description": "A calendar's definition as Acta's catalog takes it: a JSON object whose kind names its shape. An availability family takes weekly-availability, union, intersection, or subtraction; an occurrence family takes explicit-instants, daily-local-time, business-day, at-opening, or union. This schema checks a definition's shape. The rules that need more than shape are the compiler's, and the API answers them by path: the kind belongs to the family's role, a window's end differs from its start, a date range ends on or after its first date, an instant range ends after it starts, every date and instant exists, the host knows the zone, nth is reachable in the period for the listed business days, no member name repeats, and a definition holds at most 64 KB as sent and as stored, 16 levels of JSON, and 5000 list items in all.",
   "type": "object",
+  "required": [
+    "kind"
+  ],
   "properties": {
     "$schema": {
       "type": "string",
       "description": "The schema this file is written against, for an editor. Taken at the root only, and not stored with the calendar."
+    },
+    "kind": {
+      "enum": [
+        "explicit-instants",
+        "daily-local-time",
+        "business-day",
+        "at-opening",
+        "union",
+        "weekly-availability",
+        "intersection",
+        "subtraction"
+      ],
+      "description": "The kind names the shape of the definition."
     }
   },
-  "anyOf": [{ "$ref": "#/$defs/occurrenceKinds" }, { "$ref": "#/$defs/availabilityKinds" }],
-  "unevaluatedProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "explicit-instants"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/explicitInstants"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "daily-local-time"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/dailyLocalTime"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "business-day"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/businessDay"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "at-opening"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/atOpening"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "weekly-availability"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/weeklyAvailability"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "intersection"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/intersection"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "subtraction"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/subtraction"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "union"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/occurrenceUnion"
+          },
+          {
+            "$ref": "#/$defs/availabilityUnion"
+          }
+        ]
+      }
+    }
+  ],
   "$defs": {
     "occurrence": {
       "description": "An occurrence source written inline: the instants a schedule fires at.",
-      "$ref": "#/$defs/occurrenceKinds",
-      "unevaluatedProperties": false
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "$schema": false,
+        "kind": {
+          "enum": [
+            "explicit-instants",
+            "daily-local-time",
+            "business-day",
+            "at-opening",
+            "union"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "explicit-instants"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/explicitInstants"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "daily-local-time"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/dailyLocalTime"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "business-day"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/businessDay"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "at-opening"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/atOpening"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "union"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/occurrenceUnion"
+          }
+        }
+      ]
     },
     "availability": {
       "description": "An availability calendar written inline: the windows during which firing is allowed.",
-      "$ref": "#/$defs/availabilityKinds",
-      "unevaluatedProperties": false
-    },
-    "occurrenceKinds": {
       "type": "object",
-      "required": ["kind"],
-      "oneOf": [
-        { "$ref": "#/$defs/explicitInstants" },
-        { "$ref": "#/$defs/dailyLocalTime" },
-        { "$ref": "#/$defs/businessDay" },
-        { "$ref": "#/$defs/atOpening" },
-        { "$ref": "#/$defs/occurrenceUnion" }
-      ]
-    },
-    "availabilityKinds": {
-      "type": "object",
-      "required": ["kind"],
-      "oneOf": [
-        { "$ref": "#/$defs/weeklyAvailability" },
-        { "$ref": "#/$defs/availabilityUnion" },
-        { "$ref": "#/$defs/intersection" },
-        { "$ref": "#/$defs/subtraction" }
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "$schema": false,
+        "kind": {
+          "enum": [
+            "weekly-availability",
+            "union",
+            "intersection",
+            "subtraction"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "weekly-availability"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/weeklyAvailability"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "union"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/availabilityUnion"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "intersection"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/intersection"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "subtraction"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/subtraction"
+          }
+        }
       ]
     },
     "explicitInstants": {
       "description": "A fixed list of instants; exhausted after the last.",
-      "required": ["kind", "instants"],
+      "type": "object",
+      "required": [
+        "kind",
+        "instants"
+      ],
       "properties": {
-        "kind": { "const": "explicit-instants" },
-        "description": { "$ref": "#/$defs/note" },
-        "timeZone": { "$ref": "#/$defs/timeZone" },
+        "$schema": true,
+        "kind": {
+          "const": "explicit-instants",
+          "description": "A fixed list of instants; exhausted after the last."
+        },
+        "description": {
+          "$ref": "#/$defs/note"
+        },
+        "timeZone": {
+          "$ref": "#/$defs/timeZone"
+        },
         "instants": {
           "type": "array",
           "minItems": 1,
-          "items": { "$ref": "#/$defs/instant" },
+          "items": {
+            "$ref": "#/$defs/instant"
+          },
           "description": "The instants to fire at, each a UTC instant or a local date-time read in the zone."
         }
-      }
+      },
+      "additionalProperties": false
     },
     "dailyLocalTime": {
       "description": "The listed local times on the listed weekdays, minus the excluded dates.",
-      "required": ["kind", "times"],
+      "type": "object",
+      "required": [
+        "kind",
+        "times"
+      ],
       "properties": {
-        "kind": { "const": "daily-local-time" },
-        "description": { "$ref": "#/$defs/note" },
-        "timeZone": { "$ref": "#/$defs/timeZone" },
+        "$schema": true,
+        "kind": {
+          "const": "daily-local-time",
+          "description": "The listed local times on the listed weekdays, minus the excluded dates."
+        },
+        "description": {
+          "$ref": "#/$defs/note"
+        },
+        "timeZone": {
+          "$ref": "#/$defs/timeZone"
+        },
         "times": {
           "type": "array",
           "minItems": 1,
-          "items": { "$ref": "#/$defs/time" },
+          "items": {
+            "$ref": "#/$defs/time"
+          },
           "description": "The local times to fire at on each listed day."
         },
-        "days": { "$ref": "#/$defs/weekdays", "description": "The weekdays to fire on; every day when left out." },
+        "days": {
+          "$ref": "#/$defs/weekdays",
+          "description": "The weekdays to fire on; every day when left out."
+        },
         "excludedDates": {
           "type": "array",
-          "items": { "$ref": "#/$defs/date" },
+          "items": {
+            "$ref": "#/$defs/date"
+          },
           "description": "The dates to skip."
         }
-      }
+      },
+      "additionalProperties": false
     },
     "businessDay": {
       "description": "The nth first or last business day of each week, month, quarter, or year, at a local time.",
-      "required": ["kind", "select", "period", "time"],
+      "type": "object",
+      "required": [
+        "kind",
+        "select",
+        "period",
+        "time"
+      ],
       "properties": {
-        "kind": { "const": "business-day" },
-        "description": { "$ref": "#/$defs/note" },
-        "timeZone": { "$ref": "#/$defs/timeZone" },
-        "select": { "enum": ["first", "last"], "description": "Which end of the period to count from." },
-        "period": { "enum": ["week", "month", "quarter", "year"], "description": "The period to count in; a week starts on Monday." },
+        "$schema": true,
+        "kind": {
+          "const": "business-day",
+          "description": "The nth first or last business day of each week, month, quarter, or year, at a local time."
+        },
+        "description": {
+          "$ref": "#/$defs/note"
+        },
+        "timeZone": {
+          "$ref": "#/$defs/timeZone"
+        },
+        "select": {
+          "enum": [
+            "first",
+            "last"
+          ],
+          "description": "Which end of the period to count from."
+        },
+        "period": {
+          "enum": [
+            "week",
+            "month",
+            "quarter",
+            "year"
+          ],
+          "description": "The period to count in; a week starts on Monday."
+        },
         "nth": {
           "type": "integer",
           "minimum": 1,
           "maximum": 31,
+          "default": 1,
           "description": "Which business day, counted from the end that select names; 1 when left out. A period with fewer has no occurrence."
         },
-        "businessDays": { "$ref": "#/$defs/weekdays", "description": "The weekdays that count as business days; Monday to Friday when left out." },
+        "businessDays": {
+          "$ref": "#/$defs/weekdays",
+          "description": "The weekdays that count as business days; Monday to Friday when left out."
+        },
         "holidays": {
           "type": "array",
-          "items": { "$ref": "#/$defs/date" },
+          "items": {
+            "$ref": "#/$defs/date"
+          },
           "description": "The dates that count as no business days."
         },
-        "time": { "$ref": "#/$defs/time", "description": "The local time to fire at." }
-      }
+        "time": {
+          "$ref": "#/$defs/time",
+          "description": "The local time to fire at."
+        }
+      },
+      "additionalProperties": false
     },
     "atOpening": {
       "description": "An occurrence at the start of each window of an availability calendar.",
-      "required": ["kind", "availability"],
+      "type": "object",
+      "required": [
+        "kind",
+        "availability"
+      ],
       "properties": {
-        "kind": { "const": "at-opening" },
-        "description": { "$ref": "#/$defs/note" },
-        "availability": { "$ref": "#/$defs/availability" }
-      }
+        "$schema": true,
+        "kind": {
+          "const": "at-opening",
+          "description": "An occurrence at the start of each window of an availability calendar."
+        },
+        "description": {
+          "$ref": "#/$defs/note"
+        },
+        "availability": {
+          "$ref": "#/$defs/availability"
+        }
+      },
+      "additionalProperties": false
     },
     "occurrenceUnion": {
       "description": "Fires whenever one of its sources does.",
-      "required": ["kind", "of"],
+      "type": "object",
+      "required": [
+        "kind",
+        "of"
+      ],
       "properties": {
-        "kind": { "const": "union" },
-        "description": { "$ref": "#/$defs/note" },
-        "of": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/occurrence" }, "description": "The sources." }
-      }
+        "$schema": true,
+        "kind": {
+          "const": "union",
+          "description": "Fires whenever one of its sources does."
+        },
+        "description": {
+          "$ref": "#/$defs/note"
+        },
+        "of": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/occurrence"
+          },
+          "description": "The sources."
+        }
+      },
+      "additionalProperties": false
     },
     "weeklyAvailability": {
       "description": "Local windows by weekday, replaced on listed dates, with ranges cut out after everything else.",
-      "required": ["kind"],
+      "type": "object",
+      "required": [
+        "kind"
+      ],
       "properties": {
-        "kind": { "const": "weekly-availability" },
-        "description": { "$ref": "#/$defs/note" },
-        "timeZone": { "$ref": "#/$defs/timeZone" },
+        "$schema": true,
+        "kind": {
+          "const": "weekly-availability",
+          "description": "Local windows by weekday, replaced on listed dates, with ranges cut out after everything else."
+        },
+        "description": {
+          "$ref": "#/$defs/note"
+        },
+        "timeZone": {
+          "$ref": "#/$defs/timeZone"
+        },
         "weekly": {
           "type": "array",
           "description": "The rules: the windows that are open on the listed weekdays.",
           "items": {
             "type": "object",
-            "required": ["days", "windows"],
+            "required": [
+              "days",
+              "windows"
+            ],
             "properties": {
-              "days": { "$ref": "#/$defs/weekdays" },
-              "windows": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/window" } }
+              "days": {
+                "$ref": "#/$defs/weekdays"
+              },
+              "windows": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/window"
+                }
+              }
             },
             "additionalProperties": false
           }
@@ -145,61 +559,174 @@
         "dateOverrides": {
           "type": "object",
           "description": "A date and the windows that replace its weekday's on that date; an empty list closes the date.",
-          "propertyNames": { "$ref": "#/$defs/date" },
-          "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/window" } }
+          "propertyNames": {
+            "$ref": "#/$defs/date"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/window"
+            }
+          }
         },
         "excludedRanges": {
           "type": "array",
           "description": "Ranges cut out of the windows: whole local dates, or UTC instants.",
           "items": {
             "type": "object",
-            "oneOf": [
-              {
-                "required": ["from", "to"],
-                "properties": { "from": { "$ref": "#/$defs/date" }, "to": { "$ref": "#/$defs/date" } },
-                "additionalProperties": false
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/date"
               },
-              {
-                "required": ["fromUtc", "toUtc"],
-                "properties": { "fromUtc": { "$ref": "#/$defs/utcInstant" }, "toUtc": { "$ref": "#/$defs/utcInstant" } },
-                "additionalProperties": false
+              "to": {
+                "$ref": "#/$defs/date"
+              },
+              "fromUtc": {
+                "$ref": "#/$defs/utcInstant"
+              },
+              "toUtc": {
+                "$ref": "#/$defs/utcInstant"
               }
-            ]
+            },
+            "additionalProperties": false,
+            "if": {
+              "anyOf": [
+                {
+                  "required": [
+                    "fromUtc"
+                  ]
+                },
+                {
+                  "required": [
+                    "toUtc"
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "required": [
+                "fromUtc",
+                "toUtc"
+              ],
+              "properties": {
+                "from": false,
+                "to": false
+              }
+            },
+            "else": {
+              "required": [
+                "from",
+                "to"
+              ]
+            }
           }
         }
       },
+      "additionalProperties": false,
       "anyOf": [
-        { "required": ["weekly"], "properties": { "weekly": { "minItems": 1 } } },
-        { "required": ["dateOverrides"], "properties": { "dateOverrides": { "minProperties": 1 } } }
+        {
+          "required": [
+            "weekly"
+          ],
+          "properties": {
+            "weekly": {
+              "type": "array",
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "required": [
+            "dateOverrides"
+          ],
+          "properties": {
+            "dateOverrides": {
+              "type": "object",
+              "minProperties": 1
+            }
+          }
+        }
       ]
     },
     "availabilityUnion": {
       "description": "Open while any operand is.",
-      "required": ["kind", "of"],
+      "type": "object",
+      "required": [
+        "kind",
+        "of"
+      ],
       "properties": {
-        "kind": { "const": "union" },
-        "description": { "$ref": "#/$defs/note" },
-        "of": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/availability" }, "description": "The operands." }
-      }
+        "$schema": true,
+        "kind": {
+          "const": "union",
+          "description": "Open while any operand is."
+        },
+        "description": {
+          "$ref": "#/$defs/note"
+        },
+        "of": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/availability"
+          },
+          "description": "The operands."
+        }
+      },
+      "additionalProperties": false
     },
     "intersection": {
       "description": "Open only while every operand is.",
-      "required": ["kind", "of"],
+      "type": "object",
+      "required": [
+        "kind",
+        "of"
+      ],
       "properties": {
-        "kind": { "const": "intersection" },
-        "description": { "$ref": "#/$defs/note" },
-        "of": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/availability" }, "description": "The operands." }
-      }
+        "$schema": true,
+        "kind": {
+          "const": "intersection",
+          "description": "Open only while every operand is."
+        },
+        "description": {
+          "$ref": "#/$defs/note"
+        },
+        "of": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/availability"
+          },
+          "description": "The operands."
+        }
+      },
+      "additionalProperties": false
     },
     "subtraction": {
       "description": "Open while from is open and minus is not.",
-      "required": ["kind", "from", "minus"],
+      "type": "object",
+      "required": [
+        "kind",
+        "from",
+        "minus"
+      ],
       "properties": {
-        "kind": { "const": "subtraction" },
-        "description": { "$ref": "#/$defs/note" },
-        "from": { "$ref": "#/$defs/availability" },
-        "minus": { "$ref": "#/$defs/availability" }
-      }
+        "$schema": true,
+        "kind": {
+          "const": "subtraction",
+          "description": "Open while from is open and minus is not."
+        },
+        "description": {
+          "$ref": "#/$defs/note"
+        },
+        "from": {
+          "$ref": "#/$defs/availability"
+        },
+        "minus": {
+          "$ref": "#/$defs/availability"
+        }
+      },
+      "additionalProperties": false
     },
     "note": {
       "type": "string",
@@ -208,8 +735,14 @@
     },
     "timeZone": {
       "type": "string",
-      "minLength": 1,
-      "description": "The zone local times are read in: an IANA or Windows zone id, or \"schedule\" for the zone of the schedule that uses the calendar, which is also what leaving it out means."
+      "pattern": "^(schedule|UTC|[A-Za-z]+(/[A-Za-z0-9_+-]+)+)$",
+      "default": "schedule",
+      "description": "The zone local times are read in: \"schedule\" for the zone of the schedule that uses the calendar (which is also what leaving it out means), \"UTC\", or an IANA zone id such as Europe/Ljubljana.",
+      "examples": [
+        "schedule",
+        "UTC",
+        "Europe/Ljubljana"
+      ]
     },
     "time": {
       "type": "string",
@@ -218,8 +751,22 @@
     },
     "window": {
       "type": "array",
-      "description": "A local window as a pair, [\"09:00\", \"17:00\"]. It ends at \"24:00\" for the end of the day, and one whose end is not after its start ends on the next date.",
-      "prefixItems": [{ "$ref": "#/$defs/time" }, { "anyOf": [{ "$ref": "#/$defs/time" }, { "const": "24:00" }] }],
+      "description": "A local window as a pair, [\"09:00\", \"17:00\"]. It ends at \"24:00\" for the end of the day; an end before the start is on the next date, and the two never match.",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/time"
+        },
+        {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "const": "24:00"
+            }
+          ]
+        }
+      ],
       "items": false,
       "minItems": 2
     },
@@ -229,19 +776,27 @@
       "description": "A date, yyyy-MM-dd."
     },
     "weekday": {
-      "type": "string",
-      "anyOf": [
-        { "enum": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] },
-        {
-          "pattern": "^([Mm][Oo][Nn]|[Tt][Uu][Ee][Ss]|[Ww][Ee][Dd][Nn][Ee][Ss]|[Tt][Hh][Uu][Rr][Ss]|[Ff][Rr][Ii]|[Ss][Aa][Tt][Uu][Rr]|[Ss][Uu][Nn])[Dd][Aa][Yy]$"
-        }
+      "enum": [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday"
       ],
-      "description": "A weekday by its English name, case ignored."
+      "description": "A weekday, Monday to Sunday, spelled exactly so."
     },
-    "weekdays": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/weekday" } },
+    "weekdays": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/weekday"
+      }
+    },
     "instant": {
       "type": "string",
-      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](Z|[+-][0-9]{2}:[0-9]{2})?)?$",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?)?$",
       "description": "A UTC instant with a Z or an offset, 2027-01-15T16:00:00Z, or a local date-time read in the zone, 2027-01-15T16:00."
     },
     "utcInstant": {
