@@ -77,7 +77,7 @@ internal sealed class CatalogRegistrar(
             }
         }
 
-        var paused = await ReconcileSchedulesAsync(namespaceId, descriptorById, nowUtc, resolve, transaction, ct);
+        var paused = await ReconcileSchedulesAsync(ns, namespaceId, descriptorById, nowUtc, resolve, transaction, ct);
 
         var undeclared = storedContracts
             .Where(s => s.Status == DefinitionStatusCode.Active && !defIds.ContainsKey(s.DefinitionName))
@@ -97,9 +97,9 @@ internal sealed class CatalogRegistrar(
 
         // System jobs (e.g. sys.retention) auto-register into every worker namespace ahead of the
         // worker's manifest (the Acta assembly's own generated ActaJobs), so each namespace carries
-        // its maintenance catalog (unless JobsOptions.RunSystemJobs is off, e.g. external
+        // its maintenance catalog (unless JobsOptions.Advanced.RunSystemJobs is off, e.g. external
         // maintenance). System jobs are identified by their reserved sys. names.
-        var frameworkNames = SystemJobs.For(options.RunSystemJobs, registration.Relay is not null);
+        var frameworkNames = SystemJobs.For(options.Advanced.RunSystemJobs, registration.Relay is not null);
 
         // A deploy registers the system and the manifest's descriptors in ONE batch: one round
         // trip, one set for the shape checks below, and every definition arrives with its complete
@@ -113,6 +113,7 @@ internal sealed class CatalogRegistrar(
         ];
         ValidateHasDescriptors(ns, allDescriptors);
         ValidateUniqueJobNames(allDescriptors);
+        allDescriptors = CatalogScheduleMerger.Merge(ns, allDescriptors, registration.Schedules);
         ValidateScheduleTimeZones(allDescriptors);
         ValidateScheduleBounds(allDescriptors);
         ValidateScheduleDeclarations(allDescriptors);
@@ -151,7 +152,7 @@ internal sealed class CatalogRegistrar(
         {
             throw new InvalidOperationException(
                 $"Worker namespace '{namespaceName}' registers no job descriptors, so it would claim jobs it can never "
-                    + "dispatch. Give its manifest a job, enable JobsOptions.RunSystemJobs, or add no worker in a "
+                    + "dispatch. Give its manifest a job, enable JobsOptions.Advanced.RunSystemJobs, or add no worker in a "
                     + "process that only enqueues."
             );
         }
@@ -183,7 +184,7 @@ internal sealed class CatalogRegistrar(
     /// <summary>
     /// Fail fast on an unresolvable schedule timezone before any catalog write. A bad identifier
     /// would otherwise surface deep in the claim and fire path. This applies to every schedule that
-    /// reads its zone: a cron, and any schedule held to an availability calendar's windows. An
+    /// reads its zone: a cron, a calendar, and any schedule held to an availability calendar's windows. An
     /// interval on its own ignores zones by design, and its id is held to ASCII only. Operator overrides
     /// applied through SQL templates remain the operator's responsibility.
     /// </summary>
@@ -207,23 +208,20 @@ internal sealed class CatalogRegistrar(
                     );
                 }
 
-                var readsZone = schedule.ExpressionKind == ScheduleExpressionKindCode.Cron || schedule.AvailabilityCalendarName is not null;
+                var readsZone =
+                    schedule.ExpressionKind is ScheduleExpressionKindCode.Cron or ScheduleExpressionKindCode.Calendar
+                    || schedule.AvailabilityCalendarName is not null;
                 if (!readsZone || string.IsNullOrWhiteSpace(schedule.TimeZoneId))
                 {
                     continue;
                 }
 
-                try
-                {
-                    _ = TimeZoneInfo.FindSystemTimeZoneById(schedule.TimeZoneId);
-                }
-                catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+                if (!TimeZoneInfo.TryFindSystemTimeZoneById(schedule.TimeZoneId, out _))
                 {
                     throw new InvalidOperationException(
                         $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares TimeZoneId "
                             + $"'{schedule.TimeZoneId}', which does not resolve on this host. Use an IANA id "
-                            + "(e.g. \"Europe/Ljubljana\") or a Windows id known to the OS timezone database.",
-                        ex
+                            + "(e.g. \"Europe/Ljubljana\") or a Windows id known to the OS timezone database."
                     );
                 }
             }
@@ -235,56 +233,8 @@ internal sealed class CatalogRegistrar(
     /// no member of its family, which is stored as a code no admission pass lists, or an interval the parser refuses.
     /// The generator writes none of these; this check is for a descriptor built by hand.
     /// </summary>
-    internal static void ValidateScheduleDeclarations(ImmutableArray<JobDescriptor> descriptors)
-    {
-        foreach (var descriptor in descriptors)
-        {
-            if (descriptor.Schedules.IsDefaultOrEmpty)
-            {
-                continue;
-            }
-
-            foreach (var schedule in descriptor.Schedules)
-            {
-                RequireKnown(descriptor, schedule, nameof(ScheduleDescriptor.ExpressionKind), schedule.ExpressionKind);
-                RequireKnown(descriptor, schedule, nameof(ScheduleDescriptor.MisfireStrategy), schedule.MisfireStrategy);
-                RequireKnown(descriptor, schedule, nameof(ScheduleDescriptor.FullBehavior), schedule.FullBehavior);
-                // Without an expiry the action is not stored, so only a schedule that expires must name one.
-                if (schedule.ExpireAfterSeconds is not null)
-                {
-                    RequireKnown(descriptor, schedule, nameof(ScheduleDescriptor.ExpireAction), schedule.ExpireAction);
-                }
-
-                if (schedule.ExpressionKind == ScheduleExpressionKindCode.Interval)
-                {
-                    try
-                    {
-                        _ = NextOccurrenceCalculator.ParseInterval(schedule.Expression);
-                    }
-                    catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
-                    {
-                        throw new InvalidOperationException(
-                            $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares the interval "
-                                + $"'{schedule.Expression}', which does not parse: {ex.Message}",
-                            ex
-                        );
-                    }
-                }
-            }
-        }
-
-        static void RequireKnown<T>(JobDescriptor descriptor, ScheduleDescriptor schedule, string member, T code)
-            where T : struct, Enum
-        {
-            if (!code.IsSpecified)
-            {
-                throw new InvalidOperationException(
-                    $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares {member} {code}, which is "
-                        + $"no {typeof(T).Name} a schedule can run under."
-                );
-            }
-        }
-    }
+    internal static void ValidateScheduleDeclarations(ImmutableArray<JobDescriptor> descriptors) =>
+        CatalogScheduleMerger.ValidateDeclarations(descriptors);
 
     /// <summary>
     /// Fail fast on a schedule bound that is not a UTC instant, or a start not earlier than the end. The generator
@@ -316,12 +266,23 @@ internal sealed class CatalogRegistrar(
 
         static void RequireUtc(JobDescriptor descriptor, ScheduleDescriptor schedule, string member, DateTime? bound)
         {
-            if (bound is { Kind: not DateTimeKind.Utc } value)
+            if (bound is { } value)
             {
-                throw new InvalidOperationException(
-                    $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares {member} of kind "
-                        + $"{value.Kind}; a bound is a UTC instant."
-                );
+                if (value.Kind != DateTimeKind.Utc)
+                {
+                    throw new InvalidOperationException(
+                        $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares {member} of kind "
+                            + $"{value.Kind}; a bound is a UTC instant."
+                    );
+                }
+
+                if (value.Ticks % TimeSpan.TicksPerMillisecond != 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares {member} {value:O}, "
+                            + "which is finer than a millisecond, the precision schedule bounds are stored at."
+                    );
+                }
             }
         }
     }
@@ -343,7 +304,7 @@ internal sealed class CatalogRegistrar(
             )
             {
                 throw new InvalidOperationException(
-                    $"Job '{descriptor.JobName}' declares Deadline together with [Schedule] and permanent delivery. "
+                    $"Job '{descriptor.JobName}' declares Deadline together with a schedule and permanent delivery. "
                         + "A deadline anchors to job creation, and a permanent job is created once and lives forever, so "
                         + "the combination would cancel the job instead of bounding a firing. Declare "
                         + "ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence for a deadline per occurrence."
@@ -432,8 +393,8 @@ internal sealed class CatalogRegistrar(
             if (descriptor.TenantRequirement == TenantRequirementCode.Required && !descriptor.Schedules.IsDefaultOrEmpty)
             {
                 throw new InvalidOperationException(
-                    $"Job '{descriptor.JobName}' declares TenantRequirement = Required together with [Schedule]. "
-                        + "A permanent job is created without a tenant, so a scheduled definition cannot require one."
+                    $"Job '{descriptor.JobName}' declares TenantRequirement = Required together with a schedule. "
+                        + "A declared schedule runs without a tenant, so a scheduled definition cannot require one."
                 );
             }
         }
@@ -447,6 +408,7 @@ internal sealed class CatalogRegistrar(
     /// Answers the declared recurring jobs whose slot an operator's pause holds.
     /// </summary>
     private async Task<List<string>> ReconcileSchedulesAsync(
+        string namespaceName,
         int namespaceId,
         Dictionary<int, JobDescriptor> descriptorById,
         DateTime nowUtc,
@@ -457,21 +419,54 @@ internal sealed class CatalogRegistrar(
     {
         var stored = (await _schedules.ListScheduleStatesAsync(namespaceId, transaction, ct)).States;
 
-        // definition id -> (schedule name -> stored cursor + operator lifecycle)
-        var storedByDefinition = new Dictionary<int, Dictionary<string, StoredScheduleState>>();
+        // definition id -> (schedule name -> stored cursor + operator lifecycle), split by origin so code deploys
+        // never mutate or orphan dynamic schedules and fail fast if a deploy collides with a dynamic schedule name.
+        var storedDeclaredByDefinition = new Dictionary<int, Dictionary<string, StoredScheduleState>>();
+        var storedDynamicByDefinition = new Dictionary<int, HashSet<string>>();
         foreach (var s in stored)
         {
-            if (!storedByDefinition.TryGetValue(s.DefinitionId, out var byName))
+            if (s.Origin == ScheduleOriginCode.Dynamic)
+            {
+                if (!storedDynamicByDefinition.TryGetValue(s.DefinitionId, out var dynamicNames))
+                {
+                    dynamicNames = new HashSet<string>(StringComparer.Ordinal);
+                    storedDynamicByDefinition[s.DefinitionId] = dynamicNames;
+                }
+                dynamicNames.Add(s.ScheduleName);
+                continue;
+            }
+
+            if (!storedDeclaredByDefinition.TryGetValue(s.DefinitionId, out var byName))
             {
                 byName = new Dictionary<string, StoredScheduleState>(StringComparer.Ordinal);
-                storedByDefinition[s.DefinitionId] = byName;
+                storedDeclaredByDefinition[s.DefinitionId] = byName;
             }
             byName[s.ScheduleName] = s;
         }
 
+        // Fail before any schedule write if a deploy declares a schedule whose name is already owned by a dynamic row.
+        foreach (var (defId, descriptor) in descriptorById)
+        {
+            if (descriptor.Schedules.IsDefaultOrEmpty || !storedDynamicByDefinition.TryGetValue(defId, out var dynamicNames))
+            {
+                continue;
+            }
+            foreach (var schedule in descriptor.Schedules)
+            {
+                if (dynamicNames.Contains(schedule.ScheduleName))
+                {
+                    throw new InvalidOperationException(
+                        $"Schedule '{schedule.ScheduleName}' of job '{descriptor.JobName}' in namespace '{namespaceName}' "
+                            + "already exists as a dynamic schedule. Remove the dynamic schedule before declaring one "
+                            + "with the same name in code."
+                    );
+                }
+            }
+        }
+
         // A descriptor carries only the schedules active in this environment (CollectDescriptors). The union below still
-        // picks up a definition whose every schedule is now excluded if it has persisted state, letting that prior slot
-        // pause on this run.
+        // picks up a definition whose every declared schedule is now excluded if it has persisted declared state, letting
+        // that prior schedule orphan cleanly without touching dynamic schedules.
         var inScope = new HashSet<int>();
         foreach (var (defId, descriptor) in descriptorById)
         {
@@ -480,7 +475,7 @@ internal sealed class CatalogRegistrar(
                 inScope.Add(defId);
             }
         }
-        foreach (var defId in storedByDefinition.Keys)
+        foreach (var defId in storedDeclaredByDefinition.Keys)
         {
             inScope.Add(defId);
         }
@@ -500,7 +495,7 @@ internal sealed class CatalogRegistrar(
             }
 
             List<ScheduleDescriptor> declared = descriptor.Schedules.IsDefaultOrEmpty ? [] : [.. descriptor.Schedules];
-            var storedForDef = storedByDefinition.TryGetValue(defId, out var byName)
+            var storedForDef = storedDeclaredByDefinition.TryGetValue(defId, out var byName)
                 ? byName
                 : (IReadOnlyDictionary<string, StoredScheduleState>)new Dictionary<string, StoredScheduleState>();
 
@@ -549,7 +544,7 @@ internal sealed class CatalogRegistrar(
 
 /// <summary>
 /// Which jobs of the generated <c>ActaJobs</c> framework manifest a worker namespace registers, whether its worker
-/// runs crash recovery, and the retry curve those jobs share. <see cref="JobsOptions.RunSystemJobs"/> brings the maintenance set; an outbox relay brings
+/// runs crash recovery, and the retry curve those jobs share. <see cref="JobsAdvancedOptions.RunSystemJobs"/> brings the maintenance set; an outbox relay brings
 /// <c>sys.outbox</c>, which is opt-in and registers only through <c>AddOutboxRelay</c>. Either one needs crash recovery
 /// and <c>sys.alerts</c>, so a relay brings them even when automatic registration is off, and never forces the
 /// unrelated <c>sys.retention</c>.

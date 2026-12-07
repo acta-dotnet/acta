@@ -21,9 +21,18 @@ internal sealed record CliCommand(
     bool Break = false,
     bool Force = false,
     string? Actor = null,
-    bool DryRun = false
+    bool DryRun = false,
+    CliScheduleOptions? Schedule = null
 )
 {
     /// <summary>Whether the verb only reads the ledger: nothing it runs writes, so its database can be opened read-only.</summary>
-    public bool IsRead => Verb is CliVerb.Info or CliVerb.Status or CliVerb.Result or CliVerb.Events or CliVerb.Explain;
+    public bool IsRead =>
+        Verb
+            is CliVerb.Info
+                or CliVerb.Status
+                or CliVerb.Result
+                or CliVerb.Events
+                or CliVerb.Explain
+                or CliVerb.ScheduleList
+                or CliVerb.ScheduleGet;
 }

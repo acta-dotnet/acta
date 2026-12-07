@@ -19,5 +19,6 @@ internal sealed record GetScheduleTargetResponse(
     int MaxOutstanding,
     int OutstandingCount,
     long StateVersion,
-    ScheduleTiming Timing
+    ScheduleTiming Timing,
+    TenantStatusCode? TenantStatus = null
 );

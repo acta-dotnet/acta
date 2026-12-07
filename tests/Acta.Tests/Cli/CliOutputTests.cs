@@ -992,6 +992,10 @@ public class CliOutputTests
         nameof(CliOutput.WriteDebugRun),
         nameof(CliOutput.WriteEvents),
         nameof(CliOutput.WriteExplanation),
+        nameof(CliOutput.WriteScheduleDetail),
+        nameof(CliOutput.WriteScheduleList),
+        nameof(CliOutput.WriteScheduleRemove),
+        nameof(CliOutput.WriteScheduleUpsert),
         nameof(CliOutput.WriteSnapshot),
         nameof(CliOutput.WriteStatus),
         // Usage text lists verbs and namespace names, migrate prints a schema and migration names, and
@@ -1028,6 +1032,117 @@ public class CliOutputTests
         {
             Assert.Contains(value, text, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Schedule_writers_never_leak_internal_ids(bool json)
+    {
+        var at = new DateTime(2026, 6, 12, 9, 0, 0, DateTimeKind.Utc);
+        var lookup = new ScheduleLookup("billing", "send-digest", "acme-daily");
+
+        var listWriter = new StringWriter();
+        CliOutput.WriteScheduleList(
+            listWriter,
+            new ListSchedulesResponse(
+                [
+                    new ListSchedulesItem(
+                        ScheduleId: SentinelWorkerId,
+                        JobId: SentinelJobId,
+                        DefinitionId: SentinelDefinitionId,
+                        JobNamespace: "billing",
+                        JobName: "send-digest",
+                        ScheduleName: "acme-daily",
+                        ExpressionKind: ScheduleExpressionKindCode.Cron,
+                        Expression: "0 9 * * *",
+                        TimeZoneId: "UTC",
+                        MisfireStrategy: MisfireStrategyCode.Skip,
+                        NextOccurrenceAtUtc: at,
+                        NextEvaluationAtUtc: at,
+                        EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
+                        Status: ScheduleStatusCode.Active,
+                        PausedUntilUtc: null,
+                        CreatedAtUtc: at,
+                        ModifiedAtUtc: at,
+                        Version: 2,
+                        JobRef: SampleJobRef,
+                        MaxOutstanding: 1,
+                        OutstandingCount: 0,
+                        FullBehavior: ScheduleFullBehaviorCode.Wait,
+                        ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+                        ExpireAfterSeconds: null,
+                        ExpireAction: null,
+                        AvailabilityCalendarName: null,
+                        StartAtUtc: null,
+                        EndBeforeUtc: null,
+                        Origin: ScheduleOriginCode.Dynamic,
+                        TenantName: SentinelTenantName,
+                        HasInput: true
+                    ),
+                ],
+                null,
+                false,
+                50,
+                null
+            ),
+            json
+        );
+        AssertRefsOnly(listWriter.ToString(), "acme-daily", SentinelTenantName);
+
+        var detailWriter = new StringWriter();
+        CliOutput.WriteScheduleDetail(
+            detailWriter,
+            new GetScheduleResponse(
+                ScheduleId: SentinelWorkerId,
+                JobId: SentinelJobId,
+                DefinitionId: SentinelDefinitionId,
+                JobNamespace: "billing",
+                JobName: "send-digest",
+                ScheduleName: "acme-daily",
+                ExpressionKind: ScheduleExpressionKindCode.Cron,
+                Expression: "0 9 * * *",
+                TimeZoneId: "UTC",
+                MisfireStrategy: MisfireStrategyCode.Skip,
+                NextOccurrenceAtUtc: at,
+                NextEvaluationAtUtc: at,
+                EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
+                Status: ScheduleStatusCode.Active,
+                PausedUntilUtc: null,
+                CreatedAtUtc: at,
+                ModifiedAtUtc: at,
+                Version: 2,
+                JobRef: SampleJobRef,
+                MaxOutstanding: 1,
+                OutstandingCount: 0,
+                FullBehavior: ScheduleFullBehaviorCode.Wait,
+                ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+                ExpireAfterSeconds: null,
+                ExpireAction: null,
+                AvailabilityCalendarName: null,
+                StartAtUtc: null,
+                EndBeforeUtc: null,
+                Origin: ScheduleOriginCode.Dynamic,
+                TenantName: SentinelTenantName,
+                InputFormat: "json",
+                InputText: "{\"tag\":\"vip\"}"
+            ),
+            json
+        );
+        AssertRefsOnly(detailWriter.ToString(), "acme-daily", SentinelTenantName);
+
+        var upsertWriter = new StringWriter();
+        CliOutput.WriteScheduleUpsert(
+            upsertWriter,
+            lookup,
+            new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatusCode.Active, null, at, 1),
+            json
+        );
+        AssertRefsOnly(upsertWriter.ToString(), "billing/send-digest/acme-daily");
+
+        var removeWriter = new StringWriter();
+        CliOutput.WriteScheduleRemove(removeWriter, lookup, new RemoveScheduleResponse(ControlAction.Applied, 1), json);
+        AssertRefsOnly(removeWriter.ToString(), "billing/send-digest/acme-daily");
     }
 
     [Theory]

@@ -154,14 +154,16 @@ BEGIN TRY
     SELECT
         40 /* EventCode.ScheduleRetimed */, @now, @p_namespace_id,
         4 /* EntityCode.Job */, s.job_id,
-        s.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
+        s.definition_id, j.tenant_id, j.lineage_root_job_id,
         r.execution_number,
         1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' + s.schedule_name + '"}' AS VARBINARY(MAX))
     FROM @p_schedules AS src
     INNER JOIN {{schema}}.schedules AS s WITH (FORCESEEK) ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
     INNER JOIN {{schema}}.jobs AS j WITH (FORCESEEK) ON j.job_id = s.job_id
     INNER JOIN {{schema}}.jobs_state AS r WITH (FORCESEEK) ON r.job_id = s.job_id
-    WHERE (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
+    WHERE
+        s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+        AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
 
     -- A schedule with no slot records its retime against its definition.
     INSERT INTO {{schema}}.events (
@@ -177,7 +179,10 @@ BEGIN TRY
         1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' + s.schedule_name + '"}' AS VARBINARY(MAX))
     FROM @p_schedules AS src
     INNER JOIN {{schema}}.schedules AS s WITH (FORCESEEK) ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
-    WHERE s.job_id IS NULL AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
+    WHERE
+        s.job_id IS NULL
+        AND s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+        AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
 
     -- The cursor is written on a retime, from the plan, and on a comeback from orphaning, which the plan seeded from now. A
     -- cursor the plan copied from the stored one is never written back: the plan read it unlocked, and another host's
@@ -196,8 +201,11 @@ BEGIN TRY
             src.definition_id = s.definition_id
             AND src.schedule_name = s.schedule_name
     WHERE
-        s.timing_fingerprint <> src.timing_fingerprint
-        OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */;
+        s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+        AND (
+            s.timing_fingerprint <> src.timing_fingerprint
+            OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
+        );
 
     -- A parked schedule waits for a settlement, or for the wake its pausing expiry set. A declaration that changes its
     -- capacity or its expiry wakes it instead, so the admitter decides it under the new one; its cursor and an operator's
@@ -215,7 +223,8 @@ BEGIN TRY
             src.definition_id = s.definition_id
             AND src.schedule_name = s.schedule_name
     WHERE
-        st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */)
+        s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+        AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */)
         AND s.schedule_status_code = 10 /* ScheduleStatusCode.Active */
         AND EXISTS (
             SELECT s.max_outstanding, s.full_behavior_code, s.expire_after_seconds, s.expire_action_code
@@ -251,20 +260,23 @@ BEGIN TRY
             src.definition_id = tgt.definition_id
             AND src.schedule_name = tgt.schedule_name
     WHERE
-        tgt.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
-        OR EXISTS (
-            SELECT tgt.expression, tgt.time_zone_id, tgt.expression_kind_code, tgt.misfire_strategy_code,
-                tgt.description, tgt.timing_fingerprint, tgt.max_outstanding, tgt.full_behavior_code,
-                tgt.expire_after_seconds, tgt.expire_action_code, tgt.availability_calendar_name,
-                tgt.start_at_utc, tgt.end_before_utc
-            EXCEPT
-            SELECT src.expression, src.time_zone_id, src.expression_kind_code, src.misfire_strategy_code,
-                src.description, src.timing_fingerprint, src.max_outstanding, src.full_behavior_code,
-                src.expire_after_seconds, src.expire_action_code, src.availability_calendar_name,
-                src.start_at_utc, src.end_before_utc);
+        tgt.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+        AND (
+            tgt.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
+            OR EXISTS (
+                SELECT tgt.expression, tgt.time_zone_id, tgt.expression_kind_code, tgt.misfire_strategy_code,
+                    tgt.description, tgt.timing_fingerprint, tgt.max_outstanding, tgt.full_behavior_code,
+                    tgt.expire_after_seconds, tgt.expire_action_code, tgt.availability_calendar_name,
+                    tgt.start_at_utc, tgt.end_before_utc
+                EXCEPT
+                SELECT src.expression, src.time_zone_id, src.expression_kind_code, src.misfire_strategy_code,
+                    src.description, src.timing_fingerprint, src.max_outstanding, src.full_behavior_code,
+                    src.expire_after_seconds, src.expire_action_code, src.availability_calendar_name,
+                    src.start_at_utc, src.end_before_utc)
+        );
 
     INSERT INTO {{schema}}.schedules (
-        namespace_id, job_id, definition_id, schedule_name,
+        namespace_id, job_id, definition_id, schedule_name, schedule_origin_code,
         expression, time_zone_id, expression_kind_code, misfire_strategy_code,
         interval_anchor_at_utc, timing_fingerprint,
         max_outstanding, full_behavior_code, expire_after_seconds, expire_action_code,
@@ -277,6 +289,7 @@ BEGIN TRY
         sl.slot_id,
         src.definition_id,
         src.schedule_name,
+        10 /* ScheduleOriginCode.Declared */,
         src.expression,
         src.time_zone_id,
         src.expression_kind_code,
@@ -336,7 +349,8 @@ BEGIN TRY
     FROM {{schema}}.schedules AS js WITH (FORCESEEK)
     INNER JOIN @p_definitions AS d ON d.definition_id = js.definition_id
     WHERE
-        js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
+        js.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+        AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
         AND NOT EXISTS (
             SELECT 1
             FROM @p_schedules AS src
@@ -380,7 +394,7 @@ BEGIN TRY
         36 /* EventCode.ScheduleOrphaned */, @now, @p_namespace_id,
         CASE WHEN js.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
         COALESCE(js.job_id, js.definition_id),
-        js.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
+        js.definition_id, j.tenant_id, j.lineage_root_job_id,
         COALESCE(r.execution_number, 0),
         1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' + js.schedule_name + '"}' AS VARBINARY(MAX))
     FROM @candidates AS c

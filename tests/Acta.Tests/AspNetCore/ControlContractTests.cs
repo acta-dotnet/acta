@@ -98,22 +98,13 @@ public sealed class ControlContractTests
         .. JobSignal(),
         .. JobInput(),
         .. Enqueue(),
+        .. EnqueueBatch(),
+        .. ScheduleUpsert(),
+        .. ScheduleRemove(),
         .. ScheduleVerb("pause", typeof(PauseScheduleResponse)),
         .. ScheduleVerb("resume", typeof(ResumeScheduleResponse), rejects: false),
         .. ScheduleVerb("trigger", typeof(TriggerScheduleResponse), repeats: false),
-        .. CalendarVerb(
-            "drafts",
-            typeof(SaveCalendarDraftResponse),
-            "rejected",
-            static expected => new
-            {
-                role = "availability",
-                definition = new { kind = "weekly-availability" },
-                expectedLatestVersion = expected,
-                reasonMessage = "because",
-            },
-            answersNotFound: false
-        ),
+        .. CalendarDraft(),
         .. CalendarVerb("publish", typeof(PublishCalendarResponse), "version-conflict", static expected => new
         {
             expectedCurrentVersion = expected,
@@ -401,6 +392,57 @@ public sealed class ControlContractTests
         ];
     }
 
+    // Dynamic schedule upsert answers 201 on insert and 200 on update (using FakeSchedules' per-key created set),
+    // 404 when the target definition is absent, and 409 when a code-declared schedule refuses runtime modification.
+    private static IEnumerable<Case> ScheduleUpsert()
+    {
+        const string route = "/schedules/{jobNamespace}/{jobName}/{scheduleName}";
+        static Case Row(string outcome, string scheduleName, int status, string action, int? version = null) =>
+            new(
+                "schedules",
+                route,
+                "PUT",
+                outcome,
+                $"/schedules/billing/send-invoice/{scheduleName}",
+                status,
+                typeof(UpsertScheduleResponse),
+                action,
+                new { expression = "0 9 * * *", reasonMessage = "because" },
+                version
+            );
+        return
+        [
+            Row("created", "acme-daily", StatusCodes.Status201Created, "applied", 1),
+            Row("updated", "acme-daily", StatusCodes.Status200OK, "applied", 2),
+            Row("not-found", "missing", StatusCodes.Status404NotFound, "not-found"),
+            Row("rejected", "rejected", StatusCodes.Status409Conflict, "rejected"),
+        ];
+    }
+
+    // Dynamic schedule remove hard-deletes a dynamic schedule (200), answers 404 when absent, and 409 for code-declared.
+    private static IEnumerable<Case> ScheduleRemove()
+    {
+        const string route = "/schedules/{jobNamespace}/{jobName}/{scheduleName}";
+        static Case Row(string outcome, string scheduleName, int status, string action) =>
+            new(
+                "schedules",
+                route,
+                "DELETE",
+                outcome,
+                $"/schedules/billing/send-invoice/{scheduleName}?reasonMessage=because",
+                status,
+                typeof(RemoveScheduleResponse),
+                action,
+                null
+            );
+        return
+        [
+            Row("applied", "acme-daily", StatusCodes.Status200OK, "applied"),
+            Row("not-found", "missing", StatusCodes.Status404NotFound, "not-found"),
+            Row("rejected", "rejected", StatusCodes.Status409Conflict, "rejected"),
+        ];
+    }
+
     // A schedule name of "missing" reads as absent, "rejected" as a forbidden transition and "unchanged" as already
     // as asked, so each verb stages its outcomes by name. Resume refuses no transition, so it has no 409, and a
     // trigger always fires, so it never answers already-in-state.
@@ -430,6 +472,50 @@ public sealed class ControlContractTests
         object body,
         int? version = null
     ) => new("schedules", route, "POST", outcome, path, status, declared, action, body, version);
+
+    // Batch enqueue answers 200 with all item outcomes, or a 409 problem when a guard rejects any row.
+    private static IEnumerable<Case> EnqueueBatch()
+    {
+        object body = new { jobs = new[] { new { jobNamespace = "billing", jobName = "send-invoice" } } };
+        return
+        [
+            new("jobs", "/jobs/batch", "POST", "batch", "/jobs/batch", StatusCodes.Status200OK, typeof(EnqueueJobsResponse), null, body),
+        ];
+    }
+
+    // Saving a draft creates a new version (201), matches an unchanged latest (200), conflicts on version or role (409),
+    // or rejects an invalid definition with problems (422).
+    private static IEnumerable<Case> CalendarDraft()
+    {
+        const string route = "/calendars/{jobNamespace}/{calendarName}/drafts";
+        static object Body(int expected) =>
+            new
+            {
+                role = "availability",
+                definition = new { kind = "weekly-availability" },
+                expectedLatestVersion = expected,
+                reasonMessage = "because",
+            };
+        static Case Row(string outcome, string calendarName, int status, int expected) =>
+            new(
+                "calendars",
+                route,
+                "POST",
+                outcome,
+                $"/calendars/billing/{calendarName}/drafts",
+                status,
+                typeof(SaveCalendarDraftResponse),
+                outcome,
+                Body(expected)
+            );
+        return
+        [
+            Row("applied", "office-hours", StatusCodes.Status201Created, 1),
+            Row("already-in-state", "unchanged", StatusCodes.Status200OK, 1),
+            Row("version-conflict", "office-hours", StatusCodes.Status409Conflict, 999),
+            Row("rejected", "rejected", StatusCodes.Status422UnprocessableEntity, 1),
+        ];
+    }
 
     // A calendar name of "missing" reads as absent and "rejected" as refused, and an expected version of 999 is stale, so
     // each verb stages its 409 the way it can answer one. A draft creates its family, so it has no 404.
@@ -893,18 +979,23 @@ public sealed class ControlContractTests
     /// all of theirs; one direction is the property that matters anyway, since it is what makes a body
     /// describable by what the document promised.
     /// </summary>
+    private static readonly JsonSerializerOptions VerificationOptions = new(ActaApiJsonContext.Relaxed.Options)
+    {
+        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
+    };
+
     private static string? Mismatch(string body, Case row)
     {
-        var typeInfo = ActaApiJsonContext.Default.GetTypeInfo(row.Declared);
+        var typeInfo = ActaApiResponseJsonContext.Relaxed.GetTypeInfo(row.Declared) ?? ActaApiJsonContext.Relaxed.GetTypeInfo(row.Declared);
         if (typeInfo is null)
         {
-            return $"{row.Declared.Name} is not serializable by ActaApiJsonContext.";
+            return $"{row.Declared.Name} is not serializable by the API JSON contexts.";
         }
 
         object? value;
         try
         {
-            value = JsonSerializer.Deserialize(body, typeInfo);
+            value = JsonSerializer.Deserialize(body, row.Declared, VerificationOptions);
         }
         catch (JsonException ex)
         {

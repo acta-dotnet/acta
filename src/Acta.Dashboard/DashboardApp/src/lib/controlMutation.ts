@@ -7,7 +7,9 @@ import type { QueryClient } from '@tanstack/query-core';
 export interface ControlMutationOptions<TVars extends object, TResult extends { action: string }> {
   /** Builds the request path (relative to `api/`), e.g. `(vars) => 'jobs/' + vars.jobRef + '/pause'`. */
   path: (vars: TVars) => string;
-  method?: 'POST' | 'PUT';
+  method?: 'POST' | 'PUT' | 'DELETE';
+  /** Optional query parameters for verbs such as DELETE that carry no request body. */
+  query?: (vars: TVars) => Record<string, unknown> | undefined;
   /** Builds the request body; `reasonMessage` is merged in automatically from `vars.reason`. */
   body?: (vars: TVars) => Record<string, unknown>;
   /** Escape hatch for endpoints whose request body is not always a reason-merged object: the

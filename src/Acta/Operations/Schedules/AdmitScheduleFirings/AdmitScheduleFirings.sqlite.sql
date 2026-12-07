@@ -56,14 +56,31 @@ WHERE
     AND NOT EXISTS (
         SELECT 1
         FROM temp._adm_rows a
-        JOIN {{schema}}.schedules_state st ON st.schedule_id = a.schedule_id
-        JOIN {{schema}}.schedules s ON s.schedule_id = a.schedule_id
-        WHERE a.group_ordinal = g.ordinal AND (st.version <> a.expected_version OR s.version <> a.expected_schedule_version)
+        LEFT JOIN {{schema}}.schedules_state st ON st.schedule_id = a.schedule_id
+        LEFT JOIN {{schema}}.schedules s ON s.schedule_id = a.schedule_id
+        WHERE
+            a.group_ordinal = g.ordinal
+            AND (
+                st.schedule_id IS NULL
+                OR s.schedule_id IS NULL
+                OR st.version <> a.expected_version
+                OR s.version <> a.expected_schedule_version
+            )
     )
     -- A suspended namespace admits nothing: the one writer orders this read after any suspension that committed.
     AND EXISTS (
         SELECT 1 FROM {{schema}}.namespaces n
         WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+    )
+    -- A suspended tenant admits nothing: the schedule holds until the tenant resumes.
+    AND (
+        g.job_id IS NOT NULL
+        OR NOT EXISTS (
+            SELECT 1
+            FROM {{schema}}.schedules js
+            INNER JOIN {{schema}}.tenants t ON t.tenant_id = js.tenant_id
+            WHERE js.schedule_id = g.schedule_id AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+        )
     );
 
 -- An occurrence whose root already exists is not admitted again: its group still moves the cursor past it, and writes
@@ -97,14 +114,16 @@ WHERE job_id IN (
     SELECT g.job_id FROM temp._adm_groups g JOIN temp._adm_valid v ON v.ordinal = g.ordinal WHERE g.admit = 1 AND g.job_id IS NOT NULL
 );
 
--- A per-occurrence firing is a fresh root: the definition's stored default input, priority, and audit level, the
--- schedule as its provenance, no lane and no tenant, keyed so the same occurrence is never admitted twice. Ready at once.
+-- A per-occurrence firing is a fresh root: the schedule's input override (or the definition's stored default input),
+-- priority, audit level, and optional tenant, keyed so the same occurrence is never admitted twice. Ready at once.
 INSERT INTO {{schema}}.jobs (
-    job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id,
+    job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id, tenant_id,
     input_format_id, input, event_recording_code)
 SELECT
-    10 /* JobKindCode.Ordinary */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id,
-    jd.default_input_format_id, jd.default_input, jd.event_recording_code_effective
+    10 /* JobKindCode.Ordinary */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id, js.tenant_id,
+    COALESCE(js.input_format_id, jd.default_input_format_id),
+    CASE WHEN js.input_format_id IS NOT NULL THEN js.input ELSE jd.default_input END,
+    jd.event_recording_code_effective
 FROM temp._adm_groups g
 JOIN temp._adm_valid v ON v.ordinal = g.ordinal
 JOIN {{schema}}.schedules js ON js.schedule_id = g.schedule_id
@@ -218,8 +237,8 @@ FROM (
         x.schedule_id, x.ord, x.event_code, x.details, x.event_message,
         CASE WHEN x.ord = 6 THEN g.trigger_actor END AS actor,
         CASE WHEN g.job_id IS NOT NULL THEN g.job_id WHEN x.ord IN (3, 6) THEN root.job_id END AS on_job,
-        js.definition_id, j.tenant_id,
-        COALESCE(j.lineage_root_job_id, j.job_id, root.job_id) AS lineage_root_job_id,
+        js.definition_id, COALESCE(j.tenant_id, js.tenant_id) AS tenant_id,
+        CASE WHEN g.job_id IS NOT NULL THEN j.lineage_root_job_id WHEN x.ord IN (3, 6) THEN NULL ELSE root.job_id END AS lineage_root_job_id,
         COALESCE(r.execution_number, 0) AS execution_number,
         COALESCE(j.event_recording_code, jd.event_recording_code_effective) AS event_recording_code
     FROM (

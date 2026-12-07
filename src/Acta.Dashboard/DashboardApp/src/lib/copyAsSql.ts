@@ -131,6 +131,7 @@ export interface SchedulesSqlFilters {
   namespace?: string;
   jobName?: string;
   liveOnly?: boolean;
+  origin?: string;
 }
 
 export interface CalendarsSqlFilters {
@@ -162,6 +163,7 @@ export function schedulesListSql(filters: SchedulesSqlFilters, dialect: SqlDiale
   const predicates: Predicate[] = [];
   if (text(filters.namespace)) predicates.push({ column: 'namespace_name', op: '=', value: name(filters.namespace) });
   if (text(filters.jobName)) predicates.push({ column: 'definition_name', op: '=', value: name(filters.jobName) });
+  if (text(filters.origin)) predicates.push({ column: 'schedule_origin', op: '=', value: text(filters.origin) });
   // "Live only" is the list's default: schedules with an upcoming occurrence that are not orphaned.
   if (filters.liveOnly) predicates.push({ raw: "schedule_status <> 'orphaned' AND next_occurrence_at_utc IS NOT NULL" });
   return select(dialect, 'schedules_view', predicates, 'next_occurrence_at_utc');

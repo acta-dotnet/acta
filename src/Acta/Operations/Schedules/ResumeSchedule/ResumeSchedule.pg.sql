@@ -78,7 +78,7 @@ WHERE
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     entity_code, entity_id,
-    definition_id, lineage_root_job_id,
+    definition_id, tenant_id, lineage_root_job_id,
     execution_number,
     event_message, actor, details_format_id, details
 )
@@ -86,7 +86,7 @@ SELECT
     39 /* EventCode.ScheduleResumed */, now(), js.namespace_id,
     CASE WHEN js.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(js.job_id, js.definition_id),
-    js.definition_id, COALESCE(j.lineage_root_job_id, j.job_id),
+    js.definition_id, COALESCE(j.tenant_id, js.tenant_id), j.lineage_root_job_id,
     r.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM {{schema}}.schedules js

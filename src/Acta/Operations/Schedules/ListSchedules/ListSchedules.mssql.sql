@@ -28,18 +28,24 @@ IF @p_live_only IS NOT NULL
             s.expire_action_code AS expire_action,
             s.availability_calendar_name,
             s.start_at_utc,
-            s.end_before_utc
+            s.end_before_utc,
+            s.schedule_origin_code AS origin,
+            t.tenant_name,
+            CAST(CASE WHEN s.input_format_id IS NOT NULL AND s.input_format_id <> 0 /* JobPayloadFormat.None */ THEN 1 ELSE 0 END AS BIT) AS has_input
         FROM {{schema}}.schedules_state st WITH (FORCESEEK (ix_schedules_state_namespace_next (namespace_id)))
         JOIN {{schema}}.schedules s WITH (FORCESEEK) ON s.schedule_id = st.schedule_id
         JOIN {{schema}}.namespaces ns ON ns.namespace_id = st.namespace_id
         JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = s.definition_id
         LEFT JOIN {{schema}}.jobs sj WITH (FORCESEEK) ON sj.job_id = s.job_id
+        LEFT JOIN {{schema}}.tenants t WITH (FORCESEEK) ON t.tenant_id = s.tenant_id
         WHERE
             st.next_occurrence_at_utc IS NOT NULL
             AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
             AND jd.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
             AND (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
             AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
+            AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)
+            AND (@p_tenant_name IS NULL OR t.tenant_name = @p_tenant_name)
             AND (
                 @p_cursor_next_occurrence_at_utc IS NULL
                 OR st.next_occurrence_at_utc > @p_cursor_next_occurrence_at_utc
@@ -55,12 +61,15 @@ IF @p_live_only IS NOT NULL
                 JOIN {{schema}}.schedules s WITH (FORCESEEK) ON s.schedule_id = st.schedule_id
                 JOIN {{schema}}.namespaces ns ON ns.namespace_id = st.namespace_id
                 JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = s.definition_id
+                LEFT JOIN {{schema}}.tenants t WITH (FORCESEEK) ON t.tenant_id = s.tenant_id
                 WHERE
                     st.next_occurrence_at_utc IS NOT NULL
                     AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
                     AND jd.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
                     AND (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
                     AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
+                    AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)
+                    AND (@p_tenant_name IS NULL OR t.tenant_name = @p_tenant_name)
             ) END
         OPTION (RECOMPILE);
     END
@@ -95,7 +104,10 @@ ELSE
             s.expire_action_code AS expire_action,
             s.availability_calendar_name,
             s.start_at_utc,
-            s.end_before_utc
+            s.end_before_utc,
+            s.schedule_origin_code AS origin,
+            t.tenant_name,
+            CAST(CASE WHEN s.input_format_id IS NOT NULL AND s.input_format_id <> 0 /* JobPayloadFormat.None */ THEN 1 ELSE 0 END AS BIT) AS has_input
         FROM {{schema}}.namespaces ns
         JOIN {{schema}}.definitions jd WITH (FORCESEEK (ux_definitions_namespace_name (namespace_id)))
             ON jd.namespace_id = ns.namespace_id
@@ -103,9 +115,12 @@ ELSE
             ON s.definition_id = jd.definition_id
         LEFT JOIN {{schema}}.schedules_state st WITH (FORCESEEK) ON st.schedule_id = s.schedule_id
         LEFT JOIN {{schema}}.jobs sj WITH (FORCESEEK) ON sj.job_id = s.job_id
+        LEFT JOIN {{schema}}.tenants t WITH (FORCESEEK) ON t.tenant_id = s.tenant_id
         WHERE
             (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
             AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
+            AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)
+            AND (@p_tenant_name IS NULL OR t.tenant_name = @p_tenant_name)
             AND (@p_cursor_id IS NULL OR s.schedule_id > @p_cursor_id)
         ORDER BY s.schedule_id ASC
         OPTION (RECOMPILE);
@@ -118,9 +133,12 @@ ELSE
                     ON jd.namespace_id = ns.namespace_id
                 JOIN {{schema}}.schedules s WITH (FORCESEEK (ux_schedules_definition_name (definition_id)))
                     ON s.definition_id = jd.definition_id
+                LEFT JOIN {{schema}}.tenants t WITH (FORCESEEK) ON t.tenant_id = s.tenant_id
                 WHERE
                     (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
                     AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
+                    AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)
+                    AND (@p_tenant_name IS NULL OR t.tenant_name = @p_tenant_name)
             ) END
         OPTION (RECOMPILE);
     END;

@@ -32,22 +32,23 @@ internal sealed class JobRequestRouting(
             }
 
             var routes = Volatile.Read(ref _routes);
-            if (routes is null || !ReferenceEquals(routes.Loaded, loaded.Manifests))
+            if (routes is null || !ReferenceEquals(routes.Loaded, loaded))
             {
                 var registry = JobRouteRegistry.Of(
                     loaded
                         .Manifests.Where(m => !held.Any(h => h.Manifest == m.Manifest))
                         .Select(m => (m.Descriptors.JobNamespace, m.Descriptors))
-                        .Concat(held.Select(h => (h.JobNamespace, h.Descriptors)))
+                        .Concat(held.Select(h => (h.JobNamespace, h.Descriptors))),
+                    loaded.Contracts
                 );
-                routes = new LoadedRoutes(loaded.Manifests, registry);
+                routes = new LoadedRoutes(loaded, registry);
                 Volatile.Write(ref _routes, routes);
             }
             return routes.Routes;
         }
     }
 
-    private sealed record LoadedRoutes(ImmutableList<(Type Manifest, JobDescriptorManifest Descriptors)> Loaded, JobRouteRegistry Routes);
+    private sealed record LoadedRoutes(JobManifestRegistry.LoadedManifests Loaded, JobRouteRegistry Routes);
 
     /// <summary>
     /// The request for an input whose CLR type maps to exactly one job. A generated call passed as the input, as a call
@@ -134,10 +135,10 @@ internal sealed class JobRequestRouting(
         // Nullable is set aside on both sides, so a descriptor written with a nullable result type reads as its own type.
         static Type? Bare(Type? type) => type is null ? null : Nullable.GetUnderlyingType(type) ?? type;
 
-        if (Routes.Find(jobNamespace, jobName) is { } descriptor && Bare(descriptor.ResultType) != Bare(typeof(TResult)))
+        if (Routes.FindTypes(jobNamespace, jobName) is { } types && Bare(types.ResultType) != Bare(typeof(TResult)))
         {
             throw new InvalidOperationException(
-                $"Job '{jobNamespace}/{jobName}' produces '{descriptor.ResultType?.FullName ?? "no result"}', not "
+                $"Job '{jobNamespace}/{jobName}' produces '{types.ResultType?.FullName ?? "no result"}', not "
                     + $"'{typeof(TResult).FullName}': wait on it with its own result type. A job an enqueue handed back "
                     + "because another definition's job holds its idempotency key is that other job."
             );
@@ -156,10 +157,10 @@ internal sealed class JobRequestRouting(
                 $"Job '{row.JobNamespace}/{row.JobName}' carries no input, so there is none to read as '{typeof(TInput).FullName}'."
             );
         }
-        if (Routes.Find(row.JobNamespace, row.JobName) is { } descriptor && descriptor.InputType != typeof(TInput))
+        if (Routes.FindTypes(row.JobNamespace, row.JobName) is { } types && types.InputType != typeof(TInput))
         {
             throw new InvalidOperationException(
-                $"Job '{row.JobNamespace}/{row.JobName}' takes '{descriptor.InputType.FullName}', not '{typeof(TInput).FullName}': "
+                $"Job '{row.JobNamespace}/{row.JobName}' takes '{types.InputType.FullName}', not '{typeof(TInput).FullName}': "
                     + "read its input as its own type. A job an enqueue handed back because another definition's job holds "
                     + "its idempotency key is that other job."
             );
@@ -168,24 +169,58 @@ internal sealed class JobRequestRouting(
         return Decode<TInput>(row.Payload)!;
     }
 
+    /// <summary>Resolves the route and serializes <paramref name="input"/> for a typed dynamic schedule upsert.</summary>
+    public (string JobNamespace, string JobName, JobPayload Input) ResolveScheduleInput<TInput>(TInput input, string? jobNamespace = null)
+        where TInput : notnull
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var route = Routes.Resolve(typeof(TInput), jobNamespace);
+        return (route.Namespace, route.JobName, Serialize(route.InputFormat, input));
+    }
+
+    /// <summary>Resolves the namespace and job name for a typed dynamic schedule lookup or removal.</summary>
+    public (string JobNamespace, string JobName) ResolveScheduleRoute<TInput>(string? jobNamespace = null)
+        where TInput : notnull
+    {
+        var route = Routes.Resolve(typeof(TInput), jobNamespace);
+        return (route.Namespace, route.JobName);
+    }
+
     private JobPayload Serialize<TInput>(JobPayloadFormat format, TInput input) =>
         format.IsNone ? JobPayload.None : serializers.Resolve(format.Id).Serialize(input);
 
-    private static EnqueueJobRequest Request(string jobNamespace, string jobName, JobPayload input, JobEnqueueOptions? options) =>
-        new(
+    private static EnqueueJobRequest Request(string jobNamespace, string jobName, JobPayload input, JobEnqueueOptions? options)
+    {
+        if (options is null)
+        {
+            return new EnqueueJobRequest(JobNamespace: jobNamespace, JobName: jobName, Input: input);
+        }
+
+        var idempotencyKey = (options.IdempotencyKey, options.IdempotencyBusinessKey) switch
+        {
+            (not null, not null) => throw new ArgumentException(
+                "IdempotencyKey and IdempotencyBusinessKey are mutually exclusive.",
+                nameof(options)
+            ),
+            (null, { } businessKey) => IdempotencyKey.ForDefinition(jobName, businessKey),
+            (var key, null) => key,
+        };
+
+        return new EnqueueJobRequest(
             JobNamespace: jobNamespace,
             JobName: jobName,
             Input: input,
-            IdempotencyKey: options?.IdempotencyKey,
-            CorrelationKey: options?.CorrelationKey,
-            ConcurrencyKey: options?.ConcurrencyKey,
-            Priority: options?.Priority,
-            Tags: options?.Tags,
-            NextRunAtUtc: options?.NextRunAtUtc,
-            DelaySeconds: options?.DelaySeconds,
-            ParentJobId: options?.ParentJobId,
-            TenantName: options?.TenantName,
-            OverrideParentTenant: options?.OverrideParentTenant ?? false,
-            Lane: options?.Lane
+            IdempotencyKey: idempotencyKey,
+            CorrelationKey: options.CorrelationKey,
+            ConcurrencyKey: options.ConcurrencyKey,
+            Priority: options.Priority,
+            Tags: options.Tags,
+            NextRunAtUtc: options.NextRunAtUtc,
+            DelaySeconds: options.DelaySeconds,
+            ParentJobId: options.ParentJobId,
+            TenantName: options.TenantName,
+            OverrideParentTenant: options.OverrideParentTenant,
+            Lane: options.Lane
         );
+    }
 }

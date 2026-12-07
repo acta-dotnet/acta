@@ -11,9 +11,22 @@ internal sealed class ListSchedulesHandler(IDbSession session)
         ArgumentNullException.ThrowIfNull(query);
         var jobNamespace = QueryValidation.ValidateNamespace(query.JobNamespace, nameof(query.JobNamespace));
         var jobName = QueryValidation.ValidateJobName(query.JobName, jobNamespace, nameof(query.JobName));
+        QueryValidation.ValidateEnum(query.Origin, nameof(query.Origin));
+        if (query.Origin == ScheduleOriginCode.Unspecified)
+        {
+            throw new InvalidQueryException($"{nameof(query.Origin)} must be declared or dynamic.");
+        }
+        var tenantName = QueryValidation.ValidateExtendedName(query.TenantName, nameof(query.TenantName));
 
         var liveOnly = query.LiveOnly is null or true ? true : (bool?)null;
-        ReadOnlySpan<(string, string?)> filters = [("ns", jobNamespace), ("name", jobName), ("live", liveOnly?.ToString())];
+        ReadOnlySpan<(string, string?)> filters =
+        [
+            ("ns", jobNamespace),
+            ("name", jobName),
+            ("live", liveOnly?.ToString()),
+            ("origin", query.Origin?.Code),
+            ("tenant", tenantName),
+        ];
         var paging = liveOnly is true
             ? Paging.Start(
                 "ListSchedules",
@@ -33,6 +46,8 @@ internal sealed class ListSchedulesHandler(IDbSession session)
             {
                 cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Sql.JobNameFilter, jobName);
+                cmd.Add(session.Dialect, ActaSchema.Schedule.ScheduleOriginCode, query.Origin);
+                cmd.Add(session.Dialect, ActaSchema.Tenant.TenantName, tenantName);
                 cmd.Add(session.Dialect, ActaSchema.Sql.LiveOnlyFlag, liveOnly);
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorNextOccurrenceAtUtc, liveOnly is true ? (DateTime?)after?[0] : null);
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorId, (long?)after?[keyOffset]);

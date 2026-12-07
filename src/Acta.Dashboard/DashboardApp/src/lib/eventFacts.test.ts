@@ -19,3 +19,8 @@ test('eventFacts reads no facts from a missing, non-JSON, or non-object payload'
 test('eventFacts skips a fact whose value is not text', () => {
   assert.deepEqual(eventFacts('{"reason":"lease-expired","count":3,"nested":{"a":"b"}}'), { reason: 'lease-expired' });
 });
+
+test('eventFacts extracts schedule.upserted and schedule.removed facts', () => {
+  assert.deepEqual(eventFacts('{"schedule":"acme-daily","created":"true"}'), { schedule: 'acme-daily', created: 'true' });
+  assert.deepEqual(eventFacts('{"schedule":"acme-daily"}'), { schedule: 'acme-daily' });
+});

@@ -64,16 +64,26 @@ FROM set_config('acta.admit_schedule_firings_valid', ARRAY(
             SELECT 1
             FROM json_to_recordset(@p_rows::json)
                 AS a (group_ordinal INT4, schedule_id INT4, expected_version BIGINT, expected_schedule_version BIGINT)
-            INNER JOIN states x ON x.schedule_id = a.schedule_id
+            LEFT JOIN states x ON x.schedule_id = a.schedule_id
             WHERE
                 a.group_ordinal = g.ordinal
-                AND (x.version <> a.expected_version OR x.schedule_version <> a.expected_schedule_version)
+                AND (x.schedule_id IS NULL OR x.version <> a.expected_version OR x.schedule_version <> a.expected_schedule_version)
         )
         -- A suspended namespace admits nothing: a suspension holds the lock exclusive, so it committed before this
         -- statement read the status, or waits for this transaction.
         AND EXISTS (
             SELECT 1 FROM {{schema}}.namespaces n
             WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+        )
+        -- A suspended tenant admits nothing: the schedule holds until the tenant resumes.
+        AND (
+            g.job_id IS NOT NULL
+            OR NOT EXISTS (
+                SELECT 1
+                FROM {{schema}}.schedules js
+                INNER JOIN {{schema}}.tenants t ON t.tenant_id = js.tenant_id
+                WHERE js.schedule_id = g.schedule_id AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+            )
         )
 )::TEXT, true);
 
@@ -108,14 +118,16 @@ FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, admit
 INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
 WHERE r.job_id = g.job_id AND g.admit;
 
--- A per-occurrence firing is a fresh root: the definition's stored default input, priority, and audit level, the
--- schedule as its provenance, no lane and no tenant, keyed so the same occurrence is never admitted twice. Ready at once.
+-- A per-occurrence firing is a fresh root: the schedule's input override (or the definition's stored default input),
+-- priority, audit level, and optional tenant, keyed so the same occurrence is never admitted twice. Ready at once.
 INSERT INTO {{schema}}.jobs (
-    job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id,
+    job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id, tenant_id,
     input_format_id, input, event_recording_code, created_at_utc)
 SELECT
-    10 /* JobKindCode.Ordinary */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id,
-    jd.default_input_format_id, jd.default_input, jd.event_recording_code_effective, now()
+    10 /* JobKindCode.Ordinary */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id, js.tenant_id,
+    COALESCE(js.input_format_id, jd.default_input_format_id),
+    CASE WHEN js.input_format_id IS NOT NULL THEN js.input ELSE jd.default_input END,
+    jd.event_recording_code_effective, now()
 FROM json_to_recordset(@p_groups::json)
     AS g (ordinal INT4, job_id BIGINT, schedule_id INT4, admit BOOLEAN, job_ref UUID, idempotency_key VARCHAR)
 INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
@@ -262,8 +274,8 @@ FROM (
         x.schedule_id, x.ord, x.event_code, x.details, x.event_message,
         CASE WHEN x.ord = 6 THEN g.trigger_actor END AS actor,
         CASE WHEN g.job_id IS NOT NULL THEN g.job_id WHEN x.ord IN (3, 6) THEN root.job_id END AS on_job,
-        js.definition_id, j.tenant_id,
-        COALESCE(j.lineage_root_job_id, j.job_id, root.job_id) AS lineage_root_job_id,
+        js.definition_id, COALESCE(j.tenant_id, js.tenant_id) AS tenant_id,
+        CASE WHEN g.job_id IS NOT NULL THEN j.lineage_root_job_id WHEN x.ord IN (3, 6) THEN NULL ELSE root.job_id END AS lineage_root_job_id,
         COALESCE(r.execution_number, 0) AS execution_number,
         COALESCE(j.event_recording_code, jd.event_recording_code_effective) AS event_recording_code
     FROM (

@@ -156,7 +156,14 @@ internal static class NextOccurrenceCalculator
                     return anchorUtc;
                 }
 
-                return anchorUtc.AddTicks(interval.Ticks * ((afterUtc - anchorUtc).Ticks / interval.Ticks + 1));
+                var steps = (afterUtc - anchorUtc).Ticks / interval.Ticks + 1;
+                var maxSteps = (DateTime.MaxValue.Ticks - anchorUtc.Ticks) / interval.Ticks;
+                if (steps > maxSteps)
+                {
+                    return null;
+                }
+
+                return anchorUtc.AddTicks(interval.Ticks * steps);
             }
             case ScheduleExpressionKindCode.Cron:
                 return ParseCron(timing.Expression).GetNextOccurrence(afterUtc, ResolveTimeZone(timing.TimeZoneId), inclusive: false);

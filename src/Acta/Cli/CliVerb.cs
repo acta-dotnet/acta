@@ -22,4 +22,8 @@ internal enum CliVerb : byte
     Migrate = 12,
     Deploy = 13,
     ClearSignal = 14,
+    ScheduleList = 15,
+    ScheduleGet = 16,
+    ScheduleUpsert = 17,
+    ScheduleRemove = 18,
 }

@@ -107,6 +107,10 @@ public sealed class GetScheduleSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             s.ExpireAction,
             s.AvailabilityCalendarName,
             s.StartAtUtc,
-            s.EndBeforeUtc
+            s.EndBeforeUtc,
+            s.Origin,
+            s.TenantName,
+            InputFormat: null,
+            InputText: null
         );
 }

@@ -117,14 +117,16 @@ INSERT INTO {{schema}}.events (
 SELECT
     40 /* EventCode.ScheduleRetimed */, now(), @p_namespace_id,
     4 /* EntityCode.Job */, s.job_id,
-    s.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
+    s.definition_id, j.tenant_id, j.lineage_root_job_id,
     r.execution_number,
     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint) AS src(definition_id, schedule_name, timing_fingerprint)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 INNER JOIN {{schema}}.jobs AS j ON j.job_id = s.job_id
 INNER JOIN {{schema}}.jobs_state AS r ON r.job_id = s.job_id
-WHERE (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
+WHERE
+    s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+    AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
 
 -- A schedule with no slot records its retime against its definition.
 INSERT INTO {{schema}}.events (
@@ -140,7 +142,10 @@ SELECT
     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint) AS src(definition_id, schedule_name, timing_fingerprint)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
-WHERE s.job_id IS NULL AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
+WHERE
+    s.job_id IS NULL
+    AND s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+    AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
 
 -- The cursor is written on a retime, from the plan, and on a comeback from orphaning, which the plan seeded from now. A
 -- cursor the plan copied from the stored one is never written back: the plan read it unlocked, and another host's
@@ -157,6 +162,7 @@ FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint, @p_
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 WHERE
     st.schedule_id = s.schedule_id
+    AND s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
     AND (
         s.timing_fingerprint <> src.timing_fingerprint
         OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
@@ -180,6 +186,7 @@ AS src(
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 WHERE
     st.schedule_id = s.schedule_id
+    AND s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
     AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */)
     AND s.schedule_status_code = 10 /* ScheduleStatusCode.Active */
     AND (
@@ -224,6 +231,7 @@ AS src(
 INNER JOIN {{schema}}.schedules AS cur ON cur.definition_id = src.definition_id AND cur.schedule_name = src.schedule_name
 WHERE
     tgt.schedule_id = cur.schedule_id
+    AND tgt.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
     AND (
         tgt.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
         OR tgt.expression IS DISTINCT FROM src.expression
@@ -246,6 +254,7 @@ INSERT INTO {{schema}}.schedules (
     job_id,
     definition_id,
     schedule_name,
+    schedule_origin_code,
     expression,
     time_zone_id,
     expression_kind_code,
@@ -270,6 +279,7 @@ SELECT
     sl.slot_id,
     src.definition_id,
     src.schedule_name,
+    10 /* ScheduleOriginCode.Declared */,
     src.expression,
     src.time_zone_id,
     src.expression_kind_code,
@@ -339,6 +349,7 @@ WITH orphaned AS (
         version = js.version + 1
     WHERE
         js.definition_id = ANY(@p_d_definition_id)
+        AND js.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
         AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
         AND NOT EXISTS (
             SELECT 1
@@ -362,7 +373,7 @@ recorded AS (
         36 /* EventCode.ScheduleOrphaned */, now(), @p_namespace_id,
         CASE WHEN o.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
         COALESCE(o.job_id, o.definition_id),
-        o.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
+        o.definition_id, j.tenant_id, j.lineage_root_job_id,
         COALESCE(r.execution_number, 0),
         1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || o.schedule_name || '"}', 'UTF8')
     FROM orphaned AS o

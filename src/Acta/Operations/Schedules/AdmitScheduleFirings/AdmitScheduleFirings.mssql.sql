@@ -26,7 +26,7 @@ BEGIN TRY
     DECLARE @rows TABLE (
         schedule_id INT NOT NULL PRIMARY KEY,
         group_ordinal INT NOT NULL,
-        schedule_name VARCHAR(128) NOT NULL,
+        schedule_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
         expected_version BIGINT NOT NULL,
         expected_schedule_version BIGINT NOT NULL,
         next_occurrence_at_utc DATETIME2(3) NULL,
@@ -131,16 +131,26 @@ BEGIN TRY
         AND NOT EXISTS (
             SELECT 1
             FROM @rows a
-            INNER JOIN @states x ON x.schedule_id = a.schedule_id
+            LEFT JOIN @states x ON x.schedule_id = a.schedule_id
             WHERE
                 a.group_ordinal = g.ordinal
-                AND (x.version <> a.expected_version OR x.schedule_version <> a.expected_schedule_version)
+                AND (x.schedule_id IS NULL OR x.version <> a.expected_version OR x.schedule_version <> a.expected_schedule_version)
         )
         -- A suspended namespace admits nothing: a suspension holds the lock exclusive, so it committed before this
         -- statement read the status, or waits for this transaction.
         AND EXISTS (
             SELECT 1 FROM {{schema}}.namespaces n
             WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+        )
+        -- A suspended tenant admits nothing: the schedule holds until the tenant resumes.
+        AND (
+            g.job_id IS NOT NULL
+            OR NOT EXISTS (
+                SELECT 1
+                FROM {{schema}}.schedules js WITH (FORCESEEK)
+                INNER JOIN {{schema}}.tenants t WITH (FORCESEEK) ON t.tenant_id = js.tenant_id
+                WHERE js.schedule_id = g.schedule_id AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+            )
         );
 
     -- An occurrence whose root already exists is not admitted again: its group still moves the cursor past it, and
@@ -180,15 +190,17 @@ BEGIN TRY
     INNER JOIN @valid v ON v.ordinal = g.ordinal
     WHERE g.admit = 1;
 
-    -- A per-occurrence firing is a fresh root: the definition's stored default input, priority, and audit level, the
-    -- schedule as its provenance, no lane and no tenant, keyed so the same occurrence is never admitted twice. Ready at
-    -- once. Identity values follow the plan's order.
+    -- A per-occurrence firing is a fresh root: the schedule's input override (or the definition's stored default input),
+    -- priority, audit level, and optional tenant, keyed so the same occurrence is never admitted twice. Ready at once.
+    -- Identity values follow the plan's order.
     INSERT INTO {{schema}}.jobs (
-        job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id,
+        job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id, tenant_id,
         input_format_id, input, event_recording_code, created_at_utc)
     SELECT
-        10 /* JobKindCode.Ordinary */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id,
-        jd.default_input_format_id, jd.default_input, jd.event_recording_code_effective, @now
+        10 /* JobKindCode.Ordinary */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id, js.tenant_id,
+        COALESCE(js.input_format_id, jd.default_input_format_id),
+        CASE WHEN js.input_format_id IS NOT NULL THEN js.input ELSE jd.default_input END,
+        jd.event_recording_code_effective, @now
     FROM @groups g
     INNER JOIN @valid v ON v.ordinal = g.ordinal
     INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = g.schedule_id
@@ -325,8 +337,8 @@ BEGIN TRY
             x.schedule_id, x.ord, x.event_code, x.details, x.event_message,
             CASE WHEN x.ord = 6 THEN g.trigger_actor END AS actor,
             CASE WHEN g.job_id IS NOT NULL THEN g.job_id WHEN x.ord IN (3, 6) THEN root.job_id END AS on_job,
-            js.definition_id, j.tenant_id,
-            COALESCE(j.lineage_root_job_id, j.job_id, root.job_id) AS lineage_root_job_id,
+            js.definition_id, COALESCE(j.tenant_id, js.tenant_id) AS tenant_id,
+            CASE WHEN g.job_id IS NOT NULL THEN j.lineage_root_job_id WHEN x.ord IN (3, 6) THEN NULL ELSE root.job_id END AS lineage_root_job_id,
             COALESCE(r.execution_number, 0) AS execution_number,
             COALESCE(j.event_recording_code, jd.event_recording_code_effective) AS event_recording_code
         FROM (
@@ -339,11 +351,11 @@ BEGIN TRY
             SELECT a.group_ordinal, a.schedule_id, 3, 34 /* EventCode.ScheduleAdmitted */, a.admitted_details, NULL
             FROM @rows a
             UNION ALL
-            SELECT a.group_ordinal, a.schedule_id, 4, 37 /* EventCode.SchedulePauseExpired */, N'{"schedule":"' + a.schedule_name + N'"}', NULL
+            SELECT a.group_ordinal, a.schedule_id, 4, 37 /* EventCode.SchedulePauseExpired */, N'{"schedule":"' + a.schedule_name COLLATE DATABASE_DEFAULT + N'"}', NULL
             FROM @rows a
             WHERE a.pause_ended = 1
             UNION ALL
-            SELECT a.group_ordinal, a.schedule_id, 5, 38 /* EventCode.SchedulePaused */, N'{"schedule":"' + a.schedule_name + N'","reason":"expired"}', NULL
+            SELECT a.group_ordinal, a.schedule_id, 5, 38 /* EventCode.SchedulePaused */, N'{"schedule":"' + a.schedule_name COLLATE DATABASE_DEFAULT + N'","reason":"expired"}', NULL
             FROM @rows a
             WHERE a.expire_paused = 1
             UNION ALL
@@ -351,7 +363,7 @@ BEGIN TRY
             FROM @groups g
             WHERE g.job_id IS NULL AND g.admit = 1 AND g.trigger_details IS NOT NULL
             UNION ALL
-            SELECT a.group_ordinal, a.schedule_id, 7, 35 /* EventCode.ScheduleEvaluationFailed */, N'{"schedule":"' + a.schedule_name + N'"}', a.evaluation_error
+            SELECT a.group_ordinal, a.schedule_id, 7, 35 /* EventCode.ScheduleEvaluationFailed */, N'{"schedule":"' + a.schedule_name COLLATE DATABASE_DEFAULT + N'"}', a.evaluation_error
             FROM @rows a
             WHERE a.evaluation_error IS NOT NULL
         ) x

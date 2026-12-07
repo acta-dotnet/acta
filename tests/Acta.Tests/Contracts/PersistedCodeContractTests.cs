@@ -76,6 +76,8 @@ public sealed class PersistedCodeContractTests
         EventCode.ScheduleRetimed=40|schedule.retimed
         EventCode.ScheduleSkipped=41|schedule.skipped
         EventCode.ScheduleTriggered=42|schedule.triggered
+        EventCode.ScheduleUpserted=49|schedule.upserted
+        EventCode.ScheduleRemoved=50|schedule.removed
         EventCode.TenantResumed=43|tenant.resumed
         EventCode.TenantSuspended=44|tenant.suspended
         EventCode.TenantUpdated=45|tenant.updated
@@ -150,6 +152,9 @@ public sealed class PersistedCodeContractTests
         ScheduleExpressionKindCode.Cron=10|cron
         ScheduleExpressionKindCode.Interval=20|interval
         ScheduleExpressionKindCode.Calendar=30|calendar
+        ScheduleOriginCode.Unspecified=0|unspecified
+        ScheduleOriginCode.Declared=10|declared
+        ScheduleOriginCode.Dynamic=20|dynamic
         ScheduleStatusCode.Unspecified=0|unspecified
         ScheduleStatusCode.Active=10|active
         ScheduleStatusCode.Paused=30|paused
@@ -204,7 +209,7 @@ public sealed class PersistedCodeContractTests
         LockKindCode.Turn=40|turn
         """;
 
-    private const string ExpectedDescriptionHash = "ED39BC602F485B768D1FB2350B7600311CBE42A399A648F7EAAA6B50316E5848";
+    private const string ExpectedDescriptionHash = "A39E965A1D72D1A1F08719F5799C9958BA035414658994C43CC12897DC3FF19C";
 
     [Fact]
     public void Frozen_contract_covers_every_family_and_value()
@@ -216,8 +221,8 @@ public sealed class PersistedCodeContractTests
         var families = CodeFamilies();
         var actual = families.SelectMany(ReadFamily).ToDictionary(x => x.Key, StringComparer.Ordinal);
 
-        Assert.Equal(32, families.Length);
-        Assert.Equal(193, expected.Count);
+        Assert.Equal(33, families.Length);
+        Assert.Equal(198, expected.Count);
         Assert.Equal(expected.Keys.Order(), actual.Keys.Order());
 
         foreach (var (key, contract) in expected)
@@ -228,8 +233,8 @@ public sealed class PersistedCodeContractTests
             Assert.False(string.IsNullOrWhiteSpace(value.Description));
         }
 
-        Assert.Equal(193, CodeManifests.All.Count);
-        Assert.Equal(48, Enum.GetValues<EventCode>().Length);
+        Assert.Equal(198, CodeManifests.All.Count);
+        Assert.Equal(50, Enum.GetValues<EventCode>().Length);
 
         Assert.Equal((byte)200, (byte)JobStatusCode.Failed);
         Assert.Equal((byte)200, (byte)StepStatusCode.Failed);
@@ -238,7 +243,7 @@ public sealed class PersistedCodeContractTests
         Assert.Equal((byte)200, (byte)WorkerStatusCode.Dead);
 
         var payloads = new[] { JobPayloadFormat.None, JobPayloadFormat.Json, JobPayloadFormat.Bytes };
-        Assert.Equal(196, actual.Count + payloads.Length);
+        Assert.Equal(201, actual.Count + payloads.Length);
         Assert.Equal([0, 1, 2], payloads.Select(p => (int)p.Id));
 
         var canonical = string.Join(

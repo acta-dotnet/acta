@@ -15,7 +15,10 @@ internal sealed class SchedulesOperations(
     ListScheduleStatesHandler listScheduleStates,
     ListDueSchedulesHandler listDueSchedules,
     GetScheduleHorizonHandler getScheduleHorizon,
-    AdmitScheduleFiringsHandler admitScheduleFirings
+    AdmitScheduleFiringsHandler admitScheduleFirings,
+    UpsertScheduleHandler upsertSchedule,
+    RemoveScheduleHandler removeSchedule,
+    JobRequestRouting routing
 ) : ActorOperations<SchedulesOperations>, ISchedules
 {
     public Task<GetScheduleResponse?> GetAsync(ScheduleLookup schedule, CancellationToken ct = default) =>
@@ -45,6 +48,80 @@ internal sealed class SchedulesOperations(
 
     public Task<PreviewScheduleResponse?> PreviewAsync(ScheduleLookup schedule, int count = 10, CancellationToken ct = default) =>
         previewSchedule.HandleAsync(new PreviewScheduleQuery(schedule, count), ct);
+
+    public Task<UpsertScheduleResponse> UpsertAsync(
+        ScheduleLookup schedule,
+        UpsertScheduleRequest request,
+        CancellationToken ct = default
+    ) => upsertSchedule.HandleAsync(new UpsertScheduleCommand(schedule, request, Actor), ct);
+
+    public Task<UpsertScheduleResponse> UpsertAsync<TInput>(
+        string scheduleName,
+        TInput input,
+        string expression,
+        Action<DynamicScheduleOptions>? configure = null,
+        CancellationToken ct = default
+    )
+        where TInput : notnull => UpsertTypedAsync(scheduleName, input, expression, calendarName: null, configure, ct);
+
+    public Task<UpsertScheduleResponse> UpsertCalendarAsync<TInput>(
+        string scheduleName,
+        TInput input,
+        string calendarName,
+        Action<DynamicScheduleOptions>? configure = null,
+        CancellationToken ct = default
+    )
+        where TInput : notnull => UpsertTypedAsync(scheduleName, input, expression: null, calendarName, configure, ct);
+
+    public Task<RemoveScheduleResponse> RemoveAsync(
+        ScheduleLookup schedule,
+        string? reasonMessage = null,
+        CancellationToken ct = default
+    ) => removeSchedule.HandleAsync(new RemoveScheduleCommand(schedule, reasonMessage, Actor), ct);
+
+    public Task<RemoveScheduleResponse> RemoveAsync<TInput>(
+        string scheduleName,
+        string? reasonMessage = null,
+        CancellationToken ct = default
+    )
+        where TInput : notnull
+    {
+        var (jobNamespace, jobName) = routing.ResolveScheduleRoute<TInput>();
+        return RemoveAsync(new ScheduleLookup(jobNamespace, jobName, scheduleName), reasonMessage, ct);
+    }
+
+    private Task<UpsertScheduleResponse> UpsertTypedAsync<TInput>(
+        string scheduleName,
+        TInput input,
+        string? expression,
+        string? calendarName,
+        Action<DynamicScheduleOptions>? configure,
+        CancellationToken ct
+    )
+        where TInput : notnull
+    {
+        var options = new DynamicScheduleOptions();
+        configure?.Invoke(options);
+        var (jobNamespace, jobName, payload) = routing.ResolveScheduleInput(input, options.JobNamespace);
+        var request = new UpsertScheduleRequest(
+            Expression: expression,
+            Calendar: calendarName,
+            TimeZoneId: options.TimeZoneId,
+            MisfireStrategy: options.MisfireStrategy,
+            MaxOutstanding: options.MaxOutstanding,
+            FullBehavior: options.FullBehavior,
+            ExpireAfter: options.ExpireAfter,
+            ExpireAction: options.ExpireAction,
+            Availability: options.Availability,
+            StartAtUtc: options.StartAtUtc,
+            EndBeforeUtc: options.EndBeforeUtc,
+            Description: options.Description,
+            TenantName: options.TenantName,
+            Input: payload.IsNone ? null : payload,
+            ReasonMessage: options.ReasonMessage
+        );
+        return UpsertAsync(new ScheduleLookup(jobNamespace, jobName, scheduleName), request, ct);
+    }
 
     /// <summary>The live schedule a path names, as the verbs resolve it; null when the path names nothing.</summary>
     internal ValueTask<GetScheduleTargetResponse?> GetScheduleTargetAsync(ScheduleLookup schedule, CancellationToken ct) =>

@@ -74,7 +74,7 @@ SELECT
     4 /* EntityCode.Job */,
     j.job_id,
     j.definition_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
+    j.lineage_root_job_id,
     t.execution_number,
     @p_event_message,
     @p_actor,

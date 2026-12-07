@@ -1,5 +1,8 @@
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using System.Text.Json.Serialization.Metadata;
+using Cronos;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Acta;
@@ -73,6 +76,15 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     /// <summary>The ledgers declared via <c>AddLedger</c>, by name. Read by <see cref="ActaServiceCollectionExtensions.UseActa"/>.</summary>
     internal IReadOnlyDictionary<string, LedgerBuilder> Ledgers => _ledgers;
 
+    /// <summary>True when the host opted out of automatic <c>jobs</c> CLI takeover.</summary>
+    internal bool CliDisabled { get; private set; }
+
+    public IActaBuilder DisableCli()
+    {
+        CliDisabled = true;
+        return this;
+    }
+
     public IActaBuilder AddLedger(string name, Action<ILedgerBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -135,7 +147,8 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
             builder.Description,
             manifest,
             builder.AlertChannels,
-            builder.Relay
+            builder.Relay,
+            builder.Schedules
         );
         _workers.Add((typeof(TManifest), worker));
         return this;
@@ -198,12 +211,15 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
 internal sealed class WorkerBuilder : IWorkerBuilder
 {
     private readonly List<AlertChannelDeclaration> _alertChannels = [];
+    private readonly List<WorkerScheduleDeclaration> _schedules = [];
 
     public string? OwnerTeam { get; set; }
 
     public string? Description { get; set; }
 
     internal IReadOnlyList<AlertChannelDeclaration> AlertChannels => _alertChannels;
+
+    internal IReadOnlyList<WorkerScheduleDeclaration> Schedules => _schedules;
 
     internal OutboxRelayRegistration? Relay { get; private set; }
 
@@ -265,6 +281,302 @@ internal sealed class WorkerBuilder : IWorkerBuilder
             );
 
         Relay = new OutboxRelayRegistration(sourceName, source.Schema, source.Table, source.QuarantineThreshold, factory);
+        return this;
+    }
+
+    public IWorkerBuilder AddSchedule(string jobName, string scheduleName, string expression, Action<ScheduleOptions>? configure = null)
+    {
+        jobName = NameSyntax.Canonicalize(jobName, nameof(jobName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        return AddExpressionSchedule(jobName, inputType: null, scheduleName, expression, configure);
+    }
+
+    public IWorkerBuilder AddCalendarSchedule(
+        string jobName,
+        string scheduleName,
+        string calendarName,
+        Action<ScheduleOptions>? configure = null
+    )
+    {
+        jobName = NameSyntax.Canonicalize(jobName, nameof(jobName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        return AddCalendarScheduleCore(jobName, inputType: null, scheduleName, calendarName, configure);
+    }
+
+    public IWorkerBuilder AddSchedule<TInput>(string scheduleName, string expression, Action<ScheduleOptions>? configure = null) =>
+        AddExpressionSchedule(jobName: null, typeof(TInput), scheduleName, expression, configure);
+
+    public IWorkerBuilder AddCalendarSchedule<TInput>(
+        string scheduleName,
+        string calendarName,
+        Action<ScheduleOptions>? configure = null
+    ) => AddCalendarScheduleCore(jobName: null, typeof(TInput), scheduleName, calendarName, configure);
+
+    private WorkerBuilder AddExpressionSchedule(
+        string? jobName,
+        Type? inputType,
+        string scheduleName,
+        string expression,
+        Action<ScheduleOptions>? configure
+    )
+    {
+        scheduleName = NameSyntax.Canonicalize(scheduleName, nameof(scheduleName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expression);
+
+        var trimmed = expression.Trim();
+        if (trimmed.Length > NameSyntax.ExtendedMaxLength)
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' expression must be <= {NameSyntax.ExtendedMaxLength} characters ({trimmed.Length} given).",
+                nameof(expression)
+            );
+        }
+
+        // Same inference rule as [Schedule]: single token starting with a digit or 'P'/'p' is an interval; else cron.
+        var kind =
+            !trimmed.Contains(' ', StringComparison.Ordinal) && (trimmed[0] is 'P' or 'p' || char.IsDigit(trimmed[0]))
+                ? ScheduleExpressionKindCode.Interval
+                : ScheduleExpressionKindCode.Cron;
+
+        if (kind == ScheduleExpressionKindCode.Interval)
+        {
+            TimeSpan span;
+            try
+            {
+                span = NextOccurrenceCalculator.ParseInterval(trimmed);
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
+            {
+                throw new ArgumentException(
+                    $"Schedule '{scheduleName}' interval '{trimmed}' is invalid: {ex.Message}",
+                    nameof(expression),
+                    ex
+                );
+            }
+
+            if (span < TimeSpan.FromSeconds(1))
+            {
+                throw new ArgumentException(
+                    $"Schedule '{scheduleName}' interval '{trimmed}' must be at least 1 second.",
+                    nameof(expression)
+                );
+            }
+        }
+        else
+        {
+            try
+            {
+                _ = NextOccurrenceCalculator.ParseCron(trimmed);
+            }
+            catch (CronFormatException ex)
+            {
+                throw new ArgumentException($"Schedule '{scheduleName}' cron '{trimmed}' is invalid: {ex.Message}", nameof(expression), ex);
+            }
+        }
+
+        return AddScheduleCore(jobName, inputType, scheduleName, trimmed, kind, configure);
+    }
+
+    private WorkerBuilder AddCalendarScheduleCore(
+        string? jobName,
+        Type? inputType,
+        string scheduleName,
+        string calendarName,
+        Action<ScheduleOptions>? configure
+    )
+    {
+        scheduleName = NameSyntax.Canonicalize(scheduleName, nameof(scheduleName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        calendarName = NameSyntax.Canonicalize(calendarName, nameof(calendarName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        return AddScheduleCore(jobName, inputType, scheduleName, calendarName, ScheduleExpressionKindCode.Calendar, configure);
+    }
+
+    private WorkerBuilder AddScheduleCore(
+        string? jobName,
+        Type? inputType,
+        string scheduleName,
+        string expression,
+        ScheduleExpressionKindCode kind,
+        Action<ScheduleOptions>? configure
+    )
+    {
+        var options = new ScheduleOptions();
+        configure?.Invoke(options);
+
+        var timeZoneId = string.IsNullOrWhiteSpace(options.TimeZoneId) ? "UTC" : options.TimeZoneId.Trim();
+        if (timeZoneId.Length > NameSyntax.ExtendedMaxLength)
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' TimeZoneId must be <= {NameSyntax.ExtendedMaxLength} characters ({timeZoneId.Length} given).",
+                nameof(configure)
+            );
+        }
+        if (!Ascii.IsValid(timeZoneId) || timeZoneId.AsSpan().ContainsAnyExceptInRange((char)0x20, (char)0x7E))
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' TimeZoneId '{timeZoneId}' holds a character outside printable ASCII. No time zone id does.",
+                nameof(configure)
+            );
+        }
+
+        if (!options.MisfireStrategy.IsSpecified)
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' declares MisfireStrategy {options.MisfireStrategy}, which is not a valid strategy.",
+                nameof(configure)
+            );
+        }
+
+        if (options.MaxOutstanding < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(configure),
+                options.MaxOutstanding,
+                $"Schedule '{scheduleName}' MaxOutstanding must be at least 1 ({options.MaxOutstanding} given)."
+            );
+        }
+
+        if (!options.FullBehavior.IsSpecified)
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' declares FullBehavior {options.FullBehavior}, which is not a valid behavior.",
+                nameof(configure)
+            );
+        }
+
+        if (options.ExpireAction != ScheduleExpireActionCode.Unspecified && !options.ExpireAction.IsSpecified)
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' declares ExpireAction {options.ExpireAction}, which is not a valid expire action.",
+                nameof(configure)
+            );
+        }
+
+        int? expireAfterSeconds = null;
+        var expireAction = ScheduleExpireActionCode.Unspecified;
+        if (options.ExpireAfter is { } expireAfter)
+        {
+            if (expireAfter <= TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(configure),
+                    expireAfter,
+                    $"Schedule '{scheduleName}' ExpireAfter must be positive."
+                );
+            }
+            if (expireAfter.Ticks % TimeSpan.TicksPerSecond != 0)
+            {
+                throw new ArgumentException(
+                    $"Schedule '{scheduleName}' ExpireAfter must be a whole number of seconds ({expireAfter} given).",
+                    nameof(configure)
+                );
+            }
+
+            var totalSeconds = expireAfter.Ticks / TimeSpan.TicksPerSecond;
+            if (totalSeconds > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(configure),
+                    expireAfter,
+                    $"Schedule '{scheduleName}' ExpireAfter exceeds the maximum supported duration."
+                );
+            }
+
+            if (!options.ExpireAction.IsSpecified)
+            {
+                throw new ArgumentException(
+                    $"Schedule '{scheduleName}' sets ExpireAfter without ExpireAction (set Continue or Pause).",
+                    nameof(configure)
+                );
+            }
+
+            expireAfterSeconds = (int)totalSeconds;
+            expireAction = options.ExpireAction;
+        }
+        else if (options.ExpireAction != ScheduleExpireActionCode.Unspecified)
+        {
+            throw new ArgumentException($"Schedule '{scheduleName}' sets ExpireAction without ExpireAfter.", nameof(configure));
+        }
+
+        var availability = options.Availability is null
+            ? null
+            : NameSyntax.Canonicalize(
+                options.Availability,
+                nameof(ScheduleOptions.Availability),
+                NameSyntax.ExtendedMaxLength,
+                reserveSystem: true
+            );
+
+        DateTime? startAtUtc = options.StartAtUtc?.UtcDateTime;
+        DateTime? endBeforeUtc = options.EndBeforeUtc?.UtcDateTime;
+        if (startAtUtc is { } start && start.Ticks % TimeSpan.TicksPerMillisecond != 0)
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' StartAtUtc ({start:O}) is finer than a millisecond, the precision schedule bounds are stored at.",
+                nameof(configure)
+            );
+        }
+        if (endBeforeUtc is { } end && end.Ticks % TimeSpan.TicksPerMillisecond != 0)
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' EndBeforeUtc ({end:O}) is finer than a millisecond, the precision schedule bounds are stored at.",
+                nameof(configure)
+            );
+        }
+        if (startAtUtc >= endBeforeUtc)
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' StartAtUtc ({startAtUtc:O}) must be earlier than EndBeforeUtc ({endBeforeUtc:O}).",
+                nameof(configure)
+            );
+        }
+
+        var description = string.IsNullOrWhiteSpace(options.Description) ? null : options.Description;
+        if (description is { Length: > TextLimits.ScheduleDescription })
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' Description must be <= {TextLimits.ScheduleDescription} characters ({description.Length} given).",
+                nameof(configure)
+            );
+        }
+
+        var environments = ImmutableArray<string>.Empty;
+        if (options.Environments is { Count: > 0 } envList)
+        {
+            var envBuilder = ImmutableArray.CreateBuilder<string>(envList.Count);
+            foreach (var env in envList)
+            {
+                if (string.IsNullOrWhiteSpace(env))
+                {
+                    throw new ArgumentException(
+                        $"Schedule '{scheduleName}' Environments must not contain null or whitespace entries.",
+                        nameof(configure)
+                    );
+                }
+
+                envBuilder.Add(env);
+            }
+
+            environments = envBuilder.MoveToImmutable();
+        }
+
+        _schedules.Add(
+            new WorkerScheduleDeclaration(
+                jobName,
+                inputType,
+                scheduleName,
+                expression,
+                kind,
+                timeZoneId,
+                options.MisfireStrategy,
+                options.MaxOutstanding,
+                options.FullBehavior,
+                expireAfterSeconds,
+                expireAction,
+                availability,
+                startAtUtc,
+                endBeforeUtc,
+                description,
+                environments
+            )
+        );
         return this;
     }
 

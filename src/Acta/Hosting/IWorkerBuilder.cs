@@ -27,6 +27,35 @@ public interface IWorkerBuilder
     IWorkerBuilder AddOutboxRelay(string sourceName, Action<IOutboxSourceBuilder> configure);
 
     /// <summary>
+    /// Declares a recurring cron or interval schedule for the named job in this worker's manifest, using the same
+    /// expression rules and defaults as <see cref="ScheduleAttribute"/>. Use this when schedules come from startup
+    /// configuration or feature flags; omitting a previously registered schedule on a later deploy orphans it.
+    /// </summary>
+    IWorkerBuilder AddSchedule(string jobName, string scheduleName, string expression, Action<ScheduleOptions>? configure = null);
+
+    /// <summary>
+    /// Declares a calendar-driven schedule for the named job in this worker's manifest, firing on the dates of the
+    /// named published calendar. The calendar must already be published in this worker's namespace or shared in
+    /// <c>sys</c> before deploy.
+    /// </summary>
+    IWorkerBuilder AddCalendarSchedule(string jobName, string scheduleName, string calendarName, Action<ScheduleOptions>? configure = null);
+
+    /// <summary>
+    /// Declares a recurring cron or interval schedule for the single job in this worker's manifest whose input type is
+    /// <typeparamref name="TInput"/>. Startup fails if zero or more than one job in the manifest takes
+    /// <typeparamref name="TInput"/>.
+    /// </summary>
+    IWorkerBuilder AddSchedule<TInput>(string scheduleName, string expression, Action<ScheduleOptions>? configure = null);
+
+    /// <summary>
+    /// Declares a calendar-driven schedule for the single job in this worker's manifest whose input type is
+    /// <typeparamref name="TInput"/>. Startup fails if zero or more than one job in the manifest takes
+    /// <typeparamref name="TInput"/>, or if the calendar is not published in this worker's namespace or shared in
+    /// <c>sys</c> before deploy.
+    /// </summary>
+    IWorkerBuilder AddCalendarSchedule<TInput>(string scheduleName, string calendarName, Action<ScheduleOptions>? configure = null);
+
+    /// <summary>
     /// Optional owning team recorded on the <c>namespaces</c> row. Must be non-whitespace when supplied. Every deploy
     /// rewrites a value set here; left unset, the value an operator set through the namespace update stays.
     /// </summary>
@@ -37,6 +66,73 @@ public interface IWorkerBuilder
     /// value set here; left unset, the value an operator set through the namespace update stays.
     /// </summary>
     string? Description { get; set; }
+}
+
+/// <summary>
+/// Optional settings for a schedule declared via <c>IWorkerBuilder.AddSchedule</c> or
+/// <c>IWorkerBuilder.AddCalendarSchedule</c>. Defaults match <see cref="ScheduleAttribute"/>.
+/// </summary>
+public sealed class ScheduleOptions
+{
+    /// <summary>
+    /// IANA or Windows time-zone id for cron, calendar, and availability evaluation. Defaults to <c>"UTC"</c>; null or
+    /// blank also resolves to <c>"UTC"</c>.
+    /// </summary>
+    public string? TimeZoneId { get; set; } = "UTC";
+
+    /// <summary>
+    /// How missed occurrences after downtime or a pause are handled. Defaults to <see cref="MisfireStrategyCode.Skip"/>.
+    /// </summary>
+    public MisfireStrategyCode MisfireStrategy { get; set; } = MisfireStrategyCode.Skip;
+
+    /// <summary>
+    /// Maximum unsettled root jobs this schedule may hold at once. Defaults to 1; permanent delivery allows only 1.
+    /// </summary>
+    public int MaxOutstanding { get; set; } = 1;
+
+    /// <summary>
+    /// What admission does when <see cref="MaxOutstanding"/> is already occupied. Defaults to
+    /// <see cref="ScheduleFullBehaviorCode.Wait"/>.
+    /// </summary>
+    public ScheduleFullBehaviorCode FullBehavior { get; set; } = ScheduleFullBehaviorCode.Wait;
+
+    /// <summary>
+    /// Optional age past a nominal occurrence after which admission drops it instead of running it late. Must be a
+    /// positive whole number of seconds when set, and paired with <see cref="ExpireAction"/>.
+    /// </summary>
+    public TimeSpan? ExpireAfter { get; set; }
+
+    /// <summary>
+    /// What follows an expired occurrence: <see cref="ScheduleExpireActionCode.Continue"/> or
+    /// <see cref="ScheduleExpireActionCode.Pause"/>. Required when <see cref="ExpireAfter"/> is set.
+    /// </summary>
+    public ScheduleExpireActionCode ExpireAction { get; set; } = ScheduleExpireActionCode.Unspecified;
+
+    /// <summary>
+    /// Optional availability calendar name gating when occurrences may fire. Null means always available.
+    /// </summary>
+    public string? Availability { get; set; }
+
+    /// <summary>
+    /// Optional inclusive UTC lower bound on occurrences. Null means no lower bound.
+    /// </summary>
+    public DateTimeOffset? StartAtUtc { get; set; }
+
+    /// <summary>
+    /// Optional exclusive UTC upper bound on occurrences. Null means no upper bound.
+    /// </summary>
+    public DateTimeOffset? EndBeforeUtc { get; set; }
+
+    /// <summary>
+    /// Optional human-readable explanation stored on the schedule row. Max 512 characters; blank is treated as null.
+    /// </summary>
+    public string? Description { get; set; }
+
+    /// <summary>
+    /// Environments in which this schedule registers; null or empty means every environment. Matched case-insensitively
+    /// against <see cref="JobsOptions.EnvironmentName"/>.
+    /// </summary>
+    public IReadOnlyList<string>? Environments { get; set; }
 }
 
 /// <summary>

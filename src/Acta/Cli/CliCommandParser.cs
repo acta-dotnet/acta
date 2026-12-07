@@ -58,6 +58,11 @@ internal static class CliCommandParser
             return true;
         }
 
+        if (string.Equals(args[0], "schedule", StringComparison.Ordinal))
+        {
+            return CliScheduleParser.TryParse(args, out command, out error);
+        }
+
         var verb = args[0] switch
         {
             "info" => CliVerb.Info,

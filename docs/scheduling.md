@@ -36,9 +36,82 @@ public Task Reconcile(JobContext ctx, CancellationToken ct) => ...;
 - The expression is a cron with five fields, or six for seconds (`Cron.Hourly` and its siblings name the common ones), an ISO 8601 duration (`"PT5M"`), or a plain one (`"5m"`, `"1h"`). A duration's largest unit is the day: a month or a year has no fixed length, so write it as a cron. An interval steps on the grid of its anchor, the deploy that introduced it, and never drifts.
 - `TimeZoneId` is an IANA or Windows id, UTC by default. An interval on its own ignores it; one held to an availability calendar reads the calendar's windows in it.
 - On the night the clocks change, a cron that names an hour they skip fires at the moment they jump, one that names an hour they repeat fires once, in its first pass, and a cron that steps through that hour (`*/30 * * * *`) fires in both passes.
-- `Environments` names the environments the schedule registers in, matched against `JobsOptions.EnvironmentName` by the deploy; a schedule with no list registers everywhere. The expression is code, so a cadence per environment is two `[Schedule]` attributes with their own names and `Environments` (`"2s"` for `demo`, `"30s"` for `production`).
+- `Environments` names the environments the schedule registers in, matched against `JobsOptions.EnvironmentName` by the deploy; a schedule with no list registers everywhere. The attribute expression is compile-time code, so a cadence per environment can be two `[Schedule]` attributes with their own names and `Environments` (`"2s"` for `demo`, `"30s"` for `production`), or read from configuration at startup with `IWorkerBuilder.AddSchedule` below.
 - `Description` is persisted on the schedule row, apart from the note an operator writes when pausing or resuming.
 - The remaining members are each a section below: `MisfireStrategy`, `ExpireAfter` and `ExpireAction` ([catch-up, misfire, and expiration](#catch-up-misfire-and-expiration)), `MaxOutstanding` and `FullBehavior` ([delivery and capacity](#delivery-and-capacity)), `StartAtUtc` and `EndBeforeUtc` ([finite schedules](#finite-schedules)), and `Calendar` and `Availability` ([calendars](#calendars)).
+
+### Declaring schedules at startup
+
+When a cadence, time zone, or feature flag comes from `IConfiguration` or environment variables instead of a compile-time constant, declare the schedule on `IWorkerBuilder` inside `AddWorker<TManifest>`:
+
+```csharp
+builder.Services.UseActa(acta =>
+{
+    acta.UsePostgres(o => o.ConnectionString = conn);
+    acta.AddWorker<BillingJobs>(w =>
+    {
+        if (config.GetValue<bool>("Schedules:Reconcile:Enabled"))
+        {
+            w.AddSchedule("reconcile-accounts", "nightly", config["Schedules:Reconcile:Cron"]!, o =>
+            {
+                o.TimeZoneId = config["Schedules:Reconcile:TimeZone"]; // null falls back to "UTC"
+                o.MisfireStrategy = MisfireStrategyCode.CatchUpOnce;
+                o.Description = "Nightly account reconciliation";
+            });
+        }
+
+        // Typed overload resolves the single job in this manifest taking SyncInput,
+        // and AddCalendarSchedule binds to a published occurrence calendar.
+        w.AddSchedule<SyncInput>("every-5m", "5m", o =>
+        {
+            o.ExpireAfter = TimeSpan.FromMinutes(10);
+            o.ExpireAction = ScheduleExpireActionCode.Continue;
+        });
+        w.AddCalendarSchedule("month-end-close", "close", "business-month-end", o =>
+        {
+            o.TimeZoneId = "Europe/Ljubljana";
+            o.Availability = "office-hours";
+        });
+    });
+});
+```
+
+- `AddSchedule(jobName, scheduleName, expression, configure)` and `AddCalendarSchedule(jobName, scheduleName, calendarName, configure)` target a job in this worker's manifest by canonical kebab-case name; `AddSchedule<TInput>(...)` and `AddCalendarSchedule<TInput>(...)` resolve the unique job in this manifest taking `TInput` (and fail fast if zero or multiple jobs match).
+- `ScheduleOptions` carries the same settings and defaults as `[Schedule]` (`TimeZoneId = "UTC"`, `MisfireStrategy = Skip`, `MaxOutstanding = 1`, `FullBehavior = Wait`, `ExpireAfter` / `ExpireAction`, `Availability`, `StartAtUtc` / `EndBeforeUtc`, `Description`, `Environments`).
+- Code-registered schedules merge with `[Schedule]` attributes before catalog validation and obey every rule identically: schedule names must be unique per job across both sources, the target job's input must be zero-input, none-format, or default-constructible (source-generated with zero reflection and full Native AOT support), and omitting a previously registered schedule on a later deploy marks it `Orphaned` until re-added.
+
+### Runtime dynamic schedules
+
+When schedules are owned by application data rather than code (for example, per-customer report cadences, user-configured reminders, or tenant-scoped syncs), create, update, and remove them at runtime through `IJobs.Schedules`, the HTTP API, or the CLI:
+
+```csharp
+// Typed AOT-safe upsert: resolves route from SendDigest and serializes the input payload.
+await jobs.Schedules.UpsertAsync(
+    scheduleName: "acme-daily",
+    input: new SendDigest(Channel: "email"),
+    expression: "0 9 * * *",
+    o =>
+    {
+        o.TimeZoneId = "Europe/Ljubljana";
+        o.TenantName = "acme";
+        o.MisfireStrategy = MisfireStrategyCode.CatchUpOnce;
+        o.Description = "Acme morning digest";
+    },
+    ct
+);
+
+// Calendar-driven dynamic schedule, or raw ScheduleLookup upsert/remove:
+await jobs.Schedules.UpsertCalendarAsync("acme-month-end", new SendDigest("email"), "billing-days", ct: ct);
+await jobs.Schedules.RemoveAsync<SendDigest>("acme-daily", reasonMessage: "Customer offboarded", ct: ct);
+```
+
+- **Ownership (`ScheduleOriginCode`):** Every schedule is either `Declared` (`[Schedule]` or `IWorkerBuilder.AddSchedule`) or `Dynamic` (created via `ISchedules.UpsertAsync`). Deploys never modify or orphan `Dynamic` schedules and fail fast if a deploy declares a name that collides with an existing `Dynamic` schedule. Runtime `UpsertAsync` and `RemoveAsync` refuse `Declared` schedules (`ControlAction.Rejected`, HTTP `409 Conflict`).
+- **Delivery, tenants, and per-schedule inputs:**
+  - On `PerOccurrence` definitions, a dynamic schedule may bind a `TenantName` (enforcing `TenantRequirement`, auto-registering an unknown tenant, and holding admission while the tenant is `Suspended` until `ResumeTenant`) and an `Input` payload (omitting `Input` inherits the definition's default input).
+  - On `Permanent` definitions, a dynamic schedule takes no per-schedule tenant or input, requires `MaxOutstanding = 1`, forbids definitions with a `Deadline`, and creates the `Idle` permanent slot on demand if none exists yet.
+- **Update, retime, and removal:** Updating a dynamic schedule preserves any active pause and retimes the cursor (`schedule.retimed`) only when the timing fingerprint changes. `RemoveAsync` hard-deletes the schedule and records `schedule.removed`; in-flight jobs already admitted finish cleanly.
+- **Calendar dependent limit:** `PublishCalendar` retimes up to 200 bound schedules per calendar family in one transaction. Binding more than 200 schedules (including dynamic per-tenant schedules) to one calendar family blocks publishing new versions of that calendar until schedules are removed, so use cron or interval expressions for large per-tenant fan-outs or partition calendar families.
+- **HTTP & CLI:** `PUT /v1/schedules/{jobNamespace}/{jobName}/{scheduleName}` (`201 Created` on insert, `200 OK` on update, `Location` header, `ActaPermissions.Control`), `DELETE /v1/schedules/{jobNamespace}/{jobName}/{scheduleName}?reasonMessage=...`, `GET /v1/schedules?origin=dynamic&tenantName=...`, and `<app> jobs schedule list|get|upsert|remove`. In the dashboard, dynamic schedules display an origin badge, tenant link, read-only input payload, and a **Remove** control.
 
 ## Normal recurring cursor
 
@@ -226,11 +299,11 @@ The step runs again as it is: a file nobody changed saves nothing, and its versi
 | `union` | Either | `of`: inline definitions of the calendar's role |
 
 - The `settlement-days` family above could be `{"kind":"business-day","select":"last","period":"month","time":"16:00"}`: the last weekday of each month at 16:00 in the schedule's zone.
-- `timeZone`, on the kinds that read local times, is a zone id; `"schedule"`, or no `timeZone`, means the schedule's zone. A kind that combines other definitions takes none, since each operand names its own.
+- `timeZone`, on the kinds that read local times, is `"schedule"` (or left out, for the schedule's zone), `"UTC"`, or an IANA zone id such as `Europe/Ljubljana` that the host knows (Windows ids and `"localtime"` are refused; `[Schedule]`'s `TimeZoneId` keeps its own resolution rules). A kind that combines other definitions takes none, since each operand names its own.
 - A local time in a DST gap resolves to the instant time resumes; an ambiguous one to its earlier instant.
 - A rule the kinds cannot express is a cron, an interval, or a list of `explicit-instants` that a job or a deploy step generates and publishes.
-- The format is calendar definition version 1, and its meaning is fixed for every 1.x release: a definition a 1.0 build takes computes the same calendar in each later one. The language grows only by new kinds and new optional members, and a build that does not know one refuses it by path, never reads it as something else.
-- A JSON Schema of the format is published at `https://useacta.net/schemas/calendar-definition-v1.json`, the file [calendar-definition.schema.json](./reference/calendar-definition.schema.json). A definition kept in a file may name it in a root `"$schema"` member, so an editor checks and completes the file; the member is read and not stored, so it changes no hash and makes no version. The HTTP draft takes it the same way: the OpenAPI document types the draft's `definition` as `CalendarDefinitionDocument`, a definition whose root may hold the member, and a read answers the stored definition without it. The schema checks shape. The rules beyond shape stay with the server, which answers them by path: a window ends after it starts, a range's end is not before its start, a date exists, a zone is one the host knows, and a definition holds at most 64 KB, 8 levels and 5000 list items.
+- The format is calendar definition version 1, and its meaning is fixed for every 1.x release: a definition a 1.0 build takes hashes to the same bytes and computes the same calendar in each later one. The language grows only by new kinds and new optional members; every v1 object is closed and a build that does not know a member refuses it by path, never reads it as something else. A later breaking format version requires an explicit new root member; `"$schema"` is an editor aid only and is never a version switch.
+- A JSON Schema of the format is published at `https://useacta.net/schemas/calendar-definition-v1.json`, the file [calendar-definition.schema.json](./reference/calendar-definition.schema.json). A definition kept in a file may name it in a root `"$schema"` member, so an editor checks and completes the file; the member is read and not stored, so it changes no hash and makes no version. The HTTP draft takes it the same way: the OpenAPI document types the draft's `definition` as `CalendarDefinitionDocument`, a definition whose root may hold the member, and a read answers the stored definition as `CalendarDefinition` without it (leaving response schemas open for forward compatibility). Weekdays are exact English names `Monday` to `Sunday`, case-sensitive. The schema checks shape; the rules beyond shape stay with the server, which answers them by path: the kind belongs to the family's role, a window's end differs from its start (an end before the start is on the next date, and `24:00` is the end of the day), a date range ends on or after its first date, an instant range ends after it starts, every date and instant exists, the host knows the zone, `nth` is reachable in the period for the listed business weekdays, no member name repeats, no text holds half of a UTF-16 surrogate pair, and a definition holds at most 64 KB as sent and as stored, 16 levels of JSON, and 5000 list items in all.
 - Every window is `[start, end)`: the start is open time and the end is not, so windows that touch join into one and a firing exactly at an opening counts while one exactly at a close does not. That holds for a weekly window, an excluded range of instants, and the windows a preview answers, which are in UTC and open-ended when the end is null. An excluded range of dates covers both of its dates whole.
 - An occurrence outside every window is omitted, never shifted: an interval tick in a closed window is dropped and the next tick inside an open one fires on the grid; a cron tick or a calendar instant likewise. An availability calendar opens no time the source does not produce.
 - Exhaustion is null: a calendar with no instant left, or an availability calendar with no open time left, leaves the schedule `exhausted`. Everything else is an error, never exhaustion: a name with no published version, a version this build cannot read, or a calendar that throws, such as a weekly availability whose exclusions close it for good. The schedule then reads `failing`, a `schedule.evaluation-failed` event records the reason once, at every recording level, the worker logs it once, and the admitter retries after a minute.
@@ -317,7 +390,7 @@ await jobs.Schedules.ResumeAsync(nightly, reasonMessage: "maintenance complete")
 - `[Job(FiringFailurePolicy = ...)]` decides what a firing that fails for good does to the definition's schedules: `Continue` (the default) leaves them scheduled, so the next occurrence fires; `Pause` pauses every active one with the pause message `Paused by the firing failure policy: the last firing failed for good.`, each resumable on its own. A completion that spends the budget and a reclaim that does apply it alike, as does a per-occurrence root that lands `Failed`; a handler's own fail or cancel stops a permanent job instead. A retired definition's schedules are left alone, so a firing that fails after the retire does not hold them paused through a redeploy. The pause is recorded as `schedule.paused` at every recording level.
 - A permanent job has no idempotency key: an ordinary job keyed by the job name is unrelated to it, so `IJobs.GetIdAsync` finds a permanent job by its ref or id, never by a key; `GET /schedules` and `ISchedules.ListAsync` carry the permanent job's ref. A per-occurrence root's key is `sys.occurrence.{hash}.{ticks}`, where `{hash}` stands for the job and schedule names and `{ticks}` for the occurrence's UTC instant, and a manually triggered one's `sys.manual.{firing}`, its firing's id; neither holds a database id. The exact forms are in [architecture decisions](./architecture-decisions.md#storage-and-naming).
 - Preview computes upcoming instants without touching the cursor, and is safe on a paused schedule.
-- A schedule's expression and time zone are code-owned: a deploy changes them, and an operator pauses, resumes, or triggers. The version moves with those operator actions and with deploys, not with each fire.
+- A `Declared` schedule's expression and time zone are code-owned: a deploy changes them, and an operator pauses, resumes, or triggers. A `Dynamic` schedule is updated or removed at runtime via `ISchedules.UpsertAsync` / `RemoveAsync`, HTTP `PUT` / `DELETE`, or `jobs schedule upsert` / `remove`. The version moves with those actions and with deploys, not with each fire.
 
 A schedule has no events route of its own. A permanent schedule's events are its permanent job's: read them at
 `GET /jobs/{jobRef}/events` with the schedule's `jobRef`. A per-occurrence schedule records its admissions

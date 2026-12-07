@@ -32,6 +32,7 @@
     'job.signal-raised', 'job.state-reset', 'job.signal-cleared', 'job.wait-expired', 'job.note-recorded',
     'schedule.paused', 'schedule.resumed', 'schedule.pause-expired', 'schedule.triggered',
     'schedule.admitted', 'schedule.skipped', 'schedule.retimed', 'schedule.evaluation-failed', 'schedule.orphaned',
+    'schedule.upserted', 'schedule.removed',
     'calendar.draft-saved', 'calendar.published', 'calendar.archived',
     'worker.started', 'worker.stopped', 'worker.died',
     'alert.acknowledged', 'alert.resolved',

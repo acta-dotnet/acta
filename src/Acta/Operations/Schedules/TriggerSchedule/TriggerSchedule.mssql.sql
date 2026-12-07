@@ -114,7 +114,7 @@ BEGIN TRY
             VALUES (
                 42 /* EventCode.ScheduleTriggered */, @now, @ns,
                 4 /* EntityCode.Job */, @p_job_id,
-                @def, COALESCE(@lineage, @p_job_id),
+                @def, @lineage,
                 @en,
                 @p_event_message, @p_actor, @p_details_format_id, @p_details
             );

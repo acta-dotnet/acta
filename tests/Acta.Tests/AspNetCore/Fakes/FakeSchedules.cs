@@ -33,6 +33,47 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
                     ? null
                     : new PreviewScheduleResponse("0 9 * * *", "UTC", [new DateTime(2026, 6, 12, 9, 0, 0, DateTimeKind.Utc)])
             );
+        Upsert = (schedule, _, _, _) => Task.FromResult(Upserted(schedule));
+        Remove = static (schedule, _, _, _) =>
+            Task.FromResult(
+                schedule.ScheduleName switch
+                {
+                    "missing" => new RemoveScheduleResponse(ControlAction.NotFound, null),
+                    "rejected" => new RemoveScheduleResponse(
+                        ControlAction.Rejected,
+                        2,
+                        "Schedule is declared in code and cannot be removed at runtime."
+                    ),
+                    _ => new RemoveScheduleResponse(ControlAction.Applied, 2),
+                }
+            );
+    }
+
+    private readonly HashSet<string> _created = new(StringComparer.Ordinal);
+
+    private UpsertScheduleResponse Upserted(ScheduleLookup schedule)
+    {
+        if (schedule.ScheduleName == "missing")
+        {
+            return new UpsertScheduleResponse(ControlAction.NotFound, false, null, null, null, null);
+        }
+
+        if (schedule.ScheduleName == "rejected")
+        {
+            return new UpsertScheduleResponse(
+                ControlAction.Rejected,
+                false,
+                null,
+                null,
+                null,
+                null,
+                "Schedule is declared in code and cannot be modified at runtime."
+            );
+        }
+
+        var key = $"{schedule.JobNamespace}/{schedule.JobName}/{schedule.ScheduleName}";
+        var created = _created.Add(key);
+        return new UpsertScheduleResponse(ControlAction.Applied, created, ScheduleStatusCode.Active, null, NextOccurrence, created ? 1 : 2);
     }
 
     /// <summary>Applied triggers; a staged outcome records nothing.</summary>
@@ -49,6 +90,10 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
     public Func<ListSchedulesQuery, CancellationToken, Task<ListSchedulesResponse>> List { get; set; }
 
     public Func<ScheduleLookup, int, CancellationToken, Task<PreviewScheduleResponse?>> Preview { get; set; }
+
+    public Func<ScheduleLookup, UpsertScheduleRequest, string?, CancellationToken, Task<UpsertScheduleResponse>> Upsert { get; set; }
+
+    public Func<ScheduleLookup, string?, string?, CancellationToken, Task<RemoveScheduleResponse>> Remove { get; set; }
 
     Task<GetScheduleResponse?> ISchedules.GetAsync(ScheduleLookup schedule, CancellationToken ct) => Get(schedule, ct);
 
@@ -69,6 +114,43 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
 
     Task<PreviewScheduleResponse?> ISchedules.PreviewAsync(ScheduleLookup schedule, int count, CancellationToken ct) =>
         Preview(schedule, count, ct);
+
+    Task<UpsertScheduleResponse> ISchedules.UpsertAsync(ScheduleLookup schedule, UpsertScheduleRequest request, CancellationToken ct) =>
+        Upsert(schedule, request, Actor, ct);
+
+    Task<UpsertScheduleResponse> ISchedules.UpsertAsync<TInput>(
+        string scheduleName,
+        TInput input,
+        string expression,
+        Action<DynamicScheduleOptions>? configure,
+        CancellationToken ct
+    ) =>
+        Upsert(
+            new ScheduleLookup("default", typeof(TInput).Name, scheduleName),
+            new UpsertScheduleRequest(Expression: expression),
+            Actor,
+            ct
+        );
+
+    Task<UpsertScheduleResponse> ISchedules.UpsertCalendarAsync<TInput>(
+        string scheduleName,
+        TInput input,
+        string calendarName,
+        Action<DynamicScheduleOptions>? configure,
+        CancellationToken ct
+    ) =>
+        Upsert(
+            new ScheduleLookup("default", typeof(TInput).Name, scheduleName),
+            new UpsertScheduleRequest(Calendar: calendarName),
+            Actor,
+            ct
+        );
+
+    Task<RemoveScheduleResponse> ISchedules.RemoveAsync(ScheduleLookup schedule, string? reasonMessage, CancellationToken ct) =>
+        Remove(schedule, reasonMessage, Actor, ct);
+
+    Task<RemoveScheduleResponse> ISchedules.RemoveAsync<TInput>(string scheduleName, string? reasonMessage, CancellationToken ct) =>
+        Remove(new ScheduleLookup("default", typeof(TInput).Name, scheduleName), reasonMessage, Actor, ct);
 
     /// <summary>The schedule a found path names: a daily cron on its definition's permanent slot, job 45.</summary>
     private static GetScheduleResponse Found(ScheduleLookup schedule) =>

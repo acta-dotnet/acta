@@ -6,6 +6,7 @@ FROM {{schema}}.schedules_state st
 INNER JOIN {{schema}}.namespaces n ON n.namespace_id = st.namespace_id
 INNER JOIN {{schema}}.schedules s ON s.schedule_id = st.schedule_id
 INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
+LEFT JOIN {{schema}}.tenants t ON t.tenant_id = s.tenant_id
 WHERE
     st.namespace_id = @p_namespace_id
     AND st.next_evaluation_at_utc IS NOT NULL
@@ -25,4 +26,5 @@ WHERE
         s.expire_action_code IS NULL
         OR s.expire_action_code IN (10 /* ScheduleExpireActionCode.Continue */, 20 /* ScheduleExpireActionCode.Pause */)
     )
-    AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */;
+    AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+    AND (s.tenant_id IS NULL OR t.tenant_status_code = 10 /* TenantStatusCode.Active */);

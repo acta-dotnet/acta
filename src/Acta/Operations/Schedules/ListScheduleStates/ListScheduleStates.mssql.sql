@@ -8,7 +8,8 @@ SELECT
     r.job_status_code AS slot_status,
     t.expression_kind_code AS expression_kind,
     t.interval_anchor_at_utc,
-    t.timing_fingerprint
+    t.timing_fingerprint,
+    t.schedule_origin_code AS origin
 FROM {{schema}}.definitions d WITH (FORCESEEK (ux_definitions_namespace_name (namespace_id)))
 INNER JOIN {{schema}}.schedules t WITH (FORCESEEK (ux_schedules_definition_name (definition_id))) ON t.definition_id = d.definition_id
 INNER JOIN {{schema}}.schedules_state st WITH (FORCESEEK) ON st.schedule_id = t.schedule_id

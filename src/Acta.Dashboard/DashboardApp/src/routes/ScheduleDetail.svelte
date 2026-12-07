@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createQuery } from '@tanstack/svelte-query';
   import type { Paged } from '../api.ts';
-  import { api } from '../api.ts';
+  import { api, getSchedule } from '../api.ts';
   import { capabilitiesQuery, can, Permission, keys } from '../query.ts';
   import Page from '../components/Page.svelte';
   import DetailActions from '../components/DetailActions.svelte';
@@ -9,6 +9,7 @@
   import DetailFacts from '../components/DetailFacts.svelte';
   import FocusDisclosure from '../components/FocusDisclosure.svelte';
   import Icon from '../components/Icon.svelte';
+  import PayloadView from '../components/PayloadView.svelte';
   import StateView from '../components/StateView.svelte';
   import ScheduleControls from '../components/ScheduleControls.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
@@ -21,69 +22,21 @@
   import { displayFormatter } from '../format.ts';
   import { SCHEDULE_LAG_ENVELOPE_SECONDS } from '../components/scheduleControlState.ts';
 
-  interface ScheduleItem {
-    jobNamespace: string;
-    jobName: string;
-    // The permanent slot job this schedule fires; null for a per-occurrence definition, which has no slot.
-    jobRef: string | null;
-    scheduleName: string;
-    expressionKind: string;
-    expression: string;
-    timeZoneId: string;
-    misfireStrategy: string;
-    nextOccurrenceAtUtc: string | null;
-    nextEvaluationAtUtc: string | null;
-    evaluationStatus: string;
-    status: string;
-    pausedUntilUtc: string | null;
-    createdAtUtc: string;
-    modifiedAtUtc: string;
-    version: number;
-    maxOutstanding: number;
-    outstandingCount: number;
-    fullBehavior: string;
-    scheduledDelivery: string;
-    expireAfterSeconds: number | null;
-    expireAction: string | null;
-    availabilityCalendarName: string | null;
-    startAtUtc: string | null;
-    endBeforeUtc: string | null;
-  }
-
   let {
     jobNamespace,
     jobName,
     scheduleName
   }: { jobNamespace: string; jobName: string; scheduleName: string } = $props();
 
-  async function loadSchedule(signal: AbortSignal): Promise<ScheduleItem | null> {
-    let cursor: string | undefined;
-    for (let guard = 0; guard < 100; guard++) {
-      const page = await api<Paged<ScheduleItem>>(
-        'schedules',
-        { jobNamespace, jobName, liveOnly: false, pageSize: 100, cursor },
-        { signal }
-      );
-      const match = page.items.find((item) => item.scheduleName === scheduleName);
-      if (match) return match;
-      if (!page.hasMore || !page.nextCursor) break;
-      cursor = page.nextCursor;
-    }
-    return null;
-  }
-
   const detail = createQuery(() => ({
     queryKey: keys.detail('schedule-detail', `${jobNamespace}/${jobName}/${scheduleName}`),
-    queryFn: ({ signal }) => loadSchedule(signal),
+    queryFn: ({ signal }) => getSchedule(jobNamespace, jobName, scheduleName, signal),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     refetchInterval: false
   }));
 
-  let schedule = $state<ScheduleItem | null>(null);
-  $effect(() => {
-    if (detail.data) schedule = detail.data;
-  });
+  let schedule = $derived(detail.data ?? null);
 
   const capabilities = createQuery(() => capabilitiesQuery());
   let canControlNow = $derived(can(capabilities.data, Permission.control));
@@ -108,7 +61,9 @@
     'schedule.skipped',
     'schedule.retimed',
     'schedule.evaluation-failed',
-    'schedule.orphaned'
+    'schedule.orphaned',
+    'schedule.upserted',
+    'schedule.removed'
   ];
   let definitionEvents = $derived(`definitions/${encodeURIComponent(jobNamespace)}/${encodeURIComponent(jobName)}/events`);
   async function scheduleEvents(eventCode: string, signal: AbortSignal): Promise<HistoryEvent[]> {
@@ -149,8 +104,17 @@
   {#snippet actions()}<PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error} onRefresh={() => detail.refetch()} />
     {#if schedule && canControlNow}{@const currentSchedule = schedule}
       <DetailActions>
-        <section class="detail-panel"><h2>Schedule actions</h2><p class="detail-help">Trigger now fires once without moving the recurring cursor. Pausing holds future fires until the schedule resumes.</p>
-          <ScheduleControls mode="secondary" jobNamespace={currentSchedule.jobNamespace} jobName={currentSchedule.jobName} scheduleName={currentSchedule.scheduleName} status={currentSchedule.status} onOutcome={said} onChanged={() => { void detail.refetch(); void history.refetch(); }} />
+        <section class="detail-panel"><h2>Schedule actions</h2><p class="detail-help">Trigger now fires once without moving the recurring cursor. Pausing holds future fires until the schedule resumes.{#if currentSchedule.origin === 'dynamic'} Removing permanently deletes this dynamic schedule.{/if}</p>
+          <ScheduleControls
+            mode="secondary"
+            jobNamespace={currentSchedule.jobNamespace}
+            jobName={currentSchedule.jobName}
+            scheduleName={currentSchedule.scheduleName}
+            status={currentSchedule.status}
+            origin={currentSchedule.origin}
+            onOutcome={said}
+            onRemoved={() => { location.hash = routes.schedules({ namespace: currentSchedule.jobNamespace }); }}
+            onChanged={() => { void detail.refetch(); void history.refetch(); }} />
         </section>
 
       </DetailActions>
@@ -159,7 +123,11 @@
   {#if loading || error || !schedule}
     <div class="panel"><StateView {loading} {error} loadingText="Loading schedule..." emptyText="Schedule not found." onRetry={() => detail.refetch()} /></div>
   {:else}
-    <section class="entity-summary" aria-label="Schedule identity"><a href={definitionHref}>{schedule.jobNamespace} / {schedule.jobName}</a></section>
+    <section class="entity-summary" aria-label="Schedule identity">
+      <a href={definitionHref}>{schedule.jobNamespace} / {schedule.jobName}</a>
+      {#if schedule.origin}<span class="badge" class:ok={schedule.origin === 'dynamic'}>{schedule.origin}</span>{/if}
+      {#if schedule.tenantName}<a class="badge" href={routes.tenant(schedule.tenantName, { namespace: schedule.jobNamespace })}>{schedule.tenantName}</a>{/if}
+    </section>
     {@const currentSchedule = schedule}
     <section class="focus-state" style={'--tone:var(--' + (currentSchedule.status === 'active' && !overdue ? 'ok' : 'warn') + ')'} aria-label="Schedule status">
       <div class="focus-state-content">
@@ -168,12 +136,12 @@
         <div class="focus-facts"><span>Next occurrence <strong><RelativeTime value={currentSchedule.nextOccurrenceAtUtc} /></strong></span>{#if currentSchedule.pausedUntilUtc}<span>Resumes <RelativeTime value={currentSchedule.pausedUntilUtc} /></span>{/if}</div>
         {#if outcome.text}<div class="control-message {outcome.kind}" role="status">{outcome.text}</div>{/if}
       </div>
-      <ScheduleControls mode="primary" jobNamespace={currentSchedule.jobNamespace} jobName={currentSchedule.jobName} scheduleName={currentSchedule.scheduleName} status={currentSchedule.status} onChanged={() => { void detail.refetch(); void history.refetch(); }} />
+      <ScheduleControls mode="primary" jobNamespace={currentSchedule.jobNamespace} jobName={currentSchedule.jobName} scheduleName={currentSchedule.scheduleName} status={currentSchedule.status} origin={currentSchedule.origin} onChanged={() => { void detail.refetch(); void history.refetch(); }} />
     </section>
     {#snippet calendarBinding(name: string)}<span class="mono">{name}</span> <a href={routes.calendars({ namespace: currentSchedule.jobNamespace, nameContains: name })} title="The catalog's current version of this name applies">in the catalog</a>{/snippet}
     <DetailLayout>
 
-      {#snippet related()}<a href={jobsHref}>Jobs</a><a href={definitionHref}>Definition</a>{/snippet}
+      {#snippet related()}<a href={jobsHref}>Jobs</a><a href={definitionHref}>Definition</a>{#if currentSchedule.tenantName}<a href={routes.tenant(currentSchedule.tenantName, { namespace: currentSchedule.jobNamespace })}>Tenant {currentSchedule.tenantName}</a>{/if}{/snippet}
       <section class="detail-panel" aria-label="Timing">
         <h2>Timing</h2>
         <dl class="detail-readonly detail-readonly-grid">
@@ -183,10 +151,22 @@
           {#if currentSchedule.availabilityCalendarName}<div><dt>Availability</dt><dd>{@render calendarBinding(currentSchedule.availabilityCalendarName)}</dd></div>{/if}
           <div><dt>Next evaluation</dt><dd>{#if currentSchedule.nextEvaluationAtUtc}<RelativeTime value={currentSchedule.nextEvaluationAtUtc} />{' · '}{/if}{currentSchedule.evaluationStatus}</dd></div>
         </dl>
-        <ScheduleControls mode="editor" jobNamespace={currentSchedule.jobNamespace} jobName={currentSchedule.jobName} scheduleName={currentSchedule.scheduleName} status={currentSchedule.status} onChanged={() => { void detail.refetch(); void history.refetch(); }} />
+        <ScheduleControls mode="editor" jobNamespace={currentSchedule.jobNamespace} jobName={currentSchedule.jobName} scheduleName={currentSchedule.scheduleName} status={currentSchedule.status} origin={currentSchedule.origin} onChanged={() => { void detail.refetch(); void history.refetch(); }} />
       </section>
+      {#if currentSchedule.inputFormat}
+        <section class="detail-panel" aria-label="Input payload">
+          <h2>Input</h2>
+          {#if currentSchedule.inputFormat === 'json' && currentSchedule.inputText !== null}
+            <PayloadView json={currentSchedule.inputText} note="Per-schedule JSON input" />
+          {:else}
+            <p class="detail-help">Per-schedule payload stored in format <span class="mono">{currentSchedule.inputFormat}</span>.</p>
+          {/if}
+        </section>
+      {/if}
       <FocusDisclosure title="Delivery policy" hint="Misfires, capacity and bounds">
         <DetailFacts facts={[
+          { label: 'Origin', value: currentSchedule.origin },
+          { label: 'Tenant', value: currentSchedule.tenantName },
           { label: 'Misfire strategy', value: currentSchedule.misfireStrategy },
           { label: 'Delivery', value: currentSchedule.scheduledDelivery },
           { label: 'Outstanding', value: currentSchedule.scheduledDelivery === 'per-occurrence' ? currentSchedule.outstandingCount + ' of ' + currentSchedule.maxOutstanding : null },

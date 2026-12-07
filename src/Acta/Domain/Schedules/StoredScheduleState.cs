@@ -13,5 +13,6 @@ internal sealed record StoredScheduleState(
     JobStatusCode? SlotStatus = null,
     ScheduleExpressionKindCode? ExpressionKind = null,
     DateTime? IntervalAnchorAtUtc = null,
-    string? TimingFingerprint = null
+    string? TimingFingerprint = null,
+    ScheduleOriginCode Origin = ScheduleOriginCode.Declared
 );

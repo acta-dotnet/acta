@@ -8,7 +8,7 @@ namespace Acta;
 /// process exit code: 0 applied/found, 1 rejected/failed, 2 not found, 64 usage error; the host
 /// answers 130 for a cancelled run.
 /// </summary>
-internal sealed class CliCommandRunner(
+internal sealed partial class CliCommandRunner(
     IJobs jobs,
     IReadOnlyList<WorkerRuntime> runtimes,
     IReadOnlyList<string> namespaces,
@@ -16,7 +16,8 @@ internal sealed class CliCommandRunner(
     TextWriter error,
     Func<string?>? clipboard = null,
     LedgerRegistry? ledgers = null,
-    IClockOperations? clock = null
+    IClockOperations? clock = null,
+    IJobPayloadSerializerRegistry? serializers = null
 )
 {
     internal const int ExitOk = 0;
@@ -37,6 +38,11 @@ internal sealed class CliCommandRunner(
         {
             CliOutput.WriteUsage(output, namespaces);
             return ExitOk;
+        }
+
+        if (command.Verb is CliVerb.ScheduleList or CliVerb.ScheduleGet or CliVerb.ScheduleUpsert or CliVerb.ScheduleRemove)
+        {
+            return await RunScheduleAsync(command, ct);
         }
 
         // The clipboard serves the reads only: a control acts on the job the operator typed.
@@ -178,7 +184,11 @@ internal sealed class CliCommandRunner(
         {
             payload = command.SignalValue is null
                 ? JobPayload.None
-                : JobPayload.FromBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes(command.SignalValue));
+                : JobPayload.FromBytes(
+                    JobPayloadFormat.Json,
+                    Encoding.UTF8.GetBytes(command.SignalValue),
+                    JobPayload.MaxJsonDepth(serializers)
+                );
         }
         catch (ArgumentException ex)
         {

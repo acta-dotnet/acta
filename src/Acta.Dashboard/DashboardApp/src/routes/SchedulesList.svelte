@@ -31,15 +31,19 @@
     nextEvaluationAtUtc: string | null;
     evaluationStatus: string;
     pausedUntilUtc: string | null;
+    origin?: string;
+    tenantName?: string | null;
+    hasInput?: boolean;
   }
 
   const initial = hashParams();
-  const filters = createUrlFilters({ jobName: 'jobName', live: 'live' }, { jobName: '', live: '1' });
+  const filters = createUrlFilters({ jobName: 'jobName', live: 'live', origin: 'origin' }, { jobName: '', live: '1', origin: '' });
   const shown = [{ value: '1', label: 'Live' }, { value: '0', label: 'All' }];
   // A job name is looked up within one namespace: the scope, or the only one there is.
   const namespaceNames = createQuery(() => namespaceNamesQuery());
   let lookupNamespace = $derived($scope || onlyNamespace(namespaceNames.data));
   let jobName = $derived($filters.jobName.trim());
+  let originFilter = $derived($filters.origin === 'declared' || $filters.origin === 'dynamic' ? $filters.origin : '');
   // Until the namespace is known, a job name filter lists nothing rather than every schedule.
   let jobNameWaits = $derived(jobName !== '' && !lookupNamespace);
 
@@ -47,12 +51,13 @@
   let activeChips = $derived(
     [
       $scope ? { label: 'Namespace', value: $scope, onRemove: () => setScope('') } : null,
-      jobName ? { label: 'Job name', value: jobName, onRemove: () => filters.patch({ jobName: '' }) } : null
+      jobName ? { label: 'Job name', value: jobName, onRemove: () => filters.patch({ jobName: '' }) } : null,
+      originFilter ? { label: 'Origin', value: originFilter, onRemove: () => filters.patch({ origin: '' }) } : null
     ].filter((chip): chip is { label: string; value: string; onRemove: () => void } => chip !== null)
   );
   // Not clear(): that would also reset Live or All, which is a view.
   function clearAllFilters() {
-    filters.patch({ jobName: '' });
+    filters.patch({ jobName: '', origin: '' });
     setScope('');
   }
 
@@ -62,7 +67,7 @@
   // name with no namespace yet matches in every one).
   let copySql = $derived(
     schedulesListSql(
-      { namespace: jobName ? lookupNamespace : $scope, jobName, liveOnly: $filters.live !== '0' },
+      { namespace: jobName ? lookupNamespace : $scope, jobName, liveOnly: $filters.live !== '0', origin: originFilter || undefined },
       { provider: capabilities.data?.provider, schema: capabilities.data?.schema }
     )
   );
@@ -118,14 +123,28 @@
       {#snippet choice()}
         <Segmented label="Schedules shown" options={shown} value={$filters.live === '0' ? '0' : '1'} onChange={(live) => filters.patch({ live })} />
       {/snippet}
+      {#snippet drawer()}
+        <label>
+          Origin
+          <select value={originFilter} onchange={(event) => filters.patch({ origin: event.currentTarget.value })}>
+            <option value="">All</option>
+            <option value="declared">Declared</option>
+            <option value="dynamic">Dynamic</option>
+          </select>
+        </label>
+      {/snippet}
       {#snippet note()}
-        Schedules aren't created here - they're declared in code with a <span class="mono">[Schedule]</span> attribute on a
-        <span class="mono">[Job]</span> handler and written by <span class="mono">jobs deploy</span> or
-        <span class="mono">jobs migrate</span>; a MigrateOnStartup start writes them only in a namespace neither has deployed.
+        Declared schedules come from <span class="mono">[Schedule]</span> attributes or <span class="mono">AddSchedule</span> at startup;
+        dynamic schedules are created and updated at runtime via <span class="mono">ISchedules.UpsertAsync</span>, the HTTP API, or
+        <span class="mono">jobs schedule upsert</span>.
       {/snippet}
     </ListToolbar>
 
-    {#snippet scheduleCell(schedule: ScheduleRow)}<a href={detailHref(schedule)}>{schedule.scheduleName}</a>{/snippet}
+    {#snippet scheduleCell(schedule: ScheduleRow)}
+      <a href={detailHref(schedule)}>{schedule.scheduleName}</a>
+      {#if schedule.origin}<span class="badge schedule-meta" class:ok={schedule.origin === 'dynamic'}>{schedule.origin}</span>{/if}
+      {#if schedule.tenantName}<a class="badge schedule-meta" href={routes.tenant(schedule.tenantName, { namespace: schedule.jobNamespace })}>{schedule.tenantName}</a>{/if}
+    {/snippet}
     {#snippet statusCell(schedule: ScheduleRow)}<ScheduleStatus status={schedule.status} />{/snippet}
     {#snippet jobCell(schedule: ScheduleRow)}
       <a href={jobsHref(schedule)}>{schedule.jobNamespace} / {schedule.jobName}</a>
@@ -159,12 +178,17 @@
         endpoint="schedules"
         mobileCards={true}
         {columns}
-        filters={() => ({ jobName, liveOnly: $filters.live !== '0', jobNamespace: jobName ? lookupNamespace : $scope })}
+        filters={() => ({
+          jobName,
+          liveOnly: $filters.live !== '0',
+          jobNamespace: jobName ? lookupNamespace : $scope,
+          origin: originFilter || undefined
+        })}
         includeTotal={true}
         initialPageSize={Number(initial.get('pageSize') ?? '50') || 50}
         onPageSizeChange={(size) => updateHashParams({ pageSize: String(size) })}
         loadingText="Loading schedules..."
-        emptyText="No schedules yet. Declare one with a [Schedule] attribute on a [Job] handler; it appears here after the next deploy: jobs deploy, jobs migrate, or a MigrateOnStartup start in a namespace neither has deployed."
+        emptyText="No schedules match these filters. Declare one with [Schedule] or AddSchedule, or register a dynamic schedule via ISchedules.UpsertAsync, HTTP PUT, or jobs schedule upsert."
         cells={{ scheduleName: scheduleCell, status: statusCell, job: jobCell, expression: sourceCell, nextOccurrenceAtUtc: nextOccurrenceCell }}
         rowClass={(schedule: ScheduleRow) =>
           schedule.status === 'paused'
@@ -180,4 +204,5 @@
 
 <style>
   .source-availability { font-size: var(--text-xs); }
+  .schedule-meta { margin-left: 6px; text-decoration: none; }
 </style>

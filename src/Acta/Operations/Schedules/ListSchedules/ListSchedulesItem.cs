@@ -41,6 +41,9 @@ namespace Acta;
 /// <param name="StartAtUtc">The first instant an occurrence may fall on, in UTC; null for no lower bound.</param>
 /// <param name="EndBeforeUtc">The instant from which no occurrence falls, in UTC; null for no upper bound. The bound is on the
 /// occurrence's own time, not on when it runs.</param>
+/// <param name="Origin">Who owns the schedule: declared in application code or dynamic at runtime.</param>
+/// <param name="TenantName">The tenant assigned to each occurrence admitted by a dynamic PerOccurrence schedule; null when tenant-less.</param>
+/// <param name="HasInput">Whether the schedule carries a non-empty per-schedule input override.</param>
 public sealed record ListSchedulesItem(
     [property: JsonIgnore] int ScheduleId,
     [property: JsonIgnore] long? JobId,
@@ -69,5 +72,8 @@ public sealed record ListSchedulesItem(
     ScheduleExpireActionCode? ExpireAction,
     string? AvailabilityCalendarName,
     DateTime? StartAtUtc,
-    DateTime? EndBeforeUtc
+    DateTime? EndBeforeUtc,
+    ScheduleOriginCode Origin = ScheduleOriginCode.Declared,
+    string? TenantName = null,
+    bool HasInput = false
 );

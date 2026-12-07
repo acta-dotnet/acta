@@ -4,16 +4,20 @@
 export interface ScheduleControlState {
   paused: boolean;
   canTrigger: boolean;
+  canRemove: boolean;
 }
 
-export function scheduleControlState(status: string): ScheduleControlState {
+export function scheduleControlState(status: string, origin?: string): ScheduleControlState {
   return {
     paused: status === 'paused',
     // Orphaned means the declaration is gone, so trigger is meaningless; every other status
     // (including paused - trigger-now is an operator override of the schedule's own cadence) stays
     // offered. The real legality (e.g. a terminal owning-job slot) is enforced server-side and comes
     // back as a Rejected result, rendered as a warning rather than hidden here.
-    canTrigger: status !== 'orphaned'
+    canTrigger: status !== 'orphaned',
+    // Only runtime dynamic schedules can be hard-deleted from the dashboard; code-declared schedules
+    // belong to deploys.
+    canRemove: origin === 'dynamic'
   };
 }
 

@@ -185,3 +185,10 @@ test('schedulesListSql omits the live-only predicate when live-only is off', () 
     'SELECT * FROM acta.schedules_view ORDER BY next_occurrence_at_utc LIMIT 100;'
   );
 });
+
+test('schedulesListSql filters by schedule_origin when origin is set', () => {
+  assert.equal(
+    schedulesListSql({ namespace: 'billing', origin: 'dynamic', liveOnly: false }),
+    "SELECT * FROM acta.schedules_view WHERE namespace_name = 'billing' AND schedule_origin = 'dynamic' ORDER BY next_occurrence_at_utc LIMIT 100;"
+  );
+});

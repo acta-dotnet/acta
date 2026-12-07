@@ -33,12 +33,16 @@ FROM (
             s.expire_action_code AS expire_action,
             s.availability_calendar_name,
             s.start_at_utc,
-            s.end_before_utc
+            s.end_before_utc,
+            s.schedule_origin_code AS origin,
+            t.tenant_name,
+            (s.input_format_id IS NOT NULL AND s.input_format_id <> 0 /* JobPayloadFormat.None */) AS has_input
         FROM {{schema}}.schedules_state st
         JOIN {{schema}}.schedules s ON s.schedule_id = st.schedule_id
         JOIN {{schema}}.namespaces ns ON ns.namespace_id = st.namespace_id
         JOIN {{schema}}.definitions jd ON jd.definition_id = s.definition_id
         LEFT JOIN {{schema}}.jobs sj ON sj.job_id = s.job_id
+        LEFT JOIN {{schema}}.tenants t ON t.tenant_id = s.tenant_id
         WHERE
             @p_live_only IS NOT NULL
             AND st.next_occurrence_at_utc IS NOT NULL
@@ -49,6 +53,11 @@ FROM (
                 OR st.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
             )
             AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
+            AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)
+            AND (
+                @p_tenant_name IS NULL
+                OR s.tenant_id = (SELECT tn.tenant_id FROM {{schema}}.tenants tn WHERE tn.tenant_name = @p_tenant_name)
+            )
             AND (
                 @p_cursor_next_occurrence_at_utc IS NULL
                 OR st.next_occurrence_at_utc > @p_cursor_next_occurrence_at_utc
@@ -88,12 +97,16 @@ FROM (
             s.expire_action_code AS expire_action,
             s.availability_calendar_name,
             s.start_at_utc,
-            s.end_before_utc
+            s.end_before_utc,
+            s.schedule_origin_code AS origin,
+            t.tenant_name,
+            (s.input_format_id IS NOT NULL AND s.input_format_id <> 0 /* JobPayloadFormat.None */) AS has_input
         FROM {{schema}}.schedules s
         JOIN {{schema}}.namespaces ns ON ns.namespace_id = s.namespace_id
         JOIN {{schema}}.definitions jd ON jd.definition_id = s.definition_id
         LEFT JOIN {{schema}}.schedules_state st ON st.schedule_id = s.schedule_id
         LEFT JOIN {{schema}}.jobs sj ON sj.job_id = s.job_id
+        LEFT JOIN {{schema}}.tenants t ON t.tenant_id = s.tenant_id
         WHERE
             @p_live_only IS NULL
             AND (
@@ -101,6 +114,11 @@ FROM (
                 OR s.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
             )
             AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
+            AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)
+            AND (
+                @p_tenant_name IS NULL
+                OR s.tenant_id = (SELECT tn.tenant_id FROM {{schema}}.tenants tn WHERE tn.tenant_name = @p_tenant_name)
+            )
             AND (@p_cursor_id IS NULL OR s.schedule_id > @p_cursor_id)
         ORDER BY s.schedule_id ASC
         LIMIT @p_take
@@ -123,6 +141,11 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
                 OR st.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
             )
             AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
+            AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)
+            AND (
+                @p_tenant_name IS NULL
+                OR s.tenant_id = (SELECT tn.tenant_id FROM {{schema}}.tenants tn WHERE tn.tenant_name = @p_tenant_name)
+            )
     ) ELSE (
         SELECT COUNT(*)
         FROM {{schema}}.schedules s
@@ -133,5 +156,10 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
                 OR s.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
             )
             AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
+            AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)
+            AND (
+                @p_tenant_name IS NULL
+                OR s.tenant_id = (SELECT tn.tenant_id FROM {{schema}}.tenants tn WHERE tn.tenant_name = @p_tenant_name)
+            )
     ) END
 ) END;

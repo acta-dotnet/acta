@@ -13,5 +13,7 @@ public sealed record ListSchedulesQuery(
     bool? LiveOnly = true,
     int? PageSize = null,
     string? Cursor = null,
-    bool IncludeTotal = false
+    bool IncludeTotal = false,
+    ScheduleOriginCode? Origin = null,
+    string? TenantName = null
 );

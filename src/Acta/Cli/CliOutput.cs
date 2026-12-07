@@ -394,6 +394,7 @@ internal static partial class CliOutput
     public static void WriteUsage(TextWriter writer, IReadOnlyList<string> namespaces)
     {
         writer.WriteLine("Usage: <app> jobs <verb> <job> [options]");
+        writer.WriteLine("       <app> jobs schedule <list|get|upsert|remove> [args] [options]");
         writer.WriteLine("       <app> jobs migrate [--force] [--json]");
         writer.WriteLine("       <app> jobs deploy [--dry-run] [--force] [--json]");
         writer.WriteLine();
@@ -414,6 +415,10 @@ internal static partial class CliOutput
         );
         writer.WriteLine("  events   <job-ref|idempotency-key|id:n>          print the job's audit timeline newest first");
         writer.WriteLine("  explain  <job-ref|idempotency-key|id:n>          explain the job's state in plain English + next action");
+        writer.WriteLine("  schedule list [--ns] [--job] [--origin] [--tenant] [--all] list recurring schedules");
+        writer.WriteLine("  schedule get <ns>/<job>/<name>                   print one schedule's details, origin, tenant, and input");
+        writer.WriteLine("  schedule upsert <ns>/<job>/<name> --expression|--calendar  create or update a runtime dynamic schedule");
+        writer.WriteLine("  schedule remove <ns>/<job>/<name> [--reason]     hard-delete a runtime dynamic schedule");
         writer.WriteLine("  migrate                                          apply the Acta migrations this database lacks, then deploy");
         writer.WriteLine("  deploy                                           write this build's job definitions and schedules, then exit");
         writer.WriteLine();

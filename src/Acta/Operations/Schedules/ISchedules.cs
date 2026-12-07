@@ -35,4 +35,49 @@ public interface ISchedules
     /// combination); a missing schedule is null.
     /// </summary>
     Task<PreviewScheduleResponse?> PreviewAsync(ScheduleLookup schedule, int count = 10, CancellationToken ct = default);
+
+    /// <summary>
+    /// Creates or updates a runtime dynamic recurring schedule addressed by <paramref name="schedule"/>. Code-declared
+    /// schedules are rejected; updates preserve an active pause and retime the cursor when the timing fingerprint changes.
+    /// </summary>
+    Task<UpsertScheduleResponse> UpsertAsync(ScheduleLookup schedule, UpsertScheduleRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Creates or updates a runtime dynamic recurring schedule for the job handling <typeparamref name="TInput"/> using a
+    /// cron or interval <paramref name="expression"/>, serializing <paramref name="input"/> through the registered serializer.
+    /// </summary>
+    Task<UpsertScheduleResponse> UpsertAsync<TInput>(
+        string scheduleName,
+        TInput input,
+        string expression,
+        Action<DynamicScheduleOptions>? configure = null,
+        CancellationToken ct = default
+    )
+        where TInput : notnull;
+
+    /// <summary>
+    /// Creates or updates a runtime dynamic recurring schedule for the job handling <typeparamref name="TInput"/> driven by
+    /// the published occurrence calendar <paramref name="calendarName"/>, serializing <paramref name="input"/>.
+    /// </summary>
+    Task<UpsertScheduleResponse> UpsertCalendarAsync<TInput>(
+        string scheduleName,
+        TInput input,
+        string calendarName,
+        Action<DynamicScheduleOptions>? configure = null,
+        CancellationToken ct = default
+    )
+        where TInput : notnull;
+
+    /// <summary>
+    /// Hard-deletes a runtime dynamic recurring schedule addressed by <paramref name="schedule"/> and records
+    /// <c>schedule.removed</c>. Code-declared schedules are rejected; in-flight jobs admitted by the schedule finish cleanly.
+    /// </summary>
+    Task<RemoveScheduleResponse> RemoveAsync(ScheduleLookup schedule, string? reasonMessage = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Hard-deletes the runtime dynamic recurring schedule named <paramref name="scheduleName"/> on the job handling
+    /// <typeparamref name="TInput"/>.
+    /// </summary>
+    Task<RemoveScheduleResponse> RemoveAsync<TInput>(string scheduleName, string? reasonMessage = null, CancellationToken ct = default)
+        where TInput : notnull;
 }

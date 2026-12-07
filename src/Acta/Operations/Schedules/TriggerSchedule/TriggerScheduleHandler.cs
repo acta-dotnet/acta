@@ -38,7 +38,11 @@ internal sealed class TriggerScheduleHandler(
                 return await FireSlotAsync(command, target, slotId, ct);
             }
 
-            if (target.Status == ScheduleStatusCode.Paused || target.OutstandingCount >= target.MaxOutstanding)
+            if (
+                target.Status == ScheduleStatusCode.Paused
+                || target.OutstandingCount >= target.MaxOutstanding
+                || (target.TenantStatus is { } tenantStatus && tenantStatus != TenantStatusCode.Active)
+            )
             {
                 return Answer(ControlAction.Rejected, target);
             }

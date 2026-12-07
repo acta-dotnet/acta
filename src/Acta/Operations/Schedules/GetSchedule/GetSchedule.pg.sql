@@ -27,10 +27,21 @@ SELECT
     s.expire_action_code AS expire_action,
     s.availability_calendar_name,
     s.start_at_utc,
-    s.end_before_utc
+    s.end_before_utc,
+    s.schedule_origin_code AS origin,
+    t.tenant_name,
+    CASE
+        WHEN s.input_format_id IS NULL THEN NULL
+        WHEN s.input_format_id = 0 /* JobPayloadFormat.None */ THEN 'none'
+        WHEN s.input_format_id = 1 /* JobPayloadFormat.Json */ THEN 'json'
+        WHEN s.input_format_id = 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
+        ELSE 'custom-' || s.input_format_id::TEXT
+    END AS input_format,
+    CASE WHEN s.input_format_id = 1 /* JobPayloadFormat.Json */ THEN CONVERT_FROM(s.input, 'UTF8') END AS input_text
 FROM {{schema}}.namespaces ns
 JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
 JOIN {{schema}}.schedules s ON s.definition_id = jd.definition_id AND s.schedule_name = @p_schedule_name
 LEFT JOIN {{schema}}.schedules_state st ON st.schedule_id = s.schedule_id
 LEFT JOIN {{schema}}.jobs sj ON sj.job_id = s.job_id
+LEFT JOIN {{schema}}.tenants t ON t.tenant_id = s.tenant_id
 WHERE ns.namespace_name = @p_namespace_name;

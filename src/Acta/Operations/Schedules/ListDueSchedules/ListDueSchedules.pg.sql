@@ -7,6 +7,7 @@ WITH due AS (
     INNER JOIN {{schema}}.namespaces dn ON dn.namespace_id = dst.namespace_id
     INNER JOIN {{schema}}.schedules ds ON ds.schedule_id = dst.schedule_id
     INNER JOIN {{schema}}.definitions dd ON dd.definition_id = ds.definition_id
+    LEFT JOIN {{schema}}.tenants dt ON dt.tenant_id = ds.tenant_id
     WHERE
         dst.namespace_id = @p_namespace_id
         AND dn.namespace_status_code = 10 /* NamespaceStatusCode.Active */
@@ -30,6 +31,7 @@ WITH due AS (
             OR ds.expire_action_code IN (10 /* ScheduleExpireActionCode.Continue */, 20 /* ScheduleExpireActionCode.Pause */)
         )
         AND dd.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+        AND (ds.tenant_id IS NULL OR dt.tenant_status_code = 10 /* TenantStatusCode.Active */)
     ORDER BY dst.next_evaluation_at_utc, dst.schedule_id
     LIMIT @p_take
 )
@@ -67,6 +69,7 @@ FROM {{schema}}.schedules s
 INNER JOIN {{schema}}.schedules_state st ON st.schedule_id = s.schedule_id
 INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
 INNER JOIN {{schema}}.namespaces n ON n.namespace_id = s.namespace_id
+LEFT JOIN {{schema}}.tenants t ON t.tenant_id = s.tenant_id
 LEFT JOIN {{schema}}.jobs_state r ON r.job_id = s.job_id
 LEFT JOIN {{schema}}.checkpoints cp
     ON cp.job_id = s.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */ AND cp.checkpoint_name = 'sys.firing'
@@ -88,4 +91,5 @@ WHERE
         OR s.expire_action_code IN (10 /* ScheduleExpireActionCode.Continue */, 20 /* ScheduleExpireActionCode.Pause */)
     )
     AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+    AND (s.tenant_id IS NULL OR t.tenant_status_code = 10 /* TenantStatusCode.Active */)
 ORDER BY s.job_id, s.schedule_name;

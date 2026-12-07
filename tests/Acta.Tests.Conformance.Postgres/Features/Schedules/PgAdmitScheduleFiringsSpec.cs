@@ -7,14 +7,15 @@ namespace Acta.Tests.Conformance.Postgres.Features.Schedules;
 
 /// <summary>
 /// Two edges of the PostgreSQL apply of an admission plan. The state lock joins each schedule's declaration, so a state
-/// row whose <c>schedules</c> row is gone is neither locked nor fenced. A slot's validity is joined to the groups by the
-/// slot's id, so every group naming the slot shares it.
+/// row whose <c>schedules</c> row is gone is not locked, while the member fence still rejects its group so a hard-deleted
+/// dynamic schedule cannot ghost-fire its slot. A slot's validity is joined to the groups by the slot's id, so every
+/// group naming the slot shares it.
 /// </summary>
 [Deploys("recurring-ping")]
 public sealed class PgAdmitScheduleFiringsSpec : ActaRuntimeTestBase<PgConformanceFixture, JobsOf<PgAdmitScheduleFiringsSpec>>
 {
-    [Fact(DisplayName = "A member whose schedules row is gone waits for no lock on its state row and fails its group on no moved version")]
-    public async Task A_member_without_its_declaration_is_neither_locked_nor_fenced()
+    [Fact(DisplayName = "A member whose schedules row is gone waits for no lock on its state row and fences out its group")]
+    public async Task A_member_without_its_declaration_is_unlocked_and_fences_its_group()
     {
         var ct = TestContext.Current.CancellationToken;
         var (slotId, slotVersion, schedule) = await ReadSlotAsync(ct);
@@ -33,8 +34,8 @@ public sealed class PgAdmitScheduleFiringsSpec : ActaRuntimeTestBase<PgConforman
         var read = AdmitScheduleFiringsValues.Check(0, scheduleId, schedule.ScheduleName, schedule.Cursor.Version, schedule.Version);
         var admitted = await AdmitAsync([Fire(0, slotId, slotVersion)], [read], ct).WaitAsync(SpecWaits.Gate, ct);
 
-        Assert.True(Assert.Single(admitted.Groups).Applied);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.False(Assert.Single(admitted.Groups).Applied);
+        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     [Fact(

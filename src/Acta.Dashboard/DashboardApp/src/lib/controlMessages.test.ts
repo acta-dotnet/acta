@@ -41,6 +41,9 @@ test('a rejected schedule pause names its end, a rejected trigger what holds the
 
 test('schedule, outbox, and definition verbs word their own outcomes', () => {
   assert.equal(scheduleControlMessage('trigger', 'applied'), 'Schedule trigger applied.');
+  assert.equal(scheduleControlMessage('remove', 'applied'), 'Schedule removed.');
+  assert.equal(scheduleControlMessage('remove', 'rejected', 'declared in code'), 'Schedule remove rejected: declared in code');
+  assert.match(scheduleControlMessage('remove', 'rejected'), /code-declared schedules cannot be removed/);
   assert.equal(scheduleControlMessage('pause', 'not-found'), 'Schedule not found.');
   assert.equal(outboxControlMessage('requeue', 'accepted'), 'Outbox requeue accepted; the next relay pass applies it.');
   assert.match(outboxControlMessage('discard', 'rejected'), /a pending discard command is already parked/);

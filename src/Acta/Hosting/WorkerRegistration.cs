@@ -11,5 +11,6 @@ internal sealed record WorkerRegistration(
     string? Description,
     JobDescriptorManifest Manifest,
     IReadOnlyList<AlertChannelDeclaration> AlertChannels,
-    OutboxRelayRegistration? Relay = null
+    OutboxRelayRegistration? Relay = null,
+    IReadOnlyList<WorkerScheduleDeclaration>? Schedules = null
 );

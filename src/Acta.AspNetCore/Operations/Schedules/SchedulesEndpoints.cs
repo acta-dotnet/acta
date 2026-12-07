@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.Routing;
 namespace Acta.AspNetCore;
 
 /// <summary>
-/// The Schedules routes: the list, one schedule, a schedule's preview, and pause, resume, and trigger. A schedule is addressed by its natural key, the namespace, job name, and schedule name.
+/// The Schedules routes: the list, one schedule, a schedule's preview, dynamic schedule upsert and remove, and pause,
+/// resume, and trigger. A schedule is addressed by its natural key, the namespace, job name, and schedule name.
 /// </summary>
 internal static class SchedulesEndpoints
 {
@@ -14,14 +15,22 @@ internal static class SchedulesEndpoints
             "/schedules",
             new("listSchedules", ActaPermissions.Read),
             "List recurring schedules; the live ones come next run first",
-            ActaApiJsonContext.Relaxed.ListSchedulesResponse,
+            ActaApiResponseJsonContext.Relaxed.ListSchedulesResponse,
             static query => new ListSchedulesQuery(
                 JobNamespace: query.Text("jobNamespace"),
                 JobName: query.Text("jobName"),
                 LiveOnly: query.Bool("liveOnly") ?? true,
                 PageSize: query.Int("pageSize"),
                 Cursor: query.Text("cursor"),
-                IncludeTotal: query.Bool("includeTotal") ?? false
+                IncludeTotal: query.Bool("includeTotal") ?? false,
+                Origin: query.Code("origin", static code =>
+                {
+                    var origin = ScheduleOriginCodeExtensions.FromCode(code);
+                    return origin == ScheduleOriginCode.Unspecified
+                        ? throw new ArgumentOutOfRangeException(nameof(code), code, "Origin must be declared or dynamic.")
+                        : origin;
+                }),
+                TenantName: query.Text("tenantName")
             ),
             static (call, query) => call.Jobs.Schedules.ListAsync(query, call.Ct),
             [
@@ -32,6 +41,13 @@ internal static class SchedulesEndpoints
                     QueryParameterKind.Bool,
                     "Left out or true, only live schedules, next run first; false also lists orphaned ones, oldest first."
                 ),
+                new QueryParameterDoc(
+                    "origin",
+                    QueryParameterKind.String,
+                    "Exact schedule origin as a kebab code (declared or dynamic).",
+                    CodeKind: "schedule-origin"
+                ),
+                new QueryParameterDoc("tenantName", QueryParameterKind.String, "Only schedules bound to this tenant name."),
                 .. QueryParameterDocExtensions.PagingCore,
                 .. QueryParameterDocExtensions.IncludeTotal,
             ]
@@ -41,7 +57,7 @@ internal static class SchedulesEndpoints
             new("getSchedule", ActaPermissions.Read),
             "Read one schedule",
             "Schedule",
-            ActaApiJsonContext.Relaxed.GetScheduleResponse,
+            ActaApiResponseJsonContext.Relaxed.GetScheduleResponse,
             static (http, call) => call.Jobs.Schedules.GetAsync(Key(http), call.Ct)
         );
         reads
@@ -50,7 +66,7 @@ internal static class SchedulesEndpoints
                 new("previewSchedule", ActaPermissions.Read),
                 "Preview a schedule's upcoming fire instants",
                 "Schedule",
-                ActaApiJsonContext.Relaxed.PreviewScheduleResponse,
+                ActaApiResponseJsonContext.Relaxed.PreviewScheduleResponse,
                 static (http, call) =>
                     call.Jobs.Schedules.PreviewAsync(
                         Key(http),
@@ -71,12 +87,15 @@ internal static class SchedulesEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        UpsertScheduleEndpoint.Map(controls, options);
+        RemoveScheduleEndpoint.Map(controls, options);
         controls.MapCommand(
             "/schedules/{jobNamespace}/{jobName}/{scheduleName}/pause",
             new("pauseSchedule", ActaPermissions.Control),
             "Pause a recurring schedule, indefinitely or until an instant",
             options,
             ActaApiJsonContext.Relaxed.PauseScheduleRequest,
+            ActaApiResponseJsonContext.Relaxed.PauseScheduleResponse,
             "Invalid schedule request.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
@@ -94,6 +113,7 @@ internal static class SchedulesEndpoints
             "Resume a paused schedule, reconciled by its misfire policy",
             options,
             ActaApiJsonContext.Relaxed.ResumeScheduleRequest,
+            ActaApiResponseJsonContext.Relaxed.ResumeScheduleResponse,
             "Invalid schedule request.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Key,
@@ -105,6 +125,7 @@ internal static class SchedulesEndpoints
             "Fire the schedule now, without moving its cadence",
             options,
             ActaApiJsonContext.Relaxed.TriggerScheduleRequest,
+            ActaApiResponseJsonContext.Relaxed.TriggerScheduleResponse,
             "Invalid schedule request.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
@@ -112,7 +133,7 @@ internal static class SchedulesEndpoints
         );
     }
 
-    private static ScheduleLookup Key(HttpContext http)
+    internal static ScheduleLookup Key(HttpContext http)
     {
         try
         {

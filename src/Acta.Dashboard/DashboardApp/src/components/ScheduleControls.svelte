@@ -10,7 +10,7 @@
   import { useControlMutation } from '../lib/useControlMutation.ts';
   import { previewSchedule, type ScheduleControlResponse, type SchedulePreview } from '../api.ts';
   import { scheduleControlMessage } from '../lib/controlMessages.ts';
-  import { capabilitiesQuery, can, Permission } from '../query.ts';
+  import { capabilitiesQuery, can, Permission, keys } from '../query.ts';
   import { scheduleControlState } from './scheduleControlState.ts';
   import { displayFormatter, parseUtcDateTimeInput } from '../format.ts';
   import ConfirmAction from './ConfirmAction.svelte';
@@ -22,16 +22,20 @@
     jobName,
     scheduleName,
     status,
+    origin,
     mode = 'all',
     onChanged = () => {},
+    onRemoved,
     onOutcome
   }: {
     jobNamespace: string;
     jobName: string;
     scheduleName: string;
     status: string;
+    origin?: string;
     mode?: 'all' | 'editor' | 'actions' | 'primary' | 'secondary';
     onChanged?: () => void;
+    onRemoved?: () => void;
     onOutcome?: (text: string, kind: string) => void;
   } = $props();
 
@@ -49,12 +53,12 @@
       messageKind = kind;
     }
   }
-  let confirming = $state<'pause' | 'resume' | 'trigger' | null>(null);
+  let confirming = $state<'pause' | 'resume' | 'trigger' | 'remove' | null>(null);
   let pausingUntil = $state(false);
   let untilValue = $state('');
 
   // The server stays authoritative on legality; this only hides obviously inapplicable buttons.
-  let { paused, canTrigger } = $derived(scheduleControlState(status));
+  let { paused, canTrigger, canRemove } = $derived(scheduleControlState(status, origin));
   let showEditor = $derived(mode === 'all' || mode === 'editor');
   let showActions = $derived(mode !== 'editor');
 
@@ -64,16 +68,27 @@
     { action: string; reason?: string; extra?: Record<string, unknown> },
     ScheduleControlResponse
   >({
-    path: (vars) => `schedules/${jobNamespace}/${jobName}/${scheduleName}/${vars.action}`,
+    path: (vars) => `schedules/${encodeURIComponent(jobNamespace)}/${encodeURIComponent(jobName)}/${encodeURIComponent(scheduleName)}/${vars.action}`,
     rawBody: (vars) => ({
       reasonMessage: vars.reason?.trim() || null,
       ...(vars.extra ?? {})
     }),
     notFound: () => ({ action: 'not-found' }),
-    invalidateKeys: () => [['schedules']] as const
+    invalidateKeys: () => [['schedules'], keys.detail('schedule-detail', `${jobNamespace}/${jobName}/${scheduleName}`)] as const
+  });
+  const removeMutation = useControlMutation<{ reason?: string }, ScheduleControlResponse>({
+    path: () => `schedules/${encodeURIComponent(jobNamespace)}/${encodeURIComponent(jobName)}/${encodeURIComponent(scheduleName)}`,
+    method: 'DELETE',
+    query: (vars) => {
+      const trimmed = vars.reason?.trim();
+      return trimmed ? { reasonMessage: trimmed } : undefined;
+    },
+    rawBody: () => undefined,
+    notFound: () => ({ action: 'not-found' }),
+    invalidateKeys: () => [['schedules'], keys.detail('schedule-detail', `${jobNamespace}/${jobName}/${scheduleName}`)] as const
   });
   let scheduleKey = $derived(jobNamespace + '/' + jobName + '/' + scheduleName);
-  let busy = $derived(mutation.isPending || inflight.has(scheduleKey));
+  let busy = $derived(mutation.isPending || removeMutation.isPending || inflight.has(scheduleKey));
 
   async function run(action: 'pause' | 'resume' | 'trigger', reason: string, extra?: Record<string, unknown>) {
     confirming = null;
@@ -85,8 +100,27 @@
       const result = await mutation.mutateAsync({ action, reason, extra });
       // Rejected (e.g. the backend cleanly rejects a terminal-slot trigger) is a warning, never a
       // false success or a hard error - same guard as JobControls' `result.action === 'applied'`.
-      say(scheduleControlMessage(action, result.action), result.action === 'applied' ? 'ok' : 'warn');
+      say(scheduleControlMessage(action, result.action, result.reason), result.action === 'applied' ? 'ok' : 'warn');
       if (result.action === 'applied') onChanged();
+    } catch (e) {
+      say((e as Error).message, 'bad');
+    } finally {
+      inflight.delete(key);
+    }
+  }
+
+  async function runRemove(reason: string) {
+    confirming = null;
+    say('');
+    const key = scheduleKey;
+    inflight.add(key);
+    try {
+      const result = await removeMutation.mutateAsync({ reason });
+      say(scheduleControlMessage('remove', result.action, result.reason), result.action === 'applied' ? 'ok' : 'warn');
+      if (result.action === 'applied') {
+        if (onRemoved) onRemoved();
+        else onChanged();
+      }
     } catch (e) {
       say((e as Error).message, 'bad');
     } finally {
@@ -149,6 +183,9 @@
     {/if}
     {#if canTrigger && (mode !== 'primary' || !paused) && (mode !== 'secondary' || paused)}
       <button class:primary={mode === 'primary'} disabled={busy} onclick={() => (confirming = 'trigger')}><Icon name="play" />Trigger now</button>
+    {/if}
+    {#if canRemove && mode !== 'primary'}
+      <button class="danger" disabled={busy} onclick={() => (confirming = 'remove')}><Icon name="x" />Remove</button>
     {/if}
   {/if}
   {#if showEditor}
@@ -331,5 +368,17 @@
     confirmLabel="Trigger now"
     requireReason={true}
     onConfirm={(note) => run('trigger', note)}
+    onCancel={() => (confirming = null)} />
+{/if}
+
+{#if showActions && confirming === 'remove'}
+  <ConfirmAction
+    title={'Remove dynamic schedule ' + scheduleName + '?'}
+    body="Deletes this runtime dynamic schedule permanently and records schedule.removed. In-flight jobs already admitted by this schedule will continue to completion."
+    confirmLabel="Remove schedule"
+    danger={true}
+    requireReason={false}
+    showReason={true}
+    onConfirm={(note) => runRemove(note)}
     onCancel={() => (confirming = null)} />
 {/if}

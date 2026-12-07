@@ -33,13 +33,13 @@ export function jobControlMessage(verb: string, action: string, reason?: string 
   }
 }
 
-// Schedule verbs at schedules/{ns}/{job}/{schedule}/{verb}: pause, resume, trigger. None is version-guarded,
-// a resume is never rejected, and a pause is rejected only for its end.
-export function scheduleControlMessage(verb: string, action: string): string {
+// Schedule verbs at schedules/{ns}/{job}/{schedule}: pause, resume, trigger, and remove (DELETE on dynamic schedules).
+export function scheduleControlMessage(verb: string, action: string, reason?: string | null): string {
   switch (action) {
     case 'applied':
-      return `Schedule ${verb} applied.`;
+      return verb === 'remove' ? 'Schedule removed.' : `Schedule ${verb} applied.`;
     case 'rejected':
+      if (verb === 'remove') return reason ? `Schedule remove rejected: ${reason}` : 'Schedule remove rejected: code-declared schedules cannot be removed at runtime.';
       if (verb === 'pause') return 'Schedule pause rejected: the time to pause until has already passed.';
       return 'Schedule trigger rejected: its namespace is suspended, the schedule is paused or at its capacity, or its job is not idle or has a firing outstanding.';
     default:

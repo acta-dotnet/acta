@@ -49,7 +49,8 @@ internal sealed class GetScheduleTargetHandler(IDbSession session, IActaClock cl
                 row.AvailabilityCalendarName,
                 row.StartAtUtc,
                 row.EndBeforeUtc
-            )
+            ),
+            row.TenantStatus
         );
     }
 }
@@ -79,5 +80,6 @@ internal sealed record GetScheduleTargetRow(
     DateTime? IntervalAnchorAtUtc,
     string? AvailabilityCalendarName,
     DateTime? StartAtUtc,
-    DateTime? EndBeforeUtc
+    DateTime? EndBeforeUtc,
+    TenantStatusCode? TenantStatus
 );

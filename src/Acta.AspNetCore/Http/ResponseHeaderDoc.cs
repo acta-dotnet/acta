@@ -2,7 +2,7 @@ namespace Acta.AspNetCore;
 
 /// <summary>
 /// Endpoint metadata naming a response header an operation sets on its successful answers, with
-/// what it carries; the (test-only) OpenAPI generation renders it on each 2xx response. The
-/// enqueue's <c>Location</c> is the one today.
+/// what it carries; the (test-only) OpenAPI generation renders it on each 2xx response (such as
+/// <c>Location</c> on enqueue and dynamic schedule upsert).
 /// </summary>
 internal sealed record ResponseHeaderDoc(string Name, string Description);

@@ -101,7 +101,7 @@ INSERT INTO {{schema}}.events (
 SELECT
     42 /* EventCode.ScheduleTriggered */, now(), j.namespace_id,
     4 /* EntityCode.Job */, j.job_id,
-    j.definition_id, COALESCE(j.lineage_root_job_id, j.job_id),
+    j.definition_id, j.lineage_root_job_id,
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM {{schema}}.jobs j

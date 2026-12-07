@@ -21,7 +21,8 @@ export function useControlMutation<TVars extends object, TResult extends { actio
         opts.rawBody ? opts.rawBody(vars) : buildBody(vars, opts.body),
         opts.notFound(vars),
         opts.method ?? 'POST',
-        opts.versionConflict?.(vars)
+        opts.versionConflict?.(vars),
+        opts.query?.(vars)
       ),
     onSuccess: () => invalidateAll(queryClient, opts.invalidateKeys())
   }));
