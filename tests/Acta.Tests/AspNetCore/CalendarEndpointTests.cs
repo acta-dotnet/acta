@@ -355,6 +355,8 @@ public sealed class CalendarEndpointTests
     [Theory]
     [InlineData("")]
     [InlineData("?version=2&timeZoneId=Mars/Olympus_Mons")]
+    [InlineData("?version=2&timeZoneId=America/Argentina")]
+    [InlineData("?version=2&timeZoneId=../etc/passwd")]
     [InlineData("?version=2&fromUtc=yesterday")]
     public async Task The_preview_answers_a_missing_version_or_malformed_input_with_400(string query)
     {
@@ -391,7 +393,7 @@ public sealed class CalendarEndpointTests
         );
         var body = await response.Content.ReadAsStringAsync(ct);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Contains("\"action\":\"applied\"", body);
         Assert.Contains("\"version\":3", body);
         Assert.Equal(
@@ -420,7 +422,7 @@ public sealed class CalendarEndpointTests
             ct
         );
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Contains("\"action\":\"applied\"", await response.Content.ReadAsStringAsync(ct));
         Assert.Null(Assert.Single(fakes.Calendars.Drafts).ExpectedLatestVersion);
     }
@@ -444,9 +446,9 @@ public sealed class CalendarEndpointTests
         Assert.Contains("\"version\":2", body);
     }
 
-    // The facade throws for a definition that does not compile; the route keeps answering it as a rejected draft.
+    // The facade throws for a definition that does not compile; the route answers 422 as a rejected draft.
     [Fact]
-    public async Task A_draft_whose_definition_does_not_compile_answers_409_with_every_problem()
+    public async Task A_draft_whose_definition_does_not_compile_answers_422_with_every_problem()
     {
         var fakes = new FakeOperations();
         var (app, client) = await StartWithControlsAsync(fakes);
@@ -459,7 +461,7 @@ public sealed class CalendarEndpointTests
         );
         var body = await response.Content.ReadAsStringAsync(ct);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains("\"action\":\"rejected\"", body);
         Assert.Contains("\"problems\":[\"$.weekly[0].days[0]: unknown day.\",\"$.timeZone: required.\"]", body);

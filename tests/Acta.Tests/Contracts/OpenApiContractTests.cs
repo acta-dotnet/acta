@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.OpenApi;
 using Xunit;
 using Mount = Acta.Tests.Contracts.ActaOpenApiDocument.Mount;
 
@@ -28,27 +29,267 @@ namespace Acta.Tests.Contracts;
 public sealed partial class OpenApiContractTests
 {
     private const string DocumentFile = "docs/reference/openapi.json";
+    private const string DocumentV30File = "docs/reference/openapi-3.0.json";
 
     [Fact]
     public async Task Http_contract_matches_the_committed_document()
     {
         var generated = await ActaOpenApiDocument.GenerateAsync();
-        var path = Path.Combine(RepoRoot(), DocumentFile.Replace('/', Path.DirectorySeparatorChar));
+        var generatedV30 = await ActaOpenApiDocument.GenerateV30Async();
+        await AssertDocumentMatchesAsync(DocumentFile, generated);
+        await AssertDocumentMatchesAsync(DocumentV30File, generatedV30);
+    }
+
+    private static async Task AssertDocumentMatchesAsync(string relativePath, string generated)
+    {
+        var path = Path.Combine(RepoRoot(), relativePath.Replace('/', Path.DirectorySeparatorChar));
 
         if (Environment.GetEnvironmentVariable("ACTA_EMIT_OPENAPI") == "1")
         {
             await File.WriteAllTextAsync(path, Normalize(generated) + "\n", TestContext.Current.CancellationToken);
         }
 
-        Assert.True(File.Exists(path), $"{DocumentFile} missing: run with ACTA_EMIT_OPENAPI=1.");
+        Assert.True(File.Exists(path), $"{relativePath} missing: run with ACTA_EMIT_OPENAPI=1.");
         var committed = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
 
         Assert.True(
             Normalize(committed) == Normalize(generated),
-            $"{DocumentFile} is stale. The HTTP surface changed at "
+            $"{relativePath} is stale. The HTTP surface changed at "
                 + FirstDifference(Normalize(committed), Normalize(generated))
                 + " Regenerate: ACTA_EMIT_OPENAPI=1 dotnet test tests/Acta.Tests --filter OpenApiContractTests"
         );
+    }
+
+    /// <summary>
+    /// Every pattern in both OpenAPI 3.1 and OpenAPI 3.0 contracts stays portable across RE2 (Go), Rust regex,
+    /// Java, Python, JavaScript, and .NET: zero lookarounds and zero <c>\uXXXX</c> regex escapes.
+    /// </summary>
+    [Fact]
+    public async Task Every_pattern_is_re2_portable_without_lookaheads()
+    {
+        var problems = new List<string>();
+        var total = 0;
+        foreach (
+            var (label, json) in new[]
+            {
+                ("openapi.json", await ActaOpenApiDocument.GenerateAsync()),
+                ("openapi-3.0.json", await ActaOpenApiDocument.GenerateV30Async()),
+            }
+        )
+        {
+            CollectPatterns(JsonNode.Parse(json)!, label, ref total, problems);
+        }
+
+        Assert.True(total > 80, $"only {total} patterns checked; the walk is broken.");
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+
+        static void CollectPatterns(JsonNode? node, string where, ref int count, List<string> problems)
+        {
+            switch (node)
+            {
+                case JsonObject obj:
+                    if (obj["pattern"]?.GetValue<string>() is { } pattern)
+                    {
+                        count++;
+                        if (
+                            pattern.Contains("(?=", StringComparison.Ordinal)
+                            || pattern.Contains("(?!", StringComparison.Ordinal)
+                            || pattern.Contains("(?<", StringComparison.Ordinal)
+                        )
+                        {
+                            problems.Add($"{where}: lookaround in pattern '{pattern}'.");
+                        }
+                        if (pattern.Contains(@"\u", StringComparison.Ordinal) || pattern.Contains('\u212A'))
+                        {
+                            problems.Add($"{where}: non-RE2 Unicode escape or Kelvin sign in pattern '{pattern}'.");
+                        }
+                        _ = new Regex(pattern, RegexOptions.CultureInvariant);
+                    }
+                    foreach (var (key, value) in obj)
+                    {
+                        CollectPatterns(value, $"{where}.{key}", ref count, problems);
+                    }
+                    break;
+                case JsonArray array:
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        CollectPatterns(array[i], $"{where}[{i}]", ref count, problems);
+                    }
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The OpenAPI 3.0 companion document parses back with zero diagnostics and carries zero OpenAPI 3.1 constructs
+    /// (no type arrays, no <c>$ref</c> siblings, no <c>license.identifier</c>, no schema <c>examples</c> arrays,
+    /// no <c>uint8</c> formats, and no numbered duplicate response components) while matching every path, operationId,
+    /// and schema of the OpenAPI 3.1 contract.
+    /// </summary>
+    [Fact]
+    public async Task OpenApi_30_document_is_strictly_valid_v30()
+    {
+        var v31Text = await ActaOpenApiDocument.GenerateAsync();
+        var v30Text = await ActaOpenApiDocument.GenerateV30Async();
+
+        var parsed = OpenApiDocument.Parse(v30Text);
+        Assert.NotNull(parsed.Document);
+        Assert.Empty(parsed.Diagnostic?.Errors ?? []);
+        Assert.Empty(parsed.Diagnostic?.Warnings ?? []);
+
+        var v31 = JsonNode.Parse(v31Text)!;
+        var v30 = JsonNode.Parse(v30Text)!;
+
+        Assert.StartsWith("3.0.", v30["openapi"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Null(v30["info"]!["license"]!["identifier"]);
+        Assert.NotNull(v30["info"]!["license"]!["url"]);
+        Assert.Equal(ActaOpenApiDocument.ExternalDocsUrl, v30["externalDocs"]!["url"]!.GetValue<string>());
+        Assert.True(v30["components"]!["schemas"]!["ProblemDetails"]!["additionalProperties"]!.GetValue<bool>());
+        Assert.True(v31["components"]!["schemas"]!["ProblemDetails"]!["additionalProperties"]!.GetValue<bool>());
+        Assert.NotNull(v30["components"]!["securitySchemes"]![ActaOpenApiDocument.BearerSecurityScheme]);
+        Assert.Equal(2, v30["security"]!.AsArray().Count);
+
+        // No numbered BadRequest2..N or NotFound2..N response clones, and zero multi-content-type responses in either contract.
+        foreach (var doc in new[] { v31, v30 })
+        {
+            var responseNames = Members(doc["components"]?["responses"]).Select(r => r.Key).ToList();
+            Assert.DoesNotContain(responseNames, name => Regex.IsMatch(name, @"\d+$"));
+            foreach (var (_, item) in Members(doc["paths"]))
+            {
+                foreach (var (_, op) in Members(item))
+                {
+                    foreach (var (_, respRaw) in Members(op?["responses"]))
+                    {
+                        var resp = ResolveComponent(doc, "responses", respRaw);
+                        Assert.True((resp?["content"]?.AsObject().Count ?? 0) <= 1);
+                    }
+                }
+            }
+        }
+
+        // Exact path, operationId, and schema parity between 3.1 and 3.0.
+        Assert.Equal(
+            Members(v31["paths"]).Select(p => p.Key).Order(StringComparer.Ordinal),
+            Members(v30["paths"]).Select(p => p.Key).Order(StringComparer.Ordinal)
+        );
+        Assert.Equal(
+            Operations(v31Text).Values.Select(o => o["operationId"]!.GetValue<string>()).Order(StringComparer.Ordinal),
+            Operations(v30Text).Values.Select(o => o["operationId"]!.GetValue<string>()).Order(StringComparer.Ordinal)
+        );
+        Assert.Equal(
+            Members(v31["components"]!["schemas"]).Select(s => s.Key).Order(StringComparer.Ordinal),
+            Members(v30["components"]!["schemas"]).Select(s => s.Key).Order(StringComparer.Ordinal)
+        );
+
+        // Strict OpenAPI 3.0 construct checks + binary schema + no uint8 + null-last in 3.1.
+        var violations = new List<string>();
+        AuditV30(v30, "v30", violations);
+        AuditV31(v31, "v31", violations);
+        Assert.True(violations.Count == 0, string.Join("\n", violations));
+
+        // OpenAPI 3.0 emits explicit `type` beside `nullable: true` on nullable $ref wrappers (OAS 3.0.3/3.0.4 strictness).
+        var v30CancelStatus = v30["components"]!["schemas"]!["CancelJobResponse"]!["properties"]!["status"]!;
+        Assert.Equal("string", v30CancelStatus["type"]!.GetValue<string>());
+        Assert.True(v30CancelStatus["nullable"]!.GetValue<bool>());
+        Assert.NotNull(v30CancelStatus["allOf"]);
+
+        // OpenAPI 3.0 preserves descriptions beside $ref using allOf wrapping.
+        var v30CalendarProps = v30["components"]!["schemas"]!["CalendarDefinition"]!["properties"]!;
+        foreach (var member in new[] { "from", "minus", "availability" })
+        {
+            var prop = v30CalendarProps[member]!;
+            Assert.NotNull(prop["allOf"]);
+            Assert.EndsWith("Required.", prop["description"]!.GetValue<string>(), StringComparison.Ordinal);
+        }
+
+        static void AuditV30(JsonNode? node, string where, List<string> violations)
+        {
+            switch (node)
+            {
+                case JsonObject obj:
+                    if (obj.ContainsKey("$ref") && obj.Count > 1)
+                    {
+                        violations.Add($"{where}: $ref sibling keywords present.");
+                    }
+                    if (obj["type"] is JsonArray)
+                    {
+                        violations.Add($"{where}: OpenAPI 3.1 type array present.");
+                    }
+                    if (obj["examples"] is JsonArray)
+                    {
+                        violations.Add($"{where}: OpenAPI 3.1 schema examples array present.");
+                    }
+                    if (obj["format"]?.GetValue<string>() == "uint8")
+                    {
+                        violations.Add($"{where}: non-standard uint8 format present.");
+                    }
+                    if (obj["oneOf"] is JsonArray)
+                    {
+                        violations.Add($"{where}: unresolved oneOf present in 3.0.");
+                    }
+                    if (obj["nullable"]?.GetValue<bool>() == true && obj["type"] is null)
+                    {
+                        violations.Add($"{where}: nullable: true without explicit type in the same Schema Object.");
+                    }
+                    foreach (var (key, value) in obj)
+                    {
+                        AuditV30(value, $"{where}.{key}", violations);
+                    }
+                    break;
+                case JsonArray array:
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        AuditV30(array[i], $"{where}[{i}]", violations);
+                    }
+                    break;
+            }
+        }
+
+        static void AuditV31(JsonNode? node, string where, List<string> violations)
+        {
+            switch (node)
+            {
+                case JsonObject obj:
+                    if (obj["type"] is JsonArray { Count: > 1 } types && types[0]?.GetValue<string>() == "null")
+                    {
+                        violations.Add($"{where}: nullable type array lists null first.");
+                    }
+                    if (
+                        obj["oneOf"] is JsonArray { Count: > 1 } oneOf
+                        && oneOf[0] is JsonObject { Count: 1 } firstBranch
+                        && firstBranch["type"]?.GetValue<string>() == "null"
+                    )
+                    {
+                        violations.Add($"{where}: nullable oneOf lists null first.");
+                    }
+                    if (obj["format"]?.GetValue<string>() == "uint8")
+                    {
+                        violations.Add($"{where}: non-standard uint8 format present.");
+                    }
+                    if (obj["in"]?.GetValue<string>() == "path" && obj.ContainsKey("example"))
+                    {
+                        violations.Add($"{where}: path parameter uses singular example instead of examples.");
+                    }
+                    if (
+                        obj.ContainsKey("application/octet-stream")
+                        && obj["application/octet-stream"]?["schema"]?["format"]?.GetValue<string>() != "binary"
+                    )
+                    {
+                        violations.Add($"{where}: application/octet-stream missing binary schema.");
+                    }
+                    foreach (var (key, value) in obj)
+                    {
+                        AuditV31(value, $"{where}.{key}", violations);
+                    }
+                    break;
+                case JsonArray array:
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        AuditV31(array[i], $"{where}[{i}]", violations);
+                    }
+                    break;
+            }
+        }
     }
 
     /// <summary>
@@ -143,6 +384,7 @@ public sealed partial class OpenApiContractTests
         // The operating-system process id a worker runs under: an external value, not an Acta row.
         "processId",
         // Paging and totals.
+        "childLimit",
         "limit",
         "pageSize",
         "totalCount",
@@ -206,8 +448,9 @@ public sealed partial class OpenApiContractTests
             foreach (var (method, operation) in Members(operations))
             {
                 var where = $"{method.ToUpperInvariant()} {path}";
-                foreach (var parameter in Elements(operation?["parameters"]))
+                foreach (var rawParameter in Elements(operation?["parameters"]))
                 {
+                    var parameter = ResolveComponent(document, "parameters", rawParameter);
                     if (parameter?["name"] is not JsonValue nameValue || !nameValue.TryGetValue<string>(out var name))
                     {
                         continue;
@@ -221,8 +464,9 @@ public sealed partial class OpenApiContractTests
                     CollectSchemaMembers(media?["schema"], $"{where} request", members);
                 }
 
-                foreach (var (statusCode, response) in Members(operation?["responses"]))
+                foreach (var (statusCode, rawResponse) in Members(operation?["responses"]))
                 {
+                    var response = ResolveComponent(document, "responses", rawResponse);
                     foreach (var (_, media) in Members(response?["content"]))
                     {
                         CollectSchemaMembers(media?["schema"], $"{where} {statusCode}", members);
@@ -293,40 +537,44 @@ public sealed partial class OpenApiContractTests
     }
 
     /// <summary>
-    /// Every enum is an open string whose known values are exactly what the server writes, member by member, so an older
-    /// client keeps a value it has not seen and compares against named constants for the ones it has. No schema is a closed
-    /// set.
+    /// Every code family declares a standard JSON Schema <c>enum</c> with the exact wire strings the server writes,
+    /// member by member, so generated clients in every language get strongly-typed enums with compile-time safety
+    /// and IDE autocomplete.
     /// </summary>
     [Fact]
-    public async Task Every_enum_is_an_open_string_with_the_values_the_server_writes()
+    public async Task Every_enum_is_a_string_enum_with_the_values_the_server_writes()
     {
         var document = JsonNode.Parse(await ActaOpenApiDocument.GenerateAsync())!;
-        var open = new List<string>();
+        var enums = new List<string>();
         var wrong = new List<string>();
         foreach (var (name, schema) in Members(document["components"]?["schemas"]))
         {
-            if (schema?[ActaOpenApiDocument.KnownValuesExtension] is not JsonArray known)
+            if (schema?["x-acta-known-values"] is not null)
+            {
+                wrong.Add($"{name}: still carries x-acta-known-values instead of standard enum");
+            }
+            if (schema?["enum"] is not JsonArray values)
             {
                 if (EnumType(name) is not null)
                 {
-                    wrong.Add($"{name}: a code family without {ActaOpenApiDocument.KnownValuesExtension}");
+                    wrong.Add($"{name}: a code family without standard enum");
                 }
                 continue;
             }
 
-            open.Add(name);
+            enums.Add(name);
             if (!HasType(schema, "string"))
             {
-                wrong.Add($"{name}: an open code must be a string");
+                wrong.Add($"{name}: an enum code must be a string");
             }
-            var declared = known.Select(v => v!.GetValue<string>()).ToList();
+            var declared = values.Select(v => v!.GetValue<string>()).ToList();
             if (EnumType(name) is not { } type)
             {
                 // A problem's reason is no one enum's: A_problem_writes_its_reason_as_the_document_spells_it holds its values to
                 // the server's answers.
                 if (name != "ProblemReasonCode")
                 {
-                    wrong.Add($"{name}: known values with no enum to check them against");
+                    wrong.Add($"{name}: enum with no C# enum to check it against");
                 }
             }
             else if (!declared.SequenceEqual(Enum.GetNames(type).Select(n => Written(type, n))))
@@ -334,27 +582,23 @@ public sealed partial class OpenApiContractTests
                 wrong.Add($"{name}: declares [{string.Join(", ", declared)}], not what the server writes");
             }
 
-            // Readable without the extension: the description names every value and says others may appear.
             var description = schema["description"]?.GetValue<string>() ?? "";
             if (
-                !description.EndsWith(ActaOpenApiDocument.OtherValuesMayAppear, StringComparison.Ordinal)
-                || declared.Any(value => !description.Contains(value, StringComparison.Ordinal))
+                declared.Any(value => !description.Contains(value, StringComparison.Ordinal))
                 || schema["examples"] as JsonArray is not [JsonValue example]
                 || !declared.Contains(example.GetValue<string>())
             )
             {
-                wrong.Add($"{name}: its description or example does not show its known values");
+                wrong.Add($"{name}: its description or example does not show its enum values");
             }
         }
 
-        var closed = AllSchemas(document).Where(entry => entry.Schema["enum"] is not null).Select(entry => entry.Where).ToList();
-
-        Assert.Contains("JobStatusCode", open);
-        Assert.Contains("ControlAction", open);
-        Assert.Contains("ProblemReasonCode", open);
-        Assert.Contains("DbProvider", open);
+        Assert.Equal(34, enums.Count);
+        Assert.Contains("JobStatusCode", enums);
+        Assert.Contains("ControlAction", enums);
+        Assert.Contains("ProblemReasonCode", enums);
+        Assert.Contains("DbProvider", enums);
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
-        Assert.Empty(closed);
     }
 
     /// <summary>
@@ -441,10 +685,7 @@ public sealed partial class OpenApiContractTests
     {
         var schemas = JsonNode.Parse(await ActaOpenApiDocument.GenerateAsync())!["components"]!["schemas"]!;
         var provider = schemas["GetCapabilitiesResponse"]!["properties"]!["provider"]!;
-        var known = schemas["DbProvider"]![ActaOpenApiDocument.KnownValuesExtension]!
-            .AsArray()
-            .Select(value => value!.GetValue<string>())
-            .ToList();
+        var known = schemas["DbProvider"]!["enum"]!.AsArray().Select(value => value!.GetValue<string>()).ToList();
         var answered = new List<string>();
         foreach (var each in Enum.GetValues<DbProvider>())
         {
@@ -457,8 +698,8 @@ public sealed partial class OpenApiContractTests
             }
         }
 
-        Assert.Equal("null", provider["oneOf"]![0]!["type"]!.GetValue<string>());
-        Assert.Equal("#/components/schemas/DbProvider", provider["oneOf"]![1]!["$ref"]!.GetValue<string>());
+        Assert.Equal("#/components/schemas/DbProvider", provider["oneOf"]![0]!["$ref"]!.GetValue<string>());
+        Assert.Equal("null", provider["oneOf"]![1]!["type"]!.GetValue<string>());
         Assert.Equal(Enum.GetValues<DbProvider>().Length, answered.Distinct().Count());
         Assert.All(answered, value => Assert.Contains(value, known));
     }
@@ -520,10 +761,7 @@ public sealed partial class OpenApiContractTests
             "#/components/schemas/ProblemReasonCode",
             schemas["ProblemDetails"]!["properties"]!["reasonCode"]!["$ref"]!.GetValue<string>()
         );
-        Assert.Equal(
-            answered,
-            schemas["ProblemReasonCode"]![ActaOpenApiDocument.KnownValuesExtension]!.AsArray().Select(v => v!.GetValue<string>())
-        );
+        Assert.Equal(answered, schemas["ProblemReasonCode"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>()));
     }
 
     /// <summary>
@@ -574,7 +812,7 @@ public sealed partial class OpenApiContractTests
     [Fact]
     public async Task No_empty_schema_outside_the_any_json_members()
     {
-        string[] anyJson = ["components.schemas.JobPayloadBody.json"];
+        string[] anyJson = ["components.schemas." + ActaOpenApiDocument.JsonValueSchema];
         var schemas = AllSchemas(JsonNode.Parse(await ActaOpenApiDocument.GenerateAsync())!);
         var empty = schemas.Where(entry => entry.Schema.AsObject().All(p => p.Key is "description")).Select(entry => entry.Where).ToList();
 
@@ -584,20 +822,21 @@ public sealed partial class OpenApiContractTests
     }
 
     /// <summary>
-    /// Raw JSON is no type: the signal value and a JSON payload's json member in a request are an
-    /// inline schema that says any JSON value, with no component a client would generate a type for, and the server takes
-    /// an object, an array, a string, a number, a boolean, and null in the signal, the enqueue's input, and the input update.
+    /// Raw JSON is represented through the single named <c>JsonValue</c> component (any JSON value, no type keyword),
+    /// referenced by the signal body, <c>JobPayloadBody.json</c>, and the raw payload reads so code generators emit
+    /// one clean alias instead of anonymous inline types, and the server takes an object, an array, a string, a number,
+    /// a boolean, and null in the signal, the enqueue's input, and the input update.
     /// </summary>
     [Fact]
     public async Task Raw_json_is_an_inline_any_json_schema()
     {
         var generated = await ActaOpenApiDocument.GenerateAsync();
         var schemas = JsonNode.Parse(generated)!["components"]!["schemas"]!;
-        JsonNode[] anyJson =
+        var operations = Operations(generated);
+        var expectedRef = "#/components/schemas/" + ActaOpenApiDocument.JsonValueSchema;
+        JsonNode[] refSites =
         [
-            Operations(generated)["POST /v1/jobs/{jobRef}/signals/{signalName}"]["requestBody"]!["content"]!["application/json"]![
-                "schema"
-            ]!,
+            operations["POST /v1/jobs/{jobRef}/signals/{signalName}"]["requestBody"]!["content"]!["application/json"]!["schema"]!,
             schemas["JobPayloadBody"]!["properties"]!["json"]!,
         ];
 
@@ -617,7 +856,8 @@ public sealed partial class OpenApiContractTests
         }
 
         Assert.Null(schemas["JsonElement"]);
-        Assert.All(anyJson, schema => Assert.Equal(["description"], schema.AsObject().Select(member => member.Key)));
+        Assert.Equal(["description"], schemas[ActaOpenApiDocument.JsonValueSchema]!.AsObject().Select(member => member.Key));
+        Assert.All(refSites, schema => Assert.Equal(expectedRef, schema["$ref"]?.GetValue<string>()));
         Assert.All(answers, answer => Assert.Matches(": (OK|Created)$", answer));
     }
 
@@ -779,6 +1019,14 @@ public sealed partial class OpenApiContractTests
                 "jobs",
                 """{"jobNamespace":"billing"}""",
                 """{"jobNamespace":"billing","jobName":"send-invoice"}"""
+            ),
+            new(
+                "EnqueueJobsRequest",
+                "jobs",
+                HttpMethod.Post,
+                "jobs/batch",
+                """{}""",
+                """{"jobs":[{"jobNamespace":"billing","jobName":"send-invoice"}]}"""
             ),
             new(
                 "SaveCalendarDraftRequest",
@@ -954,7 +1202,7 @@ public sealed partial class OpenApiContractTests
 
     /// <summary>
     /// The definition read and the overrides update share one overrides schema: it requires every member, each still
-    /// nullable, refuses unknown ones, and the read carries no override beside it.
+    /// nullable, stays open for forward-compatible responses, and the read carries no override beside it.
     /// </summary>
     [Fact]
     public async Task The_definition_read_and_the_overrides_update_share_one_overrides_schema()
@@ -969,7 +1217,7 @@ public sealed partial class OpenApiContractTests
 
         Assert.Equal(OverrideMembers.Order(StringComparer.Ordinal), Required(overrides).Order(StringComparer.Ordinal));
         Assert.All(OverrideMembers, member => Assert.True(Nullable(overrides["properties"]![member]!), $"{member} is not nullable."));
-        Assert.False(overrides["additionalProperties"]!.GetValue<bool>());
+        Assert.Null(overrides["additionalProperties"]);
         Assert.Equal("#/components/schemas/DefinitionPolicyOverrides", read["overrides"]!["$ref"]!.GetValue<string>());
         Assert.Equal(
             "#/components/schemas/DefinitionPolicyOverrides",
@@ -977,6 +1225,121 @@ public sealed partial class OpenApiContractTests
         );
         Assert.Contains("overrides", Required(schemas["GetDefinitionResponse"]!));
         Assert.DoesNotContain(read.AsObject(), member => member.Key.EndsWith("Override", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// No schema reachable from any operation response in OpenAPI 3.1 or 3.0 forbids additionalProperties, so a 1.0
+    /// client tolerates additive fields introduced by later 1.x servers.
+    /// </summary>
+    [Fact]
+    public async Task No_schema_reachable_from_a_response_forbids_additional_properties()
+    {
+        foreach (
+            var (label, json) in new[]
+            {
+                ("openapi.json", await ActaOpenApiDocument.GenerateAsync()),
+                ("openapi-3.0.json", await ActaOpenApiDocument.GenerateV30Async()),
+            }
+        )
+        {
+            var document = JsonNode.Parse(json)!;
+            var components = document["components"]!["schemas"]!.AsObject();
+            var visitedSchemas = new HashSet<string>(StringComparer.Ordinal);
+            var violations = new List<string>();
+
+            foreach (var (key, operation) in Operations(json))
+            {
+                foreach (var (status, responseRaw) in Members(operation["responses"]))
+                {
+                    var response = ResolveComponent(document, "responses", responseRaw);
+                    foreach (var (mediaType, media) in Members(response?["content"]))
+                    {
+                        WalkResponseSchema(media?["schema"], $"{label} {key} {status} {mediaType}", components, visitedSchemas, violations);
+                    }
+                }
+            }
+
+            foreach (var (responseName, response) in Members(document["components"]?["responses"]))
+            {
+                foreach (var (mediaType, media) in Members(response?["content"]))
+                {
+                    WalkResponseSchema(
+                        media?["schema"],
+                        $"{label} components.responses.{responseName} {mediaType}",
+                        components,
+                        visitedSchemas,
+                        violations
+                    );
+                }
+            }
+
+            Assert.True(violations.Count == 0, string.Join("\n", violations));
+            foreach (
+                var expected in new[]
+                {
+                    "GetCalendarResponse",
+                    "CalendarDefinition",
+                    "CalendarWeeklyRule",
+                    "CalendarExcludedRange",
+                    "GetDefinitionResponse",
+                    "DefinitionPolicyOverrides",
+                    "ProblemDetails",
+                    "RemoveTagResponse",
+                    "UpsertTagResponse",
+                }
+            )
+            {
+                Assert.Contains(expected, visitedSchemas);
+            }
+        }
+
+        static void WalkResponseSchema(
+            JsonNode? node,
+            string where,
+            JsonObject components,
+            HashSet<string> visitedSchemas,
+            List<string> violations
+        )
+        {
+            if (node is not JsonObject obj)
+            {
+                return;
+            }
+
+            if (obj["additionalProperties"] is JsonValue value && value.TryGetValue<bool>(out var allowed) && !allowed)
+            {
+                violations.Add($"{where}: response-reachable schema sets additionalProperties: false.");
+            }
+
+            if (obj["$ref"]?.GetValue<string>() is { } reference && reference.StartsWith("#/components/schemas/", StringComparison.Ordinal))
+            {
+                var name = reference["#/components/schemas/".Length..];
+                if (visitedSchemas.Add(name) && components[name] is { } target)
+                {
+                    WalkResponseSchema(target, $"components.schemas.{name}", components, visitedSchemas, violations);
+                }
+            }
+
+            foreach (var (prop, propSchema) in Members(obj["properties"]))
+            {
+                WalkResponseSchema(propSchema, $"{where}.{prop}", components, visitedSchemas, violations);
+            }
+
+            WalkResponseSchema(obj["items"], $"{where}[]", components, visitedSchemas, violations);
+            if (obj["additionalProperties"] is JsonObject additional)
+            {
+                WalkResponseSchema(additional, $"{where}{{}}", components, visitedSchemas, violations);
+            }
+
+            foreach (var keyword in CompositionKeywords)
+            {
+                var i = 0;
+                foreach (var branch in Elements(obj[keyword]))
+                {
+                    WalkResponseSchema(branch, $"{where}.{keyword}[{i++}]", components, visitedSchemas, violations);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -1138,7 +1501,7 @@ public sealed partial class OpenApiContractTests
         Assert.Equal("#/components/schemas/CalendarDefinition", schema["properties"]!["definition"]!["$ref"]!.GetValue<string>());
         Assert.Equal(
             [
-                $$"""200 {"action":"applied","version":1,"contentHash":"{{compiled.ContentHash}}","problems":[]}""",
+                $$"""201 {"action":"applied","version":1,"contentHash":"{{compiled.ContentHash}}","problems":[]}""",
                 $$"""200 {"action":"already-in-state","version":1,"contentHash":"{{compiled.ContentHash}}","problems":[]}""",
             ],
             drafts
@@ -1301,7 +1664,7 @@ public sealed partial class OpenApiContractTests
             j.OverrideNamespace<TestJobs.TestJobsManifest>(SqliteNamespace);
             j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
         });
-        builder.Services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+        builder.Services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
         var app = builder.Build();
         app.MapActa("/acta", o => o.EnableControls = true);
         try
@@ -1358,7 +1721,10 @@ public sealed partial class OpenApiContractTests
                 $"{operation.Key} needs {operation.Permission}."
             )
         );
-        Assert.Equal("enqueueJob", Assert.Single(operations, operation => operation.Permission == ActaPermissions.Enqueue).Id);
+        Assert.Equal(
+            ["enqueueJob", "enqueueJobs"],
+            operations.Where(operation => operation.Permission == ActaPermissions.Enqueue).Select(o => o.Id).Order(StringComparer.Ordinal)
+        );
     }
 
     // OperationNameTests holds each id to its operation's name; here every operation of the document carries one, once.
@@ -1421,15 +1787,23 @@ public sealed partial class OpenApiContractTests
             readOnly.Select(operation => $"{operation.Key} {operation.Value["operationId"]}").Order(StringComparer.Ordinal)
         );
 
-        foreach (var document in documents.Values)
+        foreach (var (pattern, document) in documents)
         {
-            Assert.Null(JsonNode.Parse(document)!["components"]!["parameters"]);
-            Assert.DoesNotContain("ActaControl", document, StringComparison.Ordinal);
-            Assert.All(Operations(document), operation =>
-                Assert.DoesNotContain(Elements(operation.Value["parameters"]), parameter =>
-                    parameter?["in"]?.GetValue<string>() == "header"
-                )
-            );
+            var parsed = JsonNode.Parse(document)!;
+            var headerParams = Members(parsed["components"]?["parameters"])
+                .Where(entry => entry.Value?["in"]?.GetValue<string>() == "header")
+                .ToDictionary(entry => entry.Key, entry => entry.Value!["name"]!.GetValue<string>(), StringComparer.Ordinal);
+            Assert.Equal("X-Acta-Ledger", headerParams[ActaOpenApiDocument.LedgerHeaderParameter]);
+            var expectsConfirm = pattern is "/acta" or "/v1";
+            if (expectsConfirm)
+            {
+                var expectedHeader = pattern == "/v1" ? "X-Ops-Confirm" : "X-Acta-Control";
+                Assert.Equal(expectedHeader, headerParams[ActaOpenApiDocument.ControlConfirmationHeaderParameter]);
+            }
+            else
+            {
+                Assert.False(headerParams.ContainsKey(ActaOpenApiDocument.ControlConfirmationHeaderParameter));
+            }
         }
 
         var plain = Introduction(documents["/plain"]);
@@ -1487,7 +1861,7 @@ public sealed partial class OpenApiContractTests
                         (
                             $"{key} {response.Key}",
                             response.Value?["content"]?["application/json"] ?? response.Value?["content"]?["application/problem+json"],
-                            response.Key == "200" || response.Key[0] is '4' or '5'
+                            response.Key == "200" || response.Key[0] is '4' or '5' || response.Key == "default"
                         )
                     ),
             ];
@@ -1497,13 +1871,16 @@ public sealed partial class OpenApiContractTests
                 {
                     continue;
                 }
-                if (media["examples"] is not JsonObject { Count: 1 } named)
+                if (media["examples"] is not JsonObject { Count: >= 1 } named)
                 {
-                    wrong.Add($"{where}: carries no single example.");
+                    wrong.Add($"{where}: carries no example.");
                     continue;
                 }
                 checkedAt.Add(where);
-                Describe(named.Single().Value!["value"], media["schema"]!, schemas, where, wrong);
+                foreach (var (exampleKey, example) in named)
+                {
+                    Describe(example!["value"], media["schema"]!, schemas, $"{where} ({exampleKey})", wrong);
+                }
             }
         }
 
@@ -1616,19 +1993,50 @@ public sealed partial class OpenApiContractTests
         Assert.All(checks, check => Assert.Null(Record.Exception(check)));
     }
 
-    /// <summary>The operations of one document keyed as <c>METHOD /path</c>.</summary>
+    /// <summary>The operations of one document keyed as <c>METHOD /path</c>, with parameter and response refs resolved.</summary>
     private static Dictionary<string, JsonNode> Operations(string json)
     {
+        var document = JsonNode.Parse(json)!;
         var operations = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
-        foreach (var (path, item) in Members(JsonNode.Parse(json)!["paths"]))
+        foreach (var (path, item) in Members(document["paths"]))
         {
             foreach (var (method, operation) in Members(item))
             {
-                operations[$"{method.ToUpperInvariant()} {path}"] = operation!;
+                var resolved = operation!.DeepClone().AsObject();
+                if (resolved["parameters"] is JsonArray parameters)
+                {
+                    for (var i = 0; i < parameters.Count; i++)
+                    {
+                        if (
+                            ResolveComponent(document, "parameters", parameters[i]) is { } target
+                            && !ReferenceEquals(target, parameters[i])
+                        )
+                        {
+                            parameters[i] = target.DeepClone();
+                        }
+                    }
+                }
+                if (resolved["responses"] is JsonObject responses)
+                {
+                    foreach (var code in responses.Select(pair => pair.Key).ToList())
+                    {
+                        if (
+                            ResolveComponent(document, "responses", responses[code]) is { } target
+                            && !ReferenceEquals(target, responses[code])
+                        )
+                        {
+                            responses[code] = target.DeepClone();
+                        }
+                    }
+                }
+                operations[$"{method.ToUpperInvariant()} {path}"] = resolved;
             }
         }
         return operations;
     }
+
+    private static JsonNode? ResolveComponent(JsonNode document, string section, JsonNode? entry) =>
+        entry?["$ref"]?.GetValue<string>() is { } reference ? document["components"]?[section]?[reference.Split('/')[^1]] : entry;
 
     private static List<string> Required(JsonNode schema) => [.. Elements(schema["required"]).Select(n => n!.GetValue<string>())];
 
@@ -1646,12 +2054,20 @@ public sealed partial class OpenApiContractTests
         {
             Walk(schema, $"components.schemas.{name}", found);
         }
+        foreach (var (name, parameter) in Members(document["components"]?["parameters"]))
+        {
+            Walk(parameter?["schema"], $"components.parameters.{name}", found);
+        }
         foreach (var (path, item) in Members(document["paths"]))
         {
             foreach (var (method, operation) in Members(item))
             {
                 foreach (var parameter in Elements(operation?["parameters"]))
                 {
+                    if (parameter?["$ref"] is not null)
+                    {
+                        continue;
+                    }
                     Walk(parameter?["schema"], $"{method.ToUpperInvariant()} {path} {parameter?["name"]}", found);
                 }
             }

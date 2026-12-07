@@ -33,7 +33,7 @@ internal static class GetCapabilitiesEndpoint
                     EngineVersion: version,
                     Provider: jobs.Provider is { } provider ? ProviderCode(provider) : null,
                     Schema: schema,
-                    ConfirmationHeader: options.ControlConfirmationHeaderName,
+                    ConfirmationHeader: options.Advanced.ControlConfirmationHeaderName,
                     // Without RequirePermissions no policy exists to ask, and every route serves whoever reaches it. With it,
                     // the answer is what the caller holds on this host's own ledger, whether or not the request named it.
                     Permissions: options.RequirePermissions
@@ -41,7 +41,7 @@ internal static class GetCapabilitiesEndpoint
                         : PermissionFilter.Permissions,
                     Ledger: jobs.Ledger.Current
                 );
-                return Results.Json(body, ActaApiJsonContext.Relaxed.GetCapabilitiesResponse);
+                return RouteTable.Json(body, ActaApiResponseJsonContext.Relaxed.GetCapabilitiesResponse);
             })
             .WithMetadata(new ActaOperationAttribute(OperationId, ActaPermissions.Read))
             .WithSummary("Read this host's API capabilities")
@@ -53,6 +53,7 @@ internal static class GetCapabilitiesEndpoint
     internal static string ProviderCode(DbProvider provider) =>
         provider switch
         {
+            DbProvider.Unspecified => "unspecified",
             DbProvider.SqlServer => "mssql",
             DbProvider.Postgres => "pg",
             DbProvider.Sqlite => "sqlite",

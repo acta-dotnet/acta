@@ -86,9 +86,11 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
             var items = Resolve(query.Job) == 42 ? StoredSteps : [];
             return Task.FromResult(new ListJobStepsResponse(items, null, false, 50, query.IncludeTotal ? items.Count : null));
         };
+        GetStatus = (job, _) => Task.FromResult<GetJobStatusResponse?>(Resolve(job) is not null ? new(JobStatusCode.Ready) : null);
         Explain = static (job, _) => Task.FromResult<ExplainJobResponse?>(IsFound(job) ? Explanation() : null);
         GetLineageMap = static (job, _, _) => Task.FromResult<GetJobLineageMapResponse?>(IsFound(job) ? Lineage() : null);
         Enqueue = (request, _) => Task.FromResult(Insert(request));
+        EnqueueJobs = (requests, _) => Task.FromResult(new EnqueueJobsResponse([.. requests.Select(Insert)]));
         Pause = (job, reason, actor, version, _) =>
             Control("pause", job, reason, actor, version, JobStatusCode.Paused, static (i, a, s, v) => new PauseJobResponse(i, a, s, v));
         Resume = (job, reason, actor, version, _) =>
@@ -175,6 +177,8 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     public List<EnqueueJobRequest> EnqueueRequests { get; } = [];
 
+    public List<string?> EnqueueActors { get; } = [];
+
     public ListJobsQuery? LastJobsQuery { get; private set; }
 
     public FakeLedger Ledger { get; } = new();
@@ -221,11 +225,15 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     public Func<ListJobStepsQuery, CancellationToken, Task<ListJobStepsResponse>> ListSteps { get; set; }
 
+    public Func<JobLookup, CancellationToken, Task<GetJobStatusResponse?>> GetStatus { get; set; }
+
     public Func<JobLookup, CancellationToken, Task<ExplainJobResponse?>> Explain { get; set; }
 
     public Func<JobLookup, GetJobLineageMapOptions?, CancellationToken, Task<GetJobLineageMapResponse?>> GetLineageMap { get; set; }
 
     public Func<EnqueueJobRequest, CancellationToken, Task<EnqueueJobResponse>> Enqueue { get; set; }
+
+    public Func<IReadOnlyList<EnqueueJobRequest>, CancellationToken, Task<EnqueueJobsResponse>> EnqueueJobs { get; set; }
 
     public Func<JobLookup, string?, string?, long?, CancellationToken, Task<PauseJobResponse>> Pause { get; set; }
 
@@ -269,7 +277,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     INamespaces IJobs.Namespaces => Namespaces.As(Actor);
 
-    ITags IJobs.Tags => Tags;
+    ITags IJobs.Tags => Tags.As(Actor);
 
     IOutbox IJobs.Outbox => Outbox.As(Actor);
 
@@ -280,7 +288,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     Task<GetJobResponse?> IJobs.GetAsync(JobLookup job, CancellationToken ct) => Get(job, ct);
 
-    Task<ListJobsResponse> IJobs.ListAsync(ListJobsQuery query, CancellationToken ct) => List(query, ct);
+    Task<ListJobsResponse> IJobs.ListAsync(ListJobsQuery? query, CancellationToken ct) => List(query ?? new ListJobsQuery(), ct);
 
     Task<GetJobIdResponse?> IJobs.GetIdAsync(JobLookup job, CancellationToken ct) => GetId(job, ct);
 
@@ -307,6 +315,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     async Task<JobHandle> IJobs.EnqueueAsync(EnqueueJobRequest request, CancellationToken ct)
     {
+        EnqueueActors.Add(Actor);
         var enqueued = await Enqueue(request, ct);
         return new JobHandle(this, enqueued.JobId, enqueued.JobRef, enqueued.Action);
     }
@@ -353,7 +362,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
     Task<ClearJobSignalResponse> IJobs.ClearSignalAsync(JobLookup job, string name, CancellationToken ct) =>
         ClearSignal(job, name, Actor, ct);
 
-    Task<GetJobStatusResponse?> IJobs.GetStatusAsync(JobLookup job, CancellationToken ct) => throw new NotSupportedException();
+    Task<GetJobStatusResponse?> IJobs.GetStatusAsync(JobLookup job, CancellationToken ct) => GetStatus(job, ct);
 
     Task<TInput> IJobs.GetInputAsync<TInput>(JobLookup job, CancellationToken ct) => throw new NotSupportedException();
 
@@ -412,8 +421,11 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
         CancellationToken ct
     ) => throw new NotSupportedException();
 
-    Task<EnqueueJobsResponse> IJobs.EnqueueJobsAsync(IReadOnlyList<EnqueueJobRequest> requests, CancellationToken ct) =>
-        throw new NotSupportedException();
+    Task<EnqueueJobsResponse> IJobs.EnqueueJobsAsync(IReadOnlyList<EnqueueJobRequest> requests, CancellationToken ct)
+    {
+        EnqueueActors.Add(Actor);
+        return EnqueueJobs(requests, ct);
+    }
 
     Task<EnqueueJobResponse> IJobs.EnqueueAsync(DbTransaction transaction, EnqueueJobRequest request, CancellationToken ct) =>
         throw new NotSupportedException();
@@ -534,7 +546,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
         job.JobRef == MissingJobRef ? (0, ControlAction.NotFound, null, null)
         : expectedVersion is { } expected && expected != CurrentJobVersion
             ? (42, ControlAction.VersionConflict, JobStatusCode.Paused, CurrentJobVersion)
-        : job.JobRef == RejectedJobRef ? (43, ControlAction.Rejected, JobStatusCode.Succeeded, CurrentJobVersion)
+        : job.JobRef == RejectedJobRef || job.JobId == 43 ? (43, ControlAction.Rejected, JobStatusCode.Succeeded, CurrentJobVersion)
         : (42, ControlAction.Applied, applied, CurrentJobVersion + 1);
 
     // The snapshot states the stored input and result by format and size, as the store's does.

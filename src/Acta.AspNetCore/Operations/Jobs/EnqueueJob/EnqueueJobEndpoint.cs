@@ -16,7 +16,7 @@ internal static class EnqueueJobEndpoint
             {
                 var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(
                     http,
-                    ActaApiJsonContext.Relaxed.EnqueueJobRequest,
+                    ActaApiJsonContext.ForPayloadEnvelope().EnqueueJobRequest,
                     required: true,
                     ct
                 );
@@ -51,7 +51,7 @@ internal static class EnqueueJobEndpoint
                     IdempotencyKey: body.IdempotencyKey,
                     CorrelationKey: body.CorrelationKey,
                     Priority: body.Priority,
-                    NextRunAtUtc: body.NextRunAtUtc,
+                    NextRunAtUtc: body.NextRunAtUtc is { } nextRun ? ControlEndpointValidation.Instant(nextRun).UtcDateTime : null,
                     DelaySeconds: body.DelaySeconds,
                     TenantName: body.TenantName,
                     Lane: body.Lane,
@@ -61,7 +61,7 @@ internal static class EnqueueJobEndpoint
 
                 try
                 {
-                    var outcome = await jobs.EnqueueAsync(request, ct);
+                    var outcome = await jobs.AsOperator(http).EnqueueAsync(request, ct);
                     var created = outcome.Action == EnqueueJobAction.Inserted;
 
                     // Built from this request's own path rather than a link generator: the read lives at
@@ -73,9 +73,9 @@ internal static class EnqueueJobEndpoint
                     // already existed, so it is a 200 naming the row the caller now shares. Either way
                     // the Location header points at the job, which is the one thing a client reads a
                     // 201 for and which this endpoint previously omitted.
-                    return Results.Json(
+                    return RouteTable.Json(
                         outcome,
-                        ActaApiJsonContext.Relaxed.EnqueueJobResponse,
+                        ActaApiResponseJsonContext.Relaxed.EnqueueJobResponse,
                         statusCode: created ? StatusCodes.Status201Created : StatusCodes.Status200OK
                     );
                 }

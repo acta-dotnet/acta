@@ -51,7 +51,7 @@ public sealed class CapabilitiesEndpointTests
         {
             await SqliteMigrations.ApplyAsync(
                 new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString,
-                cancellationToken: TestContext.Current.CancellationToken
+                ct: TestContext.Current.CancellationToken
             );
             await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", deploys: false, async client =>
             {
@@ -78,15 +78,15 @@ public sealed class CapabilitiesEndpointTests
     public void The_generated_context_writes_the_ledger_as_the_deploy_prints_it_and_reads_it_back(bool held)
     {
         var ledger = held ? new GetLedgerResponse("eu", "EMEA production", "Billing for the EMEA entities.") : null;
-        var json = JsonSerializer.Serialize(
+        var json = ActaApiResponseJsonContext.Serialize(
             new GetCapabilitiesResponse(true, "1.0.0", "sqlite", "acta", "X-Acta-Control", ["acta.read"], ledger),
-            ActaApiJsonContext.Relaxed.GetCapabilitiesResponse
+            ActaApiResponseJsonContext.Relaxed.GetCapabilitiesResponse
         );
         var printed = new StringWriter();
         CliOutput.WriteDeploy(printed, ledger, [], dryRun: false, json: true);
 
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(printed.ToString())!["ledger"], JsonNode.Parse(json)!["ledger"]), json);
-        var read = JsonSerializer.Deserialize(json, ActaApiJsonContext.Relaxed.GetCapabilitiesResponse)!.Ledger;
+        var read = JsonSerializer.Deserialize<GetCapabilitiesResponse>(json, JsonSerializerOptions.Web)!.Ledger;
         Assert.Equal(ledger, read);
     }
 
@@ -97,7 +97,7 @@ public sealed class CapabilitiesEndpointTests
         {
             o.EnableControls = true;
             // Non-default header name proves the value is wired from the options, not hardcoded.
-            o.ControlConfirmationHeaderName = "X-Test-Confirm";
+            o.Advanced.ControlConfirmationHeaderName = "X-Test-Confirm";
         });
         await using var _ = app;
         var res = await client.GetAsync("/acta/api/v1/capabilities", TestContext.Current.CancellationToken);

@@ -4,7 +4,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// Target-agnostic <see cref="ITags"/>: every target lists as one page holding env=prod plus team, each list query is
 /// recorded, and both mutations record their input and report <see cref="MutationAction"/>.
 /// </summary>
-internal sealed class FakeTags : ITags
+internal sealed class FakeTags : ActingFake<FakeTags>, ITags
 {
     public FakeTags()
     {
@@ -33,6 +33,8 @@ internal sealed class FakeTags : ITags
 
     public List<string> RemoveCalls { get; } = [];
 
+    public List<string?> MutationActors { get; } = [];
+
     public List<ListTagsQuery> ListCalls { get; } = [];
 
     public Func<ListTagsQuery, CancellationToken, Task<ListTagsResponse>> List { get; set; }
@@ -43,9 +45,17 @@ internal sealed class FakeTags : ITags
 
     Task<ListTagsResponse> ITags.ListAsync(ListTagsQuery query, CancellationToken ct) => List(query, ct);
 
-    Task<UpsertTagResponse> ITags.UpsertAsync(TagTarget target, TagInput tag, CancellationToken ct) => Upsert(target, tag, ct);
+    Task<UpsertTagResponse> ITags.UpsertAsync(TagTarget target, TagInput tag, CancellationToken ct)
+    {
+        MutationActors.Add(Actor);
+        return Upsert(target, tag, ct);
+    }
 
-    Task<RemoveTagResponse> ITags.RemoveAsync(TagTarget target, string name, CancellationToken ct) => Remove(target, name, ct);
+    Task<RemoveTagResponse> ITags.RemoveAsync(TagTarget target, string name, CancellationToken ct)
+    {
+        MutationActors.Add(Actor);
+        return Remove(target, name, ct);
+    }
 
     Task<ReplaceTagsResponse> ITags.ReplaceAsync(TagTarget target, IReadOnlyList<TagInput> tags, CancellationToken ct) =>
         throw new NotSupportedException();

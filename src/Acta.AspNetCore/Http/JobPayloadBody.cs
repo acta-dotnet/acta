@@ -44,7 +44,7 @@ internal sealed record JobPayloadBody(
 
             try
             {
-                return JobPayload.CopyBytes(JobPayloadFormat.Json, JsonMarshal.GetRawUtf8Value(json));
+                return HttpBoundaryValidation.CopyJsonPayload(JsonMarshal.GetRawUtf8Value(json), member);
             }
             catch (ArgumentException ex)
             {

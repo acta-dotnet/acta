@@ -26,7 +26,7 @@ public sealed class LocalOnlyTests
 
     private const string NoAuthorization =
         "This Acta endpoint carries no authorization, so it answers local requests only. Set RequirePermissions, "
-        + "require authorization on the mapped group, or acknowledge the exposure with UnsafeAllowAnonymousRemoteAccess.";
+        + "require authorization on the mapped group, or acknowledge the exposure with Advanced.UnsafeAllowAnonymousRemoteAccess.";
 
     private const string LocalOnlyByDefault =
         "The Acta endpoints are local-only by default. Set LocalOnly = false and add host authorization to expose them remotely.";
@@ -204,7 +204,7 @@ public sealed class LocalOnlyTests
             configureDashboard: options =>
             {
                 options.LocalOnly = false;
-                options.UnsafeAllowAnonymousRemoteAccess = true;
+                options.Advanced.UnsafeAllowAnonymousRemoteAccess = true;
             },
             configureApp: RemoteAddress("203.0.113.10")
         );
@@ -428,6 +428,87 @@ public sealed class LocalOnlyTests
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Empty(fakes.Jobs.ControlCalls);
+    }
+
+    [Fact]
+    public async Task Chained_RequireAuthorization_on_MapActaApi_with_LocalOnly_false_lifts_the_guard()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseTestServer();
+        var fakes = new FakeOperations();
+        builder.Services.AddSingleton<IJobs>(fakes.Jobs);
+        AuthenticateEveryone(builder);
+
+        var app = builder.Build();
+        RemoteAddress(Remote)(app);
+        app.MapActaApi("/acta/api", options => options.LocalOnly = false).RequireAuthorization();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        await using var _ = app;
+        var client = app.GetTestClient();
+
+        var response = await client.GetAsync("/acta/api/v1/jobs", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Chained_RequireAuthorization_on_MapActa_with_LocalOnly_false_lifts_the_guard()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseTestServer();
+        var fakes = new FakeOperations();
+        builder.Services.AddSingleton<IJobs>(fakes.Jobs);
+        AuthenticateEveryone(builder);
+
+        var app = builder.Build();
+        RemoteAddress(Remote)(app);
+        app.MapActa("/acta", options => options.LocalOnly = false).RequireAuthorization();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        await using var _ = app;
+        var client = app.GetTestClient();
+
+        var response = await client.GetAsync("/acta/api/v1/jobs", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Nested_route_group_with_LocalOnly_false_honors_outer_authorization_and_fails_closed_without_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // Outer MapGroup("/ops").RequireAuthorization() lifts the loopback guard at runtime and enforces auth.
+        var authBuilder = WebApplication.CreateBuilder();
+        authBuilder.Logging.ClearProviders();
+        authBuilder.WebHost.UseTestServer();
+        authBuilder.Services.AddSingleton<IJobs>(new FakeOperations().Jobs);
+        AuthenticateEveryone(authBuilder);
+        var authApp = authBuilder.Build();
+        RemoteAddress(Remote)(authApp);
+        authApp.MapGroup("/ops").RequireAuthorization().MapActa("/acta", options => options.LocalOnly = false);
+        await authApp.StartAsync(ct);
+        await using (authApp)
+        {
+            var client = authApp.GetTestClient();
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/ops/acta/api/v1/jobs", ct)).StatusCode);
+        }
+
+        // Unprotected nested MapGroup("/ops") does not throw at map time, and fails closed (403) to remote callers at runtime.
+        var openBuilder = WebApplication.CreateBuilder();
+        openBuilder.Logging.ClearProviders();
+        openBuilder.WebHost.UseTestServer();
+        openBuilder.Services.AddSingleton<IJobs>(new FakeOperations().Jobs);
+        var openApp = openBuilder.Build();
+        RemoteAddress(Remote)(openApp);
+        openApp.MapGroup("/ops").MapActa("/acta", options => options.LocalOnly = false);
+        await openApp.StartAsync(ct);
+        await using (openApp)
+        {
+            var client = openApp.GetTestClient();
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/ops/acta/api/v1/jobs", ct)).StatusCode);
+        }
     }
 
     [Fact]

@@ -28,14 +28,8 @@ namespace Acta.Tests.Contracts;
 /// </summary>
 internal static partial class ActaOpenApiDocument
 {
-    /// <summary>The extension carrying an open code's known values: the wire spellings this version writes, in member order.</summary>
-    public const string KnownValuesExtension = "x-acta-known-values";
-
     /// <summary>The extension carrying the permission an operation needs, one of <see cref="ActaPermissions"/>.</summary>
     public const string PermissionExtension = "x-acta-permission";
-
-    /// <summary>The sentence every code schema's description ends with.</summary>
-    public const string OtherValuesMayAppear = "Other values may appear: keep a value this client does not know as it is.";
 
     /// <summary>The version of the HTTP contract under <c>/v1</c>, not the package version.</summary>
     private const string ContractVersion = "1.0.0";
@@ -45,6 +39,24 @@ internal static partial class ActaOpenApiDocument
 
     /// <summary>Where a client author reports a problem with the API: the repository's issue tracker.</summary>
     public const string ContactUrl = "https://github.com/acta-dotnet/acta/issues";
+
+    /// <summary>Operator guide URL linked from OpenAPI <c>externalDocs</c>.</summary>
+    public const string ExternalDocsUrl = "https://github.com/acta-dotnet/acta/blob/main/docs/operator-guide.md";
+
+    /// <summary>Named schema for arbitrary JSON payload values.</summary>
+    public const string JsonValueSchema = "JsonValue";
+
+    /// <summary>Name of the optional HTTP bearer security scheme.</summary>
+    public const string BearerSecurityScheme = "bearerAuth";
+
+    /// <summary>Reusable header parameter name for <c>X-Acta-Ledger</c>.</summary>
+    public const string LedgerHeaderParameter = "LedgerHeader";
+
+    /// <summary>Reusable header parameter name for the mount's control confirmation header.</summary>
+    public const string ControlConfirmationHeaderParameter = "ControlConfirmationHeader";
+
+    /// <summary>Reusable <c>default</c> problem response component name.</summary>
+    public const string DefaultErrorResponse = "DefaultError";
 
     // Markers the schema transformer leaves for the document transformer, which alone knows a schema's direction.
     private const string OmittedMarker = "x-acta-omitted-when-null";
@@ -59,6 +71,7 @@ internal static partial class ActaOpenApiDocument
     public static readonly Dictionary<string, string[]> HandlerRequiredMembers = new(StringComparer.Ordinal)
     {
         ["EnqueueJobRequest"] = ["jobNamespace", "jobName"],
+        ["EnqueueJobsRequest"] = ["jobs"],
         ["UpdateJobInputRequest"] = ["input"],
         ["TagInput"] = ["name"],
         ["SaveCalendarDraftRequest"] = ["role", "definition"],
@@ -142,8 +155,8 @@ internal static partial class ActaOpenApiDocument
             var acta = app.MapActaApi(mount.Pattern + "/api", o =>
             {
                 o.EnableControls = mount.Controls;
-                o.RequireControlConfirmation = mount.RequireConfirmation;
-                o.ControlConfirmationHeaderName = mount.ConfirmationHeaderName ?? o.ControlConfirmationHeaderName;
+                o.Advanced.RequireControlConfirmation = mount.RequireConfirmation;
+                o.Advanced.ControlConfirmationHeaderName = mount.ConfirmationHeaderName ?? o.Advanced.ControlConfirmationHeaderName;
             });
             // The handlers read their JSON body through ControlEndpointValidation rather than a bound parameter, so they
             // declare it as RequestBodyDoc metadata, translated into the framework's IAcceptsMetadata here only: in a
@@ -181,21 +194,31 @@ internal static partial class ActaOpenApiDocument
         var documents = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var mount in mounts)
         {
-            documents[mount.Pattern] = await app.GetTestClient()
+            var raw = await app.GetTestClient()
                 .GetStringAsync($"/openapi/{mount.DocumentName}.json", TestContext.Current.CancellationToken);
+            documents[mount.Pattern] = NormalizeV31Json(raw);
         }
         return documents;
     }
 
-    /// <summary>How <c>ActaApiJsonContext</c> writes one enum member, the only authority on it; a name it cannot write throws.</summary>
+    private static readonly JsonSerializerOptions WireNameOptions = new(ActaApiJsonContext.Default.Options)
+    {
+        TypeInfoResolver = System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.Combine(
+            ActaApiJsonContext.Default,
+            ActaApiResponseJsonContext.Default
+        ),
+    };
+
+    /// <summary>How the API's JSON contexts write one enum member, the only authority on it; a name they cannot write throws.</summary>
     public static string WireName(Type enumType, string memberName) =>
-        JsonSerializer.Serialize(Enum.Parse(enumType, memberName), enumType, ActaApiJsonContext.Default.Options).Trim('"');
+        JsonSerializer.Serialize(Enum.Parse(enumType, memberName), enumType, WireNameOptions).Trim('"');
 
     /// <summary>How the refused enqueue's problem writes its <c>reasonCode</c>, as ApiFilters spells it.</summary>
     public static string ReasonCode(EnqueueRejectionReason reason) => JsonNamingPolicy.KebabCaseLower.ConvertName(reason.ToString());
 
-    /// <summary>An enum's known values in id order: the spelling the serializer writes for each member.</summary>
-    public static JsonArray KnownValues(Type enumType) => [.. Enum.GetNames(enumType).Select(name => (JsonNode)WireName(enumType, name))];
+    /// <summary>An enum's wire values in id order: the spelling the serializer writes for each member.</summary>
+    public static List<JsonNode> EnumValues(Type enumType) =>
+        [.. Enum.GetNames(enumType).Select(name => (JsonNode)WireName(enumType, name))];
 
     private static void Configure(
         OpenApiOptions o,
@@ -216,6 +239,11 @@ internal static partial class ActaOpenApiDocument
                 document.Info.Description = DocumentDescription;
                 document.Info.License = new OpenApiLicense { Name = "Apache License 2.0", Identifier = LicenseIdentifier };
                 document.Info.Contact = new OpenApiContact { Name = "Acta", Url = new Uri(ContactUrl) };
+                document.ExternalDocs = new OpenApiExternalDocs
+                {
+                    Description = "Acta operator guide covering mounts, authentication, ledgers, and HTTP controls.",
+                    Url = new Uri(ExternalDocsUrl),
+                };
                 return Task.CompletedTask;
             }
         );
@@ -272,7 +300,7 @@ internal static partial class ActaOpenApiDocument
             }
         );
         // The handlers bind query strings through QueryReader; each endpoint declares them as QueryParameterDoc. A code
-        // filter references its family's schema, an open string whose known values come from the model.
+        // filter references its family's string enum schema from the model.
         o.AddOperationTransformer(
             (operation, context, _) =>
             {
@@ -299,6 +327,7 @@ internal static partial class ActaOpenApiDocument
                         _ => new OpenApiSchema
                         {
                             Type = JsonSchemaType.String,
+                            MaxLength = QueryMaxLength(doc.Name, context.Description.RelativePath),
                             Pattern = QueryPattern(doc.Name, context.Description.RelativePath, doc.Required),
                         },
                     };
@@ -345,8 +374,7 @@ internal static partial class ActaOpenApiDocument
                 return Task.CompletedTask;
             }
         );
-        // A payload read answers the stored bytes themselves: any JSON value as JSON, any other format as raw bytes, which
-        // OpenAPI 3.1 describes as a media type without a schema.
+        // A payload read streams raw stored bytes as application/octet-stream with X-Acta-Payload-Format.
         o.AddOperationTransformer(
             (operation, context, _) =>
             {
@@ -360,8 +388,15 @@ internal static partial class ActaOpenApiDocument
                 {
                     payload.Content = new Dictionary<string, OpenApiMediaType>(StringComparer.Ordinal)
                     {
-                        [RawPayload.JsonContentType] = new() { Schema = new OpenApiSchema { Description = StoredJsonDescription } },
-                        [RawPayload.BinaryContentType] = new(),
+                        [RawPayload.BinaryContentType] = new()
+                        {
+                            Schema = new OpenApiSchema
+                            {
+                                Type = JsonSchemaType.String,
+                                Format = "binary",
+                                Description = "The stored payload bytes in their declared format.",
+                            },
+                        },
                     };
                 }
                 return Task.CompletedTask;
@@ -381,10 +416,16 @@ internal static partial class ActaOpenApiDocument
                             success.Headers[headerDoc.Name] = new OpenApiHeader
                             {
                                 Description = headerDoc.Description,
-                                Schema = new OpenApiSchema
-                                {
-                                    Type = headerDoc.Name == RawPayload.FormatHeader ? JsonSchemaType.Integer : JsonSchemaType.String,
-                                },
+                                Schema =
+                                    headerDoc.Name == RawPayload.FormatHeader
+                                        ? new OpenApiSchema
+                                        {
+                                            Type = JsonSchemaType.Integer,
+                                            Format = "int32",
+                                            Minimum = "0",
+                                            Maximum = byte.MaxValue.ToString(CultureInfo.InvariantCulture),
+                                        }
+                                        : new OpenApiSchema { Type = JsonSchemaType.String },
                             };
                         }
                     }
@@ -436,7 +477,7 @@ internal static partial class ActaOpenApiDocument
         );
     }
 
-    // An enum is an open string whose known values the serializer writes; a ref is its string, and so is a number the
+    // An enum is a string enum with the wire values the serializer writes; a ref is its string, and so is a number the
     // serializer writes as a string, an id's digits. An object leaves markers for the members its serializer omits when
     // null, the ones it refuses when absent, and the get-only ones whose getter never returns null: the generator types a
     // member nullable when its setter may take null, and with no setter at all it always does.
@@ -446,9 +487,8 @@ internal static partial class ActaOpenApiDocument
         if (type.IsEnum)
         {
             schema.Type = context.JsonTypeInfo.Type == type ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
-            schema.Enum = null;
+            schema.Enum = EnumValues(type);
             schema.Extensions ??= new Dictionary<string, IOpenApiExtension>(StringComparer.Ordinal);
-            schema.Extensions[KnownValuesExtension] = new JsonNodeExtension(KnownValues(type));
             schema.Extensions[EnumMarker] = new JsonNodeExtension(JsonValue.Create(type.Name));
         }
         else if (type == typeof(JobRef) || type == typeof(AlertRef) || type == typeof(WorkerRef))
@@ -492,7 +532,7 @@ internal static partial class ActaOpenApiDocument
     {
         var schemas = document.Components?.Schemas ?? new Dictionary<string, IOpenApiSchema>();
         UseEnumComponents(schemas);
-        InlineAnyJson(document, schemas);
+        UseJsonValueSchema(document, schemas);
         // A ref is one non-null string component, as a code is; a nullable member says so beside its reference.
         foreach (var name in new[] { nameof(JobRef), nameof(AlertRef), nameof(WorkerRef) })
         {
@@ -548,13 +588,16 @@ internal static partial class ActaOpenApiDocument
             }
             if (requests.Contains(name))
             {
-                // Unknown members are refused.
+                // Request-only schemas forbid unknown members; schemas shared with responses stay open for forward compatibility.
                 foreach (var member in handlerRequired)
                 {
                     properties[member] = WithoutNull(properties[member]);
                 }
                 schema.Required = requestRequired;
-                schema.AdditionalPropertiesAllowed = false;
+                if (!responses.Contains(name))
+                {
+                    schema.AdditionalPropertiesAllowed = false;
+                }
             }
         }
 
@@ -576,6 +619,7 @@ internal static partial class ActaOpenApiDocument
         if (schemas.TryGetValue(nameof(JobPayloadBody), out var envelope) && envelope is OpenApiSchema { Properties: { } payload } body)
         {
             body.MinProperties = 1;
+            payload["json"] = new OpenApiSchemaReference(JsonValueSchema);
             if (payload.TryGetValue("formatId", out var formatId) && formatId is OpenApiSchema id)
             {
                 id.Minimum = 1.ToString(CultureInfo.InvariantCulture);
@@ -601,6 +645,7 @@ internal static partial class ActaOpenApiDocument
         }
 
         ApplyRequestRules(schemas);
+        NormalizeIntegerFormats(schemas);
 
         if (
             schemas.TryGetValue("ProblemDetails", out var problem)
@@ -616,17 +661,13 @@ internal static partial class ActaOpenApiDocument
                     + $"names a ledger the host does not answer for, and {RouteTable.LedgerRequiredReasonCode} where that "
                     + $"header is needed and missing; and a 502 answers {RouteTable.LedgerUnreachableReasonCode} when the host "
                     + "could not reach the ledger named.",
-                Extensions = new Dictionary<string, IOpenApiExtension>(StringComparer.Ordinal)
-                {
-                    [KnownValuesExtension] = new JsonNodeExtension(
-                        new JsonArray([
-                            .. Enum.GetValues<EnqueueRejectionReason>().Select(r => (JsonNode)ReasonCode(r)),
-                            RouteTable.LedgerMismatchReasonCode,
-                            RouteTable.LedgerRequiredReasonCode,
-                            RouteTable.LedgerUnreachableReasonCode,
-                        ])
-                    ),
-                },
+                Enum =
+                [
+                    .. Enum.GetValues<EnqueueRejectionReason>().Select(r => (JsonNode)ReasonCode(r)),
+                    (JsonNode)RouteTable.LedgerMismatchReasonCode,
+                    (JsonNode)RouteTable.LedgerRequiredReasonCode,
+                    (JsonNode)RouteTable.LedgerUnreachableReasonCode,
+                ],
             };
             problemProperties["reasonCode"] = new OpenApiSchemaReference("ProblemReasonCode")
             {
@@ -655,25 +696,20 @@ internal static partial class ActaOpenApiDocument
             schemas[nameof(DbProvider)] = new OpenApiSchema
             {
                 Type = JsonSchemaType.String,
-                Extensions = new Dictionary<string, IOpenApiExtension>(StringComparer.Ordinal)
-                {
-                    [KnownValuesExtension] = new JsonNodeExtension(
-                        new JsonArray([.. Enum.GetValues<DbProvider>().Select(p => (JsonNode)GetCapabilitiesEndpoint.ProviderCode(p))])
-                    ),
-                },
+                Enum = [.. Enum.GetValues<DbProvider>().Select(p => (JsonNode)GetCapabilitiesEndpoint.ProviderCode(p))],
             };
             capabilityProperties["provider"] = new OpenApiSchema
             {
-                OneOf = [new OpenApiSchema { Type = JsonSchemaType.Null }, new OpenApiSchemaReference(nameof(DbProvider))],
+                OneOf = [new OpenApiSchemaReference(nameof(DbProvider)), new OpenApiSchema { Type = JsonSchemaType.Null }],
             };
         }
 
         // Once every member has its final schema, so no later replacement drops its text.
         docs.Describe(schemas);
-        DescribeKnownValues(schemas);
+        DescribeEnumValues(schemas);
 
-        // The confirmation is no parameter of any operation, since a JSON body or a bearer token passes it as well as the
-        // header does; the introduction states the rule once.
+        // The confirmation header is an optional parameter on control operations (a JSON body or bearer token satisfies
+        // the check as well), and the introduction states the rule once for the mount.
         if (confirmationHeader is not null)
         {
             document.Info.Description += "\n\n" + ConfirmationRule(confirmationHeader);
@@ -694,6 +730,9 @@ internal static partial class ActaOpenApiDocument
                 Description = "The mount's API root; a host that maps Acta elsewhere serves it there.",
             },
         ];
+
+        // Optional bearer auth scheme and reusable protocol headers, plus default problem response.
+        ConfigureSecurityAndProtocolHeaders(document, confirmationHeader);
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (path, item) in document.Paths)
@@ -718,7 +757,18 @@ internal static partial class ActaOpenApiDocument
                     }
                     byStatus[code] = response;
                 }
+                byStatus["default"] = new OpenApiResponseReference(DefaultErrorResponse);
                 operation.Responses = byStatus;
+
+                operation.Parameters ??= [];
+                if (!string.Equals(operation.OperationId, "listLedgers", StringComparison.Ordinal))
+                {
+                    operation.Parameters.Add(new OpenApiParameterReference(LedgerHeaderParameter));
+                }
+                if (confirmationHeader is not null && method != HttpMethod.Get)
+                {
+                    operation.Parameters.Add(new OpenApiParameterReference(ControlConfirmationHeaderParameter));
+                }
 
                 if (string.IsNullOrEmpty(operation.OperationId) || !ids.Add(operation.OperationId))
                 {
@@ -733,6 +783,8 @@ internal static partial class ActaOpenApiDocument
         {
             tag.Description ??= TagDescriptions.GetValueOrDefault(tag.Name!);
         }
+
+        DeduplicateComponents(document);
     }
 
     private static readonly Dictionary<string, string> ProblemMembers = new(StringComparer.Ordinal)
@@ -764,7 +816,7 @@ internal static partial class ActaOpenApiDocument
                         schemas[name] = new OpenApiSchema
                         {
                             Type = JsonSchemaType.String,
-                            Extensions = new Dictionary<string, IOpenApiExtension>(inline.Extensions!, StringComparer.Ordinal),
+                            Enum = inline.Enum is { } values ? [.. values.Select(v => v.DeepClone())] : null,
                         };
                     }
                     IOpenApiSchema reference = new OpenApiSchemaReference(name);
@@ -772,7 +824,7 @@ internal static partial class ActaOpenApiDocument
                         inline.Type?.HasFlag(JsonSchemaType.Null) == true
                             ? new OpenApiSchema
                             {
-                                OneOf = [new OpenApiSchema { Type = JsonSchemaType.Null }, reference],
+                                OneOf = [reference, new OpenApiSchema { Type = JsonSchemaType.Null }],
                                 Description = inline.Description,
                             }
                             : reference;
@@ -781,14 +833,15 @@ internal static partial class ActaOpenApiDocument
         }
     }
 
-    // Raw JSON is any JSON value, written where it is used rather than as a component a client would generate a type for.
-    // A body says so itself; a member is described later from its record's docs, as every member is.
-    private static void InlineAnyJson(OpenApiDocument document, IDictionary<string, IOpenApiSchema> schemas)
+    // Raw JSON is any JSON value, referenced through one named JsonValue component so code generators
+    // emit a clean alias instead of anonymous inline response/request classes.
+    private static void UseJsonValueSchema(OpenApiDocument document, IDictionary<string, IOpenApiSchema> schemas)
     {
-        if (!schemas.Remove(nameof(JsonElement)))
+        schemas.Remove(nameof(JsonElement));
+        schemas[JsonValueSchema] = new OpenApiSchema
         {
-            return;
-        }
+            Description = "Any JSON value: an object, array, string, number, boolean, or null.",
+        };
 
         static bool IsAnyJson(IOpenApiSchema? schema) => schema is OpenApiSchemaReference { Reference.Id: nameof(JsonElement) };
         foreach (
@@ -798,15 +851,121 @@ internal static partial class ActaOpenApiDocument
                 .Where(media => IsAnyJson(media.Schema))
         )
         {
-            media.Schema = AnyJson();
+            media.Schema = new OpenApiSchemaReference(JsonValueSchema);
         }
         foreach (var schema in schemas.Values.OfType<OpenApiSchema>())
         {
             foreach (var (member, _) in schema.Properties?.Where(property => IsAnyJson(property.Value)).ToList() ?? [])
             {
-                schema.Properties![member] = new OpenApiSchema();
+                schema.Properties![member] = new OpenApiSchemaReference(JsonValueSchema);
             }
         }
+    }
+
+    // Standard OpenAPI integer formats are int32 and int64; normalize byte's non-standard uint8 format.
+    private static void NormalizeIntegerFormats(IDictionary<string, IOpenApiSchema> schemas)
+    {
+        foreach (var schema in schemas.Values)
+        {
+            Walk(schema);
+        }
+
+        static void Walk(IOpenApiSchema? entry)
+        {
+            if (entry is not OpenApiSchema schema)
+            {
+                return;
+            }
+            if (string.Equals(schema.Format, "uint8", StringComparison.Ordinal))
+            {
+                schema.Format = "int32";
+                schema.Minimum ??= "0";
+                schema.Maximum ??= byte.MaxValue.ToString(CultureInfo.InvariantCulture);
+            }
+            foreach (var prop in schema.Properties?.Values ?? [])
+            {
+                Walk(prop);
+            }
+            Walk(schema.Items);
+            Walk(schema.AdditionalProperties);
+            foreach (var branch in (schema.OneOf ?? []).Concat(schema.AnyOf ?? []).Concat(schema.AllOf ?? []))
+            {
+                Walk(branch);
+            }
+        }
+    }
+
+    private static void ConfigureSecurityAndProtocolHeaders(OpenApiDocument document, string? confirmationHeader)
+    {
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>(StringComparer.Ordinal);
+        document.Components.SecuritySchemes[BearerSecurityScheme] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            Description = "Optional bearer credential; the host configures authentication and permission checks.",
+        };
+        document.Security =
+        [
+            new OpenApiSecurityRequirement(),
+            new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(BearerSecurityScheme, document)] = [] },
+        ];
+
+        document.Components.Parameters ??= new Dictionary<string, IOpenApiParameter>(StringComparer.Ordinal);
+        document.Components.Parameters[LedgerHeaderParameter] = new OpenApiParameter
+        {
+            Name = LedgerSender.LedgerHeader,
+            In = ParameterLocation.Header,
+            Required = false,
+            Description = "Target ledger name on a named-ledger host or hub; omit on an unnamed host.",
+            Schema = new OpenApiSchema
+            {
+                Type = JsonSchemaType.String,
+                MaxLength = NameSyntax.MaxLedgerNameLength,
+                Pattern = LedgerNamePattern,
+            },
+        };
+        if (confirmationHeader is not null)
+        {
+            document.Components.Parameters[ControlConfirmationHeaderParameter] = new OpenApiParameter
+            {
+                Name = confirmationHeader,
+                In = ParameterLocation.Header,
+                Required = false,
+                Description =
+                    "Set to true on control calls sent without a JSON body or bearer token to prove the call is not a cross-site form post.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.String, Pattern = "^true$" },
+            };
+        }
+
+        document.Components.Responses ??= new Dictionary<string, IOpenApiResponse>(StringComparer.Ordinal);
+        document.Components.Responses[DefaultErrorResponse] = new OpenApiResponse
+        {
+            Description =
+                "An unexpected error response, such as a gateway error or rate limit; the problem document describes the failure.",
+            Content = new Dictionary<string, OpenApiMediaType>(StringComparer.Ordinal)
+            {
+                ["application/problem+json"] = new()
+                {
+                    Schema = new OpenApiSchemaReference("ProblemDetails"),
+                    Examples = new Dictionary<string, IOpenApiExample>(StringComparer.Ordinal)
+                    {
+                        ["ledgerUnreachable"] = new OpenApiExample
+                        {
+                            Value = new JsonObject
+                            {
+                                ["type"] = "https://tools.ietf.org/html/rfc9110#section-15.6.3",
+                                ["title"] = "Ledger unreachable.",
+                                ["status"] = 502,
+                                ["detail"] = "Ledger 'us' did not answer.",
+                                ["reasonCode"] = RouteTable.LedgerUnreachableReasonCode,
+                            },
+                        },
+                    },
+                },
+            },
+        };
     }
 
     private static OpenApiSchema AnyJson() => new() { Description = "Any JSON value, kept as sent." };
@@ -822,24 +981,18 @@ internal static partial class ActaOpenApiDocument
         }
     }
 
-    private const string StoredJsonDescription = "The stored JSON payload, one JSON value.";
-
-    // A code reads as well as it parses: its description lists the known values, with what each means where its family's
-    // [Code] says so, and ends saying others may appear; its example is the first value that is not "unspecified".
-    private static void DescribeKnownValues(IDictionary<string, IOpenApiSchema> schemas)
+    // A code reads as well as it parses: its description lists every enum value with what each means where its
+    // family's [Code] says so, and its example is the first value that is not "unspecified".
+    private static void DescribeEnumValues(IDictionary<string, IOpenApiSchema> schemas)
     {
         foreach (var (name, entry) in schemas)
         {
-            if (
-                entry is not OpenApiSchema schema
-                || schema.Extensions?.TryGetValue(KnownValuesExtension, out var extension) != true
-                || extension is not JsonNodeExtension { Node: JsonArray known }
-            )
+            if (entry is not OpenApiSchema { Enum: { Count: > 0 } enumValues } schema)
             {
                 continue;
             }
 
-            var values = known.Select(value => value!.GetValue<string>()).ToList();
+            var values = enumValues.Select(value => value!.GetValue<string>()).ToList();
             var family = typeof(IJobs)
                 .Assembly.GetTypes()
                 .Concat(typeof(ActaApiJsonContext).Assembly.GetTypes())
@@ -851,13 +1004,10 @@ internal static partial class ActaOpenApiDocument
                     .ToList();
             var list =
                 meanings.Count == values.Count && meanings.All(meaning => meaning is not null)
-                    ? "Known values:\n" + string.Join("\n", values.Select((value, i) => $"- {value}: {meanings[i]}"))
-                    : $"Known values: {string.Join(", ", values)}.";
-            schema.Description = string.Join(
-                "\n\n",
-                new[] { schema.Description, list, OtherValuesMayAppear }.Where(text => !string.IsNullOrEmpty(text))
-            );
-            // OpenAPI 3.1 takes a schema's examples as JSON Schema's array; the single example keyword is deprecated there.
+                    ? "Values:\n" + string.Join("\n", values.Select((value, i) => $"- {value}: {meanings[i]}"))
+                    : $"Values: {string.Join(", ", values)}.";
+            schema.Description = string.Join("\n\n", new[] { schema.Description, list }.Where(text => !string.IsNullOrEmpty(text)));
+            // OpenAPI 3.1 takes a schema's examples as JSON Schema's array; the 3.0 companion downgrades to singular example.
             schema.Examples = [JsonValue.Create(values.Find(value => value != "unspecified") ?? values[0])];
         }
     }
@@ -947,21 +1097,21 @@ internal static partial class ActaOpenApiDocument
         + "where the host has not enabled controls. A control whose request object is optional acts with its defaults when the "
         + "request has no body, with or without a JSON content type. A signal raise takes any JSON value instead, and no "
         + "bytes raise a presence-only signal. POST /jobs answers 201 when it inserted the job and 200 when an idempotency key matched an "
-        + "existing one, with the job's URL in Location either way. A string carrying x-acta-known-values is an open set: "
-        + "compare against the known values and keep any other value as it is. The document declares no security scheme: "
-        + "the host adds its own authentication, which a client sends as the host asks. Each operation names the permission it "
-        + "needs in x-acta-permission; where the host turns permission checks on, a call with no credential answers 401, and one "
-        + "whose caller lacks the permission answers 403."
+        + "existing one, with the job's URL in Location either way. Payload downloads stream raw bytes as "
+        + "application/octet-stream with X-Acta-Payload-Format naming the format id (1 for UTF-8 JSON). "
+        + "Code schemas declare standard enum values. The document declares optional HTTP bearer "
+        + "authentication (bearerAuth); the host configures its own authentication, which a client sends as the host asks. "
+        + "Each operation names the permission it needs in x-acta-permission; where the host turns permission checks on, a call "
+        + "with no credential answers 401, and one whose caller lacks the permission answers 403."
         + "\n\n"
         + LedgerRule;
 
-    // The introduction's paragraph on the header that names a request's ledger, which is no parameter of any operation:
-    // a host whose ledger has no name takes none.
+    // The introduction's paragraph on the optional X-Acta-Ledger header, declared on every operation except GET /ledgers.
     private const string LedgerRule =
         $"A host whose ledger has a name answers a request only when its {LedgerSender.LedgerHeader} header names a ledger: the "
         + "host's own, or one the host reaches by that ledger's API, which it sends the request on to and answers from, with "
-        + $"{LedgerSender.LedgerHeader} on the answer naming the ledger it came from. GET /ledgers lists the names; it and GET "
-        + "/capabilities take no header, and capabilities without one answers for the host's own ledger. Without the header "
+        + $"{LedgerSender.LedgerHeader} on the answer naming the ledger it came from. Every operation except GET /ledgers accepts "
+        + $"{LedgerSender.LedgerHeader}; GET /capabilities without one answers for the host's own ledger. Without the header "
         + $"such a host answers 400 with the reasonCode {RouteTable.LedgerRequiredReasonCode}; for a name it does not answer "
         + $"for, 400 with {RouteTable.LedgerMismatchReasonCode}; and when it cannot reach the ledger, 502 with "
         + $"{RouteTable.LedgerUnreachableReasonCode}, which no operation lists. A host whose ledger has no name takes no "

@@ -16,7 +16,7 @@ internal static class AlertsEndpoints
                 "/alerts",
                 new("listAlerts", ActaPermissions.Read),
                 "List alerts",
-                ActaApiJsonContext.Relaxed.ListAlertsResponse,
+                ActaApiResponseJsonContext.Relaxed.ListAlertsResponse,
                 static query =>
                     (
                         Query: new ListAlertsQuery(
@@ -68,7 +68,7 @@ internal static class AlertsEndpoints
             new("getAlert", ActaPermissions.Read),
             "Read one alert",
             "Alert",
-            ActaApiJsonContext.Relaxed.GetAlertResponse,
+            ActaApiResponseJsonContext.Relaxed.GetAlertResponse,
             static (http, call) => call.Jobs.Alerts.GetAsync(RouteKeys.Alert(http), call.Ct)
         );
 
@@ -78,6 +78,7 @@ internal static class AlertsEndpoints
             "Acknowledge the alert: an operator has seen it",
             options,
             ActaApiJsonContext.Relaxed.AcknowledgeAlertRequest,
+            ActaApiResponseJsonContext.Relaxed.AcknowledgeAlertResponse,
             "Invalid alert command.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             RouteKeys.Alert,
@@ -89,6 +90,7 @@ internal static class AlertsEndpoints
             "Resolve the alert: its cause is handled",
             options,
             ActaApiJsonContext.Relaxed.ResolveAlertRequest,
+            ActaApiResponseJsonContext.Relaxed.ResolveAlertResponse,
             "Invalid alert command.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             RouteKeys.Alert,

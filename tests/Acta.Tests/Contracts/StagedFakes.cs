@@ -63,6 +63,7 @@ internal static class StagedFakes
             var found = await get(job, ct);
             return found?.JobId == 42 ? Job : found;
         };
+        jobs.GetStatus = (job, _) => Task.FromResult<GetJobStatusResponse?>(IsFound(job) ? new(Job.Status) : null);
         jobs.Explain = (job, _) => Task.FromResult<ExplainJobResponse?>(IsFound(job) ? Explanation : null);
         jobs.GetLineageMap = (job, _, _) => Task.FromResult<GetJobLineageMapResponse?>(IsFound(job) ? Lineage : null);
 
@@ -132,6 +133,14 @@ internal static class StagedFakes
                     "Enqueue rejected: one or more rows reference a suspended namespace."
                 )
                 : enqueue(request, ct);
+        var enqueueJobs = jobs.EnqueueJobs;
+        jobs.EnqueueJobs = (requests, ct) =>
+            requests.Any(r => r.JobNamespace == "rejected")
+                ? throw new EnqueueRejectedException(
+                    EnqueueRejectionReason.NamespaceSuspended,
+                    "Enqueue rejected: one or more rows reference a suspended namespace."
+                )
+                : enqueueJobs(requests, ct);
         var quarantined = fakes.Outbox.ListQuarantined;
         fakes.Outbox.ListQuarantined = (query, ct) =>
             query.JobNamespace == "rejected"
@@ -155,6 +164,22 @@ internal static class StagedFakes
             calendar.CalendarName == "unevaluable"
                 ? throw Unevaluable()
                 : previewCalendar(calendar, version, fromUtc, count, timeZoneId, ct);
+        var publishCalendar = fakes.Calendars.Publish;
+        fakes.Calendars.Publish = (calendar, candidateVersion, expectedCurrentVersion, overdue, reason, actor, ct) =>
+            calendar.CalendarName == "unevaluable"
+                ? throw Unevaluable()
+                : publishCalendar(calendar, candidateVersion, expectedCurrentVersion, overdue, reason, actor, ct);
+        var saveDraft = fakes.Calendars.SaveDraft;
+        var savedDrafts = new HashSet<(CalendarLookup, string)>();
+        fakes.Calendars.SaveDraft = async (calendar, role, definition, expectedLatestVersion, reason, actor, ct) =>
+        {
+            var result = await saveDraft(calendar, role, definition, expectedLatestVersion, reason, actor, ct);
+            if (result.Action == ControlAction.Applied && !savedDrafts.Add((calendar, definition)))
+            {
+                return result with { Action = ControlAction.AlreadyInState };
+            }
+            return result;
+        };
         var upsert = fakes.Tags.Upsert;
         fakes.Tags.Upsert = (target, tag, ct) =>
             IsMissing(target) ? Task.FromResult(new UpsertTagResponse(ControlAction.NotFound)) : upsert(target, tag, ct);

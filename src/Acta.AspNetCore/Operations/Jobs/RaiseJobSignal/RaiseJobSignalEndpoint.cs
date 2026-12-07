@@ -17,7 +17,7 @@ internal static class RaiseJobSignalEndpoint
         controls
             .MapPost(
                 "/jobs/{jobRef}/signals/{signalName}",
-                async (
+                async Task<IResult> (
                     string jobRef,
                     string signalName,
                     HttpContext http,
@@ -33,10 +33,10 @@ internal static class RaiseJobSignalEndpoint
 
                     try
                     {
-                        signalName = NameSyntax.Canonicalize(
+                        signalName = HttpBoundaryValidation.CanonicalizeName(
                             signalName,
                             nameof(signalName),
-                            NameSyntax.ExtendedMaxLength,
+                            HttpBoundaryValidation.ExtendedNameMaxLength,
                             reserveSystem: true
                         );
                     }
@@ -47,7 +47,7 @@ internal static class RaiseJobSignalEndpoint
 
                     var (bytes, error) = await ControlEndpointValidation.ReadOptionalJsonBytesAsync(
                         http,
-                        jobsOptions.Value.MaxInlinePayloadBytes,
+                        jobsOptions.Value.Advanced.MaxInlinePayloadBytes,
                         ct
                     );
                     if (error is not null)
@@ -59,15 +59,18 @@ internal static class RaiseJobSignalEndpoint
                     JobPayload payload;
                     try
                     {
-                        payload = bytes is null ? JobPayload.None : JobPayload.FromBytes(JobPayloadFormat.Json, bytes);
+                        payload = bytes is null ? JobPayload.None : HttpBoundaryValidation.FromOwnedJsonBytes(bytes, "body");
                     }
                     catch (ArgumentException ex)
                     {
                         return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal value.", ex.Message);
                     }
 
-                    return await jobs.ControlAsOperatorAsync(http, "Invalid request.", acting =>
-                        acting.RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, ct)
+                    return await jobs.ControlAsOperatorAsync(
+                        http,
+                        "Invalid request.",
+                        ActaApiResponseJsonContext.Relaxed.RaiseJobSignalResponse,
+                        acting => acting.RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, ct)
                     );
                 }
             )

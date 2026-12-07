@@ -409,19 +409,18 @@ public sealed class DashboardApiEndpointTests
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
     }
 
-    // Explain and lineage are panels of GET /jobs/{ref}/detail (JobDetailEndpointTests) and have no route
-    // of their own. The input and the result do: each is a payload read, the payload itself as the body.
+    // Explain, lineage, and status each expose an atomic route beside GET /jobs/{ref}/detail; input and result serve raw payloads.
     [Fact]
-    public async Task Explain_and_lineage_are_read_through_the_detail()
+    public async Task Explain_lineage_and_status_have_atomic_routes()
     {
         var (app, client) = await TestDashboardHost.StartAsync();
         await using var _ = app;
         var ct = TestContext.Current.CancellationToken;
 
-        foreach (var segment in new[] { "explain", "lineage" })
+        foreach (var segment in new[] { "explain", "lineage", "status" })
         {
             var response = await client.GetAsync($"/acta/api/v1/jobs/{Found}/{segment}", ct);
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
         var result = await client.GetAsync($"/acta/api/v1/jobs/{Found}/result", ct);

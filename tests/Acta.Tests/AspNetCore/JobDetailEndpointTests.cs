@@ -187,7 +187,8 @@ public sealed class JobDetailEndpointTests
         var response = await client.GetAsync($"/acta/api/v1/jobs/{Found}/input", ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("application/octet-stream", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("1", Assert.Single(response.Headers.GetValues("X-Acta-Payload-Format")));
         Assert.Equal(Encoding.UTF8.GetBytes(stored), await response.Content.ReadAsByteArrayAsync(ct));
     }
 

@@ -16,7 +16,7 @@ internal static class OutboxEndpoints
             "/outbox/sources",
             new("listOutboxSources", ActaPermissions.Read),
             "List outbox relay sources with backlog and quarantine totals",
-            ActaApiJsonContext.Relaxed.ListOutboxSourcesResponse,
+            ActaApiResponseJsonContext.Relaxed.ListOutboxSourcesResponse,
             static query => new ListOutboxSourcesQuery(
                 JobNamespace: query.Text("jobNamespace"),
                 PageSize: query.Int("pageSize"),
@@ -33,7 +33,7 @@ internal static class OutboxEndpoints
                 "/outbox/{jobNamespace}/quarantined",
                 new("listQuarantinedOutbox", ActaPermissions.Read),
                 "List a relay source's quarantined staging rows",
-                ActaApiJsonContext.Relaxed.ListQuarantinedOutboxResponse,
+                ActaApiResponseJsonContext.Relaxed.ListQuarantinedOutboxResponse,
                 static query => new ListQuarantinedOutboxQuery(
                     query.Route("jobNamespace"),
                     PageSize: query.Int("pageSize"),
@@ -62,6 +62,7 @@ internal static class OutboxEndpoints
             "Return quarantined outbox rows to pending; the next relay pass applies it",
             options,
             ActaApiJsonContext.Relaxed.RequeueOutboxRequest,
+            ActaApiResponseJsonContext.Relaxed.RequeueOutboxResponse,
             "Invalid outbox command.",
             [StatusCodes.Status202Accepted, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Namespace,
@@ -73,6 +74,7 @@ internal static class OutboxEndpoints
             "Delete quarantined outbox rows, keeping the ids as audit evidence",
             options,
             ActaApiJsonContext.Relaxed.DiscardOutboxRequest,
+            ActaApiResponseJsonContext.Relaxed.DiscardOutboxResponse,
             "Invalid outbox command.",
             [StatusCodes.Status202Accepted, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Namespace,

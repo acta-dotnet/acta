@@ -4,20 +4,17 @@ using Microsoft.OpenApi;
 
 namespace Acta.Tests.Contracts;
 
-// What the server's parsers and validators hold a request to beyond its types, as JSON Schema keywords. A pattern accepts
-// exactly what its parser accepts, written over the raw value the parser is given: a name or key the parser trims and
-// folds to lowercase matches with the white space around it and in any case. Each is ECMA-262 with every character
-// outside printable ASCII escaped. OpenApiContractTests runs each parser against its pattern, and each bound against the
-// route that holds it.
+// What the server's parsers and validators hold a request to beyond its types, as portable RE2/POSIX/ECMA-262
+// JSON Schema keywords (no lookarounds, no \uXXXX regex escapes). Length caps use maxLength rather than lookaheads;
+// server-enforced reservations (such as the sys. prefix) stay in member descriptions so Go (RE2) and Rust (regex)
+// client generators compile every pattern without errors.
 internal static partial class ActaOpenApiDocument
 {
-    /// <summary>The white space <c>string.Trim</c> removes: every character <c>char.IsWhiteSpace</c> answers true for.</summary>
-    public const string TrimmedSpace = "[\\t-\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]";
+    private const string NameSegment = "[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?";
+    private const string NameCharacter = "[-.0-9A-Za-z]";
 
-    // A name's characters before the fold to lowercase: ASCII letters in either case, digits, and the Kelvin sign, the one
-    // other character whose lowercase is ASCII (k).
-    private const string NameSegment = "[A-Za-z\\u212A](?:[-0-9A-Za-z\\u212A]*[0-9A-Za-z\\u212A])?";
-    private const string NameCharacter = "[-.0-9A-Za-z\\u212A]";
+    /// <summary>A ledger name: 1 to 16 lowercase letters, digits, or hyphens, starting with a letter and not ending with a hyphen.</summary>
+    public const string LedgerNamePattern = "^[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?$";
 
     /// <summary>A job ref as every job route reads it: job_, then 32 hex digits in either case, then an address or nothing.</summary>
     public const string JobRefPattern = "^job_[0-9A-Fa-f]{32}" + AddressPattern;
@@ -35,41 +32,27 @@ internal static partial class ActaOpenApiDocument
     /// <summary>A 64-bit id the serializer writes as a string, as an event's ids are: decimal digits with no leading zero.</summary>
     private const string DigitsPattern = "^[1-9][0-9]*$";
 
-    /// <summary>Display text Acta keeps as given, such as a tag value: no control character.</summary>
-    public const string DisplayValuePattern = "^[^\\u0000-\\u001F\\u007F-\\u009F]*$";
+    /// <summary>Display text Acta keeps as given, such as a tag value: no ASCII control character (C1 controls also refused server-side).</summary>
+    public const string DisplayValuePattern = "^[^\\x00-\\x1F\\x7F]*$";
 
     /// <summary>Printable ASCII, the space included, as a runbook URL is.</summary>
     public const string PrintableAsciiPattern = "^[ -~]*$";
 
     /// <summary>
-    /// A name as <c>NameSyntax.Canonicalize</c> takes it: dotted kebab once trimmed and lowercased, at most
-    /// <paramref name="maxLength"/> characters when one is given, and neither sys nor under sys. when
-    /// <paramref name="reserveSystem"/> is set.
+    /// A dotted-kebab name in RE2/ECMA-262 portable syntax. Length caps are emitted via <c>maxLength</c> and
+    /// <c>sys.</c> reservations are enforced server-side.
     /// </summary>
-    public static string NamePattern(int? maxLength = null, bool reserveSystem = false) =>
-        "^"
-        + TrimmedSpace
-        + "*"
-        + (maxLength is { } max ? $"(?={NameCharacter}{{1,{max}}}{TrimmedSpace}*$)" : "")
-        + (reserveSystem ? $"(?![Ss][Yy][Ss](?:\\.|{TrimmedSpace}*$))" : "")
-        + NameSegment
-        + "(?:\\."
-        + NameSegment
-        + ")*"
-        + TrimmedSpace
-        + "*$";
+    public static string NamePattern() => "^" + NameSegment + "(?:\\." + NameSegment + ")*$";
 
     /// <summary>
-    /// A key as <c>KeySyntax.Canonicalize</c> takes it: once trimmed, 1 to <paramref name="maxLength"/> printable ASCII
-    /// characters without white space, and with <paramref name="reserveSystem"/> not starting sys. in any case, as a
-    /// idempotency key at enqueue.
+    /// A caller-supplied key in RE2/ECMA-262 portable syntax: 1 to <paramref name="maxLength"/> printable ASCII
+    /// characters without white space. Any <c>sys.</c> reservation is enforced server-side.
     /// </summary>
-    public static string KeyPattern(int maxLength, bool reserveSystem = false) =>
-        "^" + TrimmedSpace + "*" + (reserveSystem ? "(?![Ss][Yy][Ss]\\.)" : "") + $"[!-~]{{1,{maxLength}}}" + TrimmedSpace + "*$";
+    public static string KeyPattern(int maxLength) => $"^[!-~]{{1,{maxLength.ToString(CultureInfo.InvariantCulture)}}}$";
 
     /// <summary>
     /// One rule a handler or validator holds a request member to beyond its type, written into the member's schema:
-    /// <c>minimum</c>, <c>maximum</c>, <c>maxLength</c>, <c>maxItems</c>, and <c>pattern</c> as given.
+    /// <c>minimum</c>, <c>maximum</c>, <c>maxLength</c>, <c>minItems</c>, <c>maxItems</c>, and <c>pattern</c> as given.
     /// </summary>
     public sealed record MemberRule(
         string Schema,
@@ -77,26 +60,45 @@ internal static partial class ActaOpenApiDocument
         int? Minimum = null,
         int? Maximum = null,
         int? MaxLength = null,
+        int? MinItems = null,
         int? MaxItems = null,
-        string? Pattern = null
+        string? Pattern = null,
+        bool ReservesSystem = false
     );
 
     /// <summary>The request members' rules; <c>OpenApiContractTests</c> proves each against the route that holds it.</summary>
     public static readonly MemberRule[] RequestMemberRules =
     [
-        new("EnqueueJobRequest", "jobNamespace", Pattern: NamePattern(NameSyntax.DefaultMaxLength, reserveSystem: true)),
-        new("EnqueueJobRequest", "jobName", Pattern: NamePattern(NameSyntax.ExtendedMaxLength, reserveSystem: true)),
-        new("EnqueueJobRequest", "idempotencyKey", Pattern: KeyPattern(IdempotencyKey.MaxLength, reserveSystem: true)),
-        new("EnqueueJobRequest", "correlationKey", Pattern: KeyPattern(NameSyntax.DefaultMaxLength)),
-        new("EnqueueJobRequest", "tenantName", Pattern: NamePattern(NameSyntax.ExtendedMaxLength, reserveSystem: true)),
+        new("EnqueueJobRequest", "jobNamespace", MaxLength: NameSyntax.DefaultMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new("EnqueueJobRequest", "jobName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new(
+            "EnqueueJobRequest",
+            "idempotencyKey",
+            MaxLength: IdempotencyKey.MaxLength,
+            Pattern: KeyPattern(IdempotencyKey.MaxLength),
+            ReservesSystem: true
+        ),
+        new(
+            "EnqueueJobRequest",
+            "correlationKey",
+            MaxLength: NameSyntax.DefaultMaxLength,
+            Pattern: KeyPattern(NameSyntax.DefaultMaxLength)
+        ),
+        new("EnqueueJobRequest", "tenantName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
         new("EnqueueJobRequest", "delaySeconds", Minimum: 0),
-        new("EnqueueJobRequest", "lane", Pattern: NamePattern(NameSyntax.ExtendedMaxLength, reserveSystem: true)),
-        new("EnqueueJobRequest", "concurrencyKey", Pattern: KeyPattern(NameSyntax.ExtendedMaxLength)),
+        new("EnqueueJobRequest", "lane", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new(
+            "EnqueueJobRequest",
+            "concurrencyKey",
+            MaxLength: NameSyntax.ExtendedMaxLength,
+            Pattern: KeyPattern(NameSyntax.ExtendedMaxLength)
+        ),
         new("EnqueueJobRequest", "tags", MaxItems: TagLimits.MaxTagsPerTarget),
-        new("TagInput", "name", Pattern: NamePattern(NameSyntax.ExtendedMaxLength, reserveSystem: true)),
+        new("EnqueueJobsRequest", "jobs", MinItems: 1, MaxItems: EnqueueJobsHandler.MaxRows),
+        new("TagInput", "name", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
         new("TagInput", "value", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: DisplayValuePattern),
         new("UpsertTagRequest", "value", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: DisplayValuePattern),
-        new("RegisterTenantRequest", "tenantName", Pattern: NamePattern(NameSyntax.ExtendedMaxLength, reserveSystem: true)),
+        new("RegisterTenantRequest", "tenantName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
         new("RegisterTenantRequest", "displayName", MaxLength: TextLimits.TenantDisplayName),
         new("RegisterTenantRequest", "description", MaxLength: TextLimits.TenantDescription),
         new("UpdateTenantRequest", "displayName", MaxLength: TextLimits.TenantDisplayName),
@@ -119,16 +121,14 @@ internal static partial class ActaOpenApiDocument
         ),
         new("DefinitionPolicyOverrides", "deadlineSeconds", Minimum: 0),
         new("DefinitionPolicyOverrides", "jobRetentionSeconds", Minimum: 0),
-        new("DefinitionPolicyOverrides", "alertChannelName", Pattern: NamePattern(TextLimits.AlertChannelName)),
+        new("DefinitionPolicyOverrides", "alertChannelName", MaxLength: TextLimits.AlertChannelName, Pattern: NamePattern()),
         new("DefinitionPolicyOverrides", "runbookUrl", MaxLength: TextLimits.RunbookUrl, Pattern: PrintableAsciiPattern),
         new("PublishCalendarRequest", "candidateVersion", Minimum: 1),
     ];
 
     /// <summary>
-    /// The pattern of a path parameter: a ref's for a ref, and the name syntax for every name under its kind's cap, which
-    /// every route holds it to: a namespace's 64 characters, and 128 for every other name. A checkpoint's kind is one of the
-    /// five the checkpoint list prints, and its name is read as stored, unfolded. A key with no cap here fails the
-    /// generation, so a new name states its own.
+    /// The pattern of a path parameter: a ref's for a ref, and the portable dotted-kebab name pattern for every name.
+    /// Length caps are paired via <see cref="PathMaxLength"/>.
     /// </summary>
     public static string PathPattern(string parameter) =>
         parameter switch
@@ -136,30 +136,34 @@ internal static partial class ActaOpenApiDocument
             "jobRef" => JobRefPattern,
             "alertRef" => AlertRefPattern,
             "workerRef" => WorkerRefPattern,
-            "jobNamespace" => NamePattern(NameSyntax.DefaultMaxLength),
-            "jobName" or "scheduleName" or "calendarName" or "tenantName" or "tagName" or "signalName" => NamePattern(
-                NameSyntax.ExtendedMaxLength
-            ),
+            "jobNamespace" or "jobName" or "scheduleName" or "calendarName" or "tenantName" or "tagName" or "signalName" => NamePattern(),
             "checkpointKind" => "^(?:variable|signal|timer|progress|child)$",
             "checkpointName" => "^[-.0-9a-z]{1," + NameSyntax.ExtendedMaxLength.ToString(CultureInfo.InvariantCulture) + "}$",
             _ => throw new InvalidOperationException($"The path parameter {parameter} states no pattern."),
         };
 
+    /// <summary>Maximum character length of a path parameter when the server enforces a name length cap.</summary>
+    public static int? PathMaxLength(string parameter) =>
+        parameter switch
+        {
+            "jobNamespace" => NameSyntax.DefaultMaxLength,
+            "jobName" or "scheduleName" or "calendarName" or "tenantName" or "tagName" or "signalName" or "checkpointName" =>
+                NameSyntax.ExtendedMaxLength,
+            _ => null,
+        };
+
     /// <summary>
-    /// The pattern of a query parameter that filters by a name, null for every other: a namespace under its 64 characters,
-    /// a job name, tenant, or lane under 128, and the name fragment the namespaces, definitions, and calendars lists match,
-    /// a name's characters around which white space is trimmed, under the cap of the name it finds. The query binding reads
-    /// an empty value as an omitted one, which an optional filter takes and a required one refuses, and the tenant, lane,
-    /// and fragment filters read white space alone as no filter.
+    /// The portable pattern of a query parameter that filters by a name or numeric id, null for every other.
+    /// Length caps are paired via <see cref="QueryMaxLength"/>.
     /// </summary>
     public static string? QueryPattern(string parameter, string? route, bool required)
     {
         var empty = required ? "" : "^$|";
         return parameter switch
         {
-            "jobNamespace" => empty + NamePattern(NameSyntax.DefaultMaxLength),
-            "jobName" => empty + NamePattern(NameSyntax.ExtendedMaxLength),
-            "tenantName" or "lane" => "^" + TrimmedSpace + "*$|" + NamePattern(NameSyntax.ExtendedMaxLength),
+            "jobNamespace" => empty + NamePattern(),
+            "jobName" => empty + NamePattern(),
+            "tenantName" or "lane" => "^$|" + NamePattern(),
             "entityId" => empty + DigitsPattern,
             "nameContains" => route?.TrimEnd('/').Split('/')[^1] switch
             {
@@ -171,10 +175,25 @@ internal static partial class ActaOpenApiDocument
         };
     }
 
-    private static string FragmentPattern(int maxLength) =>
-        "^" + TrimmedSpace + "*" + NameCharacter + "{0," + maxLength.ToString(CultureInfo.InvariantCulture) + "}" + TrimmedSpace + "*$";
+    /// <summary>Maximum character length of a query name filter when the server enforces a cap.</summary>
+    public static int? QueryMaxLength(string parameter, string? route) =>
+        parameter switch
+        {
+            "jobNamespace" => NameSyntax.DefaultMaxLength,
+            "jobName" or "tenantName" or "lane" => NameSyntax.ExtendedMaxLength,
+            "nameContains" => route?.TrimEnd('/').Split('/')[^1] switch
+            {
+                "namespaces" => NameSyntax.DefaultMaxLength,
+                "definitions" or "calendars" => NameSyntax.ExtendedMaxLength,
+                _ => null,
+            },
+            _ => null,
+        };
 
-    // Gives every path parameter its pattern and an example, the value the examples' requests send.
+    private static string FragmentPattern(int maxLength) =>
+        "^" + NameCharacter + "{0," + maxLength.ToString(CultureInfo.InvariantCulture) + "}$";
+
+    // Gives every path parameter its pattern, length cap, and an example in OpenAPI 3.1 examples-map form.
     private static void DescribePathParameter(OpenApiParameter parameter)
     {
         if (parameter.Schema is not OpenApiSchema schema)
@@ -182,7 +201,12 @@ internal static partial class ActaOpenApiDocument
             return;
         }
         schema.Pattern = PathPattern(parameter.Name!);
-        parameter.Example = JsonValue.Create(OpenApiExamples.RouteValues[parameter.Name!]);
+        schema.MaxLength = PathMaxLength(parameter.Name!);
+        parameter.Example = null;
+        parameter.Examples = new Dictionary<string, IOpenApiExample>(StringComparer.Ordinal)
+        {
+            ["example"] = new OpenApiExample { Value = JsonValue.Create(OpenApiExamples.RouteValues[parameter.Name!]) },
+        };
     }
 
     // Writes each member rule into its schema.
@@ -203,6 +227,7 @@ internal static partial class ActaOpenApiDocument
             schema.Minimum = rule.Minimum?.ToString(CultureInfo.InvariantCulture);
             schema.Maximum = rule.Maximum?.ToString(CultureInfo.InvariantCulture);
             schema.MaxLength = rule.MaxLength;
+            schema.MinItems = rule.MinItems;
             schema.MaxItems = rule.MaxItems;
             schema.Pattern = rule.Pattern;
         }

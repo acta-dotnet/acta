@@ -45,9 +45,9 @@ public sealed class EventWireTests
     [Fact]
     public void The_generated_context_writes_both_ids_as_strings_of_their_digits_and_reads_them_back()
     {
-        var json = JsonSerializer.Serialize(
+        var json = ActaApiResponseJsonContext.Serialize(
             new ListEventsResponse([Event], null, false, 50, null),
-            ActaApiJsonContext.Relaxed.ListEventsResponse
+            ActaApiResponseJsonContext.Relaxed.ListEventsResponse
         );
 
         var item = JsonNode.Parse(json)!["items"]![0]!;
@@ -55,7 +55,7 @@ public sealed class EventWireTests
         Assert.Equal("9007199254740993", item["eventId"]!.GetValue<string>());
         Assert.Equal("9007199254740995", item["entityId"]!.GetValue<string>());
         Assert.Equal("billing/send-invoice", item["subject"]!.GetValue<string>());
-        var read = Assert.Single(JsonSerializer.Deserialize(json, ActaApiJsonContext.Relaxed.ListEventsResponse)!.Items);
+        var read = Assert.Single(JsonSerializer.Deserialize<ListEventsResponse>(json, JsonSerializerOptions.Web)!.Items);
         Assert.Equal((EventId, EntityId), (read.EventId, read.EntityId));
     }
 

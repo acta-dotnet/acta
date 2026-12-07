@@ -84,7 +84,8 @@ public sealed class JobCheckpointValueEndpointTests
         var response = await client.GetAsync($"/acta/api/v1/jobs/{Found}/checkpoints/variable/counter/value", ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("application/octet-stream", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("1", Assert.Single(response.Headers.GetValues("X-Acta-Payload-Format")));
         Assert.Equal("{\"count\":9007199254740993}", await response.Content.ReadAsStringAsync(ct));
     }
 

@@ -16,7 +16,7 @@ internal static class DefinitionsEndpoints
             "/definitions",
             new("listDefinitions", ActaPermissions.Read),
             "List job definitions",
-            ActaApiJsonContext.Relaxed.ListDefinitionsResponse,
+            ActaApiResponseJsonContext.Relaxed.ListDefinitionsResponse,
             static query => new ListDefinitionsQuery(
                 JobNamespace: query.Text("jobNamespace"),
                 NameContains: query.Text("nameContains"),
@@ -46,7 +46,7 @@ internal static class DefinitionsEndpoints
             new("getDefinition", ActaPermissions.Read),
             "Read one job definition and its effective policy",
             "Definition",
-            ActaApiJsonContext.Relaxed.GetDefinitionResponse,
+            ActaApiResponseJsonContext.Relaxed.GetDefinitionResponse,
             static (http, call) => call.Jobs.Definitions.GetAsync(Key(http).Namespace, Key(http).Name, call.Ct)
         );
         // The enqueue form's shape hint. A job this host never registered is the 404, which the form reads as no template.
@@ -55,7 +55,7 @@ internal static class DefinitionsEndpoints
             new("getDefinitionInputTemplate", ActaPermissions.Read),
             "Read a JSON template of the definition's input",
             "Input template",
-            ActaApiJsonContext.Relaxed.GetDefinitionInputTemplateResponse,
+            ActaApiResponseJsonContext.Relaxed.GetDefinitionInputTemplateResponse,
             static (http, call) => call.Jobs.Definitions.GetInputTemplateAsync(Key(http).Namespace, Key(http).Name, call.Ct)
         );
         reads
@@ -64,7 +64,7 @@ internal static class DefinitionsEndpoints
                 new("getDefinitionPerformance", ActaPermissions.Read),
                 "Read how long the definition's executions took and waited, and how many failed",
                 "Definition",
-                ActaApiJsonContext.Relaxed.GetDefinitionPerformanceResponse,
+                ActaApiResponseJsonContext.Relaxed.GetDefinitionPerformanceResponse,
                 static (http, call) =>
                     QueryReader.Bind(http.Request, static query =>
                         (FromUtc: query.DateTime("fromUtc"), ToUtc: query.DateTime("toUtc"), IntervalSeconds: query.Int("intervalSeconds"))
@@ -102,6 +102,7 @@ internal static class DefinitionsEndpoints
             "Replace the definition's operator policy overrides",
             options,
             ActaApiJsonContext.Relaxed.UpdateDefinitionOverridesRequest,
+            ActaApiResponseJsonContext.Relaxed.UpdateDefinitionOverridesResponse,
             "Invalid definition overrides.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Key,
@@ -122,6 +123,7 @@ internal static class DefinitionsEndpoints
             "Retire the definition and cancel its waiting jobs",
             options,
             ActaApiJsonContext.Relaxed.RetireDefinitionRequest,
+            ActaApiResponseJsonContext.Relaxed.RetireDefinitionResponse,
             "Invalid definition key.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Key,

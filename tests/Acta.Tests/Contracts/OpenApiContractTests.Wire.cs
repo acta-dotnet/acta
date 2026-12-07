@@ -137,7 +137,7 @@ public sealed partial class OpenApiContractTests
         var operations = Operations(await ActaOpenApiDocument.GenerateAsync());
         var (app, client) = await TestDashboardHost.StartAsync(
             options => options.EnableControls = true,
-            configureBuilder: builder => builder.Services.Configure<JobsOptions>(o => o.MaxInlinePayloadBytes = 64)
+            configureBuilder: builder => builder.Services.Configure<JobsOptions>(o => o.Advanced.MaxInlinePayloadBytes = 64)
         );
         await using var _ = app;
         var wrong = new List<string>();
@@ -473,6 +473,21 @@ public sealed partial class OpenApiContractTests
                 wrong.Add($"{key}: served {contentType}, which the document does not declare for 200.");
                 continue;
             }
+            if (string.Equals(contentType, RawPayload.BinaryContentType, StringComparison.Ordinal))
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+                var binarySchema = operation["responses"]?["200"]?["content"]?[contentType]?["schema"];
+                if (
+                    bytes.Length == 0
+                    || !response.Headers.Contains(RawPayload.FormatHeader)
+                    || binarySchema?["type"]?.GetValue<string>() != "string"
+                    || binarySchema?["format"]?.GetValue<string>() != "binary"
+                )
+                {
+                    wrong.Add($"{key}: binary payload response or schema is incomplete.");
+                }
+                continue;
+            }
             if (operation["responses"]?["200"]?["content"]?["application/json"]?["schema"] is not { } schema)
             {
                 wrong.Add($"{key}: the document declares no JSON body for 200.");
@@ -491,10 +506,9 @@ public sealed partial class OpenApiContractTests
     }
 
     /// <summary>
-    /// A payload read answers the payload itself, as the document declares: a JSON payload as application/json with the
-    /// stored bytes, any other format and stored JSON that is not strict JSON as application/octet-stream with its format
-    /// id in X-Acta-Payload-Format, no payload as 204, and an unknown job as 404. Neither truncates; the inline limit is
-    /// the envelope's alone.
+    /// A payload read answers the payload itself, as the document declares: every stored format as application/octet-stream
+    /// with its raw bytes and format id in X-Acta-Payload-Format, no payload as 204, and an unknown job as 404. Nothing
+    /// truncates; the inline limit is the envelope's alone.
     /// </summary>
     [Fact]
     public async Task A_payload_read_answers_the_payload_itself()
@@ -502,7 +516,7 @@ public sealed partial class OpenApiContractTests
         var operations = Operations(await ActaOpenApiDocument.GenerateAsync());
         var fakes = new FakeOperations();
         var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes, configureBuilder: builder =>
-            builder.Services.Configure<JobsOptions>(o => o.MaxInlinePayloadBytes = 16)
+            builder.Services.Configure<JobsOptions>(o => o.Advanced.MaxInlinePayloadBytes = 16)
         );
         await using var _ = app;
         var ct = TestContext.Current.CancellationToken;
@@ -519,7 +533,7 @@ public sealed partial class OpenApiContractTests
         )
         {
             var declared = operations[$"GET /v1/jobs/{{jobRef}}/{route}"]["responses"]!;
-            Assert.Equal(["application/json", "application/octet-stream"], declared["200"]!["content"]!.AsObject().Select(c => c.Key));
+            Assert.Equal(["application/octet-stream"], declared["200"]!["content"]!.AsObject().Select(c => c.Key));
             Assert.NotNull(declared["200"]!["headers"]!["X-Acta-Payload-Format"]);
             Assert.NotNull(declared["204"]);
             Assert.NotNull(declared["404"]);
@@ -537,7 +551,7 @@ public sealed partial class OpenApiContractTests
 
         string[] expected =
         [
-            $"200 application/json format=- {Convert.ToHexString(json)}",
+            $"200 application/octet-stream format=1 {Convert.ToHexString(json)}",
             "200 application/octet-stream format=128 010203",
             $"200 application/octet-stream format=1 {Convert.ToHexString(malformed)}",
             "204  format=- ",

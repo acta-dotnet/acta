@@ -78,7 +78,18 @@ internal sealed class PublishCalendarHandler(
             }
 
             var nowUtc = await clock.GetUtcNowAsync(ct);
-            var compiled = CalendarDefinition.Compile(candidate.Role, candidate.Definition);
+            CompiledCalendar compiled;
+            try
+            {
+                compiled = CalendarDefinition.Compile(candidate.Role, candidate.Definition);
+            }
+            catch (CalendarDefinitionException ex)
+            {
+                throw new ScheduleEvaluationException(
+                    $"Version {candidate.Version} does not compile on this host: {string.Join(" ", ex.Problems)}",
+                    ex
+                );
+            }
             var resolvers = new Dictionary<int, Func<ScheduleTiming, ScheduleSource>>();
             // Only the schedules this publication retimes have their calendars read: one it sets aside may name a
             // calendar this build cannot read either.
@@ -132,6 +143,16 @@ internal sealed class PublishCalendarHandler(
                     // for every bound schedule.
                     plan.Add(unchanged);
                     continue;
+                }
+                catch (InvalidOperationException ex)
+                {
+                    // The candidate calendar cannot be evaluated against this bound schedule (for example, availability
+                    // windows that never intersect the schedule's fire times); surface the same 422 evaluation failure
+                    // as previewCalendar instead of letting an unhandled InvalidOperationException become 500.
+                    throw new ScheduleEvaluationException(
+                        $"Schedule '{Path(s)}' cannot be evaluated against calendar '{calendarName}' version {candidate.Version}: {ex.Message}",
+                        ex
+                    );
                 }
 
                 retimed.Add(Path(s));

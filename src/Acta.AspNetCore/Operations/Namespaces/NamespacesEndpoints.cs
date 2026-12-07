@@ -12,7 +12,7 @@ internal static class NamespacesEndpoints
             "/namespaces",
             new("listNamespaces", ActaPermissions.Read),
             "List namespaces",
-            ActaApiJsonContext.Relaxed.ListNamespacesResponse,
+            ActaApiResponseJsonContext.Relaxed.ListNamespacesResponse,
             static query => new ListNamespacesQuery(
                 NameContains: query.Text("nameContains"),
                 Status: query.Code("status", NamespaceStatusCodeExtensions.FromCode),
@@ -41,7 +41,7 @@ internal static class NamespacesEndpoints
             new("getNamespace", ActaPermissions.Read),
             "Read one namespace",
             "Namespace",
-            ActaApiJsonContext.Relaxed.GetNamespaceResponse,
+            ActaApiResponseJsonContext.Relaxed.GetNamespaceResponse,
             static async (http, call) =>
             {
                 try
@@ -69,6 +69,7 @@ internal static class NamespacesEndpoints
             "Suspend the namespace: new work is rejected at enqueue",
             options,
             ActaApiJsonContext.Relaxed.SuspendNamespaceRequest,
+            ActaApiResponseJsonContext.Relaxed.SuspendNamespaceResponse,
             "Invalid namespace name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
@@ -80,6 +81,7 @@ internal static class NamespacesEndpoints
             "Resume a suspended namespace",
             options,
             ActaApiJsonContext.Relaxed.ResumeNamespaceRequest,
+            ActaApiResponseJsonContext.Relaxed.ResumeNamespaceResponse,
             "Invalid namespace name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
@@ -92,6 +94,7 @@ internal static class NamespacesEndpoints
             "Update the namespace's owner team and description",
             options,
             ActaApiJsonContext.Relaxed.UpdateNamespaceRequest,
+            ActaApiResponseJsonContext.Relaxed.UpdateNamespaceResponse,
             "Invalid namespace update.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Name,
@@ -100,8 +103,12 @@ internal static class NamespacesEndpoints
                 var body = call.Body!;
                 var expectedVersion = body.ExpectedVersion
                     ?? throw new InvalidControlException("Invalid namespace update.", "expectedVersion is required.");
-                ControlEndpointValidation.RequireLength(body.OwnerTeam, "ownerTeam", TextLimits.NamespaceOwnerTeam);
-                ControlEndpointValidation.RequireLength(body.Description, "description", TextLimits.NamespaceDescription);
+                ControlEndpointValidation.RequireLength(body.OwnerTeam, "ownerTeam", HttpBoundaryValidation.NamespaceOwnerTeamMaxLength);
+                ControlEndpointValidation.RequireLength(
+                    body.Description,
+                    "description",
+                    HttpBoundaryValidation.NamespaceDescriptionMaxLength
+                );
                 return call.Jobs.Namespaces.UpdateAsync(
                     name,
                     expectedVersion,

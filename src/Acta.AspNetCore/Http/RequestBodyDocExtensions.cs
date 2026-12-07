@@ -21,19 +21,8 @@ internal static class RequestBodyDocExtensions
 }
 
 /// <summary>
-/// Endpoint metadata naming the JSON body an endpoint reads through
-/// <see cref="ControlEndpointValidation"/>. Reading the body by hand rather than as a bound parameter
-/// keeps the handlers in charge of their own 415 / 400 answers, but leaves the generated OpenAPI
-/// document blind to the payload, so each write endpoint declares its body with this record and the
-/// (test-only) document generation renders it - the same arrangement <see cref="QueryParameterDoc"/>
-/// already uses for the query surface, and the product assembly stays free of any OpenAPI dependency.
+/// Endpoint metadata naming the JSON body read through <see cref="ControlEndpointValidation"/> so test-only OpenAPI
+/// generation sees the payload without registering <c>IAcceptsMetadata</c>, which would reject missing or wrong-typed
+/// bodies in routing before the handler can return Acta's problem document or apply optional-body defaults.
 /// </summary>
-/// <remarks>
-/// Deliberately not the framework's <c>Accepts&lt;T&gt;</c>: the metadata that writes emits
-/// (<c>IAcceptsMetadata</c>) is read by the routing matcher, which then rejects a request whose
-/// Content-Type the declaration does not list - including a request with no body at all - before the
-/// handler runs. These endpoints answer those cases themselves, with a problem document that says
-/// which content type is wanted, and an optional body has to reach a handler that treats absence as
-/// "act with defaults".
-/// </remarks>
 internal sealed record RequestBodyDoc(Type BodyType, bool Optional);

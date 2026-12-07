@@ -23,8 +23,10 @@ internal static class PermissionFilter
         ActaPermissions.Admin,
     ];
 
-    // The principal the request carried before the check authenticated it for its route, kept for the capabilities read.
-    // Its presence says the mount's own check is asking a policy.
+    /// <summary>
+    /// The principal the request carried before the check authenticated it for its route, kept for the capabilities read.
+    /// Its presence says the mount's own check is asking a policy.
+    /// </summary>
     internal static readonly object CallerKey = new();
 
     /// <summary>Attaches the check to the mount; throws unless the host defines a policy for every permission.</summary>
@@ -132,51 +134,141 @@ internal static class PermissionFilter
 
     /// <summary>
     /// Those of <paramref name="permissions"/> whose policy this request's caller satisfies for <paramref name="ledger"/>,
-    /// in the order given. A policy is asked as a request that names the ledger asks it, so the request's
-    /// <c>X-Acta-Ledger</c> header holds that name while it is asked, and no header for a ledger with no name. Each is
-    /// probed from the principal the request carried before its route's check: a policy that names its own schemes
-    /// replaces the principal, so a probe that started from another probe's would answer for a different caller. A probe
-    /// is no check of the route, so the mark of that check is away while it runs. All three are put back after.
+    /// in the order given. Each probe runs on an isolated <see cref="DefaultHttpContext"/> carrying the caller's request
+    /// metadata and <c>X-Acta-Ledger</c> set to <paramref name="ledger"/> (or absent when null), starting from the
+    /// pre-check principal with <see cref="CallerKey"/> omitted so the live <paramref name="http"/> is never mutated.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> HeldAsync(HttpContext http, string? ledger, IReadOnlyList<string> permissions)
+    public static Task<IReadOnlyList<string>> HeldAsync(HttpContext http, string? ledger, IReadOnlyList<string> permissions)
     {
-        var current = http.User;
-        var caller = http.Items[CallerKey] as System.Security.Claims.ClaimsPrincipal ?? current;
-        var sent = http.Request.Headers[LedgerSender.LedgerHeader];
-        http.Request.Headers[LedgerSender.LedgerHeader] = ledger;
-        var checking = http.Items.Remove(CallerKey);
-        var held = new List<string>();
+        var caller = http.Items[CallerKey] as System.Security.Claims.ClaimsPrincipal ?? http.User;
+        var probe = CreateProbeContext(http, ledger);
+        var accessor = http.RequestServices.GetService<IHttpContextAccessor>();
+        if (accessor is null)
+        {
+            return EvaluateAllAsync(probe, caller, permissions);
+        }
+
+        if (accessor is HttpContextAccessor)
+        {
+            // ASP.NET Core's HttpContextAccessor nulls the current AsyncLocal holder's Context on reassignment, which
+            // would clear HttpContext for the live request once this async call returns. Suppressing ExecutionContext
+            // flow into a fresh Task isolates the probe holder while preserving tracing and culture context.
+            var activity = System.Diagnostics.Activity.Current;
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            var uiCulture = System.Globalization.CultureInfo.CurrentUICulture;
+            using (ExecutionContext.SuppressFlow())
+            {
+                return Task.Run(async () =>
+                {
+                    System.Diagnostics.Activity.Current = activity;
+                    System.Globalization.CultureInfo.CurrentCulture = culture;
+                    System.Globalization.CultureInfo.CurrentUICulture = uiCulture;
+                    accessor.HttpContext = probe;
+                    try
+                    {
+                        return await EvaluateAllAsync(probe, caller, permissions);
+                    }
+                    finally
+                    {
+                        accessor.HttpContext = null;
+                    }
+                });
+            }
+        }
+
+        return EvaluateWithCustomAccessorAsync(accessor, probe, caller, permissions);
+    }
+
+    private static async Task<IReadOnlyList<string>> EvaluateWithCustomAccessorAsync(
+        IHttpContextAccessor accessor,
+        DefaultHttpContext probe,
+        System.Security.Claims.ClaimsPrincipal caller,
+        IReadOnlyList<string> permissions
+    )
+    {
+        var previous = accessor.HttpContext;
+        accessor.HttpContext = probe;
         try
         {
-            foreach (var permission in permissions)
-            {
-                http.User = caller;
-                try
-                {
-                    if ((await EvaluateAsync(http, permission)).Authorization.Succeeded)
-                    {
-                        held.Add(permission);
-                    }
-                }
-                // A policy whose scheme fails to run is not held: its own routes answer that failure, and the other
-                // permissions still answer for the dashboard's gates.
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    // Not held.
-                }
-            }
+            return await EvaluateAllAsync(probe, caller, permissions);
         }
         finally
         {
-            http.User = current;
-            http.Request.Headers[LedgerSender.LedgerHeader] = sent;
-            if (checking)
+            accessor.HttpContext = previous;
+        }
+    }
+
+    private static async Task<IReadOnlyList<string>> EvaluateAllAsync(
+        DefaultHttpContext probe,
+        System.Security.Claims.ClaimsPrincipal caller,
+        IReadOnlyList<string> permissions
+    )
+    {
+        var held = new List<string>(permissions.Count);
+        foreach (var permission in permissions)
+        {
+            probe.User = caller;
+            try
             {
-                http.Items[CallerKey] = caller;
+                if ((await EvaluateAsync(probe, permission)).Authorization.Succeeded)
+                {
+                    held.Add(permission);
+                }
+            }
+            // A policy whose scheme fails to run is not held: its own routes answer that failure, and the other
+            // permissions still answer for the dashboard's gates.
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // Not held.
             }
         }
 
         return held;
+    }
+
+    private static DefaultHttpContext CreateProbeContext(HttpContext http, string? ledger)
+    {
+        var probe = new DefaultHttpContext { RequestServices = http.RequestServices, RequestAborted = http.RequestAborted };
+        probe.Request.Method = http.Request.Method;
+        probe.Request.Scheme = http.Request.Scheme;
+        probe.Request.Host = http.Request.Host;
+        probe.Request.PathBase = http.Request.PathBase;
+        probe.Request.Path = http.Request.Path;
+        probe.Request.QueryString = http.Request.QueryString;
+        foreach (var header in http.Request.Headers)
+        {
+            if (!string.Equals(header.Key, LedgerSender.LedgerHeader, StringComparison.OrdinalIgnoreCase))
+            {
+                probe.Request.Headers[header.Key] = header.Value;
+            }
+        }
+
+        if (ledger is not null)
+        {
+            probe.Request.Headers[LedgerSender.LedgerHeader] = ledger;
+        }
+
+        foreach (var item in http.Items)
+        {
+            if (!ReferenceEquals(item.Key, CallerKey))
+            {
+                probe.Items[item.Key] = item.Value;
+            }
+        }
+
+        foreach (var routeValue in http.Request.RouteValues)
+        {
+            probe.Request.RouteValues[routeValue.Key] = routeValue.Value;
+        }
+
+        probe.SetEndpoint(http.GetEndpoint());
+        probe.Connection.RemoteIpAddress = http.Connection.RemoteIpAddress;
+        probe.Connection.LocalIpAddress = http.Connection.LocalIpAddress;
+        if (http.Features.Get<Microsoft.AspNetCore.Http.Features.ITlsConnectionFeature>() is { } tls)
+        {
+            probe.Features.Set(tls);
+        }
+        return probe;
     }
 
     private static async Task<(AuthorizationPolicy Policy, PolicyAuthorizationResult Authorization)> EvaluateAsync(

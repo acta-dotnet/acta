@@ -55,18 +55,23 @@ public sealed class ApiJsonEscapingTests
     }
 
     /// <summary>
-    /// The generated <c>Default</c> context keeps the default encoder, so every response the API writes, and every type it
-    /// lends the host's resolver chain, goes through <c>ActaApiJsonContext.Relaxed</c>.
+    /// The generated <c>Default</c> contexts keep the default encoder, so every response the API writes, and every type it
+    /// lends the host's resolver chain, goes through <c>.Relaxed</c>.
     /// </summary>
     [Fact]
     public void No_shipped_code_writes_through_the_default_context()
     {
         var offenders = ShippedCode
             .SourceFiles("*.cs")
-            .Where(file => File.ReadAllText(file.Path).Contains("ActaApiJsonContext.Default", StringComparison.Ordinal))
+            .Where(file =>
+            {
+                var content = File.ReadAllText(file.Path);
+                return content.Contains("ActaApiJsonContext.Default", StringComparison.Ordinal)
+                    || content.Contains("Results.Json(", StringComparison.Ordinal);
+            })
             .Select(file => file.Relative)
             .ToList();
 
-        Assert.True(offenders.Count == 0, "Write through ActaApiJsonContext.Relaxed:\n" + string.Join("\n", offenders));
+        Assert.True(offenders.Count == 0, "Write through RouteTable.Json and ActaApiJsonContext.Relaxed:\n" + string.Join("\n", offenders));
     }
 }

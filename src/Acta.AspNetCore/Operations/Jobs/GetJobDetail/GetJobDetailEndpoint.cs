@@ -11,7 +11,7 @@ internal static class GetJobDetailEndpoint
             new("getJobDetail", ActaPermissions.Read),
             "Read everything the job's page shows, in one answer",
             "Job",
-            ActaApiJsonContext.Relaxed.GetJobDetailResponse,
+            ActaApiResponseJsonContext.Relaxed.GetJobDetailResponse,
             static async (http, call) =>
             {
                 var job = RouteKeys.Job(http);

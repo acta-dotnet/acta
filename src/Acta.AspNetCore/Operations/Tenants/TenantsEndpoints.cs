@@ -12,7 +12,7 @@ internal static class TenantsEndpoints
             "/tenants",
             new("listTenants", ActaPermissions.Read),
             "List tenants",
-            ActaApiJsonContext.Relaxed.ListTenantsResponse,
+            ActaApiResponseJsonContext.Relaxed.ListTenantsResponse,
             static query => new ListTenantsQuery(
                 NameContains: query.Text("nameContains"),
                 Status: query.Code("status", TenantStatusCodeExtensions.FromCode),
@@ -45,7 +45,7 @@ internal static class TenantsEndpoints
             new("getTenant", ActaPermissions.Read),
             "Read one tenant",
             "Tenant",
-            ActaApiJsonContext.Relaxed.GetTenantResponse,
+            ActaApiResponseJsonContext.Relaxed.GetTenantResponse,
             static async (http, call) =>
             {
                 try
@@ -74,6 +74,7 @@ internal static class TenantsEndpoints
             "Suspend the tenant: new work is rejected at enqueue",
             options,
             ActaApiJsonContext.Relaxed.SuspendTenantRequest,
+            ActaApiResponseJsonContext.Relaxed.SuspendTenantResponse,
             "Invalid tenant name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
@@ -85,6 +86,7 @@ internal static class TenantsEndpoints
             "Resume a suspended tenant",
             options,
             ActaApiJsonContext.Relaxed.ResumeTenantRequest,
+            ActaApiResponseJsonContext.Relaxed.ResumeTenantResponse,
             "Invalid tenant name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
@@ -97,6 +99,7 @@ internal static class TenantsEndpoints
             "Update the tenant's display name and description",
             options,
             ActaApiJsonContext.Relaxed.UpdateTenantRequest,
+            ActaApiResponseJsonContext.Relaxed.UpdateTenantResponse,
             "Invalid tenant update.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Name,
@@ -105,8 +108,8 @@ internal static class TenantsEndpoints
                 var body = call.Body!;
                 var expectedVersion = body.ExpectedVersion
                     ?? throw new InvalidControlException("Invalid tenant update.", "expectedVersion is required.");
-                ControlEndpointValidation.RequireLength(body.DisplayName, "displayName", TextLimits.TenantDisplayName);
-                ControlEndpointValidation.RequireLength(body.Description, "description", TextLimits.TenantDescription);
+                ControlEndpointValidation.RequireLength(body.DisplayName, "displayName", HttpBoundaryValidation.TenantDisplayNameMaxLength);
+                ControlEndpointValidation.RequireLength(body.Description, "description", HttpBoundaryValidation.TenantDescriptionMaxLength);
                 return call.Jobs.Tenants.UpdateAsync(
                     name,
                     expectedVersion,

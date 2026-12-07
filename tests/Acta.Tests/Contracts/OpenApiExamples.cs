@@ -53,6 +53,10 @@ internal static partial class OpenApiExamples
             {"jobNamespace":"billing","jobName":"send-invoice","input":{"json":{"invoiceId":42}},"idempotencyKey":"invoice-42",
             "lane":"reports","concurrencyKey":"customer:42","tags":[{"name":"source","value":"api"}]}
             """,
+        ["POST /jobs/batch"] = """
+            {"jobs":[{"jobNamespace":"billing","jobName":"send-invoice","input":{"json":{"invoiceId":42}},"idempotencyKey":"invoice-42",
+            "tags":[{"name":"source","value":"api"}]}]}
+            """,
         ["POST /jobs/{jobRef}/pause"] = """{"reasonMessage":"Waiting for the provider.","expectedVersion":7}""",
         ["POST /jobs/{jobRef}/resume"] = """{"reasonMessage":"The provider is back.","expectedVersion":7}""",
         ["POST /jobs/{jobRef}/restart"] = """{"reasonMessage":"Fixed the card on file.","expectedVersion":7}""",
@@ -86,6 +90,9 @@ internal static partial class OpenApiExamples
             "description":null},"expectedVersion":2}
             """,
         ["POST /definitions/{jobNamespace}/{jobName}/retire"] = """{"expectedVersion":2,"reasonMessage":"Replaced by send-receipt."}""",
+        ["PUT /schedules/{jobNamespace}/{jobName}/{scheduleName}"] = """
+            {"expression":"0 9 * * *","timeZoneId":"UTC","misfireStrategy":"skip","reasonMessage":"Daily digest."}
+            """,
         ["POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/pause"] =
             """{"pausedUntilUtc":"2026-06-13T06:00:00Z","reasonMessage":"Maintenance."}""",
         ["POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/resume"] = """{"reasonMessage":"Maintenance is over."}""",

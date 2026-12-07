@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -106,6 +108,8 @@ internal static class ApiFilters
         }
     }
 
+    private static readonly ConditionalWeakTable<Endpoint, FrozenSet<string>> DeclaredQueryCache = new();
+
     /// <summary>
     /// Refuses a query parameter the route does not declare, naming it: a mistyped filter must not answer as if no
     /// filter had been sent. A name matches in any case, as a query string is read.
@@ -115,10 +119,16 @@ internal static class ApiFilters
         var http = context.HttpContext;
         if (http.Request.Query.Count > 0)
         {
-            var declared = http.GetEndpoint()?.Metadata.GetOrderedMetadata<QueryParameterDoc>() ?? [];
+            var declared = http.GetEndpoint() is { } endpoint
+                ? DeclaredQueryCache.GetValue(endpoint, static ep =>
+                    ep.Metadata.GetOrderedMetadata<QueryParameterDoc>()
+                        .Select(static doc => doc.Name)
+                        .ToFrozenSet(StringComparer.OrdinalIgnoreCase)
+                )
+                : FrozenSet<string>.Empty;
             foreach (var name in http.Request.Query.Keys)
             {
-                if (!declared.Any(doc => string.Equals(doc.Name, name, StringComparison.OrdinalIgnoreCase)))
+                if (!declared.Contains(name))
                 {
                     return RouteTable.BadRequest($"Unknown query parameter '{name}'.");
                 }
@@ -144,7 +154,7 @@ internal static class ApiFilters
 
         // The one payload cap, read from the runtime options. A body the ledger would
         // refuse is refused here, with the same number rather than a second one.
-        var cap = context.HttpContext.RequestServices.GetRequiredService<IOptions<JobsOptions>>().Value.MaxInlinePayloadBytes;
+        var cap = context.HttpContext.RequestServices.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.MaxInlinePayloadBytes;
 
         if (request.ContentLength is { } declared && declared > cap)
         {

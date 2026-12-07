@@ -43,19 +43,22 @@ internal sealed record GetJobDetailResponse(
     internal const int WorkerPageSize = 50;
 
     /// <summary>
-    /// Compose the detail from the individual reads. The reads are independent but cheap and awaited in
-    /// sequence (v1); every read is addressed by the already-resolved id so the whole screen costs one
-    /// GetIdAsync. Eligible workers are fetched only while the job is claimable, matching the
-    /// dashboard's own <c>status === 'ready'</c> gate.
+    /// Compose the detail from the individual reads in two bounded waves of up to three concurrent reads so the screen
+    /// cuts latency without saturating small connection pools. Every read is addressed by the already-resolved id, and
+    /// eligible workers are fetched only while the job is claimable.
     /// </summary>
     public static async Task<GetJobDetailResponse> ComposeAsync(IJobs jobs, GetJobResponse job, CancellationToken ct)
     {
         var byId = JobLookup.ById(job.JobId);
 
-        var checkpoints = await jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(byId, IncludeTotal: true), ct);
-        var explain = await jobs.ExplainAsync(byId, ct);
-        var lineage = await jobs.GetLineageMapAsync(byId, new GetJobLineageMapOptions(ChildLimit), ct);
-        var schedules = await jobs.Schedules.ListAsync(
+        // Wave 1 (3 reads): checkpoints, explain, and lineage.
+        var checkpointsTask = jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(byId, IncludeTotal: true), ct);
+        var explainTask = jobs.ExplainAsync(byId, ct);
+        var lineageTask = jobs.GetLineageMapAsync(byId, new GetJobLineageMapOptions(ChildLimit), ct);
+        await Task.WhenAll(checkpointsTask, explainTask, lineageTask);
+
+        // Wave 2 (2-3 reads): schedules, definition, and (only when claimable) workers.
+        var schedulesTask = jobs.Schedules.ListAsync(
             new ListSchedulesQuery(
                 JobNamespace: job.JobNamespace,
                 JobName: job.JobName,
@@ -65,16 +68,31 @@ internal sealed record GetJobDetailResponse(
             ),
             ct
         );
-        var definition = await jobs.Definitions.GetAsync(job.JobNamespace, job.JobName, ct);
+        var definitionTask = jobs.Definitions.GetAsync(job.JobNamespace, job.JobName, ct);
         // Every worker in the namespace, not just the live ones: the "why isn't this running?" panel
         // needs the whole set to tell "no workers at all" from "workers, none of them active".
-        var workers =
+        Task<ListWorkersResponse>? workersTask =
             job.Status == JobStatusCode.Ready
-                ? await jobs.Workers.ListAsync(
+                ? jobs.Workers.ListAsync(
                     new ListWorkersQuery(JobNamespace: job.JobNamespace, PageSize: WorkerPageSize, IncludeTotal: true),
                     ct
                 )
                 : null;
+        if (workersTask is not null)
+        {
+            await Task.WhenAll(schedulesTask, definitionTask, workersTask);
+        }
+        else
+        {
+            await Task.WhenAll(schedulesTask, definitionTask);
+        }
+
+        var checkpoints = checkpointsTask.Result;
+        var explain = explainTask.Result;
+        var lineage = lineageTask.Result;
+        var schedules = schedulesTask.Result;
+        var definition = definitionTask.Result;
+        var workers = workersTask?.Result;
 
         return new GetJobDetailResponse(
             job,

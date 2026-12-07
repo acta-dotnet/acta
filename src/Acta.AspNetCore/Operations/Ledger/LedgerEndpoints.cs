@@ -24,7 +24,7 @@ internal static class LedgerEndpoints
                 "/jobs",
                 new("listJobs", ActaPermissions.Read),
                 "List jobs, newest first",
-                ActaApiJsonContext.Relaxed.ListJobsResponse,
+                ActaApiResponseJsonContext.Relaxed.ListJobsResponse,
                 static query =>
                     (
                         Query: new ListJobsQuery(
@@ -76,7 +76,7 @@ internal static class LedgerEndpoints
                 "/events",
                 new("listEvents", ActaPermissions.Read),
                 "List events, newest first",
-                ActaApiJsonContext.Relaxed.ListEventsResponse,
+                ActaApiResponseJsonContext.Relaxed.ListEventsResponse,
                 static query =>
                     (
                         Query: new ListEventsQuery(
@@ -154,7 +154,7 @@ internal static class LedgerEndpoints
                 "/jobs/{jobRef}/events",
                 new("listJobEvents", ActaPermissions.Read),
                 "List one job's event timeline",
-                ActaApiJsonContext.Relaxed.ListEventsResponse,
+                ActaApiResponseJsonContext.Relaxed.ListEventsResponse,
                 static query =>
                     (
                         Job: RouteKeys.Job(query.Http),
@@ -182,7 +182,7 @@ internal static class LedgerEndpoints
                 "/definitions/{jobNamespace}/{jobName}/events",
                 new("listDefinitionEvents", ActaPermissions.Read),
                 "List a definition's events (its jobs' lineage, not just changes)",
-                ActaApiJsonContext.Relaxed.ListEventsResponse,
+                ActaApiResponseJsonContext.Relaxed.ListEventsResponse,
                 static query =>
                     (
                         Namespace: query.Route("jobNamespace"),

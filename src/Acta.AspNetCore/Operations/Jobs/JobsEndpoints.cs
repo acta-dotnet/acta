@@ -18,7 +18,7 @@ internal static class JobsEndpoints
             new("getJob", ActaPermissions.Read),
             "Read one job",
             "Job",
-            ActaApiJsonContext.Relaxed.GetJobResponse,
+            ActaApiResponseJsonContext.Relaxed.GetJobResponse,
             static async (http, call) =>
             {
                 var job = RouteKeys.Job(http);
@@ -35,7 +35,7 @@ internal static class JobsEndpoints
                 new("getJobByIdempotencyKey", ActaPermissions.Read),
                 "Resolve a job by namespace and idempotency key",
                 "Job",
-                ActaApiJsonContext.Relaxed.GetJobResponse,
+                ActaApiResponseJsonContext.Relaxed.GetJobResponse,
                 static (http, call) =>
                     QueryReader.Bind(http.Request, static query =>
                         (Namespace: query.Text("jobNamespace"), Key: query.Text("idempotencyKey"))
@@ -75,12 +75,61 @@ internal static class JobsEndpoints
             static async (http, call) => (await call.Jobs.GetResultAsync(await ByIdAsync(call, RouteKeys.Job(http)), call.Ct))?.Result
         );
         GetJobDetailEndpoint.Map(reads);
+        reads.MapDetail(
+            "/jobs/{jobRef}/explain",
+            new("explainJob", ActaPermissions.Read),
+            "Explain one job's current state, why it is there, and what an operator can do next",
+            "Job",
+            ActaApiResponseJsonContext.Relaxed.ExplainJobResponse,
+            static async (http, call) =>
+            {
+                var job = RouteKeys.Job(http);
+                return await call.Jobs.ExplainAsync(job, call.Ct) ?? throw new TargetNotFoundException("Job", job.NotFoundHint());
+            }
+        );
+        reads
+            .MapDetail(
+                "/jobs/{jobRef}/lineage",
+                new("getJobLineageMap", ActaPermissions.Read),
+                "Read the lineage map around one job: its ancestors, steps, active wait, and direct children",
+                "Job",
+                ActaApiResponseJsonContext.Relaxed.GetJobLineageMapResponse,
+                static async (http, call) =>
+                {
+                    var job = RouteKeys.Job(http);
+                    var childLimit = QueryReader.Bind(http.Request, static query => query.PositiveInt("childLimit"));
+                    var options = childLimit is { } limit ? new GetJobLineageMapOptions(limit) : null;
+                    return await call.Jobs.GetLineageMapAsync(job, options, call.Ct)
+                        ?? throw new TargetNotFoundException("Job", job.NotFoundHint());
+                }
+            )
+            .WithQueryParameters([
+                new QueryParameterDoc(
+                    "childLimit",
+                    QueryParameterKind.Int,
+                    "How many direct children to return, at most 1000: a larger value is clamped to 1000.",
+                    Minimum: 1,
+                    Default: 100
+                ),
+            ]);
+        reads.MapDetail(
+            "/jobs/{jobRef}/status",
+            new("getJobStatus", ActaPermissions.Read),
+            "Read one job's current status",
+            "Job",
+            ActaApiResponseJsonContext.Relaxed.GetJobStatusResponse,
+            static async (http, call) =>
+            {
+                var job = RouteKeys.Job(http);
+                return await call.Jobs.GetStatusAsync(job, call.Ct) ?? throw new TargetNotFoundException("Job", job.NotFoundHint());
+            }
+        );
         reads
             .MapList(
                 "/jobs/{jobRef}/checkpoints",
                 new("listJobCheckpoints", ActaPermissions.Read),
                 "List one job's checkpoints",
-                ActaApiJsonContext.Relaxed.ListJobCheckpointsResponse,
+                ActaApiResponseJsonContext.Relaxed.ListJobCheckpointsResponse,
                 static query =>
                     (
                         Job: RouteKeys.Job(query.Http),
@@ -121,7 +170,7 @@ internal static class JobsEndpoints
                 "/jobs/{jobRef}/steps",
                 new("listJobSteps", ActaPermissions.Read),
                 "List one job's steps, newest first",
-                ActaApiJsonContext.Relaxed.ListJobStepsResponse,
+                ActaApiResponseJsonContext.Relaxed.ListJobStepsResponse,
                 static query =>
                     (
                         Job: RouteKeys.Job(query.Http),
@@ -148,6 +197,7 @@ internal static class JobsEndpoints
         MapVerbs(controls, options);
         UpdateJobInputEndpoint.Map(controls, options);
         EnqueueJobEndpoint.Map(controls);
+        EnqueueJobsEndpoint.Map(controls);
         RaiseJobSignalEndpoint.Map(controls);
         ClearJobSignalEndpoint.Map(controls);
     }
@@ -160,6 +210,7 @@ internal static class JobsEndpoints
             "Pause the job until an operator resumes it",
             options,
             ActaApiJsonContext.Relaxed.PauseJobRequest,
+            ActaApiResponseJsonContext.Relaxed.PauseJobResponse,
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
@@ -171,6 +222,7 @@ internal static class JobsEndpoints
             "Resume a paused job",
             options,
             ActaApiJsonContext.Relaxed.ResumeJobRequest,
+            ActaApiResponseJsonContext.Relaxed.ResumeJobResponse,
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
@@ -182,6 +234,7 @@ internal static class JobsEndpoints
             "Restart a job that is not executing",
             options,
             ActaApiJsonContext.Relaxed.RestartJobRequest,
+            ActaApiResponseJsonContext.Relaxed.RestartJobResponse,
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
@@ -193,6 +246,7 @@ internal static class JobsEndpoints
             "Cancel the job",
             options,
             ActaApiJsonContext.Relaxed.CancelJobRequest,
+            ActaApiResponseJsonContext.Relaxed.CancelJobResponse,
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
@@ -204,6 +258,7 @@ internal static class JobsEndpoints
             "Move the job's next-run instant, or run it now",
             options,
             ActaApiJsonContext.Relaxed.RescheduleJobRequest,
+            ActaApiResponseJsonContext.Relaxed.RescheduleJobResponse,
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
@@ -227,6 +282,7 @@ internal static class JobsEndpoints
             "Change the job's priority",
             options,
             ActaApiJsonContext.Relaxed.ReprioritizeJobRequest,
+            ActaApiResponseJsonContext.Relaxed.ReprioritizeJobResponse,
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,

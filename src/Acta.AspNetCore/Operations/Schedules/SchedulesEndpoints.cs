@@ -138,9 +138,17 @@ internal static class SchedulesEndpoints
         try
         {
             return new(
-                NameSyntax.Canonicalize(RouteKeys.Value(http, "jobNamespace"), "jobNamespace"),
-                NameSyntax.Canonicalize(RouteKeys.Value(http, "jobName"), "jobName", NameSyntax.ExtendedMaxLength),
-                NameSyntax.Canonicalize(RouteKeys.Value(http, "scheduleName"), "scheduleName", NameSyntax.ExtendedMaxLength)
+                HttpBoundaryValidation.CanonicalizeName(RouteKeys.Value(http, "jobNamespace"), "jobNamespace"),
+                HttpBoundaryValidation.CanonicalizeName(
+                    RouteKeys.Value(http, "jobName"),
+                    "jobName",
+                    HttpBoundaryValidation.ExtendedNameMaxLength
+                ),
+                HttpBoundaryValidation.CanonicalizeName(
+                    RouteKeys.Value(http, "scheduleName"),
+                    "scheduleName",
+                    HttpBoundaryValidation.ExtendedNameMaxLength
+                )
             );
         }
         catch (ArgumentException ex)

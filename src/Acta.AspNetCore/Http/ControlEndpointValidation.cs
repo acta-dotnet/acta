@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http;
@@ -173,16 +174,23 @@ internal static class ControlEndpointValidation
 
         using var buffer = new MemoryStream();
         var readBufferSize = maxBytes >= 16 * 1024 ? 16 * 1024 : maxBytes + 1;
-        var readBuffer = new byte[readBufferSize];
-        while (true)
+        var readBuffer = ArrayPool<byte>.Shared.Rent(readBufferSize);
+        try
         {
-            var read = await http.Request.Body.ReadAsync(readBuffer, ct);
-            if (read == 0)
+            while (true)
             {
-                break;
-            }
+                var read = await http.Request.Body.ReadAsync(readBuffer.AsMemory(0, readBufferSize), ct);
+                if (read == 0)
+                {
+                    break;
+                }
 
-            await buffer.WriteAsync(readBuffer.AsMemory(0, read), ct);
+                await buffer.WriteAsync(readBuffer.AsMemory(0, read), ct);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(readBuffer);
         }
 
         var bytes = buffer.ToArray();
@@ -225,8 +233,8 @@ internal static class ControlEndpointValidation
     {
         var request = http.Request;
         return
-            !options.RequireControlConfirmation
-            || request.Headers[options.ControlConfirmationHeaderName] is [var confirmation, ..]
+            !options.Advanced.RequireControlConfirmation
+            || request.Headers[options.Advanced.ControlConfirmationHeaderName] is [var confirmation, ..]
                 && string.Equals(confirmation, "true", StringComparison.Ordinal)
             || request.HasJsonContentType()
             || request.Headers.Authorization.Any(value => value?.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) == true)
@@ -234,7 +242,7 @@ internal static class ControlEndpointValidation
             : Problem(
                 StatusCodes.Status400BadRequest,
                 "Control request not confirmed.",
-                $"A control needs {options.ControlConfirmationHeaderName}: true, a JSON content type, or a Bearer authorization header."
+                $"A control needs {options.Advanced.ControlConfirmationHeaderName}: true, a JSON content type, or a Bearer authorization header."
             );
     }
 

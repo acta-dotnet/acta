@@ -47,7 +47,7 @@ internal static partial class OpenApiExamples
     {
         var root = apiRoot + ActaEndpointRouteBuilderExtensions.ApiVersionSegment;
         var errorsRoot = ErrorsMount + "/api" + ActaEndpointRouteBuilderExtensions.ApiVersionSegment;
-        var cap = app.Services.GetRequiredService<IOptions<JobsOptions>>().Value.MaxInlinePayloadBytes;
+        var cap = app.Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.MaxInlinePayloadBytes;
         var client = app.GetTestClient();
         var errors = new Dictionary<(string Operation, string Status), JsonNode>();
         var unprovoked = new List<string>();
@@ -198,12 +198,35 @@ internal static partial class OpenApiExamples
                     {
                         yield return new("a rejected namespace") { Body = example => With(example, ["jobNamespace"], "rejected") };
                     }
+                    if (members.Contains("jobs"))
+                    {
+                        yield return new("a batch with a rejected namespace")
+                        {
+                            Body = example =>
+                            {
+                                if (
+                                    JsonNode.Parse(example ?? "{}") is JsonObject root
+                                    && root["jobs"] is JsonArray { Count: > 0 } arr
+                                    && arr[0] is JsonObject first
+                                )
+                                {
+                                    first["jobNamespace"] = "rejected";
+                                    return root.ToJsonString();
+                                }
+                                return example;
+                            },
+                        };
+                    }
                 }
                 break;
             case 422:
                 foreach (var key in keys.Where(key => key is "scheduleName" or "calendarName"))
                 {
                     yield return new($"{key} unevaluable") { Values = One(key, "unevaluable") };
+                    if (key == "calendarName")
+                    {
+                        yield return new($"{key} rejected") { Values = One(key, "rejected") };
+                    }
                 }
                 break;
             case 413:

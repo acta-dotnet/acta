@@ -23,7 +23,7 @@ public static class ActaEndpointRouteBuilderExtensions
     /// <remarks>
     /// The segment is Acta's, not the caller's: a host that mounts at <c>/internal/acta</c> still gets
     /// <c>/internal/acta/api/v1/jobs</c>, so a client written against one deployment reads the same on
-    /// the next. Acta owning it is also what makes a future <c>v2</c> Acta's decision rather than a
+    /// the next. Acta owning it is also what makes a later <c>v2</c> Acta's decision rather than a
     /// breaking change every host has to absorb: clients are written against the route shapes, and
     /// without a version segment a new shape cannot be served beside the old one.
     /// </remarks>
@@ -92,7 +92,7 @@ public static class ActaEndpointRouteBuilderExtensions
         EnsureActaApiJsonContext(endpoints);
 
         var group = endpoints.MapGroup(pattern);
-        GuardLocalOnly(group, options);
+        GuardLocalOnly(endpoints, group, options);
         if (options.RequirePermissions)
         {
             PermissionFilter.Attach(group, endpoints.ServiceProvider);
@@ -132,7 +132,7 @@ public static class ActaEndpointRouteBuilderExtensions
             );
             // The mount's confirmation header, said once for the group so the contract generator can state the rule with it.
             controls.WithMetadata(
-                new ControlEndpointDoc(options.RequireControlConfirmation ? options.ControlConfirmationHeaderName : null)
+                new ControlEndpointDoc(options.Advanced.RequireControlConfirmation ? options.Advanced.ControlConfirmationHeaderName : null)
             );
         }
         else
@@ -183,6 +183,8 @@ public static class ActaEndpointRouteBuilderExtensions
 
     private static readonly string[] RoutingHeaders = [LedgerSender.LedgerHeader, LedgerSender.ForwardedHeader];
 
+    private static readonly TimeSpan MaxLedgerRequestTimeout = TimeSpan.FromMilliseconds(int.MaxValue);
+
     private static void ValidateOptions(ActaEndpointOptions options)
     {
         if (options.MaxReasonMessageLength < 1)
@@ -192,11 +194,11 @@ public static class ActaEndpointRouteBuilderExtensions
 
         // The confirmation header shows a request is no cross-site form post only while a page on another origin cannot
         // send it without a preflight, and a browser lets any page set these five.
-        var header = options.ControlConfirmationHeaderName;
+        var header = options.Advanced.ControlConfirmationHeaderName;
         if (string.IsNullOrWhiteSpace(header) || SafelistedRequestHeaders.Contains(header.Trim(), StringComparer.OrdinalIgnoreCase))
         {
             throw new ArgumentException(
-                $"ActaEndpointOptions.ControlConfirmationHeaderName must name a header a cross-site page cannot send without a preflight; '{header}' is not one.",
+                $"ActaEndpointOptions.Advanced.ControlConfirmationHeaderName must name a header a cross-site page cannot send without a preflight; '{header}' is not one.",
                 nameof(options)
             );
         }
@@ -204,36 +206,90 @@ public static class ActaEndpointRouteBuilderExtensions
         if (RoutingHeaders.Contains(header.Trim(), StringComparer.OrdinalIgnoreCase))
         {
             throw new ArgumentException(
-                $"ActaEndpointOptions.ControlConfirmationHeaderName must not be '{header}': that header says which ledger a request is for.",
+                $"ActaEndpointOptions.Advanced.ControlConfirmationHeaderName must not be '{header}': that header says which ledger a request is for.",
                 nameof(options)
             );
         }
 
-        // Fail closed: dropping the loopback guard without any authorization in place must be an
-        // explicit, unmistakable decision rather than the silent result of one flipped flag.
-        if (
-            !options.LocalOnly
-            && options.ConfigureEndpoints is null
-            && !options.RequirePermissions
-            && !options.UnsafeAllowAnonymousRemoteAccess
-        )
+        if (options.Advanced.LedgerRequestTimeout <= TimeSpan.Zero || options.Advanced.LedgerRequestTimeout > MaxLedgerRequestTimeout)
         {
-            throw new InvalidOperationException(
-                "LocalOnly = false removes the loopback guard with no authorization configured. Set RequirePermissions, supply "
-                    + "ConfigureEndpoints (e.g. group => group.RequireAuthorization()), or acknowledge the "
-                    + "exposure with UnsafeAllowAnonymousRemoteAccess = true."
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                "ActaEndpointOptions.Advanced.LedgerRequestTimeout must be greater than TimeSpan.Zero and at most TimeSpan.FromMilliseconds(int.MaxValue)."
             );
+        }
+
+        if (options.Advanced.LedgerHttpHandler is not null)
+        {
+            ValidateLedgerHttpHandler(options);
+        }
+    }
+
+    private static void ValidateLedgerHttpHandler(ActaEndpointOptions options)
+    {
+        var seen = new HashSet<HttpMessageHandler>(ReferenceEqualityComparer.Instance);
+        for (var current = options.Advanced.LedgerHttpHandler; current is not null && seen.Add(current); )
+        {
+            switch (current)
+            {
+                case SocketsHttpHandler { AllowAutoRedirect: true } or HttpClientHandler { AllowAutoRedirect: true }:
+                    throw new ArgumentException(
+                        "ActaEndpointOptions.Advanced.LedgerHttpHandler must set AllowAutoRedirect = false so forwarded requests never follow peer redirects.",
+                        nameof(options)
+                    );
+                case SocketsHttpHandler { UseCookies: true } or HttpClientHandler { UseCookies: true }:
+                    throw new ArgumentException(
+                        "ActaEndpointOptions.Advanced.LedgerHttpHandler must set UseCookies = false so cookies are never shared across forwarded requests.",
+                        nameof(options)
+                    );
+                case DelegatingHandler delegating:
+                    current = delegating.InnerHandler;
+                    continue;
+            }
+
+            break;
         }
     }
 
     // The loopback guard. LocalOnly = false lifts it only from an endpoint that carries authorization: Acta's permission
     // check, the host's own, or the host's acknowledgment that anonymous remote access is intended. An endpoint with
     // none of them keeps answering local requests only, so an empty ConfigureEndpoints hook exposes nothing.
-    private static void GuardLocalOnly(RouteGroupBuilder group, ActaEndpointOptions options)
+    private static void GuardLocalOnly(IEndpointRouteBuilder endpoints, RouteGroupBuilder group, ActaEndpointOptions options)
     {
-        if (!options.LocalOnly && (options.RequirePermissions || options.UnsafeAllowAnonymousRemoteAccess))
+        if (!options.LocalOnly && (options.RequirePermissions || options.Advanced.UnsafeAllowAnonymousRemoteAccess))
         {
             return;
+        }
+
+        // Fail closed once all chained conventions (such as .RequireAuthorization() on the returned group) have run,
+        // verified during host startup so misconfiguration never reaches EndpointRoutingMiddleware on request #1.
+        // Nested RouteGroupBuilders cannot attach a startup pipeline check here, so outer-group authorization
+        // (e.g. app.MapGroup("/ops").RequireAuthorization().MapActa(..., o => o.LocalOnly = false)) is honored at
+        // runtime by CarriesAuthorization below while an unprotected nested group still fails closed to loopback.
+        if (!options.LocalOnly && options.ConfigureEndpoints is null && endpoints is IApplicationBuilder app)
+        {
+            ((IEndpointConventionBuilder)group).Finally(builder =>
+            {
+                if (builder.Metadata.OfType<IAllowAnonymous>().Any() || !builder.Metadata.OfType<IAuthorizeData>().Any())
+                {
+                    throw new InvalidOperationException(
+                        "LocalOnly = false removes the loopback guard with no authorization configured. Set RequirePermissions, "
+                            + "require authorization on the mapped group (e.g. .RequireAuthorization()), supply ConfigureEndpoints, "
+                            + "or acknowledge the exposure with Advanced.UnsafeAllowAnonymousRemoteAccess = true."
+                    );
+                }
+            });
+
+            // Trigger endpoint finalization during host startup (after all Map* calls finish) with zero request-path overhead.
+            app.Use(next =>
+            {
+                foreach (var source in endpoints.DataSources)
+                {
+                    _ = source.Endpoints;
+                }
+
+                return next;
+            });
         }
 
         group.AddEndpointFilter(
@@ -260,7 +316,7 @@ public static class ActaEndpointRouteBuilderExtensions
                         title: options.LocalOnly
                             ? "The Acta endpoints are local-only by default. Set LocalOnly = false and add host authorization to expose them remotely."
                             : "This Acta endpoint carries no authorization, so it answers local requests only. Set RequirePermissions, "
-                                + "require authorization on the mapped group, or acknowledge the exposure with UnsafeAllowAnonymousRemoteAccess."
+                                + "require authorization on the mapped group, or acknowledge the exposure with Advanced.UnsafeAllowAnonymousRemoteAccess."
                     );
             }
         );

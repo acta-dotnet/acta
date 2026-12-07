@@ -19,8 +19,8 @@ internal static partial class ActaOpenApiDocument
     private const string ExcludedRangeSchema = "CalendarExcludedRange";
 
     private const string Zone =
-        "a time zone id the host knows, such as Europe/Ljubljana, or schedule for the zone of the schedule that uses the calendar, "
-        + "which is also what leaving it out means.";
+        "\"schedule\" for the zone of the schedule that uses the calendar (which is also what leaving it out means), "
+        + "\"UTC\", or an IANA zone id the host knows, such as Europe/Ljubljana.";
 
     // Adds the definition's schemas and points the draft's and the read's definition at them; each keeps its own text.
     // The draft takes the definition as a file holds it, and the read answers the stored one, which names no schema.
@@ -49,21 +49,23 @@ internal static partial class ActaOpenApiDocument
 
         // One object with every kind's members rather than a oneOf of one schema per kind: generated clients fail on a
         // per-kind oneOf whose kind is a plain string, and holding kind to its value breaks the generated C# client.
+        // Response-reachable schemas leave additionalProperties open for forward compatibility; the server compiler and
+        // draft root schema stay strict.
         schemas[CalendarDefinitionSchema] = Object(
-            "A calendar's definition: a JSON object whose kind names its shape. An availability family takes weekly-availability, "
-                + "union, intersection, or subtraction; an occurrence family takes explicit-instants, daily-local-time, business-day, "
-                + "at-opening, or union. Each member names the kinds that take it, and the server refuses it on any other kind. At "
-                + "most 64 KB, 8 levels of JSON, and 5000 list items.",
+            "A calendar definition: a JSON object whose kind names its shape. Availability takes weekly-availability, "
+                + "union, intersection, or subtraction; occurrence takes explicit-instants, daily-local-time, business-day, "
+                + "at-opening, or union. Each member names the kinds that take it; others are refused. At most 64 KB as "
+                + "sent and as stored, 16 levels, and 5000 list items.",
             ["kind"],
+            additionalPropertiesAllowed: true,
             DefinitionMembers()
         );
-        // The same members again rather than an allOf over the definition: the definition refuses a member it does not
-        // declare, so a schema composed from it could never add one.
         schemas[CalendarDefinitionDocumentSchema] = Object(
             "A calendar's definition as a draft takes it: every member of a calendar definition, read as there, and at the root "
                 + "alone the $schema a definition kept in a file may name. A definition written inline as an operand takes no "
                 + "$schema, and a read answers the definition without it.",
             ["kind"],
+            additionalPropertiesAllowed: false,
             [
                 (
                     "$schema",
@@ -79,7 +81,8 @@ internal static partial class ActaOpenApiDocument
         schemas[WeeklyRuleSchema] = Object(
             "The windows that are open on some weekdays.",
             ["days", "windows"],
-            ("days", Weekdays("The weekdays the windows apply on, each Monday to Sunday; case is ignored.")),
+            additionalPropertiesAllowed: true,
+            ("days", Weekdays("The weekdays the windows apply on, each Monday to Sunday, spelled exactly so.")),
             ("windows", List("The windows open on those weekdays.", Ref(LocalWindowSchema), 1))
         );
         schemas[LocalWindowSchema] = new OpenApiSchema
@@ -89,13 +92,14 @@ internal static partial class ActaOpenApiDocument
             MaxItems = 2,
             Description =
                 "A window as a pair of local times, its start then its end, each HH:mm or HH:mm:ss, such as 09:00 and 17:00. The start is open time and the end is not. An end "
-                + "before the start is on the next date, and an end of 24:00 is the end of the day.",
+                + "before the start is on the next date, an end of 24:00 is the end of the day, and the two never match.",
             Items = Text("A local time, HH:mm or HH:mm:ss; 24:00 as a window's end."),
         };
         schemas[ExcludedRangeSchema] = Object(
             "A range cut out of an availability calendar: either whole dates, from and to, or instants, fromUtc and toUtc. A range "
                 + "names one pair, never both.",
             [],
+            additionalPropertiesAllowed: true,
             ("from", Text("The first excluded date, yyyy-MM-dd, in the calendar's zone.")),
             ("to", Text("The last excluded date, yyyy-MM-dd; it is excluded too, and is not before from.")),
             ("fromUtc", Text("The instant the exclusion starts, in UTC with a Z, such as 2027-01-15T16:00:00Z.")),
@@ -192,7 +196,7 @@ internal static partial class ActaOpenApiDocument
             (
                 "days",
                 Weekdays(
-                    "The weekdays a daily-local-time calendar fires on, each Monday to Sunday, case ignored; every weekday when left out."
+                    "The weekdays a daily-local-time calendar fires on, each Monday to Sunday, spelled exactly so; every weekday when left out."
                 )
             ),
             ("excludedDates", List("The dates a daily-local-time calendar skips.", Text("A date, yyyy-MM-dd."))),
@@ -213,7 +217,9 @@ internal static partial class ActaOpenApiDocument
             ),
             (
                 "businessDays",
-                Weekdays("The weekdays a business-day calendar counts as business days, case ignored; Monday to Friday when left out.")
+                Weekdays(
+                    "The weekdays a business-day calendar counts as business days, spelled exactly so; Monday to Friday when left out."
+                )
             ),
             ("holidays", List("The dates a business-day calendar counts as no business days.", Text("A date, yyyy-MM-dd."))),
             ("time", Text("The local time a business-day calendar fires at, HH:mm or HH:mm:ss. Required.")),
@@ -227,13 +233,18 @@ internal static partial class ActaOpenApiDocument
         ];
     }
 
-    private static OpenApiSchema Object(string description, string[] required, params (string Name, IOpenApiSchema Schema)[] members) =>
+    private static OpenApiSchema Object(
+        string description,
+        string[] required,
+        bool additionalPropertiesAllowed,
+        params (string Name, IOpenApiSchema Schema)[] members
+    ) =>
         new()
         {
             Type = JsonSchemaType.Object,
             Description = description,
             Required = required.ToHashSet(StringComparer.Ordinal),
-            AdditionalPropertiesAllowed = false,
+            AdditionalPropertiesAllowed = additionalPropertiesAllowed,
             Properties = members.ToDictionary(member => member.Name, member => member.Schema, StringComparer.Ordinal),
         };
 
@@ -248,7 +259,8 @@ internal static partial class ActaOpenApiDocument
             Items = items,
         };
 
-    private static OpenApiSchema Weekdays(string description) => List(description, Text("A weekday, Monday to Sunday."), 1);
+    private static OpenApiSchema Weekdays(string description) =>
+        List(description, Text("A weekday, Monday to Sunday, spelled exactly so."), 1);
 
     private static OpenApiSchemaReference Ref(string schema, string? description = null) => new(schema) { Description = description };
 }

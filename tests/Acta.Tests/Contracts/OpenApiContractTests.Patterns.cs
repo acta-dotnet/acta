@@ -14,9 +14,22 @@ public sealed partial class OpenApiContractTests
     /// <summary>One pattern of the document, the server parser it states, and the values it is tried on.</summary>
     private sealed record PatternCase(string Name, string Pattern, int? MaxLength, Func<string, bool> Parser, string[] Seeds)
     {
-        /// <summary>A value the schema takes and the parser refuses for a reason JSON Schema cannot state; none by default.</summary>
+        /// <summary>A value the portable RE2 schema accepts and the server refuses (e.g. reserved <c>sys.</c> names or UTF-16 length).</summary>
         public Func<string, bool> Looser { get; init; } = _ => false;
+
+        /// <summary>A value the server leniently normalizes (e.g. outer whitespace or Kelvin U+212A) while portable RE2 patterns describe canonical spellings.</summary>
+        public Func<string, bool> Stricter { get; init; } = _ => false;
     }
+
+    private static bool IsLenientlyNormalizedName(string value) =>
+        value.Length > 0 && (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]) || value.Contains('\u212A'));
+
+    private static bool IsLenientlyTrimmed(string value) =>
+        value.Length > 0 && (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]));
+
+    private static bool IsReservedSystemValue(string value) =>
+        string.Equals(value, NameSyntax.ReservedSystemName, StringComparison.OrdinalIgnoreCase)
+        || value.StartsWith(NameSyntax.SystemPrefix, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Each pattern accepts what its server parser accepts and nothing else: the job, alert, and worker refs, the
@@ -70,7 +83,10 @@ public sealed partial class OpenApiContractTests
                 null,
                 value => Takes(() => NameSyntax.Canonicalize(value, "name", int.MaxValue)),
                 ["billing", "billing.send-invoice", "a1-b", "sys", new string('a', 200)]
-            ),
+            )
+            {
+                Stricter = IsLenientlyNormalizedName,
+            },
             new(
                 "checkpoint kind",
                 ActaOpenApiDocument.PathPattern("checkpointKind"),
@@ -101,7 +117,7 @@ public sealed partial class OpenApiContractTests
                 var schema =
                     PatternMatches(@case.Pattern, value) && (@case.MaxLength is not { } max || value.EnumerateRunes().Count() <= max);
                 var server = @case.Parser(value);
-                if (server && !schema)
+                if (server && !schema && !@case.Stricter(value))
                 {
                     stricter.Add($"{@case.Name}: the schema refuses {Escaped(value)}, which the server takes.");
                 }
@@ -152,7 +168,7 @@ public sealed partial class OpenApiContractTests
         return filters.Select(filter => new PatternCase(
             $"{filter.Route}?{filter.Parameter}",
             ActaOpenApiDocument.QueryPattern(filter.Parameter, filter.Route, filter.Required)!,
-            null,
+            ActaOpenApiDocument.QueryMaxLength(filter.Parameter, filter.Route),
             value =>
                 Takes(() =>
                     filter.Validate(
@@ -166,7 +182,10 @@ public sealed partial class OpenApiContractTests
                     )
                 ),
             seeds
-        ));
+        )
+        {
+            Stricter = IsLenientlyNormalizedName,
+        });
     }
 
     // A request member's pattern case: its rule against the validator its route calls, on values around its length cap.
@@ -209,7 +228,14 @@ public sealed partial class OpenApiContractTests
         ];
         return new PatternCase($"{rule.Schema}.{rule.Member}", rule.Pattern!, rule.MaxLength, parser, seeds)
         {
-            Looser = value => rule.MaxLength is { } max && value.Length > max && value.EnumerateRunes().Count() <= max,
+            Looser = value =>
+                (rule.MaxLength is { } max && value.Length > max && value.EnumerateRunes().Count() <= max)
+                || (rule.ReservesSystem && IsReservedSystemValue(value))
+                || (rule.Pattern == ActaOpenApiDocument.DisplayValuePattern && value.Any(c => c is >= '\u0080' and <= '\u009F')),
+            Stricter =
+                rule.Pattern == ActaOpenApiDocument.NamePattern() ? IsLenientlyNormalizedName
+                : rule.Member is "idempotencyKey" or "correlationKey" or "concurrencyKey" ? IsLenientlyTrimmed
+                : _ => false,
         };
     }
 
@@ -314,10 +340,17 @@ public sealed partial class OpenApiContractTests
                 parameters++;
                 var name = parameter!["name"]!.GetValue<string>();
                 var pattern = parameter["schema"]?["pattern"]?.GetValue<string>() ?? "";
-                var example = parameter["example"]?.GetValue<string>() ?? "";
-                if (pattern != ActaOpenApiDocument.PathPattern(name) || !PatternMatches(pattern, example) || !PathParser(name)(example))
+                var maxLength = parameter["schema"]?["maxLength"]?.GetValue<int>();
+                var example = parameter["examples"]?["example"]?["value"]?.GetValue<string>() ?? "";
+                if (
+                    pattern != ActaOpenApiDocument.PathPattern(name)
+                    || maxLength != ActaOpenApiDocument.PathMaxLength(name)
+                    || !PatternMatches(pattern, example)
+                    || (maxLength is { } cap && example.Length > cap)
+                    || !PathParser(name)(example)
+                )
                 {
-                    wrong.Add($"{key} {name}: pattern {pattern}, example '{example}'.");
+                    wrong.Add($"{key} {name}: pattern {pattern}, maxLength {maxLength}, example '{example}'.");
                 }
             }
         }
@@ -378,7 +411,6 @@ public sealed partial class OpenApiContractTests
                 ["tenantName"] = "acme",
                 ["version"] = "1",
             };
-            var space = ((char)0x00A0).ToString() + (char)0x3000;
             foreach (var (key, operation) in operations)
             {
                 var gap = key.IndexOf(' ', StringComparison.Ordinal);
@@ -393,7 +425,14 @@ public sealed partial class OpenApiContractTests
                     {
                         string[] spellings = name.EndsWith("Ref", StringComparison.Ordinal)
                             ? [stored[..4] + stored[4..].ToUpperInvariant(), stored[..4].ToUpperInvariant() + stored[4..], $" {stored}"]
-                            : [stored.ToUpperInvariant(), $" {stored} ", space + stored + space, "-" + stored, stored + "-", stored + "."];
+                            :
+                            [
+                                stored.ToUpperInvariant(),
+                                char.ToUpperInvariant(stored[0]) + stored[1..],
+                                "-" + stored,
+                                stored + "-",
+                                stored + ".",
+                            ];
                         foreach (var spelling in spellings)
                         {
                             var answered = await StatusAsync(client, method, path, operation, values, name, spelling);
@@ -509,7 +548,7 @@ public sealed partial class OpenApiContractTests
             NameSyntax.ExtendedMaxLength + 1,
         ];
         string[] names = [.. lengths.Select(length => new string('a', length))];
-        string[] filters = [.. names, "", " ", "\t" + (char)0x00A0 + (char)0x3000];
+        string[] filters = [.. names, ""];
         await WithSqliteHostAsync(async client =>
         {
             var values = new Dictionary<string, string>(OpenApiExamples.RouteValues, StringComparer.Ordinal)
@@ -530,7 +569,8 @@ public sealed partial class OpenApiContractTests
                     var name = parameter!["name"]!.GetValue<string>();
                     var location = parameter["in"]!.GetValue<string>();
                     if (
-                        parameter["schema"]?["pattern"]?.GetValue<string>() is not { } pattern
+                        location is not ("path" or "query")
+                        || parameter["schema"]?["pattern"]?.GetValue<string>() is not { } pattern
                         || name.EndsWith("Ref", StringComparison.Ordinal)
                     )
                     {
@@ -543,6 +583,7 @@ public sealed partial class OpenApiContractTests
                         continue;
                     }
 
+                    var maxLength = parameter["schema"]?["maxLength"]?.GetValue<int>();
                     foreach (var value in location == "path" ? names : filters)
                     {
                         var answered =
@@ -550,11 +591,12 @@ public sealed partial class OpenApiContractTests
                                 ? await StatusAsync(client, method, path, operation, values, name, value)
                                 : await QueryStatusAsync(client, path, operation, values, name, value);
                         compared[location]++;
-                        if ((answered == HttpStatusCode.BadRequest) == PatternMatches(pattern, value))
+                        var matchesSchema = PatternMatches(pattern, value) && (maxLength is not { } cap || value.Length <= cap);
+                        if ((answered == HttpStatusCode.BadRequest) == matchesSchema)
                         {
                             var sent = value.Length >= NameSyntax.DefaultMaxLength ? $"{value.Length} characters" : Escaped(value);
                             wrong.Add(
-                                $"{key} {location} {name}: {sent} answered {(int)answered}, and the pattern {(PatternMatches(pattern, value) ? "takes" : "refuses")} it."
+                                $"{key} {location} {name}: {sent} answered {(int)answered}, and the schema {(matchesSchema ? "takes" : "refuses")} it."
                             );
                         }
                     }

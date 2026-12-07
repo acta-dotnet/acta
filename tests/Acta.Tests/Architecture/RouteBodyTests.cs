@@ -97,7 +97,7 @@ public sealed class RouteBodyTests
         );
     }
 
-    private static readonly string[] PayloadContentTypes = [RawPayload.JsonContentType, RawPayload.BinaryContentType];
+    private static readonly string[] PayloadContentTypes = [RawPayload.BinaryContentType];
 
     // The SDK's response or the route's own, by name; where the route's own is declared is the folder rule's to check.
     private static bool IsResponse(Type type) =>

@@ -347,7 +347,7 @@ public sealed class ControlEndpointTests
     [Fact]
     public async Task Confirmation_header_is_optional_when_disabled_in_options()
     {
-        var (app, client) = await StartWithControlsAsync(configure: options => options.RequireControlConfirmation = false);
+        var (app, client) = await StartWithControlsAsync(configure: options => options.Advanced.RequireControlConfirmation = false);
         await using var _ = app;
 
         var response = await client.SendAsync(
@@ -366,7 +366,9 @@ public sealed class ControlEndpointTests
     [InlineData(Confirm, "true", HttpStatusCode.BadRequest)]
     public async Task A_renamed_confirmation_header_still_carries_true(string header, string value, HttpStatusCode expected)
     {
-        var (app, client) = await StartWithControlsAsync(configure: options => options.ControlConfirmationHeaderName = "X-Ops-Confirm");
+        var (app, client) = await StartWithControlsAsync(configure: options =>
+            options.Advanced.ControlConfirmationHeaderName = "X-Ops-Confirm"
+        );
         await using var _ = app;
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/acta/api/v1/jobs/{Found}/pause");
@@ -903,15 +905,15 @@ public sealed class ControlEndpointTests
     }
 
     [Fact]
-    public async Task Batch_endpoint_is_not_mapped_when_controls_are_enabled()
+    public async Task Batch_endpoint_is_mapped_and_requires_jobs_when_controls_are_enabled()
     {
         var fakes = new FakeOperations();
         var (app, client) = await StartWithControlsAsync(fakes);
         await using var _ = app;
 
-        var response = await client.SendAsync(Post("/acta/api/v1/jobs/" + "batch"), TestContext.Current.CancellationToken);
+        var response = await client.SendAsync(Post("/acta/api/v1/jobs/batch"), TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     private static HttpRequestMessage UpdateInput(object body, bool confirm = true)
@@ -959,7 +961,8 @@ public sealed class ControlEndpointTests
         Assert.Equal(JobPayloadFormat.Json.Id, Assert.Single(fakes.Jobs.InputUpdateCalls).Format.Id);
 
         var read = await client.GetAsync($"/acta/api/v1/jobs/{Found}/input", ct);
-        Assert.Equal("application/json", read.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("application/octet-stream", read.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("1", Assert.Single(read.Headers.GetValues("X-Acta-Payload-Format")));
     }
 
     [Fact]
@@ -976,7 +979,8 @@ public sealed class ControlEndpointTests
         Assert.Equal(JobPayloadFormat.Json.Id, Assert.Single(fakes.Jobs.InputUpdateCalls).Format.Id);
 
         var read = await client.GetAsync($"/acta/api/v1/jobs/{Found}/input", ct);
-        Assert.Equal("application/json", read.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("application/octet-stream", read.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("1", Assert.Single(read.Headers.GetValues("X-Acta-Payload-Format")));
     }
 
     [Fact]

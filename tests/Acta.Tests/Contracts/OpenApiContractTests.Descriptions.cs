@@ -30,7 +30,7 @@ public sealed partial class OpenApiContractTests
 
     /// <summary>
     /// Each item of the contract by its key, and why each failing one fails. A code's description is judged without the
-    /// known values the generator appends, and each known value's meaning is an item of its own.
+    /// enum values the generator appends, and each enum value's meaning is an item of its own.
     /// </summary>
     private static (int Items, Dictionary<string, string> Problems) DescriptionProblems(JsonNode document)
     {
@@ -43,9 +43,7 @@ public sealed partial class OpenApiContractTests
         foreach (var (name, schema) in schemas)
         {
             var text = Text(schema?["description"]);
-            var knownValues = schema?[ActaOpenApiDocument.KnownValuesExtension] is null
-                ? -1
-                : text?.IndexOf("Known values:", StringComparison.Ordinal) ?? -1;
+            var knownValues = schema?["enum"] is null ? -1 : text?.IndexOf("Values:", StringComparison.Ordinal) ?? -1;
             descriptions[name] = knownValues < 0 ? text : text![..knownValues].Trim();
             foreach (var line in knownValues < 0 ? [] : text![knownValues..].Split('\n'))
             {
@@ -78,11 +76,17 @@ public sealed partial class OpenApiContractTests
                     descriptions[$"{id} parameter {name}"] = Text(parameter["description"]);
                     wireNames.Add(name);
                 }
-                foreach (var (status, response) in Members(operation["responses"]))
+                foreach (var (status, rawResponse) in Members(operation["responses"]))
                 {
+                    var response = rawResponse?["$ref"]?.GetValue<string>() is { } responseRef
+                        ? document["components"]!["responses"]![responseRef.Split('/')[^1]]!
+                        : rawResponse;
                     var key = $"{id} response {status}";
                     descriptions[key] = Text(response?["description"]);
-                    if (descriptions[key] == ReasonPhrases.GetReasonPhrase(int.Parse(status, CultureInfo.InvariantCulture)))
+                    if (
+                        int.TryParse(status, CultureInfo.InvariantCulture, out var statusCode)
+                        && descriptions[key] == ReasonPhrases.GetReasonPhrase(statusCode)
+                    )
                     {
                         defaults.Add(key);
                     }

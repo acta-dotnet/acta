@@ -80,7 +80,7 @@ internal static class RouteKeys
     /// holds a child's sys.child name as well as a handler's names. Any other name is malformed input.
     /// </summary>
     public static string CheckpointName(string name) =>
-        name.Length is > 0 and <= NameSyntax.ExtendedMaxLength
+        name.Length is > 0 and <= HttpBoundaryValidation.ExtendedNameMaxLength
         && name.All(c => c is '-' or '.' or (>= '0' and <= '9') or (>= 'a' and <= 'z'))
             ? name
             : throw new MalformedRouteKeyException("checkpointName is not a valid checkpoint name.");

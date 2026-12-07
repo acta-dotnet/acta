@@ -368,7 +368,8 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
             }
 
             Assert.Equal(expected, received.ToArray());
-            Assert.Equal("application/json", response.Content.Headers.ContentType!.ToString());
+            Assert.Equal("application/octet-stream", response.Content.Headers.ContentType!.ToString());
+            Assert.Equal("1", response.Headers.GetValues("X-Acta-Payload-Format").Single());
         }
         finally
         {
@@ -1034,7 +1035,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
             Home = await StartActaAsync(
                 "home",
                 Lines,
-                jobs: o => o.MaxInlinePayloadBytes = 1024,
+                jobs: o => o.Advanced.MaxInlinePayloadBytes = 1024,
                 services: builder => builder.Logging.AddProvider(Log),
                 pipeline: (app, _) =>
                 {
@@ -1205,7 +1206,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
             });
             builder.Services.Configure<JobsOptions>(o =>
             {
-                o.RunSystemJobs = false;
+                o.Advanced.RunSystemJobs = false;
                 jobs?.Invoke(o);
             });
             services?.Invoke(builder);

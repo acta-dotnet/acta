@@ -23,8 +23,8 @@ internal static partial class ActaOpenApiDocument
         ["Definitions"] =
             "List and read job definitions, their input templates and events, and update one's policy overrides, retire it, or tag it.",
         ["Schedules"] =
-            "List and read schedules, preview one's upcoming fire instants, and pause, resume, or trigger it; a schedule's events are "
-            + "read on its permanent job or its definition.",
+            "List and read schedules, preview one's upcoming fire instants, upsert or remove runtime dynamic schedules, and "
+            + "pause, resume, or trigger a schedule; a schedule's events are read on its permanent job or its definition.",
         ["Calendars"] =
             "List and read calendar families, their versions and the schedules naming them, preview a version, and save, publish, or archive one.",
         ["Workers"] = "List and read the workers that run jobs.",
@@ -51,7 +51,7 @@ internal static partial class ActaOpenApiDocument
             ("200", true, _) when IsPage(content, schemas) =>
                 "One page of the list; while hasMore is true, pass its nextCursor back as cursor for the next page.",
             ("200", true, _) when content.ContainsKey(RawPayload.BinaryContentType) =>
-                "The stored payload itself: a JSON payload as application/json, any other format as application/octet-stream.",
+                "The stored payload bytes as application/octet-stream with X-Acta-Payload-Format naming the format id.",
             ("200", true, _) => "The resource the route reads.",
             ("200", false, _) => "The call ran; the body says what it did.",
             ("201", _, _) => "The resource was created, and Location holds its URL.",
@@ -95,6 +95,9 @@ internal static partial class ActaOpenApiDocument
         [("archiveCalendar", "409")] =
             "The archive was refused and nothing was written: the body's action is rejected, while a schedule still names the "
             + "family or when its current version is not the expected one.",
+        [("saveCalendarDraft", "201")] = "A new draft version was saved; version and contentHash identify it.",
+        [("saveCalendarDraft", "422")] =
+            "The calendar definition did not compile; the body's action is rejected and problems lists every error.",
     };
 
     // A page is a response whose schema carries a next cursor.
@@ -285,14 +288,9 @@ internal static partial class ActaOpenApiDocument
                 {
                     return Convert.ToString(field.GetRawConstantValue(), CultureInfo.InvariantCulture)!;
                 }
-                if (
-                    SchemaName(declaring) is { } code
-                    && schemas[code] is OpenApiSchema { Extensions: { } extensions }
-                    && extensions.TryGetValue(KnownValuesExtension, out var extension)
-                    && extension is JsonNodeExtension { Node: JsonArray known }
-                )
+                if (SchemaName(declaring) is { } code && schemas[code] is OpenApiSchema { Enum: { Count: > 0 } enumValues })
                 {
-                    return known[Array.IndexOf(Enum.GetNames(declaring), field.Name)]!.GetValue<string>();
+                    return enumValues[Array.IndexOf(Enum.GetNames(declaring), field.Name)]!.GetValue<string>();
                 }
             }
 

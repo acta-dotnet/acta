@@ -181,6 +181,122 @@ public sealed class LedgerHeaderEndpointTests
         Assert.All(after, header => Assert.Equal("", header));
     }
 
+    [Fact]
+    public async Task Permission_probes_expose_per_ledger_context_via_IHttpContextAccessor_without_clearing_live_accessor()
+    {
+        var accessorIntactAfter = new System.Collections.Concurrent.ConcurrentQueue<bool>();
+        var liveHeaderAfter = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var (app, client) = await StartNamedAsync(
+            options => options.RequirePermissions = true,
+            builder =>
+            {
+                builder.Services.AddHttpContextAccessor();
+                builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, AccessorLedgerHandler>();
+                builder.Services.AddAuthorization(options =>
+                {
+                    foreach (var permission in PermissionFilter.Permissions)
+                    {
+                        options.AddPolicy(permission, rule => rule.AddRequirements(new AccessorPermissionRequirement(permission)));
+                    }
+                });
+            },
+            app =>
+                app.Use(
+                    async (http, next) =>
+                    {
+                        http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "operator")], "Test"));
+                        await next(http);
+                        var accessor = http.RequestServices.GetRequiredService<IHttpContextAccessor>();
+                        accessorIntactAfter.Enqueue(ReferenceEquals(accessor.HttpContext, http));
+                        liveHeaderAfter.Enqueue(http.Request.Headers["X-Acta-Ledger"].ToString());
+                    }
+                )
+        );
+        await using var _ = app;
+
+        const string holds = "eu:acta.read,ap:acta.read";
+        var list = await SendAsync(client, "ledgers", ledger: null, holds: holds);
+        var capabilities = await SendAsync(client, "capabilities", ledger: null, holds: holds);
+
+        Assert.Equal(HttpStatusCode.OK, list.Status);
+        Assert.Equal(["eu", "ap"], list.Body!["items"]!.AsArray().Select(item => item!["ledgerName"]!.GetValue<string>()));
+        Assert.Equal(HttpStatusCode.OK, capabilities.Status);
+        Assert.Equal([ActaPermissions.Read], capabilities.Body!["permissions"]!.AsArray().Select(held => held!.GetValue<string>()));
+        Assert.Equal([true, true], accessorIntactAfter);
+        Assert.Equal(["", ""], liveHeaderAfter);
+    }
+
+    private sealed record AccessorPermissionRequirement(string Permission) : Microsoft.AspNetCore.Authorization.IAuthorizationRequirement;
+
+    private sealed class AccessorLedgerHandler(IHttpContextAccessor accessor)
+        : Microsoft.AspNetCore.Authorization.AuthorizationHandler<AccessorPermissionRequirement>
+    {
+        protected override Task HandleRequirementAsync(
+            Microsoft.AspNetCore.Authorization.AuthorizationHandlerContext context,
+            AccessorPermissionRequirement requirement
+        )
+        {
+            var http = accessor.HttpContext;
+            if (http is null)
+            {
+                return Task.CompletedTask;
+            }
+
+            var held = http.Request.Headers[Holds].ToString().Split(',');
+            var allowed = http.Request.Headers["X-Acta-Ledger"].ToString() is { Length: > 0 } ledger
+                ? held.Contains($"{ledger}:{requirement.Permission}")
+                : requirement.Permission == ActaPermissions.Read;
+            if (allowed)
+            {
+                context.Succeed(requirement);
+            }
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Custom_LedgerHttpHandler_and_PropagateLedgerTraceHeaders_forward_trace_context()
+    {
+        string? seenTraceParent = null;
+        string? seenLedger = null;
+        using var handler = new StubHttpMessageHandler(req =>
+        {
+            seenTraceParent = req.Headers.TryGetValues("traceparent", out var tp) ? tp.SingleOrDefault() : null;
+            seenLedger = req.Headers.TryGetValues("X-Acta-Ledger", out var l) ? l.SingleOrDefault() : null;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"items":[],"nextCursor":null,"hasMore":false,"pageSize":50,"totalCount":null}""",
+                    Encoding.UTF8,
+                    "application/json"
+                ),
+            };
+        });
+        var (app, client) = await StartNamedAsync(options =>
+        {
+            options.Advanced.LedgerHttpHandler = handler;
+            options.Advanced.PropagateLedgerTraceHeaders = true;
+            options.Advanced.LedgerRequestTimeout = TimeSpan.FromSeconds(30);
+        });
+        await using var _ = app;
+
+        const string trace = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/acta/api/v1/jobs");
+        request.Headers.Add("X-Acta-Ledger", "us");
+        request.Headers.Add("traceparent", trace);
+        using var response = await client.SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("us", seenLedger);
+        Assert.Equal(trace, seenTraceParent);
+    }
+
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(send(request));
+    }
+
     // A host whose ledger is eu, with a line by URL for ap and us, at an address nothing listens on, and one by database for db.
     private static Task<(WebApplication App, HttpClient Client)> StartNamedAsync(
         Action<ActaDashboardOptions>? configure = null,

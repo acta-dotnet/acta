@@ -33,14 +33,22 @@ internal static class RegisterTenantEndpoint
                 }
 
                 if (
-                    ControlEndpointValidation.ValidateLength(request!.DisplayName, "displayName", TextLimits.TenantDisplayName) is
+                    ControlEndpointValidation.ValidateLength(
+                        request!.DisplayName,
+                        "displayName",
+                        HttpBoundaryValidation.TenantDisplayNameMaxLength
+                    ) is
                     { } displayNameError
                 )
                 {
                     return displayNameError;
                 }
                 if (
-                    ControlEndpointValidation.ValidateLength(request.Description, "description", TextLimits.TenantDescription) is
+                    ControlEndpointValidation.ValidateLength(
+                        request.Description,
+                        "description",
+                        HttpBoundaryValidation.TenantDescriptionMaxLength
+                    ) is
                     { } descriptionError
                 )
                 {
@@ -49,14 +57,15 @@ internal static class RegisterTenantEndpoint
 
                 try
                 {
-                    var canonicalTenantName = NameSyntax.Canonicalize(
+                    var canonicalTenantName = HttpBoundaryValidation.CanonicalizeName(
                         tenantName,
                         nameof(tenantName),
-                        NameSyntax.ExtendedMaxLength,
+                        HttpBoundaryValidation.ExtendedNameMaxLength,
                         reserveSystem: true
                     );
-                    var response = await jobs.Tenants.RegisterAsync(canonicalTenantName, request.DisplayName, request.Description, ct);
-                    return Results.Json(response, ActaApiJsonContext.Relaxed.RegisterTenantResponse);
+                    var response = await jobs.AsOperator(http)
+                        .Tenants.RegisterAsync(canonicalTenantName, request.DisplayName, request.Description, ct);
+                    return RouteTable.Json(response, ActaApiResponseJsonContext.Relaxed.RegisterTenantResponse);
                 }
                 catch (ArgumentException ex)
                 {

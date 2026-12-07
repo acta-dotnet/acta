@@ -8,14 +8,21 @@ namespace Acta.Tests.Contracts;
 public sealed partial class OpenApiContractTests
 {
     /// <summary>
-    /// One request member's rule as its route holds it: the body with the member set to each JSON value in turn, those
-    /// the route takes, answering anything but a 400, and those it refuses with a 400.
+    /// One request member's rule as its route holds it: the body with the member set to each JSON value in turn —
+    /// <see cref="Taken"/> / <see cref="Refused"/> where both the route and the portable RE2 schema agree,
+    /// <see cref="ServerTaken"/> where the route leniently normalizes input (e.g. outer whitespace) beyond the canonical pattern,
+    /// and <see cref="ServerRefused"/> where the route enforces rules beyond portable RE2 JSON Schema (e.g. <c>sys.</c> reservation
+    /// or C1 control characters).
     /// </summary>
     private sealed record RuleProof(string Schema, string Member, HttpMethod Method, string Path, Func<string, string> Body)
     {
         public string[] Taken { get; init; } = [];
 
         public string[] Refused { get; init; } = [];
+
+        public string[] ServerTaken { get; init; } = [];
+
+        public string[] ServerRefused { get; init; } = [];
     }
 
     private static string Text(int length, char fill = 'a') => $"\"{new string(fill, length)}\"";
@@ -38,18 +45,23 @@ public sealed partial class OpenApiContractTests
     [
         new("EnqueueJobRequest", "jobNamespace", HttpMethod.Post, "jobs", v => $$"""{"jobNamespace":{{v}},"jobName":"echo"}""")
         {
-            Taken = ["\" Openapi-Probe \""],
-            Refused = ["\"bad key\"", "\"sys\"", Text(65)],
+            Taken = ["\"Openapi-Probe\""],
+            Refused = ["\"bad key\"", Text(65)],
+            ServerTaken = ["\" Openapi-Probe \""],
+            ServerRefused = ["\"sys\""],
         },
         new("EnqueueJobRequest", "jobName", HttpMethod.Post, "jobs", v => $$"""{"jobNamespace":"{{SqliteNamespace}}","jobName":{{v}}}""")
         {
             Taken = ["\"ECHO\""],
-            Refused = ["\"bad key\"", "\"sys.retention\"", Text(129)],
+            Refused = ["\"bad key\"", Text(129)],
+            ServerRefused = ["\"sys.retention\""],
         },
         new("EnqueueJobRequest", "idempotencyKey", HttpMethod.Post, "jobs", v => Enqueue("\"idempotencyKey\":{v}", v))
         {
-            Taken = ["\" Order#42 \"", Text(128)],
-            Refused = ["\"sys.x\"", "\"bad key\"", Text(129)],
+            Taken = ["\"Order#42\"", Text(128)],
+            Refused = ["\"bad key\"", Text(129)],
+            ServerTaken = ["\" Order#42 \""],
+            ServerRefused = ["\"sys.x\""],
         },
         new("EnqueueJobRequest", "correlationKey", HttpMethod.Post, "jobs", v => Enqueue("\"correlationKey\":{v}", v))
         {
@@ -58,8 +70,10 @@ public sealed partial class OpenApiContractTests
         },
         new("EnqueueJobRequest", "tenantName", HttpMethod.Post, "jobs", v => Enqueue("\"tenantName\":{v}", v))
         {
-            Taken = ["\" ACME \""],
-            Refused = ["\"bad key\"", "\"sys\""],
+            Taken = ["\"ACME\""],
+            Refused = ["\"bad key\""],
+            ServerTaken = ["\" ACME \""],
+            ServerRefused = ["\"sys\""],
         },
         new("EnqueueJobRequest", "delaySeconds", HttpMethod.Post, "jobs", v => Enqueue("\"delaySeconds\":{v}", v))
         {
@@ -69,7 +83,8 @@ public sealed partial class OpenApiContractTests
         new("EnqueueJobRequest", "lane", HttpMethod.Post, "jobs", v => Enqueue("\"lane\":{v}", v))
         {
             Taken = ["\"Reports\""],
-            Refused = ["\"bad key\"", "\"sys.lane\""],
+            Refused = ["\"bad key\""],
+            ServerRefused = ["\"sys.lane\""],
         },
         new("EnqueueJobRequest", "concurrencyKey", HttpMethod.Post, "jobs", v => Enqueue("\"concurrencyKey\":{v}", v))
         {
@@ -83,8 +98,10 @@ public sealed partial class OpenApiContractTests
         },
         new("TagInput", "name", HttpMethod.Post, "jobs", v => Enqueue("\"tags\":[{\"name\":{v}}]", v))
         {
-            Taken = ["\" Env \""],
-            Refused = ["\"bad key\"", "\"sys.env\""],
+            Taken = ["\"Env\""],
+            Refused = ["\"bad key\""],
+            ServerTaken = ["\" Env \""],
+            ServerRefused = ["\"sys.env\""],
         },
         new("TagInput", "value", HttpMethod.Post, "jobs", v => Enqueue("\"tags\":[{\"name\":\"env\",\"value\":{v}}]", v))
         {
@@ -94,12 +111,15 @@ public sealed partial class OpenApiContractTests
         new("UpsertTagRequest", "value", HttpMethod.Put, "tenants/acme/tags/env", v => $$"""{"value":{{v}}}""")
         {
             Taken = [Text(128)],
-            Refused = [Text(129), "\"EU\\u0085West\""],
+            Refused = [Text(129), "\"EU\\u0001West\""],
+            ServerRefused = ["\"EU\\u0085West\""],
         },
         new("RegisterTenantRequest", "tenantName", HttpMethod.Post, "tenants", v => $$"""{"tenantName":{{v}}}""")
         {
-            Taken = ["\" Globex \""],
-            Refused = ["\"bad key\"", "\"sys\"", Text(129)],
+            Taken = ["\"Globex\""],
+            Refused = ["\"bad key\"", Text(129)],
+            ServerTaken = ["\" Globex \""],
+            ServerRefused = ["\"sys\""],
         },
         new("RegisterTenantRequest", "displayName", HttpMethod.Post, "tenants", v => $$"""{"tenantName":"initech","displayName":{{v}}}""")
         {
@@ -142,15 +162,36 @@ public sealed partial class OpenApiContractTests
             ("executionTimeoutSeconds", ["1", "2147483"], ["0", "2147484"]),
             ("deadlineSeconds", ["0"], ["-1"]),
             ("jobRetentionSeconds", ["0"], ["-1"]),
-            ("alertChannelName", ["\" Ops-Pager \""], ["\"bad key\"", Text(129)]),
             ("runbookUrl", [$"\"https://example.com/{new string('a', 492)}\""], [Text(513), "\"https://example.com/caf\\u00E9\""])
         ),
+        new("DefinitionPolicyOverrides", "alertChannelName", HttpMethod.Put, $"definitions/{SqliteNamespace}/echo/overrides", v =>
+            Overrides("alertChannelName", v)
+        )
+        {
+            Taken = ["\"Ops-Pager\""],
+            Refused = ["\"bad key\"", Text(129)],
+            ServerTaken = ["\" Ops-Pager \""],
+        },
         new("PublishCalendarRequest", "candidateVersion", HttpMethod.Post, $"calendars/{SqliteNamespace}/daily/publish", v =>
             $$"""{"candidateVersion":{{v}}}"""
         )
         {
             Taken = ["1"],
             Refused = ["0"],
+        },
+        new("EnqueueJobsRequest", "jobs", HttpMethod.Post, "jobs/batch", v => $$"""{"jobs":{{v}}}""")
+        {
+            Taken = ["""[{"jobNamespace":"openapi-rules","jobName":"echo"}]"""],
+            Refused =
+            [
+                "[]",
+                "["
+                    + string.Join(
+                        ',',
+                        Enumerable.Repeat("""{"jobNamespace":"openapi-rules","jobName":"echo"}""", EnqueueJobsHandler.MaxRows + 1)
+                    )
+                    + "]",
+            ],
         },
     ];
 
@@ -185,6 +226,7 @@ public sealed partial class OpenApiContractTests
                 ("minimum", rule.Minimum?.ToString(CultureInfo.InvariantCulture)),
                 ("maximum", rule.Maximum?.ToString(CultureInfo.InvariantCulture)),
                 ("maxLength", rule.MaxLength?.ToString(CultureInfo.InvariantCulture)),
+                ("minItems", rule.MinItems?.ToString(CultureInfo.InvariantCulture)),
                 ("maxItems", rule.MaxItems?.ToString(CultureInfo.InvariantCulture)),
                 ("pattern", rule.Pattern),
             ];
@@ -208,15 +250,22 @@ public sealed partial class OpenApiContractTests
             foreach (var proof in RuleProofs)
             {
                 var schema = schemas[proof.Schema]!["properties"]![proof.Member]!;
-                foreach (var (value, taken) in proof.Taken.Select(v => (v, true)).Concat(proof.Refused.Select(v => (v, false))))
+                foreach (
+                    var (value, routeTakes, schemaAllows) in proof
+                        .Taken.Select(v => (v, true, true))
+                        .Concat(proof.Refused.Select(v => (v, false, false)))
+                        .Concat(proof.ServerTaken.Select(v => (v, true, false)))
+                        .Concat(proof.ServerRefused.Select(v => (v, false, true)))
+                )
                 {
                     var answered = await SendControlAsync(client, proof.Method, proof.Path, proof.Body(value));
                     var allowed = Breaks(JsonNode.Parse(value), schema, schemas, "value").Count == 0;
-                    if ((answered != HttpStatusCode.BadRequest) != taken || allowed != taken)
+                    if ((answered != HttpStatusCode.BadRequest) != routeTakes || allowed != schemaAllows)
                     {
                         wrong.Add(
                             $"{proof.Schema}.{proof.Member} = {value[..Math.Min(value.Length, 40)]}: answered {(int)answered}, the schema "
-                                + $"{(allowed ? "takes" : "refuses")} it, and the rule says the route {(taken ? "takes" : "refuses")} it."
+                                + $"{(allowed ? "takes" : "refuses")} it (expected {(schemaAllows ? "takes" : "refuses")}), and the route "
+                                + $"expected {(routeTakes ? "takes" : "refuses")}."
                         );
                     }
                 }
@@ -252,52 +301,60 @@ public sealed partial class OpenApiContractTests
                 }
 
                 var (mediaType, media) = content.Single();
-                if (media?["examples"] is not JsonObject { Count: 1 } named)
+                if (media?["examples"] is not JsonObject { Count: >= 1 } named)
                 {
-                    wrong.Add($"{key} {status}: carries no single example.");
+                    wrong.Add($"{key} {status}: carries no example.");
                     continue;
                 }
 
                 examples++;
-                var body = named.Single().Value!["value"]!;
                 var problem = mediaType == "application/problem+json";
-                var fine = problem
-                    ? body["status"]?.GetValue<int>().ToString(CultureInfo.InvariantCulture) == status
-                        && body["title"] is not null
-                        && body["type"]?.GetValue<string>().StartsWith("https://tools.ietf.org/html/rfc9110#", StringComparison.Ordinal)
-                            == true
-                        && (
-                            status != "403"
-                            || body["detail"]
-                                ?.GetValue<string>()
-                                .Contains(operation[ActaOpenApiDocument.PermissionExtension]!.GetValue<string>(), StringComparison.Ordinal)
-                                == true
-                        )
-                    : body["action"] is not null;
-                if (!fine)
+                foreach (var (exKey, exObj) in named)
                 {
-                    wrong.Add($"{key} {status}: {body.ToJsonString()}");
+                    var body = exObj!["value"]!;
+                    var fine = problem
+                        ? body["status"]?.GetValue<int>().ToString(CultureInfo.InvariantCulture) == status
+                            && body["title"] is not null
+                            && body["type"]?.GetValue<string>().StartsWith("https://tools.ietf.org/html/rfc9110#", StringComparison.Ordinal)
+                                == true
+                            && (
+                                status != "403"
+                                || body["detail"]
+                                    ?.GetValue<string>()
+                                    .Contains(
+                                        operation[ActaOpenApiDocument.PermissionExtension]!.GetValue<string>(),
+                                        StringComparison.Ordinal
+                                    ) == true
+                            )
+                        : body["action"] is not null;
+                    if (!fine)
+                    {
+                        wrong.Add($"{key} {status} ({exKey}): {body.ToJsonString()}");
+                    }
                 }
             }
         }
 
-        var refused = operations["POST /v1/jobs"]["responses"]!["409"]!["content"]!["application/problem+json"]!["examples"]![
-            "enqueueJob"
-        ]!["value"]!;
-        Assert.Equal(ActaOpenApiDocument.ReasonCode(EnqueueRejectionReason.NamespaceSuspended), refused["reasonCode"]!.GetValue<string>());
+        var refusedExamples = operations["POST /v1/jobs"]["responses"]!["409"]!["content"]!["application/problem+json"]![
+            "examples"
+        ]!.AsObject();
+        Assert.Contains(refusedExamples.Select(e => e.Value!["value"]!["reasonCode"]?.GetValue<string>()), code =>
+            code == ActaOpenApiDocument.ReasonCode(EnqueueRejectionReason.NamespaceSuspended)
+        );
         Assert.True(examples > 400, $"only {examples} error examples; the walk is broken.");
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
     /// <summary>
-    /// The document names the repository's license by its SPDX identifier, which OpenAPI 3.1 takes in place of a URL, names
-    /// the issue tracker as its contact, with no email, and says in its introduction that the host supplies the
-    /// authentication, since it declares no security scheme.
+    /// The document names the repository's license by its SPDX identifier, names the issue tracker as its contact,
+    /// links externalDocs to the operator guide, and declares optional bearer authentication so code generators emit
+    /// auth plumbing while hosts remain free to configure their own scheme.
     /// </summary>
     [Fact]
     public async Task The_document_names_its_license_and_leaves_authentication_to_the_host()
     {
-        var info = JsonNode.Parse(await ActaOpenApiDocument.GenerateAsync())!["info"]!;
+        var document = JsonNode.Parse(await ActaOpenApiDocument.GenerateAsync())!;
+        var info = document["info"]!;
         var license = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "LICENSE"), TestContext.Current.CancellationToken);
 
         Assert.Equal(ActaOpenApiDocument.LicenseIdentifier, info["license"]!["identifier"]!.GetValue<string>());
@@ -307,8 +364,15 @@ public sealed partial class OpenApiContractTests
         Assert.Equal("Acta", info["contact"]!["name"]!.GetValue<string>());
         Assert.Equal(ActaOpenApiDocument.ContactUrl, info["contact"]!["url"]!.GetValue<string>());
         Assert.Null(info["contact"]!["email"]);
+        Assert.Equal(ActaOpenApiDocument.ExternalDocsUrl, document["externalDocs"]!["url"]!.GetValue<string>());
+        var bearer = document["components"]!["securitySchemes"]![ActaOpenApiDocument.BearerSecurityScheme]!;
+        Assert.Equal("http", bearer["type"]!.GetValue<string>());
+        Assert.Equal("bearer", bearer["scheme"]!.GetValue<string>());
+        var security = document["security"]!.AsArray();
+        Assert.Contains(security, req => req is JsonObject { Count: 0 });
+        Assert.Contains(security, req => req is JsonObject obj && obj.ContainsKey(ActaOpenApiDocument.BearerSecurityScheme));
         Assert.Contains(
-            "The document declares no security scheme: the host adds its own authentication",
+            "The document declares optional HTTP bearer authentication (bearerAuth)",
             info["description"]!.GetValue<string>(),
             StringComparison.Ordinal
         );

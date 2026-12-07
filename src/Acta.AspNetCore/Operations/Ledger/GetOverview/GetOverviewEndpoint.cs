@@ -13,7 +13,7 @@ internal static class GetOverviewEndpoint
             {
                 var query = QueryReader.Bind(http.Request, static query => new GetOverviewQuery(JobNamespace: query.Text("jobNamespace")));
                 return RouteTable.Run(async () =>
-                    Results.Json(await jobs.Ledger.GetOverviewAsync(query, ct), ActaApiJsonContext.Relaxed.GetOverviewResponse)
+                    RouteTable.Json(await jobs.Ledger.GetOverviewAsync(query, ct), ActaApiResponseJsonContext.Relaxed.GetOverviewResponse)
                 );
             })
             .WithMetadata(new ActaOperationAttribute("getOverview", ActaPermissions.Read))

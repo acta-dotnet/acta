@@ -7,10 +7,6 @@ namespace Acta.AspNetCore;
 /// One calendar family: its role, its published and newest version numbers, and the version this answer shows, with its status and
 /// definition.
 /// </summary>
-/// <remarks>
-/// <see cref="ICalendars.GetAsync"/>'s answer for the wire: the definition is written as its stored text, byte for byte, where the
-/// SDK carries that text as a string.
-/// </remarks>
 /// <param name="JobNamespace">The namespace that holds the calendar family.</param>
 /// <param name="CalendarName">The calendar family's name within its namespace.</param>
 /// <param name="Role">The calendar family's role, which says how schedules use it.</param>

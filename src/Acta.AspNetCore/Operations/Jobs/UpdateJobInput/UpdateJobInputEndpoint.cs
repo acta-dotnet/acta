@@ -21,7 +21,7 @@ internal static class UpdateJobInputEndpoint
 
                 var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(
                     http,
-                    ActaApiJsonContext.Relaxed.UpdateJobInputRequest,
+                    ActaApiJsonContext.ForPayloadEnvelope().UpdateJobInputRequest,
                     required: true,
                     ct
                 );
@@ -55,7 +55,10 @@ internal static class UpdateJobInputEndpoint
                 var jobId = (await jobs.GetIdAsync(JobLookup.ByRef(parsed), ct))?.JobId;
                 if (jobId is null)
                 {
-                    return RouteTable.Control(new UpdateJobInputResponse(0, ControlAction.NotFound, null, null));
+                    return RouteTable.Control(
+                        new UpdateJobInputResponse(0, ControlAction.NotFound, null, null),
+                        ActaApiResponseJsonContext.Relaxed.UpdateJobInputResponse
+                    );
                 }
 
                 // A json input replaces any stored format, and the runner decodes by the new id. Bytes keep the
@@ -80,8 +83,11 @@ internal static class UpdateJobInputEndpoint
                     payload = JobPayload.CopyBytes(stored.Format, payload.Data.Span);
                 }
 
-                return await jobs.ControlAsOperatorAsync(http, "Invalid request.", acting =>
-                    acting.UpdateInputAsync(JobLookup.ByRef(parsed), payload, reason, body.ExpectedVersion, ct)
+                return await jobs.ControlAsOperatorAsync(
+                    http,
+                    "Invalid request.",
+                    ActaApiResponseJsonContext.Relaxed.UpdateJobInputResponse,
+                    acting => acting.UpdateInputAsync(JobLookup.ById(jobId.Value), payload, reason, body.ExpectedVersion, ct)
                 );
             })
             .WithMetadata(new ActaOperationAttribute("updateJobInput", ActaPermissions.Control))

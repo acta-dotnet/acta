@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Acta.AspNetCore;
 
@@ -27,10 +26,9 @@ internal static class UpsertScheduleEndpoint
                         return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid route key.", ex.Message);
                     }
 
-                    var maxJsonDepth = JobPayload.MaxJsonDepth(http.RequestServices?.GetService<IJobPayloadSerializerRegistry>());
                     var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(
                         http,
-                        ActaApiJsonContext.ForPayloadDepth(maxJsonDepth).UpsertScheduleRequest,
+                        ActaApiJsonContext.ForPayloadEnvelope().UpsertScheduleRequest,
                         required: true,
                         ct
                     );
@@ -50,7 +48,7 @@ internal static class UpsertScheduleEndpoint
                     {
                         try
                         {
-                            input = envelope.ToPayload("input", maxJsonDepth);
+                            input = envelope.ToPayload("input");
                         }
                         catch (InvalidControlException ex)
                         {

@@ -60,7 +60,14 @@ internal static class ListLedgersEndpoint
                             page = await jobs.Ledger.ListAsync(query with { PageSize = last + 1 }, ct);
                         }
 
-                        return Results.Json(page with { Items = items, PageSize = size }, ActaApiJsonContext.Relaxed.ListLedgersResponse);
+                        return RouteTable.Json(
+                            page with
+                            {
+                                Items = items,
+                                PageSize = size,
+                            },
+                            ActaApiResponseJsonContext.Relaxed.ListLedgersResponse
+                        );
                     }
                 }))
             .WithMetadata(new ActaOperationAttribute(OperationId, ActaPermissions.Read))

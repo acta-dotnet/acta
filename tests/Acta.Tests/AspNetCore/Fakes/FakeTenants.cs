@@ -52,6 +52,8 @@ internal sealed class FakeTenants : ActingFake<FakeTenants>, ITenants
 
     public List<(string TenantName, string? DisplayName, string? Description)> RegisterCalls { get; } = [];
 
+    public List<string?> RegisterActors { get; } = [];
+
     /// <summary>Applied suspend, resume, and patch calls.</summary>
     public List<(string TenantName, string? ReasonMessage, string? Actor)> SuspendResumeCalls { get; } = [];
 
@@ -67,12 +69,11 @@ internal sealed class FakeTenants : ActingFake<FakeTenants>, ITenants
 
     public Func<string, long, string?, string?, string?, string?, CancellationToken, Task<UpdateTenantResponse>> Update { get; set; }
 
-    Task<RegisterTenantResponse> ITenants.RegisterAsync(
-        string tenantName,
-        string? displayName,
-        string? description,
-        CancellationToken ct
-    ) => Register(tenantName, displayName, description, ct);
+    Task<RegisterTenantResponse> ITenants.RegisterAsync(string tenantName, string? displayName, string? description, CancellationToken ct)
+    {
+        RegisterActors.Add(Actor);
+        return Register(tenantName, displayName, description, ct);
+    }
 
     Task<GetTenantResponse?> ITenants.GetAsync(string tenantName, CancellationToken ct) => Get(tenantName, ct);
 

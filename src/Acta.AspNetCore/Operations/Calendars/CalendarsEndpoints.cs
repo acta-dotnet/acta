@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -17,7 +18,7 @@ internal static class CalendarsEndpoints
             "/calendars",
             new("listCalendars", ActaPermissions.Read),
             "List calendar families, the shared ones in sys included",
-            ActaApiJsonContext.Relaxed.ListCalendarsResponse,
+            ActaApiResponseJsonContext.Relaxed.ListCalendarsResponse,
             static query => new ListCalendarsQuery(
                 JobNamespace: query.Text("jobNamespace"),
                 Role: query.Code("role", CalendarRoleCodeExtensions.FromCode),
@@ -56,7 +57,7 @@ internal static class CalendarsEndpoints
                 new("getCalendar", ActaPermissions.Read),
                 "Read a calendar family's head: its current and latest versions and one definition",
                 "Calendar",
-                ActaApiJsonContext.Relaxed.GetCalendarResponse,
+                ActaApiResponseJsonContext.Relaxed.GetCalendarResponse,
                 static async (http, call) =>
                     await call.Jobs.Calendars.GetAsync(
                         Key(http),
@@ -74,7 +75,7 @@ internal static class CalendarsEndpoints
                 "/calendars/{jobNamespace}/{calendarName}/versions",
                 new("listCalendarVersions", ActaPermissions.Read),
                 "List a calendar family's versions, newest first",
-                ActaApiJsonContext.Relaxed.ListCalendarVersionsResponse,
+                ActaApiResponseJsonContext.Relaxed.ListCalendarVersionsResponse,
                 static query => new ListCalendarVersionsQuery(
                     Key(query.Http),
                     query.Int("pageSize"),
@@ -93,7 +94,7 @@ internal static class CalendarsEndpoints
                 "/calendars/{jobNamespace}/{calendarName}/dependents",
                 new("listCalendarDependents", ActaPermissions.Read),
                 "List the schedules naming a calendar family, by path",
-                ActaApiJsonContext.Relaxed.ListCalendarDependentsResponse,
+                ActaApiResponseJsonContext.Relaxed.ListCalendarDependentsResponse,
                 static query => new ListCalendarDependentsQuery(
                     Key(query.Http),
                     query.Int("pageSize"),
@@ -113,7 +114,7 @@ internal static class CalendarsEndpoints
                 new("previewCalendar", ActaPermissions.Read),
                 "Preview a calendar version beside the current one",
                 "Calendar",
-                ActaApiJsonContext.Relaxed.PreviewCalendarResponse,
+                ActaApiResponseJsonContext.Relaxed.PreviewCalendarResponse,
                 static (http, call) =>
                     QueryReader.Bind(http.Request, static query =>
                         (
@@ -153,65 +154,123 @@ internal static class CalendarsEndpoints
             // A version that cannot be evaluated answers a problem (RouteTable.Run).
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
-        controls.MapCommand(
-            "/calendars/{jobNamespace}/{calendarName}/drafts",
-            new("saveCalendarDraft", ActaPermissions.Admin),
-            "Save a calendar definition as the family's next draft version",
-            options,
-            ActaApiJsonContext.Relaxed.SaveCalendarDraftRequest,
-            "Invalid calendar request.",
-            [StatusCodes.Status200OK, StatusCodes.Status409Conflict],
-            Key,
-            static async (call, calendar) =>
-            {
-                try
+        controls
+            .MapPost(
+                "/calendars/{jobNamespace}/{calendarName}/drafts",
+                async Task<IResult> (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 {
-                    return await call.Jobs.Calendars.SaveDraftAsync(
+                    CalendarLookup calendar;
+                    try
+                    {
+                        calendar = Key(http);
+                    }
+                    catch (MalformedRouteKeyException ex)
+                    {
+                        return RouteTable.BadRequest(ex.Message);
+                    }
+
+                    var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(
+                        http,
+                        ActaApiJsonContext.Relaxed.SaveCalendarDraftRequest,
+                        required: true,
+                        ct
+                    );
+                    if (error is not null)
+                    {
+                        return error;
+                    }
+
+                    var reason = body!.ReasonMessage?.Trim() is { Length: > 0 } trimmed ? trimmed : null;
+                    if (reason is not null && ControlEndpointValidation.ValidateReasonLength(reason, options) is { } reasonError)
+                    {
+                        return reasonError;
+                    }
+
+                    if (body.Definition.ValueKind != JsonValueKind.Object)
+                    {
+                        return ControlEndpointValidation.Problem(
+                            StatusCodes.Status400BadRequest,
+                            "Invalid calendar request.",
+                            "definition must be a JSON object."
+                        );
+                    }
+
+                    try
+                    {
+                        var response = await jobs.AsOperator(http)
+                            .Calendars.SaveDraftAsync(
+                                calendar,
+                                body.Role,
+                                body.Definition.GetRawText(),
+                                body.ExpectedLatestVersion,
+                                reason,
+                                ct
+                            );
+                        var statusCode = response.Action switch
+                        {
+                            ControlAction.Applied => StatusCodes.Status201Created,
+                            ControlAction.AlreadyInState => StatusCodes.Status200OK,
+                            ControlAction.Rejected or ControlAction.VersionConflict => StatusCodes.Status409Conflict,
+                            _ => throw new InvalidOperationException($"Unexpected control action '{response.Action}'."),
+                        };
+                        return RouteTable.Json(response, ActaApiResponseJsonContext.Relaxed.SaveCalendarDraftResponse, statusCode);
+                    }
+                    catch (CalendarDefinitionException ex)
+                    {
+                        // The facade throws for a definition that does not compile; the wire answers 422 with its problems.
+                        return RouteTable.Json(
+                            new SaveCalendarDraftResponse(ControlAction.Rejected, null, null, ex.Problems),
+                            ActaApiResponseJsonContext.Relaxed.SaveCalendarDraftResponse,
+                            StatusCodes.Status422UnprocessableEntity
+                        );
+                    }
+                    catch (Exception ex) when (ex is ArgumentException or InvalidQueryException)
+                    {
+                        return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid calendar request.", ex.Message);
+                    }
+                }
+            )
+            .WithMetadata(new ActaOperationAttribute("saveCalendarDraft", ActaPermissions.Admin))
+            .AcceptsJson<SaveCalendarDraftRequest>()
+            .WithSummary("Save a calendar definition as the family's next draft version")
+            .Produces<SaveCalendarDraftResponse>(StatusCodes.Status201Created)
+            .Produces<SaveCalendarDraftResponse>(StatusCodes.Status200OK)
+            .Produces<SaveCalendarDraftResponse>(StatusCodes.Status409Conflict)
+            .Produces<SaveCalendarDraftResponse>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        controls
+            .MapCommand(
+                "/calendars/{jobNamespace}/{calendarName}/publish",
+                new("publishCalendar", ActaPermissions.Admin),
+                "Publish a draft as the family's current version and retime the schedules bound to it",
+                options,
+                ActaApiJsonContext.Relaxed.PublishCalendarRequest,
+                ActaApiResponseJsonContext.Relaxed.PublishCalendarResponse,
+                "Invalid calendar request.",
+                [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
+                Key,
+                static (call, calendar) =>
+                    call.Jobs.Calendars.PublishAsync(
                         calendar,
-                        call.Body!.Role,
-                        call.Body.Definition.ValueKind == JsonValueKind.Object
-                            ? call.Body.Definition.GetRawText()
-                            : throw new InvalidControlException("Invalid calendar request.", "definition must be a JSON object."),
-                        call.Body.ExpectedLatestVersion,
+                        call.Body!.CandidateVersion
+                            ?? throw new InvalidControlException("Invalid calendar request.", "candidateVersion is required."),
+                        call.Body.ExpectedCurrentVersion,
+                        call.Body.OverdueDecision,
                         call.ReasonMessage,
                         call.Ct
-                    );
-                }
-                catch (CalendarDefinitionException ex)
-                {
-                    // The facade throws for a definition that does not compile; the wire answers it as a rejected draft.
-                    return new SaveCalendarDraftResponse(ControlAction.Rejected, null, null, ex.Problems);
-                }
-            },
-            bodyRequired: true
-        );
-        controls.MapCommand(
-            "/calendars/{jobNamespace}/{calendarName}/publish",
-            new("publishCalendar", ActaPermissions.Admin),
-            "Publish a draft as the family's current version and retime the schedules bound to it",
-            options,
-            ActaApiJsonContext.Relaxed.PublishCalendarRequest,
-            "Invalid calendar request.",
-            [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
-            Key,
-            static (call, calendar) =>
-                call.Jobs.Calendars.PublishAsync(
-                    calendar,
-                    call.Body!.CandidateVersion
-                        ?? throw new InvalidControlException("Invalid calendar request.", "candidateVersion is required."),
-                    call.Body.ExpectedCurrentVersion,
-                    call.Body.OverdueDecision,
-                    call.ReasonMessage,
-                    call.Ct
-                ),
-            bodyRequired: true
-        );
+                    ),
+                bodyRequired: true
+            )
+            // A bound schedule whose availability windows cannot be satisfied against the candidate answers 422.
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         controls.MapCommand(
             "/calendars/{jobNamespace}/{calendarName}/archive",
             new("archiveCalendar", ActaPermissions.Admin),
             "Archive the family's current version",
             options,
             ActaApiJsonContext.Relaxed.ArchiveCalendarRequest,
+            ActaApiResponseJsonContext.Relaxed.ArchiveCalendarResponse,
             "Invalid calendar request.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
@@ -234,11 +293,11 @@ internal static class CalendarsEndpoints
         try
         {
             return new(
-                NameSyntax.Canonicalize(RouteKeys.Value(http, "jobNamespace"), "jobNamespace"),
-                NameSyntax.Canonicalize(
+                HttpBoundaryValidation.CanonicalizeName(RouteKeys.Value(http, "jobNamespace"), "jobNamespace"),
+                HttpBoundaryValidation.CanonicalizeName(
                     RouteKeys.Value(http, "calendarName"),
                     "calendarName",
-                    NameSyntax.ExtendedMaxLength,
+                    HttpBoundaryValidation.ExtendedNameMaxLength,
                     reserveSystem: true
                 )
             );
