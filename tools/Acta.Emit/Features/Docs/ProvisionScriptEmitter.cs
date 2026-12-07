@@ -197,26 +197,29 @@ internal static partial class ProvisionScriptEmitter
         Append("-- ===== refuse a database a newer release already upgraded =====\n" + Render(NoDowngradeGuard(token, stems)));
 
         string Read(string stem) => File.ReadAllText(MigrationFiles.PathFor(repoRoot, token, stem)).ReplaceLineEndings("\n");
-        var lastDefinition = string.Equals(token, "pg", StringComparison.Ordinal)
-            ? stems
-                .SelectMany((stem, index) => PgView().Matches(Read(stem)).Select(view => (Name: view.Groups["name"].Value, index)))
-                .GroupBy(view => view.Name, StringComparer.Ordinal)
-                .ToDictionary(views => views.Key, views => views.Max(view => view.index), StringComparer.Ordinal)
-            : [];
+        var pgMigrations = pg ? stems.Select(Read).ToList() : [];
+        var (lastViewDefinition, lastRoutineDefinition) = pg
+            ? FindLastPgDefinitions(pgMigrations)
+            : (new Dictionary<string, int>(StringComparer.Ordinal), new Dictionary<string, int>(StringComparer.Ordinal));
 
         for (var index = 0; index < stems.Count; index++)
         {
             // Drop the migration file's own leading comment banner: it addresses migration editors
             // ("hand-edit only as a delta", "`{{schema}}` is substituted at apply time") and reads
             // false or confusing inside the fully rendered script; the BEGIN banner names the file.
-            var body = Read(stems[index])
+            var body = (pg ? pgMigrations[index] : Read(stems[index]))
                 .Split('\n')
                 .SkipWhile(line => line.StartsWith("--", StringComparison.Ordinal) || line.Length == 0);
             // A migration applied by hand records no content hash: that null is how the history tells it from the runner's.
-            var rendered = Render(GuardEarlierViews(body, index, lastDefinition))
-                .Replace(SchemaMigration.ContentHashToken, "NULL", StringComparison.Ordinal);
+            var guarded = pg ? GuardEarlierPgObjects(body, index, lastViewDefinition, lastRoutineDefinition) : string.Join("\n", body);
+            var rendered = Render(guarded).Replace(SchemaMigration.ContentHashToken, "NULL", StringComparison.Ordinal);
             Append($"-- ===== BEGIN {stems[index]} =====\n" + rendered);
             Append($"-- ===== END {stems[index]} =====");
+        }
+
+        if (pg && NativePgStorageParametersBlock(schema) is { } pgStorage)
+        {
+            Append("-- ===== native PostgreSQL storage tuning (fillfactor and autovacuum) =====\n" + pgStorage);
         }
 
         Append(mssql ? "COMMIT TRANSACTION;" : "COMMIT;");
@@ -227,6 +230,50 @@ internal static partial class ProvisionScriptEmitter
             Append("SET NOEXEC OFF;");
         }
         return script.ToString().ReplaceLineEndings("\n");
+    }
+
+    /// <summary>
+    /// Native PostgreSQL heap reloptions (<c>fillfactor</c> and aggressive autovacuum), guarded behind a
+    /// <c>version()</c> check with dynamic <c>EXECUTE</c> so CockroachDB and YugabyteDB never parse or execute
+    /// PG-only storage parameters when running <c>schema-pg.sql</c>.
+    /// </summary>
+    internal static string? NativePgStorageParametersBlock(string schema)
+    {
+        var statements = new List<string>();
+        foreach (var entity in ActaSchema.Entities)
+        {
+            var options = new List<string>(3);
+            if (entity.FillFactor > 0)
+            {
+                options.Add($"fillfactor = {entity.FillFactor.ToString(CultureInfo.InvariantCulture)}");
+            }
+            if (entity.AggressiveAutovacuum)
+            {
+                options.Add("autovacuum_vacuum_scale_factor = 0.02");
+                options.Add("autovacuum_vacuum_cost_limit = 2000");
+            }
+            if (options.Count == 0)
+            {
+                continue;
+            }
+
+            statements.Add($"        EXECUTE 'ALTER TABLE {schema}.{entity.TableName} SET ({string.Join(", ", options)})';");
+        }
+
+        if (statements.Count == 0)
+        {
+            return null;
+        }
+
+        return $"""
+            DO $$
+            BEGIN
+                IF version() NOT LIKE 'CockroachDB%' AND version() NOT LIKE '%-YB-%' THEN
+            {string.Join("\n", statements)}
+                END IF;
+            END
+            $$;
+            """;
     }
 
     /// <summary>
@@ -328,36 +375,94 @@ internal static partial class ProvisionScriptEmitter
     private static string Indent(string text, int spaces) =>
         string.Join("\n", text.Split('\n').Select(line => new string(' ', spaces) + line));
 
+    internal static (Dictionary<string, int> Views, Dictionary<string, int> Routines) FindLastPgDefinitions(
+        IReadOnlyList<string> migrations
+    )
+    {
+        var views = migrations
+            .SelectMany((sql, index) => PgView().Matches(sql).Select(view => (Name: view.Groups["name"].Value, index)))
+            .GroupBy(view => view.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Max(view => view.index), StringComparer.Ordinal);
+        var routines = migrations
+            .SelectMany((sql, index) => PgRoutine().Matches(sql).Select(routine => (Name: routine.Groups["name"].Value, index)))
+            .GroupBy(routine => routine.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Max(routine => routine.index), StringComparer.Ordinal);
+        return (views, routines);
+    }
+
     /// <summary>
-    /// A migration's definitions of the PostgreSQL views a later migration defines again, each run only where its view is
-    /// absent: <c>CREATE OR REPLACE</c> cannot take a column back, so a second run of the script would fail at the earlier
-    /// definition. A fresh install still builds them in order, and a re-run leaves the later one and a DBA's grants.
+    /// Guards earlier PostgreSQL definitions of views and routines redefined by a later migration: <c>CREATE OR REPLACE</c>
+    /// cannot shrink a view or alter a function signature, so a second run of the published script would fail at an earlier
+    /// definition. A fresh install still builds them in order, and a re-run skips superseded definitions cleanly.
     /// </summary>
-    private static string GuardEarlierViews(IEnumerable<string> migration, int index, Dictionary<string, int> lastDefinition)
+    internal static string GuardEarlierPgObjects(
+        IEnumerable<string> migration,
+        int index,
+        Dictionary<string, int> lastViewDefinition,
+        Dictionary<string, int> lastRoutineDefinition
+    )
     {
         var lines = migration.ToList();
         var guarded = new List<string>();
         for (var i = 0; i < lines.Count; i++)
         {
             var view = PgView().Match(lines[i]);
-            if (!view.Success || lastDefinition[view.Groups["name"].Value] == index)
+            if (view.Success && lastViewDefinition[view.Groups["name"].Value] != index)
             {
-                guarded.Add(lines[i]);
+                // The statement runs to its first line ending in a semicolon, as every emitted view does.
+                var end = lines.FindIndex(i, line => line.TrimEnd().EndsWith(';'));
+                var name = view.Groups["name"].Value;
+                guarded.Add("DO $guard$");
+                guarded.Add("BEGIN");
+                guarded.Add($"    IF to_regclass('{{{{schema}}}}.{name}') IS NULL THEN");
+                guarded.Add($"        CREATE VIEW {{{{schema}}}}.{name} AS");
+                guarded.AddRange(lines.GetRange(i + 1, end - i).Select(line => line.Length == 0 ? line : "        " + line));
+                guarded.Add("    END IF;");
+                guarded.Add("END");
+                guarded.Add("$guard$;");
+                i = end;
                 continue;
             }
 
-            // The statement runs to its first line ending in a semicolon, as every emitted view does.
-            var end = lines.FindIndex(i, line => line.TrimEnd().EndsWith(';'));
-            var name = view.Groups["name"].Value;
-            guarded.Add("DO $guard$");
-            guarded.Add("BEGIN");
-            guarded.Add($"    IF to_regclass('{{{{schema}}}}.{name}') IS NULL THEN");
-            guarded.Add($"        CREATE VIEW {{{{schema}}}}.{name} AS");
-            guarded.AddRange(lines.GetRange(i + 1, end - i).Select(line => line.Length == 0 ? line : "        " + line));
-            guarded.Add("    END IF;");
-            guarded.Add("END");
-            guarded.Add("$guard$;");
-            i = end;
+            var routine = PgRoutine().Match(lines[i]);
+            if (routine.Success && lastRoutineDefinition[routine.Groups["name"].Value] != index)
+            {
+                // Every emitted PostgreSQL routine opens its body with AS $$ and closes with $$; on its own line.
+                var end = lines.FindIndex(i, line => line.Trim() == "$$;");
+                if (end < 0)
+                {
+                    throw new InvalidOperationException(
+                        $"PostgreSQL routine '{routine.Groups["name"].Value}' does not end with a standalone '$$;' line."
+                    );
+                }
+                var bodyLines = lines.GetRange(i, end - i + 1);
+                if (bodyLines.Any(line => line.Contains("$routine$", StringComparison.Ordinal)))
+                {
+                    throw new InvalidOperationException(
+                        $"PostgreSQL routine '{routine.Groups["name"].Value}' contains reserved delimiter '$routine$'."
+                    );
+                }
+
+                var name = routine.Groups["name"].Value;
+                guarded.Add("DO $guard$");
+                guarded.Add("BEGIN");
+                guarded.Add("    IF NOT EXISTS (");
+                guarded.Add("        SELECT 1");
+                guarded.Add("        FROM pg_proc p");
+                guarded.Add("        INNER JOIN pg_namespace n ON n.oid = p.pronamespace");
+                guarded.Add($"        WHERE n.nspname = '{{{{schema}}}}' AND p.proname = '{name}'");
+                guarded.Add("    ) THEN");
+                guarded.Add("        EXECUTE $routine$");
+                guarded.AddRange(bodyLines.Select(line => line.Length == 0 ? line : "        " + line));
+                guarded.Add("        $routine$;");
+                guarded.Add("    END IF;");
+                guarded.Add("END");
+                guarded.Add("$guard$;");
+                i = end;
+                continue;
+            }
+
+            guarded.Add(lines[i]);
         }
 
         return string.Join("\n", guarded);
@@ -365,4 +470,10 @@ internal static partial class ProvisionScriptEmitter
 
     [GeneratedRegex(@"^CREATE OR REPLACE VIEW \{\{schema\}\}\.(?<name>\w+) AS$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex PgView();
+
+    [GeneratedRegex(
+        @"^CREATE OR REPLACE (?:FUNCTION|PROCEDURE) \{\{schema\}\}\.(?<name>\w+)\(",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex PgRoutine();
 }

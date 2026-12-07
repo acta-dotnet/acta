@@ -35,8 +35,8 @@ public sealed class SqliteClaimPlanTests : ClaimSkewTestBase
         foreach (var statement in Statements())
         {
             // The claim's candidate statement and the result statement are explained; the rest run only
-            // for the temp tables they leave, and the two writes are skipped.
-            if (statement.StartsWith("CREATE TEMP TABLE _claimed", StringComparison.Ordinal))
+            // for the temp tables they leave, and the jobs_state update is skipped.
+            if (statement.StartsWith("INSERT INTO temp._claimed", StringComparison.Ordinal))
             {
                 claim.AddRange(await ExplainAsync(conn, statement, ns, workerId, ct));
             }
@@ -45,7 +45,7 @@ public sealed class SqliteClaimPlanTests : ClaimSkewTestBase
                 horizon.AddRange(await ExplainAsync(conn, statement, ns, workerId, ct));
                 continue;
             }
-            else if (statement.StartsWith("UPDATE", StringComparison.Ordinal) || statement.StartsWith("INSERT", StringComparison.Ordinal))
+            else if (statement.StartsWith("UPDATE", StringComparison.Ordinal))
             {
                 continue;
             }

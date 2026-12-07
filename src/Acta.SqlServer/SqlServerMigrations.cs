@@ -11,11 +11,8 @@ public static class SqlServerMigrations
     /// only it is opened, never master. The code form of the migrations <c>&lt;app&gt; jobs migrate</c> applies, for a
     /// separate tool; it deploys nothing, so the database gets its ledger row at its first deploy.
     /// </summary>
-    public static Task<IReadOnlyList<string>> ApplyAsync(
-        string connectionString,
-        string schema = "acta",
-        CancellationToken cancellationToken = default
-    ) => SqlServerSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, cancellationToken);
+    public static Task<IReadOnlyList<string>> ApplyAsync(string connectionString, string schema = "acta", CancellationToken ct = default) =>
+        SqlServerSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, ct);
 
     /// <summary>
     /// Creates the outbox table in the producer's database when it is missing, or repairs missing outbox indexes and
@@ -27,13 +24,13 @@ public static class SqlServerMigrations
         string connectionString,
         string table = "acta_outbox",
         string? schema = null,
-        CancellationToken cancellationToken = default
+        CancellationToken ct = default
     )
     {
         var script = CreateOutboxScript(table, schema);
         SqlServerSchemaMigrator.RequireDatabase(connectionString);
         await using var connection = new SqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await connection.OpenAsync(ct);
         return await SchemaMigrations.ApplyOutboxAsync(
             connection,
             SqlServerSchemaMigrator.DialectToken,
@@ -42,7 +39,7 @@ public static class SqlServerMigrations
             schema,
             script,
             InstallTransaction.Plain,
-            cancellationToken
+            ct
         );
     }
 

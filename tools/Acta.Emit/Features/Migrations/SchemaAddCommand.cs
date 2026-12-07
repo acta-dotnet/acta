@@ -152,10 +152,7 @@ internal static class MigrationDeltaEmitter
         foreach (var (table, column) in diff.AddedColumns)
         {
             var col = byTable[table].Columns.First(c => c.Name == column);
-            sb.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"ALTER TABLE {SqlDdlDialect.SchemaPlaceholder}.{table} ADD {SqlSchemaEmitter.RenderColumn(table, col, dialect)};"
-            );
+            sb.AppendLine(dialect.GuardColumnAdd(table, col.Name, SqlSchemaEmitter.RenderColumn(table, col, dialect)));
             // A code column carries no CHECK, so only a plain byte column needs its synthetic one.
             if (!col.IsCoded && col.Kind == DbKind.Byte)
             {
@@ -182,29 +179,26 @@ internal static class MigrationDeltaEmitter
 
         foreach (var (table, index) in diff.AddedIndexes)
         {
-            var idx = byTable[table].Indexes.First(i => i.Name == index);
-            sb.AppendLine(
-                dialect.GuardIndexCreate(table, index, SqlSchemaEmitter.RenderIndex(table, idx, dialect, byTable[table].DisablePageLocks))
-            );
+            var entity = byTable[table];
+            var idx = entity.Indexes.First(i => i.Name == index);
+            if (!dialect.IncludesIndex(entity, idx))
+            {
+                continue;
+            }
+            sb.AppendLine(dialect.GuardIndexCreate(table, index, SqlSchemaEmitter.RenderIndex(entity, idx, dialect)));
         }
 
         foreach (var (table, check) in diff.AddedChecks)
         {
             var chk = byTable[table].Checks.First(c => c.Name == check);
-            sb.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"ALTER TABLE {SqlDdlDialect.SchemaPlaceholder}.{table} ADD CONSTRAINT {chk.Name} CHECK ({chk.Sql});"
-            );
+            sb.AppendLine(dialect.GuardCheckAdd(table, chk.Name, chk.Sql));
         }
 
         foreach (var (table, fkName) in diff.AddedForeignKeys)
         {
             var fk = byTable[table].ForeignKeys.First(f => f.Name == fkName);
             var targetTable = live.Entities.First(e => e.ClrType == fk.Target).TableName;
-            sb.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"ALTER TABLE {SqlDdlDialect.SchemaPlaceholder}.{table} ADD CONSTRAINT {fk.Name} FOREIGN KEY ({fk.Column}) REFERENCES {dialect.ForeignKeyTargetTable(targetTable)} ({fk.TargetColumn}){RenderOnDelete(fk.OnDelete)};"
-            );
+            sb.AppendLine(dialect.GuardForeignKeyAdd(table, fk, targetTable, RenderOnDelete(fk.OnDelete)));
         }
 
         foreach (var table in diff.ChangedTableOptions)

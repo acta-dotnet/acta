@@ -660,14 +660,18 @@ dotnet_diagnostic.CA1031.severity = none
 [src/Acta/Engine/Worker/WorkerExecutor.cs]
 dotnet_diagnostic.CA1031.severity = none
 
-# CA1031: two catches that tear down a failed attempt and must never become the failure themselves. A
-# rollback on a connection the database already aborted is the likeliest thing here to throw, and
-# escaping would replace the attempt's own exception - DeadlockRetry classifies whatever leaves this
-# scope, so a dispose error in a transient's place would abandon a retry that would have succeeded.
-# Silent toward the caller, which rethrows the original failure; each swallowed teardown failure is
-# logged at warning so an operator still sees a connection that never returned to the pool.
-[src/Acta/Storage/DbSession.cs]
+# CA1031: teardown catches in failed-attempt and command cleanup must never replace the attempt's own
+# exception. CA2213: _writeQueue is a process-static queue owned by the dialect and shared across sessions.
+[src/Acta/Storage/DbSession*.cs]
 dotnet_diagnostic.CA1031.severity = none
+dotnet_diagnostic.CA2213.severity = none
+
+# CA1031: best-effort rollback and handle teardown on a broken or closing persistent SQLite writer.
+# CA1001: SqliteWriteSlot is a process-static registry entry whose handles close when active sessions
+# reach zero or RemoveWriteQueue evicts the database; its shared semaphores outlive individual sessions.
+[src/Acta.Sqlite/Services/SqliteWriteSlot*.cs]
+dotnet_diagnostic.CA1031.severity = none
+dotnet_diagnostic.CA1001.severity = none
 
 # CA2208: RaiseAlertHandler's 'jobId' is not a parameter of that method by accident - it is the
 # unknown-job signal itself. AlertsJob classifies the failure with when (ex.ParamName == "jobId") and

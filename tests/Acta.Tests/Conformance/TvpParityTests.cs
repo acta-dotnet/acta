@@ -124,6 +124,20 @@ public sealed partial class TvpParityTests
         Assert.True(wrong.Count == 0, $"TVP columns whose binary collation disagrees with the schema model: {string.Join(", ", wrong)}");
     }
 
+    [Fact]
+    public void Complete_executions_wait_signal_name_stays_nvarchar_and_casts_on_the_tvp_side()
+    {
+        var column = Assert.Single(DeclaredColumns()["complete_executions"], c => c.Name == "wait_signal_name");
+        Assert.Equal("NVARCHAR(128)", column.Type);
+
+        var sql = Emit.BaselineCodeChecksTests.ProvisionScript("mssql");
+        Assert.Contains(
+            "s.checkpoint_name = CAST(c.wait_signal_name COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128))",
+            sql,
+            StringComparison.Ordinal
+        );
+    }
+
     private static Dictionary<string, List<(string Name, string Type, bool Collated)>> DeclaredColumns()
     {
         var script = Emit.BaselineCodeChecksTests.ProvisionScript("mssql");

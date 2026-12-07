@@ -50,7 +50,7 @@ public sealed partial class SqliteConformanceFixture : IConformanceFixture
             SELECT il.name AS index_name, il."unique" AS is_unique, ii.name AS column_name, ii.seqno
             FROM pragma_index_list(@t) AS il
             JOIN pragma_index_xinfo(il.name) AS ii
-            WHERE ii.cid >= 0
+            WHERE ii.key = 1 AND ii.cid >= 0
             ORDER BY il.name, ii.seqno;
             """;
         cmd.Parameters.AddWithValue("@t", Physical(schemaName, tableName));

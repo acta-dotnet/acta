@@ -1,32 +1,20 @@
-SELECT
-    ACTA_ERROR(
-        'ACTA:ENQ_ROUTE_UNKNOWN:Enqueue rejected: one or more rows reference an unknown'
-        || ' namespace or job. Have the jobs been deployed there (jobs deploy)?'
-    )
-WHERE NOT EXISTS (
-    SELECT 1 FROM {{schema}}.namespaces ns
-    JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
-    WHERE ns.namespace_name = @p_namespace_name
-);
-
--- A suspended namespace refuses new roots only: a child is the work of a parent already admitted.
-SELECT ACTA_ERROR('ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.')
-WHERE EXISTS (
-    SELECT 1 FROM {{schema}}.namespaces ns
-    WHERE
-        ns.namespace_name = @p_namespace_name
-        AND ns.namespace_status_code <> 10 /* NamespaceStatusCode.Active */
-        AND @p_parent_job_id IS NULL
-);
-
-SELECT ACTA_ERROR('ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.')
-WHERE EXISTS (
-    SELECT 1 FROM {{schema}}.namespaces ns
-    JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
-    WHERE
-        ns.namespace_name = @p_namespace_name
-        AND jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */
-);
+SELECT ACTA_ERROR(err)
+FROM (
+    SELECT
+        CASE
+            WHEN ns.namespace_id IS NULL OR jd.definition_id IS NULL
+                THEN 'ACTA:ENQ_ROUTE_UNKNOWN:Enqueue rejected: one or more rows reference an unknown'
+                    || ' namespace or job. Have the jobs been deployed there (jobs deploy)?'
+            WHEN ns.namespace_status_code <> 10 /* NamespaceStatusCode.Active */ AND @p_parent_job_id IS NULL
+                THEN 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.'
+            WHEN jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */
+                THEN 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.'
+        END AS err
+    FROM (SELECT 1) one
+    LEFT JOIN {{schema}}.namespaces ns ON ns.namespace_name = @p_namespace_name
+    LEFT JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
+)
+WHERE err IS NOT NULL;
 
 -- begin child-only: a child its parent's handler starts lands only while that attempt holds the parent's row
 -- (docs/sql-internals.md, "Execution fence"); a job with no parent carries no parent fence.
@@ -44,104 +32,60 @@ WHERE
     );
 -- end child-only
 
-SELECT ACTA_ERROR('ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.')
-WHERE
-    @p_parent_job_id IS NOT NULL
-    AND NOT EXISTS (
-        SELECT 1 FROM {{schema}}.jobs pj
-        JOIN {{schema}}.jobs_state pr ON pr.job_id = pj.job_id
-        WHERE
-            pj.job_id = @p_parent_job_id
-            AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-    );
-
-SELECT ACTA_ERROR('ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.')
-WHERE
-    @p_tenant_name IS NOT NULL
-    AND NOT EXISTS (
-        SELECT 1 FROM {{schema}}.tenants t
-        WHERE t.tenant_name = @p_tenant_name
-    );
-
-SELECT ACTA_ERROR('ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.')
-WHERE
-    @p_tenant_name IS NOT NULL
-    AND EXISTS (
-        SELECT 1 FROM {{schema}}.tenants t
-        WHERE
-            t.tenant_name = @p_tenant_name
-            AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
-    );
-
-SELECT ACTA_ERROR('ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.')
-WHERE
-    @p_tenant_name IS NULL
-    AND EXISTS (
-        SELECT 1 FROM {{schema}}.namespaces ns
-        JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
-        WHERE
-            ns.namespace_name = @p_namespace_name
-            AND jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */
-    )
-    AND NOT EXISTS (
-        SELECT 1 FROM {{schema}}.jobs pj
-        WHERE pj.job_id = @p_parent_job_id AND pj.tenant_id IS NOT NULL
-    );
-
-SELECT ACTA_ERROR('ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.')
-WHERE
-    @p_tenant_name IS NOT NULL
-    AND EXISTS (
-        SELECT 1 FROM {{schema}}.namespaces ns
-        JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
-        WHERE
-            ns.namespace_name = @p_namespace_name
-            AND jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */
-    );
-
--- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
-SELECT ACTA_ERROR('ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.')
-WHERE
-    @p_idempotency_key IS NOT NULL
-    AND @p_parent_job_id IS NULL
-    AND EXISTS (
-        SELECT 1 FROM {{schema}}.jobs j
-        WHERE
-            j.namespace_id = (SELECT ns.namespace_id FROM {{schema}}.namespaces ns WHERE ns.namespace_name = @p_namespace_name)
-            AND j.idempotency_key = @p_idempotency_key
-            AND j.parent_job_id IS NULL
-            AND j.tenant_id <> (SELECT t.tenant_id FROM {{schema}}.tenants t WHERE t.tenant_name = @p_tenant_name)
-    );
-
-SELECT
-    ACTA_ERROR(
-        'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: a child TenantName differs from the parent'
-        || ' tenant without an explicit override.'
-    )
-WHERE
-    @p_parent_job_id IS NOT NULL
-    AND @p_tenant_name IS NOT NULL
-    AND @p_tenant_override = 0
-    AND EXISTS (
-        SELECT 1 FROM {{schema}}.jobs pj
-        JOIN {{schema}}.tenants t ON t.tenant_name = @p_tenant_name
-        WHERE
-            pj.job_id = @p_parent_job_id
-            AND pj.tenant_id IS NOT NULL
-            AND pj.tenant_id <> t.tenant_id
-    );
-
--- The immediate transaction is the lane's mutex on SQLite: it serializes this enqueue against every
--- settle and enqueue, so Ready versus Blocked below is decided on a stable member set. The upsert takes
--- the job's position, which the state insert reads back from the lane row.
-INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position)
-SELECT ns.namespace_id, COALESCE(@p_lane_name, jd.lane_name), 1
-FROM {{schema}}.namespaces ns
-JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
-WHERE
-    ns.namespace_name = @p_namespace_name
-    AND COALESCE(@p_lane_name, jd.lane_name) IS NOT NULL
-ON CONFLICT (namespace_id, lane_name) DO UPDATE SET last_position = last_position + 1;
+SELECT ACTA_ERROR(err)
+FROM (
+    SELECT
+        CASE
+            WHEN
+                @p_parent_job_id IS NOT NULL
+                AND (
+                    pr.job_id IS NULL
+                    OR pr.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                )
+                THEN 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
+            WHEN @p_tenant_name IS NOT NULL AND t.tenant_id IS NULL
+                THEN 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.'
+            WHEN @p_tenant_name IS NOT NULL AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+                THEN 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.'
+            WHEN
+                @p_tenant_name IS NULL
+                AND jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */
+                AND pj.tenant_id IS NULL
+                THEN 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.'
+            WHEN
+                @p_tenant_name IS NOT NULL
+                AND jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */
+                THEN 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.'
+            WHEN
+                @p_idempotency_key IS NOT NULL
+                AND @p_parent_job_id IS NULL
+                AND t.tenant_id IS NOT NULL
+                AND EXISTS (
+                    SELECT 1 FROM {{schema}}.jobs j
+                    WHERE
+                        j.namespace_id = ns.namespace_id
+                        AND j.idempotency_key = @p_idempotency_key
+                        AND j.parent_job_id IS NULL
+                        AND j.tenant_id <> t.tenant_id
+                )
+                THEN 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.'
+            WHEN
+                @p_parent_job_id IS NOT NULL
+                AND t.tenant_id IS NOT NULL
+                AND @p_tenant_override = 0
+                AND pj.tenant_id IS NOT NULL
+                AND pj.tenant_id <> t.tenant_id
+                THEN 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: a child TenantName differs from the parent'
+                    || ' tenant without an explicit override.'
+        END AS err
+    FROM {{schema}}.namespaces ns
+    JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
+    LEFT JOIN {{schema}}.tenants t ON @p_tenant_name IS NOT NULL AND t.tenant_name = @p_tenant_name
+    LEFT JOIN {{schema}}.jobs pj ON @p_parent_job_id IS NOT NULL AND pj.job_id = @p_parent_job_id
+    LEFT JOIN {{schema}}.jobs_state pr ON pr.job_id = pj.job_id
+    WHERE ns.namespace_name = @p_namespace_name
+)
+WHERE err IS NOT NULL;
 
 -- begin child-only: SqliteDialect.BindEnqueueJob drops this statement for a job with no parent, whose
 -- ancestor walk would find nothing, because parsing it is a quarter of an enqueue's cost.
@@ -176,6 +120,18 @@ WHERE
             )
     );
 -- end child-only
+
+-- The immediate transaction is the lane's mutex on SQLite: it serializes this enqueue against every
+-- settle and enqueue, so Ready versus Blocked below is decided on a stable member set. The upsert takes
+-- the job's position, which the state insert reads back from the lane row.
+INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position)
+SELECT ns.namespace_id, COALESCE(@p_lane_name, jd.lane_name), 1
+FROM {{schema}}.namespaces ns
+JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
+WHERE
+    ns.namespace_name = @p_namespace_name
+    AND COALESCE(@p_lane_name, jd.lane_name) IS NOT NULL
+ON CONFLICT (namespace_id, lane_name) DO UPDATE SET last_position = last_position + 1;
 
 INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, lineage_root_job_id, parent_job_id, idempotency_key, correlation_key,
@@ -242,6 +198,7 @@ WHERE
     AND @p_parent_job_id IS NOT NULL
 ON CONFLICT (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL DO NOTHING;
 
+-- begin with-tags
 -- Until the state insert, which comes last, the job this call inserted is the only one under its ref with no state row. A
 -- ref the caller supplied may name a job that already exists, and the tags and the answer leave that job as it is.
 INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
@@ -257,6 +214,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM {{schema}}.jobs_state x
     WHERE x.job_id = j.job_id
 );
+-- end with-tags
 
 SELECT
     0 AS ordinal,

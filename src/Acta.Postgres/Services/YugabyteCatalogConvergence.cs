@@ -204,12 +204,12 @@ internal static class YugabyteCatalogConvergence
                 async token =>
                     await TryReadMasterCatalogVersionAsync(conn, SchemaMigrations.CommandTimeoutSeconds, token)
                     ?? await TryReadLocalCatalogVersionAsync(conn, SchemaMigrations.CommandTimeoutSeconds, token),
-                new PostgresDialect().IsTransientConflict,
+                PostgresDialect.IsTransientConflictException,
                 retryAttempts,
                 ct
             );
         }
-        catch (PostgresException ex) when (new PostgresDialect().IsTransientConflict(ex))
+        catch (PostgresException ex) when (PostgresDialect.IsTransientConflictException(ex))
         {
             return null;
         }

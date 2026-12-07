@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -26,7 +27,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     internal static SqlResourceCatalog CreateCatalog(string? schema, string? table = null) =>
         new(ProviderAssembly, DialectToken, schema, table);
 
-    private readonly int _retryAttempts = options.DeadlockRetryAttempts;
+    private readonly int _retryAttempts = options.Advanced.DeadlockRetryAttempts;
 
     protected override Assembly DriverAssembly => typeof(NpgsqlConnection).Assembly;
 
@@ -84,6 +85,11 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                         )
                         : await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, install, token);
 
+                if (server == PostgresServer.PostgreSql)
+                {
+                    await ApplyNativeStorageParametersAsync(conn, schema, token);
+                }
+
                 if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
                 {
                     // Read post-apply state on the exact node that applied DDL, with its own transient retry so a
@@ -100,7 +106,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                 return result;
             },
             ex =>
-                new PostgresDialect().IsTransientConflict(ex)
+                PostgresDialect.IsTransientConflictException(ex)
                 || (server == PostgresServer.CockroachDb && CockroachSchemaLock.IsSchemaLockedConflict(ex)),
             retryAttempts,
             ct
@@ -168,12 +174,12 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                         : null;
                     return (target, routines);
                 },
-                new PostgresDialect().IsTransientConflict,
+                PostgresDialect.IsTransientConflictException,
                 retryAttempts,
                 ct
             );
         }
-        catch (PostgresException ex) when (new PostgresDialect().IsTransientConflict(ex))
+        catch (PostgresException ex) when (PostgresDialect.IsTransientConflictException(ex))
         {
             // Never let an exhausted probe conflict propagate into the outer ApplyAsync retry loop after commit.
             return (null, null);
@@ -350,14 +356,144 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             await connection.OpenAsync(ct);
         }
 
+        var server = await DetectServerAsync(connection, ct);
         await SchemaMigrations.ResetSchemaAsync(
             connection,
             schemaName,
             DialectToken,
             ProviderAssembly,
-            await PrepareInstallAsync(connection, ct),
+            CreateInstallTransaction(connection, server),
             ct
         );
+        if (server == PostgresServer.PostgreSql)
+        {
+            await ApplyNativeStorageParametersAsync(connection, schemaName, ct);
+        }
+    }
+
+    /// <summary>
+    /// Applies native PostgreSQL heap reloptions (<c>fillfactor</c> and tighter autovacuum thresholds) on native
+    /// PostgreSQL only, keeping the shared SQL init script free of <c>DO $$</c> blocks and PG-only reloptions that
+    /// CockroachDB and YugabyteDB reject. Inspects <c>pg_class.reloptions</c> parameter-name presence first so
+    /// already-tuned schemas take zero <c>ALTER TABLE</c> locks and intentional DBA overrides are never overwritten,
+    /// while DBA-provisioned or crash-interrupted schemas self-heal missing keys.
+    /// </summary>
+    internal static async Task ApplyNativeStorageParametersAsync(NpgsqlConnection conn, string schema, CancellationToken ct)
+    {
+        SqlIdentifierSyntax.ValidateBareIdentifier(schema, nameof(schema));
+        var current = await ReadTableRelOptionsAsync(conn, schema, ct);
+        if (BuildNativeStorageParametersSql(schema, current) is not { } sql)
+        {
+            return;
+        }
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
+        cmd.CommandText = sql;
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<Dictionary<string, HashSet<string>>> ReadTableRelOptionsAsync(
+        NpgsqlConnection conn,
+        string schema,
+        CancellationToken ct
+    )
+    {
+        const string ReadRelOptionsSql = """
+            SELECT c.relname, array_to_string(c.reloptions, ',')
+            FROM pg_catalog.pg_class c
+            INNER JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = @schema AND c.relkind = 'r';
+            """;
+
+        var result = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
+        cmd.CommandText = ReadRelOptionsSql;
+        cmd.Parameters.Add(new NpgsqlParameter<string>("@schema", schema));
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var tableName = reader.GetString(0);
+            var raw = reader.IsDBNull(1) ? null : reader.GetString(1);
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            if (!string.IsNullOrEmpty(raw))
+            {
+                foreach (var entry in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    set.Add(entry);
+                }
+            }
+            result[tableName] = set;
+        }
+
+        return result;
+    }
+
+    internal static string? BuildNativeStorageParametersSql(
+        string schema,
+        IReadOnlyDictionary<string, HashSet<string>>? currentRelOptions = null
+    )
+    {
+        SqlIdentifierSyntax.ValidateBareIdentifier(schema, nameof(schema));
+        var sb = new StringBuilder();
+        foreach (var entity in ActaSchema.Entities)
+        {
+            var desired = new List<(string Key, string Assignment)>(3);
+            if (entity.FillFactor > 0)
+            {
+                var fillFactor = entity.FillFactor.ToString(CultureInfo.InvariantCulture);
+                desired.Add(("fillfactor", $"fillfactor = {fillFactor}"));
+            }
+            if (entity.AggressiveAutovacuum)
+            {
+                desired.Add(("autovacuum_vacuum_scale_factor", "autovacuum_vacuum_scale_factor = 0.02"));
+                desired.Add(("autovacuum_vacuum_cost_limit", "autovacuum_vacuum_cost_limit = 2000"));
+            }
+            if (desired.Count == 0)
+            {
+                continue;
+            }
+
+            HashSet<string>? existingKeys = null;
+            if (currentRelOptions is not null && currentRelOptions.TryGetValue(entity.TableName, out var existing) && existing.Count > 0)
+            {
+                existingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in existing)
+                {
+                    var key = ExtractRelOptionKey(entry);
+                    if (key.Length > 0)
+                    {
+                        existingKeys.Add(key);
+                    }
+                }
+            }
+
+            var missing = new List<string>(desired.Count);
+            foreach (var (key, assignment) in desired)
+            {
+                if (existingKeys is null || !existingKeys.Contains(key))
+                {
+                    missing.Add(assignment);
+                }
+            }
+
+            if (missing.Count == 0)
+            {
+                continue;
+            }
+
+            SqlIdentifierSyntax.ValidateBareIdentifier(entity.TableName, nameof(entity.TableName));
+            sb.AppendLine(CultureInfo.InvariantCulture, $"ALTER TABLE {schema}.{entity.TableName} SET ({string.Join(", ", missing)});");
+        }
+
+        return sb.Length == 0 ? null : sb.ToString();
+    }
+
+    private static string ExtractRelOptionKey(string entry)
+    {
+        var eq = entry.IndexOf('=', StringComparison.Ordinal);
+        return (eq >= 0 ? entry[..eq] : entry).Trim();
     }
 }
 

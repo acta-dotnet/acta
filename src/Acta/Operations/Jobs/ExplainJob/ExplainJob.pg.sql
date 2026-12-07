@@ -15,9 +15,9 @@ FROM (
     -- worker of the newest event that names one. Each walks the job's timeline index newest first and stops at its first match.
     SELECT
         1 AS row_kind,
-        NULL::timestamptz AS sort_at,
-        NULL::smallint AS sort_kind,
-        NULL::varchar(128) AS sort_name,
+        NULL::TIMESTAMPTZ AS sort_at,
+        NULL::SMALLINT AS sort_kind,
+        NULL::VARCHAR(128) AS sort_name,
         j.job_id,
         j.job_ref,
         ns.namespace_name AS job_namespace,
@@ -40,15 +40,15 @@ FROM (
         w.worker_ref AS leased_by_worker_ref,
         lxw.worker_ref AS last_executed_by_worker_ref,
         jd.definition_status_code AS definition_status,
-        NULL::varchar(128) AS step_name,
-        NULL::smallint AS step_status,
-        NULL::varchar(512) AS failure_message,
-        NULL::smallint AS checkpoint_kind,
-        NULL::varchar(128) AS checkpoint_name,
-        NULL::smallint AS checkpoint_status,
-        NULL::timestamptz AS due_at_utc,
-        NULL::uuid AS child_job_ref,
-        NULL::varchar(128) AS child_name,
+        NULL::VARCHAR(128) AS step_name,
+        NULL::SMALLINT AS step_status,
+        NULL::VARCHAR(512) AS failure_message,
+        NULL::SMALLINT AS checkpoint_kind,
+        NULL::VARCHAR(128) AS checkpoint_name,
+        NULL::SMALLINT AS checkpoint_status,
+        NULL::TIMESTAMPTZ AS due_at_utc,
+        NULL::UUID AS child_job_ref,
+        NULL::VARCHAR(128) AS child_name,
         rc.failed_executions,
         rc.orphaned_executions
     FROM {{schema}}.jobs j
@@ -89,8 +89,8 @@ FROM (
     -- headline reads them, so any other status skips both reads and answers null.
     LEFT JOIN LATERAL (
         SELECT
-            count(*) FILTER (WHERE e.event_code = 9 /* EventCode.JobExecutionFailed */)::int4 AS failed_executions,
-            count(*) FILTER (WHERE e.event_code = 10 /* EventCode.JobExecutionOrphaned */)::int4 AS orphaned_executions
+            count(*) FILTER (WHERE e.event_code = 9 /* EventCode.JobExecutionFailed */)::INT4 AS failed_executions,
+            count(*) FILTER (WHERE e.event_code = 10 /* EventCode.JobExecutionOrphaned */)::INT4 AS orphaned_executions
         FROM {{schema}}.events e
         WHERE
             r.job_status_code = 100 /* JobStatusCode.Succeeded */

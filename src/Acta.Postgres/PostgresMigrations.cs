@@ -13,17 +13,8 @@ public static class PostgresMigrations
     /// only it is opened. The code form of the migrations <c>&lt;app&gt; jobs migrate</c> applies, for a separate tool; it
     /// deploys nothing, so the database gets its ledger row at its first deploy.
     /// </summary>
-    public static Task<IReadOnlyList<string>> ApplyAsync(
-        string connectionString,
-        string schema = "acta",
-        CancellationToken cancellationToken = default
-    ) =>
-        PostgresSchemaMigrator.ApplyToDatabaseAsync(
-            connectionString,
-            schema,
-            new SqlProviderOptions().DeadlockRetryAttempts,
-            cancellationToken
-        );
+    public static Task<IReadOnlyList<string>> ApplyAsync(string connectionString, string schema = "acta", CancellationToken ct = default) =>
+        PostgresSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, new SqlProviderOptions().Advanced.DeadlockRetryAttempts, ct);
 
     /// <summary>
     /// Creates the outbox table in the producer's database when it is missing, or repairs missing outbox indexes when
@@ -35,7 +26,7 @@ public static class PostgresMigrations
         string connectionString,
         string table = "acta_outbox",
         string? schema = null,
-        CancellationToken cancellationToken = default
+        CancellationToken ct = default
     )
     {
         var script = CreateOutboxScript(table, schema);
@@ -44,8 +35,7 @@ public static class PostgresMigrations
         var server = PostgresServer.PostgreSql;
         long? targetCatalogVersion = null;
         var convergeSchema = schema;
-        var retryAttempts = new SqlProviderOptions().DeadlockRetryAttempts;
-        var dialect = new PostgresDialect();
+        var retryAttempts = new SqlProviderOptions().Advanced.DeadlockRetryAttempts;
 
         var applied = await DeadlockRetry.RunAsync(
             async token =>
@@ -87,7 +77,7 @@ public static class PostgresMigrations
                         effectiveScript,
                         install,
                         token,
-                        isTransientPostCommitRead: dialect.IsTransientConflict
+                        isTransientPostCommitRead: PostgresDialect.IsTransientConflictException
                     );
 
                 var created =
@@ -116,7 +106,7 @@ public static class PostgresMigrations
                                 convergeSchema = resolved;
                             }
                         }
-                        catch (PostgresException ex) when (dialect.IsTransientConflict(ex)) { }
+                        catch (PostgresException ex) when (PostgresDialect.IsTransientConflictException(ex)) { }
                     }
 
                     targetCatalogVersion = await YugabyteCatalogConvergence.ReadCatalogVersionWithRetryAsync(
@@ -129,9 +119,10 @@ public static class PostgresMigrations
                 return created;
             },
             ex =>
-                dialect.IsTransientConflict(ex) || (server == PostgresServer.CockroachDb && CockroachSchemaLock.IsSchemaLockedConflict(ex)),
+                PostgresDialect.IsTransientConflictException(ex)
+                || (server == PostgresServer.CockroachDb && CockroachSchemaLock.IsSchemaLockedConflict(ex)),
             retryAttempts,
-            cancellationToken
+            ct
         );
 
         if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
@@ -147,7 +138,7 @@ public static class PostgresMigrations
                         await new SchemaOperations(peerConn, catalog, commandTimeoutSeconds).GetOutboxTableAsync(transaction: null, token)
                     ).IsComplete,
                 $"outbox table '{tableRef}'",
-                cancellationToken
+                ct
             );
         }
 

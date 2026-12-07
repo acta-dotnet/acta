@@ -29,27 +29,22 @@ RETURNS TABLE (
 )
 LANGUAGE sql
 AS $$
-    WITH bands AS (
-        /* Every priority band, listed once: the claim seeks each band and the horizon reads each band's head. */
-        SELECT
-            ARRAY[
-                100 /* JobPriorityCode.Realtime */,
-                90 /* JobPriorityCode.Critical */,
-                70 /* JobPriorityCode.High */,
-                50 /* JobPriorityCode.Normal */,
-                10 /* JobPriorityCode.Bulk */
-            ]::smallint[] AS job_priority_codes
-    ),
-    candidates AS (
+    WITH candidates AS (
         /* Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission is executor-owned
            (lock store) after the start CAS, and the one jobs lookup is the exclusion below. */
         SELECT r.job_id
         FROM {{schema}}.jobs_state r
         WHERE
             r.namespace_id = p_namespace_id
-            /* One array key per band: the scan seeks each band, leaves it at its first row not yet due, and still
-               returns index order, so the ORDER BY needs no sort. */
-            AND r.job_priority_code = ANY ((SELECT b.job_priority_codes FROM bands b)::smallint[])
+            /* One constant array key per band: the scan seeks each band without an InitPlan, leaves it at its first
+               row not yet due, and still returns index order, so the ORDER BY needs no sort. */
+            AND r.job_priority_code = ANY (ARRAY[
+                100 /* JobPriorityCode.Realtime */,
+                90 /* JobPriorityCode.Critical */,
+                70 /* JobPriorityCode.High */,
+                50 /* JobPriorityCode.Normal */,
+                10 /* JobPriorityCode.Bulk */
+            ]::SMALLINT[])
             /* ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
                AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
             AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
@@ -57,7 +52,7 @@ AS $$
             AND r.next_run_at_utc <= now()
             /* The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
                (docs/sql-internals.md, "Claim watermark"); NULL scans from the head. */
-            AND r.next_run_at_utc >= COALESCE(p_claim_from_utc, '-infinity'::timestamptz)
+            AND r.next_run_at_utc >= COALESCE(p_claim_from_utc, '-infinity'::TIMESTAMPTZ)
             /* Rolling-deploy exclusion: definitions this worker already bounced for want of a handler.
                Empty on a healthy fleet, and the cardinality test is evaluated first, so a healthy claim
                never reaches the jobs lookup. */
@@ -129,31 +124,31 @@ AS $$
         u.tenant_id,
         /* The claim instant, where the wait the execution records ends. */
         now() AS db_now,
-        NULL::timestamptz AS next_ready_at_utc,
+        NULL::TIMESTAMPTZ AS next_ready_at_utc,
         u.lane_id,
         u.parent_job_id,
         u.schedule_id
     FROM updated u
     UNION ALL
     SELECT
-        NULL::bigint,
-        NULL::int4,
-        NULL::bigint,
-        NULL::varchar,
-        NULL::smallint,
-        NULL::varchar,
-        NULL::varchar,
-        NULL::smallint,
-        NULL::bytea,
-        NULL::timestamptz,
-        NULL::timestamptz,
-        NULL::smallint,
-        NULL::uuid,
-        NULL::int4,
+        NULL::BIGINT,
+        NULL::INT4,
+        NULL::BIGINT,
+        NULL::VARCHAR,
+        NULL::SMALLINT,
+        NULL::VARCHAR,
+        NULL::VARCHAR,
+        NULL::SMALLINT,
+        NULL::BYTEA,
+        NULL::TIMESTAMPTZ,
+        NULL::TIMESTAMPTZ,
+        NULL::SMALLINT,
+        NULL::UUID,
+        NULL::INT4,
         c.db_now,
         /* The earliest head across the bands: each band's first index row is its earliest instant. */
         (SELECT MIN(head.next_run_at_utc)
-            FROM unnest((SELECT b.job_priority_codes FROM bands b)) AS band (job_priority_code)
+            FROM unnest(ARRAY[100, 90, 70, 50, 10]::SMALLINT[]) AS band (job_priority_code)
             CROSS JOIN LATERAL (
                 SELECT r.next_run_at_utc
                 FROM {{schema}}.jobs_state r
@@ -176,10 +171,9 @@ AS $$
                 ORDER BY r.next_run_at_utc
                 LIMIT 1
             ) head),
-        NULL::bigint,
-        NULL::bigint,
-        NULL::int4
+        NULL::BIGINT,
+        NULL::BIGINT,
+        NULL::INT4
     FROM clock c
-    WHERE NOT EXISTS (SELECT 1 FROM updated)
-    ORDER BY job_id NULLS LAST;
+    WHERE NOT EXISTS (SELECT 1 FROM updated);
 $$;

@@ -12,26 +12,19 @@ public static class SqliteMigrations
     /// migrations <c>&lt;app&gt; jobs migrate</c> applies, for a separate tool; it deploys nothing, so the file gets its
     /// ledger row at its first deploy.
     /// </summary>
-    public static Task<IReadOnlyList<string>> ApplyAsync(
-        string connectionString,
-        string schema = "acta",
-        CancellationToken cancellationToken = default
-    ) => SqliteSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, cancellationToken);
+    public static Task<IReadOnlyList<string>> ApplyAsync(string connectionString, string schema = "acta", CancellationToken ct = default) =>
+        SqliteSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, ct);
 
     /// <summary>
     /// Creates the outbox table in the producer's database file when it is missing, or repairs missing outbox indexes
     /// when incomplete, leaving existing rows intact, and returns whether it ran DDL; concurrent callers create it once.
     /// </summary>
-    public static async Task<bool> ApplyOutboxAsync(
-        string connectionString,
-        string table = "acta_outbox",
-        CancellationToken cancellationToken = default
-    )
+    public static async Task<bool> ApplyOutboxAsync(string connectionString, string table = "acta_outbox", CancellationToken ct = default)
     {
         var script = CreateOutboxScript(table);
         SqliteSchemaMigrator.RequireDataSource(connectionString);
         await using var connection = new SqliteConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await connection.OpenAsync(ct);
         return await SchemaMigrations.ApplyOutboxAsync(
             connection,
             SqliteSchemaMigrator.DialectToken,
@@ -40,7 +33,7 @@ public static class SqliteMigrations
             schema: null,
             script,
             InstallTransaction.Plain,
-            cancellationToken
+            ct
         );
     }
 

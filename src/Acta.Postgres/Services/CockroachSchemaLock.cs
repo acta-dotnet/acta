@@ -206,7 +206,7 @@ internal static class CockroachSchemaLock
                 await cmd.ExecuteNonQueryAsync(token);
                 return 0;
             },
-            new PostgresDialect().IsTransientConflict,
+            PostgresDialect.IsTransientConflictException,
             retryAttempts,
             ct
         );

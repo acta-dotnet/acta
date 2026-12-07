@@ -18,7 +18,7 @@ SELECT
             )
     ) AS ready_count,
     (
-        SELECT FLOOR(EXTRACT(EPOCH FROM now() - MIN(r.next_run_at_utc)))::bigint
+        SELECT FLOOR(EXTRACT(EPOCH FROM now() - MIN(r.next_run_at_utc)))::BIGINT
         FROM {{schema}}.jobs_state r
         WHERE
             r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
@@ -121,7 +121,7 @@ SELECT
             )
     ) AS executor_capacity,
     (
-        SELECT FLOOR(EXTRACT(EPOCH FROM now() - MIN(st.next_occurrence_at_utc)))::bigint
+        SELECT FLOOR(EXTRACT(EPOCH FROM now() - MIN(st.next_occurrence_at_utc)))::BIGINT
         FROM {{schema}}.schedules_state st
         INNER JOIN {{schema}}.schedules s ON s.schedule_id = st.schedule_id
         INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id

@@ -66,6 +66,10 @@ public sealed class CommandTextCompositionTests
         // bracket and apostrophe characters that would break out of any of those contexts, and runs
         // before the connection is opened.
         ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::EnsureDatabaseAndApplyAsync"] = (1, "database name, ValidateDatabaseName"),
+        ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::ApplyNativeStorageParametersAsync"] = (
+            1,
+            "schema and entity table names bare-identifier validated; numeric storage params from ActaSchema.Entities"
+        ),
         ["Acta.SqlServer/Services/SqlServerSchemaMigrator.cs::EnsureDatabaseAndApplyAsync"] = (1, "database name, ValidateDatabaseName"),
         // CockroachDB schema_locked toggle around atomic migrations. ALTER TABLE takes no parameters for
         // identifiers; database is double-quote escaped, schema and table pass ValidateBareIdentifier on
@@ -74,15 +78,22 @@ public sealed class CommandTextCompositionTests
             1,
             "database escaped + schema and table bare-identifier validated"
         ),
-        // The unparented enqueue. The loaded script loses its marked child-only statement and gains
+        // The unparented / untagged enqueue. The loaded script loses marked sections and gains
         // nothing: the result is a substring of embedded SQL, so no runtime value can enter it.
-        ["Acta.Sqlite/Services/SqliteDialect.cs::BindEnqueueJob"] = (1, "embedded SQL with a marked section removed"),
+        ["Acta.Sqlite/Services/SqliteDialect.cs::BindEnqueueJob"] = (1, "embedded SQL with marked sections removed"),
+        ["Acta.Sqlite/Services/SqliteDialect.cs::BindEnqueueJobs"] = (1, "embedded SQL with marked sections removed"),
         ["Acta.Sqlite/Services/SqliteDialect.cs::BindCompleteExecutions"] = (1, "embedded SQL with marked sections removed"),
         // The catch-all fold. Each (@p IS NULL OR x) becomes its own x or the literal 1, chosen by whether
         // @p holds a value; the value itself still travels as a parameter and never enters the text.
         ["Acta.Sqlite/Services/SqliteDialect.cs::PrepareInlineCommand"] = (
             1,
             "embedded SQL with catch-alls folded to 1 or their own filter"
+        ),
+        // Persistent writer staging and prepared-command cache. The text enters from SqlResourceCatalog.Load
+        // and passes only through SqliteDialect section stripping and catch-all folding; no runtime value enters.
+        ["Acta.Sqlite/Services/SqliteWriteSlot.cs::PrepareWriteCommand"] = (
+            2,
+            "embedded SQL loaded via SqlResourceCatalog.Load and shaped by SqliteDialect"
         ),
         // Split inline execution on YugabyteDB. Each statement is a top-level semicolon-delimited slice of
         // an embedded .sql file loaded through SqlResourceCatalog.Load; no runtime value enters the text.

@@ -52,3 +52,16 @@ public sealed class SqlStyleTests
     [Fact]
     public void Sql_files_meet_the_style_floor() => SqlStyleAssert.AssertStyle("mssql");
 }
+
+public sealed class SqlCollationCasingAndTableVarTests
+{
+    [Fact]
+    public void Collations_and_case_exact_table_variables_use_canonical_casing() =>
+        SqlCollationCasingAndTableVarAssert.AssertCollationAndTableVars("mssql");
+}
+
+public sealed class SqlMsSqlJobLockOrderTests
+{
+    [Fact]
+    public void Job_lock_order_and_canonical_error_codes_hold() => MsSqlJobLockOrderAssert.AssertJobLockOrderAndErrorCodes("mssql");
+}

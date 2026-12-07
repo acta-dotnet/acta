@@ -1,9 +1,46 @@
-DROP TABLE IF EXISTS temp._ces_done;
+/* Reuses session-scoped temp tables without DROP TABLE so sqlite_temp_master stays stable. */
+CREATE TEMP TABLE IF NOT EXISTS _ces_done (
+    job_id INTEGER,
+    execution_number INTEGER,
+    lane_id INTEGER,
+    parent_job_id INTEGER,
+    latch_name TEXT,
+    namespace_id INTEGER,
+    lineage_root_job_id INTEGER,
+    definition_id INTEGER,
+    tenant_id INTEGER,
+    event_recording_code INTEGER,
+    alert_profile_code_effective INTEGER,
+    prior_failure_count INTEGER,
+    succeeded INTEGER,
+    result_format_id INTEGER,
+    result BLOB,
+    event_code INTEGER,
+    reason TEXT,
+    event_message TEXT,
+    duration_ms INTEGER,
+    wait_ms INTEGER,
+    failure_count INTEGER,
+    retention_seconds INTEGER,
+    reschedule_event_code INTEGER,
+    reschedule_delay_seconds INTEGER,
+    reschedule_resume_at_utc INTEGER,
+    wait_signal_name TEXT,
+    handler_job_status_code INTEGER,
+    final_job_status_code INTEGER,
+    job_next_run_at_utc INTEGER,
+    to_status INTEGER,
+    now_utc INTEGER,
+    sig_state INTEGER,
+    sig_due INTEGER,
+    parent_status INTEGER,
+    latch_state INTEGER,
+    head_id INTEGER
+);
 
-/* SqliteDialect.BindCompleteExecutions cuts each section no row of the batch needs, since SQLite prepares every
-   statement on each call. The immediate transaction is the one writer. The completions arrive as JSON beside one blob
-   that holds every result end to end, and a result with a format and no bytes is stored as a zero-length blob. */
-CREATE TEMP TABLE _ces_done AS
+DELETE FROM temp._ces_done WHERE 1 = 1;
+
+INSERT INTO temp._ces_done
 SELECT
     r.job_id,
     r.execution_number,
@@ -151,9 +188,16 @@ WHERE
 
 /* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the root
    lands terminal. The one writer makes the Pending envelopes read here the rows the update below moves. */
-DROP TABLE IF EXISTS temp._ces_settled;
+CREATE TEMP TABLE IF NOT EXISTS _ces_settled (
+    job_id INTEGER,
+    execution_number INTEGER,
+    schedule_id INTEGER,
+    checkpoint_status_code INTEGER
+);
 
-CREATE TEMP TABLE _ces_settled AS
+DELETE FROM temp._ces_settled WHERE 1 = 1;
+
+INSERT INTO temp._ces_settled
 SELECT
     d.job_id,
     d.execution_number,
@@ -212,11 +256,22 @@ WHERE st.schedule_id = c.schedule_id;
 /* The definition's firing failure policy: a firing that failed for good (a spent budget, the slot back to Idle; a
    charged root landed Failed) pauses every active schedule of the definition, with the reason as the pause message,
    until an operator resumes them. A held or stopped slot is not a failed firing; two in a batch pause each once. */
-DROP TABLE IF EXISTS temp._ces_policy_paused;
+CREATE TEMP TABLE IF NOT EXISTS _ces_policy_paused (
+    schedule_id INTEGER,
+    schedule_name TEXT,
+    job_id INTEGER,
+    namespace_id INTEGER,
+    definition_id INTEGER,
+    tenant_id INTEGER,
+    lineage_root_job_id INTEGER,
+    execution_number INTEGER
+);
 
-CREATE TEMP TABLE _ces_policy_paused AS
+DELETE FROM temp._ces_policy_paused WHERE 1 = 1;
+
+INSERT INTO temp._ces_policy_paused
 SELECT js.schedule_id, js.schedule_name, MIN(j.job_id) AS job_id, j.namespace_id, j.definition_id, j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, d.execution_number
+    j.lineage_root_job_id, d.execution_number
 FROM temp._ces_done d
 INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
 INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
@@ -255,6 +310,10 @@ SELECT
     p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
     1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}' AS BLOB)
 FROM temp._ces_policy_paused p;
+
+DELETE FROM temp._ces_policy_paused WHERE 1 = 1;
+
+DELETE FROM temp._ces_settled WHERE 1 = 1;
 -- end recurring
 
 /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
@@ -266,7 +325,7 @@ INSERT INTO {{schema}}.events (
     event_message, details_format_id, details)
 SELECT
     x.event_code, (SELECT now_utc FROM temp._ces_done LIMIT 1), x.namespace_id, 4 /* EntityCode.Job */, x.job_id,
-    x.definition_id, x.tenant_id, COALESCE(x.lineage_root_job_id, x.job_id), @p_leased_by_worker_id, x.execution_number,
+    x.definition_id, x.tenant_id, x.lineage_root_job_id, @p_leased_by_worker_id, x.execution_number,
     x.duration_ms, x.wait_ms,
     -- A yield carries no sentence: the job's event below says what the job did.
     CASE WHEN x.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN x.event_message END,
@@ -330,7 +389,7 @@ INSERT INTO {{schema}}.events (
     event_message, details_format_id, details)
 SELECT
     k.shape_code, (SELECT now_utc FROM temp._ces_done LIMIT 1), k.namespace_id, 4 /* EntityCode.Job */, k.job_id,
-    k.definition_id, k.tenant_id, COALESCE(k.lineage_root_job_id, k.job_id), @p_leased_by_worker_id, k.execution_number,
+    k.definition_id, k.tenant_id, k.lineage_root_job_id, @p_leased_by_worker_id, k.execution_number,
     k.event_message,
     CASE WHEN k.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
     CAST('{"reason":"' || k.reason || '"}' AS BLOB)
@@ -421,7 +480,7 @@ INSERT INTO {{schema}}.events (
     event_message, details_format_id, details)
 SELECT
     23 /* EventCode.JobSignalRaised */, (SELECT now_utc FROM temp._ces_done LIMIT 1), pj.namespace_id, 4 /* EntityCode.Job */, d.parent_job_id,
-    pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, d.parent_job_id), pr.execution_number,
+    pj.definition_id, pj.tenant_id, pj.lineage_root_job_id, pr.execution_number,
     -- The landing names the child as its parent named it, how it ended, and the child's own message.
     substr(
         'Child ' || COALESCE('''' || ch.idempotency_key || '''', 'job_' || replace(ch.job_ref, '-', '')) || ' '
@@ -460,7 +519,7 @@ WHERE
 UNION ALL
 SELECT DISTINCT
     21 /* EventCode.JobResumed */, (SELECT now_utc FROM temp._ces_done LIMIT 1), pj.namespace_id, 4 /* EntityCode.Job */, d.parent_job_id,
-    pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, d.parent_job_id), pr.execution_number,
+    pj.definition_id, pj.tenant_id, pj.lineage_root_job_id, pr.execution_number,
     NULL, 1 /* JobPayloadFormat.Json */, CAST('{"reason":"signal-released"}' AS BLOB)
 FROM temp._ces_done d
 INNER JOIN {{schema}}.jobs pj ON pj.job_id = d.parent_job_id
@@ -543,3 +602,5 @@ FROM jsonb_each(@p_completions) c
 LEFT JOIN temp._ces_done d
     ON d.job_id = json_extract(c.value, '$.job_id') AND d.execution_number = json_extract(c.value, '$.execution_number')
 LEFT JOIN {{schema}}.jobs_state r ON r.job_id = json_extract(c.value, '$.job_id');
+
+DELETE FROM temp._ces_done WHERE 1 = 1;

@@ -39,7 +39,7 @@ public static class PostgresActaExtensions
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ((OutboxSourceBuilder)source).SetStoreFactory(
-            new OutboxSourceFactory(connectionString, new OutboxSourceDialect(new PostgresDialect()), "public")
+            new OutboxSourceFactory(connectionString, new OutboxSourceDialect(PostgresDialect.SharedOutboxInner), "public")
         );
         return source;
     }

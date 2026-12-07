@@ -109,13 +109,12 @@ BEGIN
             SELECT
                 d.event_code, now(), d.namespace_id,
                 4 /* EntityCode.Job */, d.job_id,
-                d.definition_id, d.tenant_id, COALESCE(d.lineage_root_job_id, d.job_id),
+                d.definition_id, d.tenant_id, d.lineage_root_job_id,
                 p_leased_by_worker_id, d.execution_number, d.duration_ms, d.wait_ms,
                 d.event_message,
                 CASE WHEN d.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
                 convert_to('{"reason":"' || d.reason || '"}', 'UTF8')
             FROM done d
-            INNER JOIN {{schema}}.definitions jd ON jd.definition_id = d.definition_id
             WHERE
                 d.event_recording_code = 20 /* EventRecordingCode.Audit */
                 OR (
@@ -123,13 +122,19 @@ BEGIN
                     AND (d.event_code = 13 /* EventCode.JobFailed */ OR (d.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0))
                 )
                 OR (
-                    jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
-                    AND d.event_code = 11 /* EventCode.JobExecutionSucceeded */
+                    d.event_code = 11 /* EventCode.JobExecutionSucceeded */
                     AND d.execution_number > 1
+                    AND EXISTS (
+                        SELECT 1
+                        FROM {{schema}}.definitions jd
+                        WHERE jd.definition_id = d.definition_id
+                          AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
+                    )
                 )
             RETURNING 1
         )
-        -- jobs_state reads as it stood before the update, so a row this call completed takes its state from done.
+        -- jobs_state reads as it stood before the update, so a row this call completed takes its state from done
+        -- without probing jobs_state again.
         SELECT
             c.job_id,
             c.execution_number,
@@ -149,7 +154,7 @@ BEGIN
             CAST(0 AS SMALLINT)
         FROM completions c
         LEFT JOIN done d ON d.job_id = c.job_id
-        LEFT JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id;
+        LEFT JOIN {{schema}}.jobs_state r ON d.job_id IS NULL AND r.job_id = c.job_id;
         RETURN;
     END IF;
 
@@ -172,18 +177,30 @@ BEGIN
     /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
        awaited signal checkpoints, own jobs_state rows, parent latches and parent jobs_state rows, and then schedules_state
        and schedules, each in key order (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
-    -- Each lane is written back as it is locked (same policy, "A read after a lock").
-    WITH locked_rows AS (
-        SELECT l.lane_id
-        FROM {{schema}}.lanes l
-        WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids))
-        ORDER BY l.lane_id
-        FOR UPDATE OF l
-    )
-    UPDATE {{schema}}.lanes l
-    SET last_position = l.last_position
-    FROM locked_rows k
-    WHERE l.lane_id = k.lane_id;
+    -- CockroachDB keeps one routine snapshot unless the holder writes the row it locked; PostgreSQL and YugabyteDB
+    -- read each statement afresh, so a plain FOR UPDATE holds the lane without leaving a dead tuple.
+    IF current_setting('crdb_version', true) IS NOT NULL THEN
+        WITH locked_rows AS (
+            SELECT l.lane_id
+            FROM {{schema}}.lanes l
+            WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids) AND r.lane_id IS NOT NULL)
+            ORDER BY l.lane_id
+            FOR UPDATE OF l
+        )
+        UPDATE {{schema}}.lanes l
+        SET last_position = l.last_position
+        FROM locked_rows k
+        WHERE l.lane_id = k.lane_id;
+    ELSE
+        SELECT count(*) INTO v_locked_count
+        FROM (
+            SELECT l.lane_id
+            FROM {{schema}}.lanes l
+            WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids) AND r.lane_id IS NOT NULL)
+            ORDER BY l.lane_id
+            FOR UPDATE OF l
+        ) locked_rows;
+    END IF;
 
     -- The awaited checkpoint is the only place a wait's deadline lives; the lock lets a raise that won the race land the job Ready.
     IF cardinality(array_remove(p_wait_signal_names, NULL)) > 0 THEN
@@ -308,7 +325,7 @@ BEGIN
     SELECT
         c.event_code, now(), j.namespace_id,
         4 /* EntityCode.Job */, r.job_id,
-        j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, r.job_id),
+        j.definition_id, j.tenant_id, j.lineage_root_job_id,
         p_leased_by_worker_id, r.execution_number, c.duration_ms, c.wait_ms,
         -- A yield carries no sentence: the job's event below says what the job did.
         CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
@@ -323,7 +340,6 @@ BEGIN
     )
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
     INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
-    INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
     CROSS JOIN LATERAL (
         SELECT CASE
             WHEN c.event_code = 9 /* EventCode.JobExecutionFailed */
@@ -358,10 +374,15 @@ BEGIN
                 )
             )
             OR (
-                jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
-                AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */
+                c.event_code = 11 /* EventCode.JobExecutionSucceeded */
                 AND c.execution_number > 1
                 AND c.final_job_status_code IS NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM {{schema}}.definitions jd
+                    WHERE jd.definition_id = j.definition_id
+                      AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
+                )
             )
         );
 
@@ -380,7 +401,7 @@ BEGIN
         SELECT
             k.event_code, now(), j.namespace_id,
             4 /* EntityCode.Job */, r.job_id,
-            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, r.job_id),
+            j.definition_id, j.tenant_id, j.lineage_root_job_id,
             p_leased_by_worker_id, r.execution_number,
             c.event_message,
             CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
@@ -540,7 +561,7 @@ BEGIN
             SELECT
                 23 /* EventCode.JobSignalRaised */, now(), s.namespace_id,
                 4 /* EntityCode.Job */, s.parent_job_id,
-                s.definition_id, s.tenant_id, COALESCE(s.lineage_root_job_id, s.parent_job_id),
+                s.definition_id, s.tenant_id, s.lineage_root_job_id,
                 s.parent_execution,
                 CASE
                     WHEN s.latch_expired
@@ -589,7 +610,7 @@ BEGIN
             SELECT
                 21 /* EventCode.JobResumed */, now(), w.namespace_id,
                 4 /* EntityCode.Job */, w.parent_job_id,
-                w.definition_id, w.tenant_id, COALESCE(w.lineage_root_job_id, w.parent_job_id),
+                w.definition_id, w.tenant_id, w.lineage_root_job_id,
                 w.parent_execution,
                 1 /* JobPayloadFormat.Json */, convert_to('{"reason":"signal-released"}', 'UTF8')
             FROM (
@@ -725,7 +746,7 @@ BEGIN
                     AND f.rn = 1
                 RETURNING
                     js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
-                    COALESCE(f.lineage_root_job_id, f.job_id) AS lineage_root_job_id, f.execution_number
+                    f.lineage_root_job_id, f.execution_number
             ),
             state_written AS (
                 UPDATE {{schema}}.schedules_state st

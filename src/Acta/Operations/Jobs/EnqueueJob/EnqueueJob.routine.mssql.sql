@@ -19,7 +19,8 @@ CREATE OR ALTER PROCEDURE {{schema}}.enqueue_job
     @p_tags {{schema}}.enqueue_tags READONLY,
     @p_lane_name VARCHAR(128) = NULL,
     @p_parent_execution_number BIGINT = NULL,
-    @p_parent_worker_id INT = NULL
+    @p_parent_worker_id INT = NULL,
+    @p_has_tags BIT = 1
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -91,30 +92,6 @@ BEGIN
                 THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
             END;
 
-        IF @p_tenant_name IS NOT NULL
-            BEGIN
-                SELECT
-                    @tenant_id = t.tenant_id,
-                    @tenant_status = t.tenant_status_code
-                FROM {{schema}}.tenants t
-                WHERE t.tenant_name = @p_tenant_name;
-
-                IF @tenant_id IS NULL
-                    BEGIN
-                        THROW 50004, 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.', 1;
-                    END;
-
-                IF @tenant_status <> 10 /* TenantStatusCode.Active */
-                    BEGIN
-                        THROW 50006, 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.', 1;
-                    END;
-            END;
-
-        IF @def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ AND @p_tenant_name IS NOT NULL
-            BEGIN
-                THROW 50008, 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.', 1;
-            END;
-
         -- The lane row is the lane's mutex, held to commit (docs/sql-internals.md, "Lane lock order"). The name only
         -- resolves the id; the update that takes the job's position locks the row by id, on the clustered key. Ready
         -- versus Blocked is read after the lane lock, which a SNAPSHOT transaction (level 5) never sees.
@@ -155,10 +132,10 @@ BEGIN
                     END;
             END;
 
+        -- Serialize every keyed writer on an exact key app-lock + UPDLOCK seek (no HOLDLOCK range locks,
+        -- so adjacent keys never block and caller-tx and Acta-owned writers share one lock protocol).
         IF @p_idempotency_key IS NOT NULL
             BEGIN
-                -- The key's own lock serializes enqueues of one key to commit (docs/sql-internals.md,
-                -- "Deduplication lock"); the same name in enqueue_jobs.
                 DECLARE @dedup_lock NVARCHAR(255) = CONCAT(
                     N'{{schema}}.dedup:',
                     CASE WHEN @p_parent_job_id IS NULL THEN CONCAT(N'n', @ns_id) ELSE CONCAT(N'p', @p_parent_job_id) END,
@@ -171,8 +148,6 @@ BEGIN
                 IF @dedup_lock_result < 0
                     THROW 51205, 'ACTA:DEDUP_LOCK:The idempotency key lock was not granted (deadlock victim or cancelled).', 1;
 
-                -- Each probe seeks its dedup index, the index's filter restated: a scan under UPDLOCK locks every row it
-                -- reads and escalates to a table lock on jobs, which a stale row estimate makes the cheaper plan.
                 IF @p_parent_job_id IS NOT NULL
                     BEGIN
                         SELECT
@@ -198,26 +173,12 @@ BEGIN
                             AND j.parent_job_id IS NULL
                             AND j.idempotency_key IS NOT NULL;
                     END;
-
-                -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
-                IF @existing_tenant IS NOT NULL AND @tenant_id IS NOT NULL AND @existing_tenant <> @tenant_id
-                    THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.', 1;
             END;
 
         IF @p_parent_job_id IS NOT NULL
             BEGIN
-                SELECT
-                    @lineage = COALESCE(pj.lineage_root_job_id, pj.job_id),
-                    @parent_corr = pj.correlation_key,
-                    @parent_tenant = pj.tenant_id
-                FROM {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK)
-                INNER JOIN {{schema}}.jobs_state pr WITH (FORCESEEK) ON pr.job_id = pj.job_id
-                WHERE
-                    pj.job_id = @p_parent_job_id
-                    AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
-
                 -- A child its parent's handler starts lands only while that attempt holds the parent's row, update-locked
-                -- to commit after the parent's jobs row (docs/sql-internals.md, "Execution fence").
+                -- before the parent's jobs row (docs/sql-internals.md, "Job lock order" and "Execution fence").
                 IF @p_parent_execution_number IS NOT NULL
                     BEGIN
                         IF NOT EXISTS (
@@ -232,48 +193,56 @@ BEGIN
                             THROW 50012, 'ACTA:EXECUTION_FENCED:enqueue_job: the parent job is no longer executing this attempt.', 1;
                     END;
 
+                SELECT
+                    @lineage = COALESCE(pj.lineage_root_job_id, pj.job_id),
+                    @parent_corr = pj.correlation_key,
+                    @parent_tenant = pj.tenant_id
+                FROM {{schema}}.jobs_state pr WITH (FORCESEEK)
+                INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
+                WHERE
+                    pr.job_id = @p_parent_job_id
+                    AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                OPTION (FORCE ORDER, LOOP JOIN);
+
                 IF @lineage IS NULL
                     BEGIN
                         THROW 50002, 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.', 1;
                     END;
+            END;
 
-                IF @lane_id IS NOT NULL
+        -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as
+        -- fenced rather than masked by a later tenant suspension.
+        IF @p_tenant_name IS NOT NULL
+            BEGIN
+                SELECT
+                    @tenant_id = t.tenant_id,
+                    @tenant_status = t.tenant_status_code
+                FROM {{schema}}.tenants t
+                WHERE t.tenant_name = @p_tenant_name;
+
+                IF @tenant_id IS NULL
                     BEGIN
-                        WITH ancestors AS (
-                            SELECT a.job_id, a.parent_job_id
-                            FROM {{schema}}.jobs a WITH (FORCESEEK)
-                            WHERE a.job_id = @p_parent_job_id
-                            UNION ALL
-                            SELECT a.job_id, a.parent_job_id
-                            FROM {{schema}}.jobs a WITH (FORCESEEK)
-                            INNER JOIN ancestors c ON a.job_id = c.parent_job_id
-                        )
+                        THROW 50004, 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.', 1;
+                    END;
 
-                        SELECT @ancestor_lane_hits = COUNT(*)
-                        FROM ancestors c
-                        INNER JOIN {{schema}}.jobs_state ar WITH (FORCESEEK) ON ar.job_id = c.job_id
-                        WHERE
-                            ar.lane_id = @lane_id
-                            AND ar.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
-                            )
-                        -- A lineage has no depth bound, so neither has the walk.
-                        OPTION (MAXRECURSION 0);
-
-                        IF @ancestor_lane_hits > 0
-                            BEGIN
-                                DECLARE
-                                    @ancestor_msg NVARCHAR(2048) = 'ACTA:ENQ_ANCESTOR_LANE:Enqueue rejected: a child names the lane of an'
-                                    + ' unfinished ancestor, so it would wait behind the ancestor that waits for it.';
-                                THROW 50010, @ancestor_msg, 1;
-                            END;
+                IF @tenant_status <> 10 /* TenantStatusCode.Active */
+                    BEGIN
+                        THROW 50006, 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.', 1;
                     END;
             END;
+
+        -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
+        IF @existing_tenant IS NOT NULL AND @tenant_id IS NOT NULL AND @existing_tenant <> @tenant_id
+            THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.', 1;
 
         IF @def_tenant_req = 20 /* TenantRequirementCode.Required */ AND @tenant_id IS NULL AND @parent_tenant IS NULL
             BEGIN
                 THROW 50007, 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.', 1;
+            END;
+
+        IF @def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ AND @p_tenant_name IS NOT NULL
+            BEGIN
+                THROW 50008, 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.', 1;
             END;
 
         IF @tenant_id IS NOT NULL AND @parent_tenant IS NOT NULL AND @tenant_id <> @parent_tenant AND @p_tenant_override = 0
@@ -281,6 +250,39 @@ BEGIN
                 THROW 50009,
                 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: a child TenantName differs from the parent tenant without an explicit override.',
                 1;
+            END;
+
+        IF @p_parent_job_id IS NOT NULL AND @lane_id IS NOT NULL
+            BEGIN
+                WITH ancestors AS (
+                    SELECT a.job_id, a.parent_job_id
+                    FROM {{schema}}.jobs a WITH (FORCESEEK)
+                    WHERE a.job_id = @p_parent_job_id
+                    UNION ALL
+                    SELECT a.job_id, a.parent_job_id
+                    FROM {{schema}}.jobs a WITH (FORCESEEK)
+                    INNER JOIN ancestors c ON a.job_id = c.parent_job_id
+                )
+
+                SELECT @ancestor_lane_hits = COUNT(*)
+                FROM ancestors c
+                INNER JOIN {{schema}}.jobs_state ar WITH (FORCESEEK) ON ar.job_id = c.job_id
+                WHERE
+                    ar.lane_id = @lane_id
+                    AND ar.job_status_code IN (
+                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
+                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    )
+                -- A lineage has no depth bound, so neither has the walk.
+                OPTION (MAXRECURSION 0);
+
+                IF @ancestor_lane_hits > 0
+                    BEGIN
+                        DECLARE
+                            @ancestor_msg NVARCHAR(2048) = 'ACTA:ENQ_ANCESTOR_LANE:Enqueue rejected: a child names the lane of an'
+                            + ' unfinished ancestor, so it would wait behind the ancestor that waits for it.';
+                        THROW 50010, @ancestor_msg, 1;
+                    END;
             END;
 
         IF @existing_id IS NULL
@@ -311,7 +313,10 @@ BEGIN
                 );
 
                 SET @job_id = SCOPE_IDENTITY();
+            END;
 
+        IF @job_id IS NOT NULL
+            BEGIN
                 -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits
                 -- as Blocked, keeping its due instant for when the settle ahead of it promotes it.
                 DECLARE @status TINYINT = 10 /* JobStatusCode.Ready */;
@@ -343,14 +348,15 @@ BEGIN
                     @now, 0
                 );
 
-                INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-                SELECT
-                    4 /* EntityCode.Job */,
-                    @job_id,
-                    t.tag_name,
-                    t.tag_value,
-                    t.tag_value_search
-                FROM @p_tags t;
+                IF @p_has_tags = 1
+                    INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+                    SELECT
+                        4 /* EntityCode.Job */,
+                        @job_id,
+                        t.tag_name,
+                        t.tag_value,
+                        t.tag_value_search
+                    FROM @p_tags t;
             END;
 
         SELECT

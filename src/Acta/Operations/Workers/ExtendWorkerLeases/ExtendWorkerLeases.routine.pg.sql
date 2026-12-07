@@ -58,9 +58,9 @@ BEGIN
         );
     END IF;
 
-    -- Lock holds renew first and never skip: no routine locks both locks and jobs_state. A hold is in the worker's
-    -- namespace. A renewed hold is answered by its token, so a process holding a stale and a current hold on one lock
-    -- tells them apart; a hold whose token moved is not answered, and the attempt that relied on it stops.
+    -- Lock holds renew first; AcquireLock fences jobs_state -> locks and jobs_state below uses SKIP LOCKED, so they
+    -- never deadlock. A renewed hold is answered by its token so a worker tells stale and current holds apart; a hold
+    -- whose token moved is not answered, and the attempt that relied on it stops.
     RETURN QUERY
     UPDATE {{schema}}.locks k
     SET expires_at_utc = v_new_expiry

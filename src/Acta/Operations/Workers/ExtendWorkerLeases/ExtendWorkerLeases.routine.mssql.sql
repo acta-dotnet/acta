@@ -70,9 +70,9 @@ BEGIN
             hold_token UNIQUEIDENTIFIER '$.hold_token'
         );
 
-        -- Lock holds renew first and never skip: no routine locks both locks and jobs_state. A hold is in the worker's
-        -- namespace. A renewed hold is answered by its token, so a process holding a stale and a current hold on one
-        -- lock tells them apart; a hold whose token moved is not answered, and the attempt that relied on it stops.
+        -- Lock holds renew first; AcquireLock fences jobs_state -> locks and jobs_state below uses READPAST, so they
+        -- never deadlock. A renewed hold is answered by its token so a worker tells stale and current holds apart; a
+        -- hold whose token moved is not answered, and the attempt that relied on it stops.
         DECLARE @lock_renewed TABLE (hold_token UNIQUEIDENTIFIER NOT NULL PRIMARY KEY);
         UPDATE k
         SET expires_at_utc = @new_expiry

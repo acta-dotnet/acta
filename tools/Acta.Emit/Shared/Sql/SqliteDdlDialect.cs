@@ -65,6 +65,7 @@ internal sealed class SqliteDdlDialect : SqlDdlDialect
             DbDefault.UtcNow => $" DEFAULT ({NowExpression})",
             DbDefault.Zero => " DEFAULT 0",
             DbDefault.One => " DEFAULT 1",
+            DbDefault.Ten => " DEFAULT 10",
             _ => throw new InvalidOperationException(
                 $"Unhandled DbDefault {d} on {c.Property.DeclaringType?.Name}.{c.Property.Name} for SQLite"
             ),
@@ -82,9 +83,10 @@ internal sealed class SqliteDdlDialect : SqlDdlDialect
     public override string RenderIdentity(string tableName, ColumnModel c) =>
         throw new InvalidOperationException("SQLite renders surrogate keys inline as the AUTOINCREMENT rowid alias.");
 
-    // STRICT enforces column type affinity (catches a wrong-typed insert at the DB layer). It permits
-    // only INT/INTEGER/REAL/TEXT/BLOB/ANY.
-    public override string TableTrailingOptions(EntityModel e) => " STRICT";
+    // STRICT enforces column type affinity (catches a wrong-typed insert at the DB layer). Narrow composite-PK
+    // tables with no blobs or rowid references use WITHOUT ROWID to store rows in one clustered PK B-tree.
+    public override string TableTrailingOptions(EntityModel e) =>
+        e.TableName is "tags" or "locks" or "deployments" ? " WITHOUT ROWID, STRICT" : " STRICT";
 
     public override string PrimaryKeyTrailingOptions(DbPrimaryKeySpec pk, bool disablePageLocks) => "";
 

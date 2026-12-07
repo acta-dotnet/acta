@@ -113,6 +113,21 @@ public sealed partial class PgProvisionScriptSpec
             Assert.Equal(13, reader.GetInt64(2));
             Assert.Equal(migrations, reader.GetInt64(3));
             Assert.Equal(1, reader.GetInt64(4));
+            await reader.CloseAsync();
+
+            // On native PostgreSQL, the provisioning script applies all 7 hot-table reloptions verbatim.
+            await using var versionCmd = conn.CreateCommand();
+            versionCmd.CommandText = "SELECT version();";
+            var version = Convert.ToString(await versionCmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture)
+                ?? "";
+            if (!version.StartsWith("CockroachDB", StringComparison.Ordinal) && !version.Contains("-YB-", StringComparison.Ordinal))
+            {
+                await using var relCmd = conn.CreateCommand();
+                relCmd.CommandText =
+                    $"SELECT COUNT(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                    + $"WHERE n.nspname = '{schema}' AND c.relkind = 'r' AND c.reloptions IS NOT NULL";
+                Assert.Equal(7L, Convert.ToInt64(await relCmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture));
+            }
         }
         finally
         {

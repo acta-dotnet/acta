@@ -19,7 +19,7 @@ public sealed class MsSqlNameCollationTests
         await using var database = Named();
         var name = new SqlConnectionStringBuilder(database.ConnectionString).InitialCatalog;
         await ExecuteAsync(Master, $"CREATE DATABASE [{name}] COLLATE Hungarian_CI_AS;", ct);
-        await SqlServerMigrations.ApplyAsync(database.ConnectionString, cancellationToken: ct);
+        await SqlServerMigrations.ApplyAsync(database.ConnectionString, ct: ct);
 
         // The premise first, in the database's own collation, then the two names under one key.
         Assert.True(await ScalarAsync<bool>(database.ConnectionString, "SELECT CAST(IIF('ccs' = 'cscs', 1, 0) AS bit);", ct));

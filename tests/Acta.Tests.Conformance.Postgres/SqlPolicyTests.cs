@@ -52,3 +52,10 @@ public sealed class SqlStyleTests
     [Fact]
     public void Sql_files_meet_the_style_floor() => SqlStyleAssert.AssertStyle("pg");
 }
+
+public sealed class SqlPgLockAliasAndSetConfigTests
+{
+    [Fact]
+    public void Lock_aliases_and_set_config_keys_follow_the_stem_convention() =>
+        PgLockAliasAndSetConfigAssert.AssertLockAliasesAndSetConfig("pg");
+}

@@ -6,7 +6,7 @@ WITH a AS MATERIALIZED (
         e.created_at_utc,
         e.event_code,
         -- div is exact on the numeric EXTRACT answers; `/` on integers and date_bin are not the same on every server.
-        div(EXTRACT(EPOCH FROM e.created_at_utc - @p_created_from_utc)::numeric, @p_interval_seconds::numeric)::int4
+        div(EXTRACT(EPOCH FROM e.created_at_utc - @p_created_from_utc)::numeric, @p_interval_seconds::numeric)::INT4
             AS interval_number,
         CASE
             WHEN e.duration_ms < 100 THEN e.duration_ms

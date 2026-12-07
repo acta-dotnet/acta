@@ -1,3 +1,4 @@
+using Acta.Sqlite;
 using Acta.Tests.Conformance.Sql;
 using Xunit;
 
@@ -14,6 +15,17 @@ public sealed class SqlCodePolicyTests
 {
     [Fact]
     public void Code_literals_are_symbolic_and_match_code_values() => SqlCodePolicyAssert.AssertAllCodeConstantsAreValid("sqlite");
+}
+
+/// <summary>
+/// SQLite invoker for <see cref="SqlParameterCoverage.AssertParameterPrefix"/>: asserts every
+/// <c>@</c>-token in SQLite operation SQL carries the <c>@p_</c> bound-parameter prefix.
+/// </summary>
+public sealed class SqlParameterCoverageTests
+{
+    [Fact]
+    public void Every_at_token_carries_the_p_prefix() =>
+        SqlParameterCoverage.AssertParameterPrefix(typeof(SqliteActaExtensions).Assembly, "Acta.Sqlite.Sql.");
 }
 
 public sealed class SqlDialectLeakageTests

@@ -126,6 +126,18 @@ internal sealed class SqlServerDialect : ISqlDialect
     public void BindEnqueueJobs(DbCommand command, IReadOnlyList<JobEnqueueValues> rows, IReadOnlyList<Guid> jobRefs, string schema)
     {
         var sql = (SqlCommand)command;
+        var tagRecords = SqlServerTableParameters.BuildTagRecords(rows);
+        var isPlain = true;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.ParentJobId is not null || row.TenantName is not null || row.Lane is not null)
+            {
+                isPlain = false;
+                break;
+            }
+        }
+
         AddParameter(
             sql,
             "@p_batch",
@@ -133,18 +145,15 @@ internal sealed class SqlServerDialect : ISqlDialect
             SqlServerTableParameters.BuildBatchRecords(rows, jobRefs),
             typeName: $"{schema}.enqueue_jobs"
         );
-        AddParameter(
-            sql,
-            "@p_tags",
-            SqlDbType.Structured,
-            SqlServerTableParameters.BuildTagRecords(rows),
-            typeName: $"{schema}.enqueue_tags"
-        );
+        AddParameter(sql, "@p_tags", SqlDbType.Structured, tagRecords, typeName: $"{schema}.enqueue_tags");
+        AddScalar(sql, "@p_plain", SqlDbType.Bit, isPlain);
+        AddScalar(sql, "@p_has_tags", SqlDbType.Bit, tagRecords is not null);
     }
 
     public void BindEnqueueJob(DbCommand command, JobEnqueueValues row, Guid jobRef, string schema)
     {
         var sql = (SqlCommand)command;
+        var tagRecords = SqlServerTableParameters.BuildTagRecords([row]);
         AddScalar(sql, "@p_job_ref", SqlDbType.UniqueIdentifier, jobRef);
         AddScalar(sql, "@p_namespace_name", SqlDbType.VarChar, row.NamespaceName);
         AddScalar(sql, "@p_job_name", SqlDbType.VarChar, row.JobName);
@@ -157,7 +166,7 @@ internal sealed class SqlServerDialect : ISqlDialect
             row.PriorityOverride is { } priority ? (byte)priority : DBNull.Value
         );
         AddScalar(sql, "@p_input_format_id", SqlDbType.TinyInt, row.Input.Format.Id);
-        AddScalar(sql, "@p_input", SqlDbType.VarBinary, row.Input.Format.IsNone ? DBNull.Value : row.Input.Data.ToArray());
+        AddScalar(sql, "@p_input", SqlDbType.VarBinary, row.Input.Format.IsNone ? DBNull.Value : DbParams.OwnedBytes(row.Input.Data));
         AddScalar(sql, "@p_concurrency_key", SqlDbType.VarChar, (object?)row.ConcurrencyKey ?? DBNull.Value);
         AddScalar(sql, "@p_next_run_at_utc", SqlDbType.DateTime2, row.NextRunAtUtc is { } nextRun ? DbParams.ToUtc(nextRun) : DBNull.Value);
         AddScalar(sql, "@p_delay_seconds", SqlDbType.Int, (object?)row.DelaySeconds ?? DBNull.Value);
@@ -165,13 +174,8 @@ internal sealed class SqlServerDialect : ISqlDialect
         AddScalar(sql, "@p_tenant_name", SqlDbType.VarChar, (object?)row.TenantName ?? DBNull.Value);
         AddScalar(sql, "@p_tenant_override", SqlDbType.Bit, row.OverrideParentTenant);
         AddScalar(sql, "@p_lane_name", SqlDbType.VarChar, (object?)row.Lane ?? DBNull.Value);
-        AddParameter(
-            sql,
-            "@p_tags",
-            SqlDbType.Structured,
-            SqlServerTableParameters.BuildTagRecords([row]),
-            typeName: $"{schema}.enqueue_tags"
-        );
+        AddParameter(sql, "@p_tags", SqlDbType.Structured, tagRecords, typeName: $"{schema}.enqueue_tags");
+        AddScalar(sql, "@p_has_tags", SqlDbType.Bit, tagRecords is not null);
     }
 
     private static void AddScalar(SqlCommand command, string name, SqlDbType type, object value) =>

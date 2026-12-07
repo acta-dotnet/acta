@@ -39,172 +39,195 @@ BEGIN
         );
 
         /* Each step is skipped when no row needs it, and a plain batch (the binder marks one with no shape, lane, or parent)
-           reads no lane or parent and skips them all. Locks: a fire's schedule lock, lanes, checkpoint locks and rows, own
-           and parent jobs_state rows, then schedules_state and schedules, in key order (docs/sql-internals.md, "Lane lock order"). */
+           skips @rows completely and updates jobs_state directly from @p_batch. Locks: a fire's schedule lock, lanes,
+           checkpoint locks and rows, own and parent jobs_state rows, then schedules_state and schedules, in key order. */
         -- Every join from the batch into jobs or jobs_state seeks (same policy, "Locking reads seek").
         IF @p_plain = 1
-            INSERT INTO @rows (job_id, execution_number)
-            SELECT c.job_id, c.execution_number
-            FROM @p_batch c;
-        ELSE
-            INSERT INTO @rows (job_id, execution_number, lane_id, parent_job_id, job_ref, schedule_id)
-            SELECT c.job_id, c.execution_number, r.lane_id, j.parent_job_id, j.job_ref, j.schedule_id
-            FROM @p_batch c
-            INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
-            INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = c.job_id;
-
-        IF @p_plain = 0
             BEGIN
-            SELECT
-                @lanes = MAX(CASE WHEN lane_id IS NOT NULL THEN 1 ELSE 0 END),
-                @children = MAX(CASE WHEN parent_job_id IS NOT NULL THEN 1 ELSE 0 END)
-            FROM @rows;
-
-            SELECT
-                @waits = MAX(CASE WHEN wait_signal_name IS NOT NULL THEN 1 ELSE 0 END),
-                @shapes = MAX(
-                    CASE
-                        WHEN reschedule_event_code IS NOT NULL OR handler_job_status_code IS NOT NULL OR final_job_status_code IS NOT NULL THEN 1
-                        ELSE 0
-                    END
-                ),
-                @recurring = MAX(CASE WHEN final_job_status_code IS NOT NULL THEN 1 ELSE 0 END)
-            FROM @p_batch;
-            IF EXISTS (SELECT 1 FROM @rows WHERE schedule_id IS NOT NULL)
-                SET @recurring = 1;
-
-            -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock (same policy,
-            -- "Schedule lock").
-            IF @recurring = 1
-                BEGIN
-                    DECLARE @schedule_ns INT = (
-                        SELECT MIN(r.namespace_id)
-                        FROM @p_batch c
-                        INNER JOIN @rows x ON x.job_id = c.job_id AND x.execution_number = c.execution_number
-                        INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
-                        WHERE c.final_job_status_code IS NOT NULL OR x.schedule_id IS NOT NULL
-                    );
-                    DECLARE @schedule_lock NVARCHAR(255), @schedule_lock_result INT;
-                    WHILE @schedule_ns IS NOT NULL
-                        BEGIN
-                            SET @schedule_lock = N'{{schema}}.schedules.' + CAST(@schedule_ns AS NVARCHAR(12));
-                            EXEC @schedule_lock_result = sp_getapplock @schedule_lock, 'Shared', 'Transaction', -1;
-                            IF @schedule_lock_result < 0
-                                THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
-                            SET @schedule_ns = (
-                                SELECT MIN(r.namespace_id)
-                                FROM @p_batch c
-                                INNER JOIN @rows x ON x.job_id = c.job_id AND x.execution_number = c.execution_number
-                                INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
-                                WHERE (c.final_job_status_code IS NOT NULL OR x.schedule_id IS NOT NULL) AND r.namespace_id > @schedule_ns
-                            );
-                        END;
-                END
-
-            IF @lanes = 1
-                BEGIN
-                    CREATE TABLE #lanes (lane_id BIGINT NOT NULL PRIMARY KEY);
-                    INSERT INTO #lanes (lane_id)
-                    SELECT DISTINCT lane_id FROM @rows WHERE lane_id IS NOT NULL;
-
-                    SELECT @locked = COUNT(*)
-                    FROM #lanes x
-                    INNER JOIN {{schema}}.lanes l WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON l.lane_id = x.lane_id
-                    OPTION (FORCE ORDER, LOOP JOIN);
-                END
-
-            /* Each checkpoint this batch may read or write takes its own lock, as wait_job_signal and raise_job_signal name it, in
-               name order and before any checkpoint or jobs_state row (docs/sql-internals.md, "Step, checkpoint and rate locks"):
-               each awaited checkpoint under both wait kinds, and each parent's latch for a child here, terminal or not. */
-            IF @waits = 1 OR @children = 1
-                BEGIN
-                    DECLARE @checkpoint_locks TABLE (name NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY);
-                    INSERT INTO @checkpoint_locks (name)
-                    SELECT CONCAT(N'{{schema}}.checkpoint:', c.job_id, N':', k.kind_code, N':', c.wait_signal_name)
-                    FROM @p_batch c
-                    CROSS JOIN (VALUES (20 /* CheckpointKindCode.Signal */), (50 /* CheckpointKindCode.Child */)) k (kind_code)
-                    WHERE c.wait_signal_name IS NOT NULL
-                    UNION
-                    SELECT CONCAT(N'{{schema}}.checkpoint:', x.parent_job_id, N':50:', x.latch_name)
-                    FROM @rows x
-                    WHERE x.parent_job_id IS NOT NULL;
-                    DECLARE @checkpoint_lock NVARCHAR(255) = (SELECT MIN(name) FROM @checkpoint_locks), @checkpoint_lock_result INT;
-                    WHILE @checkpoint_lock IS NOT NULL
-                        BEGIN
-                            -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
-                            EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
-                            IF @checkpoint_lock_result < 0
-                                THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
-                            SET @checkpoint_lock = (SELECT MIN(name) FROM @checkpoint_locks WHERE name > @checkpoint_lock);
-                        END;
-                END
-
-            -- The awaited checkpoint is the only place a wait's deadline lives; its lock lets a raise that won the race land the
-            -- job Ready. A wait with no checkpoint has nothing to wait on and lands Ready too, so a raise that creates the
-            -- missing checkpoint, which waits for this landing, has no job left to wake.
-            IF @waits = 1
-                UPDATE x
-                SET sig_state = COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatusCode.Set */), sig_due = s.due_at_utc
-                FROM @rows x
-                INNER JOIN @p_batch c ON c.job_id = x.job_id AND c.execution_number = x.execution_number AND c.wait_signal_name IS NOT NULL
-                LEFT JOIN {{schema}}.checkpoints s WITH (UPDLOCK, FORCESEEK)
-                    ON
-                        s.job_id = x.job_id
-                        AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-                        AND s.checkpoint_name = c.wait_signal_name
+                UPDATE r
+                SET
+                    job_status_code = CASE WHEN c.succeeded = 1 THEN 100 /* JobStatusCode.Succeeded */ ELSE 200 /* JobStatusCode.Failed */ END,
+                    next_run_at_utc = NULL,
+                    failure_count = COALESCE(c.failure_count, r.failure_count),
+                    leased_by_worker_id = NULL,
+                    lease_expires_at_utc = NULL,
+                    retention_until_utc = CASE
+                        WHEN c.retention_seconds IS NOT NULL THEN DATEADD(SECOND, c.retention_seconds, @now)
+                        ELSE r.retention_until_utc
+                    END,
+                    result_format_id = c.result_format_id,
+                    result = c.result,
+                    modified_at_utc = @now,
+                    version = r.version + 1
+                OUTPUT
+                    INSERTED.job_id, INSERTED.execution_number, INSERTED.job_status_code, NULL, NULL, DELETED.failure_count
+                INTO @done (job_id, execution_number, job_status_code, lane_id, parent_job_id, prior_failure_count)
+                FROM @p_batch c
+                INNER JOIN {{schema}}.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON r.job_id = c.job_id
+                WHERE
+                    r.execution_number = c.execution_number
+                    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                    AND r.leased_by_worker_id = @p_leased_by_worker_id
                 OPTION (FORCE ORDER, LOOP JOIN);
             END
+        ELSE
+            BEGIN
+                INSERT INTO @rows (job_id, execution_number, lane_id, parent_job_id, job_ref, schedule_id)
+                SELECT c.job_id, c.execution_number, r.lane_id, j.parent_job_id, j.job_ref, j.schedule_id
+                FROM @p_batch c
+                INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
+                INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = c.job_id;
 
-        /* Locks each row by its clustered key in job_id order. A row that re-arms, waits, is held, or fires stays Executing and
-           leased here and takes its status, and a fire its result (ck_jobs_state_result_idle), with its next run below: it enters
-           ix_jobs_state_claim_ready once, and a consumed timer never meets ck_jobs_state_ready_due. A terminal landing clears its next run here. */
-        UPDATE r
-        SET
-            job_status_code = CASE WHEN s.shaped = 1 THEN r.job_status_code ELSE s.to_status END,
-            next_run_at_utc = CASE
-                WHEN s.to_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */) THEN NULL
-                ELSE r.next_run_at_utc
-            END,
-            failure_count = COALESCE(c.failure_count, r.failure_count),
-            leased_by_worker_id = CASE WHEN s.shaped = 1 THEN r.leased_by_worker_id END,
-            lease_expires_at_utc = CASE WHEN s.shaped = 1 THEN r.lease_expires_at_utc END,
-            retention_until_utc = CASE
-                WHEN
-                    s.to_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-                    AND c.retention_seconds IS NOT NULL
-                    THEN DATEADD(SECOND, c.retention_seconds, @now)
-                ELSE r.retention_until_utc
-            END,
-            result_format_id = CASE WHEN s.shaped = 1 THEN r.result_format_id ELSE c.result_format_id END,
-            result = CASE WHEN s.shaped = 1 THEN r.result ELSE c.result END,
-            modified_at_utc = @now,
-            version = r.version + 1
-        OUTPUT
-            INSERTED.job_id, INSERTED.execution_number, s.to_status, x.lane_id, x.parent_job_id, DELETED.failure_count
-        INTO @done (job_id, execution_number, job_status_code, lane_id, parent_job_id, prior_failure_count)
-        FROM @rows x
-        INNER JOIN {{schema}}.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON r.job_id = x.job_id
-        INNER JOIN @p_batch c ON c.job_id = x.job_id AND c.execution_number = x.execution_number
-        CROSS APPLY (
-            SELECT CASE
-                WHEN c.wait_signal_name IS NOT NULL AND x.sig_state = 110 /* CheckpointStatusCode.Set */ THEN 10 /* JobStatusCode.Ready */
-                WHEN c.wait_signal_name IS NOT NULL THEN 20 /* JobStatusCode.Suspended */
-                WHEN c.reschedule_event_code IS NOT NULL THEN 10 /* JobStatusCode.Ready */
-                WHEN c.handler_job_status_code IS NOT NULL THEN c.handler_job_status_code
-                WHEN c.final_job_status_code IS NOT NULL THEN c.final_job_status_code
-                WHEN c.succeeded = 1 THEN 100 /* JobStatusCode.Succeeded */
-                ELSE 200 /* JobStatusCode.Failed */
-            END AS to_status,
-            CASE
-                WHEN c.reschedule_event_code IS NOT NULL OR c.handler_job_status_code IS NOT NULL OR c.final_job_status_code IS NOT NULL THEN 1
-                ELSE 0
-            END AS shaped
-        ) s
-        WHERE
-            r.execution_number = x.execution_number
-            AND r.job_status_code = 50 /* JobStatusCode.Executing */
-            AND r.leased_by_worker_id = @p_leased_by_worker_id
-        OPTION (FORCE ORDER);
+                SELECT
+                    @lanes = MAX(CASE WHEN lane_id IS NOT NULL THEN 1 ELSE 0 END),
+                    @children = MAX(CASE WHEN parent_job_id IS NOT NULL THEN 1 ELSE 0 END)
+                FROM @rows;
+
+                SELECT
+                    @waits = MAX(CASE WHEN wait_signal_name IS NOT NULL THEN 1 ELSE 0 END),
+                    @shapes = MAX(
+                        CASE
+                            WHEN reschedule_event_code IS NOT NULL OR handler_job_status_code IS NOT NULL OR final_job_status_code IS NOT NULL THEN 1
+                            ELSE 0
+                        END
+                    ),
+                    @recurring = MAX(CASE WHEN final_job_status_code IS NOT NULL THEN 1 ELSE 0 END)
+                FROM @p_batch;
+                IF EXISTS (SELECT 1 FROM @rows WHERE schedule_id IS NOT NULL)
+                    SET @recurring = 1;
+
+                -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock (same policy,
+                -- "Schedule lock").
+                IF @recurring = 1
+                    BEGIN
+                        DECLARE @schedule_ns INT = (
+                            SELECT MIN(r.namespace_id)
+                            FROM @p_batch c
+                            INNER JOIN @rows x ON x.job_id = c.job_id AND x.execution_number = c.execution_number
+                            INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
+                            WHERE c.final_job_status_code IS NOT NULL OR x.schedule_id IS NOT NULL
+                        );
+                        DECLARE @schedule_lock NVARCHAR(255), @schedule_lock_result INT;
+                        WHILE @schedule_ns IS NOT NULL
+                            BEGIN
+                                SET @schedule_lock = N'{{schema}}.schedules.' + CAST(@schedule_ns AS NVARCHAR(12));
+                                EXEC @schedule_lock_result = sp_getapplock @schedule_lock, 'Shared', 'Transaction', -1;
+                                IF @schedule_lock_result < 0
+                                    THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
+                                SET @schedule_ns = (
+                                    SELECT MIN(r.namespace_id)
+                                    FROM @p_batch c
+                                    INNER JOIN @rows x ON x.job_id = c.job_id AND x.execution_number = c.execution_number
+                                    INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
+                                    WHERE (c.final_job_status_code IS NOT NULL OR x.schedule_id IS NOT NULL) AND r.namespace_id > @schedule_ns
+                                );
+                            END;
+                    END
+
+                IF @lanes = 1
+                    BEGIN
+                        CREATE TABLE #lanes (lane_id BIGINT NOT NULL PRIMARY KEY);
+                        INSERT INTO #lanes (lane_id)
+                        SELECT DISTINCT lane_id FROM @rows WHERE lane_id IS NOT NULL;
+
+                        SELECT @locked = COUNT(*)
+                        FROM #lanes x
+                        INNER JOIN {{schema}}.lanes l WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON l.lane_id = x.lane_id
+                        OPTION (FORCE ORDER, LOOP JOIN);
+                    END
+
+                /* Each checkpoint this batch may read or write takes its own lock, as wait_job_signal and raise_job_signal name it, in
+                   name order and before any checkpoint or jobs_state row (docs/sql-internals.md, "Step, checkpoint and rate locks"):
+                   each awaited checkpoint under both wait kinds, and each parent's latch for a child here, terminal or not. */
+                IF @waits = 1 OR @children = 1
+                    BEGIN
+                        DECLARE @checkpoint_locks TABLE (name NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY);
+                        INSERT INTO @checkpoint_locks (name)
+                        SELECT CONCAT(N'{{schema}}.checkpoint:', c.job_id, N':', k.kind_code, N':', c.wait_signal_name)
+                        FROM @p_batch c
+                        CROSS JOIN (VALUES (20 /* CheckpointKindCode.Signal */), (50 /* CheckpointKindCode.Child */)) k (kind_code)
+                        WHERE c.wait_signal_name IS NOT NULL
+                        UNION
+                        SELECT CONCAT(N'{{schema}}.checkpoint:', x.parent_job_id, N':50:', x.latch_name)
+                        FROM @rows x
+                        WHERE x.parent_job_id IS NOT NULL;
+                        DECLARE @checkpoint_lock NVARCHAR(255) = (SELECT MIN(name) FROM @checkpoint_locks), @checkpoint_lock_result INT;
+                        WHILE @checkpoint_lock IS NOT NULL
+                            BEGIN
+                                -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
+                                EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
+                                IF @checkpoint_lock_result < 0
+                                    THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
+                                SET @checkpoint_lock = (SELECT MIN(name) FROM @checkpoint_locks WHERE name > @checkpoint_lock);
+                            END;
+                    END
+
+                -- The awaited checkpoint is the only place a wait's deadline lives; its lock lets a raise that won the race land the
+                -- job Ready. Cast the NVARCHAR TVP value to UTF-8 VARCHAR on the TVP side so s.checkpoint_name seeks with zero CONVERT_IMPLICIT
+                -- while SqlDataRecord keeps non-ASCII UTF-8 signal names lossless on the TDS wire.
+                IF @waits = 1
+                    UPDATE x
+                    SET sig_state = COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatusCode.Set */), sig_due = s.due_at_utc
+                    FROM @rows x
+                    INNER JOIN @p_batch c ON c.job_id = x.job_id AND c.execution_number = x.execution_number AND c.wait_signal_name IS NOT NULL
+                    LEFT JOIN {{schema}}.checkpoints s WITH (UPDLOCK, FORCESEEK)
+                        ON
+                            s.job_id = x.job_id
+                            AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
+                            AND s.checkpoint_name = CAST(c.wait_signal_name COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128))
+                    OPTION (FORCE ORDER, LOOP JOIN);
+
+                /* Locks each row by its clustered key in job_id order. A row that re-arms, waits, is held, or fires stays Executing and
+                   leased here and takes its status, and a fire its result (ck_jobs_state_result_idle), with its next run below: it enters
+                   ix_jobs_state_claim_ready once, and a consumed timer never meets ck_jobs_state_ready_due. A terminal landing clears its next run here. */
+                UPDATE r
+                SET
+                    job_status_code = CASE WHEN s.shaped = 1 THEN r.job_status_code ELSE s.to_status END,
+                    next_run_at_utc = CASE
+                        WHEN s.to_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */) THEN NULL
+                        ELSE r.next_run_at_utc
+                    END,
+                    failure_count = COALESCE(c.failure_count, r.failure_count),
+                    leased_by_worker_id = CASE WHEN s.shaped = 1 THEN r.leased_by_worker_id END,
+                    lease_expires_at_utc = CASE WHEN s.shaped = 1 THEN r.lease_expires_at_utc END,
+                    retention_until_utc = CASE
+                        WHEN
+                            s.to_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                            AND c.retention_seconds IS NOT NULL
+                            THEN DATEADD(SECOND, c.retention_seconds, @now)
+                        ELSE r.retention_until_utc
+                    END,
+                    result_format_id = CASE WHEN s.shaped = 1 THEN r.result_format_id ELSE c.result_format_id END,
+                    result = CASE WHEN s.shaped = 1 THEN r.result ELSE c.result END,
+                    modified_at_utc = @now,
+                    version = r.version + 1
+                OUTPUT
+                    INSERTED.job_id, INSERTED.execution_number, s.to_status, x.lane_id, x.parent_job_id, DELETED.failure_count
+                INTO @done (job_id, execution_number, job_status_code, lane_id, parent_job_id, prior_failure_count)
+                FROM @rows x
+                INNER JOIN {{schema}}.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON r.job_id = x.job_id
+                INNER JOIN @p_batch c ON c.job_id = x.job_id AND c.execution_number = x.execution_number
+                CROSS APPLY (
+                    SELECT CASE
+                        WHEN c.wait_signal_name IS NOT NULL AND x.sig_state = 110 /* CheckpointStatusCode.Set */ THEN 10 /* JobStatusCode.Ready */
+                        WHEN c.wait_signal_name IS NOT NULL THEN 20 /* JobStatusCode.Suspended */
+                        WHEN c.reschedule_event_code IS NOT NULL THEN 10 /* JobStatusCode.Ready */
+                        WHEN c.handler_job_status_code IS NOT NULL THEN c.handler_job_status_code
+                        WHEN c.final_job_status_code IS NOT NULL THEN c.final_job_status_code
+                        WHEN c.succeeded = 1 THEN 100 /* JobStatusCode.Succeeded */
+                        ELSE 200 /* JobStatusCode.Failed */
+                    END AS to_status,
+                    CASE
+                        WHEN c.reschedule_event_code IS NOT NULL OR c.handler_job_status_code IS NOT NULL OR c.final_job_status_code IS NOT NULL THEN 1
+                        ELSE 0
+                    END AS shaped
+                ) s
+                WHERE
+                    r.execution_number = x.execution_number
+                    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                    AND r.leased_by_worker_id = @p_leased_by_worker_id
+                OPTION (FORCE ORDER);
+            END;
 
         -- A recurring fire takes both in its own step, from the schedules as they stand after the advance.
         IF @shapes = 1
@@ -262,7 +285,7 @@ BEGIN
         SELECT
             c.event_code, @now, j.namespace_id,
             4 /* EntityCode.Job */, d.job_id,
-            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, d.job_id),
+            j.definition_id, j.tenant_id, j.lineage_root_job_id,
             @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
             -- A yield carries no sentence: the job's event below says what the job did.
             CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
@@ -324,7 +347,7 @@ BEGIN
                 SELECT
                     k.event_code, @now, j.namespace_id,
                     4 /* EntityCode.Job */, d.job_id,
-                    j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, d.job_id),
+                    j.definition_id, j.tenant_id, j.lineage_root_job_id,
                     @p_leased_by_worker_id, d.execution_number,
                     c.event_message,
                     CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
@@ -402,7 +425,7 @@ BEGIN
                                         ELSE N''
                                     END
                                     + N'}'
-                                ) COLLATE latin1_general_100_bin2_utf8
+                                ) COLLATE Latin1_General_100_BIN2_UTF8
                                 AS VARCHAR(MAX)
                             ) AS VARBINARY(MAX)
                         ),
@@ -483,7 +506,7 @@ BEGIN
                     SELECT
                         23 /* EventCode.JobSignalRaised */, @now, pj.namespace_id,
                         4 /* EntityCode.Job */, p.parent_job_id,
-                        pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, p.parent_job_id),
+                        pj.definition_id, pj.tenant_id, pj.lineage_root_job_id,
                         p.parent_execution,
                         CASE
                             WHEN p.latch_state = 150 /* CheckpointStatusCode.Expired */
@@ -538,7 +561,7 @@ BEGIN
                     SELECT
                         21 /* EventCode.JobResumed */, @now, pj.namespace_id,
                         4 /* EntityCode.Job */, w.parent_job_id,
-                        pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, w.parent_job_id),
+                        pj.definition_id, pj.tenant_id, pj.lineage_root_job_id,
                         w.parent_execution,
                         1 /* JobPayloadFormat.Json */, CAST('{"reason":"signal-released"}' AS VARBINARY(MAX))
                     FROM (
@@ -725,7 +748,7 @@ BEGIN
                                 definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
                             SELECT
                                 38 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityCode.Job */, p.job_id,
-                                j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+                                j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                                 1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
                             FROM @policy_paused p
                             INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = p.job_id
@@ -794,14 +817,17 @@ BEGIN
                     THEN 2 /* CompleteExecutionsAction.NotOwner */
                 ELSE 3 /* CompleteExecutionsAction.AlreadyTerminal */
             END AS action,
-            r.job_status_code AS final_job_status_code,
-            r.next_run_at_utc AS final_next_run_at_utc,
+            CASE WHEN d.job_id IS NOT NULL AND @p_plain = 1 THEN d.job_status_code ELSE r.job_status_code END AS final_job_status_code,
+            CASE WHEN d.job_id IS NOT NULL AND @p_plain = 1 THEN CAST(NULL AS DATETIME2(3)) ELSE r.next_run_at_utc END AS final_next_run_at_utc,
             @now AS db_now,
             CAST(COALESCE(d.parent_released, 0) AS TINYINT) AS parent_released,
             CAST(COALESCE(d.lane_promoted, 0) AS TINYINT) AS lane_promoted
         FROM @p_batch c
         LEFT JOIN @done d ON d.job_id = c.job_id AND d.execution_number = c.execution_number
-        LEFT JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id;
+        LEFT JOIN {{schema}}.jobs_state r WITH (FORCESEEK)
+            ON
+                (d.job_id IS NULL OR @p_plain = 0)
+                AND r.job_id = c.job_id;
 
         IF @entry_trancount = 0
             COMMIT TRANSACTION;

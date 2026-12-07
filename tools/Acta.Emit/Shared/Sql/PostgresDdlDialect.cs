@@ -20,6 +20,40 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
 
     public override string CreateIndexClause(bool unique) => unique ? "CREATE UNIQUE INDEX IF NOT EXISTS" : "CREATE INDEX IF NOT EXISTS";
 
+    public override string GuardColumnAdd(string tableName, string columnName, string columnDef) =>
+        $"ALTER TABLE {SchemaPlaceholder}.{tableName} ADD COLUMN IF NOT EXISTS {columnDef};";
+
+    public override string GuardCheckAdd(string tableName, string checkName, string checkSql) =>
+        GuardConstraintAdd(
+            tableName,
+            checkName,
+            $"ALTER TABLE {SchemaPlaceholder}.{tableName} ADD CONSTRAINT {checkName} CHECK ({checkSql});"
+        );
+
+    public override string GuardForeignKeyAdd(string tableName, DbForeignKeySpec fk, string targetTable, string onDelete) =>
+        GuardConstraintAdd(
+            tableName,
+            fk.Name,
+            $"ALTER TABLE {SchemaPlaceholder}.{tableName} ADD CONSTRAINT {fk.Name} FOREIGN KEY ({fk.Column}) REFERENCES {ForeignKeyTargetTable(targetTable)} ({fk.TargetColumn}){onDelete};"
+        );
+
+    private static string GuardConstraintAdd(string tableName, string constraintName, string statement) =>
+        $"""
+            DO $guard$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM pg_constraint c
+                    INNER JOIN pg_class t ON t.oid = c.conrelid
+                    INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+                    WHERE n.nspname = '{SchemaPlaceholder}' AND t.relname = '{tableName}' AND c.conname = '{constraintName}'
+                ) THEN
+                    {statement}
+                END IF;
+            END
+            $guard$;
+            """;
+
     // Postgres requires the declared type before GENERATED ALWAYS AS; STORED is the only supported form.
     public override string RenderGeneratedColumn(ColumnModel c) => $"{c.Name} {RenderType(c)} GENERATED ALWAYS AS ({c.Generated}) STORED";
 
@@ -46,6 +80,7 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
             DbDefault.UtcNow => " DEFAULT now()",
             DbDefault.Zero => " DEFAULT 0",
             DbDefault.One => " DEFAULT 1",
+            DbDefault.Ten => " DEFAULT 10",
             _ => throw new InvalidOperationException($"Unhandled DbDefault {d} on {c.Property.DeclaringType?.Name}.{c.Property.Name}"),
         };
 

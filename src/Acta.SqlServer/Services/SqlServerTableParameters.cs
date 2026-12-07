@@ -187,7 +187,7 @@ internal static class SqlServerTableParameters
         new("lane_name", SqlDbType.VarChar, 128),
         new("default_input_format_id", SqlDbType.TinyInt),
         new("default_input", SqlDbType.VarBinary, -1),
-        new("manifest", SqlDbType.VarChar, -1),
+        new("manifest", SqlDbType.NVarChar, -1),
         new("input_template_json", SqlDbType.NVarChar, -1),
     ];
 
@@ -388,6 +388,6 @@ internal static class SqlServerTableParameters
             return;
         }
 
-        record.SetValue(ordinal, data.ToArray());
+        record.SetValue(ordinal, DbParams.OwnedBytes(data));
     }
 }

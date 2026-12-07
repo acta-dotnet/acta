@@ -1,5 +1,5 @@
--- Lock order: the batch's lanes in id order, then the parent rows (docs/sql-internals.md,
--- "Lane lock order").
+-- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs rows
+-- (docs/sql-internals.md, "Lane lock order" and "Execution fence").
 -- The arrays are the binder's, one element per row of the batch, and are not validated.
 CREATE OR REPLACE FUNCTION {{schema}}.enqueue_jobs(
     p_b_ordinal INT4 [],
@@ -21,21 +21,29 @@ CREATE OR REPLACE FUNCTION {{schema}}.enqueue_jobs(
     p_tag_name VARCHAR [],
     p_tag_value VARCHAR [],
     p_tag_value_search VARCHAR [],
-    p_b_lane_name VARCHAR [] DEFAULT NULL
+    p_b_lane_name VARCHAR [] DEFAULT NULL,
+    p_plain BOOLEAN DEFAULT FALSE,
+    p_parent_execution_number BIGINT DEFAULT NULL,
+    p_parent_worker_id INT4 DEFAULT NULL
 )
 RETURNS TABLE (ordinal INT4, job_id BIGINT, job_ref UUID, action INT4)
 LANGUAGE plpgsql
 AS $$
 DECLARE
     batch_count INT4;
+    route_count INT4;
     resolved_count INT4;
     laned_count INT4;
     ns_active_count INT4;
     retired_count INT4;
+    tenant_req_count INT4;
     tenant_count INT4;
     parent_count INT4;
     parent_live INT4;
     parent_locked INT4;
+    v_fence_parent_id BIGINT;
+    v_distinct_parents INT4;
+    v_fence_live INT4;
     lane_count INT4;
     locked_count INT4;
     held_by_other_tenant BOOLEAN;
@@ -76,6 +84,168 @@ DECLARE
 BEGIN
 
     batch_count := COALESCE(array_length(p_b_ordinal, 1), 0);
+
+    -- A plain batch (the binder marks one with only unkeyed, untagged, unlaned, tenantless root rows) validates
+    -- distinct routes once and inserts jobs and jobs_state in one statement when no definition supplies a default lane.
+    IF p_plain AND p_parent_execution_number IS NULL THEN
+        SELECT
+            COUNT(*),
+            COUNT(jd.definition_id),
+            COUNT(*) FILTER (WHERE ns.namespace_status_code = 10 /* NamespaceStatusCode.Active */),
+            COUNT(*) FILTER (WHERE jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */),
+            COUNT(*) FILTER (WHERE jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */),
+            COUNT(*) FILTER (WHERE jd.lane_name IS NOT NULL)
+        INTO route_count, resolved_count, ns_active_count, retired_count, tenant_req_count, laned_count
+        FROM (
+            SELECT DISTINCT b.namespace_name, b.job_name
+            FROM unnest(p_b_namespace_name, p_b_job_name) AS b(namespace_name, job_name)
+        ) r
+        LEFT JOIN {{schema}}.namespaces ns ON ns.namespace_name = r.namespace_name
+        LEFT JOIN {{schema}}.definitions jd
+            ON jd.namespace_id = ns.namespace_id
+            AND jd.definition_name = r.job_name;
+
+        IF route_count IS DISTINCT FROM resolved_count THEN
+            RAISE EXCEPTION 'ACTA:ENQ_ROUTE_UNKNOWN:Enqueue rejected: one or more rows reference an unknown namespace or job. Have the jobs been deployed there (jobs deploy)?'
+                USING ERRCODE = 'P0001';
+        END IF;
+
+        IF route_count IS DISTINCT FROM ns_active_count THEN
+            RAISE EXCEPTION 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.'
+                USING ERRCODE = 'P0001';
+        END IF;
+
+        IF retired_count > 0 THEN
+            RAISE EXCEPTION 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.'
+                USING ERRCODE = 'P0001';
+        END IF;
+
+        IF tenant_req_count > 0 THEN
+            RAISE EXCEPTION 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: one or more rows target a definition that requires a tenant and carry none.'
+                USING ERRCODE = 'P0001';
+        END IF;
+
+        IF laned_count = 0 THEN
+            RETURN QUERY
+            WITH routes AS (
+                SELECT
+                    ns.namespace_name,
+                    jd.definition_name,
+                    ns.namespace_id,
+                    jd.definition_id,
+                    jd.event_recording_code_effective,
+                    jd.job_priority_code_effective
+                FROM (
+                    SELECT DISTINCT b.namespace_name, b.job_name
+                    FROM unnest(p_b_namespace_name, p_b_job_name) AS b(namespace_name, job_name)
+                ) d
+                INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = d.namespace_name
+                INNER JOIN {{schema}}.definitions jd
+                    ON jd.namespace_id = ns.namespace_id
+                    AND jd.definition_name = d.job_name
+            ),
+            batch AS (
+                SELECT
+                    b.ordinal,
+                    b.job_ref,
+                    b.correlation_key,
+                    r.namespace_id,
+                    r.definition_id,
+                    b.input_format_id,
+                    b.input,
+                    b.concurrency_key,
+                    r.event_recording_code_effective AS event_recording_code,
+                    COALESCE(b.priority_override, r.job_priority_code_effective) AS job_priority_code,
+                    COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc
+                FROM unnest(
+                    p_b_ordinal, p_b_job_ref, p_b_namespace_name, p_b_job_name,
+                    p_b_correlation_key, p_b_job_priority_code_override,
+                    p_b_input_format_id, p_b_input, p_b_concurrency_key,
+                    p_b_next_run_at_utc, p_b_delay_seconds
+                ) AS b(ordinal, job_ref, namespace_name, job_name,
+                    correlation_key, priority_override,
+                    input_format_id, input, concurrency_key,
+                    next_run_at_utc, delay_seconds)
+                INNER JOIN routes r ON r.namespace_name = b.namespace_name AND r.definition_name = b.job_name
+                ORDER BY b.ordinal
+            ),
+            inserted_jobs AS (
+                INSERT INTO {{schema}}.jobs (
+                    job_kind_code,
+                    job_ref,
+                    lineage_root_job_id,
+                    parent_job_id,
+                    idempotency_key,
+                    correlation_key,
+                    namespace_id,
+                    definition_id,
+                    tenant_id,
+                    input_format_id,
+                    input,
+                    concurrency_key,
+                    event_recording_code,
+                    created_at_utc)
+                SELECT
+                    10 /* JobKindCode.Ordinary */,
+                    b.job_ref,
+                    NULL,
+                    NULL,
+                    NULL,
+                    b.correlation_key,
+                    b.namespace_id,
+                    b.definition_id,
+                    NULL,
+                    b.input_format_id,
+                    b.input,
+                    b.concurrency_key,
+                    b.event_recording_code,
+                    now()
+                FROM batch b
+                RETURNING jobs.job_id, jobs.job_ref
+            ),
+            state_insert AS (
+                INSERT INTO {{schema}}.jobs_state (
+                    job_id,
+                    namespace_id,
+                    lane_id,
+                    lane_position,
+                    job_status_code,
+                    job_priority_code,
+                    next_run_at_utc,
+                    execution_number,
+                    failure_count,
+                    retention_until_utc,
+                    modified_at_utc,
+                    version)
+                SELECT
+                    i.job_id,
+                    b.namespace_id,
+                    NULL,
+                    NULL,
+                    10 /* JobStatusCode.Ready */,
+                    b.job_priority_code,
+                    b.next_run_at_utc,
+                    0,
+                    0,
+                    NULL,
+                    now(),
+                    0
+                FROM inserted_jobs i
+                INNER JOIN batch b ON b.job_ref = i.job_ref
+                ORDER BY i.job_id
+                RETURNING 1
+            )
+            SELECT
+                b.ordinal,
+                i.job_id,
+                i.job_ref,
+                1 /* EnqueueJobAction.Inserted */::INT4
+            FROM inserted_jobs i
+            INNER JOIN batch b ON b.job_ref = i.job_ref
+            ORDER BY b.ordinal;
+            RETURN;
+        END IF;
+    END IF;
 
     -- Each row's effective lane is its own, else its definition's, read once: a definition registered
     -- mid-batch cannot move a row out of the lane locked for it. The same read counts what the batch holds,
@@ -204,27 +374,69 @@ BEGIN
         FROM moved m;
     END IF;
 
-    IF parent_count > 0 THEN
-        SELECT COUNT(*) INTO parent_locked
-        FROM (
-            SELECT j.job_id
-            FROM {{schema}}.jobs j
-            WHERE j.job_id IN (
-                SELECT DISTINCT b.parent_job_id FROM unnest(p_b_parent_job_id) AS b(parent_job_id) WHERE b.parent_job_id IS NOT NULL
-            )
-            ORDER BY j.job_id DESC
-            FOR UPDATE
-        ) locked_rows;
-
-        SELECT COUNT(*) INTO parent_live
+    IF p_parent_execution_number IS NOT NULL THEN
+        -- A child batch its parent's handler starts lands only while that attempt holds the parent's row,
+        -- share-locked after lanes and before the parent's jobs row (docs/sql-internals.md, "Job lock order"
+        -- and "Execution fence").
+        SELECT MIN(b.parent_job_id), COUNT(DISTINCT b.parent_job_id)
+        INTO v_fence_parent_id, v_distinct_parents
         FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
-        INNER JOIN {{schema}}.jobs pj ON pj.job_id = b.parent_job_id
-        INNER JOIN {{schema}}.jobs_state pr ON pr.job_id = pj.job_id
-        WHERE pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+        WHERE b.parent_job_id IS NOT NULL;
 
-        IF parent_count IS DISTINCT FROM parent_live THEN
-            RAISE EXCEPTION 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
+        IF parent_count <> batch_count OR v_distinct_parents <> 1 OR v_fence_parent_id IS NULL THEN
+            RAISE EXCEPTION 'Enqueue rejected: a fenced enqueue_jobs batch must carry one non-null parent_job_id across all rows.'
                 USING ERRCODE = 'P0001';
+        END IF;
+
+        SELECT 1 INTO v_fence_live
+        FROM {{schema}}.jobs_state pr
+        WHERE
+            pr.job_id = v_fence_parent_id
+            AND pr.job_status_code = 50 /* JobStatusCode.Executing */
+            AND pr.execution_number = p_parent_execution_number
+            AND pr.leased_by_worker_id IS NOT DISTINCT FROM p_parent_worker_id
+        FOR SHARE;
+
+        IF v_fence_live IS NULL THEN
+            RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_jobs: parent job % is no longer executing attempt %.',
+                v_fence_parent_id, p_parent_execution_number
+                USING ERRCODE = 'P0001';
+        END IF;
+    END IF;
+
+    IF parent_count > 0 THEN
+        IF v_fence_parent_id IS NOT NULL THEN
+            SELECT 1 INTO parent_locked
+            FROM {{schema}}.jobs j
+            WHERE j.job_id = v_fence_parent_id
+            FOR UPDATE;
+
+            IF parent_locked IS NULL THEN
+                RAISE EXCEPTION 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
+                    USING ERRCODE = 'P0001';
+            END IF;
+        ELSE
+            SELECT COUNT(*) INTO parent_locked
+            FROM (
+                SELECT j.job_id
+                FROM {{schema}}.jobs j
+                WHERE j.job_id IN (
+                    SELECT DISTINCT b.parent_job_id FROM unnest(p_b_parent_job_id) AS b(parent_job_id) WHERE b.parent_job_id IS NOT NULL
+                )
+                ORDER BY j.job_id DESC
+                FOR UPDATE
+            ) locked_rows;
+
+            SELECT COUNT(*) INTO parent_live
+            FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
+            INNER JOIN {{schema}}.jobs pj ON pj.job_id = b.parent_job_id
+            INNER JOIN {{schema}}.jobs_state pr ON pr.job_id = pj.job_id
+            WHERE pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+
+            IF parent_count IS DISTINCT FROM parent_live THEN
+                RAISE EXCEPTION 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
+                    USING ERRCODE = 'P0001';
+            END IF;
         END IF;
     END IF;
 
@@ -257,7 +469,11 @@ BEGIN
             AS b(namespace_name, job_name, tenant_name, parent_job_id)
         INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = b.namespace_name
         INNER JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = b.job_name
-        LEFT JOIN {{schema}}.jobs pj ON pj.job_id = b.parent_job_id
+        LEFT JOIN LATERAL (
+            SELECT p.tenant_id
+            FROM {{schema}}.jobs p
+            WHERE p.job_id = b.parent_job_id
+        ) pj ON b.parent_job_id IS NOT NULL
         WHERE
             jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */
             AND b.tenant_name IS NULL
@@ -281,13 +497,18 @@ BEGIN
                 USING ERRCODE = 'P0001';
         END IF;
 
-        IF EXISTS (
+        IF parent_count > 0 AND EXISTS (
             SELECT 1
             FROM unnest(p_b_tenant_name, p_b_parent_job_id, p_b_tenant_override) AS b(tenant_name, parent_job_id, tenant_override)
             INNER JOIN {{schema}}.tenants t ON t.tenant_name = b.tenant_name
-            INNER JOIN {{schema}}.jobs pj ON pj.job_id = b.parent_job_id
+            INNER JOIN LATERAL (
+                SELECT p.tenant_id
+                FROM {{schema}}.jobs p
+                WHERE p.job_id = b.parent_job_id
+            ) pj ON TRUE
             WHERE
-                NOT b.tenant_override
+                b.parent_job_id IS NOT NULL
+                AND NOT b.tenant_override
                 AND pj.tenant_id IS NOT NULL
                 AND pj.tenant_id <> t.tenant_id
         ) THEN
@@ -362,7 +583,11 @@ BEGIN
         INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = b.namespace_name
         INNER JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = b.job_name
         LEFT JOIN {{schema}}.tenants t ON t.tenant_name = b.tenant_name
-        LEFT JOIN {{schema}}.jobs pj ON pj.job_id = b.parent_job_id
+        LEFT JOIN LATERAL (
+            SELECT p.job_id, p.lineage_root_job_id, p.correlation_key, p.tenant_id
+            FROM {{schema}}.jobs p
+            WHERE p.job_id = b.parent_job_id
+        ) pj ON b.parent_job_id IS NOT NULL
     )
     SELECT
         array_agg(s.job_id ORDER BY s.job_id),
@@ -461,6 +686,7 @@ BEGIN
         ) AS e(job_id, job_ref, parent_job_id, idempotency_key, correlation_key, namespace_id,
             definition_id, tenant_id, input_format_id, input, concurrency_key, event_recording_code)
         WHERE e.parent_job_id IS NULL
+        ORDER BY e.namespace_id, e.idempotency_key NULLS LAST, e.job_id
         ON CONFLICT (namespace_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL
             DO NOTHING
@@ -508,6 +734,7 @@ BEGIN
         ) AS e(job_id, job_ref, lineage_root_job_id, parent_job_id, idempotency_key, correlation_key,
             namespace_id, definition_id, tenant_id, input_format_id, input, concurrency_key, event_recording_code)
         WHERE e.parent_job_id IS NOT NULL
+        ORDER BY e.parent_job_id, e.idempotency_key NULLS LAST, e.job_id
         ON CONFLICT (parent_job_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL
             DO NOTHING
@@ -577,9 +804,21 @@ BEGIN
     FROM staged e
     LEFT JOIN inserted i ON i.job_id = e.job_id;
 
-    -- One read both checks and answers each held job, so a purge and a new holder between two reads cannot swap it. A child
-    -- key takes the first of its parent's keys from its own up, which ux_jobs_idempotency_key_child holds in order: with "="
-    -- on both columns a generic plan can walk ix_jobs_parent through every child of the parent once per row.
+    -- Fast return when every row in the batch inserted cleanly: skips the holder lookup entirely.
+    IF NOT COALESCE(FALSE = ANY (s_inserted), FALSE) THEN
+        RETURN QUERY
+        SELECT
+            e.ordinal,
+            e.job_id,
+            e.job_ref,
+            1 /* EnqueueJobAction.Inserted */::INT4
+        FROM unnest(s_ordinal, s_job_id, s_job_ref) AS e(ordinal, job_id, job_ref)
+        ORDER BY e.ordinal;
+        RETURN;
+    END IF;
+
+    -- One read both checks and answers each held job, so a purge and a new holder between two reads cannot swap it.
+    -- Both lookups use LATERAL ... LIMIT 1 so a cached generic plan always seeks the unique index instead of Seq Scan.
     SELECT
         array_agg(COALESCE(hr.job_id, hc.job_id) ORDER BY e.job_id),
         array_agg(COALESCE(hr.job_ref, hc.job_ref) ORDER BY e.job_id),
@@ -587,13 +826,18 @@ BEGIN
     INTO s_held_id, s_held_ref, held_by_other_tenant
     FROM unnest(s_job_id, s_inserted, s_namespace_id, s_tenant_id, s_parent_job_id, s_idempotency_key)
         AS e(job_id, inserted, namespace_id, tenant_id, parent_job_id, idempotency_key)
-    LEFT JOIN {{schema}}.jobs hr
-        ON NOT e.inserted
-        AND e.parent_job_id IS NULL
-        AND hr.namespace_id = e.namespace_id
-        AND hr.idempotency_key = e.idempotency_key
-        AND hr.idempotency_key IS NOT NULL
-        AND hr.parent_job_id IS NULL
+    LEFT JOIN LATERAL (
+        SELECT h.job_id, h.job_ref, h.tenant_id
+        FROM {{schema}}.jobs h
+        WHERE
+            NOT e.inserted
+            AND e.parent_job_id IS NULL
+            AND h.namespace_id = e.namespace_id
+            AND h.idempotency_key = e.idempotency_key
+            AND h.idempotency_key IS NOT NULL
+            AND h.parent_job_id IS NULL
+        LIMIT 1
+    ) hr ON TRUE
     LEFT JOIN LATERAL (
         SELECT h.job_id, h.job_ref, h.idempotency_key
         FROM {{schema}}.jobs h

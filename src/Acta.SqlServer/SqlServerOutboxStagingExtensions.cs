@@ -27,13 +27,13 @@ public static class SqlServerOutboxStagingExtensions
         EnqueueJobRequest request,
         string table = "acta_outbox",
         string? schema = null,
-        CancellationToken cancellationToken = default
+        CancellationToken ct = default
     )
     {
         // Shared prologue: identifier qualification, request validation/projection, and the structural
         // transaction guard, all before any I/O and identical across every provider.
         var (row, connection, sql) = OutboxStaging.Prepare(transaction, request, table, schema);
-        return InsertAsync(transaction, connection, row, sql, cancellationToken);
+        return InsertAsync(transaction, connection, row, sql, ct);
     }
 
     /// <summary>Adds this insert to the staging core, for a context configured with <c>UseActaOutbox</c>.</summary>
@@ -47,14 +47,14 @@ public static class SqlServerOutboxStagingExtensions
         DbConnection connection,
         OutboxStagingValues row,
         string sql,
-        CancellationToken cancellationToken
+        CancellationToken ct
     )
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
         AddParameters(command.Parameters, row);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await command.ExecuteNonQueryAsync(ct);
         return new JobRef(row.JobRef);
     }
 

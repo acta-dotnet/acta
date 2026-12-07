@@ -115,6 +115,29 @@ public sealed class SqliteNullCatchAllTests
         Assert.DoesNotContain("@p_cursor_id", folded, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void PrepareInlineCommand_caches_folded_variants_including_chains()
+    {
+        const string sql = "WHERE (@p_a IS NULL OR @p_b IS NULL OR x = @p_a + @p_b)";
+        var dialect = new SqliteDialect();
+
+        Assert.Equal("WHERE (x = @p_a + @p_b)", Prepare(dialect, sql, ("@p_a", 1), ("@p_b", 2)));
+        Assert.Equal("WHERE 1", Prepare(dialect, sql, ("@p_a", 1), ("@p_b", DBNull.Value)));
+        Assert.Equal("WHERE 1", Prepare(dialect, sql, ("@p_a", DBNull.Value), ("@p_b", 2)));
+        Assert.Equal("WHERE (x = @p_a + @p_b)", Prepare(dialect, sql, ("@p_a", 9), ("@p_b", 10)));
+    }
+
+    private static string Prepare(SqliteDialect dialect, string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var command = new SqliteCommand(sql);
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.Add(new SqliteParameter(name, value));
+        }
+        dialect.PrepareInlineCommand(command);
+        return command.CommandText;
+    }
+
     private static string Fold(string sql, params (string Name, object? Value)[] parameters)
     {
         using var command = new SqliteCommand();

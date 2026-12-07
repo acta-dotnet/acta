@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Acta.Emit.Features.Docs;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -60,6 +61,42 @@ public sealed partial class PostgresObjectRedefinitionTests
             "A PostgreSQL view has more than one unguarded definition in the published script, which cannot run twice: "
                 + string.Join(", ", repeated)
         );
+    }
+
+    [Fact]
+    public void Earlier_routine_definitions_in_a_multi_migration_script_are_guarded_by_pg_proc()
+    {
+        const string first = """
+            CREATE OR REPLACE FUNCTION {{schema}}.sample_fn(p_id BIGINT)
+            RETURNS TABLE (id BIGINT)
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                RETURN QUERY SELECT p_id;
+            END;
+            $$;
+            """;
+        const string second = """
+            CREATE OR REPLACE FUNCTION {{schema}}.sample_fn(p_id BIGINT, p_flag BOOLEAN DEFAULT FALSE)
+            RETURNS TABLE (id BIGINT)
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                RETURN QUERY SELECT p_id;
+            END;
+            $$;
+            """;
+        var migrations = new[] { first.ReplaceLineEndings("\n"), second.ReplaceLineEndings("\n") };
+        var (views, routines) = ProvisionScriptEmitter.FindLastPgDefinitions(migrations);
+
+        var guardedFirst = ProvisionScriptEmitter.GuardEarlierPgObjects(migrations[0].Split('\n'), 0, views, routines);
+        var unguardedSecond = ProvisionScriptEmitter.GuardEarlierPgObjects(migrations[1].Split('\n'), 1, views, routines);
+
+        Assert.Contains("FROM pg_proc p", guardedFirst, StringComparison.Ordinal);
+        Assert.Contains("p.proname = 'sample_fn'", guardedFirst, StringComparison.Ordinal);
+        Assert.Contains("EXECUTE $routine$", guardedFirst, StringComparison.Ordinal);
+        Assert.DoesNotContain("pg_proc", unguardedSecond, StringComparison.Ordinal);
+        Assert.StartsWith("CREATE OR REPLACE FUNCTION {{schema}}.sample_fn(", unguardedSecond, StringComparison.Ordinal);
     }
 
     [GeneratedRegex(

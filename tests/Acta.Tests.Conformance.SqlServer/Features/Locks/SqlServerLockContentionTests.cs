@@ -29,6 +29,8 @@ public sealed class SqlServerLockContentionTests
             await DdlAsync(
                 admin,
                 $"""
+                SELECT TOP (0) job_id, job_status_code, execution_number, leased_by_worker_id
+                INTO {schema}.jobs_state FROM {database.SchemaName}.jobs_state;
                 SELECT TOP (0) namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token, next_start_at_utc
                 INTO {schema}.locks FROM {database.SchemaName}.locks;
                 ALTER TABLE {schema}.locks ADD PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot);
@@ -95,6 +97,8 @@ public sealed class SqlServerLockContentionTests
                     command.Parameters.Add(new SqlParameter("@p_lease_ttl_seconds", SqlDbType.Int) { Value = 60 });
                     var token = Guid.NewGuid();
                     command.Parameters.Add(new SqlParameter("@p_hold_token", SqlDbType.UniqueIdentifier) { Value = token });
+                    command.Parameters.Add(new SqlParameter("@p_execution_number", SqlDbType.BigInt) { Value = DBNull.Value });
+                    command.Parameters.Add(new SqlParameter("@p_leased_by_worker_id", SqlDbType.Int) { Value = DBNull.Value });
                     await using var reader = await command.ExecuteReaderAsync(ct);
                     Guid? acquired = null;
                     do
@@ -137,7 +141,11 @@ public sealed class SqlServerLockContentionTests
         }
         finally
         {
-            await DdlAsync(admin, $"DROP TABLE IF EXISTS {schema}.locks; DROP SCHEMA {schema};", CancellationToken.None);
+            await DdlAsync(
+                admin,
+                $"DROP TABLE IF EXISTS {schema}.jobs_state; DROP TABLE IF EXISTS {schema}.locks; DROP SCHEMA {schema};",
+                CancellationToken.None
+            );
         }
     }
 

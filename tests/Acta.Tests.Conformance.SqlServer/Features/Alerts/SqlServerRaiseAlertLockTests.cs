@@ -38,6 +38,8 @@ public sealed class SqlServerRaiseAlertLockTests : ActaStorageTestBase<SqlServer
                 cmd.Add(dialect, ActaSchema.Alert.DeduplicationKey, held.DeduplicationKey);
                 cmd.Add(dialect, ActaSchema.Sql.SourceExecutionNumber, held.SourceExecutionNumber);
                 cmd.Add(dialect, ActaSchema.Alert.AlertRef, held.AlertRef);
+                cmd.Add(dialect, ActaSchema.JobState.ExecutionNumber, (long?)null);
+                cmd.Add(dialect, ActaSchema.JobState.LeasedByWorkerId, (int?)null);
             },
             static _ => 0,
             ct

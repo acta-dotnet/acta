@@ -13,6 +13,8 @@ public sealed class MigrationDeltaEmitterTests
         IReadOnlyList<string>? addedTables = null,
         IReadOnlyList<TableMember>? addedColumns = null,
         IReadOnlyList<TableMember>? addedIndexes = null,
+        IReadOnlyList<TableMember>? addedChecks = null,
+        IReadOnlyList<TableMember>? addedForeignKeys = null,
         IReadOnlyList<string>? warnings = null,
         IReadOnlyDictionary<string, ObjectChanges>? objects = null,
         IReadOnlyList<string>? changedTableOptions = null
@@ -21,8 +23,8 @@ public sealed class MigrationDeltaEmitterTests
             addedTables ?? [],
             addedColumns ?? [],
             addedIndexes ?? [],
-            [],
-            [],
+            addedChecks ?? [],
+            addedForeignKeys ?? [],
             changedTableOptions ?? [],
             warnings ?? [],
             objects ?? new Dictionary<string, ObjectChanges>()
@@ -42,16 +44,42 @@ public sealed class MigrationDeltaEmitterTests
     }
 
     [Fact]
-    public void Added_column_renders_alter_table_add_using_the_real_column_definition()
+    public void Added_column_renders_guarded_alter_table_add_for_postgres_and_sql_server()
     {
         var live = SchemaModel.Discover();
         // 'job_priority_code' is a known existing Code column on 'jobs_state'; pretend it is newly added.
         var diff = Diff(addedColumns: [new TableMember("jobs_state", "job_priority_code")]);
 
-        var sql = MigrationDeltaEmitter.EmitDelta(diff, live, NoObjects, new PostgresDdlDialect(), stem: "M20260102000000_add_priority");
+        var pg = MigrationDeltaEmitter.EmitDelta(diff, live, NoObjects, new PostgresDdlDialect(), stem: "M20260102000000_add_priority");
+        var mssql = MigrationDeltaEmitter.EmitDelta(diff, live, NoObjects, new SqlServerDdlDialect(), stem: "M20260102000000_add_priority");
+        var sqlite = MigrationDeltaEmitter.EmitDelta(diff, live, NoObjects, new SqliteDdlDialect(), stem: "M20260102000000_add_priority");
 
-        Assert.Contains("ALTER TABLE {{schema}}.jobs_state ADD job_priority_code", sql);
-        Assert.DoesNotContain("ck_jobs_state_job_priority_code", sql);
+        Assert.Contains("ALTER TABLE {{schema}}.jobs_state ADD COLUMN IF NOT EXISTS job_priority_code", pg);
+        Assert.DoesNotContain("ck_jobs_state_job_priority_code", pg);
+        Assert.Contains(
+            "IF COL_LENGTH(N'{{schema}}.jobs_state', N'job_priority_code') IS NULL\n    ALTER TABLE {{schema}}.jobs_state ADD job_priority_code",
+            mssql.ReplaceLineEndings("\n")
+        );
+        Assert.Contains("ALTER TABLE {{schema}}.jobs_state ADD job_priority_code", sqlite);
+    }
+
+    [Fact]
+    public void Added_check_and_foreign_key_carry_existence_guards_on_postgres_and_sql_server()
+    {
+        var live = SchemaModel.Discover();
+        var diff = Diff(
+            addedChecks: [new TableMember("events", "ck_events_details_pair")],
+            addedForeignKeys: [new TableMember("schedules", "fk_schedules_definitions")]
+        );
+
+        var pg = MigrationDeltaEmitter.EmitDelta(diff, live, NoObjects, new PostgresDdlDialect(), stem: "M20260102000000_constraints");
+        var mssql = MigrationDeltaEmitter.EmitDelta(diff, live, NoObjects, new SqlServerDdlDialect(), stem: "M20260102000000_constraints");
+
+        Assert.Contains("FROM pg_constraint c", pg);
+        Assert.Contains("c.conname = 'ck_events_details_pair'", pg);
+        Assert.Contains("c.conname = 'fk_schedules_definitions'", pg);
+        Assert.Contains("IF OBJECT_ID(N'{{schema}}.ck_events_details_pair', N'C') IS NULL", mssql);
+        Assert.Contains("IF OBJECT_ID(N'{{schema}}.fk_schedules_definitions', N'F') IS NULL", mssql);
     }
 
     [Fact]

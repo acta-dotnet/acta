@@ -1,7 +1,6 @@
-/* The page is the next rows in (created_at_utc, execution_number, event_id) order, which no index holds: the inner read
-   takes them in index order through the page's last stamp, WITH TIES, and the outer one orders them. One statement reads
-   each event's profile once, so an empty page means no profiled event is left up to the horizon. */
-SELECT TOP (@p_alert_batch_size)
+/* The inner read walks ix_events_alertable directly in (created_at_utc, execution_number, event_id) order and
+   filters out unprofiled definitions before probing jobs for the returned page. */
+SELECT
     p.event_id,
     p.created_at_utc,
     p.entity_id AS job_id,
@@ -16,7 +15,7 @@ SELECT TOP (@p_alert_batch_size)
     p.details,
     CAST(0 AS BIT) AS superseded
 FROM (
-    SELECT TOP (@p_alert_batch_size) WITH TIES
+    SELECT TOP (@p_alert_batch_size)
         e.event_id,
         e.created_at_utc,
         e.entity_id,
@@ -28,7 +27,7 @@ FROM (
         jd.definition_name,
         jd.alert_profile_code_effective,
         jd.alert_channel_name_effective
-    FROM {{schema}}.events e WITH (FORCESEEK (ix_events_namespace_created (namespace_id, created_at_utc)))
+    FROM {{schema}}.events e WITH (FORCESEEK (ix_events_alertable (namespace_id, created_at_utc)))
     INNER JOIN {{schema}}.definitions jd ON jd.definition_id = e.definition_id
     WHERE
         e.namespace_id = @p_namespace_id
@@ -44,14 +43,11 @@ FROM (
             OR (e.execution_number = @p_cursor_execution_number AND e.event_id > @p_cursor_event_id)
         )
         AND e.entity_code = 4 /* EntityCode.Job */
-        AND e.event_code IN (
-            11 /* EventCode.JobExecutionSucceeded */, 9 /* EventCode.JobExecutionFailed */,
-            10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */
-        )
+        AND e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */, 13 /* EventCode.JobFailed */)
         /* A success resolves only its own job's failures, and a first attempt follows none, so only a retry's
            success is read; at Audit every other success would cost the projector a resolve that closes nothing. */
         AND (e.event_code <> 11 /* EventCode.JobExecutionSucceeded */ OR e.execution_number > 1)
-    ORDER BY e.created_at_utc
+    ORDER BY e.created_at_utc, e.execution_number, e.event_id
 ) p
 LEFT JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = p.entity_id
 ORDER BY p.created_at_utc, p.execution_number, p.event_id;

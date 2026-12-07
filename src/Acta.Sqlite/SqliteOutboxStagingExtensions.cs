@@ -26,8 +26,8 @@ public static class SqliteOutboxStagingExtensions
         this SqliteTransaction transaction,
         EnqueueJobRequest request,
         string table = "acta_outbox",
-        CancellationToken cancellationToken = default
-    ) => StageAsync(transaction, request, table, schema: null, cancellationToken);
+        CancellationToken ct = default
+    ) => StageAsync(transaction, request, table, schema: null, ct);
 
     /// <summary>
     /// Adds this insert to the staging core, for a context configured with <c>UseActaOutbox</c>, whose schema names an
@@ -43,14 +43,14 @@ public static class SqliteOutboxStagingExtensions
         EnqueueJobRequest request,
         string table,
         string? schema,
-        CancellationToken cancellationToken
+        CancellationToken ct
     )
     {
         // Shared prologue: identifier qualification, request validation/projection, and the structural
         // transaction guard, all before any I/O and identical across every provider. Without a schema the table is named
         // in main, where the relay reads it, so a temporary table of the same name cannot take the row.
         var (row, connection, sql) = OutboxStaging.Prepare(transaction, request, table, schema ?? "main");
-        return InsertAsync(transaction, connection, row, sql, cancellationToken);
+        return InsertAsync(transaction, connection, row, sql, ct);
     }
 
     private static async Task<JobRef> InsertAsync(
@@ -58,7 +58,7 @@ public static class SqliteOutboxStagingExtensions
         DbConnection connection,
         OutboxStagingValues row,
         string sql,
-        CancellationToken cancellationToken
+        CancellationToken ct
     )
     {
         await using var command = connection.CreateCommand();
@@ -97,7 +97,7 @@ public static class SqliteOutboxStagingExtensions
         p.Add(new SqliteParameter("@tenant_name", SqliteType.Text) { Value = (object?)row.TenantName ?? DBNull.Value });
         p.Add(new SqliteParameter("@meta", SqliteType.Text) { Value = (object?)row.Meta ?? DBNull.Value });
 
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await command.ExecuteNonQueryAsync(ct);
         return new JobRef(row.JobRef);
     }
 }

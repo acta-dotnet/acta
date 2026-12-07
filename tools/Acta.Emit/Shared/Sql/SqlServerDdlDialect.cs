@@ -7,6 +7,8 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
 {
     public override string ProviderToolName => "mssql";
 
+    public override IReadOnlyList<string> PrimaryKeyColumns(DbPrimaryKeySpec pk) => pk.SqlServerColumns ?? pk.Columns;
+
     public override string? SessionOptions => "SET QUOTED_IDENTIFIER ON;\nSET ANSI_NULLS ON;\nGO";
 
     public override string CreateSchemaStatement =>
@@ -51,6 +53,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
             DbDefault.UtcNow => " DEFAULT SYSUTCDATETIME()",
             DbDefault.Zero => " DEFAULT 0",
             DbDefault.One => " DEFAULT 1",
+            DbDefault.Ten => " DEFAULT 10",
             _ => throw new InvalidOperationException($"Unhandled DbDefault {d} on {c.Property.DeclaringType?.Name}.{c.Property.Name}"),
         };
 
@@ -68,13 +71,25 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
 
     public override string RenderIdentity(string tableName, ColumnModel c) => " IDENTITY(1,1)";
 
-    // PAGE compression suits large/cold tables (events), not small or insert-hot ones, so it is a
-    // per-table opt-in via [DbTable(PageCompression = true)].
-    public override string TableTrailingOptions(EntityModel e) => e.PageCompression ? " WITH (DATA_COMPRESSION = PAGE)" : "";
+    // ROW compression suits insert-hot append tables (events) without page-dictionary compression
+    // stalls; PAGE compression suits cold tables. Both are per-table opt-ins on [DbTable].
+    public override string TableTrailingOptions(EntityModel e) =>
+        e.PageCompression ? " WITH (DATA_COMPRESSION = PAGE)"
+        : e.RowCompression ? " WITH (DATA_COMPRESSION = ROW)"
+        : "";
 
     // SQL Server's CREATE INDEX has no IF NOT EXISTS; the baseline guards indexes with their table's block.
     public override string GuardIndexCreate(string tableName, string indexName, string createIndex) =>
         $"IF INDEXPROPERTY(OBJECT_ID(N'{SchemaPlaceholder}.{tableName}'), N'{indexName}', 'IndexID') IS NULL\n    {createIndex}";
+
+    public override string GuardColumnAdd(string tableName, string columnName, string columnDef) =>
+        $"IF COL_LENGTH(N'{SchemaPlaceholder}.{tableName}', N'{columnName}') IS NULL\n    ALTER TABLE {SchemaPlaceholder}.{tableName} ADD {columnDef};";
+
+    public override string GuardCheckAdd(string tableName, string checkName, string checkSql) =>
+        $"IF OBJECT_ID(N'{SchemaPlaceholder}.{checkName}', N'C') IS NULL\n    ALTER TABLE {SchemaPlaceholder}.{tableName} ADD CONSTRAINT {checkName} CHECK ({checkSql});";
+
+    public override string GuardForeignKeyAdd(string tableName, DbForeignKeySpec fk, string targetTable, string onDelete) =>
+        $"IF OBJECT_ID(N'{SchemaPlaceholder}.{fk.Name}', N'F') IS NULL\n    ALTER TABLE {SchemaPlaceholder}.{tableName} ADD CONSTRAINT {fk.Name} FOREIGN KEY ({fk.Column}) REFERENCES {ForeignKeyTargetTable(targetTable)} ({fk.TargetColumn}){onDelete};";
 
     // CREATE TABLE takes no LOCK_ESCALATION option, so it is an ALTER of its own.
     public override string? TableLockEscalation(string tableName, bool disabled) =>
@@ -92,9 +107,18 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
         With(pk.OptimizeForSequentialKey ? "OPTIMIZE_FOR_SEQUENTIAL_KEY = ON" : null, disablePageLocks ? "ALLOW_PAGE_LOCKS = OFF" : null);
 
     // A locking read takes page locks when it scans many rows, and READPAST passes row locks only, so on a table whose
-    // newest pages every writer changes such a read queues behind the writers and they behind it.
-    public override string IndexTrailingOptions(DbIndexSpec idx, bool disablePageLocks) =>
-        With(idx.OptimizeForSequentialKey ? "OPTIMIZE_FOR_SEQUENTIAL_KEY = ON" : null, disablePageLocks ? "ALLOW_PAGE_LOCKS = OFF" : null);
+    // newest pages every writer changes such a read queues behind the writers and they behind it. Nonclustered indexes
+    // inherit the table's ROW/PAGE compression so append-heavy tables (events) stay compact across every index too.
+    public override string IndexTrailingOptions(EntityModel e, DbIndexSpec idx) =>
+        With(
+            idx.OptimizeForSequentialKey ? "OPTIMIZE_FOR_SEQUENTIAL_KEY = ON" : null,
+            e.DisablePageLocks ? "ALLOW_PAGE_LOCKS = OFF" : null,
+            e.PageCompression ? "DATA_COMPRESSION = PAGE"
+                : e.RowCompression ? "DATA_COMPRESSION = ROW"
+                : null
+        );
+
+    public override string? IndexFilter(DbIndexSpec idx) => idx.SqlServerFilter ?? idx.Filter;
 
     private static string With(params string?[] options) =>
         options.OfType<string>().ToList() is { Count: > 0 } set ? $" WITH ({string.Join(", ", set)})" : "";
@@ -217,7 +241,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 lane_name                            VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 default_input_format_id              TINYINT       NOT NULL,
                 default_input                        VARBINARY(MAX) NULL,
-                manifest                             VARCHAR(MAX)  NOT NULL,
+                manifest                             NVARCHAR(MAX) NOT NULL,
                 input_template_json                  NVARCHAR(MAX) NULL,
                 PRIMARY KEY (definition_name)
             );');

@@ -41,47 +41,73 @@ BEGIN
     -- The booking state stores the next free turn plus the lookback, so the row's expiry is when an idle meter's
     -- bookings stop saying anything a missing one's would not. A missing meter starts both states at now.
 
-    -- Create-or-lock in one statement: the DO UPDATE (a no-op assignment) takes the row lock, and
-    -- RETURNING hands back whichever values are now locked in - freshly inserted, or already there.
-    INSERT INTO {{schema}}.locks (
-        namespace_id,
-        lock_kind_code,
-        lock_key,
-        slot,
-        job_id,
-        expires_at_utc,
-        hold_token,
-        next_start_at_utc
-    )
-    VALUES (
-        p_namespace_id,
-        30 /* LockKindCode.Rate */,
-        p_lock_key,
-        0,
-        p_job_id,
-        to_timestamp(0),
-        p_hold_token,
-        to_timestamp(0)
-    )
-    ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE SET lock_key = EXCLUDED.lock_key
-    RETURNING locks.expires_at_utc AS meter_booked_at, locks.next_start_at_utc AS meter_next_start_at
-    INTO v_booked, v_next_start;
+    -- On PostgreSQL and YugabyteDB, lock an existing meter via FOR UPDATE first to avoid a no-op dead tuple per call;
+    -- fall back to create-or-lock only when absent. CockroachDB uses the single-statement upsert to refresh its snapshot.
+    IF current_setting('crdb_version', true) IS NULL THEN
+        SELECT l.expires_at_utc, l.next_start_at_utc
+        INTO v_booked, v_next_start
+        FROM {{schema}}.locks l
+        WHERE
+            l.namespace_id = p_namespace_id
+            AND l.lock_kind_code = 30 /* LockKindCode.Rate */
+            AND l.lock_key = p_lock_key
+            AND l.slot = 0
+        FOR UPDATE;
+    END IF;
+
+    IF v_booked IS NULL THEN
+        INSERT INTO {{schema}}.locks (
+            namespace_id,
+            lock_kind_code,
+            lock_key,
+            slot,
+            job_id,
+            expires_at_utc,
+            hold_token,
+            next_start_at_utc
+        )
+        VALUES (
+            p_namespace_id,
+            30 /* LockKindCode.Rate */,
+            p_lock_key,
+            0,
+            p_job_id,
+            to_timestamp(0),
+            p_hold_token,
+            to_timestamp(0)
+        )
+        ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE SET lock_key = EXCLUDED.lock_key
+        RETURNING locks.expires_at_utc AS meter_booked_at, locks.next_start_at_utc AS meter_next_start_at
+        INTO v_booked, v_next_start;
+    END IF;
 
     -- The wall clock, read once the row is locked, never the transaction's start: judged against a stale instant,
     -- every call a convoy on this meter delayed would be admitted together the moment the lock freed. A meter this
     -- call created holds the epoch in both instants, which every step below reads as long past.
     v_now := clock_timestamp();
 
-    -- The job's turn, read by a locking write: a sweep or another attempt of the job that committed after the meter
-    -- was locked is seen, which a read from this function's snapshot would miss on CockroachDB.
-    UPDATE {{schema}}.locks t
-    SET job_id = t.job_id
-    WHERE
-        t.namespace_id = p_namespace_id
-        AND t.lock_kind_code = 40 /* LockKindCode.Turn */
-        AND t.lock_key = p_lock_key
-        AND t.slot = p_job_id
-    RETURNING t.expires_at_utc - v_grace AS booked_turn INTO v_turn;
+    -- The job's turn, locked before reading: CockroachDB needs a locking write to see commits after the function
+    -- snapshot began; PostgreSQL and YugabyteDB read each statement afresh with FOR UPDATE and zero dead tuples.
+    IF current_setting('crdb_version', true) IS NOT NULL THEN
+        UPDATE {{schema}}.locks t
+        SET job_id = t.job_id
+        WHERE
+            t.namespace_id = p_namespace_id
+            AND t.lock_kind_code = 40 /* LockKindCode.Turn */
+            AND t.lock_key = p_lock_key
+            AND t.slot = p_job_id
+        RETURNING t.expires_at_utc - v_grace AS booked_turn INTO v_turn;
+    ELSE
+        SELECT t.expires_at_utc - v_grace
+        INTO v_turn
+        FROM {{schema}}.locks t
+        WHERE
+            t.namespace_id = p_namespace_id
+            AND t.lock_kind_code = 40 /* LockKindCode.Turn */
+            AND t.lock_key = p_lock_key
+            AND t.slot = p_job_id
+        FOR UPDATE;
+    END IF;
     v_has_turn := v_turn IS NOT NULL;
 
     IF NOT v_has_turn THEN

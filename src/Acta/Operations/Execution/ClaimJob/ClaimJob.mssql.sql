@@ -23,7 +23,7 @@ BEGIN TRY
             execution_number BIGINT NOT NULL,
             idempotency_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
             job_kind_code TINYINT NOT NULL,
-            correlation_key VARCHAR(64) NULL,
+            correlation_key VARCHAR(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
             concurrency_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
             input_format_id TINYINT NOT NULL,
             input VARBINARY(MAX) NULL,

@@ -1,21 +1,24 @@
-DROP TABLE IF EXISTS temp._claimed;
-DROP TABLE IF EXISTS temp._claim_bands;
+/* Every priority band, listed once: the claim seeks each band and the horizon reads each band's head.
+   Reuses session-scoped temp tables without DROP TABLE so sqlite_temp_master stays stable across claims. */
+CREATE TEMP TABLE IF NOT EXISTS _claim_bands (job_priority_code INTEGER PRIMARY KEY);
 
-/* Every priority band, listed once: the claim seeks each band and the horizon reads each band's head. */
-CREATE TEMP TABLE _claim_bands AS
-SELECT column1 AS job_priority_code
-FROM (
-    VALUES
-        (100 /* JobPriorityCode.Realtime */),
-        (90 /* JobPriorityCode.Critical */),
-        (70 /* JobPriorityCode.High */),
-        (50 /* JobPriorityCode.Normal */),
-        (10 /* JobPriorityCode.Bulk */)
-);
+DELETE FROM temp._claim_bands WHERE 1 = 1;
 
-CREATE TEMP TABLE _claimed AS
+INSERT INTO temp._claim_bands (job_priority_code)
+VALUES
+    (100 /* JobPriorityCode.Realtime */),
+    (90 /* JobPriorityCode.Critical */),
+    (70 /* JobPriorityCode.High */),
+    (50 /* JobPriorityCode.Normal */),
+    (10 /* JobPriorityCode.Bulk */);
+
+CREATE TEMP TABLE IF NOT EXISTS _claimed (job_id INTEGER PRIMARY KEY);
+
+DELETE FROM temp._claimed WHERE 1 = 1;
+
 /* Pure claim-index scan; concurrency-key admission is executor-owned (lock store) after the start CAS,
    and the one jobs lookup is the exclusion below, which an empty set short-circuits. */
+INSERT INTO temp._claimed (job_id)
 SELECT r.job_id
 FROM {{schema}}.jobs_state r
 WHERE
@@ -135,3 +138,7 @@ SELECT
     NULL AS schedule_id
 WHERE NOT EXISTS (SELECT 1 FROM temp._claimed)
 ORDER BY job_id;
+
+DELETE FROM temp._claimed WHERE 1 = 1;
+
+DELETE FROM temp._claim_bands WHERE 1 = 1;

@@ -31,7 +31,7 @@ SELECT
     CASE
         WHEN
             j.input_format_id = 1 /* JobPayloadFormat.Json */
-            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, j.input)
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE Latin1_General_100_BIN2_UTF8, j.input)
     END AS input_text,
     CASE r.result_format_id
         WHEN 0 /* JobPayloadFormat.None */ THEN 'none'
@@ -42,7 +42,7 @@ SELECT
     CASE
         WHEN
             r.result_format_id = 1 /* JobPayloadFormat.Json */
-            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, r.result)
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE Latin1_General_100_BIN2_UTF8, r.result)
     END AS result_text,
     r.next_run_at_utc,
     r.execution_number,

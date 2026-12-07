@@ -50,9 +50,7 @@ public sealed class SqliteEarlierCandidateTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         await ExecuteAsync(EarlierCandidate, ct);
 
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            SqliteMigrations.ApplyAsync(ConnectionString, cancellationToken: ct)
-        );
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteMigrations.ApplyAsync(ConnectionString, ct: ct));
 
         Assert.Contains("delete the file and start from a new one", refused.Message, StringComparison.Ordinal);
         Assert.Equal(0, await CountPrefixedAsync(ct));
@@ -95,7 +93,7 @@ public sealed class SqliteEarlierCandidateTests : IDisposable
             SqliteSchemaMigrator.PreflightAsync(ConnectionString, "acta", ct)
         );
         Assert.Contains("is not provisioned", unprovisioned.Message, StringComparison.Ordinal);
-        Assert.NotEmpty(await SqliteMigrations.ApplyAsync(ConnectionString, cancellationToken: ct));
+        Assert.NotEmpty(await SqliteMigrations.ApplyAsync(ConnectionString, ct: ct));
         await SqliteSchemaMigrator.PreflightAsync(ConnectionString, "acta", ct);
 
         Assert.Equal("CreateOrders1700000000000", await ScalarAsync("SELECT group_concat(name) FROM main.migrations;", ct));

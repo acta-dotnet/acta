@@ -1,10 +1,8 @@
-using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
 namespace Acta.Sqlite;
@@ -23,11 +21,12 @@ internal sealed partial class SqliteDialect : ISqlDialect
     private static readonly DateTime UnixEpoch = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     /// <summary>
-    /// Per-connection PRAGMAs, set on every open. journal_mode (WAL) persists in the file header and is
-    /// set once by the migrator; synchronous is per-connection, and FULL syncs every commit, so a committed
-    /// completion survives power loss under every execution profile.
+    /// Per-connection PRAGMAs, set on open. journal_mode (WAL) persists in the file header and is set once by
+    /// the migrator; synchronous is per-connection, and FULL syncs every commit so committed state survives power
+    /// loss under every execution profile. Memory temp store, 32 MiB cache, and 256 MiB mmap reduce WAL I/O.
     /// </summary>
-    private const string ConnectionPragmas = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;";
+    private const string ConnectionPragmas =
+        "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000; PRAGMA mmap_size = 268435456;";
 
     public DbProvider Provider => DbProvider.Sqlite;
 
@@ -74,31 +73,21 @@ internal sealed partial class SqliteDialect : ISqlDialect
     public DbTransaction BeginOwnedWriteTransaction(DbConnection connection) =>
         ((SqliteConnection)connection).BeginTransaction(deferred: false);
 
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> WriteQueues = new(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>
     /// SQLite has one writer, and its busy handler lets a fresh caller in ahead of one that has backed off, so without a
     /// queue a steady flood of enqueues keeps a worker's claim from the lock. One queue per database file in the process
     /// serves every session on it, the ledger's and an outbox source's on the same file alike; another process on the
     /// file still meets the busy handler.
     /// </summary>
-    public SemaphoreSlim OwnedWriteQueue(string connectionString) =>
-        WriteQueues.GetOrAdd(DatabaseIdentity(connectionString), static _ => new SemaphoreSlim(1, 1));
+    public SemaphoreSlim OwnedWriteQueue(string connectionString) => SqliteWriteSlot.GetQueue(connectionString);
+
+    public IOwnedWriteSession? AcquireOwnedWriteSession(string connectionString) => SqliteWriteSlot.AcquireSession(connectionString, this);
 
     /// <summary>
-    /// Removes the queue of a database that no longer exists, so a process does not keep one for each database it has
-    /// ended. A session that holds the queue goes on using it.
+    /// Removes the queue and closes the persistent writer of a database that no longer exists, so a process does not
+    /// keep handles or queues for databases it has ended.
     /// </summary>
-    internal static void RemoveWriteQueue(string connectionString) => WriteQueues.TryRemove(DatabaseIdentity(connectionString), out _);
-
-    /// <summary>A file database is its full path however the connection string spells it; any other is its string.</summary>
-    private static string DatabaseIdentity(string connectionString)
-    {
-        var builder = new SqliteConnectionStringBuilder(connectionString);
-        return builder.Mode == SqliteOpenMode.Memory || builder.DataSource is "" or ":memory:"
-            ? connectionString
-            : Path.GetFullPath(builder.DataSource);
-    }
+    internal static void RemoveWriteQueue(string connectionString) => SqliteWriteSlot.Remove(connectionString);
 
     public DbConnection CreateConnection(string connectionString)
     {
@@ -146,6 +135,8 @@ internal sealed partial class SqliteDialect : ISqlDialect
         PreparedCallerConnections.AddOrUpdate(connection, connection);
     }
 
+    internal static void MarkCallerPrepared(SqliteConnection connection) => PreparedCallerConnections.AddOrUpdate(connection, connection);
+
     private void OnStateChange(object? sender, StateChangeEventArgs e)
     {
         if (e.CurrentState != ConnectionState.Open || sender is not SqliteConnection connection)
@@ -153,14 +144,19 @@ internal sealed partial class SqliteDialect : ISqlDialect
             return;
         }
 
-        InstallErrorFunction(connection);
+        // Pooled read connections never register custom SQL functions, avoiding Microsoft.Data.Sqlite's
+        // unsynchronized Deactivate pool race; acta_error lives on the non-pooled writer and caller handles.
+        ApplyConnectionPragmas(connection);
+    }
 
+    internal static void ApplyConnectionPragmas(SqliteConnection connection)
+    {
         using var pragma = connection.CreateCommand();
         pragma.CommandText = ConnectionPragmas;
         pragma.ExecuteNonQuery();
     }
 
-    private static void InstallErrorFunction(SqliteConnection connection)
+    internal static void InstallErrorFunction(SqliteConnection connection)
     {
         // SQLite has no RAISE() outside triggers; provider store SQL uses this function for domain rejects.
         connection.CreateFunction<string, long>(
@@ -214,10 +210,7 @@ internal sealed partial class SqliteDialect : ISqlDialect
         AddText(command, "@p_locks", DbParams.JsonHeldLocks(locks));
     }
 
-    /// <summary>
-    /// The batch as JSON, with each section of the script cut when no row of the batch needs it, because SQLite
-    /// prepares every statement of a command on each call: a batch of plain landings runs only the base statements.
-    /// </summary>
+    /// <summary>The batch as JSON, trimming unused sections from the completion script.</summary>
     public void BindCompleteExecutions(DbCommand command, CompleteExecutionsCommand request, string schema)
     {
         var rows = request.Completions;
@@ -234,23 +227,6 @@ internal sealed partial class SqliteDialect : ISqlDialect
         var (completions, results) = DbParams.JsonCompletions(rows);
         AddText(command, "@p_completions", completions);
         AddBlob(command, "@p_results", results);
-    }
-
-    /// <summary>The script without every <c>-- begin name</c> ... <c>-- end name</c> section.</summary>
-    internal static string WithoutSection(string sql, string name)
-    {
-        var begin = $"-- begin {name}";
-        var end = $"-- end {name}";
-        for (var start = sql.IndexOf(begin, StringComparison.Ordinal); start >= 0; start = sql.IndexOf(begin, StringComparison.Ordinal))
-        {
-            var stop = sql.IndexOf(end, start, StringComparison.Ordinal);
-            if (stop < 0)
-            {
-                break;
-            }
-            sql = sql[..start] + sql[(stop + end.Length)..];
-        }
-        return sql;
     }
 
     public void BindEnqueueJobs(DbCommand command, IReadOnlyList<JobEnqueueValues> rows, IReadOnlyList<Guid> jobRefs, string schema)
@@ -299,6 +275,26 @@ internal sealed partial class SqliteDialect : ISqlDialect
             JsonRows.Text(writer, "tag_value_search", tag.ValueSearch);
         });
 
+        var sql = command.CommandText;
+        var hasParent = false;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].ParentJobId is not null)
+            {
+                hasParent = true;
+                break;
+            }
+        }
+        if (!hasParent)
+        {
+            sql = WithoutSection(sql, "child-only");
+        }
+        if (tagItems.Count == 0)
+        {
+            sql = WithoutSection(sql, "with-tags");
+        }
+        command.CommandText = sql;
+
         AddText(command, "@p_rows", jsonRows);
         AddBlob(command, "@p_inputs", inputs);
         AddText(command, "@p_tags", jsonTags);
@@ -306,10 +302,16 @@ internal sealed partial class SqliteDialect : ISqlDialect
 
     public void BindEnqueueJob(DbCommand command, JobEnqueueValues row, Guid jobRef, string schema)
     {
+        var sql = command.CommandText;
         if (row.ParentJobId is null)
         {
-            command.CommandText = WithoutSection(command.CommandText, "child-only");
+            sql = WithoutSection(sql, "child-only");
         }
+        if (row.Tags is not { Count: > 0 })
+        {
+            sql = WithoutSection(sql, "with-tags");
+        }
+        command.CommandText = sql;
 
         AddText(command, "@p_job_ref", jobRef.ToString());
         AddText(command, "@p_namespace_name", row.NamespaceName);
@@ -318,7 +320,7 @@ internal sealed partial class SqliteDialect : ISqlDialect
         AddText(command, "@p_correlation_key", row.CorrelationKey);
         AddInt(command, "@p_job_priority_code_override", row.PriorityOverride is { } priority ? (short)priority : null);
         AddInt(command, "@p_input_format_id", row.Input.Format.Id);
-        AddBlob(command, "@p_input", row.Input.Format.IsNone ? null : row.Input.Data.ToArray());
+        AddBlob(command, "@p_input", row.Input.Format.IsNone ? null : DbParams.OwnedBytes(row.Input.Data));
         AddText(command, "@p_concurrency_key", row.ConcurrencyKey);
         AddInt(command, "@p_next_run_at_utc", row.NextRunAtUtc is { } nextRun ? ToUnixMs(nextRun) : null);
         AddInt(command, "@p_delay_seconds", row.DelaySeconds);
@@ -342,58 +344,6 @@ internal sealed partial class SqliteDialect : ISqlDialect
     /// </summary>
     public void PrepareInlineCommand(DbCommand command) =>
         command.CommandText = WithoutNullCatchAlls(command.CommandText, command.Parameters);
-
-    /// <summary>
-    /// The script with each <c>(@p IS NULL OR x)</c> made <c>(x)</c> when <c>@p</c> holds a value and <c>1</c> when it holds
-    /// null, which is exact either way. Matching resumes where a fold was made, so a chain such as
-    /// <c>(@a IS NULL OR @b IS NULL OR x)</c> folds whole. A catch-all whose parameter is not bound stays as written, so the
-    /// driver still refuses the command instead of the filter quietly turning off.
-    /// </summary>
-    internal static string WithoutNullCatchAlls(string sql, DbParameterCollection parameters)
-    {
-        var head = NullCatchAllHead().Match(sql);
-        while (head.Success)
-        {
-            var bound = parameters.IndexOf(head.Groups[1].Value);
-            if (bound < 0)
-            {
-                head = head.NextMatch();
-                continue;
-            }
-
-            var close = ClosingParenthesis(sql, head.Index);
-            var filter = parameters[bound].Value is null or DBNull ? "1" : "(" + sql[(head.Index + head.Length)..close] + ")";
-            sql = sql[..head.Index] + filter + sql[(close + 1)..];
-            head = NullCatchAllHead().Match(sql, head.Index);
-        }
-        return sql;
-    }
-
-    /// <summary>
-    /// The parenthesis that closes the one at <paramref name="open"/>, by depth alone: a parenthesis inside a literal or a
-    /// comment within the body would fold to malformed SQL, which the driver refuses.
-    /// </summary>
-    private static int ClosingParenthesis(string sql, int open)
-    {
-        var depth = 0;
-        for (var i = open; ; i++)
-        {
-            depth += sql[i] switch
-            {
-                '(' => 1,
-                ')' => -1,
-                _ => 0,
-            };
-            if (depth == 0)
-            {
-                return i;
-            }
-        }
-    }
-
-    // The keyset cursors spread their catch-all over lines, so any whitespace separates the words.
-    [GeneratedRegex(@"\(\s*(@p_\w+)\s+IS\s+NULL\s+OR\s+")]
-    private static partial Regex NullCatchAllHead();
 
     public void BindRegisterDefinitions(DbCommand command, int namespaceId, IReadOnlyList<DefinitionValues> rows, string schema)
     {

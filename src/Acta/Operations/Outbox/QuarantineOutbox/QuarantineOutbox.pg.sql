@@ -10,7 +10,7 @@ SET
     failure_message = r.failure_message
 FROM
     jsonb_to_recordset(@p_rows::jsonb)
-    AS r (job_ref uuid, failure_count int4, failure_message varchar(512))
+    AS r (job_ref UUID, failure_count INT4, failure_message VARCHAR(512))
 WHERE
     o.job_ref = r.job_ref
     AND o.claim_token = @p_claim_token

@@ -91,27 +91,6 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    IF p_tenant_name IS NOT NULL THEN
-        SELECT t.tenant_id, t.tenant_status_code INTO v_tenant_id, v_tenant_status
-        FROM {{schema}}.tenants t
-        WHERE t.tenant_name = p_tenant_name;
-
-        IF v_tenant_id IS NULL THEN
-            RAISE EXCEPTION 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.'
-                USING ERRCODE = 'P0001';
-        END IF;
-
-        IF v_tenant_status <> 10 /* TenantStatusCode.Active */ THEN
-            RAISE EXCEPTION 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.'
-                USING ERRCODE = 'P0001';
-        END IF;
-    END IF;
-
-    IF v_def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ AND p_tenant_name IS NOT NULL THEN
-        RAISE EXCEPTION 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.'
-            USING ERRCODE = 'P0001';
-    END IF;
-
     -- The lane row is the lane's mutex: the update that takes the job's position holds it to commit against every
     -- settle and enqueue in the lane, so Ready versus Blocked below is decided on a stable member set. A lane that
     -- retention deletes before the lock finds no row here, and the loop inserts it again.
@@ -136,17 +115,8 @@ BEGIN
     END IF;
 
     IF p_parent_job_id IS NOT NULL THEN
-        SELECT COALESCE(pj.lineage_root_job_id, pj.job_id), pj.correlation_key, pj.tenant_id
-        INTO v_lineage, v_parent_corr, v_parent_tenant
-        FROM {{schema}}.jobs pj
-        INNER JOIN {{schema}}.jobs_state pr ON pr.job_id = pj.job_id
-        WHERE
-            pj.job_id = p_parent_job_id
-            AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-        FOR UPDATE OF pj;
-
-        -- A child its parent's handler starts lands only while that attempt holds the parent's row, share-locked to
-        -- commit after the parent's jobs row (docs/sql-internals.md, "Execution fence").
+        -- A child its parent's handler starts lands only while that attempt holds the parent's row, share-locked before
+        -- the parent's jobs row (docs/sql-internals.md, "Job lock order" and "Execution fence").
         IF p_parent_execution_number IS NOT NULL THEN
             SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
@@ -162,7 +132,18 @@ BEGIN
                     p_parent_job_id, p_parent_execution_number
                     USING ERRCODE = 'P0001';
             END IF;
-        ELSIF v_lineage IS NOT NULL THEN
+        END IF;
+
+        SELECT COALESCE(pj.lineage_root_job_id, pj.job_id), pj.correlation_key, pj.tenant_id
+        INTO v_lineage, v_parent_corr, v_parent_tenant
+        FROM {{schema}}.jobs pj
+        INNER JOIN {{schema}}.jobs_state pr ON pr.job_id = pj.job_id
+        WHERE
+            pj.job_id = p_parent_job_id
+            AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+        FOR UPDATE OF pj;
+
+        IF p_parent_execution_number IS NULL AND v_lineage IS NOT NULL THEN
             -- The read above answered from a snapshot older than a cancel it waited for, so the status is read again
             -- now that the parent's row is held (docs/sql-internals.md, "A read after a lock"). The fence is that read.
             SELECT 1 INTO v_parent_live
@@ -178,17 +159,42 @@ BEGIN
             RAISE EXCEPTION 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
                 USING ERRCODE = 'P0001';
         END IF;
+    END IF;
 
-        IF v_def_tenant_req = 20 /* TenantRequirementCode.Required */ AND v_tenant_id IS NULL AND v_parent_tenant IS NULL THEN
-            RAISE EXCEPTION 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.'
+    -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as
+    -- fenced rather than masked by a later tenant suspension.
+    IF p_tenant_name IS NOT NULL THEN
+        SELECT t.tenant_id, t.tenant_status_code INTO v_tenant_id, v_tenant_status
+        FROM {{schema}}.tenants t
+        WHERE t.tenant_name = p_tenant_name;
+
+        IF v_tenant_id IS NULL THEN
+            RAISE EXCEPTION 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.'
                 USING ERRCODE = 'P0001';
         END IF;
 
-        IF v_tenant_id IS NOT NULL AND v_parent_tenant IS NOT NULL AND v_tenant_id <> v_parent_tenant AND NOT p_tenant_override THEN
-            RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: a child TenantName differs from the parent tenant without an explicit override.'
+        IF v_tenant_status <> 10 /* TenantStatusCode.Active */ THEN
+            RAISE EXCEPTION 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.'
                 USING ERRCODE = 'P0001';
         END IF;
+    END IF;
 
+    IF v_def_tenant_req = 20 /* TenantRequirementCode.Required */ AND v_tenant_id IS NULL AND v_parent_tenant IS NULL THEN
+        RAISE EXCEPTION 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.'
+            USING ERRCODE = 'P0001';
+    END IF;
+
+    IF v_def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ AND p_tenant_name IS NOT NULL THEN
+        RAISE EXCEPTION 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.'
+            USING ERRCODE = 'P0001';
+    END IF;
+
+    IF v_tenant_id IS NOT NULL AND v_parent_tenant IS NOT NULL AND v_tenant_id <> v_parent_tenant AND NOT p_tenant_override THEN
+        RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: a child TenantName differs from the parent tenant without an explicit override.'
+            USING ERRCODE = 'P0001';
+    END IF;
+
+    IF p_parent_job_id IS NOT NULL THEN
         IF v_lane_id IS NOT NULL AND EXISTS (
             WITH RECURSIVE ancestors AS (
                 SELECT a.job_id, a.parent_job_id
@@ -249,11 +255,6 @@ BEGIN
             DO NOTHING
         RETURNING jobs.job_id AS inserted_job_id INTO v_job_id;
     ELSE
-        IF v_def_tenant_req = 20 /* TenantRequirementCode.Required */ AND v_tenant_id IS NULL THEN
-            RAISE EXCEPTION 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.'
-                USING ERRCODE = 'P0001';
-        END IF;
-
         INSERT INTO {{schema}}.jobs (
             job_kind_code,
             job_ref,
@@ -348,16 +349,23 @@ BEGIN
         RETURN QUERY SELECT 0::INT4, v_job_id, p_job_ref, 1 /* EnqueueJobAction.Inserted */::INT4;
     ELSE
         -- One read both checks and answers the held job, so a purge and a new holder between two reads cannot swap it.
-        SELECT j.job_id AS held_job_id, j.job_ref AS held_job_ref, j.tenant_id INTO v_held_id, v_held_ref, v_held_tenant
-        FROM {{schema}}.jobs j
-        WHERE
-            (p_parent_job_id IS NULL
-                AND j.namespace_id = v_ns_id
+        -- Root and child lookups are split so a cached generic plan always seeks its partial unique index.
+        IF p_parent_job_id IS NULL THEN
+            SELECT j.job_id AS held_job_id, j.job_ref AS held_job_ref, j.tenant_id INTO v_held_id, v_held_ref, v_held_tenant
+            FROM {{schema}}.jobs j
+            WHERE
+                j.namespace_id = v_ns_id
                 AND j.idempotency_key = p_idempotency_key
-                AND j.parent_job_id IS NULL)
-            OR (p_parent_job_id IS NOT NULL
-                AND j.parent_job_id = p_parent_job_id
-                AND j.idempotency_key = p_idempotency_key);
+                AND j.idempotency_key IS NOT NULL
+                AND j.parent_job_id IS NULL;
+        ELSE
+            SELECT j.job_id AS held_job_id, j.job_ref AS held_job_ref, j.tenant_id INTO v_held_id, v_held_ref, v_held_tenant
+            FROM {{schema}}.jobs j
+            WHERE
+                j.parent_job_id = p_parent_job_id
+                AND j.idempotency_key = p_idempotency_key
+                AND j.idempotency_key IS NOT NULL;
+        END IF;
 
         -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
         IF v_held_id IS NULL THEN
