@@ -6,15 +6,30 @@ import { BUILTIN_THEMES } from '../src/theme/themes';
 
 // The API refuses a query parameter a route does not declare, so the mock does too: each route's declared names,
 // from the OpenAPI document, keyed by method and by the path as a pattern.
-type OpenApiOperation = { parameters?: { name: string; in: string }[] };
+type OpenApiParameter = { name: string; in: string };
+type OpenApiParameterOrRef = OpenApiParameter | { $ref: string };
+type OpenApiOperation = { parameters?: OpenApiParameterOrRef[] };
 const openApi = JSON.parse(readFileSync(new URL('../../../../docs/reference/openapi.json', import.meta.url), 'utf8')) as {
   paths: Record<string, Record<string, OpenApiOperation>>;
+  components?: { parameters?: Record<string, OpenApiParameter> };
+};
+const resolveParameter = (entry: OpenApiParameterOrRef): OpenApiParameter | undefined => {
+  if ('$ref' in entry) {
+    const prefix = '#/components/parameters/';
+    return entry.$ref.startsWith(prefix) ? openApi.components?.parameters?.[entry.$ref.slice(prefix.length)] : undefined;
+  }
+  return entry;
 };
 const declaredQueries = Object.entries(openApi.paths).flatMap(([template, operations]) =>
   Object.entries(operations).map(([method, operation]) => ({
     method: method.toUpperCase(),
     path: new RegExp('^' + template.replace(/^\/v1\//, '').replace(/\{[^}]+\}/g, '[^/]+') + '$'),
-    names: new Set((operation.parameters ?? []).filter((p) => p.in === 'query').map((p) => p.name.toLowerCase()))
+    names: new Set(
+      (operation.parameters ?? [])
+        .map(resolveParameter)
+        .filter((p): p is OpenApiParameter => p?.in === 'query')
+        .map((p) => p.name.toLowerCase())
+    )
   }))
 );
 const undeclaredQuery = (method: string, path: string, url: URL): string | undefined => {
@@ -464,6 +479,13 @@ async function mockDashboard(
     if (path === 'alerts') return json(paged(options.alerts ?? []));
     if (path === 'workers') return json(paged(options.workers ?? []));
     if (path === 'schedules') return json(paged(options.schedules ?? []));
+    const scheduleMatch = options.schedules?.find((row) => {
+      const s = row as Record<string, unknown>;
+      return path === `schedules/${s.jobNamespace}/${s.jobName}/${s.scheduleName}`;
+    });
+    if (scheduleMatch && request.method() === 'GET') {
+      return json({ origin: 'declared', tenantName: null, inputFormat: null, inputText: null, ...(scheduleMatch as object) });
+    }
     if (path === 'tenants') return json(paged(options.tenants ?? []));
     // A worker's, an alert's, or a tenant's page reads the listed row its path names; any other is not found.
     const named = (rows: unknown[] | undefined, collection: string, key: string) =>
@@ -614,15 +636,22 @@ async function mockDashboard(
       inputUpdates++;
       return json({ action: 'applied', status: 'failed', version: jobVersion() });
     }
+    const jsonPayload = (body: unknown) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/octet-stream',
+        headers: { ...relayed, 'X-Acta-Payload-Format': '1' },
+        body: JSON.stringify(body)
+      });
     if (path === `jobs/${jobRef}/input`) {
       options.onInputRead?.();
-      return json({ invoiceId: 42 });
+      return jsonPayload({ invoiceId: 42 });
     }
     if (path === `jobs/${jobRef}/result`) {
       options.onResultRead?.();
-      return json({ sent: true });
+      return jsonPayload({ sent: true });
     }
-    if (path === `jobs/${jobRef}/checkpoints/signal/approval/value`) return json({ approved: false });
+    if (path === `jobs/${jobRef}/checkpoints/signal/approval/value`) return jsonPayload({ approved: false });
     if (path === `jobs/${jobRef}/signals/approval` && request.method() === 'POST') return json({ action: 'applied' });
     if (path === `jobs/${jobRef}/signals/approval` && request.method() === 'DELETE') {
       options.onClearSignal?.();
@@ -2690,8 +2719,8 @@ test('a timed pause is stated once on the schedule page, in its status panel, an
   const until = new Date(Date.now() + 190 * 60_000).toISOString();
   let schedule: object = { ...scheduleRow(30_000), status: 'paused', pausedUntilUtc: until };
   await mockDashboard(page, { controls: true });
-  await page.route('**/api/v1/schedules?*', (route) => route.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify({ items: [schedule], nextCursor: null, hasMore: false, pageSize: 100, totalCount: 1 })
+  await page.route('**/api/v1/schedules/billing/send-invoice/nightly', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ origin: 'declared', tenantName: null, inputFormat: null, inputText: null, ...schedule })
   }));
   await page.goto('/#/schedules/billing/send-invoice/nightly?ns=billing');
   await expect(page.getByRole('region', { name: 'Schedule status' }).getByRole('heading')).toHaveText('Schedule paused');
@@ -4133,8 +4162,8 @@ test('going back to an execution link shows its timeline again', async ({ page }
 test('a schedule past its evaluation envelope reads as overdue, a just-due one as active', async ({ page }) => {
   let agoMs = 10 * 60_000;
   await mockDashboard(page, { controls: false });
-  await page.route('**/api/v1/schedules?*', (route) => route.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify({ items: [scheduleRow(agoMs)], nextCursor: null, hasMore: false, pageSize: 100, totalCount: 1 })
+  await page.route('**/api/v1/schedules/billing/send-invoice/nightly', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ origin: 'declared', tenantName: null, inputFormat: null, inputText: null, ...scheduleRow(agoMs) })
   }));
   await page.goto('/#/schedules/billing/send-invoice/nightly?ns=billing');
   const status = page.getByRole('region', { name: 'Schedule status' });

@@ -14,6 +14,7 @@ import {
   payloadRoutes,
   permissionRefused,
   resetSessionForTests,
+  saveCalendarDraft,
   sessionExpired
 } from './api.ts';
 import { openLedgers } from './ledger.ts';
@@ -155,18 +156,26 @@ test('any HTTP response marks the backend online even when it is an error', asyn
   assert.equal(get(online), true);
 });
 
-test('controlRequest accepts typed 404 and 409 outcomes', async () => {
+test('controlRequest accepts typed 404, 409, and 422 outcomes and 201 creations', async () => {
   const responses = [
     new Response('{"action":"not-found"}', { status: 404 }),
-    new Response('{"action":"rejected"}', { status: 409 })
+    new Response('{"action":"rejected"}', { status: 409 }),
+    new Response('{"action":"applied","version":3,"contentHash":"h3","problems":[]}', { status: 201 }),
+    new Response('{"action":"rejected","version":null,"contentHash":null,"problems":["$.timeZone: required."]}', { status: 422 })
   ];
   globalThis.fetch = (async () => responses.shift()!) as typeof fetch;
 
   const notFound = await controlRequest('jobs/J1/pause', {}, { action: 'not-found' });
   const rejected = await controlRequest('jobs/J1/pause', {}, { action: 'not-found' });
+  const createdDraft = await saveCalendarDraft('billing', 'office-hours', 'availability', '{}', 2);
+  const invalidDraft = await saveCalendarDraft('billing', 'office-hours', 'availability', '{}', 2);
 
   assert.equal(notFound.action, 'not-found');
   assert.equal(rejected.action, 'rejected');
+  assert.equal(createdDraft.action, 'applied');
+  assert.equal(createdDraft.version, 3);
+  assert.equal(invalidDraft.action, 'rejected');
+  assert.deepEqual(invalidDraft.problems, ['$.timeZone: required.']);
 });
 
 test('a not-found problem that says what may have happened reads its title, then its detail', () => {
@@ -212,8 +221,14 @@ test('getNamespace reads the namespace route and answers null for its 404', asyn
 test('getJobInputJson reads the stored json input as text and answers null for every other answer', async () => {
   const requested: string[] = [];
   const responses = [
-    new Response('{"id": 9007199254740993}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
-    new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'Content-Type': 'application/octet-stream' } }),
+    new Response('{"id": 9007199254740993}', {
+      status: 200,
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Acta-Payload-Format': '1' }
+    }),
+    new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Acta-Payload-Format': '2' }
+    }),
     new Response(null, { status: 204 }),
     new Response('{"title":"Job not found."}', { status: 404 }),
     new Response('{"title":"Invalid request.","detail":"jobRef is not a valid job ref."}', { status: 400 })
@@ -242,8 +257,13 @@ test('getJobPayload reads a payload route: json as its exact text, bytes as base
       status: 200,
       headers: formatId === null ? { 'Content-Type': contentType } : { 'Content-Type': contentType, 'X-Acta-Payload-Format': formatId }
     });
+  const jsonBytes = (text: string, extra: Record<string, string> = {}) =>
+    new Response(text, {
+      status: 200,
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Acta-Payload-Format': '1', ...extra }
+    });
   const responses = [
-    new Response('{"count": 9007199254740993}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    jsonBytes('{"count": 9007199254740993}'),
     bytes('2'),
     bytes('1'),
     bytes('200'),
@@ -251,9 +271,10 @@ test('getJobPayload reads a payload route: json as its exact text, bytes as base
     new Response('{"title":"Job not found."}', { status: 404 }),
     new Response('{"title":"Invalid request.","detail":"kind is not a valid checkpoint kind."}', { status: 400 }),
     bytes(null),
+    bytes(''),
     bytes(null, 'text/html'),
-    new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json', 'Content-Length': '17' } }),
-    new Response('"0123456789abcdef"', { status: 200, headers: { 'Content-Type': 'application/json' } })
+    jsonBytes('{}', { 'Content-Length': '17' }),
+    jsonBytes('"0123456789abcdef"')
   ];
   globalThis.fetch = (async (input: URL | RequestInfo) => {
     requested.push(new URL(String(input)).pathname);
@@ -280,7 +301,8 @@ test('getJobPayload reads a payload route: json as its exact text, bytes as base
     () => read(payloadRoutes.checkpointValue('job_1', 'signals', 'approval')),
     (error: unknown) => error instanceof ApiError && error.status === 400 && error.detail === 'kind is not a valid checkpoint kind.'
   );
-  // Bytes without their format header, and any other content type, are not a payload.
+  // Bytes without their format header (missing or blank), and any other content type, are not a payload.
+  await assert.rejects(() => read(payloadRoutes.result('job_1')), notPayload);
   await assert.rejects(() => read(payloadRoutes.result('job_1')), notPayload);
   await assert.rejects(() => read(payloadRoutes.result('job_1')), notPayload);
   // Past the limit by its declared length, or by the bytes that arrive when none is declared.
@@ -312,7 +334,14 @@ const fleet = [
 ];
 
 test('every call names the ledger the page is on, the one it is given, or none', async () => {
-  const calls = ledgerCalls(() => new Response('{"action":"applied"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  const calls = ledgerCalls((_ledger, path) =>
+    path.endsWith('/input') || path.endsWith('/result')
+      ? new Response('{"ok":true}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/octet-stream', 'X-Acta-Payload-Format': '1' }
+        })
+      : new Response('{"action":"applied"}', { status: 200, headers: { 'Content-Type': 'application/json' } })
+  );
   try {
     await api('jobs');
     openLedgers(fleet, 'us');

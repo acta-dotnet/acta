@@ -19,7 +19,10 @@ function serve(...responses: (() => Response | Promise<Response>)[]): string[] {
 }
 
 const json = (text: string, headers: Record<string, string> = {}) => () =>
-  new Response(text, { status: 200, headers: { 'Content-Type': 'application/json', ...headers } });
+  new Response(text, {
+    status: 200,
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Acta-Payload-Format': '1', ...headers }
+  });
 const bytes = (formatId: number) => () =>
   new Response(new Uint8Array([65, 99, 105]), {
     status: 200,

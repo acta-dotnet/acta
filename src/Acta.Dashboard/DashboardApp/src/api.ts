@@ -276,17 +276,19 @@ export async function controlRequest<TResult extends { action: string }>(
   body: unknown,
   notFound: TResult,
   method: 'POST' | 'PUT' | 'DELETE' = 'POST',
-  versionConflict?: TResult
+  versionConflict?: TResult,
+  query?: Record<string, unknown>
 ): Promise<TResult> {
   const { response, body: parsed } = await request<unknown>({
     path,
+    query,
     method,
     body,
     headers: controlHeaders(),
-    acceptedStatuses: [404, 409]
+    acceptedStatuses: [404, 409, 422]
   });
 
-  // request() has already thrown on every status but a success, 404, and 409.
+  // request() has already thrown on every status but a success, 404, 409, and 422.
   if (parsed && typeof parsed === 'object' && 'action' in (parsed as object)) {
     return parsed as TResult;
   }
@@ -526,12 +528,58 @@ export interface DefinitionPerformanceInterval {
   failed: DefinitionPerformanceExecutions;
 }
 
-export interface ScheduleControlResponse {
-  action: ControlAction;
+export type ScheduleOrigin = 'declared' | 'dynamic';
+
+export interface ScheduleDetail {
+  jobNamespace: string;
+  jobName: string;
+  jobRef: string | null;
+  scheduleName: string;
+  expressionKind: string;
+  expression: string;
+  timeZoneId: string;
+  misfireStrategy: string;
+  nextOccurrenceAtUtc: string | null;
+  nextEvaluationAtUtc: string | null;
+  evaluationStatus: string;
+  status: string;
+  pausedUntilUtc: string | null;
+  createdAtUtc: string;
+  modifiedAtUtc: string;
+  version: number;
+  maxOutstanding: number;
+  outstandingCount: number;
+  fullBehavior: string;
+  scheduledDelivery: string;
+  expireAfterSeconds: number | null;
+  expireAction: string | null;
+  availabilityCalendarName: string | null;
+  startAtUtc: string | null;
+  endBeforeUtc: string | null;
+  origin: ScheduleOrigin;
+  tenantName: string | null;
+  inputFormat: string | null;
+  inputText: string | null;
 }
 
-// Schedule pause/resume/trigger live at schedules/{ns}/{job}/{schedule}/{action} and return
-// ScheduleControlResponse; ScheduleControls.svelte drives all three through useControlMutation
+export interface ScheduleControlResponse {
+  action: ControlAction;
+  reason?: string | null;
+}
+
+export async function getSchedule(
+  jobNamespace: string,
+  jobName: string,
+  scheduleName: string,
+  signal?: AbortSignal
+): Promise<ScheduleDetail | null> {
+  const path = `schedules/${encodeURIComponent(jobNamespace)}/${encodeURIComponent(jobName)}/${encodeURIComponent(scheduleName)}`;
+  const { response, body } = await request<ScheduleDetail>({ path, signal, acceptedStatuses: [404] });
+  return response.status === 404 ? null : body;
+}
+
+// Schedule pause/resume/trigger/remove live at schedules/{ns}/{job}/{schedule}[/{action}] and
+// return ScheduleControlResponse; ScheduleControls.svelte drives all four through useControlMutation
 // (controlRequest, above) rather than a per-verb fetch function.
 
 // Read-only forecast of a schedule's upcoming fire instants (effective expression/timezone plus the
@@ -651,9 +699,9 @@ export async function previewCalendar(
   );
 }
 
-// POST calendars/{ns}/{name}/drafts: applied (200) with the new version and its content hash, already-in-state
-// (200) with the latest version when it holds the same definition, rejected (409) with the compiler's problems,
-// version-conflict (409) when the latest version moved. The definition is the operator's JSON text, spliced
+// POST calendars/{ns}/{name}/drafts: applied (201) with the new version and its content hash, already-in-state
+// (200) with the latest version when it holds the same definition, rejected (422) with the compiler's problems,
+// or version-conflict / role mismatch (409). The definition is the operator's JSON text, spliced
 // into the body verbatim as the `definition` object.
 export interface CalendarDraftResponse {
   action: ControlAction | 'already-in-state';
@@ -836,13 +884,35 @@ export const payloadRoutes = {
     `jobs/${encodeURIComponent(jobRef)}/checkpoints/${encodeURIComponent(kind)}/${encodeURIComponent(name)}/value`
 };
 
-// GET /jobs/{jobRef}/input answers the stored input itself: the JSON text of a json input, read as text so every
-// digit is kept. Null when the job has no input, is gone, or stores another format, which travels as raw bytes.
+const JSON_FORMAT_ID = 1;
+
+function parsePayloadFormatHeader(response: Response): number | null {
+  const raw = response.headers.get('X-Acta-Payload-Format')?.trim() ?? '';
+  if (!/^\d{1,3}$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return parsed >= 0 && parsed <= 255 ? parsed : null;
+}
+
+function decodeStrictJsonUtf8(bytes: Uint8Array): string | null {
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    JSON.parse(text);
+    return text;
+  } catch {
+    return null;
+  }
+}
+
+// GET /jobs/{jobRef}/input answers the stored payload bytes as application/octet-stream with X-Acta-Payload-Format.
+// When the format is JSON (1) and the bytes are valid UTF-8 JSON, return the raw text so every digit is kept;
+// otherwise return null (no input, job gone, non-JSON format, or malformed stored JSON).
 export async function getJobInputJson(jobRef: string, options: { signal?: AbortSignal } = {}): Promise<string | null> {
   const response = await send(apiUrl(payloadRoutes.input(jobRef)), { signal: options.signal });
   if (response.status === 204 || response.status === 404) return null;
   if (!response.ok) throw await problemError(response);
-  return response.headers.get('Content-Type')?.startsWith('application/json') ? await response.text() : null;
+  const isOctet = response.headers.get('Content-Type')?.startsWith('application/octet-stream') === true;
+  if (!isOctet || parsePayloadFormatHeader(response) !== JSON_FORMAT_ID) return null;
+  return decodeStrictJsonUtf8(new Uint8Array(await response.arrayBuffer()));
 }
 
 // Saves what a payload route answers as a file. A link the browser follows itself can name no ledger, so the body is
@@ -860,24 +930,23 @@ export async function downloadPayload(path: string, fileName: string): Promise<v
   setTimeout(() => URL.revokeObjectURL(url));
 }
 
-// What one payload route answered: a json body as its exact text, any other body as base64 under its format id (1
-// there is stored json that is not strict JSON), nothing stored, or a body past the limit, which is never held.
+// What one payload route answered: valid JSON bytes (format 1) as exact text, any other body (or malformed JSON
+// under format 1) as base64 under its format id, nothing stored, or a body past the limit, which is never held.
 export type PayloadRead =
   | { kind: 'json'; text: string }
   | { kind: 'bytes'; formatId: number; base64: string }
   | { kind: 'none' }
   | { kind: 'over'; byteLength: number };
 
-// Reads one payload route (payloadRoutes). Only the two shapes the routes serve are a payload: application/json, and
-// application/octet-stream with X-Acta-Payload-Format. Any other answer, such as a sign-in page a proxy put in its
-// place, throws, as does a 404 for a job that is gone.
+// Reads one payload route (payloadRoutes). Every payload route answers application/octet-stream with
+// X-Acta-Payload-Format; any other answer, such as a sign-in page a proxy put in its place, throws, as does a 404
+// for a job that is gone.
 export async function getJobPayload(path: string, options: { signal?: AbortSignal; limit: number }): Promise<PayloadRead> {
   const response = await send(apiUrl(path), { signal: options.signal });
   if (response.status === 204) return { kind: 'none' };
   if (!response.ok) throw await problemError(response);
-  const json = response.headers.get('Content-Type')?.startsWith('application/json') === true;
-  const formatId = Number(response.headers.get('X-Acta-Payload-Format') ?? NaN);
-  if (!json && !(response.headers.get('Content-Type')?.startsWith('application/octet-stream') && Number.isInteger(formatId))) {
+  const formatId = parsePayloadFormatHeader(response);
+  if (!(response.headers.get('Content-Type')?.startsWith('application/octet-stream') && formatId !== null)) {
     await response.body?.cancel();
     throw new ApiError(response.status, 'Not a payload.', 'The server answered with something other than the stored payload.', null);
   }
@@ -888,7 +957,10 @@ export async function getJobPayload(path: string, options: { signal?: AbortSigna
   }
   const body = await readUpTo(response, options.limit);
   if (typeof body === 'number') return { kind: 'over', byteLength: body };
-  if (json) return { kind: 'json', text: new TextDecoder().decode(body) };
+  if (formatId === JSON_FORMAT_ID) {
+    const text = decodeStrictJsonUtf8(body);
+    if (text !== null) return { kind: 'json', text };
+  }
   let binary = '';
   for (const byte of body) binary += String.fromCharCode(byte);
   return { kind: 'bytes', formatId, base64: btoa(binary) };

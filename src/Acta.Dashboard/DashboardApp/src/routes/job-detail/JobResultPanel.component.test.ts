@@ -8,7 +8,10 @@ describe('JobResultPanel', () => {
   it('reads a stored result from its own route and offers it for download', async () => {
     const fetch = vi.fn(
       async (_input: URL | RequestInfo) =>
-        new Response('{"sent":true}', { status: 200, headers: { 'Content-Type': 'application/json' } })
+        new Response('{"sent":true}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/octet-stream', 'X-Acta-Payload-Format': '1' }
+        })
     );
     vi.stubGlobal('fetch', fetch);
     const { container } = render(JobResultPanel, { jobRef, formatId: 1, byteLength: 13, version: '1|13|t1' });

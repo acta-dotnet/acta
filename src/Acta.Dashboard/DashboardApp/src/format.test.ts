@@ -5,10 +5,12 @@ import { JOB_STATUSES, consecutiveFailuresText, displayFormatter, failureCountTe
 
 test("the jobs filter offers every status the server's jobs list accepts", () => {
   const openApi = JSON.parse(readFileSync(new URL('../../../../docs/reference/openapi.json', import.meta.url), 'utf8'));
-  const status = openApi.paths['/v1/jobs'].get.parameters.find((p: { name: string }) => p.name === 'status');
-  // An open code: the parameter references its family, whose known values the server writes and accepts.
+  const status = openApi.paths['/v1/jobs'].get.parameters
+    .map((p: { $ref?: string; name?: string }) => (p.$ref ? openApi.components.parameters[p.$ref.split('/').pop()!] : p))
+    .find((p: { name: string }) => p.name === 'status');
+  // A code family: the parameter references its schema, whose standard enum lists the values the server writes and accepts.
   const family = openApi.components.schemas[status.schema.$ref.split('/').pop()];
-  const known: string[] = family['x-acta-known-values'];
+  const known: string[] = family.enum;
   assert.deepEqual([...JOB_STATUSES].sort(), known.filter((s: string) => s !== 'unspecified').sort());
 });
 

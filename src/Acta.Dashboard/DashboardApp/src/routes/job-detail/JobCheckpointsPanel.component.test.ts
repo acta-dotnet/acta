@@ -42,7 +42,8 @@ function serveValues(...responses: (() => Response)[]): string[] {
   return paths;
 }
 
-const json = (text: string) => () => new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } });
+const json = (text: string) => () =>
+  new Response(text, { status: 200, headers: { 'Content-Type': 'application/octet-stream', 'X-Acta-Payload-Format': '1' } });
 
 function toggle(container: HTMLElement, open: boolean): void {
   const details = container.querySelector('details')!;

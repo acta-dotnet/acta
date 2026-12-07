@@ -1,7 +1,5 @@
 <script lang="ts" generics="T">
-  import { get } from 'svelte/store';
   import { createQuery, createInfiniteQuery, useQueryClient } from '@tanstack/svelte-query';
-  import { createVirtualizer } from '@tanstack/svelte-virtual';
   import { api, type Paged } from '../../api';
   import { keys, listPage } from '../../query';
   import {
@@ -19,7 +17,7 @@
     type PagingState
   } from './paging';
   import type { CellMap, ColumnDef } from './types';
-  import { renderedVirtualRows } from './virtualRows';
+  import { computeVirtualWindow, renderedVirtualRows } from './virtualRows';
   import { livePaused, listRefetchInterval } from '../../polling';
   import { appearance, gridRowHeight } from '../../theme/appearance';
   import { displayFormatter } from '../../format';
@@ -91,6 +89,8 @@
   const VIRTUAL_THRESHOLD = 100; // small pages render whole; spacer churn is not worth it below this
   let paging: PagingState = $state(createPagingState(''));
   let scrollEl: HTMLDivElement | null = $state(null);
+  let scrollTop = $state(0);
+  let viewportHeight = $state(0);
 
   const requestFilters = $derived(filters());
   const filterKey = $derived(JSON.stringify(requestFilters));
@@ -193,6 +193,7 @@
   }
   function jumpToTop(): void {
     restartedFor = head?.dataUpdatedAt ?? 0;
+    scrollTop = 0;
     scrollEl?.scrollTo({ top: 0 });
     // Drop accumulated history so the feed restarts from the (already fresh) first page.
     queryClient.resetQueries({ queryKey: keys.feed(endpoint, { ...requestFilters, pageSize }) });
@@ -201,39 +202,34 @@
     paging = exactCountPaging(paging, filterKey);
   }
   function onScroll(): void {
-    if (!isFeed || !scrollEl || !feed) return;
+    if (!scrollEl) return;
+    scrollTop = scrollEl.scrollTop;
+    if (!isFeed || !feed) return;
     const nearBottom = scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 4 * ROW_HEIGHT;
     if (nearBottom && feed.hasNextPage && !feed.isFetchingNextPage) feed.fetchNextPage();
   }
 
+  $effect(() => {
+    const el = scrollEl;
+    if (!el) return;
+    viewportHeight = el.clientHeight;
+    scrollTop = el.scrollTop;
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      viewportHeight = el.clientHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
   // Virtualize only long lists; spacer rows keep real <table> semantics for the accessibility pass.
   const virtual = $derived(items.length > VIRTUAL_THRESHOLD);
-  const virtualizer = createVirtualizer<HTMLDivElement, HTMLTableRowElement>({
-    count: 0,
-    getScrollElement: () => scrollEl,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 12
-  });
-  $effect(() => {
-    // get() reads without subscribing: setOptions triggers the store, and a tracked read would loop.
-    get(virtualizer).setOptions({
-      count: virtual ? items.length : 0,
-      getScrollElement: () => scrollEl,
-      estimateSize: () => ROW_HEIGHT,
-      overscan: 12
-    });
-  });
-  // The virtualizer keeps the sizes it has estimated. A text size or density that changes under a drawn list
-  // makes them wrong, so they are thrown away.
-  $effect(() => {
-    void ROW_HEIGHT;
-    get(virtualizer).measure();
-  });
-  const vRows = $derived(virtual ? $virtualizer.getVirtualItems() : []);
+  const vRows = $derived(virtual ? computeVirtualWindow(items.length, ROW_HEIGHT, scrollTop, viewportHeight, 12) : []);
   const safeVRows = $derived(renderedVirtualRows(vRows, items, rowKey));
+  const totalVirtualHeight = $derived(items.length * ROW_HEIGHT);
   const padTop = $derived(safeVRows.length > 0 ? safeVRows[0].virtualRow.start : 0);
   const padBottom = $derived(
-    safeVRows.length > 0 ? Math.max(0, $virtualizer.getTotalSize() - safeVRows[safeVRows.length - 1].virtualRow.end) : 0
+    safeVRows.length > 0 ? Math.max(0, totalVirtualHeight - safeVRows[safeVRows.length - 1].virtualRow.end) : 0
   );
 </script>
 
