@@ -21,4 +21,7 @@ internal enum DbDefault
 
     /// <summary>Numeric one. Compatible with the integer kinds.</summary>
     One = 3,
+
+    /// <summary>Numeric ten. Compatible with the integer kinds (used for default code 10).</summary>
+    Ten = 4,
 }

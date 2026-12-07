@@ -36,7 +36,15 @@ SELECT FROM set_config('acta.purge_expired_jobs_eligible', ARRAY(
     FROM json_to_recordset(current_setting('acta.purge_expired_jobs_candidates')::json) AS k (job_id BIGINT)
     INNER JOIN {{schema}}.jobs j ON j.job_id = k.job_id
     WHERE
-        NOT EXISTS (
+        (
+            @p_protected_job_ids IS NULL
+            OR NOT EXISTS (
+                SELECT 1
+                FROM jsonb_to_recordset(@p_protected_job_ids::jsonb) AS p (job_id BIGINT)
+                WHERE p.job_id = k.job_id
+            )
+        )
+        AND NOT EXISTS (
             SELECT 1
             FROM ancestors c
             INNER JOIN {{schema}}.jobs_state ar ON ar.job_id = c.ancestor_job_id

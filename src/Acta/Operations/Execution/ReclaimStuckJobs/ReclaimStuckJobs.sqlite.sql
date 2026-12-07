@@ -97,7 +97,7 @@ SELECT
     j.job_id,
     j.definition_id,
     j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
+    j.lineage_root_job_id,
     r.execution_number,
     'Lane had no live head; crash recovery released its lowest Blocked member.',
     1 /* JobPayloadFormat.Json */,
@@ -187,7 +187,7 @@ SELECT
     j.job_id,
     j.definition_id,
     j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
+    j.lineage_root_job_id,
     r.leased_by_worker_id,
     r.execution_number,
     CASE
@@ -318,7 +318,7 @@ DROP TABLE IF EXISTS temp._reclaim_policy_paused;
 
 CREATE TEMP TABLE _reclaim_policy_paused AS
 SELECT js.schedule_id, js.schedule_name, MIN(j.job_id) AS job_id, j.namespace_id, j.definition_id, j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, r.execution_number
+    j.lineage_root_job_id, r.execution_number
 FROM temp._reclaim_jobs rj
 INNER JOIN {{schema}}.jobs j ON j.job_id = rj.job_id
 INNER JOIN {{schema}}.jobs_state r ON r.job_id = rj.job_id

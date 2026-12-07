@@ -69,4 +69,31 @@ public sealed class ProviderMigrationOwnershipTests
             $"Names over {SqlIdentifierSyntax.BareIdentifierMaxLength} characters: " + string.Join(", ", tooLong)
         );
     }
+
+    [Fact]
+    public void All_providers_share_one_baseline_filename_and_postgres_migrations_have_no_do_blocks()
+    {
+        var root = IntegrationConfig.FindRepoRoot();
+        var baselines = Providers
+            .Select(provider =>
+            {
+                var files = Directory
+                    .GetFiles(Path.Combine(root, "src", provider, "Migrations"), "M*_init.sql")
+                    .Select(Path.GetFileName)
+                    .ToArray();
+                return Assert.Single(files)!;
+            })
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Single(baselines);
+
+        var pgDoBlocks = Directory
+            .GetFiles(Path.Combine(root, "src", "Acta.Postgres", "Migrations"), "*.sql")
+            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"\bDO\s+\$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            .Select(Path.GetFileName)
+            .ToArray();
+
+        Assert.Empty(pgDoBlocks);
+    }
 }

@@ -10,5 +10,6 @@ internal sealed record PurgeExpiredEventsCommand(
     DateTime CutoffUtc,
     int BatchSize,
     DateTime AfterCreatedUtc,
-    long AfterEventId
+    long AfterEventId,
+    string? ProtectedJobIdsJson = null
 );

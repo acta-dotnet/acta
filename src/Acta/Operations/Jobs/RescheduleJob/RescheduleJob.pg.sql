@@ -25,11 +25,11 @@ SELECT
 FROM set_config('acta.reschedule_job_target', ARRAY(
     SELECT reschedule_job_lock.job_id
     FROM (
-        SELECT j.job_id
-        FROM {{schema}}.jobs j
-        JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-        WHERE j.job_id = @p_job_id
-        FOR UPDATE
+        SELECT r.job_id
+        FROM {{schema}}.jobs_state r
+        JOIN {{schema}}.jobs j ON j.job_id = r.job_id
+        WHERE r.job_id = @p_job_id
+        FOR UPDATE OF r, j
     ) reschedule_job_lock
 )::TEXT, true);
 
@@ -156,7 +156,7 @@ INSERT INTO {{schema}}.events (
 SELECT
     19 /* EventCode.JobRescheduled */, now(), s.namespace_id,
     4 /* EntityCode.Job */, @p_job_id,
-    s.definition_id, s.tenant_id, COALESCE(s.lineage_root_job_id, @p_job_id),
+    s.definition_id, s.tenant_id, s.lineage_root_job_id,
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM json_to_recordset(current_setting('acta.reschedule_job_decision')::json) AS s (

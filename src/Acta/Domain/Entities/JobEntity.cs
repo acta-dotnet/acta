@@ -29,6 +29,7 @@ namespace Acta;
     Name = "ix_jobs_namespace_created",
     Columns = ["namespace_id", "created_at_utc", "job_id"],
     Descending = ["created_at_utc", "job_id"],
+    OptimizeForSequentialKey = true,
     Usage = "dashboard_grid"
 )]
 [DbIndex(
@@ -85,8 +86,8 @@ internal sealed class JobEntity : IEntity<long>
     /// <summary>
     /// Identifies the lineage tree this Job belongs to. <c>NULL</c> for root jobs (the root is its own
     /// <see cref="Id"/>); children carry <c>parent.LineageRootJobId</c>. Set at INSERT, never mutated.
-    /// Event-emitting routines resolve the effective root as <c>COALESCE(lineage_root_job_id, job_id)</c> so a
-    /// root's own events still land on the <c>events</c> lineage timeline index.
+    /// Event-emitting routines copy <c>lineage_root_job_id</c> directly (staying <c>NULL</c> on root job-subject
+    /// events so root events stay off the partial lineage index); lineage readers coalesce with <c>entity_id</c>.
     /// </summary>
     [DbColumn("lineage_root_job_id", DbKind.Int64)]
     public long? LineageRootJobId { get; init; }

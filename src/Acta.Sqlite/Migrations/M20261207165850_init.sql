@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS {{schema}}.definitions (
     result_format_id integer NOT NULL,
     result_format_name text NOT NULL,
     tenant_requirement_code integer NOT NULL,
+    manifest text NOT NULL,
+    input_template_json text NULL,
     job_priority_code integer NOT NULL,
     job_priority_code_override integer NULL,
     job_priority_code_effective integer AS (COALESCE(job_priority_code_override, job_priority_code)) STORED,
@@ -122,9 +124,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.definitions (
     description_effective text AS (COALESCE(description_override, description)) STORED,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
-    version integer DEFAULT 0 NOT NULL,
-    manifest text NOT NULL,
-    input_template_json text NULL
+    version integer DEFAULT 0 NOT NULL
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
     , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds > 0)
@@ -145,7 +145,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.deployments (
     deployment_version text NOT NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
     , CONSTRAINT pk_deployments PRIMARY KEY (namespace_id, deployment_version)
-) STRICT;
+) WITHOUT ROWID, STRICT;
 
 -- events
 CREATE TABLE IF NOT EXISTS {{schema}}.events (
@@ -170,7 +170,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.events (
     , CONSTRAINT ck_events_details_format_id_byte CHECK (details_format_id BETWEEN 0 AND 255)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_lineage_timeline ON {{schema}}_events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_namespace_timeline ON {{schema}}_events (namespace_id, event_code, created_at_utc, event_id);
+CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_alertable ON {{schema}}_events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1));
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_entity_timeline ON {{schema}}_events (entity_code, entity_id, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_namespace_created ON {{schema}}_events (namespace_id, created_at_utc DESC, event_id DESC);
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_duration ON {{schema}}_events (namespace_id, definition_id, created_at_utc) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL;
@@ -279,7 +279,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.locks (
     , CONSTRAINT pk_locks PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot)
     , CONSTRAINT ck_locks_slot CHECK (slot >= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0))
     , CONSTRAINT ck_locks_next_start CHECK ((lock_kind_code <> 30 OR next_start_at_utc IS NOT NULL) AND (lock_kind_code NOT IN (10, 20, 40) OR next_start_at_utc IS NULL))
-) STRICT;
+) WITHOUT ROWID, STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_locks_reclaim_expired ON {{schema}}_locks (expires_at_utc);
 
 -- namespaces
@@ -290,10 +290,10 @@ CREATE TABLE IF NOT EXISTS {{schema}}.namespaces (
     description text NULL,
     namespace_status_code integer NOT NULL,
     deployment_version text NULL,
+    recovery_due_at_utc integer NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
-    version integer DEFAULT 0 NOT NULL,
-    recovery_due_at_utc integer NULL
+    version integer DEFAULT 0 NOT NULL
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_namespaces_name ON {{schema}}_namespaces (namespace_name);
 
@@ -322,43 +322,6 @@ CREATE TABLE IF NOT EXISTS {{schema}}.calendars (
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_calendars_namespace_name_version ON {{schema}}_calendars (namespace_id, calendar_name, version);
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_calendars_current ON {{schema}}_calendars (namespace_id, calendar_name) WHERE calendar_status_code = 20;
 
--- schedules
-CREATE TABLE IF NOT EXISTS {{schema}}.schedules (
-    schedule_id integer PRIMARY KEY AUTOINCREMENT,
-    namespace_id integer NOT NULL,
-    job_id integer NULL,
-    definition_id integer NOT NULL,
-    schedule_name text NOT NULL,
-    expression text NOT NULL,
-    time_zone_id text NOT NULL,
-    expression_kind_code integer NOT NULL,
-    misfire_strategy_code integer NOT NULL,
-    interval_anchor_at_utc integer NULL,
-    timing_fingerprint text NOT NULL,
-    max_outstanding integer NOT NULL,
-    full_behavior_code integer NOT NULL,
-    expire_after_seconds integer NULL,
-    expire_action_code integer NULL,
-    availability_calendar_name text NULL,
-    start_at_utc integer NULL,
-    end_before_utc integer NULL,
-    schedule_status_code integer NOT NULL,
-    paused_until_utc integer NULL,
-    description text NULL,
-    pause_message text NULL,
-    created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
-    modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
-    version integer DEFAULT 0 NOT NULL
-    , CONSTRAINT ck_schedules_paused_pair CHECK (schedule_status_code = 30 OR paused_until_utc IS NULL)
-    , CONSTRAINT ck_schedules_max_outstanding CHECK (max_outstanding >= 1)
-    , CONSTRAINT ck_schedules_expire_pair CHECK ((expire_after_seconds IS NULL AND expire_action_code IS NULL) OR (expire_after_seconds IS NOT NULL AND expire_action_code IS NOT NULL))
-    , CONSTRAINT ck_schedules_expire_after CHECK (expire_after_seconds IS NULL OR expire_after_seconds > 0)
-    , CONSTRAINT ck_schedules_bounds CHECK (start_at_utc IS NULL OR end_before_utc IS NULL OR start_at_utc < end_before_utc)
-    , CONSTRAINT fk_schedules_definitions FOREIGN KEY (definition_id) REFERENCES {{schema}}_definitions (definition_id)
-) STRICT;
-CREATE INDEX IF NOT EXISTS {{schema}}.ix_schedules_job ON {{schema}}_schedules (job_id, schedule_id) WHERE job_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_schedules_definition_name ON {{schema}}_schedules (definition_id, schedule_name);
-
 -- schedules_state
 CREATE TABLE IF NOT EXISTS {{schema}}.schedules_state (
     schedule_id integer NOT NULL,
@@ -367,8 +330,8 @@ CREATE TABLE IF NOT EXISTS {{schema}}.schedules_state (
     next_evaluation_at_utc integer NULL,
     evaluation_status_code integer NOT NULL,
     outstanding_count integer DEFAULT 0 NOT NULL,
-    version integer DEFAULT 0 NOT NULL,
-    modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
+    modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
+    version integer DEFAULT 0 NOT NULL
     , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id)
     , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
 ) STRICT;
@@ -405,7 +368,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.tags (
     , CONSTRAINT pk_tags PRIMARY KEY (entity_code, entity_id, tag_name)
     , CONSTRAINT ck_tags_entity_id CHECK (entity_id > 0)
     , CONSTRAINT ck_tags_value_search CHECK ((tag_value IS NULL AND tag_value_search IS NULL) OR (tag_value IS NOT NULL AND tag_value_search IS NOT NULL))
-) STRICT;
+) WITHOUT ROWID, STRICT;
 
 -- tenants
 CREATE TABLE IF NOT EXISTS {{schema}}.tenants (
@@ -419,6 +382,52 @@ CREATE TABLE IF NOT EXISTS {{schema}}.tenants (
     version integer DEFAULT 0 NOT NULL
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_tenants_name ON {{schema}}_tenants (tenant_name);
+
+-- schedules
+CREATE TABLE IF NOT EXISTS {{schema}}.schedules (
+    schedule_id integer PRIMARY KEY AUTOINCREMENT,
+    namespace_id integer NOT NULL,
+    job_id integer NULL,
+    definition_id integer NOT NULL,
+    schedule_name text NOT NULL,
+    schedule_origin_code integer DEFAULT 10 NOT NULL,
+    expression text NOT NULL,
+    time_zone_id text NOT NULL,
+    expression_kind_code integer NOT NULL,
+    misfire_strategy_code integer NOT NULL,
+    interval_anchor_at_utc integer NULL,
+    timing_fingerprint text NOT NULL,
+    max_outstanding integer NOT NULL,
+    full_behavior_code integer NOT NULL,
+    expire_after_seconds integer NULL,
+    expire_action_code integer NULL,
+    availability_calendar_name text NULL,
+    start_at_utc integer NULL,
+    end_before_utc integer NULL,
+    tenant_id integer NULL,
+    input_format_id integer NULL,
+    input blob NULL,
+    schedule_status_code integer NOT NULL,
+    paused_until_utc integer NULL,
+    description text NULL,
+    pause_message text NULL,
+    created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
+    modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
+    version integer DEFAULT 0 NOT NULL
+    , CONSTRAINT ck_schedules_paused_pair CHECK (schedule_status_code = 30 OR paused_until_utc IS NULL)
+    , CONSTRAINT ck_schedules_max_outstanding CHECK (max_outstanding >= 1)
+    , CONSTRAINT ck_schedules_expire_pair CHECK ((expire_after_seconds IS NULL AND expire_action_code IS NULL) OR (expire_after_seconds IS NOT NULL AND expire_action_code IS NOT NULL))
+    , CONSTRAINT ck_schedules_expire_after CHECK (expire_after_seconds IS NULL OR expire_after_seconds > 0)
+    , CONSTRAINT ck_schedules_bounds CHECK (start_at_utc IS NULL OR end_before_utc IS NULL OR start_at_utc < end_before_utc)
+    , CONSTRAINT ck_schedules_input_pair CHECK ((input_format_id IS NULL AND input IS NULL) OR (input_format_id = 0 AND input IS NULL) OR (input_format_id IS NOT NULL AND input_format_id <> 0 AND input IS NOT NULL))
+    , CONSTRAINT ck_schedules_dynamic_payload CHECK (job_id IS NULL OR (tenant_id IS NULL AND input_format_id IS NULL))
+    , CONSTRAINT ck_schedules_input_format_id_byte CHECK (input_format_id BETWEEN 0 AND 255)
+    , CONSTRAINT fk_schedules_definitions FOREIGN KEY (definition_id) REFERENCES {{schema}}_definitions (definition_id)
+    , CONSTRAINT fk_schedules_tenants FOREIGN KEY (tenant_id) REFERENCES {{schema}}_tenants (tenant_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS {{schema}}.ix_schedules_job ON {{schema}}_schedules (job_id, schedule_id) WHERE job_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS {{schema}}.ix_schedules_tenant ON {{schema}}_schedules (namespace_id, tenant_id, schedule_id) WHERE tenant_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_schedules_definition_name ON {{schema}}_schedules (definition_id, schedule_name);
 
 -- workers
 CREATE TABLE IF NOT EXISTS {{schema}}.workers (
@@ -614,13 +623,13 @@ SELECT
     CASE e.entity_code WHEN 0 THEN 'unspecified' WHEN 1 THEN 'alert' WHEN 2 THEN 'calendar' WHEN 3 THEN 'definition' WHEN 4 THEN 'job' WHEN 5 THEN 'namespace' WHEN 6 THEN 'tenant' WHEN 7 THEN 'worker' END AS entity,
     e.entity_code,
     e.entity_id,
-    CASE e.event_code WHEN 0 THEN 'unspecified' WHEN 1 THEN 'alert.acknowledged' WHEN 2 THEN 'alert.resolved' WHEN 3 THEN 'calendar.archived' WHEN 4 THEN 'calendar.draft-saved' WHEN 5 THEN 'calendar.published' WHEN 6 THEN 'definition.overrides-updated' WHEN 7 THEN 'definition.retired' WHEN 8 THEN 'job.cancelled' WHEN 9 THEN 'job.execution-failed' WHEN 10 THEN 'job.execution-orphaned' WHEN 11 THEN 'job.execution-succeeded' WHEN 12 THEN 'job.execution-yielded' WHEN 13 THEN 'job.failed' WHEN 14 THEN 'job.input-updated' WHEN 15 THEN 'job.note-recorded' WHEN 16 THEN 'job.paused' WHEN 18 THEN 'job.reprioritized' WHEN 19 THEN 'job.rescheduled' WHEN 20 THEN 'job.restarted' WHEN 21 THEN 'job.resumed' WHEN 22 THEN 'job.signal-cleared' WHEN 23 THEN 'job.signal-raised' WHEN 24 THEN 'job.slept' WHEN 25 THEN 'job.state-reset' WHEN 26 THEN 'job.suspended' WHEN 27 THEN 'job.wait-expired' WHEN 28 THEN 'namespace.deployed' WHEN 29 THEN 'namespace.resumed' WHEN 30 THEN 'namespace.suspended' WHEN 31 THEN 'namespace.updated' WHEN 32 THEN 'outbox.discarded' WHEN 33 THEN 'outbox.requeued' WHEN 34 THEN 'schedule.admitted' WHEN 35 THEN 'schedule.evaluation-failed' WHEN 36 THEN 'schedule.orphaned' WHEN 37 THEN 'schedule.pause-expired' WHEN 38 THEN 'schedule.paused' WHEN 39 THEN 'schedule.resumed' WHEN 40 THEN 'schedule.retimed' WHEN 41 THEN 'schedule.skipped' WHEN 42 THEN 'schedule.triggered' WHEN 43 THEN 'tenant.resumed' WHEN 44 THEN 'tenant.suspended' WHEN 45 THEN 'tenant.updated' WHEN 46 THEN 'worker.died' WHEN 47 THEN 'worker.started' WHEN 48 THEN 'worker.stopped' END AS event,
+    CASE e.event_code WHEN 0 THEN 'unspecified' WHEN 1 THEN 'alert.acknowledged' WHEN 2 THEN 'alert.resolved' WHEN 3 THEN 'calendar.archived' WHEN 4 THEN 'calendar.draft-saved' WHEN 5 THEN 'calendar.published' WHEN 6 THEN 'definition.overrides-updated' WHEN 7 THEN 'definition.retired' WHEN 8 THEN 'job.cancelled' WHEN 9 THEN 'job.execution-failed' WHEN 10 THEN 'job.execution-orphaned' WHEN 11 THEN 'job.execution-succeeded' WHEN 12 THEN 'job.execution-yielded' WHEN 13 THEN 'job.failed' WHEN 14 THEN 'job.input-updated' WHEN 15 THEN 'job.note-recorded' WHEN 16 THEN 'job.paused' WHEN 18 THEN 'job.reprioritized' WHEN 19 THEN 'job.rescheduled' WHEN 20 THEN 'job.restarted' WHEN 21 THEN 'job.resumed' WHEN 22 THEN 'job.signal-cleared' WHEN 23 THEN 'job.signal-raised' WHEN 24 THEN 'job.slept' WHEN 25 THEN 'job.state-reset' WHEN 26 THEN 'job.suspended' WHEN 27 THEN 'job.wait-expired' WHEN 28 THEN 'namespace.deployed' WHEN 29 THEN 'namespace.resumed' WHEN 30 THEN 'namespace.suspended' WHEN 31 THEN 'namespace.updated' WHEN 32 THEN 'outbox.discarded' WHEN 33 THEN 'outbox.requeued' WHEN 34 THEN 'schedule.admitted' WHEN 35 THEN 'schedule.evaluation-failed' WHEN 36 THEN 'schedule.orphaned' WHEN 37 THEN 'schedule.pause-expired' WHEN 38 THEN 'schedule.paused' WHEN 39 THEN 'schedule.resumed' WHEN 40 THEN 'schedule.retimed' WHEN 41 THEN 'schedule.skipped' WHEN 42 THEN 'schedule.triggered' WHEN 43 THEN 'tenant.resumed' WHEN 44 THEN 'tenant.suspended' WHEN 45 THEN 'tenant.updated' WHEN 46 THEN 'worker.died' WHEN 47 THEN 'worker.started' WHEN 48 THEN 'worker.stopped' WHEN 49 THEN 'schedule.upserted' WHEN 50 THEN 'schedule.removed' END AS event,
     e.event_code,
     e.definition_id,
     d.definition_name,
     e.tenant_id,
     t.tenant_name,
-    e.lineage_root_job_id,
+    COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END) AS lineage_root_job_id,
     root.job_ref AS lineage_root_job_ref,
     e.worker_id,
     wkr.worker_ref,
@@ -641,7 +650,8 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = e.namespace_id
 LEFT JOIN {{schema}}.definitions AS d ON d.definition_id = e.definition_id
 LEFT JOIN {{schema}}.tenants AS t
     ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
-LEFT JOIN {{schema}}.jobs AS root ON root.job_id = e.lineage_root_job_id
+LEFT JOIN {{schema}}.jobs AS root
+    ON root.job_id = COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END)
 LEFT JOIN {{schema}}.workers AS wkr ON wkr.worker_id = e.worker_id;
 
 DROP VIEW IF EXISTS {{schema}}.jobs_view;
@@ -740,12 +750,24 @@ SELECT
     s.pause_message,
     strftime('%Y-%m-%dT%H:%M:%fZ', s.created_at_utc / 1000.0, 'unixepoch') AS created_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', s.modified_at_utc / 1000.0, 'unixepoch') AS modified_at_utc,
-    s.version
+    s.version,
+    CASE s.schedule_origin_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'declared' WHEN 20 THEN 'dynamic' END AS schedule_origin,
+    s.schedule_origin_code,
+    t.tenant_name,
+    CASE
+        WHEN s.input_format_id IS NULL THEN NULL
+        WHEN s.input_format_id = 0 /* JobPayloadFormat.None */ THEN 'none'
+        WHEN s.input_format_id = 1 /* JobPayloadFormat.Json */ THEN 'json'
+        WHEN s.input_format_id = 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
+        ELSE 'custom-' || CAST(s.input_format_id AS TEXT)
+    END AS input_format,
+    CASE WHEN s.input_format_id = 1 /* JobPayloadFormat.Json */ THEN CAST(s.input AS TEXT) END AS input_text
 FROM {{schema}}.schedules AS s
 JOIN {{schema}}.schedules_state AS st ON st.schedule_id = s.schedule_id
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = s.namespace_id
 JOIN {{schema}}.definitions AS d ON d.definition_id = s.definition_id
-LEFT JOIN {{schema}}.jobs AS j ON j.job_id = s.job_id;
+LEFT JOIN {{schema}}.jobs AS j ON j.job_id = s.job_id
+LEFT JOIN {{schema}}.tenants AS t ON t.tenant_id = s.tenant_id;
 
 DROP VIEW IF EXISTS {{schema}}.steps_view;
 CREATE VIEW {{schema}}.steps_view AS
@@ -810,5 +832,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261205181651_init', {{content_hash}})
+VALUES ('M20261207165850_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

@@ -13,11 +13,25 @@ namespace Acta;
 [DbUniqueIndex(Name = "ux_schedules_definition_name", Columns = ["definition_id", "schedule_name"], Usage = "uniqueness")]
 // A slot's schedules: the fire plan, the verbs, and retention read every schedule of one slot job.
 [DbIndex(Name = "ix_schedules_job", Columns = ["job_id", "schedule_id"], Filter = "job_id IS NOT NULL", Usage = "read_api")]
+// Tenant-scoped schedule lookups: per-tenant listings seek dynamic schedules by namespace and tenant.
+[DbIndex(
+    Name = "ix_schedules_tenant",
+    Columns = ["namespace_id", "tenant_id", "schedule_id"],
+    Filter = "tenant_id IS NOT NULL",
+    Usage = "read_api"
+)]
 [DbForeignKey(
     Name = "fk_schedules_definitions",
     Target = typeof(DefinitionEntity),
     TargetColumn = "definition_id",
     Column = "definition_id",
+    OnDelete = DbForeignKeyAction.NoAction
+)]
+[DbForeignKey(
+    Name = "fk_schedules_tenants",
+    Target = typeof(TenantEntity),
+    TargetColumn = "tenant_id",
+    Column = "tenant_id",
     OnDelete = DbForeignKeyAction.NoAction
 )]
 [DbCheck(Name = "ck_schedules_paused_pair", Sql = "schedule_status_code = 30 OR paused_until_utc IS NULL")]
@@ -28,6 +42,11 @@ namespace Acta;
 )]
 [DbCheck(Name = "ck_schedules_expire_after", Sql = "expire_after_seconds IS NULL OR expire_after_seconds > 0")]
 [DbCheck(Name = "ck_schedules_bounds", Sql = "start_at_utc IS NULL OR end_before_utc IS NULL OR start_at_utc < end_before_utc")]
+[DbCheck(
+    Name = "ck_schedules_input_pair",
+    Sql = "(input_format_id IS NULL AND input IS NULL) OR (input_format_id = 0 AND input IS NULL) OR (input_format_id IS NOT NULL AND input_format_id <> 0 AND input IS NOT NULL)"
+)]
+[DbCheck(Name = "ck_schedules_dynamic_payload", Sql = "job_id IS NULL OR (tenant_id IS NULL AND input_format_id IS NULL)")]
 internal sealed class ScheduleEntity : IEntity<int>
 {
     /// <summary>
@@ -64,6 +83,13 @@ internal sealed class ScheduleEntity : IEntity<int>
     /// </summary>
     [DbColumn("schedule_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string ScheduleName { get; init; } = default!;
+
+    /// <summary>
+    /// Ownership of this schedule: <see cref="ScheduleOriginCode.Declared"/> (code-owned, reconciled on deploy) or
+    /// <see cref="ScheduleOriginCode.Dynamic"/> (runtime-owned via ISchedules, never modified or orphaned by deploy).
+    /// </summary>
+    [DbColumn("schedule_origin_code", Default = DbDefault.Ten)]
+    public ScheduleOriginCode Origin { get; init; }
 
     // ---------- Schedule expression (code-owned, refreshed by catalog upsert) ----------
 
@@ -153,6 +179,29 @@ internal sealed class ScheduleEntity : IEntity<int>
     /// </summary>
     [DbColumn("end_before_utc", DbKind.UtcInstant)]
     public DateTime? EndBeforeUtc { get; init; }
+
+    // ---------- Dynamic targeting and input (PerOccurrence only) ----------
+
+    /// <summary>
+    /// Tenant assigned to each root job admitted by a PerOccurrence dynamic schedule; NULL when the schedule is
+    /// tenant-less or fires a Permanent slot.
+    /// </summary>
+    [DbColumn("tenant_id", DbKind.Int32)]
+    public int? TenantId { get; init; }
+
+    /// <summary>
+    /// Payload format id for a per-schedule input override on a PerOccurrence dynamic schedule; NULL falls back to
+    /// <c>definitions.default_input_format_id</c>.
+    /// </summary>
+    [DbColumn("input_format_id", DbKind.Byte)]
+    public byte? InputFormatId { get; init; }
+
+    /// <summary>
+    /// Encoded per-schedule input bytes paired with <see cref="InputFormatId"/> via <c>ck_schedules_input_pair</c>;
+    /// NULL when inheriting the definition's default input or when the format is None.
+    /// </summary>
+    [DbColumn("input", DbKind.BinaryPayload)]
+    public byte[]? Input { get; init; }
 
     // ---------- Operator lifecycle ----------
 

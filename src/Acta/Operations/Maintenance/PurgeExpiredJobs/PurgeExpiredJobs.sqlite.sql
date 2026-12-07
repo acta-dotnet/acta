@@ -40,7 +40,14 @@ WHERE
     -- A job stays while an alert of it is undelivered: the failure it reports has reached nobody yet.
     AND NOT EXISTS (
         SELECT 1 FROM {{schema}}.alerts a
-        WHERE a.job_id = j.job_id AND a.delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */));
+        WHERE a.job_id = j.job_id AND a.delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */))
+    -- A job with an undispositioned alert skip stays until the projector replays or supersedes it.
+    AND (
+        @p_protected_job_ids IS NULL
+        OR NOT EXISTS (
+            SELECT 1 FROM json_each(@p_protected_job_ids) p WHERE json_extract(p.value, '$.job_id') = j.job_id
+        )
+    );
 
 -- A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root included,
 -- even across a missing middle row) have finished and are due.

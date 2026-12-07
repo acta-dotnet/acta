@@ -125,6 +125,22 @@ internal sealed class DefinitionEntity : IEntity<int>
     [DbColumn("tenant_requirement_code")]
     public TenantRequirementCode TenantRequirement { get; internal set; }
 
+    /// <summary>
+    /// The durable names the job's handler records, as the deploying build read them: the descriptor's
+    /// <c>DurableNames</c> text as given, or every kind unknown when no generator read the handler. Code-owned and part of
+    /// <see cref="DefinitionHash"/>, so a build whose names changed rewrites the definition.
+    /// </summary>
+    [DbColumn("manifest", DbKind.UnicodeString, Size = -1)]
+    public string Manifest { get; internal set; } = default!;
+
+    /// <summary>
+    /// The JSON skeleton of the job's input, as the deploying build's descriptor carries it in <c>InputTemplateJson</c>;
+    /// NULL when the descriptor has none. Code-owned and part of <see cref="DefinitionHash"/>, so a build whose template
+    /// changed rewrites the definition, but no part of the contract a deploy compares for drift.
+    /// </summary>
+    [DbColumn("input_template_json", DbKind.UnicodeString, Size = -1)]
+    public string? InputTemplateJson { get; internal set; }
+
     // ---------- Policy (triples: default, operator _override, DB-computed _effective) ----------
     // Convention: each code-owned default is bare-named; its operator override is the same name +
     // "_override" (nullable, NULL = inherit); its effective value is a STORED generated column
@@ -424,20 +440,4 @@ internal sealed class DefinitionEntity : IEntity<int>
     [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
     public long Version { get; set; }
-
-    /// <summary>
-    /// The durable names the job's handler records, as the deploying build read them: the descriptor's
-    /// <c>DurableNames</c> text as given, or every kind unknown when no generator read the handler. Code-owned and part of
-    /// <see cref="DefinitionHash"/>, so a build whose names changed rewrites the definition.
-    /// </summary>
-    [DbColumn("manifest", DbKind.AsciiString, Size = -1)]
-    public string Manifest { get; internal set; } = default!;
-
-    /// <summary>
-    /// The JSON skeleton of the job's input, as the deploying build's descriptor carries it in <c>InputTemplateJson</c>;
-    /// NULL when the descriptor has none. Code-owned and part of <see cref="DefinitionHash"/>, so a build whose template
-    /// changed rewrites the definition, but no part of the contract a deploy compares for drift.
-    /// </summary>
-    [DbColumn("input_template_json", DbKind.UnicodeString, Size = -1)]
-    public string? InputTemplateJson { get; internal set; }
 }

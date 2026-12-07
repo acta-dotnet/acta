@@ -307,7 +307,7 @@ BEGIN TRY
                     AND f.execution_number = r.execution_number
                     -- Read as UTF-8, as jobs_view reads a payload: in a multi-byte code page another fact's text can end the JSON early.
                     AND JSON_VALUE(
-                        ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, f.details), '$.reason'
+                        ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE Latin1_General_100_BIN2_UTF8, f.details), '$.reason'
                     ) = 'wait-timed-out'
                     AND (f.event_message LIKE 'The wait for signal ''%' OR f.event_message LIKE 'Durable wait ''%')
                 ORDER BY f.created_at_utc DESC, f.event_id DESC
@@ -377,7 +377,7 @@ BEGIN TRY
     VALUES (
         20 /* EventCode.JobRestarted */, @now, @namespace_id,
         4 /* EntityCode.Job */, @p_job_id,
-        @definition_id, @tenant_id, COALESCE(@lineage_root_job_id, @p_job_id),
+        @definition_id, @tenant_id, @lineage_root_job_id,
         @execution_number,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     );

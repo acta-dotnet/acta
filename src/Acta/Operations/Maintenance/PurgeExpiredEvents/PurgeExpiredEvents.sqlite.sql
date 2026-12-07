@@ -10,6 +10,13 @@ WHERE
     AND e.created_at_utc < @p_cutoff_utc
     AND e.created_at_utc >= @p_after_created_utc
     AND (e.created_at_utc > @p_after_created_utc OR e.event_id > @p_after_event_id)
+    AND (
+        @p_protected_job_ids IS NULL
+        OR e.entity_code <> 4 /* EntityCode.Job */
+        OR NOT EXISTS (
+            SELECT 1 FROM json_each(@p_protected_job_ids) p WHERE json_extract(p.value, '$.job_id') = e.entity_id
+        )
+    )
 ORDER BY e.created_at_utc, e.event_id
 LIMIT @p_batch_size;
 

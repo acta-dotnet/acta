@@ -7,7 +7,7 @@ namespace Acta;
 /// retention sweep deletes terminal workers - <c>Stopped</c> and <c>Dead</c> alike - that lease no Executing job and
 /// whose last heartbeat and last write are older than <c>JobsOptions.Retention</c>.
 /// </summary>
-[DbTable("workers")]
+[DbTable("workers", FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_workers", Columns = ["worker_id"])]
 [DbUniqueIndex(Name = "ux_workers_ref", Columns = ["worker_ref"], Usage = "uniqueness")]
 [DbIndex(
@@ -56,7 +56,7 @@ internal sealed class WorkerEntity : IEntity<int>
     /// <summary>
     /// Worker lifecycle status, written by the <c>StartWorker</c> handler at startup. Crash recovery
     /// flips stale rows to <c>Dead</c> when <see cref="LastSeenAtUtc"/> falls past
-    /// <c>JobsOptions.WorkerDeadAfter</c>, alongside its stuck-job lease reclaim.
+    /// <c>JobsOptions.Advanced.WorkerDeadAfter</c>, alongside its stuck-job lease reclaim.
     /// </summary>
     [DbColumn("worker_status_code")]
     public WorkerStatusCode Status { get; set; }
@@ -104,14 +104,14 @@ internal sealed class WorkerEntity : IEntity<int>
 
     /// <summary>
     /// Liveness heartbeat. Written on startup by <c>StartWorker</c> and refreshed every
-    /// <c>JobsOptions.HeartbeatInterval</c> by <c>WorkerHeartbeat</c> while the worker runs.
+    /// <c>JobsOptions.Advanced.HeartbeatInterval</c> by <c>WorkerHeartbeat</c> while the worker runs.
     /// </summary>
     [DbColumn("last_seen_at_utc", DbKind.UtcInstant)]
     public DateTime LastSeenAtUtc { get; set; }
 
     /// <summary>
     /// When this worker's lease window ends unless it heartbeats again: every write of <see cref="LastSeenAtUtc"/>
-    /// sets it one <c>JobsOptions.LeaseTtl</c> later, by the worker's own options. A reader judges the worker by
+    /// sets it one <c>JobsOptions.Advanced.LeaseTtl</c> later, by the worker's own options. A reader judges the worker by
     /// this instant, so a host with other options reads the same answer.
     /// </summary>
     [DbColumn("expires_at_utc", DbKind.UtcInstant)]

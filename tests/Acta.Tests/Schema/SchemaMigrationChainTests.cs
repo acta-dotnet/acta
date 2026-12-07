@@ -166,4 +166,36 @@ public sealed class SchemaMigrationChainTests
         Assert.Equal(["M20251201000000_init"], await HistoryAsync(conn));
         Assert.False(await TableExistsAsync(conn, "acta_widgets"));
     }
+
+    [Fact]
+    public async Task Upgrade_from_baseline_with_live_data_applies_delta_preserves_rows_and_reruns_idempotently()
+    {
+        await using var conn = await OpenFreshAsync();
+        await Apply(conn);
+
+        // Rewind to baseline-only state and insert live rows before running the upgrade delta.
+        await ExecAsync(
+            conn,
+            $"DROP TABLE main.acta_widgets; DELETE FROM main.acta_migrations WHERE name = '{AddWidgets}'; "
+                + "INSERT INTO main.acta_gadgets (name) VALUES ('alpha'), ('beta');"
+        );
+
+        await Apply(conn);
+        // Second apply after upgrade must be a strict no-op.
+        await Apply(conn);
+
+        Assert.Equal([Init, AddWidgets], await HistoryAsync(conn));
+        Assert.True(await TableExistsAsync(conn, "acta_widgets"));
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT name FROM main.acta_gadgets ORDER BY name;";
+        var rows = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            rows.Add(reader.GetString(0));
+        }
+
+        Assert.Equal(["alpha", "beta"], rows);
+    }
 }

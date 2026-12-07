@@ -15,6 +15,7 @@ internal sealed class PurgeExpiredJobsHandler(IDbSession session)
                 cmd.Add(session.Dialect, ActaSchema.Sql.PurgeBatchSize, command.BatchSize);
                 cmd.Add(session.Dialect, ActaSchema.Sql.PurgeAfterRetentionUtc, command.After?.Utc ?? DateTime.MinValue);
                 cmd.Add(session.Dialect, ActaSchema.Sql.PurgeAfterJobId, command.After?.JobId ?? 0);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PurgeProtectedJobIds, command.ProtectedJobIdsJson);
             },
             static reader => new PurgeExpiredJobsResponse(
                 reader.GetInt32(0),

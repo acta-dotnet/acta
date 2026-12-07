@@ -101,8 +101,8 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         Assert.NotEmpty(childEvents);
         Assert.NotEmpty(unrelatedEvents);
 
-        // events.lineage_root_job_id = COALESCE(job.lineage_root_job_id, job.job_id), so both root and child
-        // events share lineage_root_job_id = rootId; unrelated events carry their own id.
+        // Root job events leave events.lineage_root_job_id NULL (their entity_id is already the root); child job
+        // events carry rootId. ListEvents projects the effective root ref and returns both under LineageRoot.
         var lineagePage = await queries.Ledger.ListEventsAsync(
             new ListEventsQuery(LineageRoot: roots[0].JobRef, JobNamespace: TestNamespace, PageSize: 100, IncludeTotal: true),
             ct
@@ -112,6 +112,15 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         Assert.Equal([.. rootEvents.Union(childEvents)], lineageIds);
         // One tree is bounded, so its events can be counted.
         Assert.Equal(lineageIds.Count, lineagePage.TotalCount);
+        Assert.All(lineagePage.Items, item => Assert.Equal(roots[0].JobRef, item.LineageRootJobRef));
+
+        // A child job is not a lineage root, so filtering by its ref returns no rows.
+        var childAsRoot = await queries.Ledger.ListEventsAsync(
+            new ListEventsQuery(LineageRoot: children[0].JobRef, JobNamespace: TestNamespace, PageSize: 100, IncludeTotal: true),
+            ct
+        );
+        Assert.Empty(childAsRoot.Items);
+        Assert.Equal(0, childAsRoot.TotalCount);
     }
 
     [Fact(DisplayName = "JobNamespace filter scopes events to exactly one namespace")]

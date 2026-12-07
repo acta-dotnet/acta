@@ -59,9 +59,7 @@ public sealed class WorkerRefSurvivesPurgeSpec : ActaRuntimeTestBase<Conformance
         // Aged, but inside the default window.
         var agedAt = DateTime.UtcNow.AddDays(-(DefaultWindowDays - 30));
         await Db.From<WorkerEntity>().Where(w => w.Id == workerId).UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = agedAt }, ct);
-        await Db.From<EventEntity>()
-            .Where(e => e.WorkerId == workerId)
-            .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = agedAt }, ct);
+        await AgeWorkerEventsAsync(ns, workerId, agedAt, ct);
 
         await PurgeWithTheDefaultWindowAsync(ns, ct);
 
@@ -188,10 +186,21 @@ public sealed class WorkerRefSurvivesPurgeSpec : ActaRuntimeTestBase<Conformance
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == workerId)
             .UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = agedAt, ModifiedAtUtc = agedAt }, ct);
-        await Db.From<EventEntity>()
-            .Where(e => e.WorkerId == workerId)
-            .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = agedAt }, ct);
+        await AgeWorkerEventsAsync(ns, workerId, agedAt, ct);
         return workerId;
+    }
+
+    private async Task AgeWorkerEventsAsync(int ns, int workerId, DateTime agedAt, CancellationToken ct)
+    {
+        var rows = await Db.From<EventEntity>().Where(e => e.NamespaceId == ns && e.WorkerId == workerId).ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            await Db.From<EventEntity>()
+                .Where(e =>
+                    e.NamespaceId == row.NamespaceId && e.WorkerId == row.WorkerId && e.CreatedAtUtc == row.CreatedAtUtc && e.Id == row.Id
+                )
+                .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = agedAt }, ct);
+        }
     }
 
     private static int DefaultWindowDays => (int)new JobsOptions().Retention.TotalDays;

@@ -27,6 +27,17 @@ internal abstract class SqlDdlDialect
     /// </summary>
     public virtual bool InlineIntegerPrimaryKey => false;
 
+    /// <summary>Primary-key columns emitted by this dialect for <paramref name="pk"/>.</summary>
+    public virtual IReadOnlyList<string> PrimaryKeyColumns(DbPrimaryKeySpec pk) => pk.Columns;
+
+    /// <summary>Effective primary-key columns on this dialect, accounting for inline rowid identity keys.</summary>
+    public IReadOnlyList<string> EffectivePrimaryKeyColumns(EntityModel e) =>
+        InlineIntegerPrimaryKey && e.Columns.FirstOrDefault(c => c.IsIdentity) is { } id ? [id.Name] : PrimaryKeyColumns(e.PrimaryKey);
+
+    /// <summary>Whether this dialect emits <paramref name="idx"/> on <paramref name="e"/>.</summary>
+    public bool IncludesIndex(EntityModel e, DbIndexSpec idx) =>
+        !idx.OmitWhenPrimaryKeyLeads || !DbPrimaryKeySpec.LeadsWith(EffectivePrimaryKeyColumns(e), idx.Columns);
+
     public abstract string CreateSchemaStatement { get; }
 
     public abstract string? Terminator { get; }
@@ -108,6 +119,27 @@ internal abstract class SqlDdlDialect
     public virtual string GuardIndexCreate(string tableName, string indexName, string createIndex) => createIndex;
 
     /// <summary>
+    /// A delta's <c>ALTER TABLE ... ADD</c> column statement with a provider existence guard where the dialect supports
+    /// one, so a published provisioning script re-runs cleanly over an upgraded schema.
+    /// </summary>
+    public virtual string GuardColumnAdd(string tableName, string columnName, string columnDef) =>
+        $"ALTER TABLE {SchemaPlaceholder}.{tableName} ADD {columnDef};";
+
+    /// <summary>
+    /// A delta's <c>ALTER TABLE ... ADD CONSTRAINT ... CHECK</c> statement with a provider existence guard where the
+    /// dialect supports one.
+    /// </summary>
+    public virtual string GuardCheckAdd(string tableName, string checkName, string checkSql) =>
+        $"ALTER TABLE {SchemaPlaceholder}.{tableName} ADD CONSTRAINT {checkName} CHECK ({checkSql});";
+
+    /// <summary>
+    /// A delta's <c>ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY</c> statement with a provider existence guard where
+    /// the dialect supports one.
+    /// </summary>
+    public virtual string GuardForeignKeyAdd(string tableName, DbForeignKeySpec fk, string targetTable, string onDelete) =>
+        $"ALTER TABLE {SchemaPlaceholder}.{tableName} ADD CONSTRAINT {fk.Name} FOREIGN KEY ({fk.Column}) REFERENCES {ForeignKeyTargetTable(targetTable)} ({fk.TargetColumn}){onDelete};";
+
+    /// <summary>
     /// Trailing <c>WITH (...)</c> clause for the inline primary-key constraint, driven by the PK's
     /// storage flags (e.g. <see cref="DbPrimaryKeyAttribute.OptimizeForSequentialKey"/>) and the table's
     /// <see cref="DbTableAttribute.DisablePageLocks"/>. Empty when none apply.
@@ -116,9 +148,15 @@ internal abstract class SqlDdlDialect
 
     /// <summary>
     /// Trailing <c>WITH (...)</c> clause for a <c>CREATE INDEX</c>, driven by the index's storage flags and the table's
-    /// <see cref="DbTableAttribute.DisablePageLocks"/>. Empty when none apply.
+    /// compression and <see cref="DbTableAttribute.DisablePageLocks"/> flags. Empty when none apply.
     /// </summary>
-    public virtual string IndexTrailingOptions(DbIndexSpec idx, bool disablePageLocks) => "";
+    public virtual string IndexTrailingOptions(EntityModel e, DbIndexSpec idx) => "";
+
+    /// <summary>
+    /// Filter predicate rendered for <paramref name="idx"/>, or null when unfiltered. SQL Server overrides this when
+    /// <see cref="DbIndexSpec.SqlServerFilter"/> replaces a predicate containing a construct its grammar forbids.
+    /// </summary>
+    public virtual string? IndexFilter(DbIndexSpec idx) => idx.Filter;
 
     /// <summary>
     /// Per-table CHECK constraints the dialect requires beyond the shared set (e.g. the Postgres byte

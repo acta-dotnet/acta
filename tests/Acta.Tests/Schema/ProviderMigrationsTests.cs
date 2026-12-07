@@ -22,36 +22,32 @@ public sealed class ProviderMigrationsTests
     public async Task Postgres_refuses_a_bad_argument_before_connecting()
     {
         var ct = TestContext.Current.CancellationToken;
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => PostgresMigrations.ApplyAsync(PgNoDatabase, cancellationToken: ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => PostgresMigrations.ApplyAsync(PgNoDatabase, ct: ct));
         // Only the development path interpolates the database name into CREATE DATABASE, so a deploy step keeps whatever
         // name it has: MyApp passes, and the refusal is the schema's.
         var schema = await Assert.ThrowsAnyAsync<ArgumentException>(() => PostgresMigrations.ApplyAsync(PgDatabase, "Acta-Prod", ct));
         Assert.Equal("schema", schema.ParamName);
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => PostgresMigrations.ApplyOutboxAsync(PgNoDatabase, cancellationToken: ct));
-        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
-            PostgresMigrations.ApplyOutboxAsync(PgDatabase, "Orders-Outbox", cancellationToken: ct)
-        );
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => PostgresMigrations.ApplyOutboxAsync(PgNoDatabase, ct: ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => PostgresMigrations.ApplyOutboxAsync(PgDatabase, "Orders-Outbox", ct: ct));
     }
 
     [Fact]
     public async Task SqlServer_refuses_a_bad_argument_before_connecting()
     {
         var ct = TestContext.Current.CancellationToken;
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => SqlServerMigrations.ApplyAsync(MsSqlNoDatabase, cancellationToken: ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => SqlServerMigrations.ApplyAsync(MsSqlNoDatabase, ct: ct));
         var schema = await Assert.ThrowsAnyAsync<ArgumentException>(() => SqlServerMigrations.ApplyAsync(MsSqlDatabase, "Acta-Prod", ct));
         Assert.Equal("schema", schema.ParamName);
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => SqlServerMigrations.ApplyOutboxAsync(MsSqlNoDatabase, cancellationToken: ct));
-        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
-            SqlServerMigrations.ApplyOutboxAsync(MsSqlDatabase, schema: "Dbo", cancellationToken: ct)
-        );
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => SqlServerMigrations.ApplyOutboxAsync(MsSqlNoDatabase, ct: ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => SqlServerMigrations.ApplyOutboxAsync(MsSqlDatabase, schema: "Dbo", ct: ct));
     }
 
     [Fact]
     public async Task Sqlite_refuses_a_missing_file_or_a_bad_table_before_opening()
     {
         var ct = TestContext.Current.CancellationToken;
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => SqliteMigrations.ApplyAsync("Data Source=", cancellationToken: ct));
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => SqliteMigrations.ApplyOutboxAsync("Data Source=", cancellationToken: ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => SqliteMigrations.ApplyAsync("Data Source=", ct: ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => SqliteMigrations.ApplyOutboxAsync("Data Source=", ct: ct));
         await Assert.ThrowsAnyAsync<ArgumentException>(() => SqliteMigrations.ApplyOutboxAsync("Data Source=never.db", "Orders", ct));
         Assert.False(File.Exists("never.db"));
     }
@@ -96,11 +92,11 @@ public sealed class ProviderMigrationsTests
         try
         {
             var shipped = SchemaMigrations.Discover(typeof(SqliteMigrations).Assembly).Select(m => m.Name);
-            Assert.Equal(shipped, await SqliteMigrations.ApplyAsync(connectionString, cancellationToken: ct));
-            Assert.Empty(await SqliteMigrations.ApplyAsync(connectionString, cancellationToken: ct));
+            Assert.Equal(shipped, await SqliteMigrations.ApplyAsync(connectionString, ct: ct));
+            Assert.Empty(await SqliteMigrations.ApplyAsync(connectionString, ct: ct));
 
-            Assert.True(await SqliteMigrations.ApplyOutboxAsync(connectionString, cancellationToken: ct));
-            Assert.False(await SqliteMigrations.ApplyOutboxAsync(connectionString, cancellationToken: ct));
+            Assert.True(await SqliteMigrations.ApplyOutboxAsync(connectionString, ct: ct));
+            Assert.False(await SqliteMigrations.ApplyOutboxAsync(connectionString, ct: ct));
         }
         finally
         {

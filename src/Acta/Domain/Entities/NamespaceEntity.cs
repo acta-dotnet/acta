@@ -51,6 +51,14 @@ internal sealed class NamespaceEntity : IEntity<int>
     [DbColumn("deployment_version", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string? DeploymentVersion { get; internal set; }
 
+    /// <summary>
+    /// When the namespace's next recovery pass is due; NULL means due now. A worker runs the pass only when its update
+    /// moves this one interval on, so one pass runs per namespace per interval, and a worker that dies mid-pass holds
+    /// nothing. Not an operator setting, so it moves neither <see cref="Version"/> nor <see cref="ModifiedAtUtc"/>.
+    /// </summary>
+    [DbColumn("recovery_due_at_utc", DbKind.UtcInstant)]
+    public DateTime? RecoveryDueAtUtc { get; set; }
+
     /// <summary>When the namespace row was first created. Set server-side.</summary>
     [DbColumn("created_at_utc", DbKind.UtcInstant, Default = DbDefault.UtcNow)]
     public DateTime CreatedAtUtc { get; set; }
@@ -65,12 +73,4 @@ internal sealed class NamespaceEntity : IEntity<int>
     [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
     public long Version { get; set; }
-
-    /// <summary>
-    /// When the namespace's next recovery pass is due; NULL means due now. A worker runs the pass only when its update
-    /// moves this one interval on, so one pass runs per namespace per interval, and a worker that dies mid-pass holds
-    /// nothing. Not an operator setting, so it moves neither <see cref="Version"/> nor <see cref="ModifiedAtUtc"/>.
-    /// </summary>
-    [DbColumn("recovery_due_at_utc", DbKind.UtcInstant)]
-    public DateTime? RecoveryDueAtUtc { get; set; }
 }

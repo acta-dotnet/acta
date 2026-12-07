@@ -103,6 +103,7 @@ internal static class RetentionTestOps
                 total.Workers + result.Workers,
                 total.Locks + result.Locks,
                 total.Lanes + result.Lanes,
+                total.Schedules + result.Schedules,
                 result.JobsCursor
             );
             if (await settled() || elapsed.Elapsed >= SpecWaits.Converge)

@@ -8,6 +8,7 @@ internal sealed class MaintenanceOperations(
     PurgeExpiredWorkersHandler purgeExpiredWorkers,
     PurgeExpiredLocksHandler purgeExpiredLocks,
     PurgeUnusedLanesHandler purgeUnusedLanes,
+    PurgeOrphanedSchedulesHandler purgeOrphanedSchedules,
     GetAlertFloorHandler getAlertFloor
 )
 {
@@ -34,6 +35,10 @@ internal sealed class MaintenanceOperations(
     /// <summary>Deletes one batch of a namespace's unreferenced lanes.</summary>
     public Task<PurgeUnusedLanesResponse> PurgeUnusedLanesAsync(PurgeUnusedLanesCommand command, CancellationToken ct) =>
         purgeUnusedLanes.HandleAsync(command, ct);
+
+    /// <summary>Deletes one batch of a namespace's expired orphaned or retired per-occurrence schedules.</summary>
+    public Task<PurgeOrphanedSchedulesResponse> PurgeOrphanedSchedulesAsync(PurgeOrphanedSchedulesCommand command, CancellationToken ct) =>
+        purgeOrphanedSchedules.HandleAsync(command, ct);
 
     /// <summary>What the namespace's alert projector has consumed, which retention waits behind.</summary>
     public Task<GetAlertFloorResponse> GetAlertFloorAsync(int namespaceId, CancellationToken ct) =>

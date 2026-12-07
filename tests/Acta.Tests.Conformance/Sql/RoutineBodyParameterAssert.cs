@@ -55,6 +55,11 @@ public static partial class RoutineBodyParameterAssert
 
         foreach (var name in declared)
         {
+            if (dialectToken == "pg" && !name.StartsWith("p_", StringComparison.Ordinal))
+            {
+                yield return $"{logicalPath}: parameter '{name}' violates the p_<name> routine-parameter convention";
+            }
+
             if (Array.Exists(Allowlist, a => a.Path == logicalPath && a.Parameter == name))
             {
                 continue;

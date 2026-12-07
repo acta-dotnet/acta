@@ -63,7 +63,7 @@ public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, J
             + "next_occurrence_at_utc next_evaluation_at_utc evaluation_status evaluation_status_code scheduled_delivery "
             + "scheduled_delivery_code max_outstanding full_behavior full_behavior_code expire_after_seconds expire_action "
             + "expire_action_code availability_calendar_name start_at_utc end_before_utc outstanding_count paused_until_utc description "
-            + "pause_message created_at_utc modified_at_utc version",
+            + "pause_message created_at_utc modified_at_utc version schedule_origin schedule_origin_code tenant_name input_format input_text",
         ["steps_view"] =
             "job_id job_ref namespace_name definition_name step_name step_status step_status_code failure_message result_format "
             + "result_text started_execution_number recorded_execution_number created_at_utc modified_at_utc version",

@@ -62,7 +62,7 @@ BEGIN TRY
             SELECT 1
             FROM @rows r
             LEFT JOIN {{schema}}.schedules s WITH (FORCESEEK) ON s.schedule_id = r.schedule_id
-            LEFT JOIN {{schema}}.schedules_state st WITH (UPDLOCK, HOLDLOCK, FORCESEEK) ON st.schedule_id = r.schedule_id
+            LEFT JOIN {{schema}}.schedules_state st WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON st.schedule_id = r.schedule_id
             WHERE s.version IS NULL OR s.version <> r.expected_version OR st.version IS NULL OR st.version <> r.expected_state_version)
         -- A schedule naming the family that the plan never read, as a deploy adds one, rejects it too. A namespace's
         -- family binds its own schedules, sought from its definitions; a shared family's span every namespace, whose
@@ -118,7 +118,7 @@ BEGIN TRY
             e.event_code, @now, s.namespace_id,
             CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
             COALESCE(s.job_id, s.definition_id),
-            s.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
+            s.definition_id, COALESCE(j.tenant_id, s.tenant_id), j.lineage_root_job_id,
             jr.execution_number,
             1 /* JobPayloadFormat.Json */, CAST(CAST(e.details AS VARCHAR(MAX)) AS VARBINARY(MAX))
         FROM @rows r

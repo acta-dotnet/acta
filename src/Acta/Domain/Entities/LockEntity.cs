@@ -7,7 +7,7 @@ namespace Acta;
 /// retention reaps abandoned ones, so the table holds only current holds. <see cref="HoldToken"/> is minted per hold and
 /// guards extend and release, so a stale holder can never touch its successor's lock.
 /// </summary>
-[DbTable("locks")]
+[DbTable("locks", FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_locks", Columns = ["namespace_id", "lock_kind_code", "lock_key", "slot"])]
 // Each check binds only the kinds it names, so a kind this build does not know still inserts.
 [DbCheck(Name = "ck_locks_slot", Sql = "slot >= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0)")]

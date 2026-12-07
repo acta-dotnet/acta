@@ -8,7 +8,7 @@ namespace Acta;
 /// No foreign key ties it to its job: enqueue writes both rows in one transaction and retention deletes both, and a
 /// key's check on each enqueue read the new job row on the last page every concurrent enqueue was writing.
 /// </summary>
-[DbTable("jobs_state", DisablePageLocks = true)]
+[DbTable("jobs_state", DisableLockEscalation = true, DisablePageLocks = true, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_jobs_state", Columns = ["job_id"], Manual = true, OptimizeForSequentialKey = true)]
 [DbForeignKey(
     Name = "fk_jobs_state_lanes",
@@ -32,6 +32,7 @@ namespace Acta;
     Columns = ["namespace_id", "job_priority_code", "next_run_at_utc", "job_id", "job_status_code"],
     Descending = ["job_priority_code"],
     Filter = "job_status_code IN (10, 20) AND next_run_at_utc IS NOT NULL",
+    OptimizeForSequentialKey = true,
     Usage = "claim_hot_path"
 )]
 // A namespace's finished jobs in the order they expire: PurgeExpiredJobs seeks the expired ones from the old end. A row
@@ -50,6 +51,7 @@ namespace Acta;
     Name = "ix_jobs_state_worker_inflight",
     Columns = ["leased_by_worker_id", "job_id"],
     Filter = "leased_by_worker_id IS NOT NULL AND job_status_code = 50",
+    OptimizeForSequentialKey = true,
     Usage = "heartbeat"
 )]
 // A lane's unfinished members, in position order: enqueue asks whether the lane has one, and a settle

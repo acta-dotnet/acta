@@ -1,0 +1,32 @@
+-- One batch, one transaction; only the final SELECT selects a column. Holds the namespace schedule lock exclusive
+-- before deleting the state and config pair together, so no deploy, admission, or completion settlement can race.
+SELECT FROM pg_advisory_xact_lock({{schedules_lock_key}}, @p_namespace_id) AS purge_orphaned_schedules_lock;
+
+SELECT FROM set_config('acta.purge_orphaned_schedules_ids', ARRAY(
+    SELECT s.schedule_id
+    FROM {{schema}}.schedules s
+    INNER JOIN {{schema}}.schedules_state st ON st.schedule_id = s.schedule_id
+    INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
+    WHERE
+        s.namespace_id = @p_namespace_id
+        AND s.job_id IS NULL
+        AND (
+            s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
+            OR d.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+        )
+        AND st.outstanding_count = 0
+        AND s.modified_at_utc < @p_cutoff_utc
+        AND st.modified_at_utc < @p_cutoff_utc
+    ORDER BY s.schedule_id
+    LIMIT @p_batch_size
+)::TEXT, true);
+
+DELETE FROM {{schema}}.schedules_state st
+WHERE st.schedule_id = ANY (current_setting('acta.purge_orphaned_schedules_ids')::INT4[]);
+
+WITH deleted AS (
+    DELETE FROM {{schema}}.schedules s
+    WHERE s.schedule_id = ANY (current_setting('acta.purge_orphaned_schedules_ids')::INT4[])
+    RETURNING 1
+)
+SELECT count(*)::INT4 AS deleted_count FROM deleted;

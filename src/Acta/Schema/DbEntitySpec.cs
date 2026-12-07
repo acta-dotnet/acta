@@ -20,6 +20,12 @@ internal sealed class DbEntitySpec
     public bool PageCompression { get; init; }
 
     /// <summary>
+    /// <c>true</c> when <see cref="DbTableAttribute.RowCompression"/> opts this table into SQL
+    /// Server <c>DATA_COMPRESSION = ROW</c>; no-op on providers without table compression.
+    /// </summary>
+    public bool RowCompression { get; init; }
+
+    /// <summary>
     /// <c>true</c> when <see cref="DbTableAttribute.DisableLockEscalation"/> opts this table out of SQL Server lock
     /// escalation; no-op on providers that do not escalate.
     /// </summary>
@@ -30,6 +36,12 @@ internal sealed class DbEntitySpec
     /// locks; no-op on providers without page locks.
     /// </summary>
     public bool DisablePageLocks { get; init; }
+
+    /// <summary>Native PostgreSQL heap <c>fillfactor</c> when non-zero; 0 leaves the server default.</summary>
+    public int FillFactor { get; init; }
+
+    /// <summary><c>true</c> when <see cref="DbTableAttribute.AggressiveAutovacuum"/> tunes native PostgreSQL autovacuum.</summary>
+    public bool AggressiveAutovacuum { get; init; }
 
     /// <summary>All columns in declaration order.</summary>
     public required IReadOnlyList<DbColumnSpec> Columns { get; init; }

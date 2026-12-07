@@ -26,7 +26,7 @@ SELECT
     j.job_id,
     j.definition_id,
     j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
+    j.lineage_root_job_id,
     r.execution_number,
     'job_' || replace(j.job_ref, '-', '')
 FROM {{schema}}.jobs j

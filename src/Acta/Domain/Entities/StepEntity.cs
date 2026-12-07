@@ -7,7 +7,7 @@ namespace Acta;
 /// the success indicator, since a void step stores no result. A step retries through its job, so the row counts no
 /// attempts. Keyed by its job, as every job satellite is: concurrent steps of in-flight jobs spread over those jobs' pages.
 /// </summary>
-[DbTable("steps")]
+[DbTable("steps", FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_steps", Columns = ["job_id", "step_name"])]
 [DbCheck(
     Name = "ck_steps_result_pair",

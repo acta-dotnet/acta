@@ -110,7 +110,7 @@ internal static class SqlSchemaEmitter
         {
             sb.AppendLine(
                 CultureInfo.InvariantCulture,
-                $"    , CONSTRAINT {e.PrimaryKey.Name} PRIMARY KEY ({string.Join(", ", e.PrimaryKey.Columns)}){dialect.PrimaryKeyTrailingOptions(e.PrimaryKey, e.DisablePageLocks)}"
+                $"    , CONSTRAINT {e.PrimaryKey.Name} PRIMARY KEY ({string.Join(", ", dialect.PrimaryKeyColumns(e.PrimaryKey))}){dialect.PrimaryKeyTrailingOptions(e.PrimaryKey, e.DisablePageLocks)}"
             );
         }
 
@@ -145,7 +145,11 @@ internal static class SqlSchemaEmitter
 
         foreach (var idx in e.Indexes)
         {
-            sb.AppendLine(RenderIndex(e.TableName, idx, dialect, e.DisablePageLocks));
+            if (!dialect.IncludesIndex(e, idx))
+            {
+                continue;
+            }
+            sb.AppendLine(RenderIndex(e, idx, dialect));
         }
 
         if (dialect.TableGuardEnd is { } guardEnd)
@@ -182,14 +186,14 @@ internal static class SqlSchemaEmitter
 
     // Renders one standalone CREATE [UNIQUE] INDEX statement. Shared by baseline emission and
     // draft so an added index drafts exactly as the baseline would render it.
-    internal static string RenderIndex(string tableName, DbIndexSpec idx, SqlDdlDialect dialect, bool disablePageLocks)
+    internal static string RenderIndex(EntityModel e, DbIndexSpec idx, SqlDdlDialect dialect)
     {
         var cols = string.Join(", ", idx.Columns.Select(c => idx.Descending?.Contains(c) == true ? $"{c} DESC" : c));
         var include =
             idx.Include is { Count: > 0 } && dialect.SupportsIncludedColumns ? $" INCLUDE ({string.Join(", ", idx.Include)})" : "";
-        var filter = idx.Filter is null ? "" : $" WHERE {idx.Filter}";
-        return $"{dialect.CreateIndexClause(idx.IsUnique)} {dialect.IndexNameAndTable(idx.Name, tableName)} ({cols}){include}{filter}"
-            + $"{dialect.IndexTrailingOptions(idx, disablePageLocks)};";
+        var filter = dialect.IndexFilter(idx) is { } predicate ? $" WHERE {predicate}" : "";
+        return $"{dialect.CreateIndexClause(idx.IsUnique)} {dialect.IndexNameAndTable(idx.Name, e.TableName)} ({cols}){include}{filter}"
+            + $"{dialect.IndexTrailingOptions(e, idx)};";
     }
 
     // True when the dialect folds this entity's identity column inline as its key (SQLite rowid alias).

@@ -24,7 +24,7 @@ SELECT
     j.job_id,
     j.definition_id,
     j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
+    j.lineage_root_job_id,
     @p_execution_number,
     @p_event_message,
     @p_details_format_id,

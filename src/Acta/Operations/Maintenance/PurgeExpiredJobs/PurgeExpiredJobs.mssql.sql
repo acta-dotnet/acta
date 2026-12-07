@@ -44,6 +44,16 @@ BEGIN TRY
     FROM @candidates k
     INNER JOIN {{schema}}.jobs j WITH (READCOMMITTEDLOCK, READPAST, FORCESEEK) ON j.job_id = k.job_id;
 
+    -- Jobs with undispositioned alert skips stay until the projector replays or supersedes them.
+    IF @p_protected_job_ids IS NOT NULL
+        DELETE l
+        FROM @candidate_links l
+        WHERE EXISTS (
+            SELECT 1
+            FROM OPENJSON(@p_protected_job_ids) WITH (job_id BIGINT '$.job_id') p
+            WHERE p.job_id = l.job_id
+        );
+
     -- A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root
     -- included, even across a missing middle row) have finished and are due. Ancestors are staged from jobs alone
     -- before reading jobs_state, so RCSI-off never holds S on jobs while waiting on jobs_state or UPDLOCK on a leaf.

@@ -7,7 +7,7 @@ namespace Acta;
 /// shared writers lock <c>schedules_state</c> before <c>schedules</c>, so a key would only add a check to the hot
 /// advance. An orphaned schedule, and every schedule of a retired definition, carries a NULL cursor and no wake.
 /// </summary>
-[DbTable("schedules_state")]
+[DbTable("schedules_state", FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_schedules_state", Columns = ["schedule_id"], Manual = true)]
 // A namespace's upcoming occurrences in due order: the schedule list pages through it, and the overview's due-soon
 // count and schedule lag seek it.
@@ -67,6 +67,10 @@ internal sealed class ScheduleStateEntity : IEntity<int>
     [DbColumn("outstanding_count", DbKind.Int32, Default = DbDefault.Zero)]
     public int OutstandingCount { get; set; }
 
+    /// <summary>When the row last moved. Set server-side.</summary>
+    [DbColumn("modified_at_utc", DbKind.UtcInstant, Default = DbDefault.UtcNow)]
+    public DateTime ModifiedAtUtc { get; set; }
+
     /// <summary>
     /// Optimistic-concurrency token, bumped by every write to this row. An admission plan carries the version it read
     /// and applies only while the row still holds it, so a plan made before a settlement, a resume, or another host's
@@ -75,8 +79,4 @@ internal sealed class ScheduleStateEntity : IEntity<int>
     [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
     public long Version { get; set; }
-
-    /// <summary>When the row last moved. Set server-side.</summary>
-    [DbColumn("modified_at_utc", DbKind.UtcInstant, Default = DbDefault.UtcNow)]
-    public DateTime ModifiedAtUtc { get; set; }
 }

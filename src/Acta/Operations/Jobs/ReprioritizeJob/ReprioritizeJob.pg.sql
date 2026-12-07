@@ -16,10 +16,10 @@ FROM set_config('acta.reprioritize_job_decision', COALESCE((
     SELECT json_agg(reprioritize_job_lock)::text
     FROM (
         SELECT r.job_status_code AS from_status, r.version AS from_version, r.execution_number
-        FROM {{schema}}.jobs j
-        JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-        WHERE j.job_id = @p_job_id
-        FOR UPDATE
+        FROM {{schema}}.jobs_state r
+        JOIN {{schema}}.jobs j ON j.job_id = r.job_id
+        WHERE r.job_id = @p_job_id
+        FOR UPDATE OF r, j
     ) reprioritize_job_lock
 ), '[]'), true);
 
@@ -44,7 +44,7 @@ INSERT INTO {{schema}}.events (
 SELECT
     18 /* EventCode.JobReprioritized */, now(), j.namespace_id,
     4 /* EntityCode.Job */, @p_job_id,
-    j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, @p_job_id),
+    j.definition_id, j.tenant_id, j.lineage_root_job_id,
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM json_to_recordset(current_setting('acta.reprioritize_job_decision')::json) AS s (

@@ -30,7 +30,8 @@ BEGIN TRY
         @execution_number = r.execution_number
     FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
     INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
-    WHERE r.job_id = @p_job_id;
+    WHERE r.job_id = @p_job_id
+    OPTION (FORCE ORDER, LOOP JOIN);
 
     -- A finished job, or a permanent job between firings, forgets the signal, so its next wait for it waits again.
     IF @status IN (
@@ -57,7 +58,7 @@ BEGIN TRY
             VALUES (
                 22 /* EventCode.JobSignalCleared */, @now, @namespace_id,
                 4 /* EntityCode.Job */, @p_job_id,
-                @definition_id, @tenant_id, COALESCE(@lineage_root_job_id, @p_job_id),
+                @definition_id, @tenant_id, @lineage_root_job_id,
                 @execution_number,
                 @p_event_message, @p_actor, @p_details_format_id, @p_details
             );

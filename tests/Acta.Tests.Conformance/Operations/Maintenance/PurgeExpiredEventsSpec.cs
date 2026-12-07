@@ -77,7 +77,9 @@ public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(1, aged!.NamespaceId);
         var agedAt = DateTime.UtcNow.AddDays(-(WindowDays + 1));
         await Db.From<EventEntity>()
-            .Where(e => e.WorkerId == aged.WorkerId && e.Id == aged.Id)
+            .Where(e =>
+                e.NamespaceId == aged.NamespaceId && e.WorkerId == aged.WorkerId && e.CreatedAtUtc == aged.CreatedAtUtc && e.Id == aged.Id
+            )
             .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = agedAt }, ct);
         await tenants.ResumeAsync(key, ct: ct);
 

@@ -36,8 +36,10 @@ public static partial class SqlParameterCoverage
     {
         var dialect = ProviderSqlResources.DialectFromPrefix(resourcePrefix);
         var failures = new List<string>();
-        foreach (var (logicalPath, sql) in ProviderSqlResources.Enumerate(dialect))
+        foreach (var (logicalPath, rawSql) in ProviderSqlResources.Enumerate(dialect))
         {
+            var sql = SqlCommentPolicyAssert.MaskStringsAndComments(rawSql);
+
             // Build per-file allowlist from any DECLARE'd locals in the script. Case-insensitive
             // because TSQL identifiers are case-insensitive. A single DECLARE statement may
             // introduce many variables (DECLARE @a INT, @b INT, @c TINYINT;) - scan up to the

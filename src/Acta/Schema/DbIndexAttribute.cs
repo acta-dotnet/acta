@@ -22,10 +22,23 @@ internal sealed class DbIndexAttribute : Attribute
     public string? Filter { get; init; }
 
     /// <summary>
+    /// Optional SQL Server override for <see cref="Filter"/> when SQL Server's filtered-index grammar forbids a
+    /// construct such as <c>OR</c>; null uses <see cref="Filter"/> on every provider.
+    /// </summary>
+    public string? SqlServerFilter { get; init; }
+
+    /// <summary>
     /// Opts the index into SQL Server <c>OPTIMIZE_FOR_SEQUENTIAL_KEY = ON</c>; reserve for a key that every insert lands
     /// at one end of. No-op on providers without the hint.
     /// </summary>
     public bool OptimizeForSequentialKey { get; init; }
+
+    /// <summary>
+    /// When <c>true</c>, omitted on dialects whose effective primary key already leads with <see cref="Columns"/>,
+    /// so dialects with another primary-key order (SQL Server) or an inline rowid key (SQLite) keep the secondary
+    /// index while dialects whose primary key already serves this order (PostgreSQL) avoid a duplicate index.
+    /// </summary>
+    public bool OmitWhenPrimaryKeyLeads { get; init; }
 
     /// <summary>
     /// Why the index exists: the access pattern it serves, rendered into the data-model docs.

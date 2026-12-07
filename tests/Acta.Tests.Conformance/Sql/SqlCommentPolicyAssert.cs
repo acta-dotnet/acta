@@ -19,7 +19,7 @@ public static class SqlCommentPolicyAssert
         var dialect = ProviderSqlResources.DialectFromPrefix(providerResourcePrefix);
         var failures = new List<string>();
 
-        foreach (var (logicalPath, sql) in ProviderSqlResources.Enumerate(dialect))
+        foreach (var (logicalPath, sql) in ProviderSqlResources.Enumerate(dialect, includeViews: true))
         {
             Scan(logicalPath, sql, failures);
         }

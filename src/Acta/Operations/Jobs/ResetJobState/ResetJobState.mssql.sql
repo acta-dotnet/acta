@@ -58,7 +58,7 @@ BEGIN TRY
             VALUES (
                 25 /* EventCode.JobStateReset */, @now, @namespace_id,
                 4 /* EntityCode.Job */, @p_job_id,
-                @definition_id, @tenant_id, COALESCE(@lineage_root_job_id, @p_job_id),
+                @definition_id, @tenant_id, @lineage_root_job_id,
                 @execution_number,
                 'job_' + LOWER(REPLACE(CONVERT(CHAR(36), @job_ref), '-', ''))
             );

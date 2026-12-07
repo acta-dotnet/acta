@@ -23,10 +23,10 @@ WITH cancel_job_lock AS (
             40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */,
             15 /* JobStatusCode.Blocked */, 50 /* JobStatusCode.Executing */
         ) AS applied
-    FROM {{schema}}.jobs j
-    JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-    WHERE j.job_id = @p_job_id
-    FOR UPDATE
+    FROM {{schema}}.jobs_state r
+    JOIN {{schema}}.jobs j ON j.job_id = r.job_id
+    WHERE r.job_id = @p_job_id
+    FOR UPDATE OF r, j
 ),
 written AS (
     UPDATE {{schema}}.jobs j
@@ -180,7 +180,7 @@ SELECT
     12 /* EventCode.JobExecutionYielded */, now(), j.namespace_id,
     s.worker_id,
     4 /* EntityCode.Job */, @p_job_id,
-    j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, @p_job_id),
+    j.definition_id, j.tenant_id, j.lineage_root_job_id,
     s.execution_number,
     @p_actor, 1 /* JobPayloadFormat.Json */,
     CASE
@@ -206,7 +206,7 @@ INSERT INTO {{schema}}.events (
 SELECT
     8 /* EventCode.JobCancelled */, now(), j.namespace_id,
     4 /* EntityCode.Job */, @p_job_id,
-    j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, @p_job_id),
+    j.definition_id, j.tenant_id, j.lineage_root_job_id,
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM json_to_recordset(current_setting('acta.cancel_job_decision')::json) AS s (execution_number BIGINT, applied BOOLEAN)

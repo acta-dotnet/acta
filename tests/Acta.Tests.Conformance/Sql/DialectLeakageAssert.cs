@@ -102,7 +102,7 @@ public static partial class DialectLeakageAssert
     public static void AssertNoForeignDialectTokens(string dialectToken)
     {
         var failures = new List<string>();
-        foreach (var (logicalPath, rawSql) in ProviderSqlResources.Enumerate(dialectToken))
+        foreach (var (logicalPath, rawSql) in ProviderSqlResources.Enumerate(dialectToken, includeViews: true))
         {
             failures.AddRange(ScanContent(dialectToken, logicalPath, rawSql));
         }

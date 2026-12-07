@@ -206,6 +206,9 @@ internal static partial class ActaSchema
         /// <summary>The event id half of the event position; see <see cref="PurgeAfterCreatedUtc"/>.</summary>
         public static readonly DbValueSpec<long> PurgeAfterEventId = new("p_after_event_id", DbKind.Int64);
 
+        /// <summary>JSON array of <c>{"job_id":...}</c> objects protected by undispositioned alert skips, or null.</summary>
+        public static readonly DbValueSpec<string?> PurgeProtectedJobIds = new("p_protected_job_ids", DbKind.UnicodeString, -1);
+
         /// <summary>
         /// List-read paging: rows requested per page plus one row to detect HasMore.
         /// </summary>
@@ -216,6 +219,21 @@ internal static partial class ActaSchema
 
         /// <summary>A manual firing's envelope, the ASCII JSON of a <c>FiringEnvelope</c> with no contributors.</summary>
         public static readonly DbValueSpec<string> FiringEnvelope = new("p_envelope", DbKind.UnicodeString, 512);
+
+        /// <summary>Fresh public ref for a permanent slot job created on demand by a dynamic schedule upsert.</summary>
+        public static readonly DbValueSpec<Guid> SlotJobRef = new("p_slot_job_ref", DbKind.Guid);
+
+        /// <summary>Existing dynamic schedule id when <c>UpsertSchedule</c> updates in place; null on insert.</summary>
+        public static readonly DbValueSpec<int?> ExistingScheduleId = new("p_existing_schedule_id", DbKind.Int32);
+
+        /// <summary>Whether <c>UpsertSchedule</c> changed timing and must retime <c>schedules_state</c>.</summary>
+        public static readonly DbValueSpec<bool> RetimeSchedule = new("p_retime", DbKind.Boolean);
+
+        /// <summary>Whether <c>UpsertSchedule</c> changed capacity/expiry on a parked active schedule and must wake it.</summary>
+        public static readonly DbValueSpec<bool> WakeParkedSchedule = new("p_wake_parked", DbKind.Boolean);
+
+        /// <summary>JSON details payload for the <c>schedule.retimed</c> event emitted alongside a retiming upsert.</summary>
+        public static readonly DbValueSpec<byte[]?> RetimedDetails = new("p_retimed_details", DbKind.BinaryPayload);
 
         /// <summary>Window ahead of the database clock for the due-soon schedule count.</summary>
         public static readonly DbValueSpec<int> DueSoonSeconds = new("p_due_soon_seconds", DbKind.Int32);

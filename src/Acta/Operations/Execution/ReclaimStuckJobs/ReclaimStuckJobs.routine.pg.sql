@@ -119,22 +119,33 @@ BEGIN
         FROM {{schema}}.jobs_state r
         WHERE r.job_id = ANY (v_batch)
     ), NULL);
-    WITH locked AS (
-        SELECT l.lane_id
-        FROM {{schema}}.lanes l
-        WHERE l.lane_id = ANY (v_candidates)
-        ORDER BY l.lane_id
-        FOR UPDATE SKIP LOCKED
-    ),
-    written AS (
-        UPDATE {{schema}}.lanes l
-        SET last_position = l.last_position
-        FROM locked k
-        WHERE l.lane_id = k.lane_id
-        RETURNING l.lane_id
-    )
-    SELECT COALESCE(array_agg(w.lane_id ORDER BY w.lane_id), ARRAY[]::BIGINT []) INTO v_lanes
-    FROM written w;
+    IF current_setting('crdb_version', true) IS NOT NULL THEN
+        WITH locked AS (
+            SELECT l.lane_id
+            FROM {{schema}}.lanes l
+            WHERE l.lane_id = ANY (v_candidates)
+            ORDER BY l.lane_id
+            FOR UPDATE SKIP LOCKED
+        ),
+        written AS (
+            UPDATE {{schema}}.lanes l
+            SET last_position = l.last_position
+            FROM locked k
+            WHERE l.lane_id = k.lane_id
+            RETURNING l.lane_id
+        )
+        SELECT COALESCE(array_agg(w.lane_id ORDER BY w.lane_id), ARRAY[]::BIGINT []) INTO v_lanes
+        FROM written w;
+    ELSE
+        SELECT COALESCE(array_agg(k.lane_id ORDER BY k.lane_id), ARRAY[]::BIGINT []) INTO v_lanes
+        FROM (
+            SELECT l.lane_id
+            FROM {{schema}}.lanes l
+            WHERE l.lane_id = ANY (v_candidates)
+            ORDER BY l.lane_id
+            FOR UPDATE SKIP LOCKED
+        ) k;
+    END IF;
     v_stranded := ARRAY(SELECT s.lane_id FROM unnest(v_stranded) AS s (lane_id) WHERE s.lane_id = ANY (v_lanes));
 
     -- Each worker a stuck row names is stamped at the instant of the Orphaned event below, so the purge keeps it while
@@ -233,7 +244,7 @@ BEGIN
         j.job_id,
         j.definition_id,
         j.tenant_id,
-        COALESCE(j.lineage_root_job_id, j.job_id),
+        j.lineage_root_job_id,
         r.execution_number,
         'Lane had no live head; crash recovery released its lowest Blocked member.',
         1 /* JobPayloadFormat.Json */,
@@ -340,7 +351,7 @@ BEGIN
             r.job_id,
             r.definition_id,
             r.tenant_id,
-            COALESCE(r.lineage_root_job_id, r.job_id),
+            r.lineage_root_job_id,
             r.worker_id,
             r.execution_number,
             /* Suspended is reachable only through the resolved-wait arm above, so the landed status is
@@ -444,7 +455,7 @@ BEGIN
                 AND f.rn = 1
             RETURNING
                 js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
-                COALESCE(f.lineage_root_job_id, f.job_id) AS lineage_root_job_id, f.execution_number
+                f.lineage_root_job_id, f.execution_number
         ),
         -- One write per schedule state, since a row updated twice in one statement keeps only one of the updates: the wake
         -- of a slot's parked members or of a schedule waiting for a root's capacity, the capacity each envelope settled

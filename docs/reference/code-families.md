@@ -5,7 +5,7 @@
 > Generated reference for Acta code families and the payload-format registry.
 > Every persisted code is documented here exactly once; the data-model reference [`data-model.md`](./data-model.md) links into this file from every code-bearing column.
 
-This release: **33 families**, **196 values**.
+This release: **34 families**, **201 values**.
 
 > Numeric IDs are stable family-local persistence identifiers. Enum members carry programmatic meaning; textual codes carry operator-facing meaning.
 > Numeric grouping is a readability convention, not a runtime schema. Canonical failure states use `200`.
@@ -63,6 +63,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | [`ScheduleExpireActionCode`](#code-family-scheduleexpireactioncode) | `schedule-expire-action` | `byte` |
 | [`ScheduleExpressionKindCode`](#code-family-scheduleexpressionkindcode) | `schedule-expression-kind` | `byte` |
 | [`ScheduleFullBehaviorCode`](#code-family-schedulefullbehaviorcode) | `schedule-full-behavior` | `byte` |
+| [`ScheduleOriginCode`](#code-family-scheduleorigincode) | `schedule-origin` | `byte` |
 | [`ScheduleStatusCode`](#code-family-schedulestatuscode) | `schedule-status` | `byte` |
 | [`ScheduledDeliveryCode`](#code-family-scheduleddeliverycode) | `scheduled-delivery` | `byte` |
 | [`StepStatusCode`](#code-family-stepstatuscode) | `step-status` | `byte` |
@@ -238,6 +239,8 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `WorkerDied` | 46 | `worker.died` | A worker's heartbeat went stale and crash recovery marked it dead. | Active |
 | `WorkerStarted` | 47 | `worker.started` | A worker process registered and is active, or one marked dead heartbeated again. | Active |
 | `WorkerStopped` | 48 | `worker.stopped` | A worker process shut down cleanly. | Active |
+| `ScheduleUpserted` | 49 | `schedule.upserted` | A runtime caller created or updated a dynamic recurring schedule; details carry the schedule name and whether it was created. | Active |
+| `ScheduleRemoved` | 50 | `schedule.removed` | A runtime caller removed a dynamic recurring schedule; details carry the schedule name, and the message carries the reason. | Active |
 
 ### `EventRecordingCode` · `event-recording` <a id="code-family-eventrecordingcode"></a>
 
@@ -378,6 +381,14 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Unspecified` | 0 | `unspecified` | Schedule full behavior not recognized by this build; the row was written by a newer Acta. | Active |
 | `Wait` | 10 | `wait` | Default. An occurrence of a full schedule stays undecided until a settlement frees capacity. | Active |
 | `Skip` | 20 | `skip` | An occurrence of a full schedule is skipped, audited, and the schedule moves on. | Active |
+
+### `ScheduleOriginCode` · `schedule-origin` <a id="code-family-scheduleorigincode"></a>
+
+| Member | Id | Code | Description | Lifecycle |
+|---|---:|---|---|---|
+| `Unspecified` | 0 | `unspecified` | Schedule origin not recognized by this build; the row was written by a newer Acta. | Active |
+| `Declared` | 10 | `declared` | Declared in application code and reconciled on deploy. | Active |
+| `Dynamic` | 20 | `dynamic` | Created and managed at runtime; never modified or orphaned by deploy. | Active |
 
 ### `ScheduleStatusCode` · `schedule-status` <a id="code-family-schedulestatuscode"></a>
 

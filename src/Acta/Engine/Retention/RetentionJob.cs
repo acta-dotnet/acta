@@ -25,6 +25,13 @@ internal sealed class RetentionJob(
     /// steps and checkpoints with it, one delete per table, and SQL Server escalates at 5,000 row locks.
     /// </summary>
     private const int BatchSize = 100;
+
+    /// <summary>
+    /// Events cascade into no child tables, so each delete batch stays per-index below SQL Server's 5,000-lock
+    /// HoBT escalation threshold (about one key lock per deleted row on pk_events and each secondary index, and
+    /// events also sets LOCK_ESCALATION = DISABLE), running 20x wider than the job batch.
+    /// </summary>
+    private const int EventBatchSize = 2000;
     private const int MaxIterations = 500;
 
     /// <summary>
@@ -56,7 +63,8 @@ internal sealed class RetentionJob(
                 await ctx.GetVariableOrDefaultAsync(RetentionCursor.VariableName, RetentionCursor.None) is { Ticks: > 0 } stored
                     ? stored
                     : null,
-                SweepSystemEvents: true
+                SweepSystemEvents: true,
+                EventBatchSize: EventBatchSize
             ),
             ct,
             place => ctx.SetVariableAsync(RetentionCursor.VariableName, place ?? RetentionCursor.None)
@@ -80,18 +88,23 @@ internal sealed class RetentionJob(
     )
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(command.BatchSize);
+        if (command.EventBatchSize is { } eventBatchSize)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(eventBatchSize);
+        }
         ArgumentOutOfRangeException.ThrowIfNegative(command.MaxIterations);
         ArgumentOutOfRangeException.ThrowIfLessThan(command.JobsWalkBudget, TimeSpan.Zero);
         var now = await clock.GetUtcNowAsync(ct);
         var window = now - command.Retention;
         // Read once, before any batch: the projector only moves forward, so a position read early keeps at least as much.
         var floor = await maintenance.GetAlertFloorAsync(command.NamespaceId, ct);
-        var (jobs, events, alerts, undelivered, workers, locks, lanes) = (0, 0, 0, 0, 0, 0, 0);
+        var protectedJobIds = floor.ProtectedJobIdsJson();
+        var (jobs, events, alerts, undelivered, workers, locks, lanes, schedules) = (0, 0, 0, 0, 0, 0, 0, 0);
         var cursor = command.JobsCursor;
         var budgetSpent = false;
         try
         {
-            var jobsBatch = new PurgeExpiredJobsCommand(command.NamespaceId, Earlier(now, floor), command.BatchSize);
+            var jobsBatch = new PurgeExpiredJobsCommand(command.NamespaceId, Earlier(now, floor), command.BatchSize, null, protectedJobIds);
             // A projector that has read nothing stands at the start of time, before which nothing lies.
             if (jobsBatch.CutoffUtc > DateTime.MinValue)
             {
@@ -123,6 +136,7 @@ internal sealed class RetentionJob(
                 command,
                 command.NamespaceId,
                 Earlier(window, floor),
+                protectedJobIds,
                 deleted => events = checked(events + deleted),
                 ct
             );
@@ -130,7 +144,7 @@ internal sealed class RetentionJob(
             {
                 // Every namespace's pass also sweeps sys, where no projector runs; concurrent passes skip each other's
                 // staged rows.
-                budgetSpent |= await PurgeEventsAsync(command, NameSyntax.SystemNamespaceId, window, static _ => { }, ct);
+                budgetSpent |= await PurgeEventsAsync(command, NameSyntax.SystemNamespaceId, window, null, static _ => { }, ct);
             }
 
             var alertsBatch = new PurgeExpiredAlertsCommand(command.NamespaceId, window, command.BatchSize);
@@ -166,8 +180,26 @@ internal sealed class RetentionJob(
                 deleted => lanes = checked(lanes + deleted),
                 ct
             );
+            var schedulesBatch = new PurgeOrphanedSchedulesCommand(command.NamespaceId, window, command.BatchSize);
+            budgetSpent |= await RepeatAsync(
+                command.MaxIterations,
+                async () => (await maintenance.PurgeOrphanedSchedulesAsync(schedulesBatch, ct)).Purged,
+                deleted => schedules = checked(schedules + deleted),
+                ct
+            );
 
-            return new RetentionSweepCounts(jobs, events, alerts - undelivered, undelivered, workers, locks, lanes, cursor, budgetSpent);
+            return new RetentionSweepCounts(
+                jobs,
+                events,
+                alerts - undelivered,
+                undelivered,
+                workers,
+                locks,
+                lanes,
+                schedules,
+                cursor,
+                budgetSpent
+            );
         }
         finally
         {
@@ -180,11 +212,11 @@ internal sealed class RetentionJob(
     }
 
     /// <summary>
-    /// The earlier of <paramref name="cutoffUtc"/> and the instant the namespace's alert projector has read to, so what the
-    /// projector has not passed waits for it; the cutoff alone where no projector runs.
+    /// The earlier of <paramref name="cutoffUtc"/> and the instant the namespace's alert projector cursor has read to,
+    /// so what the projector has not passed waits for it while undispositioned poison skips protect only their own jobs.
     /// </summary>
     private static DateTime Earlier(DateTime cutoffUtc, GetAlertFloorResponse floor) =>
-        floor.Floor(cutoffUtc) is var read && read < cutoffUtc ? read : cutoffUtc;
+        floor.CursorFloor(cutoffUtc) is var read && read < cutoffUtc ? read : cutoffUtc;
 
     /// <summary>
     /// Deletes one namespace's events before <paramref name="cutoffUtc"/>, each batch reading on from the last entry the
@@ -194,11 +226,19 @@ internal sealed class RetentionJob(
         RetentionSweep command,
         int namespaceId,
         DateTime cutoffUtc,
+        string? protectedJobIds,
         Action<int> count,
         CancellationToken ct
     )
     {
-        var batch = new PurgeExpiredEventsCommand(namespaceId, cutoffUtc, command.BatchSize, DateTime.MinValue, 0);
+        var batch = new PurgeExpiredEventsCommand(
+            namespaceId,
+            cutoffUtc,
+            command.EventBatchSize ?? command.BatchSize,
+            DateTime.MinValue,
+            0,
+            protectedJobIds
+        );
         return RepeatAsync(
             command.MaxIterations,
             async () =>
@@ -262,7 +302,8 @@ internal sealed record RetentionSweep(
     int MaxIterations,
     TimeSpan JobsWalkBudget,
     RetentionCursor? JobsCursor = null,
-    bool SweepSystemEvents = false
+    bool SweepSystemEvents = false,
+    int? EventBatchSize = null
 );
 
 /// <summary>
@@ -280,6 +321,7 @@ internal readonly record struct RetentionSweepCounts(
     int Workers,
     int Locks,
     int Lanes,
+    int Schedules,
     RetentionCursor? JobsCursor,
     bool BudgetSpent = false
 );

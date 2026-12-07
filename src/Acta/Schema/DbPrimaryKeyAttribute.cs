@@ -19,6 +19,12 @@ internal sealed class DbPrimaryKeyAttribute : Attribute
     public required string[] Columns { get; init; }
 
     /// <summary>
+    /// Optional SQL Server override for <see cref="Columns"/> when SQL Server uses a different clustered
+    /// primary-key order; null uses <see cref="Columns"/> on every provider.
+    /// </summary>
+    public string[]? SqlServerColumns { get; init; }
+
+    /// <summary>
     /// Suppress provider-native identity emission on an otherwise-eligible single-column integer PK;
     /// the caller supplies the id at INSERT, or the column's default does.
     /// </summary>

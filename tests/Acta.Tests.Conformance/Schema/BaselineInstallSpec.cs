@@ -108,6 +108,14 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
             );
             foreach (var ix in entity.Indexes)
             {
+                if (!IsExpectedIndex(entity, ix))
+                {
+                    Assert.False(
+                        dbIndexes.ContainsKey(ix.Name),
+                        $"Primary-key-covered index {ix.Name} should not be installed on {entity.TableName}."
+                    );
+                    continue;
+                }
                 Assert.True(dbIndexes.TryGetValue(ix.Name, out var db), $"Index {ix.Name} missing from {entity.TableName}.");
                 Assert.True(db.IsUnique == ix.IsUnique, $"Index {ix.Name} uniqueness mismatch: model {ix.IsUnique}, db {db.IsUnique}.");
                 Assert.True(
@@ -179,7 +187,10 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
         // changes what the database accepts.
         foreach (var entity in ActaSchema.Entities)
         {
-            var modelledIndexes = entity.Indexes.Select(i => i.Name).ToHashSet(StringComparer.Ordinal);
+            var modelledIndexes = entity
+                .Indexes.Where(i => IsExpectedIndex(entity, i))
+                .Select(i => i.Name)
+                .ToHashSet(StringComparer.Ordinal);
             var extraIndexes = (await Fixture.ListIndexesAsync(Schema.SchemaName, entity.TableName))
                 .Select(i => i.Name)
                 // Provider-owned backing indexes: the declared PK, and SQLite's implicit UNIQUE indexes.
@@ -205,6 +216,26 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
                 .ToList();
             Assert.True(extraChecks.Count == 0, $"Unmodelled check on {entity.TableName}: [{string.Join(", ", extraChecks)}]");
         }
+    }
+
+    /// <summary>
+    /// Recognizes whether a modelled index is expected on the active provider: indexes flagged
+    /// <see cref="DbIndexSpec.OmitWhenPrimaryKeyLeads"/> are omitted when the provider's effective primary key already
+    /// leads with the index's columns.
+    /// </summary>
+    private bool IsExpectedIndex(DbEntitySpec entity, DbIndexSpec ix)
+    {
+        if (!ix.OmitWhenPrimaryKeyLeads)
+        {
+            return true;
+        }
+        IReadOnlyList<string> effectivePk = Fixture.DialectToken switch
+        {
+            "sqlite" when entity.Columns.FirstOrDefault(c => c.IsIdentity) is { } id => [id.Name],
+            "mssql" when entity.PrimaryKey.SqlServerColumns is { Count: > 0 } mssqlCols => mssqlCols,
+            _ => entity.PrimaryKey.Columns,
+        };
+        return !DbPrimaryKeySpec.LeadsWith(effectivePk, ix.Columns);
     }
 
     /// <summary>

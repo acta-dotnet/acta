@@ -42,7 +42,7 @@ BEGIN TRY
             j.job_id,
             j.definition_id,
             j.tenant_id,
-            COALESCE(j.lineage_root_job_id, j.job_id),
+            j.lineage_root_job_id,
             r.execution_number,
             @p_event_message,
             @p_actor,

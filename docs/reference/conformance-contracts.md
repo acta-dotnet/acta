@@ -88,6 +88,7 @@
   - A skipped failure whose job then recovered is disposed of on replay without opening an incident
   - All unresolved skips and their jobs survive retention and replay in event position order
   - Disabling alerts disposes of a skip without decoding its details and releases retention
+  - A held poison skip does not block retention of unrelated expired jobs or events in the same namespace
 
 ### Failures records what alerts read, and a restarted success only under alerts
 - **Contract:** At Failures a lease reclaim writes the orphaned event alerts raise on, and a restarted one-shot's success is written only under an enabled alert profile.
@@ -612,11 +613,20 @@
 - **Guarantees:**
   - A child completing in another namespace carries the parent link and releases the waiting parent
 
+### A fenced map batch starts children only while its parent attempt holds the lease
+- **Contract:** A superseded parent attempt's MapAsync throws ExecutionFencedException and inserts zero children, and mixed or null parent ids are rejected.
+- **Guarantees:**
+  - A superseded map fan-out inserts no children, while the current attempt batches all of them
+  - A fenced child batch refuses a cancelled parent as fenced and rejects mixed or null parent ids
+  - A superseded map fan-out targeting a suspended tenant is refused as fenced, not masked as tenant suspended
+  - A superseded scalar child start targeting a suspended tenant is refused as fenced, not masked as tenant suspended
+
 ### A replayed map starts only the children it has not started
 - **Contract:** A replayed map answers the children it started from their rows, builds none of their inputs again, and names the child it waits on.
 - **Guarantees:**
   - A replayed map answers the children it started from their rows and builds none of their inputs again
   - A map replayed without starting a child names the child it waits on
+  - A partially-started map batches only the missing children and joins all results cleanly
 
 ### A bounded group wait spends one stored deadline across every child and replay
 - **Contract:** A bounded group wait spends one stored deadline across all children and replays, and on expiry cancels only its unfinished members, all in one pass.
@@ -1218,6 +1228,7 @@
   - A reclaimed attempt's late completion stores no result, and the attempt that replaced it stores its own
   - At the failures level a failed attempt is recorded, and a success only when it recovers from counted failures
   - A wait that lands with no checkpoint to wait on lands Ready, and one with a pending checkpoint Suspended
+  - A wait on a non-ASCII UTF-8 signal name matches its pending checkpoint without mangling
 
 ### An execution's event records how long it waited to be claimed
 - **Contract:** Each execution's own event records the claim instant minus the instant that execution came due, on the database clock, and every other event records no wait.
@@ -1246,6 +1257,13 @@
   - A superseded state reset clears none of the current attempt's state
   - A worker's superseded attempt stops at its fenced write with no completion, and its next attempt lands
   - A worker's superseded attempt stops at its fenced write while another worker's attempt holds the job and lands
+
+### Superseded attempts cannot raise alerts, resolve alerts, or acquire locks
+- **Contract:** An alert raise, alert resolve, or lock acquisition from a superseded attempt changes nothing and marks the attempt fenced, while the current attempt succeeds.
+- **Guarantees:**
+  - A superseded alert raise writes no alert, while the current attempt's raise lands
+  - A superseded alert resolve leaves the open alert intact, while the current attempt resolves it
+  - A superseded lock acquire takes no lock, while the current attempt acquires it
 
 ### A handler write that waited on its job's reclaim changes nothing
 - **Contract:** A fenced handler write that waited on a transaction taking its attempt's job is refused when that transaction commits, and writes nothing.
@@ -1379,6 +1397,12 @@
   - Each child named is answered with its id and ref, a finished one included
   - A name no child holds, another parent's child, a grandchild, and a child not named are never answered
 
+### Settled child latches preload is fenced to the executing attempt
+- **Contract:** Returns Set child latches while the attempt holds its fence, omits pending latches, other kinds, and foreign rows, and refuses superseded attempts.
+- **Guarantees:**
+  - Returns settled child latches and omits pending latches, variables, signals, and other parents
+  - A superseded replayed attempt is fenced out before preloaded child latches are returned
+
 ### Stale child latches are found once their child is terminal or gone
 - **Contract:** A live parent's Pending latch on its own child is reported once that child is terminal or gone, and never otherwise.
 - **Guarantees:**
@@ -1387,6 +1411,12 @@
   - A Pending latch naming a job that is not the parent's child is not reported, and a recovery pass leaves the parent waiting
   - A Pending latch whose child row is gone is reported with no child status
   - A latch the child set when it landed is not reported
+
+### Succeeded steps preload is fenced to the executing attempt
+- **Contract:** Returns Succeeded steps of the job with payloads while the attempt holds its fence, omits non-succeeded and foreign steps, and refuses superseded attempts.
+- **Guarantees:**
+  - Returns succeeded steps with their payloads and omits pending, failed, and other jobs' steps
+  - A superseded replayed attempt is fenced out before preloaded succeeded steps are returned
 
 ### A failed one-shot retries to Ready until MaxAttempts then Fails
 - **Contract:** A failed one-shot re-arms to Ready bumping failure_count while attempts remain and lands Failed at MaxAttempts, and a success resets failure_count to 0.
@@ -2462,6 +2492,13 @@
 - **Guarantees:**
   - A clock read that fails once after the claim is repeated, and the recurring fire completes
 
+## Schedules
+
+### Purge deletes expired orphaned and retired per-occurrence schedules
+- **Contract:** A batch deletes expired orphaned or retired per-occurrence schedules with zero outstanding roots, leaving live, recent, in-flight, and other-namespace rows.
+- **Guarantees:**
+  - Batches purge expired orphaned and retired per-occurrence schedules and keep guarded rows intact
+
 ## Scheduling
 
 ### A calendar verb records its operator as the event's actor
@@ -2583,6 +2620,11 @@
 - **Guarantees:**
   - A live schedule resolves with its id, its slot job, its definition, and the database clock
   - A schedule the slot does not carry, or a job that does not exist, resolves to null
+
+### GetScheduleUpsertTarget resolves target state under the lock
+- **Contract:** GetScheduleUpsertTarget returns null for a missing namespace and resolves definition, schedule, tenant, and clock otherwise.
+- **Guarantees:**
+  - Missing namespace returns null; existing definition, schedule, and tenant resolve cleanly
 
 ### GetSchedule reads a schedule by its path
 - **Contract:** GetSchedule returns the schedule a path names, member for member the schedules list's row for it, or null when the namespace, job, or schedule is absent.
@@ -2856,6 +2898,13 @@
   - Insert persists the planned cursor across new, future, and missed cron and interval cells: new seeds after now, a stored cursor is kept under either misfire policy
   - Re-registration upserts the single schedule row and its misfire code rather than duplicating it
 
+### RemoveSchedule hard-deletes dynamic schedules safely
+- **Contract:** RemoveSchedule hard-deletes dynamic schedules, emits schedule.removed, rejects declared ones, and lets in-flight jobs settle.
+- **Guarantees:**
+  - Hard-deleting a dynamic schedule removes its rows, audits schedule.removed, and allows clean re-creation
+  - Removing a declared schedule is rejected and removing an absent path reports NotFound
+  - An in-flight job admitted from a removed dynamic schedule finishes and settles cleanly
+
 ### Resume returns a paused schedule to the admitter with its cursor kept
 - **Contract:** Resuming a schedule keeps its cursor, marks it for evaluation now, and leaves the misfire decision to the admitter's next pass.
 - **Guarantees:**
@@ -2918,6 +2967,24 @@
   - Triggering a schedule whose slot is mid-execution is rejected because a fire is already in flight
   - Triggering a schedule whose slot is terminal is rejected with no phantom applied and no schedule.triggered event
   - An unknown or orphaned schedule reports not found
+
+### UpsertSchedule manages dynamic schedules and deploy isolation
+- **Contract:** UpsertSchedule creates or updates dynamic schedules, enforces delivery, tenant, calendar, and origin guards, and survives redeploys.
+- **Guarantees:**
+  - Create, no-retime update preserving pause, capacity wake, and retime on timing change
+  - Per-tenant and JSON input propagate on admission and trigger, with list filters and view projection
+  - Suspended tenant blocks horizon, automatic admission, trigger, and upsert; resuming restores admission
+  - Declared schedules reject runtime upsert, redeploys preserve dynamic schedules, and deploy name collisions fail
+  - Calendar-backed dynamic schedules validate published occurrence and availability calendars
+  - Permanent dynamic schedules create an Idle slot on demand and reject per-schedule payload, tenant, cap, or deadline
+  - Hard-deleting a Permanent dynamic schedule after planning prevents a ghost firing on admission
+  - Validation and status guards enforce tenant policy, retired/laned/suspended state, and input rules
+
+### Typed ISchedules upsert executes with serialized input and tenant
+- **Contract:** Typed ISchedules upsert and remove route by input type, serialize payloads, and deliver input and tenant to the worker.
+- **Guarantees:**
+  - Typed UpsertAsync<TInput> serializes input, runs on the worker with tenant, and cleans up with RemoveAsync<TInput>
+  - Typed UpsertCalendarAsync<TInput> binds a published occurrence calendar
 
 ### A completion that waited on its slot reads what the slot's holder committed
 - **Contract:** A completion that waited on an admission, a pause or a resume holding its slot decides on the schedules as that holder committed them.
@@ -3500,6 +3567,7 @@
 | `GetScheduleFiring` | yes | yes | yes |
 | `GetScheduleHorizon` | yes | yes | yes |
 | `GetScheduleTarget` | yes | yes | yes |
+| `GetScheduleUpsertTarget` | yes | yes | yes |
 | `GetTenant` | yes | yes | yes |
 | `GetTenantName` | yes | yes | yes |
 | `GetUtcNow` | yes | yes | yes |
@@ -3521,6 +3589,7 @@
 | `ListDueSchedules` | yes | yes | yes |
 | `ListEvents` | yes | yes | yes |
 | `ListJobCheckpoints` | yes | yes | yes |
+| `ListJobChildLatches` | yes | yes | yes |
 | `ListJobSteps` | yes | yes | yes |
 | `ListJobs` | yes | yes | yes |
 | `ListJobsByRef` | yes | yes | yes |
@@ -3531,6 +3600,7 @@
 | `ListScheduleStates` | yes | yes | yes |
 | `ListSchedules` | yes | yes | yes |
 | `ListStaleJobChildLatches` | yes | yes | yes |
+| `ListSucceededJobSteps` | yes | yes | yes |
 | `ListTags` | yes | yes | yes |
 | `ListTenants` | yes | yes | yes |
 | `ListWorkers` | yes | yes | yes |
@@ -3545,6 +3615,7 @@
 | `PurgeExpiredJobs` | yes | yes | yes |
 | `PurgeExpiredLocks` | yes | yes | yes |
 | `PurgeExpiredWorkers` | yes | yes | yes |
+| `PurgeOrphanedSchedules` | yes | yes | yes |
 | `PurgeUnusedLanes` | yes | yes | yes |
 | `QuarantineOutbox` | yes | yes | yes |
 | `RaiseAlert` | yes | yes | yes |
@@ -3560,6 +3631,7 @@
 | `ReleaseGoneWorkers` | yes | yes | yes |
 | `ReleaseLock` | yes | yes | yes |
 | `RemoveClaimedOutbox` | yes | yes | yes |
+| `RemoveSchedule` | yes | yes | yes |
 | `RemoveTag` | yes | yes | yes |
 | `ReplaceTags` | yes | yes | yes |
 | `ReprioritizeJob` | yes | yes | yes |
@@ -3589,6 +3661,7 @@
 | `UpdateJobInput` | yes | yes | yes |
 | `UpdateNamespace` | yes | yes | yes |
 | `UpdateTenant` | yes | yes | yes |
+| `UpsertSchedule` | yes | yes | yes |
 | `UpsertTag` | yes | yes | yes |
 | `WaitJobSignal` | yes | yes | yes |
 

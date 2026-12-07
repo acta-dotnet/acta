@@ -22,6 +22,12 @@ internal sealed class DbTableAttribute(string name) : Attribute
     public bool PageCompression { get; init; }
 
     /// <summary>
+    /// Opts this table into SQL Server <c>DATA_COMPRESSION = ROW</c> (append-heavy tables that want
+    /// compact storage without page-dictionary compression stalls); no-op on providers without it.
+    /// </summary>
+    public bool RowCompression { get; init; }
+
+    /// <summary>
     /// Opts this table out of SQL Server lock escalation, for a table one statement writes a thousand rows of while
     /// other sessions read it under locks; no-op on providers that do not escalate.
     /// </summary>
@@ -32,4 +38,18 @@ internal sealed class DbTableAttribute(string name) : Attribute
     /// locking reads scan them; no-op on providers without page locks.
     /// </summary>
     public bool DisablePageLocks { get; init; }
+
+    /// <summary>
+    /// Native PostgreSQL heap <c>fillfactor</c> (10..100, 0 leaves the server default of 100), leaving per-page headroom
+    /// for HOT updates on mutable tables whose updates keep indexed columns unchanged. Skipped on CockroachDB,
+    /// YugabyteDB, SQL Server, and SQLite.
+    /// </summary>
+    public int FillFactor { get; init; }
+
+    /// <summary>
+    /// Opts this table into tighter native PostgreSQL autovacuum thresholds (<c>autovacuum_vacuum_scale_factor = 0.02</c>,
+    /// <c>autovacuum_vacuum_cost_limit = 2000</c>) for high-churn mutable tables. Skipped on CockroachDB, YugabyteDB,
+    /// SQL Server, and SQLite.
+    /// </summary>
+    public bool AggressiveAutovacuum { get; init; }
 }

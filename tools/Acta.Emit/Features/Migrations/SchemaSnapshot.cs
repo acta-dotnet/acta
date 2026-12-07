@@ -21,6 +21,7 @@ internal sealed record SchemaSnapshot(
             .Entities.Select(e => new EntitySnapshot(
                 e.TableName,
                 $"{e.PrimaryKey.Name}({string.Join(",", e.PrimaryKey.Columns)})|manual={e.PrimaryKey.Manual}|seq={e.PrimaryKey.OptimizeForSequentialKey}"
+                    + (e.PrimaryKey.SqlServerColumns is { Count: > 0 } mssqlCols ? $"|mssqlCols={string.Join(",", mssqlCols)}" : "")
                     + (e.PrimaryKey.Identity is { } identity ? $"|identity={identity}" : ""),
                 e.Columns.Select(c => new ColumnSnapshot(c.Name, ColumnSignature(c))).ToList(),
                 e.Indexes.Select(i => new IndexSnapshot(i.Name, IndexSignature(i))).OrderBy(i => i.Name, StringComparer.Ordinal).ToList(),
@@ -68,6 +69,8 @@ internal sealed record SchemaSnapshot(
         + $"|inc={(i.Include is null ? "" : string.Join(",", i.Include))}"
         + $"|desc={(i.Descending is null ? "" : string.Join(",", i.Descending))}"
         + $"|filter={i.Filter}"
+        + (i.SqlServerFilter is { } ssf ? $"|mssqlFilter={ssf}" : "")
+        + (i.OmitWhenPrimaryKeyLeads ? "|omitWhenPkLeads=True" : "")
         + $"|seq={i.OptimizeForSequentialKey}";
 
     // Signed by the target table, as the DDL references it, so renaming a table model is not a schema change.
@@ -82,6 +85,8 @@ internal sealed record SchemaSnapshot(
             {
                 e.DisableLockEscalation ? "lock_escalation=disable" : null,
                 e.DisablePageLocks ? "page_locks=disable" : null,
+                e.FillFactor > 0 ? $"fillfactor={e.FillFactor}" : null,
+                e.AggressiveAutovacuum ? "aggressive_autovacuum=true" : null,
             }.OfType<string>()
         )
             is { Length: > 0 } options

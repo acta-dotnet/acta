@@ -16,10 +16,18 @@ internal static class ProviderSqlResources
         : providerResourcePrefix.Contains("Sqlite", StringComparison.Ordinal) ? "sqlite"
         : throw new InvalidOperationException($"Cannot derive a dialect token from resource prefix '{providerResourcePrefix}'.");
 
-    public static IEnumerable<(string LogicalPath, string Sql)> Enumerate(string dialectToken, bool includeMigrations = false)
+    public static IEnumerable<(string LogicalPath, string Sql)> Enumerate(
+        string dialectToken,
+        bool includeMigrations = false,
+        bool includeViews = false
+    )
     {
         var src = Path.Combine(IntegrationConfig.FindRepoRoot(), "src");
         var files = Files(Path.Combine(src, "Acta"), "Operations", $"*.{dialectToken}.sql");
+        if (includeViews)
+        {
+            files = files.Concat(Files(Path.Combine(src, "Acta"), Path.Combine("Schema", "Views"), $"*.{dialectToken}.sql"));
+        }
         if (includeMigrations)
         {
             files = files.Concat(Files(Path.Combine(src, ProviderAssemblyName(dialectToken)), "Migrations", "M*.sql"));

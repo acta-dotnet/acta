@@ -35,9 +35,24 @@ SELECT
     s.pause_message,
     s.created_at_utc,
     s.modified_at_utc,
-    s.version
+    s.version,
+    {{decode:schedule-origin:s.schedule_origin_code}} AS schedule_origin,
+    s.schedule_origin_code,
+    t.tenant_name,
+    CASE
+        WHEN s.input_format_id IS NULL THEN NULL
+        WHEN s.input_format_id = 0 /* JobPayloadFormat.None */ THEN 'none'
+        WHEN s.input_format_id = 1 /* JobPayloadFormat.Json */ THEN 'json'
+        WHEN s.input_format_id = 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
+        ELSE CONCAT('custom-', s.input_format_id)
+    END AS input_format,
+    CASE
+        WHEN s.input_format_id = 1 /* JobPayloadFormat.Json */
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE Latin1_General_100_BIN2_UTF8, s.input)
+    END AS input_text
 FROM {{schema}}.schedules AS s
 JOIN {{schema}}.schedules_state AS st ON st.schedule_id = s.schedule_id
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = s.namespace_id
 JOIN {{schema}}.definitions AS d ON d.definition_id = s.definition_id
 LEFT JOIN {{schema}}.jobs AS j ON j.job_id = s.job_id
+LEFT JOIN {{schema}}.tenants AS t ON t.tenant_id = s.tenant_id

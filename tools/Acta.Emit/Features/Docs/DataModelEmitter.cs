@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Acta.Emit.Shared.Model;
+using Acta.Emit.Shared.Sql;
 
 namespace Acta.Emit.Features.Docs;
 
@@ -11,6 +12,13 @@ namespace Acta.Emit.Features.Docs;
 /// </summary>
 internal static class DataModelEmitter
 {
+    private static readonly (string Label, SqlDdlDialect Dialect)[] Dialects =
+    [
+        ("PostgreSQL", new PostgresDdlDialect()),
+        ("SQL Server", new SqlServerDdlDialect()),
+        ("SQLite", new SqliteDdlDialect()),
+    ];
+
     public static string EmitDataModelReference(SchemaModel model)
     {
         var sb = new StringBuilder();
@@ -81,7 +89,10 @@ internal static class DataModelEmitter
             sb.AppendLine();
         }
 
-        var pk = $"`{e.PrimaryKey.Name}` ({string.Join(", ", e.PrimaryKey.Columns.Select(c => $"`{c}`"))})";
+        var pkCols = string.Join(", ", e.PrimaryKey.Columns.Select(c => $"`{c}`"));
+        var pk = e.PrimaryKey.SqlServerColumns is { Count: > 0 } mssqlCols
+            ? $"`{e.PrimaryKey.Name}` ({pkCols}; SQL Server: {string.Join(", ", mssqlCols.Select(c => $"`{c}`"))})"
+            : $"`{e.PrimaryKey.Name}` ({pkCols})";
         sb.AppendLine(CultureInfo.InvariantCulture, $"**CLR type** `{e.ClrType.FullName}` · **Primary key** {pk}");
         sb.AppendLine();
 
@@ -104,7 +115,7 @@ internal static class DataModelEmitter
             var size = FormatSize(c);
             var nullable = c.IsNullable ? "yes" : "no";
             var @default = FormatDefault(c);
-            var note = CodeOrConstraintNote(c);
+            var note = CodeOrConstraintNote(e, c);
             var description = MarkdownEscape.Cell(c.Summary);
             sb.AppendLine(
                 CultureInfo.InvariantCulture,
@@ -131,9 +142,14 @@ internal static class DataModelEmitter
             {
                 cols += $" INCLUDE ({string.Join(", ", idx.Include.Select(c => $"`{c}`"))})";
             }
-            var filter = idx.Filter is null ? "none" : $"`{idx.Filter}`";
+            var filter =
+                idx.Filter is null ? "none"
+                : idx.SqlServerFilter is { } ssf ? $"`{idx.Filter}` (SQL Server: `{ssf}`)"
+                : $"`{idx.Filter}`";
             var usage = idx.Usage.Length == 0 ? "·" : $"`{idx.Usage}`";
-            sb.AppendLine(CultureInfo.InvariantCulture, $"| `{idx.Name}` | {cols} | {unique} | {filter} | {usage} |");
+            var included = Dialects.Where(d => d.Dialect.IncludesIndex(e, idx)).Select(d => d.Label).ToList();
+            var nameCell = included.Count == Dialects.Length ? $"`{idx.Name}`" : $"`{idx.Name}` ({string.Join(", ", included)})";
+            sb.AppendLine(CultureInfo.InvariantCulture, $"| {nameCell} | {cols} | {unique} | {filter} | {usage} |");
         }
         sb.AppendLine();
     }
@@ -227,15 +243,29 @@ internal static class DataModelEmitter
                 DbDefault.UtcNow => "`UtcNow`",
                 DbDefault.Zero => "`0`",
                 DbDefault.One => "`1`",
+                DbDefault.Ten => "`10`",
                 _ => "·",
             };
     }
 
-    private static string CodeOrConstraintNote(ColumnModel c)
+    private static string CodeOrConstraintNote(EntityModel e, ColumnModel c)
     {
         if (c.EnumTypeName is not null)
         {
             return $"{Anchors.LinkCodeFamilyToCodeFamilies(c.EnumTypeName)} (`{c.CodeKind}`)";
+        }
+        if (e.PrimaryKey.SqlServerColumns is { Count: > 0 } mssqlCols)
+        {
+            var inDefault = c.IsPrimaryKey;
+            var inSqlServer = mssqlCols.Contains(c.Name, StringComparer.Ordinal);
+            if (inDefault && !inSqlServer)
+            {
+                return c.CaseExact ? "PK (PostgreSQL), case-exact" : "PK (PostgreSQL)";
+            }
+            if (!inDefault && inSqlServer)
+            {
+                return c.CaseExact ? "PK (SQL Server), case-exact" : "PK (SQL Server)";
+            }
         }
         if (c.IsPrimaryKey)
         {

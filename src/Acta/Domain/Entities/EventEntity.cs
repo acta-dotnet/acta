@@ -7,24 +7,48 @@ namespace Acta;
 /// <c>JobsOptions.Retention</c> against <see cref="CreatedAtUtc"/>; no foreign key binds the subject, because
 /// events outlive it, so the operations that write them keep them consistent.
 /// </summary>
-[DbTable("events", PageCompression = true)]
-// Keyed by worker first, so concurrent writers insert into their own key ranges instead of all contending for the
-// last page of one sequence. event_id stays the one global identity. No index leads with it on SQL Server or
-// PostgreSQL, so a read or delete that needs one row names the pair or walks a timeline index; SQLite, with one
-// writer, keeps event_id as its rowid key.
-[DbPrimaryKey(Name = "pk_events", Columns = ["worker_id", "event_id"], Identity = "event_id", OptimizeForSequentialKey = true)]
+[DbTable("events", RowCompression = true, DisableLockEscalation = true)]
+// PostgreSQL keys events by (namespace_id, created_at_utc, event_id) so per-namespace timelines (ListEvents) and
+// retention sweeps (PurgeExpiredEvents) seek pk_events directly without ix_events_namespace_created. SQL Server
+// clusters by (worker_id, namespace_id, created_at_utc, event_id) so concurrent workers append to disjoint clustered
+// leaf pages (and worker_id = 0 operator/control rows partition by namespace too) and keeps ROW-compressed
+// ix_events_namespace_created for namespace timelines and purges; both server PKs include created_at_utc for
+// declarative time-range partitioning. SQLite keeps event_id as its AUTOINCREMENT rowid key.
+[DbPrimaryKey(
+    Name = "pk_events",
+    Columns = ["namespace_id", "created_at_utc", "event_id"],
+    SqlServerColumns = ["worker_id", "namespace_id", "created_at_utc", "event_id"],
+    Identity = "event_id",
+    OptimizeForSequentialKey = true
+)]
 [DbIndex(
     Name = "ix_events_lineage_timeline",
     Columns = ["lineage_root_job_id", "created_at_utc", "event_id"],
     Filter = "lineage_root_job_id IS NOT NULL",
+    OptimizeForSequentialKey = true,
     Usage = "read_api"
 )]
-[DbIndex(Name = "ix_events_namespace_timeline", Columns = ["namespace_id", "event_code", "created_at_utc", "event_id"], Usage = "read_api")]
-[DbIndex(Name = "ix_events_entity_timeline", Columns = ["entity_code", "entity_id", "created_at_utc", "event_id"], Usage = "read_api")]
+[DbIndex(
+    Name = "ix_events_alertable",
+    Columns = ["namespace_id", "created_at_utc", "execution_number", "event_id"],
+    Include = ["event_code"],
+    Filter = "entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1))",
+    SqlServerFilter = "entity_code = 4 AND event_code IN (9, 10, 11, 13)",
+    OptimizeForSequentialKey = true,
+    Usage = "alert_raise"
+)]
+[DbIndex(
+    Name = "ix_events_entity_timeline",
+    Columns = ["entity_code", "entity_id", "created_at_utc", "event_id"],
+    OptimizeForSequentialKey = true,
+    Usage = "read_api"
+)]
 [DbIndex(
     Name = "ix_events_namespace_created",
     Columns = ["namespace_id", "created_at_utc", "event_id"],
     Descending = ["created_at_utc", "event_id"],
+    OmitWhenPrimaryKeyLeads = true,
+    OptimizeForSequentialKey = true,
     Usage = "dashboard_grid"
 )]
 [DbIndex(
@@ -32,6 +56,7 @@ namespace Acta;
     Columns = ["namespace_id", "definition_id", "created_at_utc"],
     Include = ["event_code", "duration_ms", "wait_ms"],
     Filter = "event_code IN (9, 11, 13) AND duration_ms IS NOT NULL",
+    OptimizeForSequentialKey = true,
     Usage = "dashboard"
 )]
 [DbCheck(
@@ -101,8 +126,9 @@ internal sealed class EventEntity : IEntity<long>
     public int? TenantId { get; init; }
 
     /// <summary>
-    /// Root of the job's lineage tree on job-subject events, the job itself for a root; powers whole-lineage
-    /// timelines via <c>ix_events_lineage_timeline</c>.
+    /// Root of the job's lineage tree on child job-subject events (null on root job-subject events, whose subject
+    /// <see cref="EntityId"/> is already the root) and on alert events; powers whole-lineage timelines via
+    /// <c>ix_events_lineage_timeline</c> paired with <c>ix_events_entity_timeline</c>.
     /// </summary>
     [DbColumn("lineage_root_job_id", DbKind.Int64)]
     public long? LineageRootJobId { get; init; }

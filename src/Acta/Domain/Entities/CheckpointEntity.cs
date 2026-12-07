@@ -7,7 +7,7 @@ namespace Acta;
 /// <see cref="Status"/>; signals and latches move Pending to Set, or to Expired past <see cref="DueAtUtc"/>; timers
 /// move Pending to Consumed; the firing envelope moves Pending to its outcome. The composite key is the identity.
 /// </summary>
-[DbTable("checkpoints")]
+[DbTable("checkpoints", FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_checkpoints", Columns = ["job_id", "checkpoint_kind_code", "checkpoint_name"])]
 [DbCheck(
     Name = "ck_checkpoints_value_pair",

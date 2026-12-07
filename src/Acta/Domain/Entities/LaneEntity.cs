@@ -7,7 +7,7 @@ namespace Acta;
 /// of a laned Job takes the same lock before it promotes the next Blocked member, and retention takes it before it
 /// deletes a lane no job state references.
 /// </summary>
-[DbTable("lanes", DisablePageLocks = true)]
+[DbTable("lanes", DisablePageLocks = true, FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_lanes", Columns = ["lane_id"])]
 [DbUniqueIndex(Name = "ux_lanes_namespace_name", Columns = ["namespace_id", "lane_name"], Usage = "uniqueness")]
 // A namespace's lanes in id order: recovery's lane repair walks them from a random id.

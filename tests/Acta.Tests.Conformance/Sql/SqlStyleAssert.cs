@@ -15,9 +15,9 @@ public static partial class SqlStyleAssert
     public static void AssertStyle(string dialectToken)
     {
         var failures = new List<string>();
-        foreach (var (logicalPath, rawSql) in ProviderSqlResources.Enumerate(dialectToken))
+        foreach (var (logicalPath, rawSql) in ProviderSqlResources.Enumerate(dialectToken, includeViews: true))
         {
-            failures.AddRange(ScanContent(logicalPath, rawSql));
+            failures.AddRange(ScanContent(logicalPath, rawSql, dialectToken));
         }
 
         if (failures.Count > 0)
@@ -30,7 +30,7 @@ public static partial class SqlStyleAssert
     /// Per-content scan, exposed internally (InternalsVisibleTo -> Acta.Tests) so unit tests can
     /// feed synthetic SQL directly and prove the scanner actually fails.
     /// </summary>
-    internal static IEnumerable<string> ScanContent(string logicalPath, string rawSql)
+    internal static IEnumerable<string> ScanContent(string logicalPath, string rawSql, string dialectToken = "")
     {
         // Keywords are scanned on masked text so a lowercase keyword inside a string literal or
         // comment (error messages, prose) never trips the rule; masking preserves offsets.
@@ -52,6 +52,13 @@ public static partial class SqlStyleAssert
             {
                 yield return $"{logicalPath}:{line}: lowercase keyword '{keyword.Value.Trim()}' (keywords are UPPERCASE)";
             }
+            if (dialectToken == "pg")
+            {
+                foreach (Match pgType in LowercasePgCoreType().Matches(scan))
+                {
+                    yield return $"{logicalPath}:{line}: lowercase PostgreSQL type '{pgType.Groups[1].Value}' (write '{pgType.Groups[1].Value.ToUpperInvariant()}')";
+                }
+            }
             line++;
         }
     }
@@ -64,4 +71,11 @@ public static partial class SqlStyleAssert
         RegexOptions.Compiled
     )]
     private static partial Regex LowercaseClauseKeyword();
+
+    // Core PostgreSQL column/cast types written in uppercase across Operations/ and Schema/Views/.
+    [GeneratedRegex(
+        @"(?<=::|\bAS\s+|\s)(bigint|int4|smallint|varchar|timestamptz|bytea)(?=\s*(?:\[|\(|,|\)|;|$|\s))",
+        RegexOptions.Compiled
+    )]
+    private static partial Regex LowercasePgCoreType();
 }

@@ -7,10 +7,10 @@ WITH s AS (
         r.job_status_code <> 50 /* JobStatusCode.Executing */
         AND j.input_format_id <> 0 /* JobPayloadFormat.None */
         AND (@p_expected_version IS NULL OR r.version = @p_expected_version) AS applies
-    FROM {{schema}}.jobs j
-    JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-    WHERE j.job_id = @p_job_id
-    FOR UPDATE
+    FROM {{schema}}.jobs_state r
+    JOIN {{schema}}.jobs j ON j.job_id = r.job_id
+    WHERE r.job_id = @p_job_id
+    FOR UPDATE OF r, j
 ),
 replaced AS (
     UPDATE {{schema}}.jobs j
@@ -45,7 +45,7 @@ audit AS (
     SELECT
         14 /* EventCode.JobInputUpdated */, now(), s.namespace_id,
         4 /* EntityCode.Job */, @p_job_id,
-        s.definition_id, s.tenant_id, COALESCE(s.lineage_root_job_id, @p_job_id),
+        s.definition_id, s.tenant_id, s.lineage_root_job_id,
         s.execution_number,
         @p_event_message,
         @p_actor,

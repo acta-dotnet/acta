@@ -225,7 +225,7 @@ BEGIN
             j.job_id,
             j.definition_id,
             j.tenant_id,
-            COALESCE(j.lineage_root_job_id, j.job_id),
+            j.lineage_root_job_id,
             r.execution_number,
             N'Lane had no live head; crash recovery released its lowest Blocked member.',
             1 /* JobPayloadFormat.Json */,
@@ -343,7 +343,7 @@ BEGIN
             job_id,
             definition_id,
             tenant_id,
-            COALESCE(lineage_root_job_id, job_id),
+            lineage_root_job_id,
             worker_id,
             execution_number,
             /* Suspended is reachable only through the resolved-wait arm above, so the landed status is
@@ -504,7 +504,7 @@ BEGIN
                     definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
                 SELECT
                     38 /* EventCode.SchedulePaused */, @now, r.namespace_id, 4 /* EntityCode.Job */, r.job_id,
-                    r.definition_id, r.tenant_id, COALESCE(r.lineage_root_job_id, r.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+                    r.definition_id, r.tenant_id, r.lineage_root_job_id, r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                     1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
                 FROM @policy_paused p
                 INNER JOIN @reclaimed r ON r.job_id = p.job_id;

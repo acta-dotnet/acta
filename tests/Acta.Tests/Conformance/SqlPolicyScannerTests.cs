@@ -184,6 +184,13 @@ public sealed class SqlStyleAssertTests
     [Fact]
     public void Clean_uppercase_snippet_passes() =>
         Assert.Empty(SqlStyleAssert.ScanContent("Fake/Fake.sql", "SELECT 1\nFROM x\nWHERE a = 1;"));
+
+    [Fact]
+    public void Pg_lowercase_core_type_fails_and_uppercase_passes()
+    {
+        Assert.NotEmpty(SqlStyleAssert.ScanContent("Fake/Fake.pg.sql", "SELECT x::bigint, y::int4, NULL::timestamptz;", "pg"));
+        Assert.Empty(SqlStyleAssert.ScanContent("Fake/Fake.pg.sql", "SELECT x::BIGINT, y::INT4, NULL::TIMESTAMPTZ;", "pg"));
+    }
 }
 
 public sealed class UnsafeDmlAssertTests
@@ -258,6 +265,16 @@ public sealed class RoutineBodyParameterAssertTests
 
     [Fact]
     public void Pg_all_used_passes() => Assert.Empty(RoutineBodyParameterAssert.ScanContent("pg", "Fake.sql", PgAllUsed));
+
+    [Fact]
+    public void Pg_param_without_p_prefix_fails() =>
+        Assert.NotEmpty(
+            RoutineBodyParameterAssert.ScanContent(
+                "pg",
+                "Fake.sql",
+                "CREATE FUNCTION foo(bad_name INT4) RETURNS VOID AS $$ BEGIN SELECT bad_name; END; $$ LANGUAGE plpgsql;"
+            )
+        );
 }
 
 public sealed class SqlCodePolicyAssertTests
@@ -363,4 +380,101 @@ public sealed class SqlCodePolicyAssertTests
     [Fact]
     public void Incorrect_numeric_value_fails() =>
         Assert.NotEmpty(SqlCodePolicyAssert.ScanConstantAnnotations("Fake/Fake.sql", "SELECT 40 /* JobStatusCode.Ready */;"));
+}
+
+public sealed class SqlCollationCasingAndTableVarAssertTests
+{
+    [Fact]
+    public void Lowercase_collation_fails_and_canonical_collations_pass()
+    {
+        Assert.NotEmpty(
+            SqlCollationCasingAndTableVarAssert.ScanContent(
+                "Fake/Fake.mssql.sql",
+                "SELECT CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8;"
+            )
+        );
+        Assert.Empty(
+            SqlCollationCasingAndTableVarAssert.ScanContent(
+                "Fake/Fake.mssql.sql",
+                "SELECT a COLLATE Latin1_General_100_BIN2_UTF8, b COLLATE Latin1_General_100_BIN2, c COLLATE DATABASE_DEFAULT;"
+            )
+        );
+    }
+
+    [Fact]
+    public void Table_var_case_exact_column_without_collation_fails_and_with_collation_passes()
+    {
+        const string missing = "DECLARE @rows TABLE (id BIGINT NOT NULL, correlation_key VARCHAR(64) NULL);";
+        const string collated =
+            "DECLARE @rows TABLE (id BIGINT NOT NULL, correlation_key VARCHAR(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL);";
+        Assert.NotEmpty(SqlCollationCasingAndTableVarAssert.ScanContent("Operations/Fake/Fake.mssql.sql", missing));
+        Assert.Empty(SqlCollationCasingAndTableVarAssert.ScanContent("Operations/Fake/Fake.mssql.sql", collated));
+    }
+}
+
+public sealed class MsSqlJobLockOrderAssertTests
+{
+    [Fact]
+    public void Locking_jobs_state_join_jobs_requires_order_and_force_order_loop_join()
+    {
+        const string missingHint =
+            "SELECT r.job_id FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK) INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id;";
+        const string wrongOrder =
+            "SELECT r.job_id FROM {{schema}}.jobs j INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK) ON r.job_id = j.job_id OPTION (FORCE ORDER, LOOP JOIN);";
+        const string valid =
+            "SELECT r.job_id FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK) INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id OPTION (FORCE ORDER, LOOP JOIN);";
+
+        Assert.NotEmpty(MsSqlJobLockOrderAssert.ScanContent("Operations/Fake/Fake.mssql.sql", missingHint));
+        Assert.NotEmpty(MsSqlJobLockOrderAssert.ScanContent("Operations/Fake/Fake.mssql.sql", wrongOrder));
+        Assert.Empty(MsSqlJobLockOrderAssert.ScanContent("Operations/Fake/Fake.mssql.sql", valid));
+    }
+
+    [Fact]
+    public void Execution_fenced_throw_requires_50012_and_applock_requires_51205()
+    {
+        Assert.NotEmpty(
+            MsSqlJobLockOrderAssert.ScanContent("Operations/Fake/Fake.mssql.sql", "THROW 50009, 'ACTA:EXECUTION_FENCED:bad', 1;")
+        );
+        Assert.Empty(
+            MsSqlJobLockOrderAssert.ScanContent("Operations/Fake/Fake.mssql.sql", "THROW 50012, 'ACTA:EXECUTION_FENCED:good', 1;")
+        );
+        Assert.NotEmpty(
+            MsSqlJobLockOrderAssert.ScanContent(
+                "Operations/Fake/Fake.mssql.sql",
+                "EXEC @r = sp_getapplock @k, 'Exclusive', 'Transaction', -1; IF @r < 0 THROW 50000, 'nope', 1;"
+            )
+        );
+        Assert.Empty(
+            MsSqlJobLockOrderAssert.ScanContent(
+                "Operations/Fake/Fake.mssql.sql",
+                "EXEC @r = sp_getapplock @k, 'Exclusive', 'Transaction', -1; IF @r < 0 THROW 51205, 'ACTA:LOCK:nope', 1;"
+            )
+        );
+    }
+}
+
+public sealed class PgLockAliasAndSetConfigAssertTests
+{
+    [Fact]
+    public void Set_config_and_top_level_lock_alias_follow_stem_convention()
+    {
+        Assert.NotEmpty(
+            PgLockAliasAndSetConfigAssert.ScanContent(
+                "Operations/Jobs/PauseJob/PauseJob.pg.sql",
+                "SELECT FROM set_config('acta.wrong_stem_flag', '1', true);"
+            )
+        );
+        Assert.NotEmpty(
+            PgLockAliasAndSetConfigAssert.ScanContent(
+                "Operations/Jobs/PauseJob/PauseJob.pg.sql",
+                "SELECT FROM (SELECT j.job_id FROM {{schema}}.jobs j FOR UPDATE) bad_lock;"
+            )
+        );
+        Assert.Empty(
+            PgLockAliasAndSetConfigAssert.ScanContent(
+                "Operations/Jobs/PauseJob/PauseJob.pg.sql",
+                "SELECT FROM set_config('acta.pause_job_flag', '1', true);\nSELECT FROM (SELECT j.job_id FROM {{schema}}.jobs j FOR UPDATE) pause_job_lock;"
+            )
+        );
+    }
 }

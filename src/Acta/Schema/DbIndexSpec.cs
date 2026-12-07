@@ -21,4 +21,16 @@ internal sealed record DbIndexSpec(
     /// <c>OPTIMIZE_FOR_SEQUENTIAL_KEY = ON</c>; no-op elsewhere.
     /// </summary>
     public bool OptimizeForSequentialKey { get; init; }
+
+    /// <summary>
+    /// Optional SQL Server override for <see cref="Filter"/> when SQL Server's filtered-index grammar forbids a
+    /// construct such as <c>OR</c>; null uses <see cref="Filter"/> on every provider.
+    /// </summary>
+    public string? SqlServerFilter { get; init; }
+
+    /// <summary>
+    /// <c>true</c> when <see cref="DbIndexAttribute.OmitWhenPrimaryKeyLeads"/> omits this index on dialects whose
+    /// effective primary key already leads with <see cref="Columns"/>.
+    /// </summary>
+    public bool OmitWhenPrimaryKeyLeads { get; init; }
 }

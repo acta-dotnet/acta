@@ -31,14 +31,14 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
         // not only the first that finds nothing, so a ref addressed to another ledger is refused wherever it sits.
         long? jobId = null;
         long? lineageRootJobId = null;
-        int? workerId = null;
+        GetWorkerResponse? resolvedWorker = null;
         if (
             (query.Job is { } job && (jobId = (await getJobId.HandleAsync(new GetJobIdQuery(job), ct))?.JobId) is null)
             | (
                 query.LineageRoot is { } root
                 && (lineageRootJobId = (await getJobId.HandleAsync(new GetJobIdQuery(root), ct))?.JobId) is null
             )
-            | (query.Worker is { } worker && (workerId = (await getWorker.HandleAsync(new GetWorkerQuery(worker), ct))?.WorkerId) is null)
+            | (query.Worker is { } worker && (resolvedWorker = await getWorker.HandleAsync(new GetWorkerQuery(worker), ct)) is null)
         )
         {
             return new ListEventsResponse(
@@ -49,6 +49,7 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
                 query.IncludeTotal ? 0 : null
             );
         }
+        int? workerId = resolvedWorker?.WorkerId;
 
         var paging = Paging.Start(
             "ListEvents",
@@ -72,6 +73,28 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
             ]
         );
 
+        // Every non-zero worker_id event belongs to that worker's immutable namespace, and every worker lifecycle
+        // event (WorkerStarted, WorkerStopped, WorkerDied) carries subject (EntityCode.Worker, worker_id). Binding
+        // those implied predicates lets PostgreSQL, SQL Server, and SQLite seek ix_events_entity_timeline,
+        // pk_events, or ix_events_namespace_created directly instead of scanning events across all namespaces.
+        var sqlNamespace = jobNamespace ?? resolvedWorker?.JobNamespace;
+        var sqlEntity = query.Entity;
+        var sqlEntityId = query.EntityId;
+        if (
+            workerId is { } wid
+            && (
+                (
+                    query.Entity is null
+                    && query.EntityId is null
+                    && query.EventCode is EventCode.WorkerStarted or EventCode.WorkerStopped or EventCode.WorkerDied
+                ) || (query.Entity == EntityCode.Worker && query.EntityId is null)
+            )
+        )
+        {
+            sqlEntity = EntityCode.Worker;
+            sqlEntityId = wid;
+        }
+
         var read = DbProjectionResolver.Resolve<ListEventsRow>(session.LedgerName);
         var (rows, total) = await session.QueryPageAsync(
             "ListEvents",
@@ -79,10 +102,10 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
             {
                 cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
                 cmd.Add(session.Dialect, ActaSchema.Event.LineageRootJobId, lineageRootJobId);
-                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, sqlNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Event.EventCode, query.EventCode);
-                cmd.Add(session.Dialect, ActaSchema.Event.EntityCode, query.Entity);
-                cmd.Add(session.Dialect, ActaSchema.Event.EntityId, query.EntityId);
+                cmd.Add(session.Dialect, ActaSchema.Event.EntityCode, sqlEntity);
+                cmd.Add(session.Dialect, ActaSchema.Event.EntityId, sqlEntityId);
                 cmd.Add(session.Dialect, ActaSchema.Event.DefinitionId, query.DefinitionId);
                 cmd.Add(session.Dialect, ActaSchema.Event.TenantId, query.TenantId);
                 cmd.Add(session.Dialect, ActaSchema.Tenant.TenantName, tenantName);

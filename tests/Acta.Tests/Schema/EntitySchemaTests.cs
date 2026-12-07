@@ -97,8 +97,8 @@ public class EntitySchemaTests
                 "next_evaluation_at_utc",
                 "evaluation_status_code",
                 "outstanding_count",
-                "version",
                 "modified_at_utc",
+                "version",
             ],
             state.Columns.Select(c => c.Name)
         );
@@ -257,23 +257,33 @@ public class EntitySchemaTests
     }
 
     [Fact]
-    public void JobEvent_Key_Is_WorkerThenGlobalIdentity()
+    public void JobEvent_Key_Is_NamespaceCreatedThenGlobalIdentity()
     {
-        // Clustered by worker so concurrent writers insert into separate key ranges; event_id keeps the one
-        // global identity, and a worker-less event takes worker_id 0 from the default.
+        // PostgreSQL keys events by (namespace_id, created_at_utc, event_id), SQL Server clusters by
+        // (worker_id, namespace_id, created_at_utc, event_id) for disjoint per-worker insert tails, and both include
+        // created_at_utc for declarative time-range partitioning. event_id keeps the one global identity, worker_id
+        // stays a default-0 column, and ix_events_namespace_created is omitted only where the PK already leads with its
+        // columns (PG).
         var s = ActaSchema.For<EventEntity>();
 
         Assert.Equal("pk_events", s.PrimaryKey.Name);
-        Assert.Equal(["worker_id", "event_id"], s.PrimaryKey.Columns);
+        Assert.Equal(["namespace_id", "created_at_utc", "event_id"], s.PrimaryKey.Columns);
+        Assert.Equal(["worker_id", "namespace_id", "created_at_utc", "event_id"], s.PrimaryKey.SqlServerColumns);
         Assert.Equal("event_id", s.PrimaryKey.Identity);
         Assert.True(s.PrimaryKey.OptimizeForSequentialKey);
         Assert.True(s.Column("event_id").IsIdentity);
+        Assert.True(s.Column("namespace_id").IsPrimaryKey);
+        Assert.True(s.Column("created_at_utc").IsPrimaryKey);
 
         var worker = s.Column("worker_id");
-        Assert.True(worker.IsPrimaryKey);
+        Assert.False(worker.IsPrimaryKey);
         Assert.False(worker.IsIdentity);
         Assert.False(worker.IsNullable);
         Assert.Equal(DbDefault.Zero, worker.Default);
+
+        var nsCreated = Assert.Single(s.Indexes, i => i.Name == "ix_events_namespace_created");
+        Assert.True(nsCreated.OmitWhenPrimaryKeyLeads);
+        Assert.True(nsCreated.OptimizeForSequentialKey);
     }
 
     [Fact]
@@ -529,5 +539,93 @@ public class EntitySchemaTests
             .ToArray();
 
         Assert.Empty(duplicates);
+    }
+
+    [Fact]
+    public void Constraint_And_Index_Names_Follow_Table_Prefix_Convention()
+    {
+        var violations = new List<string>();
+        foreach (var entity in ActaSchema.Entities)
+        {
+            var table = entity.TableName;
+            if (entity.PrimaryKey.Name != $"pk_{table}")
+            {
+                violations.Add($"{table}: PK '{entity.PrimaryKey.Name}' should be 'pk_{table}'");
+            }
+
+            foreach (var index in entity.Indexes)
+            {
+                var expectedPrefix = index.IsUnique ? $"ux_{table}_" : $"ix_{table}_";
+                if (!index.Name.StartsWith(expectedPrefix, StringComparison.Ordinal))
+                {
+                    violations.Add($"{table}: index '{index.Name}' (unique={index.IsUnique}) must start with '{expectedPrefix}'");
+                }
+            }
+
+            foreach (var check in entity.Checks)
+            {
+                if (!check.Name.StartsWith($"ck_{table}_", StringComparison.Ordinal))
+                {
+                    violations.Add($"{table}: check '{check.Name}' must start with 'ck_{table}_'");
+                }
+            }
+
+            foreach (var fk in entity.ForeignKeys)
+            {
+                if (!fk.Name.StartsWith($"fk_{table}_", StringComparison.Ordinal))
+                {
+                    violations.Add($"{table}: foreign key '{fk.Name}' must start with 'fk_{table}_'");
+                }
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Audit_And_Concurrency_Columns_Sit_At_The_Entity_Tail_In_Canonical_Order()
+    {
+        // Structural exceptions: events.created_at_utc is a composite PK key column; calendars.published_at_utc sits
+        // between created_at_utc and modified_at_utc while calendars.version is a semantic revision (not a concurrency
+        // token); jobs_state keeps result_format_id/result between modified_at_utc and its trailing version token.
+        var allowed = new HashSet<string>(["events", "calendars", "jobs_state"], StringComparer.Ordinal);
+        string[] canonical = ["created_at_utc", "modified_at_utc", "version"];
+        var violations = new List<string>();
+
+        foreach (var entity in ActaSchema.Entities)
+        {
+            if (allowed.Contains(entity.TableName))
+            {
+                continue;
+            }
+
+            var columns = entity.Columns.Select(static c => c.Name).ToList();
+            var audit = entity
+                .Columns.Where(static c => c.Name is "created_at_utc" or "modified_at_utc" || c.IsConcurrencyToken)
+                .Select(static c => c.Name)
+                .ToList();
+            if (audit.Count == 0)
+            {
+                continue;
+            }
+
+            var expectedOrder = canonical.Where(audit.Contains).ToList();
+            if (!audit.SequenceEqual(expectedOrder, StringComparer.Ordinal))
+            {
+                violations.Add(
+                    $"{entity.TableName}: audit order [{string.Join(", ", audit)}] should be [{string.Join(", ", expectedOrder)}]"
+                );
+            }
+
+            var tail = columns.Skip(columns.Count - audit.Count).ToList();
+            if (!tail.SequenceEqual(expectedOrder, StringComparer.Ordinal))
+            {
+                violations.Add(
+                    $"{entity.TableName}: trailing columns [{string.Join(", ", tail)}] must be [{string.Join(", ", expectedOrder)}]"
+                );
+            }
+        }
+
+        Assert.Empty(violations);
     }
 }

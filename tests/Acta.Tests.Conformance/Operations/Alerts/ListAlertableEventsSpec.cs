@@ -88,7 +88,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         Array.Sort(staged);
         var (first, second, inverted) = (staged[0], staged[1], staged[2]);
         // The slow writer's shape: the highest id under the earliest stamp.
-        await StagedEvents.StampAsync(Db, inverted, T0, ct);
+        await StagedEvents.StampAsync(Db, TestNamespaceId, inverted, T0, ct);
 
         // An id-only cursor at `first` would also take `inverted`; the position passes over it, because its
         // stamp is behind the cursor's.

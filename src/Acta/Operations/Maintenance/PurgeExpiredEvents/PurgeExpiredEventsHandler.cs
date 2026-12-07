@@ -15,6 +15,7 @@ internal sealed class PurgeExpiredEventsHandler(IDbSession session)
                 cmd.Add(session.Dialect, ActaSchema.Sql.PurgeBatchSize, command.BatchSize);
                 cmd.Add(session.Dialect, ActaSchema.Sql.PurgeAfterCreatedUtc, command.AfterCreatedUtc);
                 cmd.Add(session.Dialect, ActaSchema.Sql.PurgeAfterEventId, command.AfterEventId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PurgeProtectedJobIds, command.ProtectedJobIdsJson);
             },
             static reader => new PurgeExpiredEventsResponse(
                 reader.GetInt32(0),
