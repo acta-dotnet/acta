@@ -370,6 +370,47 @@ public static partial class Report
     private static void Ladder(StringBuilder text, RunPlan plan, Scenario scenario, CaseResult[] cases, string[] providers)
     {
         text.Append(CultureInfo.InvariantCulture, $"### {scenario.Title}\n\n{scenario.Question}\n\n{Setup(plan, scenario, providers)}\n\n");
+        if (scenario.Runner == "competitive-parity")
+        {
+            text.Append(
+                "Informational single-engine profile (Result indicates clean completion and drain, not a performance floor gate).\n\n"
+                    + "| Database | Sub-benchmark | Throughput | Start p50 / p99 | Return p50 / p99 | Durable p50 / p99 | Live / Alloc DB | Result |\n|---|---|---:|---:|---:|---:|---:|---|\n"
+            );
+            foreach (var provider in providers)
+            {
+                if (ScenarioRunner.Unwritten(scenario, provider) is { } reason)
+                {
+                    text.Append(CultureInfo.InvariantCulture, $"| {Name(provider)} | | | | | | | {Cell(reason)} |\n");
+                    continue;
+                }
+                foreach (var expectedPhase in CompetitiveParityCase.ExpectedPhases(scenario, provider))
+                {
+                    var trial = cases.FirstOrDefault(c => c.Provider == provider && c.Id == scenario.Id && c.Phase == expectedPhase);
+                    if (trial is null)
+                    {
+                        text.Append(CultureInfo.InvariantCulture, $"| {Name(provider)} | {expectedPhase} | | | | | | not run |\n");
+                        continue;
+                    }
+                    var rateText = Value(trial, "primary_rate") is { } r ? $"{Number(r)} jobs/s" : "-";
+                    var startText = PairMs(trial, "start_latency_p50", "start_latency_p99");
+                    var returnText = PairMs(trial, "handler_return_latency_p50", "handler_return_latency_p99");
+                    var durableText = PairMs(trial, "durable_completion_latency_p50", "durable_completion_latency_p99");
+                    var dbText =
+                        Value(trial, "database_live_storage") is { } live && Value(trial, "database_allocated_storage") is { } alloc
+                            ? string.Create(CultureInfo.InvariantCulture, $"{live / 1048576.0:F1} / {alloc / 1048576.0:F1} MB")
+                            : "-";
+                    text.Append(
+                        CultureInfo.InvariantCulture,
+                        $"| {Name(provider)} | {expectedPhase} | {rateText} | {startText} | {returnText} | {durableText} | {dbText} | {Cell(trial.Status)} |\n"
+                    );
+                }
+            }
+            text.Append('\n');
+            return;
+
+            static string PairMs(CaseResult trial, string p50Key, string p99Key) =>
+                Value(trial, p50Key) is { } p50 && Value(trial, p99Key) is { } p99 ? $"{Milliseconds(p50)} / {Milliseconds(p99)}" : "-";
+        }
         if (scenario.Runner == "drain")
         {
             text.Append(
@@ -509,9 +550,12 @@ public static partial class Report
             $"workers: {PerDatabase(p => scenario.Workers.GetValueOrDefault(p, 1))}",
             $"namespaces: {PerDatabase(p => scenario.Namespaces.GetValueOrDefault(p, 1))}",
             $"executors per worker: {(scenario.Executors is { } executors ? Number(executors) : "the product default")}",
-            $"enqueue calls in flight: {PerDatabase(p => ScenarioRunner.Calls(plan, scenario, p))}",
-            $"jobs per call: {Number(scenario.JobsPerCall)}",
         ];
+        if (scenario.Runner != "competitive-parity")
+        {
+            parts.Add($"enqueue calls in flight: {PerDatabase(p => ScenarioRunner.Calls(plan, scenario, p))}");
+            parts.Add($"jobs per call: {Number(scenario.JobsPerCall)}");
+        }
         if (scenario.Runner == "rate-ladder")
         {
             var wakes = providers.Select(p => Wake(scenario, p)).Distinct().ToArray();
@@ -519,7 +563,7 @@ public static partial class Report
                 $"workers learn of new work: {(wakes.Length == 1 ? wakes[0] : string.Join(", ", providers.Select(p => $"{Wake(scenario, p)} on {Name(p)}")))}"
             );
         }
-        if (scenario.Runner != "drain")
+        if (scenario.Runner is not ("drain" or "competitive-parity"))
         {
             parts.Add($"p99 target: {Milliseconds(P99Target(plan, scenario))}");
         }

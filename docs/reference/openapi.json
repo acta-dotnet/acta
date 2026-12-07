@@ -16304,7 +16304,7 @@
         "type": "object",
         "properties": {
           "action": {
-            "description": "What the call did: applied, rejected, or not-found.",
+            "description": "What the call did: applied, already-in-state, rejected, or not-found.",
             "$ref": "#/components/schemas/ControlAction"
           },
           "created": {

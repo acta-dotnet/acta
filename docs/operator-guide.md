@@ -403,9 +403,9 @@ app.MapActa("/acta", options =>
 });
 ```
 
-- **Local only by default.** Remote requests answer 403. A local request, one from loopback, from the machine's own address, or with no remote address at all, as on a Unix socket, must also address `localhost` or an IP. To expose it, set `LocalOnly = false` and either turn on [permissions](#permissions) or require your own authorization through `ConfigureEndpoints`, either of which covers the page, its assets, and the API; without one startup throws unless `UnsafeAllowAnonymousRemoteAccess = true`. Short of permissions or that acknowledgment, the guard stays on every endpoint that carries no authorization, so an empty `ConfigureEndpoints` hook, or one that adds `AllowAnonymous`, still answers a remote request 403; `RequireAuthorization` from a parent group counts. A fallback policy does not count, because the framework refuses to serve an endpoint that requires authorization when the authorization middleware is missing and makes no such check for a fallback policy. Neither package ships authentication, and CORS is not authorization.
+- **Local only by default.** Remote requests answer 403. A local request, one from loopback, from the machine's own address, or with no remote address at all, as on a Unix socket, must also address `localhost` or an IP. To expose it, set `LocalOnly = false` and either turn on [permissions](#permissions) or require your own authorization through `ConfigureEndpoints`, either of which covers the page, its assets, and the API; without one startup throws unless `Advanced.UnsafeAllowAnonymousRemoteAccess = true`. Short of permissions or that acknowledgment, the guard stays on every endpoint that carries no authorization, so an empty `ConfigureEndpoints` hook, or one that adds `AllowAnonymous`, still answers a remote request 403; `RequireAuthorization` from a parent group counts. A fallback policy does not count, because the framework refuses to serve an endpoint that requires authorization when the authorization middleware is missing and makes no such check for a fallback policy. Neither package ships authentication, and CORS is not authorization.
 - **Reads expose payloads.** Anyone who can read can see every job's input, result, and checkpoint values: `GET /jobs/{jobRef}/input`, `/result` and `/checkpoints/{checkpointKind}/{checkpointName}/value` each serve one payload whole as the body. The job read, the job detail and the checkpoint list state each payload's format and size and carry no body. Treat read access as access to every payload in the ledger.
-- **Controls are opt-in.** `EnableControls = true` turns on every route that writes: the job controls, enqueue, the input update, signals, the schedule controls, definition overrides and retire, tenant and namespace changes, the alert and outbox controls, calendar changes, and tag writes. While it is off, each of them answers 403 with a problem whose detail names `EnableControls`, after the local-only guard and the permission check. Each control request must be confirmed by the header `X-Acta-Control: true`, a JSON content type, or a `Bearer` authorization header, none of which a page on another origin can send without a CORS preflight; a call with none of them answers 400. It is a guard against cross-site requests, not authentication. `ControlConfirmationHeaderName` renames the header, and mapping throws for an empty name or one of the five CORS-safelisted request headers (`Accept`, `Accept-Language`, `Content-Language`, `Content-Type`, `Range`), which any page may send without a preflight. A control's outcome is the `action` of its response body under a status that matches it: 200 for `applied`, and for `already-in-state` where the target already was as asked; 404 for `not-found`; and 409 for `rejected` or `version-conflict`. Two kinds of control answer otherwise: `POST /jobs` answers 201 when it inserts the job and 200 when an idempotency key matches an existing one, and a refused enqueue is a 409 problem document whose `reasonCode` says why; the outbox requeue and discard answer 202 `accepted`, since the next relay pass applies them. Problem details are kept for malformed input, authorization, and faults.
+- **Controls are opt-in.** `EnableControls = true` turns on every route that writes: the job controls, enqueue, the input update, signals, the schedule controls, definition overrides and retire, tenant and namespace changes, the alert and outbox controls, calendar changes, and tag writes. While it is off, each of them answers 403 with a problem whose detail names `EnableControls`, after the local-only guard and the permission check. Each control request must be confirmed by the header `X-Acta-Control: true`, a JSON content type, or a `Bearer` authorization header, none of which a page on another origin can send without a CORS preflight; a call with none of them answers 400. It is a guard against cross-site requests, not authentication. `Advanced.ControlConfirmationHeaderName` renames the header, and mapping throws for an empty name or one of the five CORS-safelisted request headers (`Accept`, `Accept-Language`, `Content-Language`, `Content-Type`, `Range`), which any page may send without a preflight. A control's outcome is the `action` of its response body under a status that matches it: 200 for `applied`, and for `already-in-state` where the target already was as asked; 404 for `not-found`; and 409 for `rejected` or `version-conflict`. Two kinds of control answer otherwise: `POST /jobs`, `PUT /schedules/{jobNamespace}/{jobName}/{scheduleName}`, and calendar draft saves answer 201 when inserting a new record and 200 when updating or matching an existing one (with a refused enqueue answering a 409 problem document whose `reasonCode` says why); the outbox requeue and discard answer 202 `accepted`, since the next relay pass applies them. Problem details are kept for malformed input, authorization, and faults.
 - **Jobs are addressed by ref** (`/acta/api/v1/jobs/{jobRef}`) or by idempotency key (`/jobs/by-idempotency-key?jobNamespace=&idempotencyKey=`). A ref, of a job, a worker or an alert, is taken bare or addressed. One addressed to a ledger the database is not, such as `job_...@eu` where the ledger is not named `eu`, is refused before it is used, reads and controls alike: a 400 whose `reasonCode` is `ledger-mismatch`. A dashboard link addressed to another ledger the host lists opens on that ledger; for a ledger the host does not list, the job, worker or alert page shows that refusal's `detail` sentence, with nothing to retry.
 - **A request names its ledger.** A host whose ledger has a name answers a request only when its `X-Acta-Ledger` header names a ledger, and answers 400 with `reasonCode` `ledger-required` without it. Naming a ledger therefore makes its callers send the header. For the host's own name the host answers. For a ledger an `AddLedger` line reaches with `UseApi`, the host first makes every check it makes for its own ledger (the permission, asked of the host's policy with the header as the request sent it, controls enabled, the confirmation), then sends the request on to that ledger's API and answers with its answer, marked `X-Acta-Ledger` with the ledger's name; that ledger checks the request again. Any other name answers 400 with `ledger-mismatch`, and a ledger that does not answer, or answers with a redirect, 502 with `ledger-unreachable`. `GET /ledgers` lists the ledgers the host answers for and `GET /capabilities` with no header answers for the host; neither needs the header. A ledger with no name takes no header and refuses one.
 - **The caller's credential goes to every ledger the host reaches.** What is sent on is the method, the path from `/v1` and the query as received, the body, and the `Content-Type`, `Accept`, `Authorization`, `X-Acta-Ledger` and confirmation headers: no cookie and no other header. One fleet is therefore one trust domain, and a `UseApi` URL names a host you would hand the caller's token to; `http` is accepted for a network that encrypts underneath. Where the caller's `Authorization` header is not what the other ledger takes, as behind a cookie sign-in, `ConfigureLedgerRequest` sets the credential on each request before it is sent. The ledger records as actor whoever its own authentication says the caller is. Use one confirmation header name across the fleet, since the host sends on the header it checked. The body ceiling that applies is the storing ledger's. A ledger the host reaches over loopback, as two processes on one machine do at `localhost`, sees each such request as a local one, so with no authorization of its own it rests on the host's check alone: give it `RequirePermissions` as well.
@@ -417,7 +417,7 @@ app.MapActa("/acta", options =>
 - **A definition's performance is read from its events.** The definition page's Performance panel, and `GET /definitions/{jobNamespace}/{jobName}/performance?fromUtc=&toUtc=&intervalSeconds=` behind it, count the executions in the range that ended in success or in failure and give the p50, p95 and p99 of their durations, for each outcome, over the range and in each interval. The route also answers the same percentiles and histograms of how long those executions waited to be claimed (`waitP50Ms`, `waitP95Ms`, `waitP99Ms`, `succeededWaitBins`, `failedWaitBins`), counted over the executions that recorded a wait. A duration is one handler invocation as its worker timed it, so a job that waited and resumed counts only the execution that finished it, and a yielded or orphaned execution is not counted. The numbers are computed from retained events on each read, so event retention bounds how far back a window reads. A read takes the newest executions of its range up to a limit and says when it stopped there (`executionsHasMore`, `oldestAtUtc`). A definition that records failures only records a success when it follows a failure or closes an alert, so its succeeded durations are a partial set and the panel gives no failure rate. A window that spans a change of the definition's recording level mixes two recordings, which the panel cannot tell: its failure rate is comparable again once the window has passed the change. The trend marks each change of the namespace's deployment version in the window.
 - `GET /capabilities` reports whether controls are enabled, so a client can hide edit UI, and the ledger this host holds as `ledger` ([Ledger identity](#ledger-identity)).
 
-The [OpenAPI document](./reference/openapi.json) is a file in the repository, not a route the app serves: a client is generated from it with standard OpenAPI tools and pointed at your mount's API root. It lists every route below its server, `/acta/api`, the default mount's API root (`/v1/jobs/{jobRef}`), each with its operation's name in camelCase as its id (`getJob`, `pauseJob`, `listJobTags`); its introduction states the confirmation rule with the mount's header name. Every code is an open string whose `x-acta-known-values` names the values this version writes, so a client keeps a value it does not know. The `kind` of a move a job explanation suggests is a plain string whose description lists its values, and a client keeps an unknown one the same way. Under `/v1` the contract changes by addition: a later 1.x adds routes, optional request members, response members, and code values, and never removes or renames one or adds a required member to a request, so the definition overrides update keeps requiring exactly the members it requires at 1.0.
+The [OpenAPI 3.1 document](./reference/openapi.json) and its [OpenAPI 3.0 companion](./reference/openapi-3.0.json) are files in the repository, not routes the app serves: a client is generated from either with standard OpenAPI tools and pointed at your mount's API root. They list every route below `/acta/api`, the default mount's API root (`/v1/jobs/{jobRef}`), each with its operation's name in camelCase as its id (`getJob`, `pauseJob`, `listJobTags`), declare optional `bearerAuth` and the `X-Acta-Ledger` / confirmation headers, stream raw payload reads (`GET /v1/jobs/{jobRef}/input`, `/result`, and `/checkpoints/.../value`) uniformly as `application/octet-stream` with `X-Acta-Payload-Format`, and model every code family with standard JSON Schema `enum` values. The `kind` of a move a job explanation suggests is an open plain string whose description lists the values this version writes. Under `/v1` the contract changes by addition: a later 1.x adds routes, optional request members, response members, and code values, and never removes or renames one or adds a required member to a request, so the definition overrides update keeps requiring exactly the members it requires at 1.0; strict SDKs generated from standard `enum`s should regenerate or tolerate unknown values when upgrading across additive 1.x releases.
 
 ### Permissions
 
@@ -512,7 +512,7 @@ for production deployments, not for an evaluation.
 - Deploy with a rolling restart: run `<app> jobs migrate`, start the new build, stop the old one. See
   [Rolling deploys](#rolling-deploys) for what each build does with the other's jobs.
 - Set `JobsOptions.DeploymentVersion` (in `ConfigureOptions`) to a build id or git SHA, or let it default to the entry assembly's informational version. Builds must differ in it to be told apart: an app that is `1.0.0` on every build is one version to Acta.
-- Keep `HeartbeatInterval` identical across replicas of a namespace; the lease and dead-worker windows
+- Keep `Advanced.HeartbeatInterval` identical across replicas of a namespace; the lease and dead-worker windows
   derive from it.
 - Size total handler concurrency as `processes * workers per process * MaxConcurrentExecutors` (one
   worker per `AddWorker(...)`), then validate against database capacity and downstream systems.
@@ -586,7 +586,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261205181651_init to schema acta
+applied M20261207165850_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -664,7 +664,7 @@ A worker start writes none of this. It reads its namespace and refuses to start,
 
 - nothing has been deployed in the namespace;
 - the namespace has deployed versions and the worker's own is not one of them, which is what stops a local build pointed at production;
-- the build declares a job with no definition there, which means the deploy ran with other options than the workers (`RunSystemJobs`, the outbox relay), or another build deployed under the same version.
+- the build declares a job with no definition there, which means the deploy ran with other options than the workers (`Advanced.RunSystemJobs`, the outbox relay), or another build deployed under the same version.
 
 Development needs no deploy step: with `MigrateOnStartup = true`, startup applies the schema and then writes the definitions and schedules before the workers start. It records no version, so the namespace stays open to any build, and it writes nothing in a namespace a deploy verb has deployed. That holds on a developer's machine too: after one `jobs migrate` or `jobs deploy` against a local database, startup no longer writes there, so keep using the verbs or delete the database. `jobs debug` runs a stored job from any build and writes no definition.
 
@@ -789,10 +789,9 @@ PostgreSQL:
   reclaim those rows until the oldest transaction that can still see them ends, and `jobs_state` grows
   meanwhile.
 - Prepared statements are a setting of the connection string, not of the server. Acta sends the same
-  statements again and again, so Npgsql can prepare each one once per connection. It does so when the
-  connection string says `Max Auto Prepare=32;Auto Prepare Min Usages=2`; the default is off. In our
-  measurement a backlog drained about a tenth faster with it, and latency at the tested rates did not
-  change. Leave it off behind PgBouncer in transaction mode unless the PgBouncer is 1.21 or later with
+  statements again and again, so by default it enables Npgsql auto-prepare with `Max Auto Prepare=64`
+  when the connection string leaves `Max Auto Prepare` unset. Override the limit or disable it explicitly
+  with `Max Auto Prepare=0` behind PgBouncer in transaction mode unless PgBouncer is 1.21 or later with
   `max_prepared_statements` set.
 
 SQL Server:
@@ -809,13 +808,13 @@ SQL Server:
 
 Acta uses database time for durable scheduling, leases, retention, and event timestamps. Worker
 startup checks host/database clock skew and fails loudly when skew is excessive unless
-`AllowClockSkew = true`.
+`Advanced.AllowClockSkew = true`.
 
 Keep clocks healthy rather than suppressing the check. A skewed host or database can make leases
 look expired too early or too late.
 
-The coordination triple is one setting. Keep `HeartbeatInterval` the same across every worker in a
-namespace; `LeaseTtl` (x4) and `WorkerDeadAfter` (x7) derive from it and are read-only, so
+The coordination triple is one setting. Keep `Advanced.HeartbeatInterval` the same across every worker in a
+namespace; `Advanced.LeaseTtl` (x4) and `Advanced.WorkerDeadAfter` (x7) derive from it and are read-only, so
 replicas that agree on the heartbeat agree on all three by construction.
 
 The default shape is a 45-second heartbeat, a 180-second lease, and a 315-second dead-worker
@@ -825,12 +824,12 @@ needs inflating to accommodate them.
 ### Payload size guidance
 
 Inline payloads are for durable instructions and small results, not file storage. The default
-`MaxInlinePayloadBytes` is 1 MiB. It is the hard cap for caller-controlled inline writes such as
+`Advanced.MaxInlinePayloadBytes` is 1 MiB. It is the hard cap for caller-controlled inline writes such as
 enqueue inputs, variables, progress, and signal values.
 
 A handler's or a step's result is measured after its body has run, so one past the cap is stored,
 and the worker logs a warning that names the job, and the step where there is one:
-`A result of job (...) is past MaxInlinePayloadBytes`. Treat that line as the signal to move the
+`A result of job (...) is past Advanced.MaxInlinePayloadBytes`. Treat that line as the signal to move the
 body out of the job. The result ceiling is 16 MiB, or the cap where you set it higher. A handler
 result past the ceiling fails the job for good with `non-retryable-exception`, since a retry would
 run the handler again. A step result past it fails the step: uncaught, the job fails for good with
@@ -1479,7 +1478,7 @@ The optional parameters keep their column names: `p_idempotency_key`, `p_correla
 `p_job_priority_code_override`, `p_input_format_id`, `p_concurrency_key`, `p_next_run_at_utc` or
 `p_delay_seconds`, `p_parent_job_id`, `p_tenant_name` with `p_tenant_override`, and `p_lane_name`.
 With the default json format, `p_input` must be exactly one strict JSON value. The routine does not check it, so a
-malformed row stores, fails its handler's deserialization, and reads back over HTTP as bytes: `application/octet-stream` with `X-Acta-Payload-Format: 1`, where a well-formed JSON row reads as `application/json`.
+malformed row stores, fails its handler's deserialization, and reads back over HTTP as `application/octet-stream` with `X-Acta-Payload-Format: 1` (all payload reads stream raw bytes as `application/octet-stream` with `X-Acta-Payload-Format`).
 Postgres takes tags as the three arrays `p_tag_name`, `p_tag_value`, and `p_tag_value_search`.
 
 The routine stores what it is given, where the API canonicalizes first. Pass every name (namespace, job, tenant, lane, tag) as it is stored, which is lowercase, and every key as the API would take it: printable ASCII with no whitespace, within its column's width, since SQL Server cuts a longer value to the width without an error, and for an idempotency key not starting with `sys.`, which the engine's own keys use. A key with whitespace or a character outside printable ASCII is stored, deduplicates, runs, and reads back as stored, but the API cannot look it up or filter by it. A key that is empty or only spaces is refused: pass `NULL` for no key. A priority must be one of the bands 10, 50, 70, 90, and 100; any other is refused, since a job between two bands would never be claimed. `p_tag_value_search` is the tag's value trimmed and upper-cased, which is what the API's tag filters compare. On PostgreSQL the two small integers need a cast, as in `p_job_priority_code_override => 70::smallint`.
@@ -1685,7 +1684,7 @@ before the pass that marks the worker Dead, so a recovered job can sit beside it
 
 Crash recovery marks an Active or Draining worker Dead once its `expires_at_utc` lies further back than the
 recovering host's `WorkerDeadAfter` less its `LeaseTtl`, about three heartbeats. Between hosts of one heartbeat that
-is `JobsOptions.WorkerDeadAfter` after the worker's last heartbeat, and the pass never marks a worker Dead while that
+is `JobsOptions.Advanced.WorkerDeadAfter` after the worker's last heartbeat, and the pass never marks a worker Dead while that
 worker's own lease runs. A Dead worker that heartbeats again, after a database outage for example, turns Active again.
 
 ### Pending Or Failed Alert Delivery

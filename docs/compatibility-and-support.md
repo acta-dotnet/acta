@@ -117,7 +117,7 @@ every release, on all three databases unless a row says otherwise. Run one yours
 | A rolling deployment with changed handlers | `rolling-restart`, `compatible-contract`, `incompatible-contract` | Two builds of one application side by side; the contract scenarios change a fixture's types inside one build |
 | A transaction that rolls back | `transactional-enqueue-rollback`, `transactional-enqueue-commit` | |
 | A handler that runs long and ignores cancellation | `timeout-late-attempt`, `pause-beyond-lease` | [What such a handler holds until it returns](./known-limitations.md) is a documented limit, not a scenario |
-| Retention and database growth | `retention-during-load`, `retained-history`, `retention-live-dependencies` | Nothing measures the database's size on disk, and `schema-upgrade` is skipped until a second baseline exists |
+| Retention and database growth | `retention-during-load`, `retained-history`, `retention-live-dependencies`, `schema-upgrade` | Release runs record live and total on-disk database size per trial, but do not run multi-day steady-state bloat soaks; `schema-upgrade` applies an additive migration over live baseline state until a second shipped 1.x release exists |
 
 There is no independent evidence yet: no third-party audit, no published production case study, no
 benchmark someone else ran. If you run Acta in production, an issue describing the workload and what

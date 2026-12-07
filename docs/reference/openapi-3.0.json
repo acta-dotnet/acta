@@ -16184,7 +16184,7 @@
                 "$ref": "#/components/schemas/ControlAction"
               }
             ],
-            "description": "What the call did: applied, rejected, or not-found."
+            "description": "What the call did: applied, already-in-state, rejected, or not-found."
           },
           "created": {
             "type": "boolean",

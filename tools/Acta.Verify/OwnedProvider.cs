@@ -995,7 +995,7 @@ internal sealed class OwnedProvider : IAsyncDisposable
         // option gives, and an install never switches a database it did not create.
         command.CommandText = Protocol.IsPostgresProtocol(Provider)
             ? $"CREATE DATABASE \"{Schema}\";"
-            : $"CREATE DATABASE [{Schema}]; EXEC (N'ALTER DATABASE [{Schema}] SET READ_COMMITTED_SNAPSHOT ON');";
+            : $"CREATE DATABASE [{Schema}]; EXEC (N'ALTER DATABASE [{Schema}] SET READ_COMMITTED_SNAPSHOT ON'); EXEC (N'ALTER DATABASE [{Schema}] SET RECOVERY SIMPLE');";
         await command.ExecuteNonQueryAsync(ct);
         if (Provider == "mssql")
         {
@@ -1161,6 +1161,7 @@ internal sealed class OwnedProvider : IAsyncDisposable
                     "read_committed_snapshot",
                     "SELECT CASE is_read_committed_snapshot_on WHEN 1 THEN 'ON' ELSE 'OFF' END FROM sys.databases WHERE name=DB_NAME();"
                 ),
+                ("recovery_model", "SELECT recovery_model_desc FROM sys.databases WHERE name=DB_NAME();"),
                 ("version", "SELECT @@VERSION;"),
             ];
         foreach (var (name, query) in settingQueries)

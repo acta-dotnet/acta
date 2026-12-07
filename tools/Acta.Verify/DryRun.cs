@@ -114,6 +114,15 @@ internal static class DryRun
                 );
             case "drain":
                 return (passes, (long)passes * scenario.Jobs[provider], 0);
+            case "competitive-parity":
+                var parityRates = scenario.Rates[provider];
+                var parityWindow = (int)scenario.Setting("latency_seconds", provider) + Math.Min(suite.WarmupSeconds, 2);
+                var parityJobs =
+                    (long)scenario.Jobs[provider]
+                    + (long)scenario.Setting("drain_10ms_jobs", provider)
+                    + (long)scenario.Setting("unpaced_jobs", provider)
+                    + parityRates.Sum(r => (long)r * parityWindow);
+                return (3 + parityRates.Length, parityJobs, parityRates.Length * parityWindow);
             case "overload":
                 var seconds = ScenarioRunner.Window(plan, scenario, 1);
                 return (

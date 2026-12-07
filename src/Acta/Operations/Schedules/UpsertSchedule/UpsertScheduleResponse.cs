@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>What upserting a dynamic recurring schedule did, and the schedule's state after the attempt.</summary>
-/// <param name="Action">What the call did: applied, rejected, or not-found.</param>
+/// <param name="Action">What the call did: applied, already-in-state, rejected, or not-found.</param>
 /// <param name="Created">True when this call created a new schedule row; false when it updated an existing one or did not apply.</param>
 /// <param name="Status">The schedule's status after the call; null when not found or rejected.</param>
 /// <param name="PausedUntilUtc">When a timed pause ends, in UTC; null when not paused or paused indefinitely.</param>

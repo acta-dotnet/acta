@@ -11,12 +11,10 @@ Acta is a durable job engine for .NET: jobs, schedules, steps, waits, and alerts
 ## Style
 
 - Dashboard UI and UX follow [src/Acta.Dashboard/DESIGN.md](./src/Acta.Dashboard/DESIGN.md). Read it before changing dashboard screens or shared components, and update the specification alongside adopted design changes.
-- C# conventions (mechanically enforced): prefer `sealed` on every concrete leaf class/record (`TypeSealingTests`), vertical slices only under `Operations/<Group>/<Operation>/` with zero horizontal catch-all folders (`Services/`, `Repositories/`, `Managers/`, `Helpers/`, `Utils/`, `Common/` in `Acta`/`Acta.AspNetCore`), trailing `CancellationToken ct` on public APIs (`CancellationTokenConventionTests`), alphabetically sorted `[JsonSerializable]` (`JsonContextOrderingTests`), zero `[SuppressMessage]` / `#pragma warning disable` / `unsafe` in `src/` (`SuppressionPolicyTests`).
-- Comments: one-home-per-fact convention in CONTRIBUTING.md, "C# comment style" (`///` XML docs on declarations, never `//`, ASCII-only, no internal `<remarks>`, no stale markers or history narration). Enforced across all `src/` projects by `CommentStyleTests`.
+- Comments: one-home-per-fact convention in CONTRIBUTING.md, "C# comment style". Enforced by `CommentStyleTests`.
 - Tests: before writing or changing one, read CONTRIBUTING.md, "Tests that run in parallel" and "Tests and time". An identifier comes from `Unique(...)` or from the database.
-- SQL & Schema: CONTRIBUTING.md, "SQL style" (entity columns ordered by section with trailing `created_at_utc, modified_at_utc, version` aside from documented `EventEntity`/`JobStateEntity`/`CalendarEntity` exceptions, canonical `COLLATE Latin1_General_100_BIN2_UTF8` on SQL Server `CaseExact` table variables, and `OPTION (FORCE ORDER, LOOP JOIN)` on SQL Server `jobs_state -> jobs` locking reads). Naming: CONTRIBUTING.md, "Naming conventions".
+- SQL: CONTRIBUTING.md, "SQL style". Naming: CONTRIBUTING.md, "Naming conventions".
 - Layout: CONTRIBUTING.md, "Source layout". Architecture tests allow no known violations; fix the code, never loosen the test.
-- Git hygiene: linear history (zero merge commits) with Chris Beams commit messages (capitalized imperative subject <= 50 chars without trailing period or prefix, blank line, body wrapped at <= 72 chars explaining what and why).
 
 ## Working agreements
 

@@ -32,6 +32,8 @@
     "hot-lane",
     "hot-concurrency-key",
     "soak",
+    "endurance-10m",
+    "competitive-parity",
     "overload-then-recover",
     "checkpoint-depths",
     "wide-fan-out",
@@ -109,6 +111,33 @@
     },
     "soak": {
       "seconds": 60
+    },
+    "endurance-10m": {
+      "seconds": 20
+    },
+    "competitive-parity": {
+      "jobs": {
+        "pg": 2000,
+        "mssql": 2000,
+        "sqlite": 2000
+      },
+      "rates": {
+        "pg": [
+          50,
+          500
+        ],
+        "mssql": [
+          50,
+          500
+        ],
+        "sqlite": [
+          50,
+          500
+        ]
+      },
+      "settings.drain_10ms_jobs": 400,
+      "settings.unpaced_jobs": 1000,
+      "settings.latency_seconds": 3
     },
     "retained-history": {
       "settings.populations": [

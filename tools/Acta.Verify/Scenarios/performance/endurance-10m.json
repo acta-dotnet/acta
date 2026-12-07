@@ -1,0 +1,30 @@
+{
+  "title": "Ten-minute sustained endurance",
+  "question": "Does a sustained 10-minute mixed workload maintain flat backlog, bounded p99, and bounded database bloat and WAL/log growth?",
+  "runner": "rate-ladder",
+  "work": [
+    {},
+    {
+      "steps": 3
+    },
+    {
+      "work_ms": 5
+    },
+    {
+      "children": 5
+    }
+  ],
+  "seconds": 600,
+  "rates": {
+    "pg": [
+      700
+    ],
+    "mssql": [
+      350
+    ],
+    "sqlite": [
+      56
+    ]
+  },
+  "p99_ms": 5000
+}

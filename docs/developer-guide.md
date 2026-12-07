@@ -623,7 +623,7 @@ ValueTask<TResult>
 
 A job stores at most one result, on its `jobs_state` row, written by a successful completion: a one-shot job's terminal success, or a permanent job's successful occurrence, which replaces the previous one. Every claim and every restart clears it, so while an attempt runs the job has no result, and a failed occurrence of a permanent job leaves none. A handler that wants more history keeps it itself, in a variable, its own table, or object storage.
 
-Null stores nothing: a handler that returns `null` from a declared result type succeeds with no result, as a handler that declares none does, and `null` is never persisted. Declare a result that may be absent as optional, `Task<Customer?>` or `Task<int?>`, and read it with `TryGetResultAsync` or an outcome's `TryGetValue`; the generated call and the typed reads stay `Customer` and `int`. A result larger than `MaxInlinePayloadBytes` is stored all the same, since its handler has already run, and the worker logs a warning that names the job. Only a result past the result ceiling, 16 MiB or the cap where a host set it higher, fails the job for good.
+Null stores nothing: a handler that returns `null` from a declared result type succeeds with no result, as a handler that declares none does, and `null` is never persisted. Declare a result that may be absent as optional, `Task<Customer?>` or `Task<int?>`, and read it with `TryGetResultAsync` or an outcome's `TryGetValue`; the generated call and the typed reads stay `Customer` and `int`. A result larger than `Advanced.MaxInlinePayloadBytes` is stored all the same, since its handler has already run, and the worker logs a warning that names the job. Only a result past the result ceiling, 16 MiB or the cap where a host set it higher, fails the job for good.
 
 Failed, cancelled, or abandoned attempts store no result (timeouts record failed with reason `execution-timeout`). The job's `jobs_state` row stores current state; job events explain transitions. Failure detail belongs in status and events, not in `TResult`.
 
@@ -636,7 +636,7 @@ Task<string> Handle(Lookup request, CancellationToken ct);
 
 ### Large payloads
 
-Durable job instructions are stored inline, capped by `JobsOptions.MaxInlinePayloadBytes` (1 MiB default). Caller-controlled inline writes that exceed the cap (enqueue input, signal values, and handler variable and progress writes) throw `PayloadTooLargeException` and never reach storage. A result is treated differently, because its body has already run and a retry would run it again. A handler's or a step's result past the cap is stored, and the worker logs a warning that names the job, and the step where there is one, so a growing result shows up in the log before it becomes a failure. The result ceiling is 16 MiB, or the cap where a host set it higher: a handler result past it fails the job for good, as an unserializable one does, and a step result past it, or one that cannot be serialized, throws `StepFailedException` from `RunStepAsync`, which fails the job for good when uncaught. A step whose body returns `null` is recorded as succeeded with no result, and a replay answers `null` without running the body again. A stored step result is read back on every later execution of its job, and a result passed on as a child's input or kept in a variable meets the cap as any other write a caller sends.
+Durable job instructions are stored inline, capped by `JobsOptions.Advanced.MaxInlinePayloadBytes` (1 MiB default). Caller-controlled inline writes that exceed the cap (enqueue input, signal values, and handler variable and progress writes) throw `PayloadTooLargeException` and never reach storage. A result is treated differently, because its body has already run and a retry would run it again. A handler's or a step's result past the cap is stored, and the worker logs a warning that names the job, and the step where there is one, so a growing result shows up in the log before it becomes a failure. The result ceiling is 16 MiB, or the cap where a host set it higher: a handler result past it fails the job for good, as an unserializable one does, and a step result past it, or one that cannot be serialized, throws `StepFailedException` from `RunStepAsync`, which fails the job for good when uncaught. A step whose body returns `null` is recorded as succeeded with no result, and a replay answers `null` without running the body again. A stored step result is read back on every later execution of its job, and a result passed on as a child's input or kept in a variable meets the cap as any other write a caller sends.
 
 For large files, exports, media, archives, reports, or model inputs, store the bytes in file/blob/object storage and enqueue a reference (URI, checksum, size, content type). The handler opens, verifies, processes, and returns a small durable result. The job input is the durable pointer and verification contract, not the file. See `learn/000-fundamentals/025-large-payload-reference`.
 
@@ -902,8 +902,8 @@ SQL Server, Postgres, and SQLite all take the one `SqlProviderOptions` type, and
 | `LedgerName` | none | The name of the ledger this host's database is: a deploy names an unnamed ledger with it, and a ledger that answers to other names refuses the host ([Ledger identity](operator-guide.md#ledger-identity)). |
 | `DisplayName` | none | Display text for the ledger, up to 128 characters. A deploy writes a configured value to the `ledgers` row over what it has, and an unset one leaves what is there ([Ledger identity](operator-guide.md#ledger-identity)). |
 | `Description` | none | Notes about the ledger, up to 512 characters, written as `DisplayName` is. |
-| `CommandTimeout` | 30 seconds | Runtime operation timeout applied by the store. |
-| `DeadlockRetryAttempts` | 5 | Store-level retry count for database deadlock victims and serialization failures, and on PostgreSQL for the schema apply the host runs at startup or for `jobs migrate`. Set `1` to disable retry. |
+| `Advanced.CommandTimeout` | 30 seconds | Runtime operation timeout applied by the store. |
+| `Advanced.DeadlockRetryAttempts` | 5 | Store-level retry count for database deadlock victims and serialization failures, and on PostgreSQL for the schema apply the host runs at startup or for `jobs migrate`. Set `1` to disable retry. |
 | `MigrateOnStartup` | `false` | Development only: startup creates the database if it is missing and applies. Production runs `<app> jobs migrate` from its deploy step ([Migration ownership](operator-guide.md#migration-ownership)). Either way, startup verifies the migration history and refuses an unprovisioned or mismatched database. |
 
 Local how-tos, demos, and Anvil use `UseLocalDatabase(...)`, which selects a provider from explicit
@@ -944,21 +944,21 @@ alert settings, or lease/heartbeat relationships fail fast.
 | Option | Default | Scope | Notes |
 | --- | --- | --- | --- |
 | `MaxConcurrentExecutors` | `clamp(ProcessorCount * 4, 8, 64)` | per worker | Maximum in-flight handler executions per worker; each `AddWorker(...)` in a process is its own worker with this many. A claim takes one row for every free executor. |
-| `SafetyPollInterval` | 1 second | per process | Idle polling ceiling when no wakeup is received. Must be at least 1 second. |
-| `HeartbeatInterval` | 45 seconds | coordination invariant | Worker heartbeat cadence, and the only timing value you set. Must be 6 hours or less. |
-| `LeaseTtl` | 180 (derived) | read-only | `HeartbeatInterval` x4. Lease window refreshed while handlers run. |
-| `WorkerDeadAfter` | 315 s (derived) | read-only | `HeartbeatInterval` x7. No-heartbeat window before crash recovery marks a worker Dead. |
+| `Advanced.SafetyPollInterval` | 1 second | per process | Idle polling ceiling when no wakeup is received. Must be at least 1 second. |
+| `Advanced.HeartbeatInterval` | 45 seconds | coordination invariant | Worker heartbeat cadence, and the only timing value you set. Must be 6 hours or less. |
+| `Advanced.LeaseTtl` | 180 (derived) | read-only | `HeartbeatInterval` x4. Lease window refreshed while handlers run. |
+| `Advanced.WorkerDeadAfter` | 315 s (derived) | read-only | `HeartbeatInterval` x7. No-heartbeat window before crash recovery marks a worker Dead. |
 | `Retention` | 90 | cluster data | Acta keeps finished work and its history for 90 days; change it in one place, and a job that should go sooner or stay longer says so (`[Job(JobRetention = "7d")]`, or `"never"` for 2,147,483,647 seconds, about 68 years). It is the retention of every job that states none, written to its definition at deploy, and how long Acta keeps every event row, audit timeline and execution events alike, every alert row, settled or not, and every terminal worker row, `Stopped` and `Dead` alike. Any whole number of hours from 1 hour to 24,855 days. |
-| `RunSystemJobs` | `true` | per process | Declares `sys.alerts` and `sys.retention` in the namespace and runs crash recovery. Deploy with the value the workers run with. **Off disables crash recovery**, so a dead worker's jobs stay `Executing`; the runtime warns. |
-| `MaxInlinePayloadBytes` | 1 MiB | cluster data | The cap on what a caller sends, for inline writes and the HTTP request body. A handler's or a step's result past it is stored with a warning, up to 16 MiB or this cap where it is set higher. |
+| `Advanced.RunSystemJobs` | `true` | per process | Declares `sys.alerts` and `sys.retention` in the namespace and runs crash recovery. Deploy with the value the workers run with. **Off disables crash recovery**, so a dead worker's jobs stay `Executing`; the runtime warns. |
+| `Advanced.MaxInlinePayloadBytes` | 1 MiB | cluster data | The cap on what a caller sends, for inline writes and the HTTP request body. A handler's or a step's result past it is stored with a warning, up to 16 MiB or this cap where it is set higher. |
 | `AlertFailureThreshold` | 3 | cluster data | Automatic failure count threshold for escalation. |
 | `AlertChannelValidationMode` | `Warn` | startup policy | `Off`, `Warn`, or `Fail` when definitions route to missing alert channels. |
 | `ContractDriftMode` | `Warn` | deploy policy | `Warn` or `Fail` when a deploy changes input or result contract columns or removes a durable name; `--force` deploys what `Fail` refuses. |
 | `DeploymentVersion` | assembly informational version | per process | The version a deploy records and a worker starts as, written to `deployments` and `workers`; it must identify the build and differ across releases. |
 | `EnvironmentName` | `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Production` | per process | Matched against a `[Schedule]`'s `Environments`; a schedule without environments is deployed everywhere. |
-| `AllowClockSkew` | `false` | startup policy | Downgrades excessive host/database clock skew from failure to warning. |
+| `Advanced.AllowClockSkew` | `false` | startup policy | Downgrades excessive host/database clock skew from failure to warning. |
 
-Set only `HeartbeatInterval`, the same on every replica of a namespace: the lease and dead-worker windows derive from it at x4 and x7, and crash recovery runs once a lease. Long-running handlers stay alive by heartbeating, not by a longer lease. `AlertReminderInterval` (24 hours) is how often a still-broken job pages again.
+Set only `Advanced.HeartbeatInterval`, the same on every replica of a namespace: the lease and dead-worker windows derive from it at x4 and x7, and crash recovery runs once a lease. Long-running handlers stay alive by heartbeating, not by a longer lease. `AlertReminderInterval` (24 hours) is how often a still-broken job pages again.
 
 Sizing workers and executors against the database is in the operator guide: [Worker count and executor count](operator-guide.md#worker-count-and-executor-count).
 
@@ -968,7 +968,7 @@ Sizing workers and executors against the database is in the operator guide: [Wor
 
 ### Handler Policy Lives Elsewhere
 
-Retries, backoff, execution timeout, deadline, retention, alert profile, event recording, priority, concurrency limit, and rate limit are declared on `[Job(...)]`, and schedule policy on `[Schedule(...)]`, not on `JobsOptions`. An operator overrides the job policy without a deploy through `IJobs.Definitions.UpdateOverridesAsync`, `PUT /definitions/{jobNamespace}/{jobName}/overrides`, or the dashboard: the call replaces the whole override set, a null field clears an override, and the definition's `version` guards a concurrent edit. Over HTTP the body's `overrides` carries every field, and one it leaves out answers 400; `GET /definitions/{jobNamespace}/{jobName}` answers `overrides` in the same shape, so a client changes fields of it and sends it back whole. Workers pick the change up on their next heartbeat, within `JobsOptions.HeartbeatInterval` (45 seconds by default). Priority and event recording are copied onto each job when it is enqueued, so an override of either reaches the jobs enqueued after it, and `IJobs.ReprioritizeAsync` moves a queued one. A permanent job, one job that lives on, takes a new event recording at once, and a new priority at once when it is Idle; one with a firing outstanding takes the priority at the next deploy that finds it Idle.
+Retries, backoff, execution timeout, deadline, retention, alert profile, event recording, priority, concurrency limit, and rate limit are declared on `[Job(...)]`, and schedule policy on `[Schedule(...)]`, not on `JobsOptions`. An operator overrides the job policy without a deploy through `IJobs.Definitions.UpdateOverridesAsync`, `PUT /definitions/{jobNamespace}/{jobName}/overrides`, or the dashboard: the call replaces the whole override set, a null field clears an override, and the definition's `version` guards a concurrent edit. Over HTTP the body's `overrides` carries every field, and one it leaves out answers 400; `GET /definitions/{jobNamespace}/{jobName}` answers `overrides` in the same shape, so a client changes fields of it and sends it back whole. Workers pick the change up on their next heartbeat, within `JobsOptions.Advanced.HeartbeatInterval` (45 seconds by default). Priority and event recording are copied onto each job when it is enqueued, so an override of either reaches the jobs enqueued after it, and `IJobs.ReprioritizeAsync` moves a queued one. A permanent job, one job that lives on, takes a new event recording at once, and a new priority at once when it is Idle; one with a firing outstanding takes the priority at the next deploy that finds it Idle.
 
 The default retry policy (`MaxAttempts = 15`, backoff `"1m..1d x2 ~10%"`) keeps a failing job retrying for about 4.4 days before it lands Failed.
 
@@ -1080,7 +1080,7 @@ When the business database is not the Acta ledger, stage an Acta-shaped row in t
 await using var tx = (NpgsqlTransaction)await connection.BeginTransactionAsync(ct);
 // ... your business writes ...
 var jobRef = await tx.AddToActaOutboxAsync(new EnqueueJobRequest(
-    "orders", "send-receipt", JobPayload.Json(orderId)), cancellationToken: ct);
+    "orders", "send-receipt", JobPayload.Json(orderId)), ct: ct);
 await tx.CommitAsync(ct);
 ```
 

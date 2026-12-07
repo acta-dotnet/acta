@@ -34,6 +34,7 @@
     "hot-lane",
     "hot-concurrency-key",
     "soak",
+    "endurance-10m",
     "overload-then-recover",
     "checkpoint-depths",
     "wide-fan-out",

@@ -19,8 +19,9 @@ public sealed class PolicyTests
             Protocol.Validate(plan);
             Assert.NotEmpty(plan.Scenarios);
         }
+        // `competitive-parity` is a standalone informational profile excluded from `--suite release`.
         Assert.Equal(
-            ScenarioFiles.All(null).Select(s => s.Id).Order(StringComparer.Ordinal),
+            ScenarioFiles.All(null).Select(s => s.Id).Where(id => id != "competitive-parity").Order(StringComparer.Ordinal),
             Protocol.Plan("release", ["pg"], 1729).Scenarios.Select(s => s.Id).Order(StringComparer.Ordinal)
         );
         foreach (var name in ScenarioFiles.SuiteNames())
@@ -257,10 +258,15 @@ public sealed class PolicyTests
     }
 
     [Fact]
-    public void One_skip_reason_covers_every_database_and_unwritten_calls_take_the_harness_default()
+    public void Schema_upgrade_runs_on_every_database_and_skip_reason_and_default_calls_resolve()
     {
         var plan = Protocol.Plan("release", Protocol.AllProviders, 1729, ["schema-upgrade", "three-steps"]);
-        Assert.All(Protocol.AllProviders, p => Assert.NotNull(ScenarioRunner.Unwritten(plan.Scenario("schema-upgrade"), p)));
+        Assert.All(Protocol.AllProviders, p => Assert.Null(ScenarioRunner.Unwritten(plan.Scenario("schema-upgrade"), p)));
+        var skipped = plan.Scenario("schema-upgrade") with
+        {
+            Skip = Protocol.AllProviders.ToDictionary(p => p, _ => "skipped everywhere", StringComparer.Ordinal),
+        };
+        Assert.All(Protocol.AllProviders, p => Assert.Equal("skipped everywhere", ScenarioRunner.Unwritten(skipped, p)));
         Assert.Equal(
             plan.Policy("measurement", "producer_calls", "sqlite"),
             ScenarioRunner.Calls(plan, plan.Scenario("three-steps"), "sqlite")

@@ -441,7 +441,7 @@ public static class ChaosCase
                             JobPayload.Json(work, WorkJson.Default.WorkInput),
                             IdempotencyKey: work.Key
                         ),
-                        cancellationToken: ct
+                        ct: ct
                     );
                 }
                 await transaction.CommitAsync(ct);

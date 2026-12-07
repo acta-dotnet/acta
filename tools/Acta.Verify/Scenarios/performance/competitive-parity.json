@@ -1,0 +1,66 @@
+{
+  "title": "Single-worker 40-slot throughput and latency profile",
+  "question": "How does a single 40-executor Acta worker perform across noop drain, 10 ms drain, unpaced enqueue+execute, and paced arrival rates (start, handler-return, and durable-completion latencies from scheduled arrival)?",
+  "runner": "competitive-parity",
+  "workers": {
+    "pg": 1,
+    "mssql": 1,
+    "sqlite": 1
+  },
+  "executors": 40,
+  "namespaces": {
+    "pg": 1,
+    "mssql": 1,
+    "sqlite": 1
+  },
+  "jobs": {
+    "pg": 20000,
+    "mssql": 20000,
+    "sqlite": 10000
+  },
+  "rates": {
+    "pg": [
+      50,
+      500,
+      2000,
+      4000,
+      6000
+    ],
+    "mssql": [
+      50,
+      500,
+      2000,
+      4000,
+      6000
+    ],
+    "sqlite": [
+      50,
+      500,
+      2000,
+      4000,
+      6000
+    ]
+  },
+  "settings": {
+    "drain_10ms_jobs": {
+      "pg": 20000,
+      "mssql": 20000,
+      "sqlite": 4000
+    },
+    "unpaced_jobs": {
+      "pg": 20000,
+      "mssql": 20000,
+      "sqlite": 5000
+    },
+    "unpaced_calls": {
+      "pg": 64,
+      "mssql": 64,
+      "sqlite": 32
+    },
+    "latency_seconds": {
+      "pg": 15,
+      "mssql": 15,
+      "sqlite": 15
+    }
+  }
+}

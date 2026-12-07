@@ -56,6 +56,15 @@ public static class CoveragePolicy
                         Gap("The overload trial has no result.");
                     }
                     break;
+                case "competitive-parity":
+                    foreach (var expectedPhase in CompetitiveParityCase.ExpectedPhases(scenario, provider))
+                    {
+                        if (!trials.Any(r => r.Phase == expectedPhase))
+                        {
+                            Gap($"Competitive parity sub-benchmark '{expectedPhase}' has no result.");
+                        }
+                    }
+                    break;
                 case "chaos":
                     var kills = scenario.Setting("busy_kills", provider);
                     var jobs = scenario.Jobs[provider];

@@ -513,6 +513,14 @@ internal static class LoadTrial
         {
             metrics[name] = metric;
         }
+        var storageFootprint = await StorageFootprintCollector.CaptureAsync(state, ct);
+        if (storageFootprint is not null)
+        {
+            foreach (var (name, metric) in storageFootprint.ToMetrics(completedRoots))
+            {
+                metrics[name] = metric;
+            }
+        }
         metrics["setup_seconds"] = new(
             Seconds(streamStart - trialStarted - backgroundTicks),
             "seconds",
@@ -560,6 +568,11 @@ internal static class LoadTrial
                 .Prepend("elapsed_seconds,backlog")
         );
         List<string> evidence = [$"histories/{tag}-checks.json", $"histories/{tag}-window.json", $"histories/{tag}-backlog.csv"];
+        if (storageFootprint is not null)
+        {
+            bundle.Write($"histories/{tag}-storage-footprint.json", storageFootprint, TrialJson.Default.StorageFootprint);
+            evidence.Add($"histories/{tag}-storage-footprint.json");
+        }
         if (cohort)
         {
             bundle.WriteLines(

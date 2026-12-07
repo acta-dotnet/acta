@@ -116,6 +116,16 @@ foreach ($package in Get-ChildItem $feed -Filter '*.nupkg') {
         if ($meta.repository.url -ne 'https://github.com/acta-dotnet/acta') { $failures += "repository url '$($meta.repository.url)'" }
         if (-not $meta.readme -or $entries -notcontains $meta.readme) { $failures += 'readme not declared or not packed' }
         if ($meta.version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { $failures += "version '$($meta.version)' is not a MinVer semver" }
+        # Repo-internal generators (Acta.Generators.Internal) must never ship in any package or nuspec; Acta itself must pack Acta.Generators.dll.
+        if ($entries | Where-Object { $_ -like '*Acta.Generators.Internal*' }) {
+            $failures += 'Acta.Generators.Internal assembly leaked into package'
+        }
+        if ($nuspec.OuterXml -match 'Acta\.Generators\.Internal') {
+            $failures += 'Acta.Generators.Internal referenced in nuspec'
+        }
+        if ($package.Name -match '^Acta\.\d' -and $entries -notcontains 'analyzers/dotnet/cs/Acta.Generators.dll') {
+            $failures += 'analyzers/dotnet/cs/Acta.Generators.dll missing from Acta package'
+        }
         # The dashboard bundles open-source components; the notices generated from the bundle ship at
         # the package root and must name the packages known to survive minification. The API package
         # bundles none, so it carries no notices file.
@@ -128,8 +138,11 @@ foreach ($package in Get-ChildItem $feed -Filter '*.nupkg') {
             else {
                 $noticesReader = New-Object System.IO.StreamReader($noticesEntry.Open())
                 try { $notices = $noticesReader.ReadToEnd() } finally { $noticesReader.Dispose() }
-                foreach ($bundled in @('svelte', '@tanstack/query-core', '@tanstack/svelte-query', '@tanstack/svelte-virtual', '@tanstack/virtual-core', 'clsx')) {
+                foreach ($bundled in @('svelte', '@tanstack/query-core', '@tanstack/svelte-query', 'clsx')) {
                     if ($notices -notmatch [regex]::Escape($bundled)) { $failures += "THIRD-PARTY-NOTICES.txt does not name $bundled" }
+                }
+                foreach ($removed in @('@tanstack/svelte-virtual', '@tanstack/virtual-core')) {
+                    if ($notices -match [regex]::Escape($removed)) { $failures += "THIRD-PARTY-NOTICES.txt unexpectedly names removed $removed" }
                 }
             }
         }

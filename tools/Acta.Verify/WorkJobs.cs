@@ -188,12 +188,13 @@ public sealed class LateWorkHandler(EffectClient effects)
 }
 
 [JsonSourceGenerationOptions]
-[JsonSerializable(typeof(WorkInput))]
-[JsonSerializable(typeof(string))]
-[JsonSerializable(typeof(long))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(FixtureValueV1))]
 [JsonSerializable(typeof(FixtureValueV2))]
 [JsonSerializable(typeof(IncompatibleFixtureInput))]
 [JsonSerializable(typeof(ListEventsItem[]))]
+[JsonSerializable(typeof(long))]
+[JsonSerializable(typeof(ParityInput))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(WorkInput))]
 public partial class WorkJson : JsonSerializerContext;

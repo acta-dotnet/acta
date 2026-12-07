@@ -23,6 +23,7 @@ public static class ScenarioRunner
     {
         ["rate-ladder"] = RateLadderAsync,
         ["drain"] = DrainAsync,
+        ["competitive-parity"] = CompetitiveParityCase.RunAsync,
         ["overload"] = OverloadAsync,
         ["verify"] = r => RepeatAsync(r, n => TrialRunner.VerifyAsync(r, n)),
         ["fault"] = r => RepeatAsync(r, n => FaultCaseRunner.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, n, r.Ct)),
@@ -32,6 +33,7 @@ public static class ScenarioRunner
         ["race"] = r => RepeatAsync(r, n => RaceCases.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
         ["transaction"] = r => RepeatAsync(r, n => TransactionCases.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
         ["registration"] = r => RepeatAsync(r, n => RegistrationCases.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
+        ["schema-upgrade"] = r => RepeatAsync(r, n => SchemaUpgradeCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
         ["reply-loss"] = r => RepeatAsync(r, n => ReplyLossCases.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
         ["connectivity"] = r => RepeatAsync(r, n => ConnectivityCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
         ["stale-attempt"] = r => RepeatAsync(r, n => StaleAttemptCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
@@ -63,6 +65,7 @@ public static class ScenarioRunner
     {
         ["rate-ladder"] = [.. LoadFields, "headline", "rates", "seconds", "admission_only", "p99_ms", "settings"],
         ["drain"] = [.. LoadFields, "headline", "jobs"],
+        ["competitive-parity"] = [.. LoadFields, "rates", "jobs", "seconds", "p99_ms", "settings"],
         ["overload"] = [.. LoadFields, "rates", "seconds", "p99_ms", "settings"],
         ["verify"] = ["work", "jobs", "lanes", "lane", "concurrency_key", "settings"],
         ["fault"] = ["work"],
@@ -77,6 +80,7 @@ public static class ScenarioRunner
     private static readonly Dictionary<string, string[]> SettingNames = new(StringComparer.Ordinal)
     {
         ["rate-ladder"] = ["background", "background_state", "queries_per_second", "wakeup"],
+        ["competitive-parity"] = ["drain_10ms_jobs", "unpaced_jobs", "unpaced_calls", "latency_seconds"],
         ["overload"] = ["overload_rate", "recovery_rate"],
         ["verify"] = ["send_signal", "signal_copies"],
         ["chaos"] = ["step_ms", "busy_kills"],
@@ -119,15 +123,21 @@ public static class ScenarioRunner
         }
         var active = scenario.Runner switch
         {
-            "rate-ladder" or "overload" => scenario.Rates.Keys,
+            "rate-ladder" or "overload" or "competitive-parity" => scenario.Rates.Keys,
             "drain" or "chaos" or "node-stop" or "mass-orphan" or "cross-node-stamps" => scenario.Jobs.Keys,
             _ => [],
         };
         foreach (var provider in active.Where(p => !scenario.Skip.ContainsKey(p)))
         {
-            if (scenario.Runner is "rate-ladder" or "overload" && scenario.Rates[provider].Length == 0)
+            if (scenario.Runner is "rate-ladder" or "overload" or "competitive-parity" && scenario.Rates[provider].Length == 0)
             {
                 throw new InvalidOperationException($"Scenario {scenario.Id} writes an empty rate list for {provider}.");
+            }
+            if (scenario.Runner == "competitive-parity" && (!scenario.Jobs.TryGetValue(provider, out var parityJobs) || parityJobs <= 0))
+            {
+                throw new InvalidOperationException(
+                    $"Scenario {scenario.Id} writes competitive-parity for {provider} without positive jobs."
+                );
             }
             if (scenario.Runner == "cross-node-stamps")
             {
@@ -380,6 +390,8 @@ public static class ScenarioRunner
         scenario.Skip.TryGetValue(provider, out var skipped) ? skipped
         : scenario.Runner is "rate-ladder" or "overload" && !scenario.Rates.ContainsKey(provider)
             ? $"The scenario writes no rate for {provider}."
+        : scenario.Runner == "competitive-parity" && (!scenario.Rates.ContainsKey(provider) || !scenario.Jobs.ContainsKey(provider))
+            ? $"The scenario writes no competitive-parity workload for {provider}."
         : scenario.Runner is "drain" or "chaos" or "node-stop" or "mass-orphan" or "cross-node-stamps"
         && !scenario.Jobs.ContainsKey(provider)
             ? $"The scenario writes no cohort for {provider}."

@@ -33,7 +33,7 @@ internal static class MassOrphanCase
     /// lease and a heartbeat), then each batch at most one command timeout, past which the store fails the call.
     /// </summary>
     internal static int RecoveryBound(TimeSpan reclaimWindow, int jobs) =>
-        (int)Math.Ceiling(reclaimWindow.TotalSeconds + Batches(jobs) * new SqlProviderOptions().CommandTimeout.TotalSeconds);
+        (int)Math.Ceiling(reclaimWindow.TotalSeconds + Batches(jobs) * new SqlProviderOptions().Advanced.CommandTimeout.TotalSeconds);
 
     /// <summary>How many reclaim calls <paramref name="jobs"/> orphaned attempts need.</summary>
     internal static int Batches(int jobs) => (jobs + ReclaimStuckJobsCommand.BatchSize - 1) / ReclaimStuckJobsCommand.BatchSize;

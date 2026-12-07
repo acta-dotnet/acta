@@ -211,4 +211,69 @@ public sealed class EvidenceTests
         Assert.False(OutcomeCheck.FaultCovered(new("claim", ["root"], true, true, false), true));
         Assert.True(OutcomeCheck.FaultCovered(new("claim", ["root"], true, true, true), true));
     }
+
+    [Fact]
+    public void Storage_footprint_formats_metrics_and_round_trips_json()
+    {
+        var footprint = new StorageFootprint(
+            "pg",
+            LiveBytes: 8_000_000,
+            AllocatedBytes: 12_000_000,
+            WalOrLogBytes: 4_000_000,
+            DeadTuples: 250,
+            BloatRatio: 0.05,
+            [new TableFootprint("jobs_state", 3_000_000, 5_000_000, 8_000_000, 4_750, 250)]
+        );
+        var metrics = footprint.ToMetrics(completedRoots: 1000);
+        Assert.Equal(8_000_000, metrics["database_live_storage"].Value);
+        Assert.Equal(12_000_000, metrics["database_allocated_storage"].Value);
+        Assert.Equal(4_000_000, metrics["database_wal_or_log_bytes"].Value);
+        Assert.Equal(250, metrics["database_dead_tuples"].Value);
+        Assert.Equal(0.05, metrics["database_bloat_ratio"].Value);
+        Assert.Equal(8_000, metrics["database_bytes_per_root"].Value);
+
+        var json = JsonSerializer.Serialize(footprint, TrialJson.Default.StorageFootprint);
+        var roundTrip = JsonSerializer.Deserialize(json, TrialJson.Default.StorageFootprint)!;
+        Assert.Equal(footprint.Provider, roundTrip.Provider);
+        Assert.Equal(footprint.LiveBytes, roundTrip.LiveBytes);
+        Assert.Equal(footprint.DeadTuples, roundTrip.DeadTuples);
+        Assert.Single(roundTrip.Tables);
+    }
+
+    [Fact]
+    public void Competitive_parity_is_standalone_and_endurance_and_floors_validate()
+    {
+        var release = Protocol.Plan("release", Protocol.AllProviders, 1729);
+        Protocol.Validate(release);
+        Assert.DoesNotContain(release.Scenarios, s => s.Id == "competitive-parity");
+
+        var standalone = Protocol.Plan("ab", Protocol.AllProviders, 1729, ["competitive-parity"]);
+        Protocol.Validate(standalone);
+        var parity = standalone.Scenario("competitive-parity");
+        Assert.Equal(40, parity.Executors);
+        Assert.Equal([50, 500, 2000, 4000, 6000], parity.Rates["pg"]);
+        Assert.Equal([50, 500, 2000, 4000, 6000], parity.Rates["mssql"]);
+        Assert.Equal([50, 500, 2000, 4000, 6000], parity.Rates["sqlite"]);
+        Assert.Equal(
+            ["drain-noop", "drain-10ms", "unpaced", "latency-50", "latency-500", "latency-2000", "latency-4000", "latency-6000"],
+            CompetitiveParityCase.ExpectedPhases(parity, "pg")
+        );
+
+        var endurance = release.Scenario("endurance-10m");
+        Assert.Equal(600, endurance.Seconds);
+        Assert.Equal([700], endurance.Rates["pg"]);
+        Assert.Equal([350], endurance.Rates["mssql"]);
+        Assert.Equal([56], endurance.Rates["sqlite"]);
+        Assert.Equal(20, Protocol.Plan("check", Protocol.AllProviders, 1729).Scenario("endurance-10m").Seconds);
+
+        var hotKey = release.Scenario("hot-concurrency-key");
+        Assert.Equal([1], hotKey.Rates["pg"]);
+        Assert.Equal([1], hotKey.Rates["mssql"]);
+        Assert.Equal([4], hotKey.Rates["sqlite"]);
+
+        var throughput = release.Scenario("throughput");
+        Assert.True(throughput.Rates["pg"][^1] >= 50000);
+        Assert.True(throughput.Rates["mssql"][^1] >= 30000);
+        Assert.True(throughput.Rates["sqlite"][^1] >= 12000);
+    }
 }

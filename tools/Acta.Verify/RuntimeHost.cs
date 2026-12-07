@@ -26,18 +26,20 @@ internal static class RuntimeHost
         int? executors = null,
         int? heartbeatSeconds = null,
         string? workerNamespace = null,
-        string? redis = null
+        string? redis = null,
+        ParityRecorder? parity = null
     )
     {
         if (!worker && migrate)
         {
-            using var registration = await StartAsync(provider, connection, schema, true, true, ct, effects: effects);
+            using var registration = await StartAsync(provider, connection, schema, true, true, ct, effects: effects, parity: parity);
             await registration.StopAsync(ct);
             migrate = false;
         }
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(_ => effects is null ? new EffectClient() : new EffectClient(effects.Endpoint, effects.Token));
+        builder.Services.AddSingleton(parity ?? ParityRecorder.Inactive);
         builder.Services.UseActa(j =>
         {
             switch (Protocol.Dialect(provider))
@@ -94,7 +96,7 @@ internal static class RuntimeHost
                 }
                 if (heartbeatSeconds is { } heartbeat)
                 {
-                    o.HeartbeatInterval = TimeSpan.FromSeconds(heartbeat);
+                    o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(heartbeat);
                 }
                 o.ContractDriftMode = ContractDriftMode.Fail;
                 if (Environment.GetEnvironmentVariable("ACTA_VERIFY_FIXTURE") is { } fixture)

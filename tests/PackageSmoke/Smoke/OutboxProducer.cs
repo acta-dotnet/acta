@@ -46,7 +46,7 @@ public static class OutboxProducer
     {
         var request = new EnqueueJobRequest("orders", "send-receipt", JobPayload.Json("o-1"), IdempotencyKey: "o-1");
 #if SMOKE_POSTGRES || SMOKE_SQLITE || SMOKE_SQLSERVER
-        return transaction.AddToActaOutboxAsync(request, cancellationToken: ct);
+        return transaction.AddToActaOutboxAsync(request, ct: ct);
 #else
         _ = request;
         return Task.CompletedTask;

@@ -47,7 +47,7 @@ internal static class OutboxCase
                             JobPayload.Json(work, WorkJson.Default.WorkInput),
                             IdempotencyKey: keyless ? null : work.Key
                         ),
-                        cancellationToken: ct
+                        ct: ct
                     )
                 );
             }

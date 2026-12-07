@@ -1,6 +1,9 @@
 {
-  "title": "Schema upgrade from a supported release",
-  "question": "Does upgrading from a supported earlier schema to the current one keep live jobs and their state valid?",
-  "runner": "registration",
-  "skip": "Acta ships one baseline migration per database and no earlier supported release to upgrade from."
+  "title": "Schema upgrade from baseline",
+  "question": "Does applying an additive migration over live baseline state keep existing jobs valid, tolerate rolling workers, and pass ledger certification?",
+  "runner": "schema-upgrade",
+  "skip": {
+    "cockroach": "CockroachDB additive schema upgrades require SERIALIZABLE with schema_locked unlocked and are not yet exercised by this scenario.",
+    "cockroach-cluster": "CockroachDB additive schema upgrades require SERIALIZABLE with schema_locked unlocked and are not yet exercised by this scenario."
+  }
 }

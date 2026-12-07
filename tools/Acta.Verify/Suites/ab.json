@@ -1,0 +1,56 @@
+{
+  "title": "A/B Benchmark",
+  "purpose": "Full ladder climb and 40-slot competitive-parity protocol with 10-second windows and 1 pass per rung for fast, apples-to-apples worktree A/B benchmarking.",
+  "scenarios": [
+    "drain",
+    "throughput",
+    "throughput-one-worker",
+    "enqueue-one-per-call",
+    "enqueue-batches",
+    "enqueue-batches-of-1000",
+    "three-steps",
+    "ten-children",
+    "hot-lane",
+    "competitive-parity"
+  ],
+  "warmup_seconds": 3,
+  "ladder_seconds": 10,
+  "single_seconds": 10,
+  "passes": 1,
+  "headline_passes": 1,
+  "confirm_seconds": 0,
+  "gates_performance": false,
+  "first_rate_only": false,
+  "fault_repetitions": 1,
+  "overrides": {
+    "drain": {
+      "jobs": {
+        "pg": 200000,
+        "mssql": 200000,
+        "sqlite": 50000
+      }
+    },
+    "competitive-parity": {
+      "jobs": {
+        "pg": 20000,
+        "mssql": 20000,
+        "sqlite": 10000
+      },
+      "settings.drain_10ms_jobs": {
+        "pg": 8000,
+        "mssql": 8000,
+        "sqlite": 4000
+      },
+      "settings.unpaced_jobs": {
+        "pg": 20000,
+        "mssql": 20000,
+        "sqlite": 5000
+      },
+      "settings.latency_seconds": {
+        "pg": 10,
+        "mssql": 10,
+        "sqlite": 10
+      }
+    }
+  }
+}

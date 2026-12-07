@@ -47,16 +47,18 @@ A handler's durable calls are each one owned mutation: a fresh step is two, its 
 re-entry answers from its record is one, the start that finds the record; a variable or progress write is one. On
 SQLite each of them is a write transaction on the process's one write lock.
 
-A single enqueue the process owns is one `enqueue_job` call, and a process has sixteen of them in flight to a
-ledger at once. A job that finds all sixteen busy waits, and the first call to finish hands its place to the job
-waiting longest, which writes every job waiting behind it, up to 128 in all, as one `enqueue_jobs` call. A host
-under load so stores many jobs in one commit, and `enqueue_jobs` shows in its statement statistics without a batch
-call of its own. A job with an idempotency key always takes `enqueue_job`, since two jobs with one key answer each
-other only in separate writes, and so does one whose input is over 32 KiB, an enqueue in the caller's transaction,
-and a child its parent's handler starts. A caller that cancels takes a waiting job back unwritten, and a cancel that
-arrives once a batch holds the job is ignored. A batch the database refuses stored nothing, and each of its jobs is
-then enqueued alone, so a refusal reaches only the caller whose job earned it. Any other failure of a batch reaches
-every caller in it, and no job in it is written again, because whether the batch was stored is unknown.
+A single enqueue the process owns is one `enqueue_job` call, and a process keeps a provider-tuned number of them
+in flight to a ledger at once (6 on PostgreSQL, 3 on SQL Server, 1 on SQLite). A job that finds all slots busy
+waits, and the first call to finish hands its place to the job waiting longest, which writes every job waiting
+behind it, up to 128 in all, as one `enqueue_jobs` call. A host under load so stores many jobs in one commit, and
+`enqueue_jobs` shows in its statement statistics without a batch call of its own. Jobs carrying idempotency keys
+share a batch as well, except that same-batch colliding keys within one deduplication scope are deferred to a later
+write so each sees the winner's committed outcome. A job whose input is over 32 KiB, an enqueue in the caller's
+transaction, and a child its parent's handler starts always take `enqueue_job`. A caller that cancels takes a
+waiting job back unwritten, and a cancel that arrives once a batch holds the job is ignored. A batch the database
+refuses stored nothing, and each of its jobs is then enqueued alone, so a refusal reaches only the caller whose job
+earned it. Any other failure of a batch reaches every caller in it, and no job in it is written again, because
+whether the batch was stored is unknown.
 
 A read whose parts must agree has to be one statement. Under PostgreSQL's read committed, SQL Server's read-committed
 snapshot (without snapshot isolation), and SQLite's WAL, a statement reads one snapshot and the next statement another,
@@ -255,7 +257,9 @@ filter so the hint always compiles:
 - A map's replay reads its children as `enqueue_jobs` probes, a join's inner side under the list it passes:
   `ListChildJobsByName` names both columns of `ux_jobs_idempotency_key_child`.
 - The job delete's candidate read seeks `ix_jobs_state_retention` from its cursor and its lock seeks `jobs_state`
-  and `jobs` by key, and the event delete's read seeks `ix_events_namespace_created` from its pass's position.
+  and `jobs` by key, and the event delete's read seeks `pk_events` on PostgreSQL (`(namespace_id, created_at_utc, event_id)`)
+  and `ix_events_namespace_created` on SQL Server and SQLite from its pass's position (deleting on SQL Server through
+  its worker-clustered `pk_events (worker_id, namespace_id, created_at_utc, event_id)` so concurrent workers write disjoint clustered tails).
 - The outbox claim, its lease recovery and lane check, the relay's finalizes, the backlog count, and the
   operator's quarantine reads, requeue, and discard seek without naming an index, because the producer owns that
   table's DDL. A scan of the producer's table would also wait on every row a producer transaction still holds
@@ -429,7 +433,7 @@ out its last one as any other worker's would.
   `wait_job_signal` locks a stored checkpoint row and then the job row, and the job row before it inserts an absent checkpoint: the
   orders `raise_job_signal` and a child's landing take. The variable, progress, and step writes lock the job row first, as
   `ResetJobState`, `RestartJob`, and retention's job sweep do before they delete such rows, and no other
-  path writes them. A child's enqueue locks its parent's row after the lanes and the parent's `jobs` row.
+  path writes them. A child's enqueue locks its parent's `jobs_state` row after the lanes and before the parent's `jobs` row.
 - A timed-out child's cancel reads the awaiting job's row without a lock, after it locks the cancelled job's lane and
   rows. Locking that ancestor deadlocks in either order: a completion batch locks parents by id, ancestor first, and a
   child's landing locks itself first. The read is enough. Reviving a cancelled node takes its rows after the
@@ -437,15 +441,17 @@ out its last one as any other worker's would.
   instant between that read and the commit.
 - Fenced: `access_job_checkpoint` Set, GetOrSet, and Delete (variables, progress, a group wait's deadline),
   `arm_or_consume_job_sleep_timer`, `wait_job_signal` (signals and child latches), `start_job_step`, `complete_job_step`,
-  `RecordJobNote`, `ResetJobState`, `enqueue_job` for a child its parent's handler starts, and `CancelJob` for every node
-  of a timed-out child's subtree: the wait that expired was fenced, but the attempt can lose the job before its cancel,
-  and a later attempt may have restarted that child and wait on it. Not fenced: reads; a handler's alerts, which tell
-  an operator what the handler saw; and lock and concurrency-slot holds and rate turns, which are leases on their own
-  keys. Operator verbs are another authority and take no fence.
-- A refused routine raises `ACTA:EXECUTION_FENCED:`, and `RecordJobNote` and `ResetJobState` answer that they wrote
-  nothing. The context then marks the attempt fenced, cancels its token, and refuses its later writes without a round
-  trip, and the executor ends the attempt as it ends a lost lease: no completion and no retry charged.
-  `complete_job_step`'s version check stays as a second guard.
+  `RecordJobNote`, `ResetJobState`, `RaiseAlert` and `ResolveAlert` (a handler's manual alerts), `AcquireLock` (a
+  handler's explicit distributed locks), `enqueue_job` and `enqueue_jobs` for children a parent's handler starts, and
+  `CancelJob` for every node of a timed-out child's subtree: the wait that expired was fenced, but the attempt can lose
+  the job before its cancel, and a later attempt may have restarted that child and wait on it. Not fenced: reads, and
+  concurrency-slot holds and rate turns, which are leases on their own keys. Operator verbs are another authority and
+  take no fence.
+- A refused routine raises `ACTA:EXECUTION_FENCED:`, while `RecordJobNote` and PostgreSQL/SQL Server `ResetJobState`
+  answer that they wrote nothing (`ResetJobState.sqlite.sql` raises `ACTA:EXECUTION_FENCED:` through `ACTA_ERROR` so
+  the inline batch aborts before its event insert and deletes). The context then marks the attempt fenced, cancels its
+  token, and refuses its later writes without a round trip, and the executor ends the attempt as it ends a lost lease:
+  no completion and no retry charged. `complete_job_step`'s version check stays as a second guard.
 
 ### A read after a lock
 
@@ -454,7 +460,8 @@ in the same join waits for the lock and then reads the other row as it was befor
 row is fetched again. So a decision on a row the statement does not lock is read by a later statement, after the
 lock is held.
 
-- `enqueue_jobs` locks its batch's parents and then reads their status. `enqueue_job` reads the parent's status
+- `enqueue_jobs` locks its batch's parents and then reads their status (or share-locks the parent's `jobs_state` row
+  under the fence first when a parent's handler starts a child batch). `enqueue_job` reads the parent's status
   again once it holds the parent's `jobs` row; for a child its parent's handler starts, the fence read is that
   second read. A cancel holds both of the job's rows, so without the second read a child enqueued behind its
   parent's cancel was stored under the cancelled parent, after the cancel had listed the children it walks.
@@ -659,7 +666,8 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
 `pg_advisory_xact_lock(<number of '{schema}.schedules'>, namespace_id)` or its `_shared` form on PostgreSQL
 ([PostgreSQL lock keys](#postgresql-lock-keys)).
 
-- `register_schedules`, `RetireDefinition`, `UpdateDefinitionOverrides`, and `SuspendNamespace` take it exclusive, and on
+- `register_schedules`, `UpsertSchedule` (through `GetScheduleUpsertTarget`), `RemoveSchedule`, `RetireDefinition`,
+  `UpdateDefinitionOverrides`, and `SuspendNamespace` take it exclusive, and on
   SQL Server so does `RegisterDefinitions`, whose update and insert lock definition rows in different orders. A
   suspension takes it in a statement of its own before the namespace row; SQLite's one writer orders a suspension and
   an admission without it. An override takes it because it locks the definition row before the slot's `jobs` row,
@@ -711,7 +719,7 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
   reclaim each fold slot wakes, capacity released by settled roots, and the firing-failure policy's park into one write
   per row, and a retire pass releases each schedule's capacity for all the roots it cancelled in one write.
 - A worker start runs no `register_schedules` and takes none of these locks; a deploy does both, once per run.
-- A calendar publication takes, exclusive and in id order, the lock of the family's namespace and of every namespace whose schedules it retimes; for a shared family that is the `sys` namespace's. A deploy takes the `sys` namespace's lock shared before its own, so a deploy that binds a shared family reads the version a concurrent publication leaves, and the publication, which rejects and plans again when a schedule naming the family is not in its plan, sees the schedules the deploy wrote.
+- A calendar publication takes, exclusive and in id order, the lock of the family's namespace and of every namespace whose schedules it retimes; for a shared family that is the `sys` namespace's. A deploy and `UpsertSchedule` (`GetScheduleUpsertTarget`) each take the `sys` namespace's lock shared before their own, so a schedule binding a shared family reads the version a concurrent publication leaves, and the publication, which rejects and plans again when a schedule naming the family is not in its plan, sees the schedules they wrote.
 - SQLite runs one writer at a time and takes none of these locks.
 
 ### PostgreSQL lock keys
