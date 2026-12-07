@@ -29,7 +29,7 @@ BEGIN
                 job_id BIGINT NOT NULL PRIMARY KEY,
                 namespace_id INT NOT NULL,
                 execution_number BIGINT NOT NULL,
-                lineage_root_job_id BIGINT NULL,
+                lineage_root_job_id BIGINT NOT NULL,
                 definition_id INT NOT NULL,
                 tenant_id INT NULL,
                 worker_id INT NOT NULL,
@@ -225,7 +225,7 @@ BEGIN
             j.job_id,
             j.definition_id,
             j.tenant_id,
-            j.lineage_root_job_id,
+            COALESCE(j.lineage_root_job_id, j.job_id),
             r.execution_number,
             N'Lane had no live head; crash recovery released its lowest Blocked member.',
             1 /* JobPayloadFormat.Json */,
@@ -302,7 +302,7 @@ BEGIN
             version = r.version + 1
         OUTPUT
             INSERTED.job_id, j.namespace_id, INSERTED.execution_number,
-            j.lineage_root_job_id, j.definition_id, j.tenant_id, DELETED.leased_by_worker_id,
+            COALESCE(j.lineage_root_job_id, j.job_id), j.definition_id, j.tenant_id, DELETED.leased_by_worker_id,
             INSERTED.job_status_code, j.event_recording_code,
             j.parent_job_id, j.job_ref, j.schedule_id
         INTO
@@ -365,10 +365,6 @@ BEGIN
 
         DECLARE @settled TABLE (job_id BIGINT NOT NULL PRIMARY KEY, schedule_id INT NULL);
         DECLARE @wake_schedules TABLE (schedule_id INT NOT NULL PRIMARY KEY);
-        DECLARE @policy_defs TABLE (
-            definition_id INT NOT NULL PRIMARY KEY,
-            job_id BIGINT NOT NULL
-        );
         DECLARE @policy_schedules TABLE (
             schedule_id INT NOT NULL PRIMARY KEY,
             job_id BIGINT NOT NULL
@@ -405,27 +401,34 @@ BEGIN
         INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
         WHERE r.to_status_code = 40 /* JobStatusCode.Idle */;
 
-        /* A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
-           applies as it does on a completion. */
-        INSERT INTO @policy_defs (definition_id, job_id)
-        SELECT f.definition_id, f.job_id
-        FROM (
-            SELECT
-                r.job_id, r.definition_id,
-                ROW_NUMBER() OVER (PARTITION BY r.definition_id ORDER BY r.job_id) AS rn
-            FROM @reclaimed r
-            INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
-            WHERE
-                (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
-                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
-        ) f
-        WHERE f.rn = 1;
+        /* A lost attempt that spent the budget is a firing that failed for good: pause only the owning schedule for a
+           per-occurrence root, and the slot's schedules for a permanent slot. */
+        INSERT INTO @policy_schedules (schedule_id, job_id)
+        SELECT js.schedule_id, r.job_id
+        FROM @reclaimed r
+        INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
+        INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
+        WHERE
+            r.to_status_code = 40 /* JobStatusCode.Idle */
+            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */;
 
         INSERT INTO @policy_schedules (schedule_id, job_id)
         SELECT js.schedule_id, f.job_id
-        FROM @policy_defs f
-        INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id))) ON js.definition_id = f.definition_id;
+        FROM (
+            SELECT
+                r.job_id, r.schedule_id,
+                ROW_NUMBER() OVER (PARTITION BY r.schedule_id ORDER BY r.job_id) AS rn
+            FROM @reclaimed r
+            INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
+            WHERE
+                r.to_status_code = 200 /* JobStatusCode.Failed */
+                AND r.schedule_id IS NOT NULL
+                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+        ) f
+        INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
+        WHERE f.rn = 1;
 
         -- Lock every affected schedules_state row in id order before any schedule write (docs/sql-internals.md, "Schedule lock").
         INSERT INTO @schedule_locks (schedule_id)

@@ -70,13 +70,15 @@ public interface ISchedules
 
     /// <summary>
     /// Hard-deletes a runtime dynamic recurring schedule addressed by <paramref name="schedule"/> and records
-    /// <c>schedule.removed</c>. Code-declared schedules are rejected; in-flight jobs admitted by the schedule finish cleanly.
+    /// <c>schedule.removed</c>. Code-declared schedules are rejected; already-admitted jobs finish independently and do
+    /// not count toward <c>MaxOutstanding</c> if a new schedule is later created with the same name.
     /// </summary>
     Task<RemoveScheduleResponse> RemoveAsync(ScheduleLookup schedule, string? reasonMessage = null, CancellationToken ct = default);
 
     /// <summary>
     /// Hard-deletes the runtime dynamic recurring schedule named <paramref name="scheduleName"/> on the job handling
-    /// <typeparamref name="TInput"/>.
+    /// <typeparamref name="TInput"/>; already-admitted jobs finish independently and do not count toward a recreated
+    /// schedule's <c>MaxOutstanding</c>.
     /// </summary>
     Task<RemoveScheduleResponse> RemoveAsync<TInput>(string scheduleName, string? reasonMessage = null, CancellationToken ct = default)
         where TInput : notnull;

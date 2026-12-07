@@ -31,7 +31,7 @@ BEGIN TRY
         j.job_id,
         j.definition_id,
         j.tenant_id,
-        j.lineage_root_job_id,
+        COALESCE(j.lineage_root_job_id, j.job_id),
         @p_execution_number,
         @p_event_message,
         @p_details_format_id,

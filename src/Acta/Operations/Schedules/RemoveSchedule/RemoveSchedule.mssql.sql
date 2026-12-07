@@ -61,7 +61,7 @@ BEGIN TRY
                                 50 /* EventCode.ScheduleRemoved */, @now, @ns_id,
                                 CASE WHEN @job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
                                 COALESCE(@job_id, @def_id),
-                                @def_id, @tenant_id, j.lineage_root_job_id,
+                                @def_id, @tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
                                 r.execution_number,
                                 @p_event_message, @p_actor, @p_details_format_id, @p_details
                             FROM (SELECT 1 AS one) o

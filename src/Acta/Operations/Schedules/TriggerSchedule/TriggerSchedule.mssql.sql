@@ -19,7 +19,7 @@ BEGIN TRY
         @lock_resource = N'{{schema}}.schedules.' + CAST(j.namespace_id AS NVARCHAR(12)),
         @ns = j.namespace_id,
         @def = j.definition_id,
-        @lineage = j.lineage_root_job_id,
+        @lineage = COALESCE(j.lineage_root_job_id, j.job_id),
         @job_ref = j.job_ref
     FROM {{schema}}.jobs j
     WHERE j.job_id = @p_job_id;

@@ -96,6 +96,7 @@ public sealed class RemoveScheduleSpec : ActaRuntimeTestBase<ConformanceFixture,
         {
             var scheduleName = Unique("inflight-rm");
             var tenant = Unique("gate-tenant");
+            await Jobs.Tenants.RegisterAsync(tenant, ct: ct);
             var upserted = await Schedules.UpsertAsync(
                 scheduleName,
                 new DynamicGateInput(gateKey),

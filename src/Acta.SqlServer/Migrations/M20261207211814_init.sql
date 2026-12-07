@@ -191,11 +191,12 @@ CREATE TABLE {{schema}}.events (
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
 ) WITH (DATA_COMPRESSION = ROW);
 ALTER TABLE {{schema}}.events SET (LOCK_ESCALATION = DISABLE);
-CREATE INDEX ix_events_lineage_timeline ON {{schema}}.events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_lineage_timeline ON {{schema}}.events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL WITH (DATA_COMPRESSION = ROW);
 CREATE INDEX ix_events_alertable ON {{schema}}.events (namespace_id, created_at_utc, execution_number, event_id) INCLUDE (event_code) WHERE entity_code = 4 AND event_code IN (9, 10, 11, 13) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_entity_timeline ON {{schema}}.events (entity_code, entity_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_namespace_timeline ON {{schema}}.events (namespace_id, event_code, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_entity_timeline ON {{schema}}.events (entity_code, entity_id, created_at_utc, event_id) WITH (DATA_COMPRESSION = ROW);
 CREATE INDEX ix_events_namespace_created ON {{schema}}.events (namespace_id, created_at_utc DESC, event_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_duration ON {{schema}}.events (namespace_id, definition_id, created_at_utc) INCLUDE (event_code, duration_ms, wait_ms) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_duration ON {{schema}}.events (namespace_id, definition_id, created_at_utc) INCLUDE (event_code, duration_ms, wait_ms) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL WITH (DATA_COMPRESSION = ROW);
 END
 GO
 
@@ -1586,7 +1587,7 @@ BEGIN
         SELECT
             c.event_code, @now, j.namespace_id,
             4 /* EntityCode.Job */, d.job_id,
-            j.definition_id, j.tenant_id, j.lineage_root_job_id,
+            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
             @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
             -- A yield carries no sentence: the job's event below says what the job did.
             CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
@@ -1648,7 +1649,7 @@ BEGIN
                 SELECT
                     k.event_code, @now, j.namespace_id,
                     4 /* EntityCode.Job */, d.job_id,
-                    j.definition_id, j.tenant_id, j.lineage_root_job_id,
+                    j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
                     @p_leased_by_worker_id, d.execution_number,
                     c.event_message,
                     CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
@@ -1807,7 +1808,7 @@ BEGIN
                     SELECT
                         23 /* EventCode.JobSignalRaised */, @now, pj.namespace_id,
                         4 /* EntityCode.Job */, p.parent_job_id,
-                        pj.definition_id, pj.tenant_id, pj.lineage_root_job_id,
+                        pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id),
                         p.parent_execution,
                         CASE
                             WHEN p.latch_state = 150 /* CheckpointStatusCode.Expired */
@@ -1862,7 +1863,7 @@ BEGIN
                     SELECT
                         21 /* EventCode.JobResumed */, @now, pj.namespace_id,
                         4 /* EntityCode.Job */, w.parent_job_id,
-                        pj.definition_id, pj.tenant_id, pj.lineage_root_job_id,
+                        pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id),
                         w.parent_execution,
                         1 /* JobPayloadFormat.Json */, CAST('{"reason":"signal-released"}' AS VARBINARY(MAX))
                     FROM (
@@ -1888,10 +1889,6 @@ BEGIN
                 BEGIN
                     DECLARE @settled TABLE (job_id BIGINT NOT NULL PRIMARY KEY, schedule_id INT NULL);
                     DECLARE @wake_schedules TABLE (schedule_id INT NOT NULL PRIMARY KEY);
-                    DECLARE @policy_defs TABLE (
-                        definition_id INT NOT NULL PRIMARY KEY,
-                        job_id BIGINT NOT NULL
-                    );
                     DECLARE @policy_schedules TABLE (
                         schedule_id INT NOT NULL PRIMARY KEY,
                         job_id BIGINT NOT NULL
@@ -1940,33 +1937,40 @@ BEGIN
                         d.job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
                         AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
 
-                    /* The firing failure policy: a firing that failed for good (a spent budget, the slot back to Idle; a charged
-                       root landed Failed) pauses every active schedule of the definition, with the reason as the pause message,
-                       until an operator resumes them. A slot its handler held or stopped is not a failed firing. */
-                    INSERT INTO @policy_defs (definition_id, job_id)
-                    SELECT f.definition_id, f.job_id
-                    FROM (
-                        SELECT
-                            j.job_id, j.definition_id,
-                            ROW_NUMBER() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
-                        FROM @done d
-                        INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
-                        INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
-                        INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
-                        WHERE
-                            (
-                                (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.job_status_code = 40 /* JobStatusCode.Idle */ AND c.succeeded = 0)
-                                OR (j.schedule_id IS NOT NULL AND d.job_status_code = 200 /* JobStatusCode.Failed */)
-                            )
-                            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
-                    ) f
-                    WHERE f.rn = 1;
+                    /* The firing failure policy pauses only the failing firing's schedule on PerOccurrence
+                       (js.schedule_id = j.schedule_id, isolating other tenants) and every active schedule on the
+                       slot for Permanent (js.job_id = j.job_id). Handler-failed slots are not failed firings. */
+                    INSERT INTO @policy_schedules (schedule_id, job_id)
+                    SELECT js.schedule_id, j.job_id
+                    FROM @done d
+                    INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                    INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
+                    INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
+                    INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = j.job_id AND js.job_id IS NOT NULL
+                    WHERE
+                        j.job_kind_code = 20 /* JobKindCode.Permanent */
+                        AND d.job_status_code = 40 /* JobStatusCode.Idle */
+                        AND c.succeeded = 0
+                        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                        AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */;
 
                     INSERT INTO @policy_schedules (schedule_id, job_id)
                     SELECT js.schedule_id, f.job_id
-                    FROM @policy_defs f
-                    INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id))) ON js.definition_id = f.definition_id;
+                    FROM (
+                        SELECT
+                            j.job_id, j.schedule_id,
+                            ROW_NUMBER() OVER (PARTITION BY j.schedule_id ORDER BY j.job_id) AS rn
+                        FROM @done d
+                        INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
+                        INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
+                        WHERE
+                            j.schedule_id IS NOT NULL
+                            AND d.job_status_code = 200 /* JobStatusCode.Failed */
+                            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+                    ) f
+                    INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
+                    WHERE f.rn = 1;
 
                     -- Lock every affected schedules_state row one id at a time in ascending order before any schedule write (docs/sql-internals.md, "Schedule lock").
                     INSERT INTO @schedule_locks (schedule_id)
@@ -2049,7 +2053,7 @@ BEGIN
                                 definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
                             SELECT
                                 38 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityCode.Job */, p.job_id,
-                                j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+                                j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                                 1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
                             FROM @policy_paused p
                             INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = p.job_id
@@ -2596,7 +2600,6 @@ GO
 CREATE OR ALTER PROCEDURE {{schema}}.enqueue_jobs
     @p_batch {{schema}}.enqueue_jobs READONLY,
     @p_tags {{schema}}.enqueue_tags READONLY,
-    @p_plain BIT = 0,
     @p_has_tags BIT = 1,
     @p_parent_execution_number BIGINT = NULL,
     @p_parent_worker_id INT = NULL
@@ -2673,10 +2676,18 @@ BEGIN
                 THROW 50001, @route_msg, 1;
             END;
 
-        -- A definition-level lane or parent execution fence needs the full path even when no batch row named a lane.
-        DECLARE @plain BIT = @p_plain;
-        IF @plain = 1 AND (@p_parent_execution_number IS NOT NULL OR EXISTS (SELECT 1 FROM @routes WHERE def_lane IS NOT NULL))
-            SET @plain = 0;
+        -- Plain batch: no parents, no tenants, no row or definition lanes, and no parent execution fence.
+        DECLARE @plain BIT = CASE
+            WHEN @p_parent_execution_number IS NULL
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM @p_batch
+                    WHERE parent_job_id IS NOT NULL OR tenant_name IS NOT NULL OR lane_name IS NOT NULL
+                )
+                AND NOT EXISTS (SELECT 1 FROM @routes WHERE def_lane IS NOT NULL)
+                THEN 1
+            ELSE 0
+        END;
 
         DECLARE @has_keys BIT = CASE WHEN EXISTS (SELECT 1 FROM @p_batch WHERE idempotency_key IS NOT NULL) THEN 1 ELSE 0 END;
 
@@ -3746,7 +3757,7 @@ BEGIN
         SELECT
             @from_status = r.job_status_code,
             @namespace_id = j.namespace_id,
-            @lineage_root_job_id = j.lineage_root_job_id,
+            @lineage_root_job_id = COALESCE(j.lineage_root_job_id, j.job_id),
             @definition_id = j.definition_id,
             @tenant_id = j.tenant_id,
             @execution_number = r.execution_number,
@@ -3993,7 +4004,7 @@ BEGIN
                 job_id BIGINT NOT NULL PRIMARY KEY,
                 namespace_id INT NOT NULL,
                 execution_number BIGINT NOT NULL,
-                lineage_root_job_id BIGINT NULL,
+                lineage_root_job_id BIGINT NOT NULL,
                 definition_id INT NOT NULL,
                 tenant_id INT NULL,
                 worker_id INT NOT NULL,
@@ -4189,7 +4200,7 @@ BEGIN
             j.job_id,
             j.definition_id,
             j.tenant_id,
-            j.lineage_root_job_id,
+            COALESCE(j.lineage_root_job_id, j.job_id),
             r.execution_number,
             N'Lane had no live head; crash recovery released its lowest Blocked member.',
             1 /* JobPayloadFormat.Json */,
@@ -4266,7 +4277,7 @@ BEGIN
             version = r.version + 1
         OUTPUT
             INSERTED.job_id, j.namespace_id, INSERTED.execution_number,
-            j.lineage_root_job_id, j.definition_id, j.tenant_id, DELETED.leased_by_worker_id,
+            COALESCE(j.lineage_root_job_id, j.job_id), j.definition_id, j.tenant_id, DELETED.leased_by_worker_id,
             INSERTED.job_status_code, j.event_recording_code,
             j.parent_job_id, j.job_ref, j.schedule_id
         INTO
@@ -4329,10 +4340,6 @@ BEGIN
 
         DECLARE @settled TABLE (job_id BIGINT NOT NULL PRIMARY KEY, schedule_id INT NULL);
         DECLARE @wake_schedules TABLE (schedule_id INT NOT NULL PRIMARY KEY);
-        DECLARE @policy_defs TABLE (
-            definition_id INT NOT NULL PRIMARY KEY,
-            job_id BIGINT NOT NULL
-        );
         DECLARE @policy_schedules TABLE (
             schedule_id INT NOT NULL PRIMARY KEY,
             job_id BIGINT NOT NULL
@@ -4369,27 +4376,34 @@ BEGIN
         INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
         WHERE r.to_status_code = 40 /* JobStatusCode.Idle */;
 
-        /* A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
-           applies as it does on a completion. */
-        INSERT INTO @policy_defs (definition_id, job_id)
-        SELECT f.definition_id, f.job_id
-        FROM (
-            SELECT
-                r.job_id, r.definition_id,
-                ROW_NUMBER() OVER (PARTITION BY r.definition_id ORDER BY r.job_id) AS rn
-            FROM @reclaimed r
-            INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
-            WHERE
-                (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
-                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
-        ) f
-        WHERE f.rn = 1;
+        /* A lost attempt that spent the budget is a firing that failed for good: pause only the owning schedule for a
+           per-occurrence root, and the slot's schedules for a permanent slot. */
+        INSERT INTO @policy_schedules (schedule_id, job_id)
+        SELECT js.schedule_id, r.job_id
+        FROM @reclaimed r
+        INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
+        INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
+        WHERE
+            r.to_status_code = 40 /* JobStatusCode.Idle */
+            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */;
 
         INSERT INTO @policy_schedules (schedule_id, job_id)
         SELECT js.schedule_id, f.job_id
-        FROM @policy_defs f
-        INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id))) ON js.definition_id = f.definition_id;
+        FROM (
+            SELECT
+                r.job_id, r.schedule_id,
+                ROW_NUMBER() OVER (PARTITION BY r.schedule_id ORDER BY r.job_id) AS rn
+            FROM @reclaimed r
+            INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
+            WHERE
+                r.to_status_code = 200 /* JobStatusCode.Failed */
+                AND r.schedule_id IS NOT NULL
+                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+        ) f
+        INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
+        WHERE f.rn = 1;
 
         -- Lock every affected schedules_state row in id order before any schedule write (docs/sql-internals.md, "Schedule lock").
         INSERT INTO @schedule_locks (schedule_id)
@@ -5054,7 +5068,7 @@ BEGIN
             SELECT
                 27 /* EventCode.JobWaitExpired */, @now, j.namespace_id,
                 4 /* EntityCode.Job */, j.job_id,
-                j.definition_id, j.tenant_id, j.lineage_root_job_id,
+                j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
                 @p_leased_by_worker_id, @p_execution_number,
                 N'The wait for '
                 + CASE
@@ -5291,7 +5305,7 @@ SELECT
     d.definition_name,
     e.tenant_id,
     t.tenant_name,
-    COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END) AS lineage_root_job_id,
+    e.lineage_root_job_id,
     root.job_ref AS lineage_root_job_ref,
     e.worker_id,
     wkr.worker_ref,
@@ -5316,8 +5330,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = e.namespace_id
 LEFT JOIN {{schema}}.definitions AS d ON d.definition_id = e.definition_id
 LEFT JOIN {{schema}}.tenants AS t
     ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
-LEFT JOIN {{schema}}.jobs AS root
-    ON root.job_id = COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END)
+LEFT JOIN {{schema}}.jobs AS root ON root.job_id = e.lineage_root_job_id
 LEFT JOIN {{schema}}.workers AS wkr ON wkr.worker_id = e.worker_id
 GO
 
@@ -5515,7 +5528,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261207165850_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261207211814_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261207165850_init', {{content_hash}});
+VALUES ('M20261207211814_init', {{content_hash}});
 GO

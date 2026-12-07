@@ -21,15 +21,12 @@ internal sealed record GetScheduleUpsertTargetResponse(
     ScheduleExpressionKindCode? ExpressionKind,
     DateTime? IntervalAnchorAtUtc,
     string? TimingFingerprint,
-    DateTime? PausedUntilUtc,
-    long? ScheduleVersion,
     int? MaxOutstanding,
     ScheduleFullBehaviorCode? FullBehavior,
     int? ExpireAfterSeconds,
     ScheduleExpireActionCode? ExpireAction,
     DateTime? NextOccurrenceAtUtc,
     ScheduleEvaluationStatusCode? EvaluationStatus,
-    int? TenantId,
     TenantStatusCode? TenantStatus,
     DateTime NowUtc
 );

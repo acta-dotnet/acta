@@ -35,6 +35,38 @@ WHERE
     tenant_name = @p_tenant_name
     AND tenant_status_code <> 10 /* TenantStatusCode.Active */;
 
+UPDATE {{schema}}.schedules_state AS st
+SET
+    next_evaluation_at_utc = CASE
+        WHEN js.schedule_status_code = 30 /* ScheduleStatusCode.Paused */
+            THEN js.paused_until_utc
+        WHEN st.evaluation_status_code IN (
+            20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */,
+            50 /* ScheduleEvaluationStatusCode.JobUnavailable */,
+            60 /* ScheduleEvaluationStatusCode.Resumed */
+        )
+            THEN {{now}}
+        ELSE st.next_occurrence_at_utc
+    END,
+    version = st.version + 1,
+    modified_at_utc = {{now}}
+FROM temp._resume_tenant s
+INNER JOIN {{schema}}.schedules js ON js.tenant_id = s.tenant_id
+INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
+WHERE
+    s.from_status <> 10 /* TenantStatusCode.Active */
+    AND st.schedule_id = js.schedule_id
+    AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+    AND st.next_evaluation_at_utc IS NULL
+    AND (
+        (js.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ AND js.paused_until_utc IS NOT NULL)
+        OR (
+            js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+            AND st.next_occurrence_at_utc IS NOT NULL
+            AND st.evaluation_status_code <> 30 /* ScheduleEvaluationStatusCode.Exhausted */
+        )
+    );
+
 SELECT
     CASE
         WHEN s.tenant_id IS NULL THEN 2 /* ControlAction.NotFound */

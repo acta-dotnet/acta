@@ -164,7 +164,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `PurgeExpiredJobs` | · | · | · | inline | `alerts`, `checkpoints`, `jobs`, `jobs_state`, `schedules`, `schedules_state`, `steps`, `tags` | `PurgeExpiredJobsRaceSpec`, `PurgeExpiredJobsRootSpec`, `PurgeExpiredJobsSpec`, `PurgeExpiredJobsWalkSpec` |
 | `PurgeExpiredLocks` | · | · | · | inline | `locks` | `PurgeExpiredLocksSpec` |
 | `PurgeExpiredWorkers` | · | · | · | inline | `workers` | `PurgeExpiredWorkersSpec` |
-| `PurgeOrphanedSchedules` | · | · | · | inline | `schedules`, `schedules_state` | `PurgeOrphanedSchedulesSpec` |
+| `PurgeOrphanedSchedules` | · | · | · | inline | `events`, `schedules`, `schedules_state` | `PurgeOrphanedSchedulesSpec` |
 | `PurgeUnusedLanes` | · | · | · | inline | `lanes` | `PurgeUnusedLanesSpec` |
 
 ## Namespaces
@@ -219,7 +219,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `RemoveSchedule` | `ISchedules.RemoveAsync` | `DELETE /schedules/{jobNamespace}/{jobName}/{scheduleName}` (`removeSchedule`, `acta.control`) | · | inline | `events`, `schedules`, `schedules_state` | `RemoveScheduleSpec` |
 | `ResumeSchedule` | `ISchedules.ResumeAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/resume` (`resumeSchedule`, `acta.control`) | · | inline | `events`, `jobs_state`, `schedules`, `schedules_state` | `ResumeScheduleSpec` |
 | `TriggerSchedule` | `ISchedules.TriggerAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/trigger` (`triggerSchedule`, `acta.control`) | · | inline | `checkpoints`, `events`, `jobs_state` | `TriggerScheduleSpec` |
-| `UpsertSchedule` | `ISchedules.UpsertAsync` | `PUT /schedules/{jobNamespace}/{jobName}/{scheduleName}` (`upsertSchedule`, `acta.control`) | · | inline | `events`, `jobs`, `jobs_state`, `schedules`, `schedules_state`, `tenants` | `UpsertScheduleRuntimeSpec`, `UpsertScheduleSpec` |
+| `UpsertSchedule` | `ISchedules.UpsertAsync` | `PUT /schedules/{jobNamespace}/{jobName}/{scheduleName}` (`upsertSchedule`, `acta.control`) | · | inline | `events`, `jobs`, `jobs_state`, `schedules`, `schedules_state` | `UpsertScheduleRuntimeSpec`, `UpsertScheduleSpec` |
 
 ## Schema
 
@@ -257,8 +257,8 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `GetTenantName` | · | · | · | inline | · | `GetTenantNameSpec` |
 | `ListTenants` | `ITenants.ListAsync` | `GET /tenants` (`listTenants`, `acta.read`) | · | inline | · | `ListTenantsSpec` |
 | `RegisterTenant` | `ITenants.RegisterAsync` | `POST /tenants` (`registerTenant`, `acta.admin`) | · | inline | `tenants` | `RegisterTenantSpec` |
-| `ResumeTenant` | `ITenants.ResumeAsync` | `POST /tenants/{tenantName}/resume` (`resumeTenant`, `acta.admin`) | · | inline | `events`, `tenants` | `ResumeTenantSpec` |
-| `SuspendTenant` | `ITenants.SuspendAsync` | `POST /tenants/{tenantName}/suspend` (`suspendTenant`, `acta.admin`) | · | inline | `events`, `tenants` | `SuspendTenantSpec` |
+| `ResumeTenant` | `ITenants.ResumeAsync` | `POST /tenants/{tenantName}/resume` (`resumeTenant`, `acta.admin`) | · | inline | `events`, `schedules_state`, `tenants` | `ResumeTenantSpec` |
+| `SuspendTenant` | `ITenants.SuspendAsync` | `POST /tenants/{tenantName}/suspend` (`suspendTenant`, `acta.admin`) | · | inline | `events`, `schedules_state`, `tenants` | `SuspendTenantSpec` |
 | `UpdateTenant` | `ITenants.UpdateAsync` | `PUT /tenants/{tenantName}` (`updateTenant`, `acta.admin`) | · | inline | `events`, `tenants` | `UpdateTenantSpec` |
 
 ## Workers

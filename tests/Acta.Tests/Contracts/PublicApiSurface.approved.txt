@@ -1732,6 +1732,7 @@ sealed class Acta.JobsAdvancedOptions
     System.Boolean AllowClockSkew { get;set; }
     System.Boolean RunSystemJobs { get;set; }
     System.Int32 MaxInlinePayloadBytes { get;set; }
+    System.Int32 PrefetchSlots { get;set; }
     System.TimeSpan HeartbeatInterval { get;set; }
     System.TimeSpan LeaseTtl { get; }
     System.TimeSpan SafetyPollInterval { get;set; }

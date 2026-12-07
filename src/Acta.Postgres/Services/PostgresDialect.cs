@@ -26,8 +26,10 @@ internal sealed partial class PostgresDialect : ISqlDialect
 
     /// <summary>
     /// YugabyteDB and CockroachDB answer a serialization failure in normal running, also under READ COMMITTED.
-    /// YugabyteDB can also refuse COMMIT with XX000 when a read-restart reaches commit. The server does not
-    /// apply the transaction, so retrying the owned attempt is safe.
+    /// YugabyteDB can also refuse COMMIT with XX000 when a read-restart reaches commit. On PostgreSQL with auto-prepare,
+    /// a rolling migration that drops and recreates a <c>RETURNS TABLE</c> function with an extra column fails the first
+    /// pooled call with <c>0A000</c> (<c>RevalidateCachedQuery</c>: cached plan must not change result type) before the
+    /// server runs the function; Npgsql evicts the stale statement, so retrying the owned attempt succeeds cleanly.
     /// </summary>
     public bool IsTransientConflict(Exception exception) => IsTransientConflictException(exception);
 
@@ -38,6 +40,13 @@ internal sealed partial class PostgresDialect : ISqlDialect
             || (
                 pg.SqlState == PostgresErrorCodes.InternalError
                 && pg.MessageText?.Contains("Commit of transaction that requires restart is not allowed", StringComparison.Ordinal) == true
+            )
+            || (
+                pg.SqlState == PostgresErrorCodes.FeatureNotSupported
+                && (
+                    string.Equals(pg.Routine, "RevalidateCachedQuery", StringComparison.Ordinal)
+                    || pg.MessageText?.Contains("cached plan must not change result type", StringComparison.OrdinalIgnoreCase) == true
+                )
             )
         );
 

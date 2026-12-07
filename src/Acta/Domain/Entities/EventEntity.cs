@@ -25,7 +25,6 @@ namespace Acta;
     Name = "ix_events_lineage_timeline",
     Columns = ["lineage_root_job_id", "created_at_utc", "event_id"],
     Filter = "lineage_root_job_id IS NOT NULL",
-    OptimizeForSequentialKey = true,
     Usage = "read_api"
 )]
 [DbIndex(
@@ -38,11 +37,12 @@ namespace Acta;
     Usage = "alert_raise"
 )]
 [DbIndex(
-    Name = "ix_events_entity_timeline",
-    Columns = ["entity_code", "entity_id", "created_at_utc", "event_id"],
+    Name = "ix_events_namespace_timeline",
+    Columns = ["namespace_id", "event_code", "created_at_utc", "event_id"],
     OptimizeForSequentialKey = true,
     Usage = "read_api"
 )]
+[DbIndex(Name = "ix_events_entity_timeline", Columns = ["entity_code", "entity_id", "created_at_utc", "event_id"], Usage = "read_api")]
 [DbIndex(
     Name = "ix_events_namespace_created",
     Columns = ["namespace_id", "created_at_utc", "event_id"],
@@ -56,7 +56,6 @@ namespace Acta;
     Columns = ["namespace_id", "definition_id", "created_at_utc"],
     Include = ["event_code", "duration_ms", "wait_ms"],
     Filter = "event_code IN (9, 11, 13) AND duration_ms IS NOT NULL",
-    OptimizeForSequentialKey = true,
     Usage = "dashboard"
 )]
 [DbCheck(
@@ -126,9 +125,9 @@ internal sealed class EventEntity : IEntity<long>
     public int? TenantId { get; init; }
 
     /// <summary>
-    /// Root of the job's lineage tree on child job-subject events (null on root job-subject events, whose subject
-    /// <see cref="EntityId"/> is already the root) and on alert events; powers whole-lineage timelines via
-    /// <c>ix_events_lineage_timeline</c> paired with <c>ix_events_entity_timeline</c>.
+    /// Root of the job's lineage tree on every job-subject event (the job's own id for root jobs,
+    /// <c>jobs.lineage_root_job_id</c> for child jobs) and on alert events; powers whole-lineage timelines via
+    /// <c>ix_events_lineage_timeline</c>.
     /// </summary>
     [DbColumn("lineage_root_job_id", DbKind.Int64)]
     public long? LineageRootJobId { get; init; }

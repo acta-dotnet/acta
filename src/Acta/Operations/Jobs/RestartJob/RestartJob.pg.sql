@@ -55,7 +55,7 @@ lineage AS (
 found AS (
     SELECT
         r.job_status_code AS from_status, r.version AS from_version, j.parent_job_id,
-        'sys.child.' || replace(j.job_ref::text, '-', '') AS latch_name, j.namespace_id, j.lineage_root_job_id,
+        'sys.child.' || replace(j.job_ref::text, '-', '') AS latch_name, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
         j.definition_id, j.tenant_id, r.execution_number, j.schedule_id,
         -- A finished charged root runs again as a new firing of its schedule, charged to it again.
         j.schedule_id IS NOT NULL

@@ -12,16 +12,13 @@ namespace Acta;
 /// </summary>
 internal sealed class JsonMetadataValidator(
     Func<IEnumerable<JobDescriptor>> jobs,
-    Func<IEnumerable<JobManifestRegistry.JobContractEntry>>? contracts,
+    Func<IEnumerable<JobManifestRegistry.JobContractEntry>> contracts,
     IServiceProvider services
 ) : IValidateOptions<JobsOptions>
 {
-    public JsonMetadataValidator(Func<IEnumerable<JobDescriptor>> jobs, IServiceProvider services)
-        : this(jobs, contracts: null, services) { }
-
     public ValidateOptionsResult Validate(string? name, JobsOptions options) =>
         JsonSerializer.IsReflectionEnabledByDefault
-        || Refusal(jobs(), contracts?.Invoke() ?? [], services.GetRequiredService<IJobPayloadSerializerRegistry>()) is not { } refusal
+        || Refusal(jobs(), contracts(), services.GetRequiredService<IJobPayloadSerializerRegistry>()) is not { } refusal
             ? ValidateOptionsResult.Skip
             : ValidateOptionsResult.Fail(refusal);
 

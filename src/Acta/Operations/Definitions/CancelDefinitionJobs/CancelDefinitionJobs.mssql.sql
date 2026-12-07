@@ -13,7 +13,7 @@ DECLARE @slice TABLE (
     namespace_id INT NOT NULL,
     tenant_id INT NULL,
     definition_id INT NOT NULL,
-    lineage_root_job_id BIGINT NULL,
+    lineage_root_job_id BIGINT NOT NULL,
     event_recording_code TINYINT NOT NULL,
     lane_id BIGINT NULL);
 DECLARE @cancelled TABLE (
@@ -75,7 +75,7 @@ BEGIN TRY
         j.namespace_id,
         j.tenant_id,
         j.definition_id,
-        j.lineage_root_job_id,
+        COALESCE(j.lineage_root_job_id, j.job_id),
         j.event_recording_code,
         r.lane_id
     FROM {{schema}}.jobs j WITH (READCOMMITTEDLOCK, READPAST, FORCESEEK (pk_jobs (job_id)))

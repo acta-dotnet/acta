@@ -21,6 +21,22 @@ SELECT FROM set_config('acta.purge_orphaned_schedules_ids', ARRAY(
     LIMIT @p_batch_size
 )::TEXT, true);
 
+INSERT INTO {{schema}}.events (
+    event_code, created_at_utc, namespace_id,
+    entity_code, entity_id,
+    definition_id, tenant_id, lineage_root_job_id,
+    event_message, details_format_id, details
+)
+SELECT
+    50 /* EventCode.ScheduleRemoved */, now(), s.namespace_id,
+    3 /* EntityCode.Definition */, s.definition_id,
+    s.definition_id, s.tenant_id, NULL,
+    'Purged by retention after the schedule was orphaned or its definition retired.',
+    1 /* JobPayloadFormat.Json */,
+    convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
+FROM {{schema}}.schedules s
+WHERE s.schedule_id = ANY (current_setting('acta.purge_orphaned_schedules_ids')::INT4[]);
+
 DELETE FROM {{schema}}.schedules_state st
 WHERE st.schedule_id = ANY (current_setting('acta.purge_orphaned_schedules_ids')::INT4[]);
 

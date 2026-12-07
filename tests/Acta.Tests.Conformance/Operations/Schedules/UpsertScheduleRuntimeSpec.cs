@@ -31,6 +31,7 @@ public sealed class UpsertScheduleRuntimeSpec : ActaRuntimeTestBase<ConformanceF
     {
         var ct = TestContext.Current.CancellationToken;
         var tenant = Unique("eu-tenant");
+        await Jobs.Tenants.RegisterAsync(tenant, ct: ct);
         var scheduleName = Unique("report");
 
         var upserted = await Schedules.UpsertAsync(

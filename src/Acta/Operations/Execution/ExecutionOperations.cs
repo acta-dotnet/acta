@@ -118,11 +118,14 @@ internal sealed class ExecutionOperations(
     ) => listChildJobsByName.HandleAsync(new ListChildJobsByNameQuery(parentJobId, names), ct);
 
     /// <summary>
-    /// Reads every settled child-outcome latch of a parent job under the attempt's execution fence so a group wait
-    /// resolves landed children in one read while refusing superseded attempts.
+    /// Reads the requested settled child-outcome latches of a parent job under the attempt's execution fence so a group
+    /// wait resolves landed children in one read while refusing superseded attempts.
     /// </summary>
-    public Task<ListJobChildLatchesResponse> ListJobChildLatchesAsync(ExecutionFence fence, CancellationToken ct) =>
-        listJobChildLatches.HandleAsync(new ListJobChildLatchesQuery(fence), ct);
+    public Task<ListJobChildLatchesResponse> ListJobChildLatchesAsync(
+        ExecutionFence fence,
+        IReadOnlyList<string> names,
+        CancellationToken ct
+    ) => listJobChildLatches.HandleAsync(new ListJobChildLatchesQuery(fence, names), ct);
 
     /// <summary>
     /// Reads every succeeded step of a job under the attempt's execution fence so a replayed attempt resolves

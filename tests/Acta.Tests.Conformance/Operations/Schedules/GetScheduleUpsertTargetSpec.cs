@@ -19,14 +19,28 @@ public sealed class GetScheduleUpsertTargetSpec : ActaStorageTestBase<Conformanc
 {
     private GetScheduleUpsertTargetHandler TargetHandler => Services.GetRequiredService<GetScheduleUpsertTargetHandler>();
 
+    private Task<GetScheduleUpsertTargetResponse?> ReadTargetAsync(
+        string jobNamespace,
+        string jobName,
+        string scheduleName,
+        string? tenantName,
+        CancellationToken ct
+    ) =>
+        Db.RunInTransactionAsync(
+            (tx, token) =>
+                TargetHandler.HandleAsync(new GetScheduleUpsertTargetQuery(jobNamespace, jobName, scheduleName, tenantName, tx), token),
+            commit: static _ => false,
+            ct
+        );
+
     [Fact(DisplayName = "Missing namespace returns null; existing definition, schedule, and tenant resolve cleanly")]
     public async Task Resolves_missing_and_existing_targets()
     {
         var ct = TestContext.Current.CancellationToken;
-        Assert.Null(await TargetHandler.HandleAsync(new GetScheduleUpsertTargetQuery(Unique("no-ns"), "no-job", "s1", null), ct));
+        Assert.Null(await ReadTargetAsync(Unique("no-ns"), "no-job", "s1", null, ct));
 
         var jobName = Unique("target");
-        var missingDef = await TargetHandler.HandleAsync(new GetScheduleUpsertTargetQuery(TestNamespace, jobName, "s1", null), ct);
+        var missingDef = await ReadTargetAsync(TestNamespace, jobName, "s1", null, ct);
         Assert.NotNull(missingDef);
         Assert.Equal(TestNamespaceId, missingDef.NamespaceId);
         Assert.Null(missingDef.DefinitionId);
@@ -36,7 +50,7 @@ public sealed class GetScheduleUpsertTargetSpec : ActaStorageTestBase<Conformanc
         await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(tenantName, ct: ct);
 
         var before = await Services.GetRequiredService<IActaClock>().GetUtcNowAsync(ct);
-        var fresh = await TargetHandler.HandleAsync(new GetScheduleUpsertTargetQuery(TestNamespace, jobName, "s1", tenantName), ct);
+        var fresh = await ReadTargetAsync(TestNamespace, jobName, "s1", tenantName, ct);
         var after = await Services.GetRequiredService<IActaClock>().GetUtcNowAsync(ct);
 
         Assert.NotNull(fresh);
@@ -44,7 +58,6 @@ public sealed class GetScheduleUpsertTargetSpec : ActaStorageTestBase<Conformanc
         Assert.Equal(DefinitionStatusCode.Active, fresh.DefinitionStatus);
         Assert.Equal(ScheduledDeliveryCode.PerOccurrence, fresh.ScheduledDelivery);
         Assert.Null(fresh.ScheduleId);
-        Assert.NotNull(fresh.TenantId);
         Assert.Equal(TenantStatusCode.Active, fresh.TenantStatus);
         Assert.InRange(DateTime.SpecifyKind(fresh.NowUtc, DateTimeKind.Utc), before.AddSeconds(-2), after.AddSeconds(2));
 
@@ -57,12 +70,11 @@ public sealed class GetScheduleUpsertTargetSpec : ActaStorageTestBase<Conformanc
             );
         Assert.Equal(ControlAction.Applied, created.Action);
 
-        var existing = await TargetHandler.HandleAsync(new GetScheduleUpsertTargetQuery(TestNamespace, jobName, "s1", tenantName), ct);
+        var existing = await ReadTargetAsync(TestNamespace, jobName, "s1", tenantName, ct);
         Assert.NotNull(existing);
         Assert.NotNull(existing.ScheduleId);
         Assert.Equal(ScheduleOriginCode.Dynamic, existing.ScheduleOrigin);
         Assert.Equal(ScheduleStatusCode.Active, existing.ScheduleStatus);
-        Assert.Equal(0, existing.ScheduleVersion);
     }
 
     private static JobDescriptor Def(string name) =>

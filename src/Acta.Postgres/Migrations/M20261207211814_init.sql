@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.events (
 );
 CREATE INDEX IF NOT EXISTS ix_events_lineage_timeline ON {{schema}}.events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_events_alertable ON {{schema}}.events (namespace_id, created_at_utc, execution_number, event_id) INCLUDE (event_code) WHERE entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1));
+CREATE INDEX IF NOT EXISTS ix_events_namespace_timeline ON {{schema}}.events (namespace_id, event_code, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS ix_events_entity_timeline ON {{schema}}.events (entity_code, entity_id, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS ix_events_duration ON {{schema}}.events (namespace_id, definition_id, created_at_utc) INCLUDE (event_code, duration_ms, wait_ms) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL;
 
@@ -993,7 +994,7 @@ BEGIN
             WHERE r.job_id = e.job_id
             RETURNING
                 r.job_id, r.execution_number, r.job_status_code, e.prior_failure_count,
-                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms, j.namespace_id, j.lineage_root_job_id,
+                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
                 j.definition_id, j.tenant_id, j.event_recording_code
         ),
         -- The attempt's own event under the recording gates and the alert overlay, as in the full path below; a plain
@@ -1225,7 +1226,7 @@ BEGIN
     SELECT
         c.event_code, now(), j.namespace_id,
         4 /* EntityCode.Job */, r.job_id,
-        j.definition_id, j.tenant_id, j.lineage_root_job_id,
+        j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
         p_leased_by_worker_id, r.execution_number, c.duration_ms, c.wait_ms,
         -- A yield carries no sentence: the job's event below says what the job did.
         CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
@@ -1301,7 +1302,7 @@ BEGIN
         SELECT
             k.event_code, now(), j.namespace_id,
             4 /* EntityCode.Job */, r.job_id,
-            j.definition_id, j.tenant_id, j.lineage_root_job_id,
+            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
             p_leased_by_worker_id, r.execution_number,
             c.event_message,
             CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
@@ -1393,7 +1394,7 @@ BEGIN
                 pr.job_status_code AS parent_status,
                 pr.execution_number AS parent_execution,
                 pj.namespace_id,
-                pj.lineage_root_job_id,
+                COALESCE(pj.lineage_root_job_id, pj.job_id) AS lineage_root_job_id,
                 pj.definition_id,
                 pj.tenant_id,
                 pj.event_recording_code
@@ -1614,16 +1615,18 @@ BEGIN
                     UNION
                     SELECT js.schedule_id
                     FROM {{schema}}.schedules js
-                    INNER JOIN {{schema}}.jobs j ON j.definition_id = js.definition_id
+                    INNER JOIN {{schema}}.jobs j
+                        ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
+                        OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
                     WHERE j.job_id = ANY (v_pause_jobs)
                 )
                 ORDER BY st.schedule_id
                 FOR UPDATE OF st
             );
 
-            /* The definition's firing failure policy pauses every active schedule of a live definition when a firing fails
-               for good; a held or stopped slot is not a failed firing. One write per schedules_state row folds slot wakes,
-               capacity release, and the policy's park (which wins over a wake) so no row updates twice in one statement. */
+            /* Firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other
+               tenants) and the slot's schedules on Permanent. One write per schedules_state row folds wakes,
+               capacity release, and the policy's park (which wins over a wake). */
             WITH policy_paused AS (
                 UPDATE {{schema}}.schedules js
                 SET
@@ -1634,14 +1637,19 @@ BEGIN
                     version = js.version + 1
                 FROM (
                     SELECT
-                        j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number,
-                        row_number() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
+                        j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
+                        COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
+                        j.schedule_id, r.execution_number,
+                        row_number() OVER (
+                            PARTITION BY j.schedule_id, CASE WHEN j.schedule_id IS NULL THEN j.job_id END
+                            ORDER BY j.job_id
+                        ) AS rn
                     FROM {{schema}}.jobs j
                     INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
                     WHERE j.job_id = ANY (v_pause_jobs)
                 ) f
                 WHERE
-                    js.definition_id = f.definition_id
+                    ((f.schedule_id IS NOT NULL AND js.schedule_id = f.schedule_id) OR (f.schedule_id IS NULL AND js.job_id = f.job_id))
                     AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
                     AND f.rn = 1
                 RETURNING
@@ -3282,7 +3290,7 @@ BEGIN
     SELECT
         r.job_status_code,
         j.namespace_id,
-        j.lineage_root_job_id,
+        COALESCE(j.lineage_root_job_id, j.job_id),
         j.definition_id,
         j.tenant_id,
         r.execution_number,
@@ -3628,7 +3636,7 @@ BEGIN
 
     -- Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
     -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows and
-    -- repair wait for a later pass. Each lane is written back as it is locked (same doc, "A read after a lock").
+    -- repair wait for a later pass. On CockroachDB each lane is written back as it is locked ("A read after a lock").
     v_candidates := v_stranded || array_remove(ARRAY(
         SELECT r.lane_id
         FROM {{schema}}.jobs_state r
@@ -3759,7 +3767,7 @@ BEGIN
         j.job_id,
         j.definition_id,
         j.tenant_id,
-        j.lineage_root_job_id,
+        COALESCE(j.lineage_root_job_id, j.job_id),
         r.execution_number,
         'Lane had no live head; crash recovery released its lowest Blocked member.',
         1 /* JobPayloadFormat.Json */,
@@ -3772,7 +3780,7 @@ BEGIN
         SELECT
             r.job_id,
             r.execution_number,
-            j.lineage_root_job_id,
+            COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
             j.definition_id,
             j.tenant_id,
             j.event_recording_code,
@@ -3836,7 +3844,7 @@ BEGIN
         JOIN {{schema}}.jobs j ON j.job_id = s.job_id
         WHERE r.job_id = s.job_id
         RETURNING
-            r.job_id, j.namespace_id, r.execution_number, j.lineage_root_job_id,
+            r.job_id, j.namespace_id, r.execution_number, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
             j.definition_id, j.tenant_id, s.worker_id, r.job_status_code AS new_status, s.event_recording_code,
             j.parent_job_id, j.job_ref, j.schedule_id, s.pause_on_fail
     ),
@@ -3939,7 +3947,9 @@ BEGIN
                 UNION
                 SELECT js.schedule_id
                 FROM {{schema}}.schedules js
-                INNER JOIN {{schema}}.jobs j ON j.definition_id = js.definition_id
+                INNER JOIN {{schema}}.jobs j
+                    ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
+                    OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
                 WHERE j.job_id = ANY (v_pause_jobs)
             )
             ORDER BY st.schedule_id
@@ -3947,7 +3957,8 @@ BEGIN
         );
 
         -- A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
-        -- applies as it does on a completion. One failing row per definition updates each schedule once across every server.
+        -- applies as it does on a completion, pausing only the owning schedule for a per-occurrence root and the slot's
+        -- schedules for a permanent slot.
         WITH policy_paused AS (
             UPDATE {{schema}}.schedules js
             SET
@@ -3958,14 +3969,19 @@ BEGIN
                 version = js.version + 1
             FROM (
                 SELECT
-                    j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number,
-                    row_number() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
+                    j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
+                    COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
+                    j.schedule_id, r.execution_number,
+                    row_number() OVER (
+                        PARTITION BY j.schedule_id, CASE WHEN j.schedule_id IS NULL THEN j.job_id END
+                        ORDER BY j.job_id
+                    ) AS rn
                 FROM {{schema}}.jobs j
                 INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
                 WHERE j.job_id = ANY (v_pause_jobs)
             ) f
             WHERE
-                js.definition_id = f.definition_id
+                ((f.schedule_id IS NOT NULL AND js.schedule_id = f.schedule_id) OR (f.schedule_id IS NULL AND js.job_id = f.job_id))
                 AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
                 AND f.rn = 1
             RETURNING
@@ -4110,11 +4126,9 @@ $$;
 -- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
 -- refuses keeps its turn row, moved to the instant the start state next allows.
 
--- The meter row is created-or-locked by one statement below, so the expiry sweep can never delete
--- it between a create and a lock: what this call books is always persisted before it admits.
-
--- That no-op DO UPDATE writes a new row version per request, so a hot meter leaves autovacuum one
--- dead tuple per admission; the price of the single-statement lock, not a thing to optimize away.
+-- On PostgreSQL and YugabyteDB, an existing meter row is locked via FOR UPDATE (avoiding a no-op dead tuple per
+-- request) and falls back to create-or-lock only when absent; CockroachDB uses the single-statement create-or-lock
+-- so its snapshot refreshes across the lock wait and the expiry sweep can never delete the meter mid-booking.
 
 CREATE OR REPLACE FUNCTION {{schema}}.reserve_rate(
     p_namespace_id INT4,
@@ -4254,7 +4268,7 @@ BEGIN
             AND slot = 0
         RETURNING 1 INTO v_charged;
 
-        -- The row lock has been held since the create-or-lock statement above, so this can never miss;
+        -- The row lock has been held since the FOR UPDATE or create-or-lock above, so this can never miss;
         -- if it ever did, admitting without a persisted charge would be worse than failing the call.
         IF v_charged IS NULL THEN
             RAISE EXCEPTION 'reserve_rate: meter % vanished while its row lock was held', p_lock_key;
@@ -4598,7 +4612,7 @@ BEGIN
         SELECT
             27 /* EventCode.JobWaitExpired */, v_now, j.namespace_id,
             4 /* EntityCode.Job */, j.job_id,
-            j.definition_id, j.tenant_id, j.lineage_root_job_id,
+            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
             p_leased_by_worker_id, p_execution_number,
             'The wait for '
             || CASE
@@ -4803,7 +4817,7 @@ SELECT
     d.definition_name,
     e.tenant_id,
     t.tenant_name,
-    COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END) AS lineage_root_job_id,
+    e.lineage_root_job_id,
     root.job_ref AS lineage_root_job_ref,
     e.worker_id,
     wkr.worker_ref,
@@ -4824,8 +4838,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = e.namespace_id
 LEFT JOIN {{schema}}.definitions AS d ON d.definition_id = e.definition_id
 LEFT JOIN {{schema}}.tenants AS t
     ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
-LEFT JOIN {{schema}}.jobs AS root
-    ON root.job_id = COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END)
+LEFT JOIN {{schema}}.jobs AS root ON root.job_id = e.lineage_root_job_id
 LEFT JOIN {{schema}}.workers AS wkr ON wkr.worker_id = e.worker_id;
 
 CREATE OR REPLACE VIEW {{schema}}.jobs_view AS
@@ -5006,5 +5019,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261207165850_init', {{content_hash}})
+VALUES ('M20261207211814_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

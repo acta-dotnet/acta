@@ -2,7 +2,7 @@
 -- takes the new one, compare-and-set when an expected version is given.
 WITH s AS (
     SELECT
-        r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, j.lineage_root_job_id, j.definition_id,
+        r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, j.definition_id,
         j.tenant_id, r.execution_number, j.input_format_id AS old_format_id, octet_length(j.input) AS old_bytes,
         r.job_status_code <> 50 /* JobStatusCode.Executing */
         AND j.input_format_id <> 0 /* JobPayloadFormat.None */

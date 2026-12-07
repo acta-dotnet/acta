@@ -38,10 +38,25 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
         var oldStamp = cutoff.AddDays(-5);
         var recentStamp = cutoff.AddMinutes(5);
 
-        // Three eligible schedules in ns (2 orphaned + 1 retired per-occurrence) to test batching (batchSize = 2 -> 2, 1, 0).
+        // Four eligible schedules in ns (2 orphaned declared + 1 retired declared + 1 retired dynamic with tenant) to
+        // test batching (batchSize = 2 -> 2, 2, 0) and ScheduleRemoved audit emission.
+        var tenantName = Unique("purge-tenant");
+        var tenantId = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(tenantName, ct: ct)).TenantId;
         var orphan1 = await SeedScheduleAsync(ns, activeDef, null, "orphan-1", ScheduleStatusCode.Orphaned, 0, oldStamp, ct);
         var orphan2 = await SeedScheduleAsync(ns, activeDef, null, "orphan-2", ScheduleStatusCode.Orphaned, 0, oldStamp, ct);
         var retiredPerOcc = await SeedScheduleAsync(ns, retiredDef, null, "retired-per-occ", ScheduleStatusCode.Active, 0, oldStamp, ct);
+        var retiredDynamic = await SeedScheduleAsync(
+            ns,
+            retiredDef,
+            null,
+            "retired-dynamic",
+            ScheduleStatusCode.Active,
+            0,
+            oldStamp,
+            ct,
+            origin: ScheduleOriginCode.Dynamic,
+            tenantId: tenantId
+        );
 
         // Six guarded schedules that must survive (including both retired and orphaned slot schedules owned by jobs).
         var activeLive = await SeedScheduleAsync(ns, activeDef, null, "active-live", ScheduleStatusCode.Active, 0, oldStamp, ct);
@@ -69,7 +84,7 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
             );
         }
 
-        Assert.Equal([2, 1, 0], purged);
+        Assert.Equal([2, 2, 0], purged);
 
         var remainingSchedules = (await Db.From<ScheduleEntity>().Where(s => s.NamespaceId == ns).ToListAsync(ct))
             .Select(s => s.Id)
@@ -86,7 +101,23 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
         Assert.DoesNotContain(orphan1, remainingSchedules);
         Assert.DoesNotContain(orphan2, remainingSchedules);
         Assert.DoesNotContain(retiredPerOcc, remainingSchedules);
+        Assert.DoesNotContain(retiredDynamic, remainingSchedules);
         Assert.Single(await Db.From<ScheduleEntity>().Where(s => s.NamespaceId == otherNs && s.Id == otherNsOrphan).ToListAsync(ct));
+
+        // Every purged schedule records EventCode.ScheduleRemoved on its definition with its name and tenant_id.
+        var removedEvents = await Db.From<EventEntity>()
+            .Where(e => e.NamespaceId == ns && e.EventCode == EventCode.ScheduleRemoved)
+            .ToListAsync(ct);
+        Assert.Equal(4, removedEvents.Count);
+        Assert.Equal(
+            ["orphan-1", "orphan-2", "retired-dynamic", "retired-per-occ"],
+            removedEvents.Select(e => EventDetail(e, "schedule")!).Order().ToArray()
+        );
+        var dynEvent = Assert.Single(removedEvents, e => EventDetail(e, "schedule") == "retired-dynamic");
+        Assert.Equal(EntityCode.Definition, dynEvent.EntityCode);
+        Assert.Equal(retiredDef, dynEvent.EntityId);
+        Assert.Equal(retiredDef, dynEvent.DefinitionId);
+        Assert.Equal(tenantId, dynEvent.TenantId);
     }
 
     private Task<int> SeedDefinitionAsync(int ns, string name, DefinitionStatusCode status, CancellationToken ct) =>
@@ -159,7 +190,9 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
         ScheduleStatusCode status,
         int outstanding,
         DateTime modifiedAtUtc,
-        CancellationToken ct
+        CancellationToken ct,
+        ScheduleOriginCode origin = ScheduleOriginCode.Declared,
+        int? tenantId = null
     )
     {
         var scheduleId = await Db.From<ScheduleEntity>()
@@ -170,6 +203,8 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
                     DefinitionId = definitionId,
                     JobId = jobId,
                     ScheduleName = name,
+                    Origin = origin,
+                    TenantId = tenantId,
                     Expression = "0 * * * *",
                     TimeZoneId = "UTC",
                     ExpressionKind = ScheduleExpressionKindCode.Cron,

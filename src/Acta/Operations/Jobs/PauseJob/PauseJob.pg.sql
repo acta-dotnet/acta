@@ -19,7 +19,7 @@ FROM set_config('acta.pause_job_decision', COALESCE((
     SELECT json_agg(pause_job_lock)::text
     FROM (
         SELECT
-            r.job_status_code AS from_status, r.version AS from_version, r.lane_id, j.namespace_id, j.lineage_root_job_id,
+            r.job_status_code AS from_status, r.version AS from_version, r.lane_id, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
             j.definition_id, j.tenant_id, r.execution_number,
             (@p_expected_version IS NULL OR r.version = @p_expected_version)
             AND r.job_status_code IN (

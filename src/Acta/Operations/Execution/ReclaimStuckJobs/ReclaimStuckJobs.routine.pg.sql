@@ -113,7 +113,7 @@ BEGIN
 
     -- Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
     -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows and
-    -- repair wait for a later pass. Each lane is written back as it is locked (same doc, "A read after a lock").
+    -- repair wait for a later pass. On CockroachDB each lane is written back as it is locked ("A read after a lock").
     v_candidates := v_stranded || array_remove(ARRAY(
         SELECT r.lane_id
         FROM {{schema}}.jobs_state r
@@ -244,7 +244,7 @@ BEGIN
         j.job_id,
         j.definition_id,
         j.tenant_id,
-        j.lineage_root_job_id,
+        COALESCE(j.lineage_root_job_id, j.job_id),
         r.execution_number,
         'Lane had no live head; crash recovery released its lowest Blocked member.',
         1 /* JobPayloadFormat.Json */,
@@ -257,7 +257,7 @@ BEGIN
         SELECT
             r.job_id,
             r.execution_number,
-            j.lineage_root_job_id,
+            COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
             j.definition_id,
             j.tenant_id,
             j.event_recording_code,
@@ -321,7 +321,7 @@ BEGIN
         JOIN {{schema}}.jobs j ON j.job_id = s.job_id
         WHERE r.job_id = s.job_id
         RETURNING
-            r.job_id, j.namespace_id, r.execution_number, j.lineage_root_job_id,
+            r.job_id, j.namespace_id, r.execution_number, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
             j.definition_id, j.tenant_id, s.worker_id, r.job_status_code AS new_status, s.event_recording_code,
             j.parent_job_id, j.job_ref, j.schedule_id, s.pause_on_fail
     ),
@@ -424,7 +424,9 @@ BEGIN
                 UNION
                 SELECT js.schedule_id
                 FROM {{schema}}.schedules js
-                INNER JOIN {{schema}}.jobs j ON j.definition_id = js.definition_id
+                INNER JOIN {{schema}}.jobs j
+                    ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
+                    OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
                 WHERE j.job_id = ANY (v_pause_jobs)
             )
             ORDER BY st.schedule_id
@@ -432,7 +434,8 @@ BEGIN
         );
 
         -- A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
-        -- applies as it does on a completion. One failing row per definition updates each schedule once across every server.
+        -- applies as it does on a completion, pausing only the owning schedule for a per-occurrence root and the slot's
+        -- schedules for a permanent slot.
         WITH policy_paused AS (
             UPDATE {{schema}}.schedules js
             SET
@@ -443,14 +446,19 @@ BEGIN
                 version = js.version + 1
             FROM (
                 SELECT
-                    j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number,
-                    row_number() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
+                    j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
+                    COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
+                    j.schedule_id, r.execution_number,
+                    row_number() OVER (
+                        PARTITION BY j.schedule_id, CASE WHEN j.schedule_id IS NULL THEN j.job_id END
+                        ORDER BY j.job_id
+                    ) AS rn
                 FROM {{schema}}.jobs j
                 INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
                 WHERE j.job_id = ANY (v_pause_jobs)
             ) f
             WHERE
-                js.definition_id = f.definition_id
+                ((f.schedule_id IS NOT NULL AND js.schedule_id = f.schedule_id) OR (f.schedule_id IS NULL AND js.job_id = f.job_id))
                 AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
                 AND f.rn = 1
             RETURNING

@@ -235,41 +235,75 @@ internal static partial class ProvisionScriptEmitter
     /// <summary>
     /// Native PostgreSQL heap reloptions (<c>fillfactor</c> and aggressive autovacuum), guarded behind a
     /// <c>version()</c> check with dynamic <c>EXECUTE</c> so CockroachDB and YugabyteDB never parse or execute
-    /// PG-only storage parameters when running <c>schema-pg.sql</c>.
+    /// PG-only storage parameters when running <c>schema-pg.sql</c>. Inspects <c>pg_class.reloptions</c> for plain
+    /// tables (<c>relkind = 'r'</c>) so partitioned parents are skipped, DBA overrides are preserved, and re-runs
+    /// take no <c>ALTER TABLE</c> locks when all keys are already present.
     /// </summary>
     internal static string? NativePgStorageParametersBlock(string schema)
     {
-        var statements = new List<string>();
+        var entries = new List<string>();
         foreach (var entity in ActaSchema.Entities)
         {
             var options = new List<string>(3);
             if (entity.FillFactor > 0)
             {
-                options.Add($"fillfactor = {entity.FillFactor.ToString(CultureInfo.InvariantCulture)}");
+                options.Add($"'fillfactor = {entity.FillFactor.ToString(CultureInfo.InvariantCulture)}'");
             }
             if (entity.AggressiveAutovacuum)
             {
-                options.Add("autovacuum_vacuum_scale_factor = 0.02");
-                options.Add("autovacuum_vacuum_cost_limit = 2000");
+                options.Add("'autovacuum_vacuum_scale_factor = 0.02'");
+                options.Add("'autovacuum_vacuum_cost_limit = 2000'");
             }
             if (options.Count == 0)
             {
                 continue;
             }
 
-            statements.Add($"        EXECUTE 'ALTER TABLE {schema}.{entity.TableName} SET ({string.Join(", ", options)})';");
+            entries.Add($"            ('{entity.TableName}', ARRAY[{string.Join(", ", options)}])");
         }
 
-        if (statements.Count == 0)
+        if (entries.Count == 0)
         {
             return null;
         }
 
-        return $"""
+        return $$"""
             DO $$
+            DECLARE
+                v_rec RECORD;
+                v_existing TEXT[];
+                v_missing TEXT[];
             BEGIN
                 IF version() NOT LIKE 'CockroachDB%' AND version() NOT LIKE '%-YB-%' THEN
-            {string.Join("\n", statements)}
+                    FOR v_rec IN
+                        SELECT tbl, opts
+                        FROM (VALUES
+            {{string.Join(",\n", entries)}}
+                        ) AS t(tbl, opts)
+                    LOOP
+                        SELECT c.reloptions
+                        INTO v_existing
+                        FROM pg_catalog.pg_class c
+                        INNER JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = '{{schema}}' AND c.relname = v_rec.tbl AND c.relkind = 'r';
+
+                        IF NOT FOUND THEN
+                            CONTINUE;
+                        END IF;
+
+                        SELECT array_agg(d)
+                        INTO v_missing
+                        FROM unnest(v_rec.opts) AS d
+                        WHERE NOT EXISTS (
+                            SELECT 1
+                            FROM unnest(COALESCE(v_existing, ARRAY[]::TEXT[])) AS e
+                            WHERE lower(btrim(split_part(e, '=', 1))) = lower(btrim(split_part(d, '=', 1)))
+                        );
+
+                        IF v_missing IS NOT NULL AND array_length(v_missing, 1) > 0 THEN
+                            EXECUTE format('ALTER TABLE %I.%I SET (%s)', '{{schema}}', v_rec.tbl, array_to_string(v_missing, ', '));
+                        END IF;
+                    END LOOP;
                 END IF;
             END
             $$;

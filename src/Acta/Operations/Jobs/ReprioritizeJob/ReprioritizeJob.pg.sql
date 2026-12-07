@@ -44,7 +44,7 @@ INSERT INTO {{schema}}.events (
 SELECT
     18 /* EventCode.JobReprioritized */, now(), j.namespace_id,
     4 /* EntityCode.Job */, @p_job_id,
-    j.definition_id, j.tenant_id, j.lineage_root_job_id,
+    j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM json_to_recordset(current_setting('acta.reprioritize_job_decision')::json) AS s (

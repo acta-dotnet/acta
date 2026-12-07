@@ -21,10 +21,14 @@ public sealed class ActaHost : IAsyncDisposable
     private readonly ServiceProvider _services;
     private readonly WorkerRuntimeHost? _workerHost;
     private readonly CancellationTokenSource _lifetimeCts;
+    private readonly CancellationTokenSource _drainCts = new();
     private readonly ActaLog.NonThrowingLogger? _log;
     private readonly Lock _stopGate = new();
     private Task? _drainTask;
+    private bool _disposed;
     private Exception? _runtimeFault;
+
+    internal TimeSpan DisposeTimeout { get; set; } = DefaultDisposeTimeout;
 
     private ActaHost(ServiceProvider services, WorkerRuntimeHost? workerHost, CancellationTokenSource lifetimeCts)
     {
@@ -99,7 +103,16 @@ public sealed class ActaHost : IAsyncDisposable
     /// </summary>
     public async Task StopAsync(CancellationToken ct = default)
     {
-        await EnsureDrainAsync(ct);
+        var drain = StartDrain();
+        try
+        {
+            await drain.WaitAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            CancelDrain();
+            throw;
+        }
 
         if (Volatile.Read(ref _runtimeFault) is { } fault)
         {
@@ -110,36 +123,58 @@ public sealed class ActaHost : IAsyncDisposable
     /// <summary>Stops the host if still running, waits for any in-flight drain, and disposes its service provider.</summary>
     public async ValueTask DisposeAsync()
     {
+        var drain = StartDrain();
         try
         {
-            using var timeout = new CancellationTokenSource(DefaultDisposeTimeout);
-            await EnsureDrainAsync(timeout.Token);
+            using var timeout = new CancellationTokenSource(DisposeTimeout);
+            try
+            {
+                await drain.WaitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            {
+                CancelDrain();
+                await drain.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
         }
         finally
         {
+            lock (_stopGate)
+            {
+                _disposed = true;
+            }
+            _drainCts.Dispose();
             _lifetimeCts.Dispose();
             await _services.DisposeAsync();
         }
     }
 
-    private Task EnsureDrainAsync(CancellationToken ct)
+    private Task StartDrain()
     {
-        Task drain;
         lock (_stopGate)
         {
-            drain = _drainTask ??= DrainCoreAsync(ct);
+            return _drainTask ??= DrainCoreAsync();
         }
-
-        return drain.IsCompleted || !ct.CanBeCanceled ? drain : drain.WaitAsync(ct);
     }
 
-    private async Task DrainCoreAsync(CancellationToken ct)
+    private void CancelDrain()
+    {
+        lock (_stopGate)
+        {
+            if (!_disposed)
+            {
+                _drainCts.Cancel();
+            }
+        }
+    }
+
+    private async Task DrainCoreAsync()
     {
         try
         {
             if (_workerHost is not null)
             {
-                await _workerHost.StopAsync(ct);
+                await _workerHost.StopAsync(_drainCts.Token);
             }
         }
         finally

@@ -165,11 +165,11 @@ public class BaselineCodeChecksTests
     }
 
     [Fact]
-    public void Events_replace_full_namespace_timeline_with_partial_alertable_index()
+    public void Events_keep_namespace_timeline_and_partial_alertable_index_with_targeted_sequential_key()
     {
         foreach (var baseline in new[] { SqlServerBaseline, PgBaseline, SqliteBaseline })
         {
-            Assert.DoesNotContain("ix_events_namespace_timeline", baseline, StringComparison.Ordinal);
+            Assert.Contains("ix_events_namespace_timeline", baseline, StringComparison.Ordinal);
             Assert.Contains("ix_events_alertable", baseline, StringComparison.Ordinal);
         }
 
@@ -180,6 +180,27 @@ public class BaselineCodeChecksTests
         Assert.Contains(narrowed, SqliteBaseline, StringComparison.Ordinal);
         Assert.Contains(
             "CREATE INDEX ix_events_alertable ON acta.events (namespace_id, created_at_utc, execution_number, event_id) INCLUDE (event_code) WHERE entity_code = 4 AND event_code IN (9, 10, 11, 13) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);",
+            SqlServerBaseline,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "CREATE INDEX ix_events_namespace_timeline ON acta.events (namespace_id, event_code, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);",
+            SqlServerBaseline,
+            StringComparison.Ordinal
+        );
+        // Non-hot-tail events indexes carry ROW compression without OPTIMIZE_FOR_SEQUENTIAL_KEY.
+        Assert.Contains(
+            "CREATE INDEX ix_events_lineage_timeline ON acta.events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL WITH (DATA_COMPRESSION = ROW);",
+            SqlServerBaseline,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "CREATE INDEX ix_events_entity_timeline ON acta.events (entity_code, entity_id, created_at_utc, event_id) WITH (DATA_COMPRESSION = ROW);",
+            SqlServerBaseline,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "CREATE INDEX ix_events_duration ON acta.events (namespace_id, definition_id, created_at_utc) INCLUDE (event_code, duration_ms, wait_ms) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL WITH (DATA_COMPRESSION = ROW);",
             SqlServerBaseline,
             StringComparison.Ordinal
         );
@@ -242,7 +263,13 @@ public class BaselineCodeChecksTests
         var healSql = Acta.Postgres.PostgresSchemaMigrator.BuildNativeStorageParametersSql("acta", allTuned);
         Assert.Equal("ALTER TABLE acta.locks SET (fillfactor = 80);", healSql?.Trim());
 
-        // The DBA provisioning script wraps the same reloptions in a CRDB/YB-guarded dynamic EXECUTE block.
+        // Tables absent from pg_class (relkind = 'r') — e.g., DBA-partitioned parents (relkind = 'p') — are skipped.
+        var withoutPartitioned = new Dictionary<string, HashSet<string>>(allTuned, StringComparer.Ordinal);
+        withoutPartitioned["locks"] = ["fillfactor=80", "autovacuum_vacuum_scale_factor=0.02", "autovacuum_vacuum_cost_limit=2000"];
+        withoutPartitioned.Remove("jobs_state");
+        Assert.Null(Acta.Postgres.PostgresSchemaMigrator.BuildNativeStorageParametersSql("acta", withoutPartitioned));
+
+        // The DBA provisioning script inspects pg_class.reloptions (relkind = 'r') and sets only missing keys.
         var provisionBlock = Acta.Emit.Features.Docs.ProvisionScriptEmitter.NativePgStorageParametersBlock("acta");
         Assert.NotNull(provisionBlock);
         Assert.Contains(
@@ -250,16 +277,19 @@ public class BaselineCodeChecksTests
             provisionBlock,
             StringComparison.Ordinal
         );
+        Assert.Contains("c.relkind = 'r'", provisionBlock, StringComparison.Ordinal);
+        Assert.Contains("c.reloptions", provisionBlock, StringComparison.Ordinal);
         Assert.Contains(
-            "EXECUTE 'ALTER TABLE acta.jobs_state SET (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_cost_limit = 2000)';",
+            "('jobs_state', ARRAY['autovacuum_vacuum_scale_factor = 0.02', 'autovacuum_vacuum_cost_limit = 2000'])",
             provisionBlock,
             StringComparison.Ordinal
         );
         Assert.Contains(
-            "EXECUTE 'ALTER TABLE acta.locks SET (fillfactor = 80, autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_cost_limit = 2000)';",
+            "('locks', ARRAY['fillfactor = 80', 'autovacuum_vacuum_scale_factor = 0.02', 'autovacuum_vacuum_cost_limit = 2000'])",
             provisionBlock,
             StringComparison.Ordinal
         );
+        Assert.Contains("EXECUTE format('ALTER TABLE %I.%I SET (%s)'", provisionBlock, StringComparison.Ordinal);
     }
 
     [Fact]

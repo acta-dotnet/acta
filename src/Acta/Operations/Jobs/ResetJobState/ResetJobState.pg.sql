@@ -3,7 +3,7 @@
 -- records the reset, and the locked count answers. The job's own handler asked for the reset, so the job's ref is the actor.
 WITH target AS (
     SELECT
-        r.job_id, r.execution_number, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
+        r.job_id, r.execution_number, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, j.definition_id, j.tenant_id,
         j.event_recording_code, j.job_ref
     FROM {{schema}}.jobs_state r
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id

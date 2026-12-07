@@ -32,7 +32,7 @@ FROM set_config('acta.resume_job_decision', COALESCE((
     SELECT json_agg(d)::text
     FROM (
         SELECT
-            r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, j.lineage_root_job_id,
+            r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
             j.definition_id, j.tenant_id, r.execution_number,
             CASE
                 -- A laned job resumes Blocked while another member runs or an older member is unfinished.

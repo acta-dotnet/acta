@@ -297,6 +297,8 @@ public sealed class DynamicScheduleEndpointsTests
             await using var _ = app;
             var client = app.GetTestClient();
 
+            await testHost.Jobs.Tenants.RegisterAsync("acme", ct: ct);
+
             // 1. Create a PerOccurrence dynamic schedule with tenant + JSON input -> 201 Created.
             var createBody = """
                 {

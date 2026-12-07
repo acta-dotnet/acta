@@ -83,8 +83,11 @@ rollback of an already committed server operation. SQLite, and a CockroachDB or 
 roll back a mapping failure while the transaction remains uncommitted.
 
 Owned execution retries only confirmed aborted conflicts: PostgreSQL deadlock `40P01`, serialization
-failure `40001`, and YugabyteDB's `XX000` commit-restart refusal (`Commit of transaction that requires restart is not allowed`,
-where the server rejects the commit without applying it); SQL Server deadlock victim `1205`, a refused application lock `51205`, and `2801` (an
+failure `40001`, YugabyteDB's `XX000` commit-restart refusal (`Commit of transaction that requires restart is not allowed`,
+where the server rejects the commit without applying it), and PostgreSQL's `0A000` stale auto-prepared plan error
+(`RevalidateCachedQuery`: `cached plan must not change result type`, raised before executing a `RETURNS TABLE` function
+whose column list a rolling migration widened; Npgsql evicts the stale statement automatically, so the retry prepares
+fresh); SQL Server deadlock victim `1205`, a refused application lock `51205`, and `2801` (an
 installed routine changed under a concurrent bootstrap); and SQLite busy/locked conflicts after cleanup. Failed attempts release their
 resources before another attempt opens. Binding, mapping, and disposal failures are not database-abort
 evidence and never trigger replay. Connection failures or uncertain commit outcomes are not automatically
@@ -204,8 +207,9 @@ first compile, or at a recompile after a statistic the plan read goes stale. An 
 can therefore switch to that scan at any time. A pinned seek reads more pages than a scan of a small
 child table, but it locks only the batch's own keys.
 
-- Both `jobs_state` inserts in `enqueue_jobs` carry `OPTION (LOOP JOIN)`, so `fk_jobs_state_lanes` seeks
-  each lane by key and locks only rows the batch inserted or already holds.
+- The two full-path `jobs_state` inserts in `enqueue_jobs` carry `OPTION (LOOP JOIN)`, so `fk_jobs_state_lanes` seeks
+  each lane by key and locks only rows the batch inserted or already holds; the plain fast-path insert leaves `lane_id`
+  `NULL` and needs no lane foreign-key seek hint.
 - The same rule covers set-based deletes and locking reads driven by a table variable.
   The retention deletes name every permanent table they delete from or read under `UPDLOCK` through
   their table variables with `WITH (FORCESEEK)`, so the table is always the inner side, sought by key.
@@ -444,9 +448,11 @@ out its last one as any other worker's would.
   `RecordJobNote`, `ResetJobState`, `RaiseAlert` and `ResolveAlert` (a handler's manual alerts), `AcquireLock` (a
   handler's explicit distributed locks), `enqueue_job` and `enqueue_jobs` for children a parent's handler starts, and
   `CancelJob` for every node of a timed-out child's subtree: the wait that expired was fenced, but the attempt can lose
-  the job before its cancel, and a later attempt may have restarted that child and wait on it. Not fenced: reads, and
-  concurrency-slot holds and rate turns, which are leases on their own keys. Operator verbs are another authority and
-  take no fence.
+  the job before its cancel, and a later attempt may have restarted that child and wait on it. The replay preloads
+  (`ListSucceededJobSteps` and `ListJobChildLatches`) also check the attempt's fence in their `WHERE` clause on
+  `jobs_state` without taking a row lock (`FOR SHARE`), refusing superseded attempts without adding tuple-lock writes.
+  Other reads, and concurrency-slot holds and rate turns, which are leases on their own keys, are not fenced. Operator
+  verbs are another authority and take no fence.
 - A refused routine raises `ACTA:EXECUTION_FENCED:`, while `RecordJobNote` and PostgreSQL/SQL Server `ResetJobState`
   answer that they wrote nothing (`ResetJobState.sqlite.sql` raises `ACTA:EXECUTION_FENCED:` through `ACTA_ERROR` so
   the inline batch aborts before its event insert and deletes). The context then marks the attempt fenced, cancels its
@@ -474,16 +480,19 @@ go on reading from before the holder's commit, unless the holder wrote the row i
 a fresh snapshot. So in the PostgreSQL SQL, which CockroachDB runs too, a holder writes the row it locked, and the
 `FOR UPDATE` stays in front of the write:
 
-- Every routine and batch that holds a lane writes its `lanes` row before it commits. An enqueue writes the position
-  it takes; every other holder writes `last_position` back unchanged, in the statement that takes the lock.
-  `ReprioritizeJob` holds the lane and changes only a priority, which no waiter reads, so it writes nothing. Retention
-  deletes the lanes it locks; a lane its re-check keeps is left as it was, since retention changed nothing in it.
+- Every routine and batch that holds a lane writes its `lanes` row back unchanged only where needed for CockroachDB's
+  call-start snapshot: `enqueue_job` and `enqueue_jobs` advance `last_position`; `complete_executions` and
+  `reclaim_stuck_jobs` gate the no-op lane write-back behind `current_setting('crdb_version', true) IS NOT NULL`,
+  while `ReprioritizeJob` changes only priority and writes nothing. Retention deletes the lanes it locks; a lane its
+  re-check keeps is left as it was, since retention changed nothing in it.
 - `CancelJob` writes back the job's `jobs` row, which an unfenced child's enqueue waits on, when the cancel can apply.
-  A sleep's arm, `ResetJobState`, and an admission, `PauseSchedule` and `ResumeSchedule` on a recurring slot, which a
-  firing's completion waits on, write back the `jobs_state` row, `failure_count`, so `version` and `modified_at_utc`
-  stay and no expected-version check moves.
-- PostgreSQL and YugabyteDB read each statement afresh, so to them the write is one row version that changes nothing
-  they read.
+  `arm_or_consume_job_sleep_timer` gates its `jobs_state` `failure_count` write-back on CockroachDB too, and
+  `reserve_rate` uses `FOR UPDATE` on PostgreSQL and YugabyteDB (falling back to create-or-lock only when absent)
+  while keeping the single-statement upsert and turn write-back for CockroachDB. `ResetJobState`, `AdmitScheduleFirings`,
+  `PauseSchedule`, and `ResumeSchedule` write back `failure_count` on a recurring slot's `jobs_state` row so `version`
+  and `modified_at_utc` stay and no expected-version check moves.
+- PostgreSQL and YugabyteDB read each statement afresh, so skipping the CockroachDB-only write-backs on the hot paths
+  avoids extra dead tuples while preserving snapshot refresh on CockroachDB.
 
 ### Claim watermark
 

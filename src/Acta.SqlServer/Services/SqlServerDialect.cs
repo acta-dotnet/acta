@@ -127,16 +127,6 @@ internal sealed class SqlServerDialect : ISqlDialect
     {
         var sql = (SqlCommand)command;
         var tagRecords = SqlServerTableParameters.BuildTagRecords(rows);
-        var isPlain = true;
-        for (var i = 0; i < rows.Count; i++)
-        {
-            var row = rows[i];
-            if (row.ParentJobId is not null || row.TenantName is not null || row.Lane is not null)
-            {
-                isPlain = false;
-                break;
-            }
-        }
 
         AddParameter(
             sql,
@@ -146,7 +136,6 @@ internal sealed class SqlServerDialect : ISqlDialect
             typeName: $"{schema}.enqueue_jobs"
         );
         AddParameter(sql, "@p_tags", SqlDbType.Structured, tagRecords, typeName: $"{schema}.enqueue_tags");
-        AddScalar(sql, "@p_plain", SqlDbType.Bit, isPlain);
         AddScalar(sql, "@p_has_tags", SqlDbType.Bit, tagRecords is not null);
     }
 

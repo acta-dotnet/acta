@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261207165850_init has no upgrade path: provision a new one.
+-- init migration other than M20261207211814_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261207165850_init')
+    WHERE name NOT IN ('M20261207211814_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261207165850_init =====
+-- ===== BEGIN M20261207211814_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -248,6 +248,7 @@ CREATE TABLE IF NOT EXISTS main.acta_events (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS main.acta_ix_events_lineage_timeline ON acta_events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS main.acta_ix_events_alertable ON acta_events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1));
+CREATE INDEX IF NOT EXISTS main.acta_ix_events_namespace_timeline ON acta_events (namespace_id, event_code, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS main.acta_ix_events_entity_timeline ON acta_events (entity_code, entity_id, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS main.acta_ix_events_namespace_created ON acta_events (namespace_id, created_at_utc DESC, event_id DESC);
 CREATE INDEX IF NOT EXISTS main.acta_ix_events_duration ON acta_events (namespace_id, definition_id, created_at_utc) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL;
@@ -706,7 +707,7 @@ SELECT
     d.definition_name,
     e.tenant_id,
     t.tenant_name,
-    COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END) AS lineage_root_job_id,
+    e.lineage_root_job_id,
     root.job_ref AS lineage_root_job_ref,
     e.worker_id,
     wkr.worker_ref,
@@ -727,8 +728,7 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = e.namespace_id
 LEFT JOIN main.acta_definitions AS d ON d.definition_id = e.definition_id
 LEFT JOIN main.acta_tenants AS t
     ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
-LEFT JOIN main.acta_jobs AS root
-    ON root.job_id = COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END)
+LEFT JOIN main.acta_jobs AS root ON root.job_id = e.lineage_root_job_id
 LEFT JOIN main.acta_workers AS wkr ON wkr.worker_id = e.worker_id;
 
 DROP VIEW IF EXISTS main.acta_jobs_view;
@@ -909,10 +909,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261207165850_init', NULL)
+VALUES ('M20261207211814_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261207165850_init =====
+-- ===== END M20261207211814_init =====
 
 COMMIT;
 

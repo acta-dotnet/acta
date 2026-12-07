@@ -73,7 +73,7 @@ SELECT
     41 /* EventCode.ScheduleSkipped */, {{now}}, s.namespace_id,
     CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(s.job_id, s.definition_id),
-    s.definition_id, COALESCE(j.tenant_id, s.tenant_id), j.lineage_root_job_id,
+    s.definition_id, COALESCE(j.tenant_id, s.tenant_id), COALESCE(j.lineage_root_job_id, j.job_id),
     jr.execution_number,
     1 /* JobPayloadFormat.Json */, CAST(r.skipped_details AS BLOB)
 FROM _pub_rows r
@@ -98,7 +98,7 @@ SELECT
     40 /* EventCode.ScheduleRetimed */, {{now}}, s.namespace_id,
     CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(s.job_id, s.definition_id),
-    s.definition_id, COALESCE(j.tenant_id, s.tenant_id), j.lineage_root_job_id,
+    s.definition_id, COALESCE(j.tenant_id, s.tenant_id), COALESCE(j.lineage_root_job_id, j.job_id),
     jr.execution_number,
     1 /* JobPayloadFormat.Json */, CAST(r.retimed_details AS BLOB)
 FROM _pub_rows r

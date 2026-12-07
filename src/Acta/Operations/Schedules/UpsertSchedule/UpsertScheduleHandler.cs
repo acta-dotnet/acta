@@ -116,9 +116,16 @@ internal sealed class UpsertScheduleHandler(
                     {
                         return Rejected($"Job '{validated.JobName}' forbids a tenant.");
                     }
-                    if (validated.TenantName is not null && target.TenantStatus is { } ts && ts != TenantStatusCode.Active)
+                    if (validated.TenantName is not null)
                     {
-                        return Rejected($"Tenant '{validated.TenantName}' is suspended.");
+                        if (target.TenantStatus is null)
+                        {
+                            return Rejected($"Tenant '{validated.TenantName}' does not exist.");
+                        }
+                        if (target.TenantStatus != TenantStatusCode.Active)
+                        {
+                            return Rejected($"Tenant '{validated.TenantName}' is suspended.");
+                        }
                     }
 
                     if (validated.Input is { } payload)
@@ -247,9 +254,13 @@ internal sealed class UpsertScheduleHandler(
                 );
 
                 var saved = rows[0];
+                if (saved.Action == ControlAction.Rejected)
+                {
+                    return Rejected($"Tenant '{validated.TenantName}' is suspended or does not exist.");
+                }
                 return new UpsertScheduleResponse(
-                    ControlAction.Applied,
-                    Created: isNew,
+                    saved.Action,
+                    Created: saved.Action == ControlAction.Applied && isNew,
                     saved.Status,
                     saved.PausedUntilUtc,
                     saved.NextOccurrenceAtUtc,
@@ -339,10 +350,6 @@ internal sealed class UpsertScheduleHandler(
                 if (span < TimeSpan.FromSeconds(1))
                 {
                     throw new ArgumentException($"Interval '{expression}' must be at least 1 second.", nameof(request));
-                }
-                if (span.Ticks % TimeSpan.TicksPerMillisecond != 0)
-                {
-                    throw new ArgumentException($"Interval '{expression}' must have whole-millisecond precision.", nameof(request));
                 }
             }
             else
@@ -517,4 +524,10 @@ internal sealed class UpsertScheduleHandler(
 
 /// <summary>The resulting state row returned by <c>UpsertSchedule</c>.</summary>
 [DbProjection(ByName = true)]
-internal sealed record UpsertScheduleRow(ScheduleStatusCode Status, DateTime? PausedUntilUtc, DateTime? NextOccurrenceAtUtc, long Version);
+internal sealed record UpsertScheduleRow(
+    ControlAction Action,
+    ScheduleStatusCode? Status,
+    DateTime? PausedUntilUtc,
+    DateTime? NextOccurrenceAtUtc,
+    long? Version
+);

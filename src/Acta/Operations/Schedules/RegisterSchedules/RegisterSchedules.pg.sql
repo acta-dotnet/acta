@@ -117,7 +117,7 @@ INSERT INTO {{schema}}.events (
 SELECT
     40 /* EventCode.ScheduleRetimed */, now(), @p_namespace_id,
     4 /* EntityCode.Job */, s.job_id,
-    s.definition_id, j.tenant_id, j.lineage_root_job_id,
+    s.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint) AS src(definition_id, schedule_name, timing_fingerprint)
@@ -125,47 +125,64 @@ INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND 
 INNER JOIN {{schema}}.jobs AS j ON j.job_id = s.job_id
 INNER JOIN {{schema}}.jobs_state AS r ON r.job_id = s.job_id
 WHERE
-    s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
-    AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
+    (
+        s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+        AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */)
+    )
+    OR (s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */ AND s.timing_fingerprint = 'retired');
 
 -- A schedule with no slot records its retime against its definition.
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     entity_code, entity_id,
-    definition_id,
+    definition_id, tenant_id,
     details_format_id, details
 )
 SELECT
     40 /* EventCode.ScheduleRetimed */, now(), @p_namespace_id,
     3 /* EntityCode.Definition */, s.definition_id,
-    s.definition_id,
+    s.definition_id, s.tenant_id,
     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint) AS src(definition_id, schedule_name, timing_fingerprint)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 WHERE
     s.job_id IS NULL
-    AND s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
-    AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
+    AND (
+        (
+            s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+            AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */)
+        )
+        OR (s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */ AND s.timing_fingerprint = 'retired')
+    );
 
--- The cursor is written on a retime, from the plan, and on a comeback from orphaning, which the plan seeded from now. A
--- cursor the plan copied from the stored one is never written back: the plan read it unlocked, and another host's
--- admission may have moved it since, to NULL when it admitted the last occurrence.
+-- The cursor is written on a retime, from the plan, on a comeback from orphaning, and when reviving retired dynamic
+-- schedules. A suspended tenant's dynamic schedule stays parked out of ix_schedules_state_due until resumed.
 UPDATE {{schema}}.schedules_state AS st
 SET
     next_occurrence_at_utc = src.next_occurrence_at_utc,
-    next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN s.paused_until_utc ELSE src.next_occurrence_at_utc END,
+    next_evaluation_at_utc = CASE
+        WHEN s.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN s.paused_until_utc
+        WHEN tn.tenant_status_code IS NOT NULL AND tn.tenant_status_code <> 10 /* TenantStatusCode.Active */ THEN NULL
+        ELSE src.next_occurrence_at_utc
+    END,
     evaluation_status_code = CASE WHEN src.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatusCode.Exhausted */ ELSE 10 /* ScheduleEvaluationStatusCode.Scheduled */ END,
     version = st.version + 1,
     modified_at_utc = now()
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint, @p_s_next_occurrence_at_utc)
     AS src(definition_id, schedule_name, timing_fingerprint, next_occurrence_at_utc)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
+LEFT JOIN {{schema}}.tenants AS tn ON tn.tenant_id = s.tenant_id
 WHERE
     st.schedule_id = s.schedule_id
-    AND s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
     AND (
-        s.timing_fingerprint <> src.timing_fingerprint
-        OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
+        (
+            s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+            AND (
+                s.timing_fingerprint <> src.timing_fingerprint
+                OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
+            )
+        )
+        OR (s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */ AND s.timing_fingerprint = 'retired')
     );
 
 -- A parked schedule waits for a settlement, or for the wake its pausing expiry set. A declaration that changes its
@@ -248,6 +265,21 @@ WHERE
         OR tgt.end_before_utc IS DISTINCT FROM src.end_before_utc
         OR tgt.description IS DISTINCT FROM src.description
     );
+
+-- Revive dynamic schedules whose definition was previously retired: restore only their fingerprint without touching
+-- their runtime expression, tenant, input, or pause state.
+UPDATE {{schema}}.schedules AS tgt
+SET
+    timing_fingerprint = src.timing_fingerprint,
+    modified_at_utc = now(),
+    version = tgt.version + 1
+FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint)
+    AS src(definition_id, schedule_name, timing_fingerprint)
+WHERE
+    tgt.definition_id = src.definition_id
+    AND tgt.schedule_name = src.schedule_name
+    AND tgt.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */
+    AND tgt.timing_fingerprint = 'retired';
 
 INSERT INTO {{schema}}.schedules (
     namespace_id,
@@ -373,7 +405,7 @@ recorded AS (
         36 /* EventCode.ScheduleOrphaned */, now(), @p_namespace_id,
         CASE WHEN o.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
         COALESCE(o.job_id, o.definition_id),
-        o.definition_id, j.tenant_id, j.lineage_root_job_id,
+        o.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
         COALESCE(r.execution_number, 0),
         1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || o.schedule_name || '"}', 'UTF8')
     FROM orphaned AS o

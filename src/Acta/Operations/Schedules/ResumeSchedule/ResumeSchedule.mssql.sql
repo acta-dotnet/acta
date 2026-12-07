@@ -76,7 +76,7 @@ BEGIN TRY
         @ns = js.namespace_id,
         @def = js.definition_id,
         @tenant = COALESCE(j.tenant_id, js.tenant_id),
-        @lineage = j.lineage_root_job_id
+        @lineage = COALESCE(j.lineage_root_job_id, j.job_id)
     FROM {{schema}}.schedules js
     LEFT JOIN {{schema}}.jobs j ON j.job_id = js.job_id
     WHERE js.schedule_id = @p_schedule_id;

@@ -329,6 +329,83 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
     }
 
+    [Theory(
+        DisplayName = "Under Pause on a PerOccurrence definition, one tenant's failing dynamic schedule pauses only that tenant's schedule"
+    )]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Per_occurrence_pause_policy_isolates_tenant_schedules(bool lostAttempt)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var workerId = await ChaosSpecHelpers.WorkerIdAsync(Db, ns, ct);
+        var tenants = Services.GetRequiredService<IJobs>().Tenants;
+
+        var acme = Unique("acme");
+        var globex = Unique("globex");
+        var acmeId = (await tenants.RegisterAsync(acme, ct: ct)).TenantId;
+        await tenants.RegisterAsync(globex, ct: ct);
+
+        var acmeLookup = new ScheduleLookup(TestNamespace, FiringFailurePolicyManifest.PerOccurrenceBatchJobName, "acme-sched");
+        var globexLookup = new ScheduleLookup(TestNamespace, FiringFailurePolicyManifest.PerOccurrenceBatchJobName, "globex-sched");
+        Assert.Equal(
+            ControlAction.Applied,
+            (
+                await Schedules.UpsertAsync(
+                    acmeLookup,
+                    new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: acme, MaxOutstanding: 2),
+                    ct
+                )
+            ).Action
+        );
+        Assert.Equal(
+            ControlAction.Applied,
+            (
+                await Schedules.UpsertAsync(
+                    globexLookup,
+                    new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: globex, MaxOutstanding: 2),
+                    ct
+                )
+            ).Action
+        );
+
+        var acmeSchedule = (await Schedules.GetAsync(acmeLookup, ct))!;
+        var globexSchedule = (await Schedules.GetAsync(globexLookup, ct))!;
+
+        var trig = await Schedules.TriggerAsync(acmeLookup, ct: ct);
+        Assert.Equal(ControlAction.Applied, trig.Action);
+        var acmeRoot = await Db.From<JobEntity>().Where(j => j.JobRef == trig.JobRef!.Value.Value).SingleOrDefaultAsync(ct);
+        Assert.NotNull(acmeRoot);
+
+        if (lostAttempt)
+        {
+            await LoseTheAttemptAsync(acmeRoot.Id, workerId, ns, ct);
+        }
+        else
+        {
+            Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(acmeRoot.Id, ct));
+        }
+
+        // Only acme's schedule paused; globex's dynamic schedule and the declared sibling schedule stay Active.
+        var acmeAfter = await Db.From<ScheduleEntity>().Where(s => s.Id == acmeSchedule.ScheduleId).SingleOrDefaultAsync(ct);
+        var acmeStateAfter = await Db.From<ScheduleStateEntity>().Where(s => s.Id == acmeSchedule.ScheduleId).SingleOrDefaultAsync(ct);
+        var globexAfter = await Db.From<ScheduleEntity>().Where(s => s.Id == globexSchedule.ScheduleId).SingleOrDefaultAsync(ct);
+        var globexStateAfter = await Db.From<ScheduleStateEntity>().Where(s => s.Id == globexSchedule.ScheduleId).SingleOrDefaultAsync(ct);
+
+        Assert.Equal(ScheduleStatusCode.Paused, acmeAfter!.Status);
+        Assert.Null(acmeStateAfter!.NextEvaluationAtUtc);
+        Assert.Equal(ScheduleStatusCode.Active, globexAfter!.Status);
+        Assert.NotNull(globexStateAfter!.NextEvaluationAtUtc);
+
+        var pausedEvents = await Db.From<EventEntity>()
+            .Where(e => e.NamespaceId == ns && e.DefinitionId == acmeSchedule.DefinitionId && e.EventCode == EventCode.SchedulePaused)
+            .ToListAsync(ct);
+        var ev = Assert.Single(pausedEvents);
+        Assert.Equal("acme-sched", EventDetail(ev, "schedule"));
+        Assert.Equal("firing-failed", EventDetail(ev, "reason"));
+        Assert.Equal(acmeId, ev.TenantId);
+    }
+
     private async Task<(ScheduleEntity Config, ScheduleStateEntity State)> ScheduleAsync(string jobName, CancellationToken ct)
     {
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];

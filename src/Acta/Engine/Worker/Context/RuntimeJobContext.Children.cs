@@ -107,10 +107,11 @@ internal sealed partial class RuntimeJobContext
     }
 
     private protected override async Task<IReadOnlyDictionary<string, SignalCheckpointState>?> ListSetChildLatchesCoreAsync(
+        IReadOnlyList<string> latchNames,
         CancellationToken ct
     )
     {
-        var listed = await FencedAsync(() => executionStore.ListJobChildLatchesAsync(Fence, ct));
+        var listed = await FencedAsync(() => executionStore.ListJobChildLatchesAsync(Fence, latchNames, ct));
         if (listed.Latches.Count == 0)
         {
             return null;

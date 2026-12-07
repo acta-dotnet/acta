@@ -275,7 +275,7 @@ FROM (
         CASE WHEN x.ord = 6 THEN g.trigger_actor END AS actor,
         CASE WHEN g.job_id IS NOT NULL THEN g.job_id WHEN x.ord IN (3, 6) THEN root.job_id END AS on_job,
         js.definition_id, COALESCE(j.tenant_id, js.tenant_id) AS tenant_id,
-        CASE WHEN g.job_id IS NOT NULL THEN j.lineage_root_job_id WHEN x.ord IN (3, 6) THEN NULL ELSE root.job_id END AS lineage_root_job_id,
+        COALESCE(j.lineage_root_job_id, j.job_id, root.job_id) AS lineage_root_job_id,
         COALESCE(r.execution_number, 0) AS execution_number,
         COALESCE(j.event_recording_code, jd.event_recording_code_effective) AS event_recording_code
     FROM (

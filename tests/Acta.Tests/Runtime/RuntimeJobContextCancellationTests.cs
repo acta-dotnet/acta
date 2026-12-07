@@ -288,9 +288,81 @@ public sealed class RuntimeJobContextCancellationTests
         Assert.Equal(["s3"], startStepNames);
     }
 
+    [Fact]
+    public async Task Async_fenced_step_preload_propagates_ExecutionFencedException_not_TaskCanceledException()
+    {
+        var db = new ScriptedSession(
+            async (call, _) =>
+            {
+                if (call.Stem == "ListSucceededJobSteps")
+                {
+                    await Task.Yield();
+                    throw new ExecutionFencedException("superseded attempt");
+                }
+                throw new NotSupportedException(call.Stem);
+            }
+        );
+
+        var claimed = new ClaimedJob(
+            JobId: 42,
+            JobRef: JobRef.New(),
+            DefinitionId: 1,
+            TenantId: null,
+            ExecutionNumber: 2,
+            CorrelationKey: null,
+            ConcurrencyKey: null,
+            InputFormatId: 0,
+            Input: ReadOnlyMemory<byte>.Empty,
+            NextRunAtUtc: null,
+            CreatedAtUtc: DateTime.UtcNow,
+            FailureCount: 0
+        );
+        using var inFlight = new InFlightJob(claimed, leaseRunway: null, CancellationToken.None);
+        var ctx = Context(db, inFlight.AttemptToken, executionNumber: 2, inFlightJob: inFlight);
+
+        await Assert.ThrowsAsync<ExecutionFencedException>(() =>
+            ctx.RunStepAsync("s1", _ => throw new InvalidOperationException("must not run"))
+        );
+        Assert.True(ctx.Fenced);
+        Assert.True(ctx.CancellationToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task Synchronous_step_preload_fault_is_not_permanently_cached()
+    {
+        var preloadCalls = 0;
+        var db = new ScriptedSession(call =>
+        {
+            if (call.Stem == "ListSucceededJobSteps")
+            {
+                if (Interlocked.Increment(ref preloadCalls) == 1)
+                {
+                    throw new InvalidOperationException("transient sync preload failure");
+                }
+                return new[] { new ListSucceededJobStepsItem("s1", JobPayloadFormat.None.Id, null) };
+            }
+            throw new NotSupportedException(call.Stem);
+        });
+
+        var ctx = Context(db, CancellationToken.None, executionNumber: 2);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ctx.RunStepAsync("s1", _ => throw new InvalidOperationException("must not run"))
+        );
+
+        // Next call must retry the preload rather than re-throwing the faulted task forever.
+        await ctx.RunStepAsync("s1", _ => throw new InvalidOperationException("must replay after retry"));
+        Assert.Equal(2, Volatile.Read(ref preloadCalls));
+    }
+
     private static AccessJobCheckpointAction Action(BoundCall call) => (AccessJobCheckpointAction)call.Get(ActaSchema.Sql.CheckpointAction);
 
-    private static RuntimeJobContext Context(ScriptedSession db, CancellationToken attempt, long executionNumber = 1) =>
+    private static RuntimeJobContext Context(
+        ScriptedSession db,
+        CancellationToken attempt,
+        long executionNumber = 1,
+        InFlightJob? inFlightJob = null
+    ) =>
         new(
             new ClaimedJob(
                 JobId: 42,
@@ -318,7 +390,8 @@ public sealed class RuntimeJobContextCancellationTests
             ScriptedSession.Unreachable.GetRequiredService<LocksOperations>(),
             ct: attempt,
             firing: null,
-            deadlineAtUtc: null
+            deadlineAtUtc: null,
+            inFlightJob: inFlightJob
         );
 
     // StartJobStep yields an Invoke decision so the body runs; CompleteJobStep records what the body ended in.

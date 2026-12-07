@@ -1,13 +1,52 @@
 -- Runs in the caller's owned write transaction; SQLite's single writer serializes every write.
-INSERT INTO {{schema}}.tenants (tenant_name, display_name, description, tenant_status_code)
-SELECT @p_tenant_name, NULL, NULL, 10 /* TenantStatusCode.Active */
-WHERE @p_tenant_name IS NOT NULL
-ON CONFLICT (tenant_name) DO NOTHING;
-
+-- Resolve an existing Active tenant when named; unknown or suspended tenants are rejected without creating rows.
 DROP TABLE IF EXISTS temp._us_ctx;
 CREATE TEMP TABLE _us_ctx AS
 SELECT
-    (SELECT t.tenant_id FROM {{schema}}.tenants t WHERE @p_tenant_name IS NOT NULL AND t.tenant_name = @p_tenant_name) AS tenant_id;
+    resolved.tenant_id,
+    CASE WHEN @p_tenant_name IS NULL OR resolved.tenant_id IS NOT NULL THEN 1 ELSE 0 END AS tenant_ok,
+    CASE
+        WHEN @p_tenant_name IS NOT NULL AND resolved.tenant_id IS NULL THEN 0
+        WHEN @p_existing_schedule_id IS NULL THEN 1
+        WHEN @p_retime = 1 OR @p_wake_parked = 1 THEN 1
+        WHEN EXISTS (
+            SELECT 1
+            FROM {{schema}}.schedules s
+            WHERE
+                s.schedule_id = @p_existing_schedule_id
+                AND s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */
+                AND (
+                    s.expression IS NOT @p_expression
+                    OR s.time_zone_id IS NOT @p_time_zone_id
+                    OR s.expression_kind_code IS NOT @p_expression_kind_code
+                    OR s.misfire_strategy_code IS NOT @p_misfire_strategy_code
+                    OR s.interval_anchor_at_utc IS NOT @p_interval_anchor_at_utc
+                    OR s.timing_fingerprint IS NOT @p_timing_fingerprint
+                    OR s.max_outstanding IS NOT @p_max_outstanding
+                    OR s.full_behavior_code IS NOT @p_full_behavior_code
+                    OR s.expire_after_seconds IS NOT @p_expire_after_seconds
+                    OR s.expire_action_code IS NOT @p_expire_action_code
+                    OR s.availability_calendar_name IS NOT @p_availability_calendar_name
+                    OR s.start_at_utc IS NOT @p_start_at_utc
+                    OR s.end_before_utc IS NOT @p_end_before_utc
+                    OR s.tenant_id IS NOT resolved.tenant_id
+                    OR s.input_format_id IS NOT @p_input_format_id
+                    OR s.input IS NOT @p_input
+                    OR s.description IS NOT @p_description
+                )
+        ) THEN 1
+        ELSE 0
+    END AS changed
+FROM (
+    SELECT (
+        SELECT t.tenant_id
+        FROM {{schema}}.tenants t
+        WHERE
+            @p_tenant_name IS NOT NULL
+            AND t.tenant_name = @p_tenant_name
+            AND t.tenant_status_code = 10 /* TenantStatusCode.Active */
+    ) AS tenant_id
+) resolved;
 
 INSERT INTO {{schema}}.jobs (
     job_kind_code,
@@ -35,8 +74,10 @@ SELECT
     NULL,
     jd.event_recording_code_effective
 FROM {{schema}}.definitions jd
+CROSS JOIN temp._us_ctx ctx
 WHERE
-    @p_scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
+    ctx.changed = 1
+    AND @p_scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
     AND jd.definition_id = @p_definition_id
 ON CONFLICT (definition_id) WHERE job_kind_code = 20 /* JobKindCode.Permanent */ DO NOTHING;
 
@@ -44,8 +85,10 @@ DROP TABLE IF EXISTS temp._us_slot;
 CREATE TEMP TABLE _us_slot AS
 SELECT j.job_id AS slot_id
 FROM {{schema}}.jobs j
+CROSS JOIN temp._us_ctx ctx
 WHERE
-    @p_scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
+    ctx.changed = 1
+    AND @p_scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
     AND j.definition_id = @p_definition_id
     AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
 
@@ -121,19 +164,25 @@ SELECT
     @p_availability_calendar_name,
     @p_start_at_utc,
     @p_end_before_utc,
-    (SELECT tenant_id FROM temp._us_ctx),
+    ctx.tenant_id,
     @p_input_format_id,
     @p_input,
     10 /* ScheduleStatusCode.Active */,
     NULL,
     @p_description
-WHERE @p_existing_schedule_id IS NULL;
+FROM temp._us_ctx ctx
+WHERE ctx.changed = 1 AND @p_existing_schedule_id IS NULL;
 
 DROP TABLE IF EXISTS temp._us_id;
 CREATE TEMP TABLE _us_id AS
 SELECT COALESCE(
     @p_existing_schedule_id,
-    (SELECT s.schedule_id FROM {{schema}}.schedules s WHERE s.definition_id = @p_definition_id AND s.schedule_name = @p_schedule_name)
+    (
+        SELECT s.schedule_id
+        FROM {{schema}}.schedules s
+        CROSS JOIN temp._us_ctx ctx
+        WHERE ctx.changed = 1 AND s.definition_id = @p_definition_id AND s.schedule_name = @p_schedule_name
+    )
 ) AS schedule_id;
 
 INSERT INTO {{schema}}.schedules_state (
@@ -154,7 +203,8 @@ SELECT
     0,
     0
 FROM temp._us_id u
-WHERE @p_existing_schedule_id IS NULL;
+CROSS JOIN temp._us_ctx ctx
+WHERE ctx.changed = 1 AND @p_existing_schedule_id IS NULL;
 
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
@@ -167,14 +217,16 @@ SELECT
     40 /* EventCode.ScheduleRetimed */, {{now}}, @p_namespace_id,
     CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(s.job_id, s.definition_id),
-    s.definition_id, (SELECT tenant_id FROM temp._us_ctx), j.lineage_root_job_id,
+    s.definition_id, ctx.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     @p_actor, 1 /* JobPayloadFormat.Json */, @p_retimed_details
 FROM {{schema}}.schedules s
+CROSS JOIN temp._us_ctx ctx
 LEFT JOIN {{schema}}.jobs j ON j.job_id = s.job_id
 LEFT JOIN {{schema}}.jobs_state r ON r.job_id = s.job_id
 WHERE
-    @p_existing_schedule_id IS NOT NULL
+    ctx.changed = 1
+    AND @p_existing_schedule_id IS NOT NULL
     AND @p_retime = 1
     AND s.schedule_id = @p_existing_schedule_id;
 
@@ -186,6 +238,7 @@ SET
     version = st.version + 1,
     modified_at_utc = {{now}}
 FROM {{schema}}.schedules s
+INNER JOIN temp._us_ctx ctx ON ctx.changed = 1
 WHERE
     @p_existing_schedule_id IS NOT NULL
     AND @p_retime = 1
@@ -199,10 +252,30 @@ SET
     version = version + 1,
     modified_at_utc = {{now}}
 WHERE
-    @p_existing_schedule_id IS NOT NULL
+    (SELECT ctx.changed FROM temp._us_ctx ctx) = 1
+    AND @p_existing_schedule_id IS NOT NULL
     AND @p_retime = 0
     AND @p_wake_parked = 1
     AND schedule_id = @p_existing_schedule_id;
+
+-- Reassigning a tenant-parked schedule to an Active tenant (or tenantless) without retiming must restore its due cursor.
+UPDATE {{schema}}.schedules_state AS st
+SET
+    next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN s.paused_until_utc ELSE st.next_occurrence_at_utc END,
+    version = st.version + 1,
+    modified_at_utc = {{now}}
+FROM {{schema}}.schedules s
+INNER JOIN temp._us_ctx ctx ON ctx.changed = 1
+WHERE
+    @p_existing_schedule_id IS NOT NULL
+    AND @p_retime = 0
+    AND @p_wake_parked = 0
+    AND st.schedule_id = @p_existing_schedule_id
+    AND s.schedule_id = st.schedule_id
+    AND st.next_evaluation_at_utc IS NULL
+    AND st.evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */
+    AND st.next_occurrence_at_utc IS NOT NULL
+    AND (s.schedule_status_code <> 30 /* ScheduleStatusCode.Paused */ OR s.paused_until_utc IS NOT NULL);
 
 UPDATE {{schema}}.schedules
 SET
@@ -219,14 +292,15 @@ SET
     availability_calendar_name = @p_availability_calendar_name,
     start_at_utc = @p_start_at_utc,
     end_before_utc = @p_end_before_utc,
-    tenant_id = (SELECT tenant_id FROM temp._us_ctx),
+    tenant_id = (SELECT ctx.tenant_id FROM temp._us_ctx ctx),
     input_format_id = @p_input_format_id,
     input = @p_input,
     description = @p_description,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
-    @p_existing_schedule_id IS NOT NULL
+    (SELECT ctx.changed FROM temp._us_ctx ctx) = 1
+    AND @p_existing_schedule_id IS NOT NULL
     AND schedule_id = @p_existing_schedule_id
     AND schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */;
 
@@ -241,19 +315,27 @@ SELECT
     49 /* EventCode.ScheduleUpserted */, {{now}}, @p_namespace_id,
     CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(s.job_id, s.definition_id),
-    s.definition_id, s.tenant_id, j.lineage_root_job_id,
+    s.definition_id, s.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM temp._us_id u
+CROSS JOIN temp._us_ctx ctx
 JOIN {{schema}}.schedules s ON s.schedule_id = u.schedule_id
 LEFT JOIN {{schema}}.jobs j ON j.job_id = s.job_id
-LEFT JOIN {{schema}}.jobs_state r ON r.job_id = s.job_id;
+LEFT JOIN {{schema}}.jobs_state r ON r.job_id = s.job_id
+WHERE ctx.changed = 1;
 
 SELECT
+    CASE
+        WHEN ctx.tenant_ok = 0 THEN 3 /* ControlAction.Rejected */
+        WHEN ctx.changed = 1 THEN 1 /* ControlAction.Applied */
+        ELSE 6 /* ControlAction.AlreadyInState */
+    END AS action,
     s.schedule_status_code AS status,
     s.paused_until_utc,
     st.next_occurrence_at_utc,
     s.version AS version
-FROM temp._us_id u
-JOIN {{schema}}.schedules s ON s.schedule_id = u.schedule_id
-JOIN {{schema}}.schedules_state st ON st.schedule_id = s.schedule_id;
+FROM temp._us_ctx ctx
+LEFT JOIN temp._us_id u ON ctx.tenant_ok = 1
+LEFT JOIN {{schema}}.schedules s ON s.schedule_id = u.schedule_id
+LEFT JOIN {{schema}}.schedules_state st ON st.schedule_id = s.schedule_id;

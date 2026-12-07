@@ -188,18 +188,121 @@ public sealed class ActaHostTests
         );
 
         var handle = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(Namespace, "chaos-holding", JobPayload.None), ct);
-        await TestJobs.ChaosProbes.WaitStartedAsync(handle.JobId, ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
+        try
+        {
+            await TestJobs.ChaosProbes.WaitStartedAsync(handle.JobId, ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
 
-        var stopTask = host.StopAsync(CancellationToken.None);
-        var disposeTask = host.DisposeAsync().AsTask();
+            var stopTask = host.StopAsync(CancellationToken.None);
+            var disposeTask = host.DisposeAsync().AsTask();
 
-        // While the handler is still running inside StopAsync's drain, DisposeAsync must NOT finish early.
-        await Task.Delay(TimeSpan.FromMilliseconds(100), ct);
-        Assert.False(stopTask.IsCompleted);
-        Assert.False(disposeTask.IsCompleted);
+            // While the handler is still running inside StopAsync's drain, DisposeAsync must NOT finish early.
+            await Task.Delay(TimeSpan.FromMilliseconds(100), ct);
+            Assert.False(stopTask.IsCompleted);
+            Assert.False(disposeTask.IsCompleted);
 
-        TestJobs.ChaosProbes.Release(handle.JobId);
-        await Task.WhenAll(stopTask, disposeTask).WaitAsync(TimeSpan.FromSeconds(15), ct);
+            TestJobs.ChaosProbes.Release(handle.JobId);
+            await Task.WhenAll(stopTask, disposeTask).WaitAsync(TimeSpan.FromSeconds(15), ct);
+        }
+        finally
+        {
+            TestJobs.ChaosProbes.Release(handle.JobId);
+            TestJobs.ChaosProbes.Reset(handle.JobId);
+        }
+    }
+
+    [Fact]
+    public async Task DisposeAsync_timeout_cancels_drain_and_completes_cleanly_under_concurrent_StopAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var host = await ActaHost.OpenSqliteEphemeralAsync(
+            j =>
+            {
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
+                j.AddWorker<TestJobs.TestJobsManifest>();
+                j.ConfigureOptions(o => o.Advanced.RunSystemJobs = false);
+            },
+            ct: ct
+        );
+        host.DisposeTimeout = TimeSpan.FromMilliseconds(150);
+
+        var handle = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(Namespace, "chaos-holding", JobPayload.None), ct);
+        try
+        {
+            await TestJobs.ChaosProbes.WaitStartedAsync(handle.JobId, ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
+
+            // Unbounded StopAsync races with DisposeAsync's timeout; DisposeAsync must cancel the shared drain and
+            // wait for DrainCoreAsync to finish before disposing _lifetimeCts / _services (no ObjectDisposedException).
+            var stopTask = host.StopAsync(CancellationToken.None);
+            var disposeTask = host.DisposeAsync().AsTask();
+
+            await Task.WhenAll(stopTask, disposeTask).WaitAsync(TimeSpan.FromSeconds(15), ct);
+        }
+        finally
+        {
+            TestJobs.ChaosProbes.Release(handle.JobId);
+            TestJobs.ChaosProbes.Reset(handle.JobId);
+        }
+    }
+
+    [Fact]
+    public async Task Solo_DisposeAsync_timeout_cancels_drain_and_exits_without_throwing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var host = await ActaHost.OpenSqliteEphemeralAsync(
+            j =>
+            {
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
+                j.AddWorker<TestJobs.TestJobsManifest>();
+                j.ConfigureOptions(o => o.Advanced.RunSystemJobs = false);
+            },
+            ct: ct
+        );
+        host.DisposeTimeout = TimeSpan.FromMilliseconds(150);
+
+        var handle = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(Namespace, "chaos-holding", JobPayload.None), ct);
+        try
+        {
+            await TestJobs.ChaosProbes.WaitStartedAsync(handle.JobId, ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
+            await host.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(15), ct);
+        }
+        finally
+        {
+            TestJobs.ChaosProbes.Release(handle.JobId);
+            TestJobs.ChaosProbes.Reset(handle.JobId);
+        }
+    }
+
+    [Fact]
+    public async Task StopAsync_timeout_cancels_shared_drain_so_subsequent_StopAsync_completes_promptly()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await ActaHost.OpenSqliteEphemeralAsync(
+            j =>
+            {
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
+                j.AddWorker<TestJobs.TestJobsManifest>();
+                j.ConfigureOptions(o => o.Advanced.RunSystemJobs = false);
+            },
+            ct: ct
+        );
+
+        var handle = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(Namespace, "chaos-holding", JobPayload.None), ct);
+        try
+        {
+            await TestJobs.ChaosProbes.WaitStartedAsync(handle.JobId, ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
+
+            using var stopCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.StopAsync(stopCts.Token));
+
+            // StopAsync's timeout must have canceled the shared drain CTS so a subsequent unbounded StopAsync
+            // finishes promptly without hanging on the held handler.
+            await host.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5), ct);
+        }
+        finally
+        {
+            TestJobs.ChaosProbes.Release(handle.JobId);
+            TestJobs.ChaosProbes.Reset(handle.JobId);
+        }
     }
 
     [Fact]

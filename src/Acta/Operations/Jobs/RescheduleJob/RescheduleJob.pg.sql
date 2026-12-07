@@ -53,7 +53,7 @@ FROM set_config('acta.reschedule_job_decision', COALESCE((
             ) AS applies
         FROM (
             SELECT
-                r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, j.lineage_root_job_id,
+                r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
                 j.definition_id, j.tenant_id, r.execution_number,
                 -- A laned job is rescheduled Blocked while another member runs, or when it was not running and an older
                 -- member is unfinished.

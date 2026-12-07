@@ -85,7 +85,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                         )
                         : await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, install, token);
 
-                if (server == PostgresServer.PostgreSql)
+                if (server == PostgresServer.PostgreSql && result.Count > 0)
                 {
                     await ApplyNativeStorageParametersAsync(conn, schema, token);
                 }
@@ -373,10 +373,10 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
 
     /// <summary>
     /// Applies native PostgreSQL heap reloptions (<c>fillfactor</c> and tighter autovacuum thresholds) on native
-    /// PostgreSQL only, keeping the shared SQL init script free of <c>DO $$</c> blocks and PG-only reloptions that
-    /// CockroachDB and YugabyteDB reject. Inspects <c>pg_class.reloptions</c> parameter-name presence first so
-    /// already-tuned schemas take zero <c>ALTER TABLE</c> locks and intentional DBA overrides are never overwritten,
-    /// while DBA-provisioned or crash-interrupted schemas self-heal missing keys.
+    /// PostgreSQL only, when migrations were actually applied, keeping the shared SQL init script free of <c>DO $$</c>
+    /// blocks and PG-only reloptions that CockroachDB and YugabyteDB reject. Inspects <c>pg_class.reloptions</c> for
+    /// plain heap tables (<c>relkind = 'r'</c>) so partitioned parents are skipped, already-tuned schemas take zero
+    /// <c>ALTER TABLE</c> locks, and intentional DBA overrides (including <c>RESET</c>) are never overwritten on no-op starts.
     /// </summary>
     internal static async Task ApplyNativeStorageParametersAsync(NpgsqlConnection conn, string schema, CancellationToken ct)
     {
@@ -456,15 +456,24 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             }
 
             HashSet<string>? existingKeys = null;
-            if (currentRelOptions is not null && currentRelOptions.TryGetValue(entity.TableName, out var existing) && existing.Count > 0)
+            if (currentRelOptions is not null)
             {
-                existingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var entry in existing)
+                if (!currentRelOptions.TryGetValue(entity.TableName, out var existing))
                 {
-                    var key = ExtractRelOptionKey(entry);
-                    if (key.Length > 0)
+                    // Absent from plain heap tables (relkind = 'r'), e.g. a DBA-partitioned parent (relkind = 'p').
+                    continue;
+                }
+
+                if (existing.Count > 0)
+                {
+                    existingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var entry in existing)
                     {
-                        existingKeys.Add(key);
+                        var key = ExtractRelOptionKey(entry);
+                        if (key.Length > 0)
+                        {
+                            existingKeys.Add(key);
+                        }
                     }
                 }
             }

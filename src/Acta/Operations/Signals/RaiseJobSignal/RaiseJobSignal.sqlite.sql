@@ -134,7 +134,7 @@ SELECT
     j.job_id,
     j.definition_id,
     j.tenant_id,
-    j.lineage_root_job_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     CASE
         WHEN EXISTS (SELECT 1 FROM temp._raise_expired)
@@ -196,7 +196,7 @@ SELECT
     j.job_id,
     j.definition_id,
     j.tenant_id,
-    j.lineage_root_job_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     (SELECT m.message FROM temp._raise_landing m),
     @p_actor,

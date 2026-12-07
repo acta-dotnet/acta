@@ -24,15 +24,12 @@ SELECT
     s.expression_kind_code AS expression_kind,
     s.interval_anchor_at_utc,
     s.timing_fingerprint,
-    s.paused_until_utc,
-    s.version AS schedule_version,
     s.max_outstanding,
     s.full_behavior_code AS full_behavior,
     s.expire_after_seconds,
     s.expire_action_code AS expire_action,
     st.next_occurrence_at_utc,
     st.evaluation_status_code AS evaluation_status,
-    t.tenant_id,
     t.tenant_status_code AS tenant_status,
     (now() AT TIME ZONE 'UTC') AS now_utc
 FROM {{schema}}.namespaces n

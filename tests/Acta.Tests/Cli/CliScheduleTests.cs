@@ -181,6 +181,8 @@ public sealed class CliScheduleTests
                 ct
             );
 
+            await host.Jobs.Tenants.RegisterAsync("acme", ct: ct);
+
             // 1. Upsert dynamic schedule via CLI (plain output).
             var (upsertExit, upsertOut, upsertErr) = await ExecAsync(
                 host.Jobs,

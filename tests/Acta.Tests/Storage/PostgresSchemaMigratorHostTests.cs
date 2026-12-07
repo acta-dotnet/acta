@@ -164,4 +164,33 @@ public sealed class PostgresSchemaMigratorHostTests
             )
         );
     }
+
+    [Fact]
+    public void Stale_auto_prepared_result_type_error_is_retryable_while_other_0A000_errors_are_not()
+    {
+        var byRoutine = new PostgresException(
+            "cached plan must not change result type",
+            "ERROR",
+            "ERROR",
+            PostgresErrorCodes.FeatureNotSupported,
+            routine: "RevalidateCachedQuery"
+        );
+        var byMessage = new PostgresException(
+            "cached plan must not change result type",
+            "ERROR",
+            "ERROR",
+            PostgresErrorCodes.FeatureNotSupported
+        );
+        var unrelatedFeatureNotSupported = new PostgresException(
+            "cannot truncate a table referenced in a foreign key constraint",
+            "ERROR",
+            "ERROR",
+            PostgresErrorCodes.FeatureNotSupported,
+            routine: "ExecuteTruncate"
+        );
+
+        Assert.True(PostgresDialect.IsTransientConflictException(byRoutine));
+        Assert.True(PostgresDialect.IsTransientConflictException(byMessage));
+        Assert.False(PostgresDialect.IsTransientConflictException(unrelatedFeatureNotSupported));
+    }
 }

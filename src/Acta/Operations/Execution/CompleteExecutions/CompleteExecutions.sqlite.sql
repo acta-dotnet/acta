@@ -48,7 +48,7 @@ SELECT
     j.parent_job_id,
     'sys.child.' || replace(j.job_ref, '-', '') AS latch_name,
     j.namespace_id,
-    j.lineage_root_job_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
     j.definition_id,
     j.tenant_id,
     j.event_recording_code,
@@ -253,9 +253,9 @@ FROM (
 ) c
 WHERE st.schedule_id = c.schedule_id;
 
-/* The definition's firing failure policy: a firing that failed for good (a spent budget, the slot back to Idle; a
-   charged root landed Failed) pauses every active schedule of the definition, with the reason as the pause message,
-   until an operator resumes them. A held or stopped slot is not a failed firing; two in a batch pause each once. */
+/* Firing failure policy: a failed firing (spent budget back to Idle; charged root Failed) pauses only the failing
+   schedule on PerOccurrence (isolating tenants) and every active schedule on the slot for Permanent until resumed.
+   A held or stopped slot is not a failed firing; two in a batch pause each once. */
 CREATE TEMP TABLE IF NOT EXISTS _ces_policy_paused (
     schedule_id INTEGER,
     schedule_name TEXT,
@@ -271,11 +271,13 @@ DELETE FROM temp._ces_policy_paused WHERE 1 = 1;
 
 INSERT INTO temp._ces_policy_paused
 SELECT js.schedule_id, js.schedule_name, MIN(j.job_id) AS job_id, j.namespace_id, j.definition_id, j.tenant_id,
-    j.lineage_root_job_id, d.execution_number
+    COALESCE(j.lineage_root_job_id, j.job_id), d.execution_number
 FROM temp._ces_done d
 INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
 INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-INNER JOIN {{schema}}.schedules js ON js.definition_id = jd.definition_id
+INNER JOIN {{schema}}.schedules js
+    ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
+    OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
 WHERE
     (
         (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.to_status = 40 /* JobStatusCode.Idle */ AND d.succeeded = 0)
@@ -480,7 +482,7 @@ INSERT INTO {{schema}}.events (
     event_message, details_format_id, details)
 SELECT
     23 /* EventCode.JobSignalRaised */, (SELECT now_utc FROM temp._ces_done LIMIT 1), pj.namespace_id, 4 /* EntityCode.Job */, d.parent_job_id,
-    pj.definition_id, pj.tenant_id, pj.lineage_root_job_id, pr.execution_number,
+    pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id), pr.execution_number,
     -- The landing names the child as its parent named it, how it ended, and the child's own message.
     substr(
         'Child ' || COALESCE('''' || ch.idempotency_key || '''', 'job_' || replace(ch.job_ref, '-', '')) || ' '
@@ -519,7 +521,7 @@ WHERE
 UNION ALL
 SELECT DISTINCT
     21 /* EventCode.JobResumed */, (SELECT now_utc FROM temp._ces_done LIMIT 1), pj.namespace_id, 4 /* EntityCode.Job */, d.parent_job_id,
-    pj.definition_id, pj.tenant_id, pj.lineage_root_job_id, pr.execution_number,
+    pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id), pr.execution_number,
     NULL, 1 /* JobPayloadFormat.Json */, CAST('{"reason":"signal-released"}' AS BLOB)
 FROM temp._ces_done d
 INNER JOIN {{schema}}.jobs pj ON pj.job_id = d.parent_job_id

@@ -150,13 +150,23 @@ public abstract partial class JobContext
             );
         }
 
-        // Preload already-settled child latches in one read when joining multiple children so landed members resolve
-        // in memory without N wait_job_signal round-trips, while still iterating in caller order for pending waits.
-        var preloaded = children.Count >= 2 ? await ListSetChildLatchesCoreAsync(CancellationToken) : null;
+        var latchNames = new string[children.Count];
+        for (var i = 0; i < children.Count; i++)
+        {
+            latchNames[i] = RaiseChildLatch.Name(children[i].JobRef.Value);
+        }
+
+        // Preload already-settled child latches for this group in one read when joining multiple children so landed
+        // members resolve in memory without N wait_job_signal round-trips, while still iterating in caller order for
+        // pending waits.
+        var preloaded =
+            children.Count >= 2
+                ? await ListSetChildLatchesCoreAsync(latchNames.Distinct(StringComparer.Ordinal).ToArray(), CancellationToken)
+                : null;
         var outcomes = new (JobOutcome Outcome, long? ExecutionNumber)[children.Count];
         for (var i = 0; i < children.Count; i++)
         {
-            var latchName = RaiseChildLatch.Name(children[i].JobRef.Value);
+            var latchName = latchNames[i];
             var latch =
                 preloaded is not null && preloaded.TryGetValue(latchName, out var settled) ? settled
                 : deadlineAtUtc is { } due ? await WaitSignalUntilCoreAsync(latchName, due, CancellationToken)
@@ -199,10 +209,11 @@ public abstract partial class JobContext
     }
 
     /// <summary>
-    /// Subclass sink: returns already-settled child latches of this job in one read, or null when no durable preload
-    /// is available, so <see cref="WaitChildGroupAsync"/> skips per-child round-trips for landed children.
+    /// Subclass sink: returns the requested already-settled child latches of this job in one read, or null when no
+    /// durable preload is available, so <see cref="WaitChildGroupAsync"/> skips per-child round-trips for landed children.
     /// </summary>
     private protected virtual Task<IReadOnlyDictionary<string, SignalCheckpointState>?> ListSetChildLatchesCoreAsync(
+        IReadOnlyList<string> latchNames,
         CancellationToken ct
     ) => Task.FromResult<IReadOnlyDictionary<string, SignalCheckpointState>?>(null);
 

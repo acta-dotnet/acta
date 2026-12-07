@@ -285,8 +285,8 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
 
     private static IJobs Jobs(DbContext db) => Services(db).GetRequiredService<IJobs>();
 
-    private const int MaxBatchRows = 1000;
-    private const long MaxBatchPayloadBytes = 64L * 1024 * 1024;
+    private const int MaxBatchRows = JobsOperations.MaxBatchRows;
+    private const long MaxBatchPayloadBytes = JobsOperations.MaxBatchPayloadBytes;
 
     /// <summary>
     /// Writes the staged jobs from <paramref name="from"/> on: batches multiple jobs into

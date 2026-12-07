@@ -19,6 +19,22 @@ WHERE
 ORDER BY s.schedule_id
 LIMIT @p_batch_size;
 
+INSERT INTO {{schema}}.events (
+    event_code, created_at_utc, namespace_id,
+    entity_code, entity_id,
+    definition_id, tenant_id, lineage_root_job_id,
+    event_message, details_format_id, details
+)
+SELECT
+    50 /* EventCode.ScheduleRemoved */, {{now}}, s.namespace_id,
+    3 /* EntityCode.Definition */, s.definition_id,
+    s.definition_id, s.tenant_id, NULL,
+    'Purged by retention after the schedule was orphaned or its definition retired.',
+    1 /* JobPayloadFormat.Json */,
+    CAST('{"schedule":"' || s.schedule_name || '"}' AS BLOB)
+FROM temp._purge_schedules k
+INNER JOIN {{schema}}.schedules s ON s.schedule_id = k.schedule_id;
+
 DELETE FROM {{schema}}.schedules_state WHERE schedule_id IN (SELECT k.schedule_id FROM temp._purge_schedules k);
 DELETE FROM {{schema}}.schedules WHERE schedule_id IN (SELECT k.schedule_id FROM temp._purge_schedules k);
 

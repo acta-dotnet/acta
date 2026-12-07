@@ -12,7 +12,7 @@ namespace Acta.Tests.Conformance.Operations.Execution;
     "list-job-child-latches.preload",
     "Settled child latches preload is fenced to the executing attempt",
     Area = "Execution",
-    Contract = "Returns Set child latches while the attempt holds its fence, omits pending latches, other kinds, and foreign rows, and refuses superseded attempts."
+    Contract = "Returns requested Set child latches under the attempt's fence, omits unrequested, pending, and foreign rows, and refuses superseded attempts."
 )]
 [Deploys("job-child-echo")]
 public sealed class ListJobChildLatchesSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ListJobChildLatchesSpec>>
@@ -39,9 +39,15 @@ public sealed class ListJobChildLatchesSpec : ActaRuntimeTestBase<ConformanceFix
             worker,
             ct
         );
-        Assert.Empty((await Execution.ListJobChildLatchesAsync(attempt.Fence, ct)).Latches);
+        Assert.Empty((await Execution.ListJobChildLatchesAsync(attempt.Fence, [], ct)).Latches);
         await attempt.Ctx.SetVariableAsync("v", 1);
         var landedChild = await attempt.Ctx.EnqueueChildAsync("done", TestNamespace, "job-child-echo", JobPayload.Json(new ChildEcho(10)));
+        var earlierChild = await attempt.Ctx.EnqueueChildAsync(
+            "earlier-group",
+            TestNamespace,
+            "job-child-echo",
+            JobPayload.Json(new ChildEcho(15))
+        );
         var pendingChild = await attempt.Ctx.EnqueueChildAsync(
             "pending",
             TestNamespace,
@@ -54,10 +60,14 @@ public sealed class ListJobChildLatchesSpec : ActaRuntimeTestBase<ConformanceFix
         );
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(landedChild, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(earlierChild, ct));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(foreignChild, ct));
         await Assert.ThrowsAsync<SignalSuspendSignal>(() => attempt.Ctx.WaitChildAsync(pendingChild));
 
-        var listed = (await Execution.ListJobChildLatchesAsync(attempt.Fence, ct)).Latches;
+        // Passing only the current group's latch names returns settled matches from this group and omits unrelated
+        // earlier settled latches as well as pending latches, variables, and other parents' latches.
+        var requestedNames = new[] { RaiseChildLatch.Name(landedChild.JobRef.Value), RaiseChildLatch.Name(pendingChild.JobRef.Value) };
+        var listed = (await Execution.ListJobChildLatchesAsync(attempt.Fence, requestedNames, ct)).Latches;
         var latch = Assert.Single(listed);
 
         Assert.Equal(RaiseChildLatch.Name(landedChild.JobRef.Value), latch.CheckpointName);
@@ -65,6 +75,11 @@ public sealed class ListJobChildLatchesSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.NotNull(latch.Value);
         var (status, _, _) = ChildOutcomeEnvelope.Parse(latch.Value);
         Assert.Equal(JobStatusCode.Succeeded, status);
+
+        // Requesting only pending or absent names returns empty while preserving the execution fence.
+        Assert.Empty(
+            (await Execution.ListJobChildLatchesAsync(attempt.Fence, [RaiseChildLatch.Name(pendingChild.JobRef.Value)], ct)).Latches
+        );
     }
 
     [Fact(DisplayName = "A superseded replayed attempt is fenced out before preloaded child latches are returned")]

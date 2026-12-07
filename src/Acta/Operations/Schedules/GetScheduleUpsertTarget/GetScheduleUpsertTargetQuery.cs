@@ -8,5 +8,5 @@ internal sealed record GetScheduleUpsertTargetQuery(
     string JobName,
     string ScheduleName,
     string? TenantName,
-    DbTransaction? Transaction = null
+    DbTransaction Transaction
 );

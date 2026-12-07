@@ -2,11 +2,9 @@
 -- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
 -- refuses keeps its turn row, moved to the instant the start state next allows.
 
--- The meter row is created-or-locked by one statement below, so the expiry sweep can never delete
--- it between a create and a lock: what this call books is always persisted before it admits.
-
--- That no-op DO UPDATE writes a new row version per request, so a hot meter leaves autovacuum one
--- dead tuple per admission; the price of the single-statement lock, not a thing to optimize away.
+-- On PostgreSQL and YugabyteDB, an existing meter row is locked via FOR UPDATE (avoiding a no-op dead tuple per
+-- request) and falls back to create-or-lock only when absent; CockroachDB uses the single-statement create-or-lock
+-- so its snapshot refreshes across the lock wait and the expiry sweep can never delete the meter mid-booking.
 
 CREATE OR REPLACE FUNCTION {{schema}}.reserve_rate(
     p_namespace_id INT4,
@@ -146,7 +144,7 @@ BEGIN
             AND slot = 0
         RETURNING 1 INTO v_charged;
 
-        -- The row lock has been held since the create-or-lock statement above, so this can never miss;
+        -- The row lock has been held since the FOR UPDATE or create-or-lock above, so this can never miss;
         -- if it ever did, admitting without a persisted charge would be worse than failing the call.
         IF v_charged IS NULL THEN
             RAISE EXCEPTION 'reserve_rate: meter % vanished while its row lock was held', p_lock_key;

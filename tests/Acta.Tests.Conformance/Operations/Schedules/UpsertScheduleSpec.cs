@@ -158,6 +158,8 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
         var tenantA = Unique("tenant-a");
         var tenantB = Unique("tenant-b");
+        await Tenants.RegisterAsync(tenantA, ct: ct);
+        await Tenants.RegisterAsync(tenantB, ct: ct);
 
         var lookupA = new ScheduleLookup(TestNamespace, jobName, "custom-a");
         var lookupB = new ScheduleLookup(TestNamespace, jobName, "inherit-b");
@@ -345,6 +347,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var jobName = Unique("dyn-susp-t");
         await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
         var tenant = Unique("susp-co");
+        await Tenants.RegisterAsync(tenant, ct: ct);
         var lookup = new ScheduleLookup(TestNamespace, jobName, "per-tenant");
 
         Assert.Equal(
@@ -377,6 +380,13 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
         Assert.Equal(ControlAction.Applied, (await Tenants.SuspendAsync(tenant, reasonMessage: "billing hold", ct: ct)).Action);
 
+        // Suspending the tenant parks schedules_state.next_evaluation_at_utc = NULL so due scans skip it outright,
+        // while preserving next_occurrence_at_utc for misfire evaluation on resume.
+        var parkedState = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
+        Assert.NotNull(parkedState);
+        Assert.Null(parkedState.NextEvaluationAtUtc);
+        Assert.NotNull(parkedState.NextOccurrenceAtUtc);
+
         // Horizon and due list skip the suspended tenant's schedule cleanly (zero hot-looping).
         var horizon = await Services
             .GetRequiredService<GetScheduleHorizonHandler>()
@@ -395,8 +405,11 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             (await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/10 * * * *", TenantName: tenant), ct)).Action
         );
 
-        // Resuming the tenant makes the schedule visible to horizon & admission again.
+        // Resuming the tenant restores next_evaluation_at_utc and makes the schedule visible to horizon & admission again.
         Assert.Equal(ControlAction.Applied, (await Tenants.ResumeAsync(tenant, reasonMessage: "paid", ct: ct)).Action);
+        var resumedState = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
+        Assert.NotNull(resumedState);
+        Assert.NotNull(resumedState.NextEvaluationAtUtc);
 
         var resumedHorizon = await Services
             .GetRequiredService<GetScheduleHorizonHandler>()
@@ -555,6 +568,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(availCal, availDraft.Version!.Value, ct: ct)).Action);
 
         var calTenant = Unique("cal-tenant");
+        await Tenants.RegisterAsync(calTenant, ct: ct);
         var created = await Schedules.UpsertAsync(
             lookup,
             new UpsertScheduleRequest(
@@ -973,6 +987,302 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         {
             await Namespaces.ResumeAsync(TestNamespace, ct: ct);
         }
+    }
+
+    [Fact(DisplayName = "UpsertSchedule rejects unregistered tenants without auto-creating tenant rows")]
+    public async Task Upsert_rejects_unregistered_tenant_without_creating_row()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobName = Unique("dyn-no-auto-tenant");
+        await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var unknownTenant = Unique("ghost-tenant");
+        var lookup = new ScheduleLookup(TestNamespace, jobName, "per-ghost");
+
+        var rejected = await Schedules.UpsertAsync(
+            lookup,
+            new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: unknownTenant),
+            ct
+        );
+        Assert.Equal(ControlAction.Rejected, rejected.Action);
+        Assert.False(rejected.Created);
+        Assert.Null(rejected.Version);
+        Assert.False(string.IsNullOrWhiteSpace(rejected.Reason));
+        Assert.Null(await Db.From<TenantEntity>().Where(t => t.TenantName == unknownTenant).SingleOrDefaultAsync(ct));
+        Assert.Null(await Schedules.GetAsync(lookup, ct));
+    }
+
+    [Fact(DisplayName = "Idempotent re-upsert returns AlreadyInState without bumping version, emitting events, or invalidating plans")]
+    public async Task Idempotent_upsert_is_change_gated()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobName = Unique("dyn-idempotent");
+        var defId = await RegisterDefAsync(
+            jobName,
+            ScheduledDeliveryCode.PerOccurrence,
+            inputFormat: JobPayloadFormat.Json,
+            defaultInput: """{"v":0}"""u8.ToArray(),
+            ct: ct
+        );
+        var tenant = Unique("idem-tenant");
+        await Tenants.RegisterAsync(tenant, ct: ct);
+        var lookup = new ScheduleLookup(TestNamespace, jobName, "stable-sched");
+        var request = new UpsertScheduleRequest(
+            Expression: "*/5 * * * *",
+            TimeZoneId: "UTC",
+            MisfireStrategy: MisfireStrategyCode.CatchUpOnce,
+            MaxOutstanding: 2,
+            FullBehavior: ScheduleFullBehaviorCode.Wait,
+            TenantName: tenant,
+            Input: JobPayload.FromBytes(JobPayloadFormat.Json, """{"k":"v"}"""u8.ToArray()),
+            Description: "initial note"
+        );
+
+        var created = await Schedules.UpsertAsync(lookup, request, ct);
+        Assert.Equal(ControlAction.Applied, created.Action);
+        Assert.True(created.Created);
+        Assert.Equal(0, created.Version);
+        var read = await Schedules.GetAsync(lookup, ct);
+        Assert.NotNull(read);
+
+        // Plan an admission while due, then run an identical re-upsert: it must return AlreadyInState, preserve
+        // schedule/state versions, emit no extra schedule.upserted event, and leave the in-flight plan valid.
+        var now = FloorSeconds(await NowAsync(ct));
+        Assert.Equal(
+            1,
+            await Db.ExecuteRawAsync(
+                "UPDATE {schema}.schedules_state SET next_occurrence_at_utc = @p_due, next_evaluation_at_utc = @p_due WHERE schedule_id = @p_id",
+                ct,
+                ("@p_due", now.AddMinutes(-1)),
+                ("@p_id", read.ScheduleId)
+            )
+        );
+        var stateBefore = await Db.From<ScheduleStateEntity>().Where(s => s.Id == read.ScheduleId).SingleOrDefaultAsync(ct);
+        var plan = await PlanAsync(now, ct);
+        Assert.Single(plan.Groups);
+
+        var repeat = await Schedules.UpsertAsync(lookup, request, ct);
+        Assert.Equal(ControlAction.AlreadyInState, repeat.Action);
+        Assert.False(repeat.Created);
+        Assert.Equal(0, repeat.Version);
+        Assert.Equal(1, await CountDefinitionEventsAsync(defId, EventCode.ScheduleUpserted, ct));
+
+        var stateAfter = await Db.From<ScheduleStateEntity>().Where(s => s.Id == read.ScheduleId).SingleOrDefaultAsync(ct);
+        Assert.Equal(stateBefore!.Version, stateAfter!.Version);
+
+        // The planned admission still applies because the unchanged upsert did not bump schedule_version.
+        var admitted = Assert.Single((await AdmitAsync(plan, ct)).Groups);
+        Assert.True(admitted.Applied);
+
+        // Changing a single mutable field applies, bumps version, and emits a second schedule.upserted event.
+        var changed = await Schedules.UpsertAsync(lookup, request with { Description = "updated note" }, ct);
+        Assert.Equal(ControlAction.Applied, changed.Action);
+        Assert.False(changed.Created);
+        Assert.Equal(1, changed.Version);
+        Assert.Equal(2, await CountDefinitionEventsAsync(defId, EventCode.ScheduleUpserted, ct));
+    }
+
+    [Fact(DisplayName = "Re-deploying a retired definition revives and retimes its dynamic schedules without losing config or pause")]
+    public async Task Retire_and_redeploy_revives_and_retimes_dynamic_schedules()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobName = Unique("dyn-revive");
+        var defaultPayload = """{"v":1}"""u8.ToArray();
+        var customPayload = """{"tenant":"acme"}"""u8.ToArray();
+        var defId = await RegisterDefAsync(
+            jobName,
+            ScheduledDeliveryCode.PerOccurrence,
+            inputFormat: JobPayloadFormat.Json,
+            defaultInput: defaultPayload,
+            ct: ct
+        );
+        var tenant = Unique("revive-tenant");
+        await Tenants.RegisterAsync(tenant, ct: ct);
+
+        var activeLookup = new ScheduleLookup(TestNamespace, jobName, "dyn-active");
+        var pausedLookup = new ScheduleLookup(TestNamespace, jobName, "dyn-paused");
+        Assert.Equal(
+            ControlAction.Applied,
+            (
+                await Schedules.UpsertAsync(
+                    activeLookup,
+                    new UpsertScheduleRequest(
+                        Expression: "*/10 * * * *",
+                        TenantName: tenant,
+                        Input: JobPayload.FromBytes(JobPayloadFormat.Json, customPayload)
+                    ),
+                    ct
+                )
+            ).Action
+        );
+        Assert.Equal(
+            ControlAction.Applied,
+            (await Schedules.UpsertAsync(pausedLookup, new UpsertScheduleRequest(Expression: "*/15 * * * *"), ct)).Action
+        );
+        Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(pausedLookup, reasonMessage: "hold", ct: ct)).Action);
+
+        // Retire the definition -> both dynamic schedules become Exhausted with timing_fingerprint = 'retired'.
+        Assert.Equal(
+            ControlAction.Applied,
+            (await Jobs.Definitions.RetireAsync(TestNamespace, jobName, expectedVersion: 0, ct: ct)).Action
+        );
+
+        var retiredRows = await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == defId).ToListAsync(ct);
+        Assert.Equal(2, retiredRows.Count);
+        Assert.All(retiredRows, r => Assert.Equal("retired", r.TimingFingerprint));
+        var retiredStates = await Db.From<ScheduleStateEntity>()
+            .Where(st => st.NamespaceId == TestNamespaceId && (st.Id == retiredRows[0].Id || st.Id == retiredRows[1].Id))
+            .ToListAsync(ct);
+        Assert.All(retiredStates, st =>
+        {
+            Assert.Null(st.NextOccurrenceAtUtc);
+            Assert.Null(st.NextEvaluationAtUtc);
+            Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, st.EvaluationStatus);
+        });
+
+        // Re-deploy the definition via CatalogRegistrar (with zero declared schedules) -> both dynamic schedules revive
+        // and retime from now while preserving expression, tenant, input, and pause state.
+        var redeployDef = MakeDef(jobName, ScheduledDeliveryCode.PerOccurrence, JobPayloadFormat.Json, defaultPayload);
+        await DeployViaRegistrarAsync([redeployDef], "2.0.0", ct);
+
+        var revivedActive = await Schedules.GetAsync(activeLookup, ct);
+        Assert.NotNull(revivedActive);
+        Assert.Equal(ScheduleOriginCode.Dynamic, revivedActive.Origin);
+        Assert.Equal(ScheduleStatusCode.Active, revivedActive.Status);
+        Assert.Equal("*/10 * * * *", revivedActive.Expression);
+        Assert.Equal(tenant, revivedActive.TenantName);
+        Assert.Equal("""{"tenant":"acme"}""", revivedActive.InputText);
+        Assert.NotNull(revivedActive.NextOccurrenceAtUtc);
+        var activeState = await Db.From<ScheduleStateEntity>().Where(s => s.Id == revivedActive.ScheduleId).SingleOrDefaultAsync(ct);
+        Assert.NotNull(activeState!.NextEvaluationAtUtc);
+        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, activeState.EvaluationStatus);
+
+        var revivedPaused = await Schedules.GetAsync(pausedLookup, ct);
+        Assert.NotNull(revivedPaused);
+        Assert.Equal(ScheduleStatusCode.Paused, revivedPaused.Status);
+        Assert.NotNull(revivedPaused.NextOccurrenceAtUtc);
+        var pausedState = await Db.From<ScheduleStateEntity>().Where(s => s.Id == revivedPaused.ScheduleId).SingleOrDefaultAsync(ct);
+        Assert.Null(pausedState!.NextEvaluationAtUtc);
+
+        var retimedEvents = await Db.From<EventEntity>()
+            .Where(e => e.NamespaceId == TestNamespaceId && e.DefinitionId == defId && e.EventCode == EventCode.ScheduleRetimed)
+            .ToListAsync(ct);
+        Assert.Equal(2, retimedEvents.Count);
+        Assert.Equal(["dyn-active", "dyn-paused"], retimedEvents.Select(e => EventDetail(e, "schedule")!).Order().ToArray());
+    }
+
+    [Fact(
+        DisplayName = "Deploying a Permanent definition with only dynamic schedules refreshes its Idle slot without altering dynamic rows"
+    )]
+    public async Task Permanent_definition_with_only_dynamic_schedules_refreshes_slot_on_redeploy()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobName = Unique("dyn-perm-refresh");
+        var v1Input = """{"v":1}"""u8.ToArray();
+        var v2Input = """{"v":2}"""u8.ToArray();
+        var defV1 = MakeDef(jobName, ScheduledDeliveryCode.Permanent, JobPayloadFormat.Json, v1Input) with
+        {
+            Priority = JobPriorityCode.Normal,
+            EventRecording = EventRecordingCode.Failures,
+        };
+        await DeployViaRegistrarAsync([defV1], "1.0.0", ct);
+
+        var lookup = new ScheduleLookup(TestNamespace, jobName, "only-dynamic");
+        Assert.Equal(
+            ControlAction.Applied,
+            (await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/10 * * * *"), ct)).Action
+        );
+        var dynBefore = await Schedules.GetAsync(lookup, ct);
+        var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, jobName, ct);
+
+        // Redeploy v2 with updated default input, priority, and event recording, still declaring zero code schedules.
+        var defV2 = MakeDef(jobName, ScheduledDeliveryCode.Permanent, JobPayloadFormat.Json, v2Input) with
+        {
+            Priority = JobPriorityCode.High,
+            EventRecording = EventRecordingCode.Audit,
+        };
+        await DeployViaRegistrarAsync([defV2], "2.0.0", ct);
+
+        var slotJob = await Db.From<JobEntity>().Where(j => j.Id == slotId).SingleOrDefaultAsync(ct);
+        var slotState = await Db.From<JobStateEntity>().Where(r => r.Id == slotId).SingleOrDefaultAsync(ct);
+        Assert.Equal("""{"v":2}""", Encoding.UTF8.GetString(slotJob!.Input!));
+        Assert.Equal(EventRecordingCode.Audit, slotJob.EventRecording);
+        Assert.Equal(JobPriorityCode.High, slotState!.Priority);
+
+        // The dynamic schedule itself stayed intact and untouched (same version, still Active).
+        var dynAfter = await Schedules.GetAsync(lookup, ct);
+        Assert.NotNull(dynAfter);
+        Assert.Equal(ScheduleOriginCode.Dynamic, dynAfter.Origin);
+        Assert.Equal(ScheduleStatusCode.Active, dynAfter.Status);
+        Assert.Equal(dynBefore!.Version, dynAfter.Version);
+    }
+
+    [Fact(
+        DisplayName = "Reassigning a tenant-parked dynamic schedule to an Active tenant or null without retiming restores its due cursor"
+    )]
+    public async Task Upsert_reassigning_tenant_parked_schedule_restores_due_cursor()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobName = Unique("dyn-unpark-tenant");
+        await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+
+        var t1 = Unique("tenant-parked-a");
+        var t2 = Unique("tenant-parked-b");
+        await Tenants.RegisterAsync(t1, ct: ct);
+        await Tenants.RegisterAsync(t2, ct: ct);
+
+        var lookup = new ScheduleLookup(TestNamespace, jobName, "reassigned");
+        var created = await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: t1), ct);
+        Assert.Equal(ControlAction.Applied, created.Action);
+        var schedule = await Schedules.GetAsync(lookup, ct);
+        Assert.NotNull(schedule);
+
+        // Suspending t1 parks the dynamic schedule out of the due index (next_evaluation_at_utc = NULL).
+        Assert.Equal(ControlAction.Applied, (await Tenants.SuspendAsync(t1, ct: ct)).Action);
+        var parked = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
+        Assert.NotNull(parked);
+        Assert.Null(parked.NextEvaluationAtUtc);
+        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, parked.EvaluationStatus);
+
+        // Reassigning the same timing (retime = false) to Active tenant t2 must restore next_evaluation_at_utc.
+        var reassigned = await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: t2), ct);
+        Assert.Equal(ControlAction.Applied, reassigned.Action);
+        var restored = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
+        Assert.NotNull(restored);
+        Assert.NotNull(restored.NextEvaluationAtUtc);
+        Assert.Equal(restored.NextOccurrenceAtUtc, restored.NextEvaluationAtUtc);
+
+        // Suspending t2 and reassigning to tenantless (null) without retiming must likewise restore next_evaluation_at_utc.
+        Assert.Equal(ControlAction.Applied, (await Tenants.SuspendAsync(t2, ct: ct)).Action);
+        var parkedAgain = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
+        Assert.Null(parkedAgain!.NextEvaluationAtUtc);
+
+        var cleared = await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: null), ct);
+        Assert.Equal(ControlAction.Applied, cleared.Action);
+        var restoredAgain = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
+        Assert.NotNull(restoredAgain!.NextEvaluationAtUtc);
+        Assert.Equal(restoredAgain.NextOccurrenceAtUtc, restoredAgain.NextEvaluationAtUtc);
+    }
+
+    private async Task DeployViaRegistrarAsync(IReadOnlyList<JobDescriptor> defs, string version, CancellationToken ct)
+    {
+        var registrar = new CatalogRegistrar(
+            Services.GetRequiredService<DefinitionsOperations>(),
+            Services.GetRequiredService<SchedulesOperations>(),
+            Services.GetRequiredService<IJobPayloadSerializerRegistry>(),
+            Services.GetRequiredService<IOptions<JobsOptions>>(),
+            Services.GetRequiredService<CalendarsOperations>()
+        );
+        var registration = new WorkerRegistration(TestNamespace, null, null, new JobDescriptorManifest(TestNamespace, [.. defs]), []);
+        var now = await NowAsync(ct);
+        await Db.RunInTransactionAsync(
+            async (tx, token) =>
+            {
+                await registrar.RegisterAsync(registration, TestNamespaceId, [.. defs], version, now, tx, token);
+                return true;
+            },
+            commit: static _ => true,
+            ct
+        );
     }
 
     private async Task<DateTime> NowAsync(CancellationToken ct) => await Services.GetRequiredService<IActaClock>().GetUtcNowAsync(ct);

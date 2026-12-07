@@ -93,7 +93,7 @@ BEGIN
             WHERE r.job_id = e.job_id
             RETURNING
                 r.job_id, r.execution_number, r.job_status_code, e.prior_failure_count,
-                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms, j.namespace_id, j.lineage_root_job_id,
+                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
                 j.definition_id, j.tenant_id, j.event_recording_code
         ),
         -- The attempt's own event under the recording gates and the alert overlay, as in the full path below; a plain
@@ -325,7 +325,7 @@ BEGIN
     SELECT
         c.event_code, now(), j.namespace_id,
         4 /* EntityCode.Job */, r.job_id,
-        j.definition_id, j.tenant_id, j.lineage_root_job_id,
+        j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
         p_leased_by_worker_id, r.execution_number, c.duration_ms, c.wait_ms,
         -- A yield carries no sentence: the job's event below says what the job did.
         CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
@@ -401,7 +401,7 @@ BEGIN
         SELECT
             k.event_code, now(), j.namespace_id,
             4 /* EntityCode.Job */, r.job_id,
-            j.definition_id, j.tenant_id, j.lineage_root_job_id,
+            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
             p_leased_by_worker_id, r.execution_number,
             c.event_message,
             CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
@@ -493,7 +493,7 @@ BEGIN
                 pr.job_status_code AS parent_status,
                 pr.execution_number AS parent_execution,
                 pj.namespace_id,
-                pj.lineage_root_job_id,
+                COALESCE(pj.lineage_root_job_id, pj.job_id) AS lineage_root_job_id,
                 pj.definition_id,
                 pj.tenant_id,
                 pj.event_recording_code
@@ -714,16 +714,18 @@ BEGIN
                     UNION
                     SELECT js.schedule_id
                     FROM {{schema}}.schedules js
-                    INNER JOIN {{schema}}.jobs j ON j.definition_id = js.definition_id
+                    INNER JOIN {{schema}}.jobs j
+                        ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
+                        OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
                     WHERE j.job_id = ANY (v_pause_jobs)
                 )
                 ORDER BY st.schedule_id
                 FOR UPDATE OF st
             );
 
-            /* The definition's firing failure policy pauses every active schedule of a live definition when a firing fails
-               for good; a held or stopped slot is not a failed firing. One write per schedules_state row folds slot wakes,
-               capacity release, and the policy's park (which wins over a wake) so no row updates twice in one statement. */
+            /* Firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other
+               tenants) and the slot's schedules on Permanent. One write per schedules_state row folds wakes,
+               capacity release, and the policy's park (which wins over a wake). */
             WITH policy_paused AS (
                 UPDATE {{schema}}.schedules js
                 SET
@@ -734,14 +736,19 @@ BEGIN
                     version = js.version + 1
                 FROM (
                     SELECT
-                        j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number,
-                        row_number() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
+                        j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
+                        COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
+                        j.schedule_id, r.execution_number,
+                        row_number() OVER (
+                            PARTITION BY j.schedule_id, CASE WHEN j.schedule_id IS NULL THEN j.job_id END
+                            ORDER BY j.job_id
+                        ) AS rn
                     FROM {{schema}}.jobs j
                     INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
                     WHERE j.job_id = ANY (v_pause_jobs)
                 ) f
                 WHERE
-                    js.definition_id = f.definition_id
+                    ((f.schedule_id IS NOT NULL AND js.schedule_id = f.schedule_id) OR (f.schedule_id IS NULL AND js.job_id = f.job_id))
                     AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
                     AND f.rn = 1
                 RETURNING

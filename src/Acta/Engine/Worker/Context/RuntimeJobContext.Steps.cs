@@ -36,7 +36,7 @@ internal sealed partial class RuntimeJobContext
             return null;
         }
 
-        Task? inFlight = null;
+        Task inFlight;
         lock (_preloadGate)
         {
             if (_stepsPreloaded)
@@ -47,12 +47,55 @@ internal sealed partial class RuntimeJobContext
             if (_preloadTask is null)
             {
                 var generation = _preloadGeneration;
-                _preloadTask = PreloadStepsCoreAsync(generation);
+                var started = PreloadStepsCoreAsync(generation);
+                if (!started.IsCompleted)
+                {
+                    _preloadTask = started;
+                }
+                inFlight = started;
             }
-            inFlight = _preloadTask;
+            else
+            {
+                inFlight = _preloadTask;
+            }
         }
 
-        await inFlight.WaitAsync(ct);
+        // PreloadStepsCoreAsync already passes this.CancellationToken: awaiting inFlight directly avoids racing
+        // WaitAsync(ct) against FencedAsync's synchronous inFlightJob?.Cancel(), which would mask ExecutionFencedException.
+        if (ct == CancellationToken)
+        {
+            await inFlight;
+        }
+        else
+        {
+            try
+            {
+                await inFlight.WaitAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                if (Fenced)
+                {
+                    await inFlight;
+                }
+                else
+                {
+                    _ = inFlight.ContinueWith(
+                        static t => _ = t.Exception,
+                        CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default
+                    );
+                    throw;
+                }
+            }
+        }
+
+        if (Fenced)
+        {
+            throw new ExecutionFencedException($"Job {JobId} attempt {ExecutionNumber} was already fenced out; the write was not sent.");
+        }
+
         ct.ThrowIfCancellationRequested();
 
         lock (_preloadGate)

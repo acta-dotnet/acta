@@ -420,19 +420,19 @@ internal sealed class CatalogRegistrar(
         var stored = (await _schedules.ListScheduleStatesAsync(namespaceId, transaction, ct)).States;
 
         // definition id -> (schedule name -> stored cursor + operator lifecycle), split by origin so code deploys
-        // never mutate or orphan dynamic schedules and fail fast if a deploy collides with a dynamic schedule name.
+        // never mutate or orphan dynamic schedules, fail fast on collisions, and still revive retired dynamic ones.
         var storedDeclaredByDefinition = new Dictionary<int, Dictionary<string, StoredScheduleState>>();
-        var storedDynamicByDefinition = new Dictionary<int, HashSet<string>>();
+        var storedDynamicByDefinition = new Dictionary<int, Dictionary<string, StoredScheduleState>>();
         foreach (var s in stored)
         {
             if (s.Origin == ScheduleOriginCode.Dynamic)
             {
-                if (!storedDynamicByDefinition.TryGetValue(s.DefinitionId, out var dynamicNames))
+                if (!storedDynamicByDefinition.TryGetValue(s.DefinitionId, out var dynamicByName))
                 {
-                    dynamicNames = new HashSet<string>(StringComparer.Ordinal);
-                    storedDynamicByDefinition[s.DefinitionId] = dynamicNames;
+                    dynamicByName = new Dictionary<string, StoredScheduleState>(StringComparer.Ordinal);
+                    storedDynamicByDefinition[s.DefinitionId] = dynamicByName;
                 }
-                dynamicNames.Add(s.ScheduleName);
+                dynamicByName[s.ScheduleName] = s;
                 continue;
             }
 
@@ -447,13 +447,13 @@ internal sealed class CatalogRegistrar(
         // Fail before any schedule write if a deploy declares a schedule whose name is already owned by a dynamic row.
         foreach (var (defId, descriptor) in descriptorById)
         {
-            if (descriptor.Schedules.IsDefaultOrEmpty || !storedDynamicByDefinition.TryGetValue(defId, out var dynamicNames))
+            if (descriptor.Schedules.IsDefaultOrEmpty || !storedDynamicByDefinition.TryGetValue(defId, out var dynamicByName))
             {
                 continue;
             }
             foreach (var schedule in descriptor.Schedules)
             {
-                if (dynamicNames.Contains(schedule.ScheduleName))
+                if (dynamicByName.ContainsKey(schedule.ScheduleName))
                 {
                     throw new InvalidOperationException(
                         $"Schedule '{schedule.ScheduleName}' of job '{descriptor.JobName}' in namespace '{namespaceName}' "
@@ -464,9 +464,19 @@ internal sealed class CatalogRegistrar(
             }
         }
 
-        // A descriptor carries only the schedules active in this environment (CollectDescriptors). The union below still
-        // picks up a definition whose every declared schedule is now excluded if it has persisted declared state, letting
-        // that prior schedule orphan cleanly without touching dynamic schedules.
+        // Preload any calendars referenced by dynamic schedules being revived from a retired definition.
+        var retiredDynamicTimings = storedDynamicByDefinition
+            .Where(kv => descriptorById.ContainsKey(kv.Key))
+            .SelectMany(kv => kv.Value.Values)
+            .Where(s => string.Equals(s.TimingFingerprint, "retired", StringComparison.Ordinal) && s.Expression is not null)
+            .Select(s => (State: s, Timing: DynamicTimingOf(s)))
+            .ToList();
+        var dynamicCalendars = retiredDynamicTimings.SelectMany(x => x.Timing.CalendarNames()).Distinct(StringComparer.Ordinal).ToList();
+        var resolveDynamic =
+            dynamicCalendars.Count > 0 ? await calendars.PreloadAsync(namespaceId, dynamicCalendars, transaction, ct) : resolve;
+
+        // Include definitions with declared schedules, stored declared rows, or stored dynamic schedules so deploys
+        // refresh Permanent slots (default input, recording, priority) and revive dynamic schedules of revived defs.
         var inScope = new HashSet<int>();
         foreach (var (defId, descriptor) in descriptorById)
         {
@@ -476,6 +486,10 @@ internal sealed class CatalogRegistrar(
             }
         }
         foreach (var defId in storedDeclaredByDefinition.Keys)
+        {
+            inScope.Add(defId);
+        }
+        foreach (var defId in storedDynamicByDefinition.Keys)
         {
             inScope.Add(defId);
         }
@@ -499,11 +513,50 @@ internal sealed class CatalogRegistrar(
                 ? byName
                 : (IReadOnlyDictionary<string, StoredScheduleState>)new Dictionary<string, StoredScheduleState>();
 
-            var slotSchedules = ScheduleRegistrationPlan.Plan(declared, storedForDef, nowUtc, resolve);
+            var planned = ScheduleRegistrationPlan.Plan(declared, storedForDef, nowUtc, resolve);
+            var slotSchedules = new List<SlotSchedule>(planned);
+
+            // Revive dynamic schedules that were unfingerprinted ('retired') when their definition was retired.
+            if (storedDynamicByDefinition.TryGetValue(defId, out var dynamicForDef))
+            {
+                foreach (var dyn in dynamicForDef.Values)
+                {
+                    if (!string.Equals(dyn.TimingFingerprint, "retired", StringComparison.Ordinal) || dyn.Expression is null)
+                    {
+                        continue;
+                    }
+                    var timing = DynamicTimingOf(dyn);
+                    DateTime? next = null;
+                    try
+                    {
+                        next = NextOccurrenceCalculator.Next(resolveDynamic(timing).Bound(), nowUtc);
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or CalendarUnavailableException)
+                    {
+                        // An archived or invalid calendar leaves the revived dynamic schedule exhausted cleanly.
+                    }
+                    slotSchedules.Add(
+                        new SlotSchedule(
+                            dyn.ScheduleName,
+                            timing.Expression,
+                            timing.TimeZoneId,
+                            MisfireStrategyCode.Skip,
+                            timing.ExpressionKind,
+                            null,
+                            next,
+                            timing.IntervalAnchorAtUtc,
+                            AvailabilityCalendarName: timing.AvailabilityCalendarName,
+                            StartAtUtc: timing.StartAtUtc,
+                            EndBeforeUtc: timing.EndBeforeUtc
+                        )
+                    );
+                }
+            }
 
             // Registration leaves a held slot as it stands; every deploy that commits says so.
-            var slot = storedForDef.Values.FirstOrDefault();
-            if (declared.Count > 0 && slot?.SlotStatus == JobStatusCode.Paused)
+            var slot = storedForDef.Values.FirstOrDefault()
+                ?? (storedDynamicByDefinition.TryGetValue(defId, out var dynMap) ? dynMap.Values.FirstOrDefault() : null);
+            if ((declared.Count > 0 || storedDynamicByDefinition.ContainsKey(defId)) && slot?.SlotStatus == JobStatusCode.Paused)
             {
                 paused.Add(descriptor.JobName);
             }
@@ -540,6 +593,17 @@ internal sealed class CatalogRegistrar(
         await _schedules.RegisterSchedulesAsync(new RegisterSchedulesCommand(namespaceId, definitions, slotRefs, transaction), ct);
         return paused;
     }
+
+    private static ScheduleTiming DynamicTimingOf(StoredScheduleState s) =>
+        new(
+            s.Expression!,
+            s.ExpressionKind ?? ScheduleExpressionKindCode.Cron,
+            s.TimeZoneId,
+            s.IntervalAnchorAtUtc is { } a ? DateTime.SpecifyKind(a, DateTimeKind.Utc) : null,
+            s.AvailabilityCalendarName,
+            s.StartAtUtc is { } st ? DateTime.SpecifyKind(st, DateTimeKind.Utc) : null,
+            s.EndBeforeUtc is { } eb ? DateTime.SpecifyKind(eb, DateTimeKind.Utc) : null
+        );
 }
 
 /// <summary>

@@ -2,7 +2,7 @@
 -- subquery locks the signal's checkpoint row before the scan reaches the job's row, which target then locks, so the
 -- status the delete reads holds to commit. A finished job, or a permanent job between firings, forgets the signal.
 WITH target AS (
-    SELECT r.job_id, r.job_status_code, r.execution_number, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id
+    SELECT r.job_id, r.job_status_code, r.execution_number, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, j.definition_id, j.tenant_id
     FROM {{schema}}.jobs_state r
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id
     WHERE r.job_id = (

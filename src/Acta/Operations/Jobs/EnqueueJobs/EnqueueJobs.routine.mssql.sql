@@ -3,7 +3,6 @@
 CREATE OR ALTER PROCEDURE {{schema}}.enqueue_jobs
     @p_batch {{schema}}.enqueue_jobs READONLY,
     @p_tags {{schema}}.enqueue_tags READONLY,
-    @p_plain BIT = 0,
     @p_has_tags BIT = 1,
     @p_parent_execution_number BIGINT = NULL,
     @p_parent_worker_id INT = NULL
@@ -80,10 +79,18 @@ BEGIN
                 THROW 50001, @route_msg, 1;
             END;
 
-        -- A definition-level lane or parent execution fence needs the full path even when no batch row named a lane.
-        DECLARE @plain BIT = @p_plain;
-        IF @plain = 1 AND (@p_parent_execution_number IS NOT NULL OR EXISTS (SELECT 1 FROM @routes WHERE def_lane IS NOT NULL))
-            SET @plain = 0;
+        -- Plain batch: no parents, no tenants, no row or definition lanes, and no parent execution fence.
+        DECLARE @plain BIT = CASE
+            WHEN @p_parent_execution_number IS NULL
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM @p_batch
+                    WHERE parent_job_id IS NOT NULL OR tenant_name IS NOT NULL OR lane_name IS NOT NULL
+                )
+                AND NOT EXISTS (SELECT 1 FROM @routes WHERE def_lane IS NOT NULL)
+                THEN 1
+            ELSE 0
+        END;
 
         DECLARE @has_keys BIT = CASE WHEN EXISTS (SELECT 1 FROM @p_batch WHERE idempotency_key IS NOT NULL) THEN 1 ELSE 0 END;
 

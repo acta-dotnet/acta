@@ -26,7 +26,7 @@ BEGIN TRY
     SELECT
         @from_status = r.job_status_code,
         @namespace_id = j.namespace_id,
-        @lineage_root_job_id = j.lineage_root_job_id,
+        @lineage_root_job_id = COALESCE(j.lineage_root_job_id, j.job_id),
         @definition_id = j.definition_id,
         @tenant_id = j.tenant_id,
         @execution_number = r.execution_number,

@@ -16,6 +16,7 @@ internal sealed class ListJobChildLatchesHandler(IDbSession session)
                 cmd.Add(session.Dialect, ActaSchema.JobState.JobId, query.Fence.JobId);
                 cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, query.Fence.ExecutionNumber);
                 cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, query.Fence.WorkerId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LatchNamesJson, DbParams.JsonStringArray(query.Names));
             },
             static reader =>
                 reader.IsDBNull(0)

@@ -1398,7 +1398,7 @@
   - A name no child holds, another parent's child, a grandchild, and a child not named are never answered
 
 ### Settled child latches preload is fenced to the executing attempt
-- **Contract:** Returns Set child latches while the attempt holds its fence, omits pending latches, other kinds, and foreign rows, and refuses superseded attempts.
+- **Contract:** Returns requested Set child latches under the attempt's fence, omits unrequested, pending, and foreign rows, and refuses superseded attempts.
 - **Guarantees:**
   - Returns settled child latches and omits pending latches, variables, signals, and other parents
   - A superseded replayed attempt is fenced out before preloaded child latches are returned
@@ -2766,6 +2766,7 @@
   - A lost attempt that spends the budget applies the policy on reclaim as a completion would
   - The policy's pause is recorded below Audit, on a completion and on a reclaim
   - Two charged roots failing in one completion batch settle both and pause the schedule once
+  - Under Pause on a PerOccurrence definition, one tenant's failing dynamic schedule pauses only that tenant's schedule
 
 ### The horizon is the namespace's earliest next evaluation
 - **Contract:** The horizon is the earliest next evaluation among the namespace's schedules, and null when none has one.
@@ -2979,6 +2980,11 @@
   - Permanent dynamic schedules create an Idle slot on demand and reject per-schedule payload, tenant, cap, or deadline
   - Hard-deleting a Permanent dynamic schedule after planning prevents a ghost firing on admission
   - Validation and status guards enforce tenant policy, retired/laned/suspended state, and input rules
+  - UpsertSchedule rejects unregistered tenants without auto-creating tenant rows
+  - Idempotent re-upsert returns AlreadyInState without bumping version, emitting events, or invalidating plans
+  - Re-deploying a retired definition revives and retimes its dynamic schedules without losing config or pause
+  - Deploying a Permanent definition with only dynamic schedules refreshes its Idle slot without altering dynamic rows
+  - Reassigning a tenant-parked dynamic schedule to an Active tenant or null without retiming restores its due cursor
 
 ### Typed ISchedules upsert executes with serialized input and tenant
 - **Contract:** Typed ISchedules upsert and remove route by input type, serialize payloads, and deliver input and tenant to the worker.

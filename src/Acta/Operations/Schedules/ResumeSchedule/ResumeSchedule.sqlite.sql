@@ -35,7 +35,7 @@ SELECT
     COALESCE(js.job_id, js.definition_id),
     js.definition_id,
     COALESCE(j.tenant_id, js.tenant_id),
-    j.lineage_root_job_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     @p_event_message,
     @p_actor,

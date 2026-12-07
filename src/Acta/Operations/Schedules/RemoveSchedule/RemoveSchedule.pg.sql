@@ -42,7 +42,7 @@ SELECT
     50 /* EventCode.ScheduleRemoved */, now(), t.namespace_id,
     CASE WHEN t.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(t.job_id, t.definition_id),
-    t.definition_id, t.tenant_id, j.lineage_root_job_id,
+    t.definition_id, t.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM json_to_recordset(current_setting('acta.remove_schedule_target')::json)

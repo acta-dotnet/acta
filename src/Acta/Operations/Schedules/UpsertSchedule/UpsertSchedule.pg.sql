@@ -1,15 +1,67 @@
 -- One batch in the caller's transaction (GetScheduleUpsertTarget already holds the namespace schedule lock exclusive).
 -- Only the final SELECT selects a column.
 
--- Auto-register an active tenant when named and absent; a concurrent RegisterTenant commits before the read below.
-INSERT INTO {{schema}}.tenants (tenant_name, display_name, description, tenant_status_code, created_at_utc, modified_at_utc, version)
-SELECT @p_tenant_name, NULL, NULL, 10 /* TenantStatusCode.Active */, now(), now(), 0
-WHERE @p_tenant_name IS NOT NULL
-ON CONFLICT (tenant_name) DO NOTHING;
-
+-- Resolve an existing Active tenant when named; unknown or suspended tenants are rejected without creating rows.
 SELECT FROM set_config(
     'acta.upsert_schedule_tenant_id',
-    COALESCE((SELECT t.tenant_id::TEXT FROM {{schema}}.tenants t WHERE @p_tenant_name IS NOT NULL AND t.tenant_name = @p_tenant_name), ''),
+    COALESCE(
+        (
+            SELECT t.tenant_id::TEXT
+            FROM {{schema}}.tenants t
+            WHERE
+                @p_tenant_name IS NOT NULL
+                AND t.tenant_name = @p_tenant_name
+                AND t.tenant_status_code = 10 /* TenantStatusCode.Active */
+            FOR KEY SHARE
+        ),
+        ''
+    ),
+    true
+);
+
+SELECT FROM set_config(
+    'acta.upsert_schedule_tenant_ok',
+    CASE
+        WHEN @p_tenant_name IS NULL OR NULLIF(current_setting('acta.upsert_schedule_tenant_id'), '') IS NOT NULL THEN '1'
+        ELSE '0'
+    END,
+    true
+);
+
+SELECT FROM set_config(
+    'acta.upsert_schedule_changed',
+    CASE
+        WHEN current_setting('acta.upsert_schedule_tenant_ok') = '0' THEN '0'
+        WHEN @p_existing_schedule_id IS NULL THEN '1'
+        WHEN @p_retime OR @p_wake_parked THEN '1'
+        WHEN EXISTS (
+            SELECT 1
+            FROM {{schema}}.schedules s
+            WHERE
+                s.schedule_id = @p_existing_schedule_id
+                AND s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */
+                AND (
+                    s.expression IS DISTINCT FROM @p_expression
+                    OR s.time_zone_id IS DISTINCT FROM @p_time_zone_id
+                    OR s.expression_kind_code IS DISTINCT FROM @p_expression_kind_code
+                    OR s.misfire_strategy_code IS DISTINCT FROM @p_misfire_strategy_code
+                    OR s.interval_anchor_at_utc IS DISTINCT FROM @p_interval_anchor_at_utc
+                    OR s.timing_fingerprint IS DISTINCT FROM @p_timing_fingerprint
+                    OR s.max_outstanding IS DISTINCT FROM @p_max_outstanding
+                    OR s.full_behavior_code IS DISTINCT FROM @p_full_behavior_code
+                    OR s.expire_after_seconds IS DISTINCT FROM @p_expire_after_seconds
+                    OR s.expire_action_code IS DISTINCT FROM @p_expire_action_code
+                    OR s.availability_calendar_name IS DISTINCT FROM @p_availability_calendar_name
+                    OR s.start_at_utc IS DISTINCT FROM @p_start_at_utc
+                    OR s.end_before_utc IS DISTINCT FROM @p_end_before_utc
+                    OR s.tenant_id IS DISTINCT FROM NULLIF(current_setting('acta.upsert_schedule_tenant_id'), '')::INT4
+                    OR s.input_format_id IS DISTINCT FROM @p_input_format_id
+                    OR s.input IS DISTINCT FROM @p_input
+                    OR s.description IS DISTINCT FROM @p_description
+                )
+        ) THEN '1'
+        ELSE '0'
+    END,
     true
 );
 
@@ -43,7 +95,8 @@ SELECT
     now()
 FROM {{schema}}.definitions jd
 WHERE
-    @p_scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
+    current_setting('acta.upsert_schedule_changed') = '1'
+    AND @p_scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
     AND jd.definition_id = @p_definition_id
 ON CONFLICT (definition_id) WHERE job_kind_code = 20 /* JobKindCode.Permanent */ DO NOTHING;
 
@@ -54,7 +107,8 @@ SELECT FROM set_config(
             SELECT j.job_id::TEXT
             FROM {{schema}}.jobs j
             WHERE
-                @p_scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
+                current_setting('acta.upsert_schedule_changed') = '1'
+                AND @p_scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
                 AND j.definition_id = @p_definition_id
                 AND j.job_kind_code = 20 /* JobKindCode.Permanent */
         ),
@@ -88,7 +142,8 @@ SELECT
     0
 FROM {{schema}}.definitions jd
 WHERE
-    NULLIF(current_setting('acta.upsert_schedule_slot_id'), '') IS NOT NULL
+    current_setting('acta.upsert_schedule_changed') = '1'
+    AND NULLIF(current_setting('acta.upsert_schedule_slot_id'), '') IS NOT NULL
     AND jd.definition_id = @p_definition_id
 ON CONFLICT (job_id) DO NOTHING;
 
@@ -151,7 +206,9 @@ WITH inserted AS (
         now(),
         now(),
         0
-    WHERE @p_existing_schedule_id IS NULL
+    WHERE
+        current_setting('acta.upsert_schedule_changed') = '1'
+        AND @p_existing_schedule_id IS NULL
     RETURNING schedule_id
 )
 SELECT FROM set_config(
@@ -171,7 +228,7 @@ INSERT INTO {{schema}}.schedules_state (
     modified_at_utc
 )
 SELECT
-    current_setting('acta.upsert_schedule_id')::INT4,
+    NULLIF(current_setting('acta.upsert_schedule_id'), '')::INT4,
     @p_namespace_id,
     @p_next_occurrence_at_utc,
     @p_next_occurrence_at_utc,
@@ -179,7 +236,9 @@ SELECT
     0,
     0,
     now()
-WHERE @p_existing_schedule_id IS NULL;
+WHERE
+    current_setting('acta.upsert_schedule_changed') = '1'
+    AND @p_existing_schedule_id IS NULL;
 
 -- Update path: retime schedules_state (and record schedule.retimed) when timing changed, or wake parked state when
 -- capacity/expiry changed, preserving Paused/paused_until_utc/pause_message on the config row.
@@ -194,14 +253,15 @@ SELECT
     40 /* EventCode.ScheduleRetimed */, now(), @p_namespace_id,
     CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(s.job_id, s.definition_id),
-    s.definition_id, NULLIF(current_setting('acta.upsert_schedule_tenant_id'), '')::INT4, j.lineage_root_job_id,
+    s.definition_id, NULLIF(current_setting('acta.upsert_schedule_tenant_id'), '')::INT4, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     @p_actor, 1 /* JobPayloadFormat.Json */, @p_retimed_details
 FROM {{schema}}.schedules s
 LEFT JOIN {{schema}}.jobs j ON j.job_id = s.job_id
 LEFT JOIN {{schema}}.jobs_state r ON r.job_id = s.job_id
 WHERE
-    @p_existing_schedule_id IS NOT NULL
+    current_setting('acta.upsert_schedule_changed') = '1'
+    AND @p_existing_schedule_id IS NOT NULL
     AND @p_retime
     AND s.schedule_id = @p_existing_schedule_id;
 
@@ -214,7 +274,8 @@ SET
     modified_at_utc = now()
 FROM {{schema}}.schedules s
 WHERE
-    @p_existing_schedule_id IS NOT NULL
+    current_setting('acta.upsert_schedule_changed') = '1'
+    AND @p_existing_schedule_id IS NOT NULL
     AND @p_retime
     AND st.schedule_id = @p_existing_schedule_id
     AND s.schedule_id = st.schedule_id;
@@ -226,10 +287,30 @@ SET
     version = st.version + 1,
     modified_at_utc = now()
 WHERE
-    @p_existing_schedule_id IS NOT NULL
+    current_setting('acta.upsert_schedule_changed') = '1'
+    AND @p_existing_schedule_id IS NOT NULL
     AND NOT @p_retime
     AND @p_wake_parked
     AND st.schedule_id = @p_existing_schedule_id;
+
+-- Reassigning a tenant-parked schedule to an Active tenant (or tenantless) without retiming must restore its due cursor.
+UPDATE {{schema}}.schedules_state st
+SET
+    next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN s.paused_until_utc ELSE st.next_occurrence_at_utc END,
+    version = st.version + 1,
+    modified_at_utc = now()
+FROM {{schema}}.schedules s
+WHERE
+    current_setting('acta.upsert_schedule_changed') = '1'
+    AND @p_existing_schedule_id IS NOT NULL
+    AND NOT @p_retime
+    AND NOT @p_wake_parked
+    AND st.schedule_id = @p_existing_schedule_id
+    AND s.schedule_id = st.schedule_id
+    AND st.next_evaluation_at_utc IS NULL
+    AND st.evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */
+    AND st.next_occurrence_at_utc IS NOT NULL
+    AND (s.schedule_status_code <> 30 /* ScheduleStatusCode.Paused */ OR s.paused_until_utc IS NOT NULL);
 
 UPDATE {{schema}}.schedules
 SET
@@ -253,7 +334,8 @@ SET
     modified_at_utc = now(),
     version = version + 1
 WHERE
-    @p_existing_schedule_id IS NOT NULL
+    current_setting('acta.upsert_schedule_changed') = '1'
+    AND @p_existing_schedule_id IS NOT NULL
     AND schedule_id = @p_existing_schedule_id
     AND schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */;
 
@@ -268,19 +350,28 @@ SELECT
     49 /* EventCode.ScheduleUpserted */, now(), @p_namespace_id,
     CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(s.job_id, s.definition_id),
-    s.definition_id, s.tenant_id, j.lineage_root_job_id,
+    s.definition_id, s.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM {{schema}}.schedules s
 LEFT JOIN {{schema}}.jobs j ON j.job_id = s.job_id
 LEFT JOIN {{schema}}.jobs_state r ON r.job_id = s.job_id
-WHERE s.schedule_id = current_setting('acta.upsert_schedule_id')::INT4;
+WHERE
+    current_setting('acta.upsert_schedule_changed') = '1'
+    AND s.schedule_id = NULLIF(current_setting('acta.upsert_schedule_id'), '')::INT4;
 
 SELECT
+    CASE
+        WHEN current_setting('acta.upsert_schedule_tenant_ok') = '0' THEN 3 /* ControlAction.Rejected */
+        WHEN current_setting('acta.upsert_schedule_changed') = '1' THEN 1 /* ControlAction.Applied */
+        ELSE 6 /* ControlAction.AlreadyInState */
+    END::SMALLINT AS action,
     s.schedule_status_code AS status,
     s.paused_until_utc,
     st.next_occurrence_at_utc,
     s.version AS version
-FROM {{schema}}.schedules s
-INNER JOIN {{schema}}.schedules_state st ON st.schedule_id = s.schedule_id
-WHERE s.schedule_id = current_setting('acta.upsert_schedule_id')::INT4;
+FROM (SELECT 1) one
+LEFT JOIN {{schema}}.schedules s
+    ON current_setting('acta.upsert_schedule_tenant_ok') = '1'
+    AND s.schedule_id = NULLIF(current_setting('acta.upsert_schedule_id'), '')::INT4
+LEFT JOIN {{schema}}.schedules_state st ON st.schedule_id = s.schedule_id;

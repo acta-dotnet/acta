@@ -35,6 +35,20 @@ WHERE
     tenant_name = @p_tenant_name
     AND tenant_status_code <> 20 /* TenantStatusCode.Suspended */;
 
+UPDATE {{schema}}.schedules_state
+SET
+    next_evaluation_at_utc = NULL,
+    version = version + 1,
+    modified_at_utc = {{now}}
+WHERE
+    next_evaluation_at_utc IS NOT NULL
+    AND schedule_id IN (
+        SELECT js.schedule_id
+        FROM temp._suspend_tenant s
+        INNER JOIN {{schema}}.schedules js ON js.tenant_id = s.tenant_id
+        WHERE s.from_status <> 20 /* TenantStatusCode.Suspended */
+    );
+
 SELECT
     CASE
         WHEN s.tenant_id IS NULL THEN 2 /* ControlAction.NotFound */

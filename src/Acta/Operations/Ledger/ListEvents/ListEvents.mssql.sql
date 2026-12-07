@@ -8,7 +8,7 @@ SELECT TOP (@p_take)
     e.entity_id,
     jd.definition_name AS job_name,
     sj.job_ref,
-    COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END) AS lineage_root_job_id,
+    e.lineage_root_job_id,
     rjob.job_ref AS lineage_root_job_ref,
     e.definition_id,
     t.tenant_id,
@@ -27,8 +27,7 @@ SELECT TOP (@p_take)
 FROM {{schema}}.events e
 JOIN {{schema}}.namespaces ns ON ns.namespace_id = e.namespace_id
 LEFT JOIN {{schema}}.jobs sj ON e.entity_code = 4 /* EntityCode.Job */ AND sj.job_id = e.entity_id
-LEFT JOIN {{schema}}.jobs rjob
-    ON rjob.job_id = COALESCE(e.lineage_root_job_id, CASE WHEN e.entity_code = 4 /* EntityCode.Job */ THEN e.entity_id END)
+LEFT JOIN {{schema}}.jobs rjob ON rjob.job_id = e.lineage_root_job_id
 LEFT JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = e.definition_id
 LEFT JOIN {{schema}}.tenants t
     ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
@@ -37,11 +36,7 @@ LEFT JOIN {{schema}}.alerts al WITH (FORCESEEK) ON e.entity_code = 1 /* EntityCo
 LEFT JOIN {{schema}}.calendars cal WITH (FORCESEEK) ON e.entity_code = 2 /* EntityCode.Calendar */ AND cal.calendar_id = e.entity_id
 WHERE
     (@p_job_id IS NULL OR (e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = @p_job_id))
-    AND (
-        @p_lineage_root_job_id IS NULL
-        OR e.lineage_root_job_id = @p_lineage_root_job_id
-        OR (e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = @p_lineage_root_job_id AND e.lineage_root_job_id IS NULL)
-    )
+    AND (@p_lineage_root_job_id IS NULL OR e.lineage_root_job_id = @p_lineage_root_job_id)
     AND (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
     AND (@p_event_code IS NULL OR e.event_code = @p_event_code)
     AND (@p_entity_code IS NULL OR e.entity_code = @p_entity_code)
@@ -69,11 +64,7 @@ SELECT
             ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
         WHERE
             (@p_job_id IS NULL OR (e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = @p_job_id))
-            AND (
-        @p_lineage_root_job_id IS NULL
-        OR e.lineage_root_job_id = @p_lineage_root_job_id
-        OR (e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = @p_lineage_root_job_id AND e.lineage_root_job_id IS NULL)
-    )
+            AND (@p_lineage_root_job_id IS NULL OR e.lineage_root_job_id = @p_lineage_root_job_id)
             AND (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
             AND (@p_event_code IS NULL OR e.event_code = @p_event_code)
             AND (@p_entity_code IS NULL OR e.entity_code = @p_entity_code)

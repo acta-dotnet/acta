@@ -67,7 +67,7 @@ WITH parked AS (
         j.tenant_id,
         j.definition_id,
         j.event_recording_code,
-        j.lineage_root_job_id,
+        COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
         r.execution_number
     FROM {{schema}}.jobs j
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id

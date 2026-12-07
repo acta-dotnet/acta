@@ -14,5 +14,10 @@ internal sealed record StoredScheduleState(
     ScheduleExpressionKindCode? ExpressionKind = null,
     DateTime? IntervalAnchorAtUtc = null,
     string? TimingFingerprint = null,
-    ScheduleOriginCode Origin = ScheduleOriginCode.Declared
+    ScheduleOriginCode Origin = ScheduleOriginCode.Declared,
+    string? Expression = null,
+    string? TimeZoneId = null,
+    string? AvailabilityCalendarName = null,
+    DateTime? StartAtUtc = null,
+    DateTime? EndBeforeUtc = null
 );

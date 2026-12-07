@@ -101,8 +101,14 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         Assert.NotEmpty(childEvents);
         Assert.NotEmpty(unrelatedEvents);
 
-        // Root job events leave events.lineage_root_job_id NULL (their entity_id is already the root); child job
-        // events carry rootId. ListEvents projects the effective root ref and returns both under LineageRoot.
+        // Root job events store events.lineage_root_job_id = rootId directly, just as child job events do, so
+        // ListEvents and events_view both filter whole-lineage timelines with a single sargable equality predicate.
+        var storedRootEvents = await Db.From<EventEntity>()
+            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == rootId)
+            .ToListAsync(ct);
+        Assert.NotEmpty(storedRootEvents);
+        Assert.All(storedRootEvents, e => Assert.Equal(rootId, e.LineageRootJobId));
+
         var lineagePage = await queries.Ledger.ListEventsAsync(
             new ListEventsQuery(LineageRoot: roots[0].JobRef, JobNamespace: TestNamespace, PageSize: 100, IncludeTotal: true),
             ct
@@ -113,6 +119,20 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         // One tree is bounded, so its events can be counted.
         Assert.Equal(lineageIds.Count, lineagePage.TotalCount);
         Assert.All(lineagePage.Items, item => Assert.Equal(roots[0].JobRef, item.LineageRootJobRef));
+
+        // Published events_view exposes lineage_root_job_id directly so WHERE lineage_root_job_id = :root matches both root and child events.
+        var viewLineageIds = new HashSet<long>();
+        await using (var conn = await Db.OpenConnectionAsync(ct))
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = $"SELECT event_id FROM {Db.Qualify("events_view")} WHERE lineage_root_job_id = {rootId}";
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                viewLineageIds.Add(reader.GetInt64(0));
+            }
+        }
+        Assert.Equal(lineageIds, viewLineageIds);
 
         // A child job is not a lineage root, so filtering by its ref returns no rows.
         var childAsRoot = await queries.Ledger.ListEventsAsync(
