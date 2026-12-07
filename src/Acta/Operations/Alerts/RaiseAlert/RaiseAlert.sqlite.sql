@@ -1,3 +1,16 @@
+SELECT ACTA_ERROR('ACTA:EXECUTION_FENCED:raise_alert: the job is no longer executing this attempt.')
+WHERE
+    @p_execution_number IS NOT NULL
+    AND NOT EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs_state r
+        WHERE
+            r.job_id = @p_job_id
+            AND r.job_status_code = 50 /* JobStatusCode.Executing */
+            AND r.execution_number = @p_execution_number
+            AND r.leased_by_worker_id = @p_leased_by_worker_id
+    );
+
 -- Its own leading statement (the EnqueueJob guard-stack shape), because the insert below is filtered
 -- by the ghost guard: a raise whose row that guard removes never evaluates its SELECT list, so an
 -- unknown job would pass silently where the other two dialects reject it before any guard runs.

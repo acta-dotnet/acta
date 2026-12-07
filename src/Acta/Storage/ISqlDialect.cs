@@ -54,6 +54,12 @@ internal interface ISqlDialect
     SemaphoreSlim? OwnedWriteQueue(string connectionString) => null;
 
     /// <summary>
+    /// Acquires a persistent writer slot for a single-writer provider that reuses one open writer connection and
+    /// prepared-command cache under <see cref="OwnedWriteQueue"/>; null for pooled multi-writer server providers.
+    /// </summary>
+    IOwnedWriteSession? AcquireOwnedWriteSession(string connectionString) => null;
+
+    /// <summary>
     /// Whether the database aborted this command over a transient conflict with another transaction, such as a
     /// deadlock, that re-running the rolled-back command can recover from. The default treats nothing as transient;
     /// each provider names its own codes.

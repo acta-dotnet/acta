@@ -9,18 +9,22 @@ internal sealed class AcquireLockHandler(IDbSession session)
     public async Task<AcquireLockResponse> HandleAsync(AcquireLockCommand command, CancellationToken ct)
     {
         var holdToken = Guid.NewGuid();
-        var rows = await session.ExecuteAsync(
-            new StoreCommand("AcquireLock"),
-            cmd =>
-            {
-                cmd.Add(session.Dialect, ActaSchema.Lock.NamespaceId, command.NamespaceId);
-                cmd.Add(session.Dialect, ActaSchema.Lock.LockKey, command.Key);
-                cmd.Add(session.Dialect, ActaSchema.Lock.JobId, command.OwnerJobId);
-                cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, (int)command.Ttl.TotalSeconds);
-                cmd.Add(session.Dialect, ActaSchema.Lock.HoldToken, holdToken);
-            },
-            static _ => true,
-            ct
+        var rows = await ExecutionFencedException.TranslateAsync(
+            session.ExecuteAsync(
+                new StoreCommand("AcquireLock"),
+                cmd =>
+                {
+                    cmd.Add(session.Dialect, ActaSchema.Lock.NamespaceId, command.NamespaceId);
+                    cmd.Add(session.Dialect, ActaSchema.Lock.LockKey, command.Key);
+                    cmd.Add(session.Dialect, ActaSchema.Lock.JobId, command.OwnerJobId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, (int)command.Ttl.TotalSeconds);
+                    cmd.Add(session.Dialect, ActaSchema.Lock.HoldToken, holdToken);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, command.Fence?.ExecutionNumber);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.Fence?.WorkerId);
+                },
+                static _ => true,
+                ct
+            )
         );
         return new AcquireLockResponse(rows.Count > 0 ? new LockToken(LockKindCode.Lock, command.Key, 0, holdToken) : null);
     }

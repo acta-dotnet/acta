@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
 namespace Acta;
@@ -17,19 +18,27 @@ internal sealed class WorkerClaimer(
     InFlightJobRegistry registry,
     IWorkerWakeup wakeup,
     ILogger log,
-    ActaMetrics? metrics = null
+    ActaMetrics? metrics = null,
+    TimeSpan? prefetchHandBackDwell = null
 )
 {
     private readonly TimeSpan _leaseRunway = InFlightJob.LeaseRunway(options);
+    private readonly TimeSpan _prefetchHandBackDwell = ClampHandBackDwell(
+        prefetchHandBackDwell ?? DefaultPrefetchHandBackDwell,
+        InFlightJob.LeaseRunway(options)
+    );
     private readonly ActaLog.NonThrowingLogger _log = new(log);
 
-    // A claim takes a row for every free executor.
+    // A claim takes up to one executor batch per call; when claims return full, prefetch keeps the Claimed channel
+    // primed so executors do not stall across claim round-trips.
     private readonly int _maxClaim = options.MaxConcurrentExecutors;
 
     // A row stamped due before a concurrent claim but committed after it lands behind that claim's watermark; the
-    // margin keeps such rows in reach, and the head claim each second reaches the rest.
+    // margin keeps such rows in reach, and the head claim interval bounds the rest.
     private static readonly TimeSpan WatermarkMargin = TimeSpan.FromMilliseconds(100);
-    private static readonly TimeSpan HeadClaimInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan HeadClaimInterval = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan DefaultPrefetchHandBackDwell = TimeSpan.FromSeconds(2);
+    private static readonly long FastHandlerThresholdTicks = Stopwatch.Frequency * 50 / 1000;
 
     /// <summary>
     /// Claims until <paramref name="drainCt"/> or <paramref name="hostCt"/> ends a wait. The claim itself runs on
@@ -42,25 +51,93 @@ internal sealed class WorkerClaimer(
         try
         {
             var ns = context.WorkerRegistration.NamespaceName;
+            var nsChannel = WorkerWakeupChannel.WorkerNamespace(ns);
             var (namespaceId, workerId) = context.Worker;
-            var handedOff = false;
+            var maxPrefetch = registry.MaxPrefetch;
+            var prefetchArmed = 0;
+            var targetPrefetch = 0;
+            var prefetchCooldownUntil = 0L;
             DateTime? claimFrom = null;
             var headClaimedAt = Stopwatch.GetTimestamp();
             if (_log.IsEnabled(LogLevel.Information))
             {
                 var detail =
-                    $"{options.MaxConcurrentExecutors} executors, safety poll {(long)options.SafetyPollInterval.TotalMilliseconds}ms, "
+                    $"{options.MaxConcurrentExecutors} executors, safety poll {(long)options.Advanced.SafetyPollInterval.TotalMilliseconds}ms, "
                     + $"claim up to {_maxClaim}, poll floor {(long)options.MinPollFloor.TotalMilliseconds}ms";
                 ActaLog.WorkerStarted(_log, ns, detail);
             }
             while (!stop.IsCancellationRequested)
             {
+                if (registry.Claimed.Reader.Count > 0)
+                {
+                    var handedBack = false;
+                    (targetPrefetch, prefetchArmed, handedBack) = await SweepStalePrefetchAsync(
+                        _prefetchHandBackDwell,
+                        targetPrefetch,
+                        prefetchArmed,
+                        hostCt
+                    );
+                    if (handedBack)
+                    {
+                        var cooldownTicks = (long)(_prefetchHandBackDwell.TotalSeconds * Stopwatch.Frequency) * 2;
+                        prefetchCooldownUntil = Math.Max(prefetchCooldownUntil, Stopwatch.GetTimestamp() + cooldownTicks);
+                    }
+                }
+
+                while (prefetchArmed > targetPrefetch && registry.Permits.Wait(0, CancellationToken.None))
+                {
+                    prefetchArmed--;
+                }
+
                 var permits = 0;
-                ClaimJobsResponse result;
+                var asked = 0;
+                var failed = false;
+                ClaimJobsResponse? result = null;
                 try
                 {
-                    await registry.Permits.WaitAsync(stop.Token);
-                    permits = await TakeFreePermitsAsync(1, settle: handedOff, stop.Token);
+                    if (prefetchArmed > 0 || registry.Claimed.Reader.Count > 0)
+                    {
+                        if (!await registry.Permits.WaitAsync(_prefetchHandBackDwell, stop.Token))
+                        {
+                            targetPrefetch = 0;
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        await registry.Permits.WaitAsync(stop.Token);
+                    }
+                    if (prefetchArmed > targetPrefetch)
+                    {
+                        prefetchArmed--;
+                        continue;
+                    }
+
+                    permits = TakeFreePermits(1);
+                    if (permits < _maxClaim && registry.Claimed.Reader.Count > 0)
+                    {
+                        // Buffered claims are already ready for waking executors; coalesce co-completing
+                        // permits into a fuller claim batch instead of firing tiny fragmented RPCs.
+                        await Task.Yield();
+                        permits = TakeFreePermits(permits);
+                        var minBatch = Math.Min(_maxClaim, prefetchArmed / 2);
+                        var stalled = false;
+                        while (permits < minBatch && registry.Claimed.Reader.Count > 0)
+                        {
+                            if (!await registry.Permits.WaitAsync(_prefetchHandBackDwell, stop.Token))
+                            {
+                                targetPrefetch = 0;
+                                stalled = true;
+                                break;
+                            }
+                            permits = TakeFreePermits(permits + 1);
+                        }
+                        if (stalled)
+                        {
+                            continue;
+                        }
+                    }
+                    asked = permits;
 
                     var claimedAt = Stopwatch.GetTimestamp();
                     if (ClaimsFromHead(claimFrom, Stopwatch.GetElapsedTime(headClaimedAt, claimedAt)))
@@ -76,46 +153,99 @@ internal sealed class WorkerClaimer(
                             ExcludedDefinitionIds: context.UnsupportedDefinitionIdsSnapshot,
                             ClaimFromUtc: claimFrom
                         ),
-                        options.LeaseTtlSeconds,
+                        options.Advanced.LeaseTtlSeconds,
                         hostCt
                     );
                     claimFrom = NextClaimFrom(result.Jobs, permits);
-                    var runway = _leaseRunway - Stopwatch.GetElapsedTime(claimedAt);
-                    handedOff = result.Jobs.Count > 0;
-                    foreach (var claimed in result.Jobs)
+                    var claimEnd = Stopwatch.GetTimestamp();
+                    var runway = _leaseRunway - Stopwatch.GetElapsedTime(claimedAt, claimEnd);
+                    var count = result.Jobs.Count;
+                    var baselineSlotsFree = Math.Max(0, _maxClaim - registry.Count());
+                    for (var i = 0; i < count; i++)
                     {
-                        var entry = new InFlightJob(claimed, runway, hostCt, holdsPermit: true);
+                        var isPrefetched = i >= baselineSlotsFree;
+                        var entry = new InFlightJob(result.Jobs[i], runway, hostCt, holdsPermit: true, isPrefetched: isPrefetched);
                         registry.TryAdd(entry);
                         permits--;
                         registry.Claimed.Writer.TryWrite(entry);
                     }
 
-                    if (handedOff)
+                    if (count > 0)
                     {
-                        metrics?.RecordClaim(ns, "claimed", result.Jobs.Count);
+                        metrics?.RecordClaim(ns, "claimed", count);
+                    }
+
+                    var fullClaim = count == asked && asked > 0 && !drainCt.IsCancellationRequested;
+                    var handlerEma = registry.HandlerEmaTicks;
+                    var fastHandlers = handlerEma >= 0 && handlerEma <= FastHandlerThresholdTicks;
+                    targetPrefetch = fullClaim && fastHandlers && claimEnd >= prefetchCooldownUntil ? maxPrefetch : 0;
+                    if (targetPrefetch > prefetchArmed)
+                    {
+                        registry.Permits.Release(targetPrefetch - prefetchArmed);
+                        prefetchArmed = targetPrefetch;
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !stop.IsCancellationRequested)
                 {
+                    targetPrefetch = 0;
+                    failed = true;
                     // A failed claim backs off a full safety interval, not the anti-spin floor, which is for deadline
                     // races: hammering a down database at the floor would log errors many times a second.
-                    ActaLog.ClaimIterationFailed(_log, ex, (long)options.SafetyPollInterval.TotalMilliseconds);
-                    await Task.Delay(options.SafetyPollInterval, stop.Token);
-                    continue;
+                    ActaLog.ClaimIterationFailed(_log, ex, (long)options.Advanced.SafetyPollInterval.TotalMilliseconds);
                 }
                 finally
                 {
+                    if (prefetchArmed > targetPrefetch && permits > 0)
+                    {
+                        var absorb = Math.Min(permits, prefetchArmed - targetPrefetch);
+                        permits -= absorb;
+                        prefetchArmed -= absorb;
+                    }
                     if (permits > 0)
                     {
                         registry.Permits.Release(permits);
                     }
                 }
 
-                if (result.Jobs.Count == 0)
+                if (failed)
+                {
+                    await Task.Delay(options.Advanced.SafetyPollInterval, stop.Token);
+                    continue;
+                }
+
+                if (result is { Jobs.Count: 0 })
                 {
                     metrics?.RecordClaim(ns, "nothing-claimed");
-                    var sleep = ComputeSleep(result.Horizon, options.SafetyPollInterval, options.MinPollFloor, options.ClaimIdleJitterMax);
-                    var wait = await wakeup.WaitAsync(WorkerWakeupChannel.WorkerNamespace(ns), sleep, stop.Token);
+                    while (prefetchArmed > 0 && registry.Permits.Wait(0, CancellationToken.None))
+                    {
+                        prefetchArmed--;
+                    }
+                    if (registry.Claimed.Reader.Count > 0)
+                    {
+                        var handedBack = false;
+                        (targetPrefetch, prefetchArmed, handedBack) = await SweepStalePrefetchAsync(
+                            _prefetchHandBackDwell,
+                            targetPrefetch,
+                            prefetchArmed,
+                            hostCt
+                        );
+                        if (handedBack)
+                        {
+                            var cooldownTicks = (long)(_prefetchHandBackDwell.TotalSeconds * Stopwatch.Frequency) * 2;
+                            prefetchCooldownUntil = Math.Max(prefetchCooldownUntil, Stopwatch.GetTimestamp() + cooldownTicks);
+                        }
+                    }
+                    var sleep = ComputeSleep(
+                        result.Horizon,
+                        options.Advanced.SafetyPollInterval,
+                        options.MinPollFloor,
+                        options.ClaimIdleJitterMax
+                    );
+                    if (registry.Claimed.Reader.Count > 0 && sleep > _prefetchHandBackDwell)
+                    {
+                        sleep = _prefetchHandBackDwell;
+                    }
+                    var wait = await wakeup.WaitAsync(nsChannel, sleep, stop.Token);
                     metrics?.RecordWakeupWait(ns, WorkerWakeupPublisher.WaitResultTag(wait));
                 }
             }
@@ -131,33 +261,110 @@ internal sealed class WorkerClaimer(
     }
 
     /// <summary>
-    /// Adds every permit free now to <paramref name="permits"/>. With <paramref name="settle"/>, after a claim that
-    /// handed rows off, it first lets the executors take them and yields while their permits keep coming back, so
-    /// the next claim asks for every executor a quick job frees rather than the first one or two: each claim is a round
-    /// trip and a commit on the drain's one serial path. A yield that frees nothing ends the wait, so long handlers
-    /// cost it one yield.
+    /// Hands back buffered <c>IsPrefetched</c> entries whose unstarted dwell exceeds <paramref name="handBackWindow"/>
+    /// so slow bursts never strand prefetched rows in memory ahead of idle sibling workers.
     /// </summary>
-    private async Task<int> TakeFreePermitsAsync(int permits, bool settle, CancellationToken ct)
+    private async ValueTask<(int TargetPrefetch, int PrefetchArmed, bool HandedBack)> SweepStalePrefetchAsync(
+        TimeSpan handBackWindow,
+        int targetPrefetch,
+        int prefetchArmed,
+        CancellationToken hostCt
+    )
     {
-        while (settle && registry.Claimed.Reader.Count > 0 && !ct.IsCancellationRequested)
+        var now = Stopwatch.GetTimestamp();
+        List<InFlightJob>? stale = null;
+        DrainStalePrefetch(registry.Claimed, handBackWindow, now, ref stale);
+        if (stale is null)
         {
-            await Task.Yield();
+            return (targetPrefetch, prefetchArmed, false);
         }
 
-        int before;
-        do
+        targetPrefetch = 0;
+        for (var i = 0; i < stale.Count; i++)
         {
-            before = permits;
-            if (settle)
+            var entry = stale[i];
+            entry.Completion = WorkerExecutor.HandBack("Prefetch dwell exceeded; returned to Ready.", delaySeconds: 0);
+            entry.State = InFlightJobState.Finalizing;
+            try
             {
-                await Task.Yield();
+                await registry.Completed.Writer.WriteAsync(entry, hostCt);
             }
-            // Never cancelled mid-count: a permit taken here and lost to a throw would never be released.
-            while (permits < _maxClaim && registry.Permits.Wait(0, CancellationToken.None))
+            catch (OperationCanceledException) when (hostCt.IsCancellationRequested)
             {
-                permits++;
+                for (var j = i; j < stale.Count; j++)
+                {
+                    registry.Remove(stale[j]);
+                }
+                throw;
             }
-        } while (settle && permits > before && permits < _maxClaim);
+
+            if (entry.ReleasePermit())
+            {
+                if (prefetchArmed > targetPrefetch)
+                {
+                    prefetchArmed--;
+                }
+                else
+                {
+                    registry.Permits.Release();
+                }
+            }
+        }
+
+        return (targetPrefetch, prefetchArmed, true);
+    }
+
+    private static void DrainStalePrefetch(Channel<InFlightJob> channel, TimeSpan handBackWindow, long now, ref List<InFlightJob>? stale)
+    {
+        while (TryTakeMatching(channel, item => IsStalePrefetch(item, handBackWindow, now), out var entry))
+        {
+            (stale ??= []).Add(entry);
+        }
+    }
+
+    // Generic over T so the channel hand-off stays decoupled from InFlightJob's registry-managed disposal.
+    private static bool TryTakeMatching<T>(
+        Channel<T> channel,
+        Func<T, bool> predicate,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? matched
+    )
+        where T : class
+    {
+        var reader = channel.Reader;
+        if (reader.TryPeek(out var peeked) && predicate(peeked) && reader.TryRead(out var entry))
+        {
+            if (predicate(entry))
+            {
+                matched = entry;
+                return true;
+            }
+
+            // An executor consumed the stale head concurrently; preserve this non-stale entry.
+            var restored = channel.Writer.TryWrite(entry);
+            Debug.Assert(restored, "Claimed channel capacity covers all live permits.");
+        }
+
+        matched = null;
+        return false;
+    }
+
+    private static bool IsStalePrefetch(InFlightJob entry, TimeSpan handBackWindow, long now) =>
+        entry.IsPrefetched && Stopwatch.GetElapsedTime(entry.ClaimedAtTimestamp, now) >= handBackWindow;
+
+    private static TimeSpan ClampHandBackDwell(TimeSpan dwell, TimeSpan leaseRunway)
+    {
+        var cap = leaseRunway / 2;
+        return cap > TimeSpan.FromMilliseconds(100) && dwell > cap ? cap : dwell;
+    }
+
+    /// <summary>Takes every permit immediately available up to <see cref="_maxClaim"/> without yielding.</summary>
+    private int TakeFreePermits(int permits)
+    {
+        // Never cancelled mid-count: a permit taken here and lost to a throw would never be released.
+        while (permits < _maxClaim && registry.Permits.Wait(0, CancellationToken.None))
+        {
+            permits++;
+        }
         return permits;
     }
 

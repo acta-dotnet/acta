@@ -144,6 +144,23 @@ public sealed class LedgerRegistryTests
         Assert.Equal("eu", registry.Current?.Ledger?.LedgerName);
     }
 
+    [Fact]
+    public async Task GetAsync_reloads_when_no_ledger_row_was_held_and_caches_once_loaded()
+    {
+        var registry = Registry();
+        registry.Replace(null, null);
+        var session = new LedgerRowSession("eu");
+        var handler = new GetLedgerHandler(session, registry);
+
+        var first = await handler.HandleAsync(new GetLedgerQuery(null), Ct);
+        var second = await handler.HandleAsync(new GetLedgerQuery(null), Ct);
+
+        Assert.Equal("eu", first?.LedgerName);
+        Assert.Equal("eu", second?.LedgerName);
+        Assert.Equal(1, session.Reads);
+        Assert.Equal("eu", registry.Current?.Ledger?.LedgerName);
+    }
+
     /// <summary>Answers every read with one ledgers row of the given name, and counts the reads.</summary>
     private sealed class LedgerRowSession(string name) : DbSessionStub
     {

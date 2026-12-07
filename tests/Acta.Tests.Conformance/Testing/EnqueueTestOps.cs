@@ -32,7 +32,7 @@ internal static class EnqueueTestOps
         }
 
         var outcomes = new EnqueueJobResponse[canonical.Length];
-        foreach (var row in await services.GetRequiredService<EnqueueJobsHandler>().InsertAsync(canonical, refs, null, ct))
+        foreach (var row in await services.GetRequiredService<EnqueueJobsHandler>().InsertAsync(canonical, refs, null, null, ct))
         {
             outcomes[row.Ordinal] = new EnqueueJobResponse(row.JobId, row.JobRef, row.Action);
         }
@@ -49,7 +49,7 @@ internal static class EnqueueTestOps
     /// </summary>
     public static JobEnqueueValues[] Prepare(IServiceProvider services, IReadOnlyList<JobEnqueueValues> rows)
     {
-        var maxInlinePayloadBytes = services.GetRequiredService<IOptions<JobsOptions>>().Value.MaxInlinePayloadBytes;
+        var maxInlinePayloadBytes = services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.MaxInlinePayloadBytes;
         var prepared = new JobEnqueueValues[rows.Count];
         for (var i = 0; i < rows.Count; i++)
         {

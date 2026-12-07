@@ -38,7 +38,9 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
 
     private static IOptions<JobsOptions> Options(TimeSpan interval, int leaseTtlSeconds) =>
-        Microsoft.Extensions.Options.Options.Create(new JobsOptions { HeartbeatInterval = interval, LeaseTtlSeconds = leaseTtlSeconds });
+        Microsoft.Extensions.Options.Options.Create(
+            new JobsOptions { Advanced = { HeartbeatInterval = interval, LeaseTtlSeconds = leaseTtlSeconds } }
+        );
 
     private static readonly WorkerRegistration Registration = new("orders", null, null, new("default", []), []);
 
@@ -390,6 +392,66 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
 
         Assert.Empty(log.Errors);
+    }
+
+    [Fact]
+    public async Task Shared_deadline_wheel_preserves_timeout_versus_lease_expiry_classification()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var timedOut = Entry(10, leaseRunway: TimeSpan.FromSeconds(30), state: InFlightJobState.Executing);
+        timedOut.ArmTimeout(TimeSpan.FromMilliseconds(120));
+        var timedOutFired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using (timedOut.AttemptToken.Register(timedOutFired.SetResult))
+        {
+            await timedOutFired.Task.WaitAsync(HangGuard, ct);
+        }
+        Assert.True(timedOut.TimedOut);
+
+        using var leaseExpired = Entry(11, leaseRunway: TimeSpan.FromMilliseconds(120), state: InFlightJobState.Executing);
+        leaseExpired.ArmTimeout(TimeSpan.FromSeconds(30));
+        var leaseFired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using (leaseExpired.AttemptToken.Register(leaseFired.SetResult))
+        {
+            await leaseFired.Task.WaitAsync(HangGuard, ct);
+        }
+        Assert.False(leaseExpired.TimedOut);
+    }
+
+    [Fact]
+    public async Task Deadline_wheel_isolates_throwing_and_blocking_cancellation_callbacks_from_sibling_jobs()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var unblock = new ManualResetEventSlim(initialState: false);
+        var blockerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var siblingCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var throwing = Entry(20, leaseRunway: TimeSpan.FromSeconds(30), state: InFlightJobState.Executing);
+        using var blocking = Entry(21, leaseRunway: TimeSpan.FromSeconds(30), state: InFlightJobState.Executing);
+        using var sibling = Entry(22, leaseRunway: TimeSpan.FromSeconds(30), state: InFlightJobState.Executing);
+
+        try
+        {
+            await using var r1 = throwing.AttemptToken.Register(static () => throw new InvalidOperationException("callback boom"));
+            await using var r2 = blocking.AttemptToken.Register(() =>
+            {
+                blockerEntered.TrySetResult();
+                unblock.Wait(TimeSpan.FromSeconds(10));
+            });
+            await using var r3 = sibling.AttemptToken.Register(siblingCancelled.SetResult);
+
+            var due = TimeSpan.FromMilliseconds(120);
+            throwing.ArmTimeout(due);
+            blocking.ArmTimeout(due);
+            sibling.ArmTimeout(due);
+
+            await Task.WhenAll(blockerEntered.Task, siblingCancelled.Task).WaitAsync(TimeSpan.FromSeconds(5), ct);
+            Assert.True(throwing.TimedOut);
+            Assert.True(blocking.TimedOut);
+            Assert.True(sibling.TimedOut);
+        }
+        finally
+        {
+            unblock.Set();
+        }
     }
 
     /// <summary>Fires the entry's execution timeout and returns once its attempt token is cancelled.</summary>

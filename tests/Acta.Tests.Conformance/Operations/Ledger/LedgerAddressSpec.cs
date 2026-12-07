@@ -98,7 +98,7 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
             locks: Services.GetRequiredService<LocksOperations>(),
             firing: null,
             deadlineAtUtc: null,
-            cancellationToken: ct
+            ct: ct
         );
 
         await Assert.ThrowsAsync<LedgerMismatchException>(() => ctx.WaitChildAsync(foreign));

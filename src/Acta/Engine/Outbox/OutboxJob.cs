@@ -42,8 +42,8 @@ internal sealed class OutboxJob(
             new OutboxRelayTickOptions(
                 registration.SourceName,
                 registration.QuarantineThreshold,
-                options.Value.LeaseTtlSeconds,
-                options.Value.MaxInlinePayloadBytes
+                options.Value.Advanced.LeaseTtlSeconds,
+                options.Value.Advanced.MaxInlinePayloadBytes
             ),
             ct
         );

@@ -48,13 +48,52 @@ public class JobPayloadTests
     public void FromBytes_OneStrictJsonValue_IsAccepted(string json) =>
         Assert.Equal(JobPayloadFormat.Json, JobPayload.FromBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes(json)).Format);
 
-    // Depth is the serializer's to police, so a value deeper than the reader's default of 64 still passes the check.
+    // Public JobPayload leaves JSON nesting depth to the serializer; explicit edge caps (HTTP/outbox) pass maxDepth.
     [Fact]
-    public void FromBytes_DeeplyNestedJson_IsAccepted() =>
-        Assert.Equal(
-            JobPayloadFormat.Json,
-            JobPayload.FromBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes(new string('[', 100) + new string(']', 100))).Format
+    public void FromBytes_AllowsDeepJsonByDefaultAndExplicitMaxDepthEnforcesCeiling()
+    {
+        var depth64 = Encoding.UTF8.GetBytes(new string('[', 64) + new string(']', 64));
+        var depth65 = Encoding.UTF8.GetBytes(new string('[', 65) + new string(']', 65));
+        var depth100 = Encoding.UTF8.GetBytes(new string('[', 100) + new string(']', 100));
+
+        // Public SDK accepts JSON nested deeper than 64 so apps with higher JsonSerializerOptions.MaxDepth are never blocked.
+        Assert.Equal(JobPayloadFormat.Json, JobPayload.FromBytes(JobPayloadFormat.Json, depth64).Format);
+        Assert.Equal(JobPayloadFormat.Json, JobPayload.FromBytes(JobPayloadFormat.Json, depth100).Format);
+        Assert.Equal(JobPayloadFormat.Json, JobPayload.CopyBytes(JobPayloadFormat.Json, depth100).Format);
+
+        // Internal bounded overloads used at ingress enforce the requested ceiling (floored at 64).
+        Assert.Throws<ArgumentException>(() => JobPayload.FromBytes(JobPayloadFormat.Json, depth65, maxDepth: 64));
+        Assert.Throws<ArgumentException>(() => JobPayload.CopyBytes(JobPayloadFormat.Json, depth65, maxDepth: 64));
+        Assert.Equal(JobPayloadFormat.Json, JobPayload.FromBytes(JobPayloadFormat.Json, depth100, maxDepth: 128).Format);
+
+        var deepRegistry = new JobPayloadSerializerRegistry([new JsonJobPayloadSerializer(new JsonSerializerOptions { MaxDepth = 128 })]);
+        var shallowRegistry = new JobPayloadSerializerRegistry([new JsonJobPayloadSerializer(new JsonSerializerOptions { MaxDepth = 16 })]);
+        Assert.Equal(128, JobPayload.MaxJsonDepth(deepRegistry));
+        Assert.Equal(64, JobPayload.MaxJsonDepth(shallowRegistry));
+        Assert.Equal(64, JobPayload.MaxJsonDepth(null));
+
+        var outboxRow = new ClaimOutboxRow(
+            JobRef: Guid.NewGuid(),
+            JobNamespace: "ns",
+            JobName: "deep",
+            InputFormatId: JobPayloadFormat.Json.Id,
+            Input: depth100,
+            IdempotencyKey: null,
+            CorrelationKey: null,
+            ConcurrencyKey: null,
+            PriorityCode: null,
+            NextRunAtUtc: null,
+            DelaySeconds: null,
+            MetaJson: null,
+            TenantName: null,
+            Lane: null,
+            FailureCount: 0,
+            Id: 1
         );
+        Assert.Throws<OutboxContractException>(() => OutboxRequestReconstruction.ToRequest(outboxRow, 1 << 20));
+        var reconstructed = OutboxRequestReconstruction.ToRequest(outboxRow, 1 << 20, JobPayload.MaxJsonDepth(deepRegistry));
+        Assert.Equal(JobPayloadFormat.Json, reconstructed.Input.Format);
+    }
 
     [Theory]
     [InlineData("")]

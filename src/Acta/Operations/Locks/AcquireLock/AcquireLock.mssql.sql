@@ -9,6 +9,19 @@ BEGIN TRY
     DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
     DECLARE @out TABLE (hold_token UNIQUEIDENTIFIER);
 
+    -- Optional execution fence: lock jobs_state before locks (unified lock order jobs_state -> locks).
+    IF @p_execution_number IS NOT NULL
+        AND NOT EXISTS (
+            SELECT 1
+            FROM {{schema}}.jobs_state WITH (UPDLOCK, ROWLOCK)
+            WHERE
+                job_id = @p_job_id
+                AND job_status_code = 50 /* JobStatusCode.Executing */
+                AND execution_number = @p_execution_number
+                AND leased_by_worker_id = @p_leased_by_worker_id
+        )
+        THROW 50012, 'ACTA:EXECUTION_FENCED:acquire_lock: the job is no longer executing this attempt.', 1;
+
     -- Point update, then insert on a miss. The primary key arbitrates new-key races;
     -- serializable gap locking would serialize unrelated locks in the same index gap.
     UPDATE {{schema}}.locks

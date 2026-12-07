@@ -198,13 +198,46 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.NotNull((await ReadJobAsync(missing.JobId, ct)).NextRunAtUtc);
     }
 
-    // The landing of an attempt that suspended on the signal "go".
-    private static CompleteExecutionsValues Waiting(ClaimedJob job) =>
+    [Fact(DisplayName = "A wait on a non-ASCII UTF-8 signal name matches its pending checkpoint without mangling")]
+    public async Task Wait_on_non_ascii_signal_name_matches_pending_checkpoint()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var workerId = await WorkerIdAsync(ct);
+        var armed = await ExecutingAsync(AddNumbers(), workerId, ct);
+        const string signalName = "signal-caf\u00e9-\u65e5\u672c\u8a9e";
+
+        // Seed the pending checkpoint directly with UTF-8/NVARCHAR fidelity so SQL Server tests the TVP cast path
+        // without client-codepage VarChar truncation on non-Latin characters.
+        await using (var conn = await Db.OpenConnectionAsync(ct))
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = Db.Provider switch
+            {
+                DbProvider.SqlServer =>
+                    $"INSERT INTO {Db.Qualify("checkpoints")} (job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, created_at_utc, modified_at_utc, version) "
+                        + $"VALUES ({armed.JobId}, {(byte)CheckpointKindCode.Signal}, CAST(N'{signalName}' COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128)), {(byte)CheckpointStatusCode.Pending}, 0, SYSUTCDATETIME(), SYSUTCDATETIME(), 0)",
+                DbProvider.Postgres =>
+                    $"INSERT INTO {Db.Qualify("checkpoints")} (job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, created_at_utc, modified_at_utc, version) "
+                        + $"VALUES ({armed.JobId}, {(byte)CheckpointKindCode.Signal}, '{signalName}', {(byte)CheckpointStatusCode.Pending}, 0, now(), now(), 0)",
+                _ =>
+                    $"INSERT INTO {Db.Qualify("checkpoints")} (job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, created_at_utc, modified_at_utc, version) "
+                        + $"VALUES ({armed.JobId}, {(byte)CheckpointKindCode.Signal}, '{signalName}', {(byte)CheckpointStatusCode.Pending}, 0, 1, 1, 0)",
+            };
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
+        var answers = await CompleteAsync(workerId, [Waiting(armed, signalName)], ct);
+
+        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatusCode.Suspended), Answer(answers, armed));
+    }
+
+    // The landing of an attempt that suspended on a named signal.
+    private static CompleteExecutionsValues Waiting(ClaimedJob job, string signalName = "go") =>
         Plain(job) with
         {
             EventCode = EventCode.JobExecutionYielded,
             RescheduleEventCode = EventCode.JobSuspended,
-            WaitSignalName = "go",
+            WaitSignalName = signalName,
         };
 
     private EnqueueJobRequest AddNumbers() => new(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2)));

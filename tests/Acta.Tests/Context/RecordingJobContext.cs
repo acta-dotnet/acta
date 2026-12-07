@@ -34,6 +34,10 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     /// <summary>The lookup each child result read handed down, in order.</summary>
     public List<JobLookup> ChildResultReads { get; } = [];
 
+    /// <summary>Alerts raised through <c>AlertAsync</c>, in order.</summary>
+    public List<(AlertSeverityCode Severity, string Title, string Message, string? ChannelName, string? DeduplicationKey)> Alerts { get; } =
+    [];
+
     public Exception? LockReleaseException { get; init; }
     public int LockReleaseCalls { get; private set; }
 
@@ -229,7 +233,11 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
         string? channelName,
         string? deduplicationKey,
         CancellationToken ct
-    ) => Unsupported<Task<AlertRef>>();
+    )
+    {
+        Alerts.Add((severityCode, title, message, channelName, deduplicationKey));
+        return Task.FromResult(AlertRef.New());
+    }
 
     private protected override Task<bool> ResolveAlertCoreAsync(string deduplicationKey, string? reasonMessage, CancellationToken ct) =>
         Unsupported<Task<bool>>();

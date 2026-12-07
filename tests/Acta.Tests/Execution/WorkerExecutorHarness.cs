@@ -250,7 +250,7 @@ internal sealed class WorkerExecutorHarness(
         var options = new JobsOptions();
         if (maxInlinePayloadBytes is { } configuredCap)
         {
-            options.MaxInlinePayloadBytes = configuredCap;
+            options.Advanced.MaxInlinePayloadBytes = configuredCap;
         }
 
         registry = new InFlightJobRegistry(options);
@@ -377,6 +377,8 @@ internal sealed class WorkerExecutorHarness(
                 "CompleteExecutions" => BoundCompletion.Read(call).Select(Complete).ToList(),
                 // The deadline path cancels descendants, and a harness job has none.
                 "ListChildJobIds" => Array.Empty<long>(),
+                "ListSucceededJobSteps" => new ListSucceededJobStepsItem?[] { null },
+                "ListJobChildLatches" => new ListJobChildLatchesItem?[] { null },
                 _ => throw new NotSupportedException(call.Stem),
             };
 

@@ -233,7 +233,7 @@ static void ConfigureWorker(
     j.ConfigureOptions(o =>
     {
         o.MaxConcurrentExecutors = new JobsOptions().MaxConcurrentExecutors;
-        o.SafetyPollInterval = TimeSpan.FromSeconds(1);
+        o.Advanced.SafetyPollInterval = TimeSpan.FromSeconds(1);
         o.DeploymentVersion = workerName;
     });
     // Every worker in the namespace carries the relay: sys.outbox claims are namespace-wide, so

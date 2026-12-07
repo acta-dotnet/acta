@@ -224,14 +224,33 @@ public abstract partial class JobContext
         }
 
         // A child already started is answered from its row, so the start's checks of route, definition, tenant and payload
-        // size do not run again for it.
+        // size do not run again for it. Missing children start in one fenced batch (chunked inside the runtime context).
         var started = new EnqueueJobResponse[materialized.Count];
+        List<int>? missingIndices = null;
+        List<(TInput Input, JobEnqueueOptions Options)>? missingChildren = null;
         for (var i = 0; i < materialized.Count; i++)
         {
-            started[i] =
-                existing is not null && existing.TryGetValue(names[i], out var found)
-                    ? found
-                    : await EnqueueGroupChildAsync(names[i], child(materialized[i]), configure);
+            if (existing is not null && existing.TryGetValue(names[i], out var found))
+            {
+                started[i] = found;
+                continue;
+            }
+
+            var input = child(materialized[i]);
+            ArgumentNullException.ThrowIfNull(input);
+            missingIndices ??= [];
+            missingChildren ??= [];
+            missingIndices.Add(i);
+            missingChildren.Add((input, BuildChildOptions(names[i], configure)));
+        }
+
+        if (missingChildren is not null)
+        {
+            var enqueued = await EnqueueChildBatchCoreAsync(missingChildren, CancellationToken);
+            for (var i = 0; i < missingIndices!.Count; i++)
+            {
+                started[missingIndices[i]] = enqueued[i];
+            }
         }
 
         return (keys, started, await WaitChildGroupAsync(started, timeout));

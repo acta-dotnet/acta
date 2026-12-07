@@ -103,4 +103,31 @@ public sealed class ChildAsyncOverloadTests
         await Assert.ThrowsAsync<ArgumentException>(() => none.TryGetChildResultAsync<int>(byKey));
         await Assert.ThrowsAsync<ArgumentException>(() => none.GetChildResultAsync<int>(byKey));
     }
+
+    [Fact]
+    public async Task Result_bearing_child_enqueue_returns_typed_handle_for_wait_and_result_reads()
+    {
+        var ctx = new RecordingJobContext { SeededChildResult = 99 };
+        var call = new JobCall<Probe, int>(new JobContract("typed", "probe", JobPayloadFormat.None), new Probe());
+
+        ChildJobHandle<int> child = await ctx.EnqueueChildAsync("compute", call);
+        EnqueueJobResponse asBase = child;
+        Assert.Equal(child.JobRef, asBase.JobRef);
+
+        JobOutcome<int> waited = await ctx.WaitChildAsync(child);
+        Assert.Equal(99, waited.ValueOrThrow());
+
+        JobOutcome<int> bounded = await ctx.WaitChildAsync(child, TimeSpan.FromSeconds(5));
+        Assert.Equal(99, bounded.ValueOrThrow());
+
+        int result = await ctx.GetChildResultAsync(child);
+        Assert.Equal(99, result);
+
+        var (found, value) = await ctx.TryGetChildResultAsync(child);
+        Assert.True(found);
+        Assert.Equal(99, value);
+
+        var group = await ctx.WaitChildrenAsync([child]);
+        Assert.True(group.Succeeded);
+    }
 }

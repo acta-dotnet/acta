@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -31,6 +32,11 @@ internal sealed class WorkerExecutor(
     private readonly IJobPayloadSerializerRegistry _serializers = serializers;
     private readonly IServiceProvider _rootServices = rootServices;
     private readonly ExecutionOperations _execution = rootServices.GetRequiredService<ExecutionOperations>();
+    private readonly JobsOperations _jobs = rootServices.GetRequiredService<JobsOperations>();
+    private readonly SignalsOperations _signals = rootServices.GetRequiredService<SignalsOperations>();
+    private readonly AlertsOperations _alerts = rootServices.GetRequiredService<AlertsOperations>();
+    private readonly TimeSpan _leaseRunway = InFlightJob.LeaseRunway(options);
+    private TenantsOperations? _tenants;
     private readonly ActaLog.NonThrowingLogger _log = new(log ?? NullLogger.Instance);
     private readonly ExecutionAdmission _admission = new(
         new ActaLog.NonThrowingLogger(log ?? NullLogger.Instance),
@@ -40,7 +46,7 @@ internal sealed class WorkerExecutor(
         serializers,
         pipeline,
         nonRetryableExceptions,
-        options.MaxInlinePayloadBytes,
+        options.Advanced.MaxInlinePayloadBytes,
         new ActaLog.NonThrowingLogger(log ?? NullLogger.Instance),
         metrics
     );
@@ -71,7 +77,7 @@ internal sealed class WorkerExecutor(
         var excluded = explicitJobId is null ? context.UnsupportedDefinitionIdsSnapshot : null;
         var claim = await _execution.ClaimJobAsync(
             new ClaimOptions(namespaceId, workerId, MaxBatch: 1, ExcludedDefinitionIds: excluded),
-            _options.LeaseTtlSeconds,
+            _options.Advanced.LeaseTtlSeconds,
             explicitJobId,
             ct
         );
@@ -99,7 +105,7 @@ internal sealed class WorkerExecutor(
     /// completes the channel and it is empty, and hands each completion to the finalizers before returning the
     /// entry's permit. A fault is logged per entry, so one bad job never ends the loop.
     /// </summary>
-    public async Task RunLoopAsync(CancellationToken hostCt)
+    public async Task RunLoopAsync(CancellationToken hostCt, CancellationToken drainCt = default)
     {
         try
         {
@@ -107,7 +113,11 @@ internal sealed class WorkerExecutor(
             {
                 try
                 {
-                    if (await ExecuteAsync(entry, hostCt))
+                    var shouldFinalize =
+                        entry.IsPrefetched && drainCt.IsCancellationRequested
+                            ? Finalizing(entry, HandBack("Worker draining; prefetched claim returned to Ready.", delaySeconds: 0))
+                            : await ExecuteAsync(entry, hostCt);
+                    if (shouldFinalize)
                     {
                         try
                         {
@@ -180,7 +190,7 @@ internal sealed class WorkerExecutor(
                         namespaceName,
                         job.JobRef.ToString(),
                         $"definition_id {job.DefinitionId}",
-                        (long)_options.SafetyPollInterval.TotalMilliseconds
+                        (long)_options.Advanced.SafetyPollInterval.TotalMilliseconds
                     );
                 }
                 return Finalizing(
@@ -192,18 +202,20 @@ internal sealed class WorkerExecutor(
             // One scope per attempt carrying the job identity. Opened on the runtime logger, which shares
             // the factory's external scope provider, so the handler's own ILogger<T> lines inherit these
             // fields too. Covers the lock and the attempt.
-            var jobRef = job.JobRef.ToString();
-            using var logScope = ActaLog.BeginJobScope(
-                _log,
-                job.JobId,
-                jobRef,
-                descriptor.JobName,
-                namespaceName,
-                job.ExecutionNumber,
-                workerId,
-                job.CorrelationKey,
-                job.JobRef.Ledger
-            );
+            var jobRef = _log.IsNull ? null : job.JobRef.ToString();
+            using var logScope = _log.IsNull
+                ? null
+                : ActaLog.BeginJobScope(
+                    _log,
+                    job.JobId,
+                    jobRef!,
+                    descriptor.JobName,
+                    namespaceName,
+                    job.ExecutionNumber,
+                    workerId,
+                    job.CorrelationKey,
+                    job.JobRef.Ledger
+                );
 
             // Clamped to CancelAfter's ceiling regardless of where the value came from (descriptor or
             // operator override): an over-limit value would throw right here, after the claim, and every
@@ -235,7 +247,7 @@ internal sealed class WorkerExecutor(
                 }
                 catch (Exception ex) when (!hostCt.IsCancellationRequested)
                 {
-                    ActaLog.AttemptSetupFailed(_log, ex, jobRef);
+                    ActaLog.AttemptSetupFailed(_log, ex, jobRef ?? job.JobRef.ToString());
                     return Finalizing(
                         entry,
                         HandBack($"Attempt setup failed before the handler ran ({ex.GetType().Name}); returned to Ready.")
@@ -243,17 +255,27 @@ internal sealed class WorkerExecutor(
                 }
 
                 ExecutionCompletion? completion;
+                var startedAt = Stopwatch.GetTimestamp();
+                var invoked = false;
                 try
                 {
-                    completion = await _admission.AdmitAsync(descriptor, job, jobContext, hostCt)
-                        ?? await _invocation.InvokeAsync(attemptScope.ServiceProvider, descriptor, job, jobContext, hostCt);
+                    completion = await _admission.AdmitAsync(descriptor, job, jobContext, hostCt);
+                    if (completion is null)
+                    {
+                        invoked = true;
+                        completion = await _invocation.InvokeAsync(attemptScope.ServiceProvider, descriptor, job, jobContext, hostCt);
+                    }
                 }
                 finally
                 {
+                    if (invoked)
+                    {
+                        registry.RecordHandlerDuration(Stopwatch.GetTimestamp() - startedAt);
+                    }
                     // Mutual exclusion covers the handler, not the completion write: the concurrency slot admission took goes back on
                     // every exit, a refusal, the handler's end, or worker shutdown. Release is best-effort, non-throwing, and
-                    // a no-op when no slot was taken; a failed release self-heals via the lock's TTL.
-                    await jobContext.ReleaseConcurrencySlotAsync(CancellationToken.None);
+                    // a no-op when no slot was taken; a hard host stop cancels it and a failed release self-heals via the lock's TTL.
+                    await jobContext.ReleaseConcurrencySlotAsync(hostCt);
                 }
 
                 if (completion is null)
@@ -267,7 +289,7 @@ internal sealed class WorkerExecutor(
             }
             finally
             {
-                await DisposeAttemptScopeAsync(attemptScope, jobRef);
+                await DisposeAttemptScopeAsync(attemptScope, job.JobRef, jobRef);
             }
         }
         finally
@@ -308,7 +330,9 @@ internal sealed class WorkerExecutor(
         var tenantName = job.TenantId is { } jobTenantId
             ? await WorkerFinalizer.RepeatAsync(
                 async token =>
-                    (await _rootServices.GetRequiredService<TenantsOperations>().GetTenantNameAsync(jobTenantId, token))?.TenantName,
+                    (
+                        await (_tenants ??= _rootServices.GetRequiredService<TenantsOperations>()).GetTenantNameAsync(jobTenantId, token)
+                    )?.TenantName,
                 _log,
                 job.JobRef,
                 ct,
@@ -332,17 +356,17 @@ internal sealed class WorkerExecutor(
             descriptor.JobName,
             namespaceName,
             namespaceId,
-            _options.LeaseTtlSeconds,
-            _rootServices.GetRequiredService<JobsOperations>(),
-            _rootServices.GetRequiredService<SignalsOperations>(),
-            _rootServices.GetRequiredService<AlertsOperations>(),
+            _options.Advanced.LeaseTtlSeconds,
+            _jobs,
+            _signals,
+            _alerts,
             _execution,
             _serializers,
             locks,
             firing?.Firing,
             deadlineAtUtc,
             entry.AttemptToken,
-            _options.MaxInlinePayloadBytes,
+            _options.Advanced.MaxInlinePayloadBytes,
             entry,
             descriptor,
             _log,
@@ -350,7 +374,7 @@ internal sealed class WorkerExecutor(
             tenantName,
             workerId,
             clock,
-            InFlightJob.LeaseRunway(_options),
+            _leaseRunway,
             nonRetryableExceptions
         );
         attemptServices.GetRequiredService<IJobContextAccessor>().JobContext = jobContext;
@@ -375,7 +399,7 @@ internal sealed class WorkerExecutor(
 
     // The outcome is decided before the attempt's services are disposed, so a service that throws while disposing is
     // logged and the outcome stands: an escaping throw would leave the entry Finalizing, never written or released.
-    private async Task DisposeAttemptScopeAsync(AsyncServiceScope attemptScope, string jobRef)
+    private async Task DisposeAttemptScopeAsync(AsyncServiceScope attemptScope, JobRef refValue, string? jobRef)
     {
         try
         {
@@ -383,13 +407,16 @@ internal sealed class WorkerExecutor(
         }
         catch (Exception ex)
         {
-            ActaLog.AttemptServicesDisposeFailed(_log, ex, jobRef);
+            ActaLog.AttemptServicesDisposeFailed(_log, ex, jobRef ?? refValue.ToString());
         }
     }
 
-    // A claim this worker will not run goes back to Ready budget-neutral, through the finalizer, which writes it as a
-    // hand-back because the entry carries no descriptor.
-    private static ExecutionCompletion HandBack(string reasonMessage) => new(CompletionKind.Rescheduled) { ReasonMessage = reasonMessage };
+    /// <summary>
+    /// A claim this worker will not run goes back to Ready budget-neutral, through the finalizer, which writes it as a
+    /// hand-back because the entry carries no descriptor.
+    /// </summary>
+    internal static ExecutionCompletion HandBack(string reasonMessage, int? delaySeconds = null) =>
+        new(CompletionKind.Rescheduled) { ReasonMessage = reasonMessage, RescheduleDelaySeconds = delaySeconds };
 
     private static bool Finalizing(InFlightJob entry, ExecutionCompletion completion)
     {

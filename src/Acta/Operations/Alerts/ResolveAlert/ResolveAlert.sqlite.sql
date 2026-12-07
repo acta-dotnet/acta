@@ -1,3 +1,16 @@
+SELECT ACTA_ERROR('ACTA:EXECUTION_FENCED:resolve_alert: the job is no longer executing this attempt.')
+WHERE
+    @p_execution_number IS NOT NULL
+    AND NOT EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs_state r
+        WHERE
+            r.job_id = @p_job_id
+            AND r.job_status_code = 50 /* JobStatusCode.Executing */
+            AND r.execution_number = @p_execution_number
+            AND r.leased_by_worker_id = @p_leased_by_worker_id
+    );
+
 DROP TABLE IF EXISTS temp._resolve_alert;
 
 CREATE TEMP TABLE _resolve_alert AS

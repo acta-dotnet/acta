@@ -28,13 +28,13 @@ public sealed class SqliteOutboxPrefixTests : IDisposable
     public async Task The_ledger_prefix_never_reaches_the_outbox_table()
     {
         var ct = TestContext.Current.CancellationToken;
-        await SqliteMigrations.ApplyAsync(ConnectionString, cancellationToken: ct);
-        Assert.True(await SqliteMigrations.ApplyOutboxAsync(ConnectionString, cancellationToken: ct));
+        await SqliteMigrations.ApplyAsync(ConnectionString, ct: ct);
+        Assert.True(await SqliteMigrations.ApplyOutboxAsync(ConnectionString, ct: ct));
         await using (var connection = new SqliteConnection(ConnectionString))
         {
             await connection.OpenAsync(ct);
             await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
-            await transaction.AddToActaOutboxAsync(new EnqueueJobRequest("orders", "send-receipt", JobPayload.None), cancellationToken: ct);
+            await transaction.AddToActaOutboxAsync(new EnqueueJobRequest("orders", "send-receipt", JobPayload.None), ct: ct);
             await transaction.CommitAsync(ct);
         }
 

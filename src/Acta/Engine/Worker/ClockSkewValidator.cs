@@ -77,7 +77,7 @@ internal sealed class ClockSkewValidator(
         throw new InvalidOperationException(
             $"Worker clock skew {skewSeconds:F3}s (DB clock vs local clock) exceeds the {failThreshold.TotalSeconds:F0}s fail "
                 + $"threshold for namespace '{namespaceName}'. Synchronize the host clock (e.g. NTP) so it matches the database "
-                + "server, or set JobsOptions.AllowClockSkew = true to override."
+                + "server, or set JobsOptions.Advanced.AllowClockSkew = true to override."
         );
     }
 

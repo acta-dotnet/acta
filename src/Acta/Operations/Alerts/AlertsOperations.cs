@@ -42,6 +42,13 @@ internal sealed class AlertsOperations(
     public Task<ResolveAlertResponse> ResolveAsync(AlertRef alertRef, string? reasonMessage = null, CancellationToken ct = default) =>
         resolveAlert.HandleAsync(new ResolveAlertCommand(alertRef, reasonMessage, Actor), ct);
 
+    internal Task<ResolveAlertResponse> ResolveAlertAsync(
+        AlertRef alertRef,
+        string? reasonMessage,
+        ExecutionFence fence,
+        CancellationToken ct
+    ) => resolveAlert.HandleAsync(new ResolveAlertCommand(alertRef, reasonMessage, Actor, fence), ct);
+
     public Task<ListAlertsResponse> ListAsync(ListAlertsQuery query, CancellationToken ct = default) => listAlerts.HandleAsync(query, ct);
 
     public Task<GetAlertResponse?> GetAsync(AlertRef alertRef, CancellationToken ct = default) =>

@@ -17,8 +17,15 @@ public class JobEnqueueOptions
     /// <summary>
     /// Exact final idempotency key, unique per namespace for root jobs and compared with its case. A second
     /// enqueue with the same key returns the existing Job (<see cref="EnqueueJobAction.Deduplicated"/>).
+    /// Mutually exclusive with <see cref="JobEnqueueOptionsBuilder.IdempotencyKeyFor"/>.
     /// </summary>
     public string? IdempotencyKey { get; init; }
+
+    /// <summary>
+    /// Business key scoped automatically to the resolved job definition (<c>&lt;jobName&gt;:&lt;businessKey&gt;</c>)
+    /// via <see cref="Acta.IdempotencyKey.ForDefinition"/>. Mutually exclusive with <see cref="IdempotencyKey"/>.
+    /// </summary>
+    internal string? IdempotencyBusinessKey { get; init; }
 
     /// <summary>
     /// Correlation id for cross-system tracing: a W3C trace id or a caller's own custom value, at most

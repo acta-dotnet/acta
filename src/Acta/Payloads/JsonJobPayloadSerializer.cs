@@ -18,7 +18,7 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
     /// <summary>
     /// Framework defaults: the <see cref="JsonSerializerDefaults.Web"/> baseline (camelCase names plus
     /// <see cref="JsonNumberHandling.AllowReadingFromString"/>); reads are case-insensitive for property names and enum strings; enums
-    /// emit as camelCase strings but tolerate numbers; input is strict JSON, the rule <see cref="JobPayload.FromBytes"/> enforces.
+    /// emit as camelCase strings but tolerate numbers; input is strict JSON, the rule <see cref="JobPayload.FromBytes(JobPayloadFormat, byte[])"/> enforces.
     /// <see cref="JsonSerializerOptions.DefaultIgnoreCondition"/> is pinned to <see cref="JsonIgnoreCondition.Never"/> so nulls and
     /// defaults round-trip, letting the receiver tell a null field from an omitted one. A <see cref="JobRef"/>, <see cref="WorkerRef"/>
     /// or <see cref="AlertRef"/> is written bare and read in either form, so a typed ref in a stored payload carries no address.
@@ -80,8 +80,8 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
             // Chain the reflection default so unlisted types still round-trip; an app resolver, when
             // supplied, takes precedence.
             options.TypeInfoResolver = resolver is null
-                ? new DefaultJsonTypeInfoResolver()
-                : JsonTypeInfoResolver.Combine(resolver, new DefaultJsonTypeInfoResolver());
+                ? JsonTypeInfoResolver.Combine(GeneratedJsonMetadata.Resolver, new DefaultJsonTypeInfoResolver())
+                : JsonTypeInfoResolver.Combine(resolver, GeneratedJsonMetadata.Resolver, new DefaultJsonTypeInfoResolver());
         }
         else
         {
@@ -120,7 +120,9 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
     /// reflection resolver, which throws under reflection-off, and an unlisted type fails with a "no metadata" error.
     /// </summary>
     internal static IJsonTypeInfoResolver ReflectionFreeResolver(IJsonTypeInfoResolver? resolver) =>
-        resolver is null ? ActaSystemJobJsonContext.Default : JsonTypeInfoResolver.Combine(resolver, ActaSystemJobJsonContext.Default);
+        resolver is null
+            ? JsonTypeInfoResolver.Combine(GeneratedJsonMetadata.Resolver, ActaSystemJobJsonContext.Default)
+            : JsonTypeInfoResolver.Combine(resolver, GeneratedJsonMetadata.Resolver, ActaSystemJobJsonContext.Default);
 
     public JobPayloadFormat Format => JobPayloadFormat.Json;
 
@@ -167,29 +169,29 @@ internal sealed class BareRefJsonConverter<TRef>(JsonConverter<TRef> printed, Fu
 /// variable, or schedule seed. A reflection-off build chains it after the app's resolver
 /// (<see cref="JsonJobPayloadSerializer.ReflectionFreeResolver"/>).
 /// </summary>
+[JsonSerializable(typeof(AlertRef))]
 [JsonSerializable(typeof(AlertsCursor))]
-[JsonSerializable(typeof(RetentionCursor))]
-[JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
-[JsonSerializable(typeof(char))]
-[JsonSerializable(typeof(sbyte))]
 [JsonSerializable(typeof(byte))]
-[JsonSerializable(typeof(short))]
-[JsonSerializable(typeof(ushort))]
-[JsonSerializable(typeof(int))]
-[JsonSerializable(typeof(uint))]
-[JsonSerializable(typeof(long))]
-[JsonSerializable(typeof(ulong))]
-[JsonSerializable(typeof(float))]
-[JsonSerializable(typeof(double))]
-[JsonSerializable(typeof(decimal))]
+[JsonSerializable(typeof(char))]
+[JsonSerializable(typeof(DateOnly))]
 [JsonSerializable(typeof(DateTime))]
 [JsonSerializable(typeof(DateTimeOffset))]
-[JsonSerializable(typeof(DateOnly))]
+[JsonSerializable(typeof(decimal))]
+[JsonSerializable(typeof(double))]
+[JsonSerializable(typeof(float))]
+[JsonSerializable(typeof(Guid))]
+[JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(JobRef))]
+[JsonSerializable(typeof(long))]
+[JsonSerializable(typeof(RetentionCursor))]
+[JsonSerializable(typeof(sbyte))]
+[JsonSerializable(typeof(short))]
+[JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(TimeOnly))]
 [JsonSerializable(typeof(TimeSpan))]
-[JsonSerializable(typeof(Guid))]
-[JsonSerializable(typeof(JobRef))]
+[JsonSerializable(typeof(uint))]
+[JsonSerializable(typeof(ulong))]
+[JsonSerializable(typeof(ushort))]
 [JsonSerializable(typeof(WorkerRef))]
-[JsonSerializable(typeof(AlertRef))]
 internal sealed partial class ActaSystemJobJsonContext : JsonSerializerContext;

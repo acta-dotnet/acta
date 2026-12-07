@@ -231,6 +231,30 @@ public sealed class RedisWakeupTests
     }
 
     [Fact]
+    public async Task Self_echo_messages_are_dropped_while_peer_messages_deliver_and_double_dispose_is_safe()
+    {
+        var config = ConfigurationOptions.Parse(UnreachableConfiguration);
+        config.AbortOnConnectFail = false;
+        config.BacklogPolicy = BacklogPolicy.FailFast;
+        using var redis = await ConnectionMultiplexer.ConnectAsync(config);
+        var options = UniquePrefix();
+        await using var wakeup = new RedisWakeup(redis, Options.Create(options)) { JitterSource = new ZeroDraw() };
+        var channel = WorkerWakeupChannel.WorkerNamespace("billing");
+        var message = RedisChannel.Literal(options.ChannelPrefix + ":wake:" + channel.Name);
+
+        wakeup.OnRemoteWake(message, wakeup.InstancePrefix + "work_available");
+        Assert.Equal(0, wakeup.JitteredWakesScheduled);
+        Assert.Equal(WorkerWakeupWaitStatus.TimedOut, await wakeup.WaitAsync(channel, TimeSpan.FromMilliseconds(20), None));
+
+        wakeup.OnRemoteWake(message, "peer-instance-id:work_available");
+        Assert.Equal(1, wakeup.JitteredWakesScheduled);
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await wakeup.WaitAsync(channel, WaitGenerously, None));
+
+        await wakeup.DisposeAsync();
+        wakeup.Dispose();
+    }
+
+    [Fact]
     public async Task A_wake_published_by_one_instance_reaches_waiters_on_another()
     {
         var configuration = Environment.GetEnvironmentVariable("ACTA_TEST_REDIS");

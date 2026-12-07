@@ -9,11 +9,19 @@ internal sealed class ResolveAlertHandler(GetLedgerHandler getLedger, IDbSession
     public async Task<ResolveAlertResponse> HandleAsync(ResolveAlertCommand command, CancellationToken ct)
     {
         await getLedger.CheckAsync(command.AlertRef, ct);
-        var row = await session.ExecuteOneAsync(
-            new StoreCommand("ResolveAlert"),
-            cmd => AlertControl.Bind(cmd, session.Dialect, command.AlertRef, command.ReasonMessage, command.Actor),
-            DbProjectionResolver.Resolve<ResolveAlertRow>(),
-            ct
+        var row = await ExecutionFencedException.TranslateAsync(
+            session.ExecuteOneAsync(
+                new StoreCommand("ResolveAlert"),
+                cmd =>
+                {
+                    AlertControl.Bind(cmd, session.Dialect, command.AlertRef, command.ReasonMessage, command.Actor);
+                    cmd.Add(session.Dialect, ActaSchema.Job.JobId, command.Fence?.JobId);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, command.Fence?.ExecutionNumber);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.Fence?.WorkerId);
+                },
+                DbProjectionResolver.Resolve<ResolveAlertRow>(),
+                ct
+            )
         );
         return new(new AlertRef(command.AlertRef.Value, session.LedgerName), row.Action, row.AcknowledgedAtUtc, row.ResolvedAtUtc);
     }

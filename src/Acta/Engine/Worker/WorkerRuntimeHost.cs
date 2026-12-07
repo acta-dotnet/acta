@@ -91,18 +91,14 @@ internal sealed class WorkerRuntimeHost(
         }
     }
 
-    private async Task RunLifecyclePhaseAsync(
-        string phase,
-        Func<WorkerRuntime, CancellationToken, Task> operation,
-        CancellationToken cancellationToken
-    )
+    private async Task RunLifecyclePhaseAsync(string phase, Func<WorkerRuntime, CancellationToken, Task> operation, CancellationToken ct)
     {
         var completed = await RunPhaseAsync(
             _runtimes,
             operation,
             LifecycleStampTimeout,
             (runtime, ex) => ActaLog.WorkerStampFailed(_log, ex, phase, runtime.WorkerNamespaceName),
-            cancellationToken
+            ct
         );
         if (!completed)
         {
@@ -120,10 +116,10 @@ internal sealed class WorkerRuntimeHost(
         Func<T, CancellationToken, Task> operation,
         TimeSpan timeout,
         Action<T, Exception> onFailure,
-        CancellationToken shutdownToken
+        CancellationToken ct
     )
     {
-        using var phaseCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
+        using var phaseCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         phaseCts.CancelAfter(timeout);
         try
         {
@@ -161,11 +157,11 @@ internal sealed class WorkerRuntimeHost(
     /// HostOptions.ShutdownTimeout cancels the token; the base stop then ends the stragglers and
     /// crash recovery reclaims them.
     /// </summary>
-    private async Task WaitForDrainAsync(CancellationToken cancellationToken)
+    private async Task WaitForDrainAsync(CancellationToken ct)
     {
         try
         {
-            await Task.WhenAll(_runtimes.Select(r => r.DrainCompletion)).WaitAsync(cancellationToken);
+            await Task.WhenAll(_runtimes.Select(r => r.DrainCompletion)).WaitAsync(ct);
         }
         catch (OperationCanceledException)
         {

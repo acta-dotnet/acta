@@ -11,14 +11,38 @@ namespace Acta;
 internal sealed class InFlightJobRegistry
 {
     private readonly ConcurrentDictionary<(long JobId, long ExecutionNumber), InFlightJob> _entries = new();
+    private int _count;
+    private long _handlerEmaTicks = -1;
 
     public InFlightJobRegistry(JobsOptions options)
     {
-        var permits = options.MaxConcurrentExecutors;
-        Permits = new SemaphoreSlim(permits, permits);
-        Claimed = Channel.CreateBounded<InFlightJob>(permits);
+        var executors = options.MaxConcurrentExecutors;
+        MaxPrefetch = Math.Clamp(options.Advanced.PrefetchSlots, 0, Math.Min(executors, 64));
+        var totalPermits = executors + MaxPrefetch;
+        Permits = new SemaphoreSlim(executors, totalPermits);
+        Claimed = Channel.CreateBounded<InFlightJob>(new BoundedChannelOptions(totalPermits) { SingleWriter = true, SingleReader = false });
         // Room for a full batch and the executors behind it, so a batch can grow while the finalizers write.
-        Completed = Channel.CreateBounded<InFlightJob>(WorkerFinalizer.MaxBatch + options.MaxConcurrentExecutors);
+        Completed = Channel.CreateBounded<InFlightJob>(
+            new BoundedChannelOptions(WorkerFinalizer.MaxBatch + executors) { SingleWriter = false, SingleReader = true }
+        );
+    }
+
+    /// <summary>Maximum prefetched claims allowed above <see cref="JobsOptions.MaxConcurrentExecutors"/> while backlog is full.</summary>
+    public int MaxPrefetch { get; }
+
+    /// <summary>
+    /// Exponential moving average of observed handler execution time in <see cref="System.Diagnostics.Stopwatch"/> ticks,
+    /// or -1 before any handler has completed on this worker.
+    /// </summary>
+    public long HandlerEmaTicks => Volatile.Read(ref _handlerEmaTicks);
+
+    /// <summary>Records one completed handler's elapsed <see cref="System.Diagnostics.Stopwatch"/> ticks.</summary>
+    public void RecordHandlerDuration(long elapsedTicks)
+    {
+        var sample = elapsedTicks < 0 ? 0 : elapsedTicks;
+        var prev = Volatile.Read(ref _handlerEmaTicks);
+        var next = prev < 0 ? sample : prev + ((sample - prev) >> 3);
+        Volatile.Write(ref _handlerEmaTicks, next);
     }
 
     /// <summary>
@@ -36,7 +60,15 @@ internal sealed class InFlightJobRegistry
     /// </summary>
     public Channel<InFlightJob> Completed { get; }
 
-    public bool TryAdd(InFlightJob entry) => _entries.TryAdd(entry.Key, entry);
+    public bool TryAdd(InFlightJob entry)
+    {
+        if (_entries.TryAdd(entry.Key, entry))
+        {
+            Interlocked.Increment(ref _count);
+            return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// Removes <paramref name="entry"/> if it is the one registered under its key, returns its permit if it holds one,
@@ -44,7 +76,10 @@ internal sealed class InFlightJobRegistry
     /// </summary>
     public void Remove(InFlightJob entry)
     {
-        _entries.TryRemove(new KeyValuePair<(long, long), InFlightJob>(entry.Key, entry));
+        if (_entries.TryRemove(new KeyValuePair<(long, long), InFlightJob>(entry.Key, entry)))
+        {
+            Interlocked.Decrement(ref _count);
+        }
         ReleasePermit(entry);
         entry.Dispose();
     }
@@ -60,7 +95,7 @@ internal sealed class InFlightJobRegistry
 
     public InFlightJob[] Snapshot() => [.. _entries.Values];
 
-    public int Count() => _entries.Count;
+    public int Count() => Volatile.Read(ref _count);
 
     public int Count(InFlightJobState state) => _entries.Values.Count(entry => entry.State == state);
 }

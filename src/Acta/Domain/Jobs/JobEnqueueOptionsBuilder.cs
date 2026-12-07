@@ -9,6 +9,7 @@ public sealed class JobEnqueueOptionsBuilder
 {
     private string? _namespace;
     private string? _idempotencyKey;
+    private string? _idempotencyBusinessKey;
     private string? _correlationKey;
     private string? _concurrencyKey;
     private string? _lane;
@@ -33,15 +34,27 @@ public sealed class JobEnqueueOptionsBuilder
     }
 
     /// <summary>
-    /// Set an already resolved final idempotency key. Typed routing has not resolved the definition
-    /// when options are configured, so callers compose definition-scoped keys with
-    /// <see cref="Acta.IdempotencyKey"/> before assigning them here. The key keeps its case and may not
-    /// start with <c>sys.</c>.
+    /// Set an already resolved final idempotency key. The key keeps its case and may not start with <c>sys.</c>.
+    /// Last-call-wins with <see cref="IdempotencyKeyFor"/>, which it clears.
     /// </summary>
     public JobEnqueueOptionsBuilder IdempotencyKey(string idempotencyKey)
     {
         idempotencyKey = Acta.IdempotencyKey.Canonicalize(idempotencyKey, nameof(idempotencyKey));
         _idempotencyKey = idempotencyKey;
+        _idempotencyBusinessKey = null;
+        return this;
+    }
+
+    /// <summary>
+    /// Set a definition-scoped idempotency key from <paramref name="businessKey"/>, composed as
+    /// <c>&lt;jobName&gt;:&lt;businessKey&gt;</c> once the job route is resolved. The business key keeps its case.
+    /// Last-call-wins with <see cref="IdempotencyKey"/>, which it clears.
+    /// </summary>
+    public JobEnqueueOptionsBuilder IdempotencyKeyFor(string businessKey)
+    {
+        businessKey = KeySyntax.Canonicalize(businessKey, nameof(businessKey));
+        _idempotencyBusinessKey = businessKey;
+        _idempotencyKey = null;
         return this;
     }
 
@@ -152,6 +165,12 @@ public sealed class JobEnqueueOptionsBuilder
     }
 
     /// <summary>
+    /// Attach the conventional <c>batch</c> tag with an optional <paramref name="batchId"/> value for grouping
+    /// related jobs in queries and dashboards. Equivalent to <c>Tag("batch", batchId)</c>.
+    /// </summary>
+    public JobEnqueueOptionsBuilder Batch(string? batchId = null) => Tag("batch", batchId);
+
+    /// <summary>
     /// Snapshot the current builder state into a fresh <see cref="JobEnqueueOptions"/>. Safe to call
     /// repeatedly; subsequent mutation does not affect prior results.
     /// </summary>
@@ -160,6 +179,7 @@ public sealed class JobEnqueueOptionsBuilder
         {
             JobNamespace = _namespace,
             IdempotencyKey = _idempotencyKey,
+            IdempotencyBusinessKey = _idempotencyBusinessKey,
             CorrelationKey = _correlationKey,
             ConcurrencyKey = _concurrencyKey,
             Lane = _lane,

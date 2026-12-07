@@ -100,6 +100,60 @@ public sealed class WorkerWakeupTests
     }
 
     [Fact]
+    public async Task Concurrent_job_waiters_never_orphan_an_entry_being_removed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var wakeup = new InProcessWakeup();
+        var channel = WorkerWakeupChannel.JobCompletion(777);
+
+        // Repeatedly overlap departing waiters (which retire and remove the entry) with arriving waiters and wakes:
+        // a newly registered waiter must never attach to a retired entry and miss subsequent wakes.
+        for (var round = 0; round < 200; round++)
+        {
+            using var cancelFirst = new CancellationTokenSource();
+            var first = wakeup.WaitAsync(channel, WaitGenerously, cancelFirst.Token).AsTask();
+            var cancelTask = Task.Run(() => cancelFirst.Cancel(), ct);
+            var second = Task.Run(async () => await wakeup.WaitAsync(channel, TimeSpan.FromSeconds(5), ct), ct);
+            await cancelTask;
+
+            // Keep waking briefly until second has entered and observed a wake; an orphaned entry would time out.
+            using var wakeStop = new CancellationTokenSource();
+            var waker = Task.Run(
+                async () =>
+                {
+                    while (!wakeStop.IsCancellationRequested)
+                    {
+                        wakeup.WakeJob(777);
+                        await Task.Yield();
+                    }
+                },
+                CancellationToken.None
+            );
+
+            try
+            {
+                var status = await second.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                Assert.Equal(WorkerWakeupWaitStatus.Signaled, status);
+            }
+            finally
+            {
+                await wakeStop.CancelAsync();
+                await waker;
+                try
+                {
+                    await first;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected for the cancelled first waiter.
+                }
+            }
+        }
+
+        Assert.False(wakeup.HasJobWaiters);
+    }
+
+    [Fact]
     public async Task Namespace_wake_wakes_that_namespaces_waiter_only()
     {
         var wakeup = new InProcessWakeup();
@@ -229,6 +283,37 @@ public sealed class WorkerWakeupTests
 
         Assert.Equal(WorkerWakeupWaitStatus.Signaled, await nsWait.WaitAsync(WaitGenerously, None));
         Assert.Equal(WorkerWakeupWaitStatus.TimedOut, await jobWait.WaitAsync(WaitGenerously, None));
+    }
+
+    [Fact]
+    public async Task Multiple_concurrent_waiters_on_namespace_and_job_channels_all_wake()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var wakeup = new InProcessWakeup();
+        var nsChannel = WorkerWakeupChannel.WorkerNamespace("billing");
+        var nsFirst = wakeup.WaitAsync(nsChannel, TimeSpan.MaxValue, None).AsTask();
+        var nsSecond = wakeup.WaitAsync(nsChannel, WaitGenerously, None).AsTask();
+        await wakeup.WakeAsync(nsChannel, WorkerWakeupReason.WorkAvailable, ct);
+        await wakeup.WakeAsync(nsChannel, WorkerWakeupReason.WorkAvailable, ct);
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await nsFirst.WaitAsync(WaitGenerously, None));
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await nsSecond.WaitAsync(WaitGenerously, None));
+
+        // A single job-completion wake must broadcast to every concurrent caller awaiting the same job.
+        var jobChannel = WorkerWakeupChannel.JobCompletion(99);
+        var jobFirst = wakeup.WaitAsync(jobChannel, WaitGenerously, None).AsTask();
+        var jobSecond = wakeup.WaitAsync(jobChannel, WaitGenerously, None).AsTask();
+        var jobThird = wakeup.WaitAsync(jobChannel, WaitGenerously, None).AsTask();
+        wakeup.WakeJob(99);
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await jobFirst.WaitAsync(WaitGenerously, None));
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await jobSecond.WaitAsync(WaitGenerously, None));
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await jobThird.WaitAsync(WaitGenerously, None));
+
+        var jobChannel2 = WorkerWakeupChannel.JobCompletion(100);
+        var asyncFirst = wakeup.WaitAsync(jobChannel2, WaitGenerously, None).AsTask();
+        var asyncSecond = wakeup.WaitAsync(jobChannel2, WaitGenerously, None).AsTask();
+        await wakeup.WakeAsync(jobChannel2, WorkerWakeupReason.JobFinished, ct);
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await asyncFirst.WaitAsync(WaitGenerously, None));
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await asyncSecond.WaitAsync(WaitGenerously, None));
     }
 
     private static readonly TimeSpan Safety = TimeSpan.FromSeconds(10);

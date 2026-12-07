@@ -12,7 +12,11 @@ namespace Acta;
 /// </summary>
 internal static class OutboxRequestReconstruction
 {
-    public static EnqueueJobRequest ToRequest(ClaimOutboxRow row, int maxInlinePayloadBytes)
+    public static EnqueueJobRequest ToRequest(
+        ClaimOutboxRow row,
+        int maxInlinePayloadBytes,
+        int maxJsonDepth = JobPayload.DefaultMaxJsonDepth
+    )
     {
         var inputLength = row.Input?.Length ?? 0;
         if (inputLength > maxInlinePayloadBytes)
@@ -40,7 +44,7 @@ internal static class OutboxRequestReconstruction
 
             try
             {
-                input = JobPayload.FromBytes(format, row.Input ?? []);
+                input = JobPayload.FromBytes(format, row.Input ?? [], maxJsonDepth);
             }
             catch (ArgumentException ex)
             {

@@ -12,7 +12,12 @@ namespace Acta;
 /// bounded tick summary all live here; the source is the injected <see cref="OutboxOperations.Source"/> and the target is
 /// the owned batch enqueue, <see cref="IJobs.EnqueueJobsAsync(IReadOnlyList{EnqueueJobRequest}, CancellationToken)"/>.
 /// </summary>
-internal sealed class OutboxRelay(OutboxOperations.Source source, JobsOperations jobs, ILogger<OutboxRelay>? log = null)
+internal sealed class OutboxRelay(
+    OutboxOperations.Source source,
+    JobsOperations jobs,
+    ILogger<OutboxRelay>? log = null,
+    IJobPayloadSerializerRegistry? serializers = null
+)
 {
     /// <summary>
     /// Per tick: source claims of BatchSize rows, the batch enqueue's limit, until a claim comes back short or the soft
@@ -48,12 +53,13 @@ internal sealed class OutboxRelay(OutboxOperations.Source source, JobsOperations
     /// read the alert; a stuck outbox row is undelivered product, so once the target recovers the
     /// relay should not sit on a day-long delay before noticing.
     /// </summary>
-    private static readonly Backoff RowBackoff = Backoff.Range(TimeSpan.FromMinutes(1), TimeSpan.FromHours(8));
+    private static readonly Backoff RowBackoff = Backoff.Exponential(TimeSpan.FromMinutes(1), TimeSpan.FromHours(8));
 
     /// <summary>The enqueue's own refusal of a key another tenant's job holds, which a row that arrives alone records.</summary>
     private const string TenantMismatchMessage = "Enqueue rejected: the idempotency key belongs to another tenant's job.";
 
     private readonly ILogger _log = log ?? NullLogger<OutboxRelay>.Instance;
+    private readonly int _maxJsonDepth = JobPayload.MaxJsonDepth(serializers);
 
     private sealed record OutboxGroup(ClaimOutboxRow Representative, IReadOnlyList<ClaimOutboxRow> Rows)
     {
@@ -199,7 +205,9 @@ internal sealed class OutboxRelay(OutboxOperations.Source source, JobsOperations
 
             try
             {
-                valid.Add((OutboxRequestReconstruction.ToRequest(group.Representative, options.MaxInlinePayloadBytes), group));
+                valid.Add(
+                    (OutboxRequestReconstruction.ToRequest(group.Representative, options.MaxInlinePayloadBytes, _maxJsonDepth), group)
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -479,7 +487,7 @@ internal sealed class OutboxRelay(OutboxOperations.Source source, JobsOperations
     private static List<OutboxGroup> Coalesce(IReadOnlyList<ClaimOutboxRow> claimed) =>
         [
             .. claimed
-                .GroupBy(r => (r.JobNamespace.ToLowerInvariant(), r.IdempotencyKey, r.IdempotencyKey is null ? r.Id : 0))
+                .GroupBy(r => (r.JobNamespace.Trim().ToLowerInvariant(), r.IdempotencyKey?.Trim(), r.IdempotencyKey is null ? r.Id : 0))
                 .Select(g =>
                 {
                     var ordered = g.OrderBy(static r => r.Id).ToList();

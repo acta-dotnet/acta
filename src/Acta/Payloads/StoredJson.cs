@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -18,6 +19,10 @@ internal static class StoredJson
 
     public static readonly JsonWriterOptions WriterOptions = new() { Encoder = Encoder };
 
+    // Cached compact, relaxed-encoder clones of caller options so custom JsonSerializerContexts canonicalize in a
+    // single serialization pass instead of serializing, reparsing a JsonDocument, and rewriting every token.
+    private static readonly ConditionalWeakTable<JsonSerializerOptions, JsonSerializerOptions> RelaxedClones = new();
+
     /// <summary>
     /// <paramref name="value"/> as stored bytes. The escaping and the missing indentation are this form's, whatever the
     /// options behind <paramref name="typeInfo"/> say; everything else is those options', their depth limit included.
@@ -25,14 +30,23 @@ internal static class StoredJson
     public static byte[] Write<T>(T value, JsonTypeInfo<T> typeInfo)
     {
         var options = typeInfo.Options;
-        var written = JsonSerializer.SerializeToUtf8Bytes(value, typeInfo);
         if (ReferenceEquals(options.Encoder, Encoder) && !options.WriteIndented)
         {
-            return written;
+            return JsonSerializer.SerializeToUtf8Bytes(value, typeInfo);
         }
 
-        // Written again token by token: a property's name and an enum's are escaped by the options' own metadata,
-        // which a writer handed to the serializer does not reach.
+        if (options.TypeInfoResolver is not null)
+        {
+            var relaxed = RelaxedClones.GetValue(options, CreateRelaxedClone);
+            if (relaxed.TryGetTypeInfo(typeof(T), out var relaxedInfo) && relaxedInfo is JsonTypeInfo<T> typedInfo)
+            {
+                return JsonSerializer.SerializeToUtf8Bytes(value, typedInfo);
+            }
+        }
+
+        // Fallback for detached JsonTypeInfo instances whose options carry no resolver: rewrite token by token so
+        // property names and enums match the canonical stored form.
+        var written = JsonSerializer.SerializeToUtf8Bytes(value, typeInfo);
         using var document = JsonDocument.Parse(written, new JsonDocumentOptions { MaxDepth = options.MaxDepth });
         var buffer = new ArrayBufferWriter<byte>(written.Length);
         using (var writer = new Utf8JsonWriter(buffer, WriterOptions with { MaxDepth = options.MaxDepth }))
@@ -41,5 +55,12 @@ internal static class StoredJson
         }
 
         return buffer.WrittenSpan.ToArray();
+    }
+
+    private static JsonSerializerOptions CreateRelaxedClone(JsonSerializerOptions source)
+    {
+        var clone = new JsonSerializerOptions(source) { Encoder = Encoder, WriteIndented = false };
+        clone.MakeReadOnly();
+        return clone;
     }
 }

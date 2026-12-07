@@ -158,6 +158,13 @@ internal sealed class ActaMetrics : IDisposable
 
     public void RecordExecution(string @namespace, string jobName, string outcome, string? reason, double durationMs)
     {
+        var durationEnabled = _executionDurationMs.Enabled;
+        var executionsEnabled = _executions.Enabled;
+        if (!durationEnabled && !executionsEnabled)
+        {
+            return;
+        }
+
         var tags = new TagList
         {
             { "namespace", @namespace },
@@ -167,7 +174,15 @@ internal sealed class ActaMetrics : IDisposable
 
         // Duration excludes reason (a histogram bucket per reason multiplies series for no
         // operator value); the executions counter carries it so failures are sliceable by cause.
-        Record(_executionDurationMs, durationMs, tags);
+        if (durationEnabled)
+        {
+            Record(_executionDurationMs, durationMs, tags);
+        }
+
+        if (!executionsEnabled)
+        {
+            return;
+        }
 
         if (reason is not null)
         {
@@ -177,8 +192,13 @@ internal sealed class ActaMetrics : IDisposable
         Add(_executions, 1, tags);
     }
 
-    public void RecordClaim(string @namespace, string result, int count = 1) =>
-        Add(_claims, count, new TagList { { "namespace", @namespace }, { "result", result } });
+    public void RecordClaim(string @namespace, string result, int count = 1)
+    {
+        if (_claims.Enabled)
+        {
+            Add(_claims, count, new TagList { { "namespace", @namespace }, { "result", result } });
+        }
+    }
 
     /// <summary>
     /// namespace is the channel's namespace ("*" for all-worker-namespaces, ABSENT for
@@ -188,6 +208,11 @@ internal sealed class ActaMetrics : IDisposable
     /// </summary>
     public void RecordWakeupPublish(string? @namespace, string channel, string reason)
     {
+        if (!_wakeupPublishes.Enabled)
+        {
+            return;
+        }
+
         var tags = new TagList { { "channel", channel }, { "reason", reason } };
         if (@namespace is not null)
         {
@@ -199,6 +224,11 @@ internal sealed class ActaMetrics : IDisposable
 
     public void RecordWakeupPublishFailure(string? @namespace, string channel, string reason, string exceptionType)
     {
+        if (!_wakeupPublishFailures.Enabled)
+        {
+            return;
+        }
+
         var tags = new TagList
         {
             { "channel", channel },
@@ -217,38 +247,53 @@ internal sealed class ActaMetrics : IDisposable
     /// result is one of { signaled, timed-out }; a signaled wait is a wakeup interrupting an idle
     /// sleep.
     /// </summary>
-    public void RecordWakeupWait(string @namespace, string result) =>
-        Add(_wakeupWaits, 1, new TagList { { "namespace", @namespace }, { "result", result } });
+    public void RecordWakeupWait(string @namespace, string result)
+    {
+        if (_wakeupWaits.Enabled)
+        {
+            Add(_wakeupWaits, 1, new TagList { { "namespace", @namespace }, { "result", result } });
+        }
+    }
 
     /// <summary>
     /// outcome is one of { reused, interrupted, succeeded, found, failed } - the ones RuntimeJobContext
     /// actually emits, pinned as a set in ActaMetricsTests; found is a step its check answered, its body not run.
     /// step_name is deliberately excluded: user-defined, would blow up cardinality; it stays on the log scope.
     /// </summary>
-    public void RecordStep(string @namespace, string jobName, string outcome) =>
-        Add(
-            _steps,
-            1,
-            new TagList
-            {
-                { "namespace", @namespace },
-                { "job_name", jobName },
-                { "outcome", outcome },
-            }
-        );
+    public void RecordStep(string @namespace, string jobName, string outcome)
+    {
+        if (_steps.Enabled)
+        {
+            Add(
+                _steps,
+                1,
+                new TagList
+                {
+                    { "namespace", @namespace },
+                    { "job_name", jobName },
+                    { "outcome", outcome },
+                }
+            );
+        }
+    }
 
-    public void RecordLockReleaseFailure(string @namespace, string jobName, string lockKind, string exceptionType) =>
-        Add(
-            _lockReleaseFailures,
-            1,
-            new TagList
-            {
-                { "namespace", @namespace },
-                { "job_name", jobName },
-                { "lock_kind", lockKind },
-                { "exception_type", exceptionType },
-            }
-        );
+    public void RecordLockReleaseFailure(string @namespace, string jobName, string lockKind, string exceptionType)
+    {
+        if (_lockReleaseFailures.Enabled)
+        {
+            Add(
+                _lockReleaseFailures,
+                1,
+                new TagList
+                {
+                    { "namespace", @namespace },
+                    { "job_name", jobName },
+                    { "lock_kind", lockKind },
+                    { "exception_type", exceptionType },
+                }
+            );
+        }
+    }
 
     /// <summary>
     /// Moves the live count of completion writes that have failed and are still being repeated.
@@ -256,61 +301,129 @@ internal sealed class ActaMetrics : IDisposable
     /// tag that would slice it (namespace, job name) is already on the log lines the retry emits. It takes no
     /// <c>ledger</c> tag either: a write's +1 and its -1 must land on one series, and the name can arrive between them.
     /// </summary>
-    public void RecordUnsettledCompletion(int delta) => Add(_unsettledCompletions, delta, default);
+    public void RecordUnsettledCompletion(int delta)
+    {
+        if (_unsettledCompletions.Enabled)
+        {
+            Add(_unsettledCompletions, delta, default);
+        }
+    }
 
     /// <summary>How many completions each finalizer call carried: the batching an operator's load actually gets.</summary>
-    public void RecordCompletionBatch(string @namespace, int count) => Record(_completionBatches, count, Namespace(@namespace));
+    public void RecordCompletionBatch(string @namespace, int count)
+    {
+        if (_completionBatches.Enabled)
+        {
+            Record(_completionBatches, count, Namespace(@namespace));
+        }
+    }
 
     /// <summary>outcome is one of { completed, failed }; a failed pass waits out the interval its heartbeat moved.</summary>
-    public void RecordRecoveryPass(string @namespace, string outcome) =>
-        Add(_recoveryPasses, 1, new TagList { { "namespace", @namespace }, { "outcome", outcome } });
+    public void RecordRecoveryPass(string @namespace, string outcome)
+    {
+        if (_recoveryPasses.Enabled)
+        {
+            Add(_recoveryPasses, 1, new TagList { { "namespace", @namespace }, { "outcome", outcome } });
+        }
+    }
 
-    public void RecordAlertProjectionSkip(string @namespace, string reason) =>
-        Add(_alertProjectionSkips, 1, new TagList { { "namespace", @namespace }, { "reason", reason } });
+    public void RecordAlertProjectionSkip(string @namespace, string reason)
+    {
+        if (_alertProjectionSkips.Enabled)
+        {
+            Add(_alertProjectionSkips, 1, new TagList { { "namespace", @namespace }, { "reason", reason } });
+        }
+    }
 
-    public void RecordFencedAttempt(string @namespace, string jobName) =>
-        Add(_fencedAttempts, 1, new TagList { { "namespace", @namespace }, { "job_name", jobName } });
+    public void RecordFencedAttempt(string @namespace, string jobName)
+    {
+        if (_fencedAttempts.Enabled)
+        {
+            Add(_fencedAttempts, 1, new TagList { { "namespace", @namespace }, { "job_name", jobName } });
+        }
+    }
 
     /// <summary>A reading near zero is an attempt its worker almost stopped for want of a renewal.</summary>
-    public void RecordLeaseHeadroom(string @namespace, TimeSpan headroom) =>
-        Record(_leaseHeadroomMs, headroom.TotalMilliseconds, Namespace(@namespace));
+    public void RecordLeaseHeadroom(string @namespace, TimeSpan headroom)
+    {
+        if (_leaseHeadroomMs.Enabled)
+        {
+            Record(_leaseHeadroomMs, headroom.TotalMilliseconds, Namespace(@namespace));
+        }
+    }
 
     /// <summary>The wait an alert-required event had before a pass could project it, the safe horizon included.</summary>
-    public void RecordAlertLag(string @namespace, TimeSpan lag) => Record(_alertLagSeconds, lag.TotalSeconds, Namespace(@namespace));
+    public void RecordAlertLag(string @namespace, TimeSpan lag)
+    {
+        if (_alertLagSeconds.Enabled)
+        {
+            Record(_alertLagSeconds, lag.TotalSeconds, Namespace(@namespace));
+        }
+    }
 
     /// <summary>
     /// decision is one of { admitted, skipped, expired, blocked, exhausted, error }, pinned in ActaMetricsTests; one
     /// evaluation may take several (a skipped range before an admitted occurrence), each counted.
     /// </summary>
-    public void RecordScheduleDecision(string @namespace, string decision) =>
-        Add(_scheduleDecisions, 1, new TagList { { "namespace", @namespace }, { "decision", decision } });
+    public void RecordScheduleDecision(string @namespace, string decision)
+    {
+        if (_scheduleDecisions.Enabled)
+        {
+            Add(_scheduleDecisions, 1, new TagList { { "namespace", @namespace }, { "decision", decision } });
+        }
+    }
 
     /// <summary>A reading inside the grace is an admitter that arrived in time; past it, a range the misfire policy decided.</summary>
-    public void RecordScheduleLag(string @namespace, TimeSpan lag) =>
-        Record(_scheduleLagMs, Math.Max(0, lag.TotalMilliseconds), Namespace(@namespace));
+    public void RecordScheduleLag(string @namespace, TimeSpan lag)
+    {
+        if (_scheduleLagMs.Enabled)
+        {
+            Record(_scheduleLagMs, Math.Max(0, lag.TotalMilliseconds), Namespace(@namespace));
+        }
+    }
 
     /// <summary>Recorded once per due schedule per pass; the maximum is the age of the namespace's overdue frontier.</summary>
-    public void RecordScheduleDueAge(string @namespace, TimeSpan age) =>
-        Record(_scheduleDueAgeSeconds, Math.Max(0, age.TotalSeconds), Namespace(@namespace));
+    public void RecordScheduleDueAge(string @namespace, TimeSpan age)
+    {
+        if (_scheduleDueAgeSeconds.Enabled)
+        {
+            Record(_scheduleDueAgeSeconds, Math.Max(0, age.TotalSeconds), Namespace(@namespace));
+        }
+    }
 
     /// <summary>One pass's wall time, and the plan groups it had to replan because another host moved them first.</summary>
     public void RecordSchedulePass(string @namespace, TimeSpan elapsed, int staleGroups)
     {
+        var passEnabled = _schedulePassMs.Enabled;
+        var staleEnabled = staleGroups > 0 && _scheduleStaleGroups.Enabled;
+        if (!passEnabled && !staleEnabled)
+        {
+            return;
+        }
+
         var tags = Namespace(@namespace);
-        Record(_schedulePassMs, elapsed.TotalMilliseconds, tags);
-        if (staleGroups > 0)
+        if (passEnabled)
+        {
+            Record(_schedulePassMs, elapsed.TotalMilliseconds, tags);
+        }
+        if (staleEnabled)
         {
             Add(_scheduleStaleGroups, staleGroups, tags);
         }
     }
 
     /// <summary>The admission instant is the database clock and the start the worker's, so the reading carries their skew; a negative one reads as zero.</summary>
-    public void RecordFiringStartDelay(string @namespace, string jobName, TimeSpan delay) =>
-        Record(
-            _firingStartDelayMs,
-            Math.Max(0, delay.TotalMilliseconds),
-            new TagList { { "namespace", @namespace }, { "job_name", jobName } }
-        );
+    public void RecordFiringStartDelay(string @namespace, string jobName, TimeSpan delay)
+    {
+        if (_firingStartDelayMs.Enabled)
+        {
+            Record(
+                _firingStartDelayMs,
+                Math.Max(0, delay.TotalMilliseconds),
+                new TagList { { "namespace", @namespace }, { "job_name", jobName } }
+            );
+        }
+    }
 
     public void AddInFlightSource(string @namespace, Func<InFlightJobState, int> liveCount)
     {

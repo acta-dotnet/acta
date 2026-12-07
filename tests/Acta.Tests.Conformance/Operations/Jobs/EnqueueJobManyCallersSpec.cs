@@ -22,7 +22,6 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
 [Deploys("add-numbers")]
 public sealed class EnqueueJobManyCallersSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<EnqueueJobManyCallersSpec>>
 {
-    private const int Writers = EnqueueJobBatcher<int>.MaxWriters;
     private const int Waiting = 8;
 
     protected override bool RunAsWorker => true;
@@ -31,6 +30,7 @@ public sealed class EnqueueJobManyCallersSpec : ActaRuntimeTestBase<ConformanceF
     public async Task Jobs_that_wait_for_a_writer_are_stored_by_one_batch_statement()
     {
         var ct = TestContext.Current.CancellationToken;
+        var writerCount = EnqueueJobHandler.DefaultMaxWritersFor(Db.Provider);
         var releaseOne = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseRest = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var everyWriterBusy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -44,7 +44,7 @@ public sealed class EnqueueJobManyCallersSpec : ActaRuntimeTestBase<ConformanceF
             else if (operation == "EnqueueJob")
             {
                 var writer = Interlocked.Increment(ref held);
-                if (writer == Writers)
+                if (writer == writerCount)
                 {
                     everyWriterBusy.TrySetResult();
                 }
@@ -59,21 +59,21 @@ public sealed class EnqueueJobManyCallersSpec : ActaRuntimeTestBase<ConformanceF
             enqueueJob,
             new EnqueueJobsHandler(enqueueJob, session, wakeup, options)
         );
-        string[] keys = [.. Enumerable.Range(0, Writers + Waiting).Select(caller => Unique($"caller-{caller}"))];
+        string[] keys = [.. Enumerable.Range(0, writerCount + Waiting).Select(caller => Unique($"caller-{caller}"))];
         Task<JobHandle> EnqueueAsync(string key) =>
             jobs.EnqueueAsync(
                 new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2)), CorrelationKey: key),
                 ct
             );
 
-        Task<JobHandle>[] writers = [.. keys[..Writers].Select(EnqueueAsync)];
+        Task<JobHandle>[] writers = [.. keys[..writerCount].Select(EnqueueAsync)];
         await everyWriterBusy.Task.WaitAsync(SpecWaits.Gate, ct);
-        Task<JobHandle>[] waiting = [.. keys[Writers..].Select(EnqueueAsync)];
+        Task<JobHandle>[] waiting = [.. keys[writerCount..].Select(EnqueueAsync)];
 
         // The one writer that finishes hands its place to the job waiting longest, which takes the rest with it.
         releaseOne.SetResult();
         await Task.WhenAll(waiting).WaitAsync(SpecWaits.Gate, ct);
-        Assert.Equal((Writers, 1), (Volatile.Read(ref held), Volatile.Read(ref batches)));
+        Assert.Equal((writerCount, 1), (Volatile.Read(ref held), Volatile.Read(ref batches)));
         releaseRest.SetResult();
         var handles = await Task.WhenAll([.. writers, .. waiting]).WaitAsync(SpecWaits.Gate, ct);
 

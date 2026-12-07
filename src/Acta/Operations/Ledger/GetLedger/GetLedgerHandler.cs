@@ -3,9 +3,9 @@ using System.Data.Common;
 namespace Acta;
 
 /// <summary>
-/// <see cref="ILedger.GetAsync"/>: the <c>ledgers</c> row. Without a transaction it answers the registry's copy,
-/// and reads and stores one when the registry was never loaded; on a transaction it reads the row and stores nothing,
-/// since the transaction may roll back.
+/// <see cref="ILedger.GetAsync"/>: the <c>ledgers</c> row. Without a transaction it answers the registry's copy once a
+/// ledger row is held, and reads and stores the row while the registry is unloaded or held no row yet; on a transaction
+/// it reads the row and stores nothing, since the transaction may roll back.
 /// </summary>
 internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry registry)
 {
@@ -18,12 +18,13 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
             ).SingleOrDefault();
         }
 
-        if (registry.Current is { } loaded)
+        var seen = registry.Current;
+        if (seen?.Ledger is { } ledger)
         {
-            return loaded.Ledger;
+            return ledger;
         }
 
-        return registry.Replace(null, await session.QuerySingleAsync("GetLedger", static _ => { }, Read, ct)).Ledger;
+        return await ReloadAsync(seen, ct);
     }
 
     /// <summary>

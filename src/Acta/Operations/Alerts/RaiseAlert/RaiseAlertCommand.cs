@@ -15,7 +15,8 @@ internal sealed record RaiseAlertCommand(
     AlertDeliveryStatusCode DeliveryStatus,
     string? DeduplicationKey,
     long? SourceExecutionNumber,
-    Guid AlertRef
+    Guid AlertRef,
+    ExecutionFence? Fence = null
 )
 {
     public static RaiseAlertCommand Create(
@@ -68,7 +69,8 @@ internal sealed record RaiseAlertCommand(
         string title,
         string message,
         string? channelName,
-        string? deduplicationKey
+        string? deduplicationKey,
+        ExecutionFence? fence = null
     ) =>
         Create(
             jobNamespace,
@@ -81,5 +83,8 @@ internal sealed record RaiseAlertCommand(
             AlertDeliveryStatusCode.Pending,
             deduplicationKey,
             sourceExecutionNumber: null
-        );
+        ) with
+        {
+            Fence = fence,
+        };
 }

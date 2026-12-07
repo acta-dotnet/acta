@@ -5,6 +5,109 @@ namespace Acta;
 
 internal sealed partial class RuntimeJobContext
 {
+    /// <summary>
+    /// Total cached byte budget for preloaded step results on one attempt. Steps whose payload would push the cache
+    /// past this ceiling are skipped by the preload and resolved on demand through <c>StartJobStepAsync</c>.
+    /// </summary>
+    internal const long MaxPreloadedStepBytes = 4L * 1024 * 1024;
+
+    private readonly Lock _preloadGate = new();
+    private Dictionary<string, ListSucceededJobStepsItem>? _replayedSteps;
+    private Task? _preloadTask;
+    private int _preloadGeneration;
+    private bool _stepsPreloaded;
+
+    private void InvalidatePreloadedSteps()
+    {
+        lock (_preloadGate)
+        {
+            _preloadGeneration++;
+            _replayedSteps = null;
+            _stepsPreloaded = true;
+            _preloadTask = null;
+        }
+    }
+
+    private async ValueTask<ListSucceededJobStepsItem?> TryGetPreloadedStepAsync(string name, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (ExecutionNumber <= 1)
+        {
+            return null;
+        }
+
+        Task? inFlight = null;
+        lock (_preloadGate)
+        {
+            if (_stepsPreloaded)
+            {
+                return _replayedSteps is { } cached && cached.TryGetValue(name, out var hit) ? hit : null;
+            }
+
+            if (_preloadTask is null)
+            {
+                var generation = _preloadGeneration;
+                _preloadTask = PreloadStepsCoreAsync(generation);
+            }
+            inFlight = _preloadTask;
+        }
+
+        await inFlight.WaitAsync(ct);
+        ct.ThrowIfCancellationRequested();
+
+        lock (_preloadGate)
+        {
+            return _replayedSteps is { } steps && steps.TryGetValue(name, out var found) ? found : null;
+        }
+    }
+
+    private async Task PreloadStepsCoreAsync(int generation)
+    {
+        try
+        {
+            var listed = await FencedAsync(() => executionStore.ListSucceededJobStepsAsync(Fence, CancellationToken));
+            Dictionary<string, ListSucceededJobStepsItem>? map = null;
+            if (listed.Steps.Count > 0)
+            {
+                long cachedBytes = 0;
+                for (var i = 0; i < listed.Steps.Count; i++)
+                {
+                    var item = listed.Steps[i];
+                    var itemBytes = item.Result?.Length ?? 0;
+                    if (cachedBytes + itemBytes > MaxPreloadedStepBytes)
+                    {
+                        continue;
+                    }
+
+                    map ??= new Dictionary<string, ListSucceededJobStepsItem>(listed.Steps.Count - i, StringComparer.Ordinal);
+                    map[item.StepName] = item;
+                    cachedBytes += itemBytes;
+                }
+            }
+
+            lock (_preloadGate)
+            {
+                if (_preloadGeneration == generation)
+                {
+                    _replayedSteps = map;
+                    _stepsPreloaded = true;
+                    _preloadTask = null;
+                }
+            }
+        }
+        catch
+        {
+            lock (_preloadGate)
+            {
+                if (_preloadGeneration == generation)
+                {
+                    _preloadTask = null;
+                }
+            }
+            throw;
+        }
+    }
+
     private protected override Task RunStepCoreAsync(
         string name,
         Func<StepContext, Task> body,
@@ -50,6 +153,20 @@ internal sealed partial class RuntimeJobContext
         CancellationToken ct
     )
     {
+        if (Fenced)
+        {
+            throw new ExecutionFencedException($"Job {JobId} attempt {ExecutionNumber} was already fenced out; the write was not sent.");
+        }
+
+        ct.ThrowIfCancellationRequested();
+
+        if (await TryGetPreloadedStepAsync(name, ct) is { } preloaded)
+        {
+            ct.ThrowIfCancellationRequested();
+            RecordStep("reused");
+            return storeResult ? DeserializeStepResult<TResult>(name, preloaded.ResultFormatId, preloaded.Result) : default!;
+        }
+
         var start = await FencedAsync(() => executionStore.StartJobStepAsync(Fence, name, atMostOnce, ct));
         switch (start.Outcome)
         {
@@ -167,9 +284,9 @@ internal sealed partial class RuntimeJobContext
                 FailureMessage: null,
                 start.Version
             ),
-            // The body has returned, so its effect is a fact: a cancel of the attempt that arrived meanwhile must not
-            // lose the record. The fence still refuses an attempt that no longer holds the job.
-            CancellationToken.None
+            // The body has returned, so its effect is a fact: an attempt-level cancel must not lose the record, while
+            // a hard host stop still bounds shutdown. The fence still refuses an attempt that no longer holds the job.
+            HardStopToken
         );
 
         if (success.Outcome == CompleteJobStepOutcomeCode.StaleVersion)

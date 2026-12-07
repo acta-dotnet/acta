@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 namespace Acta;
 
 /// <summary>
-/// The worker heartbeat loop. Every <see cref="JobsOptions.HeartbeatInterval"/> one call stamps <c>last_seen_at_utc</c>
+/// The worker heartbeat loop. Every <see cref="JobsAdvancedOptions.HeartbeatInterval"/> one call stamps <c>last_seen_at_utc</c>
 /// and renews every lock hold and execution lease this process holds, so a leased row nothing holds lapses to recovery;
 /// it re-arms a renewed attempt's deadline, cancels one the refresh drops, and re-overlays a changed catalog, and a
 /// call that throws moves no deadline. The same call takes the namespace's recovery pass when it is due, moving it one
@@ -23,8 +23,8 @@ internal sealed class WorkerHeartbeat(
     ActaMetrics? metrics = null
 )
 {
-    private readonly TimeSpan _interval = options.Value.HeartbeatInterval;
-    private readonly int _leaseTtlSeconds = options.Value.LeaseTtlSeconds;
+    private readonly TimeSpan _interval = options.Value.Advanced.HeartbeatInterval;
+    private readonly int _leaseTtlSeconds = options.Value.Advanced.LeaseTtlSeconds;
     private readonly TimeSpan _leaseRunway = InFlightJob.LeaseRunway(options.Value);
 
     // The recovery passes this loop took, chained so one runs at a time; the beat never waits on one.

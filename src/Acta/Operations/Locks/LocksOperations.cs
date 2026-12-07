@@ -14,8 +14,14 @@ internal sealed class LocksOperations(
 )
 {
     /// <summary>The token is null when the lock is currently held; carry it to ReleaseLockAsync.</summary>
-    public Task<AcquireLockResponse> AcquireLockAsync(int namespaceId, string key, TimeSpan ttl, long ownerJobId, CancellationToken ct) =>
-        acquireLock.HandleAsync(new AcquireLockCommand(namespaceId, key, ttl, ownerJobId), ct);
+    public Task<AcquireLockResponse> AcquireLockAsync(
+        int namespaceId,
+        string key,
+        TimeSpan ttl,
+        long ownerJobId,
+        CancellationToken ct,
+        ExecutionFence? fence = null
+    ) => acquireLock.HandleAsync(new AcquireLockCommand(namespaceId, key, ttl, ownerJobId, fence), ct);
 
     /// <summary>
     /// Takes the lowest-numbered free slot of a concurrency key (limit at least 1) in one round trip: the slots

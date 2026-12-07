@@ -44,6 +44,34 @@ public abstract partial class JobContext
     }
 
     /// <summary>
+    /// Convenience overload of <see cref="RunStepAsync(string, Func{StepContext, Task}, bool)"/> when the step body does not
+    /// need <see cref="StepContext"/>.
+    /// </summary>
+    [DebuggerDisableUserUnhandledExceptions]
+    public async Task RunStepAsync(string name, Func<Task> body, bool atMostOnce = false)
+    {
+        name = NameSyntax.CanonicalizeDurable(name, nameof(name));
+        ArgumentNullException.ThrowIfNull(body);
+        MarkAtMostOnce(name, atMostOnce);
+
+        await RunStepCoreAsync(name, _ => body(), atMostOnce, check: null, CancellationToken);
+    }
+
+    /// <summary>
+    /// Convenience overload of <see cref="RunStepAsync{TResult}(string, Func{StepContext, Task{TResult}}, bool)"/> when the
+    /// step body does not need <see cref="StepContext"/>.
+    /// </summary>
+    [DebuggerDisableUserUnhandledExceptions]
+    public async Task<TResult> RunStepAsync<TResult>(string name, Func<Task<TResult>> body, bool atMostOnce = false)
+    {
+        name = NameSyntax.CanonicalizeDurable(name, nameof(name));
+        ArgumentNullException.ThrowIfNull(body);
+        MarkAtMostOnce(name, atMostOnce);
+
+        return await RunStepCoreAsync(name, _ => body(), atMostOnce, check: null, CancellationToken);
+    }
+
+    /// <summary>
     /// Runs <paramref name="body"/> as a durable step whose <paramref name="check"/> asks the outside world whether the body's
     /// effect already happened. The check is asked only when the step was started and has no recorded result, in the same
     /// attempt or a later one: never on a first start, and never after <c>ResetStateAsync</c>. A value it answers is recorded

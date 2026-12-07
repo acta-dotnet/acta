@@ -8,7 +8,11 @@ internal sealed partial class RuntimeJobContext
     private protected override async Task<Guid?> AcquireLockCoreAsync(string key, CancellationToken ct)
     {
         var requestedAt = Stopwatch.GetTimestamp();
-        var token = (await locks.AcquireLockAsync(namespaceId, LockKey(key), TimeSpan.FromSeconds(leaseTtlSeconds), JobId, ct)).Token;
+        var token = (
+            await FencedAsync(() =>
+                locks.AcquireLockAsync(namespaceId, LockKey(key), TimeSpan.FromSeconds(leaseTtlSeconds), JobId, ct, Fence)
+            )
+        ).Token;
         if (token is { } held)
         {
             // Register so the heartbeat renews this handler-acquired lock for as long as the

@@ -6,7 +6,7 @@ internal sealed class ExtendWorkerLeasesHandler(IDbSession session)
     public async Task<ExtendWorkerLeasesResponse> HandleAsync(ExtendWorkerLeasesCommand command, CancellationToken ct)
     {
         var rows = await session.ExecuteAsync(
-            new StoreCommand("ExtendWorkerLeases"),
+            new StoreCommand("ExtendWorkerLeases", AppendResultSets: true),
             cmd =>
             {
                 cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.WorkerId);

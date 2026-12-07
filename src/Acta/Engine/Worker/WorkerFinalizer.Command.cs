@@ -1,3 +1,5 @@
+using System.Threading.Channels;
+
 namespace Acta;
 
 /// <summary>The completion command math: the retry plan and the command for each completion shape.</summary>
@@ -34,7 +36,7 @@ internal sealed partial class WorkerFinalizer
             return (attempted, 0, false);
         }
 
-        var backoff = Backoff.Parse(descriptor.Backoff ?? JobDefinitionRegistration.DefaultBackoffExpression);
+        var backoff = descriptor.ParsedBackoff ?? Backoff.Parse(descriptor.Backoff ?? JobDefinitionRegistration.DefaultBackoffExpression);
         return (attempted, BackoffSchedule.ComputeDelaySeconds(attempted, backoff), true);
     }
 
@@ -77,7 +79,7 @@ internal sealed partial class WorkerFinalizer
         )
         {
             RescheduleEventCode = EventCode.JobRescheduled,
-            RescheduleDelaySeconds = _handBackDelaySeconds,
+            RescheduleDelaySeconds = completion.RescheduleDelaySeconds ?? _handBackDelaySeconds,
             HasLane = job.LaneId is not null,
             HasParent = job.ParentJobId is not null,
             HasSchedule = job.ScheduleId is not null,
@@ -281,4 +283,130 @@ internal sealed partial class WorkerFinalizer
     /// </summary>
     private static bool IsRetryable(string? reason) =>
         reason is EventReason.UnhandledException or EventReason.ExecutionTimeout or EventReason.AttemptAborted;
+
+    private void DrainUnwritten(List<InFlightJob> batch, ChannelReader<InFlightJob> reader)
+    {
+        for (var i = 0; i < batch.Count; i++)
+        {
+            var popped = batch[i];
+            LogUnwritten(popped);
+            registry.Remove(popped);
+        }
+        batch.Clear();
+        while (reader.TryRead(out var unwritten))
+        {
+            LogUnwritten(unwritten);
+            registry.Remove(unwritten);
+        }
+    }
+
+    private static (int Bytes, InFlightJob? Held) TakeBatch(InFlightJob first, ChannelReader<InFlightJob> reader, List<InFlightJob> entries)
+    {
+        entries.Clear();
+        entries.Add(first);
+        var bytes = first.Completion!.Result.Length;
+        return DrainReady(reader, entries, bytes);
+    }
+
+    private static (int Bytes, InFlightJob? Held) DrainReady(ChannelReader<InFlightJob> reader, List<InFlightJob> entries, int bytes)
+    {
+        while (entries.Count < MaxBatch && bytes < MaxBatchBytes && reader.TryRead(out var next))
+        {
+            if (bytes + next.Completion!.Result.Length > MaxBatchBytes)
+            {
+                return (bytes, next);
+            }
+            entries.Add(next);
+            bytes += next.Completion.Result.Length;
+        }
+
+        return (bytes, null);
+    }
+
+    private static Dictionary<(long JobId, long ExecutionNumber), CompleteExecutionsRow>? IndexRowsIfUnordered(
+        List<PlannedWrite> writes,
+        IReadOnlyList<CompleteExecutionsRow> rows
+    )
+    {
+        if (rows.Count == writes.Count)
+        {
+            var ordered = true;
+            for (var i = 0; i < writes.Count; i++)
+            {
+                var key = writes[i].Entry.Key;
+                var row = rows[i];
+                if (row.JobId != key.JobId || row.ExecutionNumber != key.ExecutionNumber)
+                {
+                    ordered = false;
+                    break;
+                }
+            }
+            if (ordered)
+            {
+                return null;
+            }
+        }
+
+        var byKey = new Dictionary<(long JobId, long ExecutionNumber), CompleteExecutionsRow>(rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            byKey[(row.JobId, row.ExecutionNumber)] = row;
+        }
+        return byKey;
+    }
+
+    /// <summary>
+    /// Publishes on the FINAL state the routine reports, never the category the caller guessed: a signal that arrived
+    /// Set while the handler ran lands the job Ready inside complete_executions, which no other publish site sees. A
+    /// final Ready wakes the namespace's claim loops (due now is WorkAvailable, a run time ahead of db_now is
+    /// HorizonChanged so sleeping loops re-read their horizon); a final terminal status wakes the job's completion
+    /// channel for a colocated CallAsync caller.
+    /// </summary>
+    private async Task WakeAsync(CompleteExecutionsRow complete, ClaimedJob job, CancellationToken ct)
+    {
+        var terminal = complete.FinalJobStatusCode is { } finalStatus && ((JobStatusCode)finalStatus).IsFinished;
+        if (complete.FinalJobStatusCode == (byte)JobStatusCode.Ready)
+        {
+            var wakeReason =
+                complete.FinalNextRunAtUtc is { } nextRun && nextRun > complete.DbNowUtc
+                    ? WorkerWakeupReason.HorizonChanged
+                    : WorkerWakeupReason.WorkAvailable;
+            await wakeupPublisher.WakeAsync(_namespaceChannel, wakeReason, ct);
+        }
+        else if (terminal)
+        {
+            await wakeupPublisher.WakeJobCompletionAsync(job.JobId, ct);
+        }
+
+        // The completion handed a lane to its next member inside complete_executions; lanes are namespace-scoped,
+        // so the member is claimable in this namespace.
+        if (complete.LanePromoted)
+        {
+            await wakeupPublisher.WakeAsync(_namespaceChannel, WorkerWakeupReason.WorkAvailable, ct);
+        }
+
+        // It settled a firing (a slot back to Idle or stopped, a per-occurrence root finished) and so made the schedules
+        // waiting on it due: this host's schedule admitter takes them now instead of at its safety poll.
+        var scheduled = job.Kind == JobKindCode.Permanent || job.ScheduleId is not null;
+        if (scheduled && (terminal || complete.FinalJobStatusCode == (byte)JobStatusCode.Idle))
+        {
+            await wakeupPublisher.WakeAsync(_admissionChannel, WorkerWakeupReason.WorkAvailable, ct);
+        }
+
+        // A terminal child's raise flipped its Suspended parent to Ready inside complete_executions;
+        // the routine knows only the parent's numeric namespace id, so every worker namespace hears it.
+        if (complete.ParentReleased)
+        {
+            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.AllWorkerNamespaces, WorkerWakeupReason.WorkAvailable, ct);
+        }
+    }
+
+    /// <summary>One entry's write as planned: the completion after the deadline guard, its batch row, and its status.</summary>
+    private readonly record struct PlannedWrite(
+        InFlightJob Entry,
+        ExecutionCompletion Completion,
+        CompleteExecutionsValues Row,
+        RunOnceStatus Status
+    );
 }

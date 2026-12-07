@@ -124,6 +124,26 @@ public sealed class OutboxRelayTests
     }
 
     [Fact]
+    public async Task Whitespace_variant_namespaces_and_idempotency_keys_coalesce_into_one_group()
+    {
+        // Non-.NET outbox writers may stage surrounding whitespace that EnqueueJobsHandler trims;
+        // coalescing must trim too so duplicate trimmed keys never split into two groups and stall the batch.
+        var canonical = Row("order-1", ns: "orders", id: Guid.NewGuid());
+        var paddedKey = Row(" order-1 ", ns: "orders", id: Guid.NewGuid());
+        var paddedNs = Row("order-1", ns: " Orders ", id: Guid.NewGuid());
+        var store = new FakeStore(canonical, paddedKey, paddedNs);
+        var target = new FakeSubmission();
+        var svc = new OutboxRelay(store.Source(), target.Jobs());
+
+        var (summary, _) = await svc.RunTickAsync(Options(), TestContext.Current.CancellationToken);
+
+        var batch = Assert.Single(target.Batches);
+        Assert.Single(batch);
+        Assert.Equal([canonical.JobRef, paddedKey.JobRef, paddedNs.JobRef], store.Deleted.ToHashSet());
+        Assert.Equal(new OutboxTickSummary(3, 1, 2, 0, 0), summary);
+    }
+
+    [Fact]
     public async Task A_coalesced_member_naming_another_tenant_is_refused_as_it_would_be_alone()
     {
         // Apart, the enqueue refuses the second tenant's handoff, since the key belongs to the first tenant's job; claimed

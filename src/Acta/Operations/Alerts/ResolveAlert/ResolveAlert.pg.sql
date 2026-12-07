@@ -1,3 +1,35 @@
+-- Optional execution fence: lock jobs_state before alerts (unified lock order jobs_state -> jobs -> alerts).
+SELECT FROM set_config(
+    'acta.resolve_alert_fenced',
+    CASE
+        WHEN @p_execution_number::BIGINT IS NOT NULL
+            AND NOT EXISTS (
+                SELECT 1
+                FROM (
+                    SELECT r.job_id
+                    FROM {{schema}}.jobs_state r
+                    WHERE
+                        r.job_id = @p_job_id
+                        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                        AND r.execution_number = @p_execution_number
+                        AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
+                    FOR SHARE
+                ) owner_lock
+            )
+            THEN '1'
+        ELSE ''
+    END,
+    true
+);
+
+DO $$
+BEGIN
+    IF current_setting('acta.resolve_alert_fenced') = '1' THEN
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:resolve_alert: the job is no longer executing this attempt.' USING ERRCODE = 'P0001';
+    END IF;
+END
+$$;
+
 -- One batch, one transaction; only the final SELECT selects a column. The alert row is locked; a second
 -- resolve keeps the first instant and audits nothing.
 SELECT FROM (SELECT a.alert_id FROM {{schema}}.alerts a WHERE a.alert_ref = @p_alert_ref FOR UPDATE) resolve_alert_lock;

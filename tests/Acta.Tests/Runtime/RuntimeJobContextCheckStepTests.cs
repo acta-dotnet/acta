@@ -52,7 +52,7 @@ public sealed class RuntimeJobContextCheckStepTests
             executionStore: db.Services().GetRequiredService<ExecutionOperations>(),
             new JobPayloadSerializerRegistry([JsonJobPayloadSerializer.Default]),
             ScriptedSession.Unreachable.GetRequiredService<LocksOperations>(),
-            cancellationToken: CancellationToken.None,
+            ct: CancellationToken.None,
             firing: null,
             deadlineAtUtc: null
         );

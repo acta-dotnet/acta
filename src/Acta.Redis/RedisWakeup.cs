@@ -8,24 +8,10 @@ using StackExchange.Redis;
 namespace Acta.Redis;
 
 /// <summary>
-/// Redis-backed <see cref="IWorkerWakeup"/>: composes the in-process transport for local delivery and
-/// relays wakes across processes via Redis pub/sub. A wake publishes locally FIRST (the publishing
-/// process's waiters never wait on a network round trip), then fire-and-forgets one Redis message,
-/// a job-completion wake on <c>{prefix}:done:{channel.Name}</c> and any other on
-/// <c>{prefix}:wake:{channel.Name}</c>; every process subscribed to that route delivers it into its
-/// own local transport. Redis being down, slow, or lossy costs latency only: publishes are
-/// fire-and-forget, the multiplexer reconnects on its own, and every waiter keeps its poll floor.
+/// Redis-backed <see cref="IWorkerWakeup"/>: publishes locally first, then fire-and-forgets one Redis pub/sub wake on
+/// <c>{prefix}:done:{channel}</c> or <c>{prefix}:wake:{channel}</c>. Processes subscribe lazily on first wait, batch
+/// namespace publishes per <see cref="DefaultPublishWindow"/>, and jitter remote wakes; Redis outages cost latency only.
 /// </summary>
-/// <remarks>
-/// Redis delivers a message to every process subscribed to its route, whether or not anything there
-/// waits, so the transport sends each process only what its waiters can use: a process subscribes to
-/// a route when it first waits on it, so a worker process never hears another caller's job
-/// completions; a namespace's wakes are published at most once per <see cref="PublishWindow"/>; and
-/// a remote worker-namespace wake is jittered per <see cref="RedisWakeupOptions.RemoteWakeJitter"/>.
-/// A remote job-completion wake reaches existing waiters only (the local transport never allocates
-/// for it). A subscription also receives this process's own publishes; that loopback re-wake
-/// coalesces onto the local latch and is harmless.
-/// </remarks>
 internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
 {
     /// <summary>
@@ -37,13 +23,18 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
     /// </summary>
     internal static readonly TimeSpan DefaultPublishWindow = TimeSpan.FromMilliseconds(10);
 
+    private static readonly TimeSpan SubscribeRetryCooldown = TimeSpan.FromMilliseconds(250);
+
     private readonly IConnectionMultiplexer _redis;
     private readonly InProcessWakeup _local = new();
+    private readonly string _instancePrefix = Guid.NewGuid().ToString("N") + ":";
     private readonly string _wakePrefix;
     private readonly string _donePrefix;
     private readonly Subscription _wakes;
     private readonly Subscription _completions;
     private readonly TimeSpan _remoteJitterMax;
+    private readonly CancellationTokenSource _disposedCts = new();
+    private int _disposed;
 
     /// <summary>
     /// Channels with a delayed wake already scheduled. Set membership is the whole state: the value is
@@ -73,6 +64,9 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
 
     /// <summary>Draws each remote wake's jitter. Test seam, since a zero draw is otherwise left to chance.</summary>
     internal Random JitterSource { get; init; } = Random.Shared;
+
+    /// <summary>Per-instance prefix stamped on outbound messages to drop self-echoes. Test seam.</summary>
+    internal string InstancePrefix => _instancePrefix;
 
     /// <summary>The namespace publish window, <see cref="DefaultPublishWindow"/>. Test seam, so a burst fits inside one window on a slow machine.</summary>
     internal TimeSpan PublishWindow { get; init; } = DefaultPublishWindow;
@@ -128,7 +122,19 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
 
     private async Task PublishTrailingAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, PublishThrottle throttle, TimeSpan wait)
     {
-        await Task.Delay(wait);
+        try
+        {
+            await Task.Delay(wait, _disposedCts.Token);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException && Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
 
         // Open the next window BEFORE publishing: a wake arriving from here on schedules a trailing
         // publish of its own. Opened afterwards, a wake landing between this publish and the reopening
@@ -143,15 +149,15 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
         try
         {
             // FireAndForget: a wake is best-effort by contract, so delivery is never awaited and a
-            // down Redis surfaces nowhere on this path. The message carries only the reason tag for
-            // wire-level debugging; receivers do not read it (routing is the channel name).
+            // down Redis surfaces nowhere on this path. The message carries the publishing instance's id
+            // prefix (so its own subscriber drops loopback echoes) plus the reason tag for wire debugging.
             await _redis
                 .GetSubscriber()
                 .PublishAsync(
                     RedisChannel.Literal(
                         (channel.Kind == WorkerWakeupChannelKind.JobCompletion ? _donePrefix : _wakePrefix) + channel.Name
                     ),
-                    WorkerWakeupPublisher.ReasonTag(reason),
+                    _instancePrefix + WorkerWakeupPublisher.ReasonTag(reason),
                     CommandFlags.FireAndForget
                 );
         }
@@ -163,20 +169,31 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
 
     /// <summary>
     /// Each route's pattern subscription is established lazily by its first waiter; publish-only
-    /// processes never subscribe. A subscription raced by Redis downtime resubscribes with the
-    /// multiplexer's reconnect; wakes missed meanwhile are covered by the waiters' poll floors.
+    /// processes never subscribe. Never blocks idle waits behind a down or flapping Redis: when
+    /// disconnected, in retry cooldown, or another waiter is already subscribing, returns immediately
+    /// so the caller proceeds straight to the local wait and poll floor.
     /// </summary>
     private async ValueTask EnsureSubscribedAsync(Subscription subscription, CancellationToken ct)
     {
-        if (subscription.Active)
+        if (subscription.Active || !_redis.IsConnected || Volatile.Read(ref _disposed) != 0)
         {
             return;
         }
 
-        await subscription.Gate.WaitAsync(ct);
+        var now = Stopwatch.GetTimestamp();
+        if (now < Volatile.Read(ref subscription.NextRetryAt))
+        {
+            return;
+        }
+
+        if (!subscription.Gate.Wait(0, ct))
+        {
+            return;
+        }
+
         try
         {
-            if (subscription.Active)
+            if (subscription.Active || !_redis.IsConnected || Volatile.Read(ref _disposed) != 0)
             {
                 return;
             }
@@ -186,6 +203,8 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
         }
         catch (Exception ex)
         {
+            var retryAt = Stopwatch.GetTimestamp() + (long)(SubscribeRetryCooldown.TotalSeconds * Stopwatch.Frequency);
+            Volatile.Write(ref subscription.NextRetryAt, retryAt);
             ActaLog.RedisSubscribeFailed(_log, ex);
         }
         finally
@@ -197,6 +216,17 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
     /// <summary>Relays one message a subscription received. Internal so a test can deliver one without a server.</summary>
     internal void OnRemoteWake(RedisChannel redisChannel, RedisValue message)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        // Local delivery already ran before publish; drop loopback echoes from this instance immediately.
+        if (message.HasValue && ((string?)message) is { } payload && payload.StartsWith(_instancePrefix, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         var name = (string?)redisChannel;
         var suffix =
             name is null ? null
@@ -208,12 +238,20 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
             return;
         }
 
-        // Fire-and-forget: the relay must never block the subscriber thread. Worker-namespace wakes
-        // from other processes are jittered so the fleet doesn't stampede the claim index off one
-        // enqueue; job-completion wakes deliver immediately (single waiter, latency-priority).
-        if (channel.Kind == WorkerWakeupChannelKind.JobCompletion || _remoteJitterMax <= TimeSpan.Zero)
+        // Job-completion wakes never allocate a task and skip immediately when no local waiter exists;
+        // zero-jitter namespace wakes also wake locally inline without allocating a timer or state machine.
+        if (channel.Kind == WorkerWakeupChannelKind.JobCompletion)
         {
-            _ = DeliverAsync(channel, TimeSpan.Zero);
+            if (_local.HasJobWaiters)
+            {
+                _local.WakeLocal(channel);
+            }
+            return;
+        }
+
+        if (_remoteJitterMax <= TimeSpan.Zero)
+        {
+            _local.WakeLocal(channel);
             return;
         }
 
@@ -235,7 +273,7 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
         {
             if (jitter > TimeSpan.Zero)
             {
-                await Task.Delay(jitter);
+                await Task.Delay(jitter, _disposedCts.Token);
             }
 
             // Clear the pending message BEFORE waking, never after: a message landing in the gap starts a
@@ -244,6 +282,10 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
             // A zero draw clears it too, or every later wake on the channel would be dropped.
             _pendingJittered.TryRemove(channel, out _);
             await _local.WakeAsync(channel, WorkerWakeupReason.Unknown);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException && Volatile.Read(ref _disposed) != 0)
+        {
+            _pendingJittered.TryRemove(channel, out _);
         }
         catch (Exception ex)
         {
@@ -258,18 +300,32 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
     /// </summary>
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        _disposedCts.Cancel();
         Unsubscribe(_wakes);
         Unsubscribe(_completions);
         _wakes.Dispose();
         _completions.Dispose();
+        _disposedCts.Dispose();
     }
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        await _disposedCts.CancelAsync();
         await UnsubscribeAsync(_wakes);
         await UnsubscribeAsync(_completions);
         _wakes.Dispose();
         _completions.Dispose();
+        _disposedCts.Dispose();
     }
 
     private void Unsubscribe(Subscription subscription)
@@ -312,6 +368,7 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
         public readonly RedisChannel Pattern = pattern;
         public readonly SemaphoreSlim Gate = new(1, 1);
         public volatile bool Active;
+        public long NextRetryAt;
 
         public void Dispose() => Gate.Dispose();
     }

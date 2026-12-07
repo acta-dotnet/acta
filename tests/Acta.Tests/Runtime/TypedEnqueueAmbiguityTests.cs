@@ -122,7 +122,7 @@ public sealed class TypedEnqueueAmbiguityTests
             executionStore: services.GetRequiredService<ExecutionOperations>(),
             services.GetRequiredService<IJobPayloadSerializerRegistry>(),
             services.GetRequiredService<LocksOperations>(),
-            cancellationToken: TestContext.Current.CancellationToken,
+            ct: TestContext.Current.CancellationToken,
             firing: null,
             deadlineAtUtc: null
         );

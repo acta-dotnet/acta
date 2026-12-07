@@ -57,7 +57,7 @@ public record JobHandle : EnqueueJobResponse
 /// A <see cref="JobHandle"/> from a result-bearing contract: <see cref="WaitAsync"/>, <see cref="GetResultAsync"/> and
 /// <see cref="TryGetResultAsync"/> answer the job's <typeparamref name="TResult"/> without naming it again.
 /// </summary>
-public record JobHandle<TResult> : JobHandle
+public sealed record JobHandle<TResult> : JobHandle
     where TResult : notnull
 {
     /// <inheritdoc cref="JobHandle(IJobs, long, JobRef, EnqueueJobAction)"/>

@@ -15,9 +15,23 @@ BEGIN TRY
     IF @v_ns IS NULL
         THROW 50000, 'raise_alert: unknown namespace', 1;
 
-    -- The job row is locked before any of its alert rows, as retention's job sweep and resolve_alerts lock
-    -- it (docs/sql-internals.md, "Alert lock order"), so a raise waits out a delete of its job rather
-    -- than deadlocking with it or landing an alert on the deleted job.
+    -- Optional execution fence: lock jobs_state before jobs and alerts (unified lock order
+    -- jobs_state -> jobs -> alerts; docs/sql-internals.md, "Job lock order" and "Alert lock order").
+    IF @p_execution_number IS NOT NULL
+        AND NOT EXISTS (
+            SELECT 1
+            FROM {{schema}}.jobs_state WITH (UPDLOCK, ROWLOCK)
+            WHERE
+                job_id = @p_job_id
+                AND job_status_code = 50 /* JobStatusCode.Executing */
+                AND execution_number = @p_execution_number
+                AND leased_by_worker_id = @p_leased_by_worker_id
+        )
+        THROW 50012, 'ACTA:EXECUTION_FENCED:raise_alert: the job is no longer executing this attempt.', 1;
+
+    -- The job row is locked after jobs_state and before any of its alert rows, as retention's job sweep
+    -- and resolve_alerts lock it (docs/sql-internals.md, "Alert lock order"), so a raise waits out a
+    -- delete of its job rather than deadlocking with it or landing an alert on the deleted job.
     DECLARE @v_job_ref UNIQUEIDENTIFIER;
     SELECT @v_job_ref = job_ref
     FROM {{schema}}.jobs WITH (UPDLOCK, ROWLOCK)

@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Globalization;
 
 namespace Acta;
 
@@ -10,31 +9,35 @@ internal sealed class RaiseAlertHandler(IDbSession session)
     {
         try
         {
-            var rows = await session.ExecuteAsync(
-                new StoreCommand("RaiseAlert"),
-                cmd =>
-                {
-                    cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, command.JobNamespace);
-                    cmd.Add(session.Dialect, ActaSchema.Alert.JobId, command.JobId);
-                    cmd.Add(session.Dialect, ActaSchema.Alert.AlertSeverityCode, (short)command.Severity);
-                    cmd.Add(session.Dialect, ActaSchema.Alert.AlertKindCode, (short)command.Kind);
-                    cmd.Add(session.Dialect, ActaSchema.Alert.Title, command.Title);
-                    cmd.Add(session.Dialect, ActaSchema.Alert.AlertMessage, command.Message);
-                    cmd.Add(session.Dialect, ActaSchema.Alert.ChannelName, command.ChannelName);
-                    cmd.Add(session.Dialect, ActaSchema.Alert.DeliveryStatusCode, (short)command.DeliveryStatus);
-                    cmd.Add(session.Dialect, ActaSchema.Alert.DeduplicationKey, command.DeduplicationKey);
-                    cmd.Add(session.Dialect, ActaSchema.Sql.SourceExecutionNumber, command.SourceExecutionNumber);
-                    cmd.Add(session.Dialect, ActaSchema.Alert.AlertRef, command.AlertRef);
-                },
-                static reader =>
-                    reader.IsDBNull(0)
-                        ? null
-                        : new RaiseAlertResponse(
-                            Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture),
-                            reader.IsDBNull(1) ? null : Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture),
-                            reader.GetGuid(2)
-                        ),
-                ct
+            var rows = await ExecutionFencedException.TranslateAsync(
+                session.ExecuteAsync(
+                    new StoreCommand("RaiseAlert"),
+                    cmd =>
+                    {
+                        cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, command.JobNamespace);
+                        cmd.Add(session.Dialect, ActaSchema.Alert.JobId, command.JobId);
+                        cmd.Add(session.Dialect, ActaSchema.Alert.AlertSeverityCode, (short)command.Severity);
+                        cmd.Add(session.Dialect, ActaSchema.Alert.AlertKindCode, (short)command.Kind);
+                        cmd.Add(session.Dialect, ActaSchema.Alert.Title, command.Title);
+                        cmd.Add(session.Dialect, ActaSchema.Alert.AlertMessage, command.Message);
+                        cmd.Add(session.Dialect, ActaSchema.Alert.ChannelName, command.ChannelName);
+                        cmd.Add(session.Dialect, ActaSchema.Alert.DeliveryStatusCode, (short)command.DeliveryStatus);
+                        cmd.Add(session.Dialect, ActaSchema.Alert.DeduplicationKey, command.DeduplicationKey);
+                        cmd.Add(session.Dialect, ActaSchema.Sql.SourceExecutionNumber, command.SourceExecutionNumber);
+                        cmd.Add(session.Dialect, ActaSchema.Alert.AlertRef, command.AlertRef);
+                        cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, command.Fence?.ExecutionNumber);
+                        cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.Fence?.WorkerId);
+                    },
+                    static reader =>
+                        reader.IsDBNull(0)
+                            ? null
+                            : new RaiseAlertResponse(
+                                reader.GetInt32Cell(0),
+                                reader.IsDBNull(1) ? null : reader.GetInt64Cell(1),
+                                reader.GetGuid(2)
+                            ),
+                    ct
+                )
             );
 
             return rows.Count > 0 && rows[^1] is { } occurrence

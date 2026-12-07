@@ -6,5 +6,5 @@ internal sealed record GetJobResultRow(string JobNamespace, string JobName, byte
 {
     public JobPayloadFormat Format => JobPayloadFormat.ForId(FormatId);
 
-    public JobPayload Payload => JobPayload.Trusted(Format, Data.ToArray());
+    public JobPayload Payload => JobPayload.Trusted(Format, Data);
 }

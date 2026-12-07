@@ -66,7 +66,7 @@ public abstract partial class JobContext
     /// <summary>
     /// A child's stored result, deserialized to <typeparamref name="TResult"/>, for a handler that expects one: read it
     /// after a wait answered the child Succeeded. Throws <see cref="InvalidOperationException"/> when the child has
-    /// stored none; <see cref="TryGetChildResultAsync{TResult}"/> reads one that may not exist, and states the rest.
+    /// stored none; <see cref="TryGetChildResultAsync{TResult}(JobLookup)"/> reads one that may not exist, and states the rest.
     /// </summary>
     public async Task<TResult> GetChildResultAsync<TResult>(JobLookup child)
         where TResult : notnull =>
@@ -95,6 +95,28 @@ public abstract partial class JobContext
         }
 
         return await ReadChildResultCoreAsync<TResult>(child, executionNumber: null, CancellationToken);
+    }
+
+    /// <summary>
+    /// Typed variant of <see cref="GetChildResultAsync{TResult}(JobLookup)"/> for a <see cref="ChildJobHandle{TResult}"/>:
+    /// reads the child's stored result without repeating <typeparamref name="TResult"/>.
+    /// </summary>
+    public Task<TResult> GetChildResultAsync<TResult>(ChildJobHandle<TResult> child)
+        where TResult : notnull
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        return GetChildResultAsync<TResult>((JobLookup)child);
+    }
+
+    /// <summary>
+    /// Typed variant of <see cref="TryGetChildResultAsync{TResult}(JobLookup)"/> for a <see cref="ChildJobHandle{TResult}"/>:
+    /// reads the child's stored result without repeating <typeparamref name="TResult"/>.
+    /// </summary>
+    public Task<(bool Found, TResult? Value)> TryGetChildResultAsync<TResult>(ChildJobHandle<TResult> child)
+        where TResult : notnull
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        return TryGetChildResultAsync<TResult>((JobLookup)child);
     }
 
     /// <summary>
@@ -175,22 +197,6 @@ public abstract partial class JobContext
             );
     }
 
-    /// <summary>
-    /// Enqueues a fan-out group's child under <paramref name="key"/>, <c>{group}/{item}</c>, with the group's options. No
-    /// child name holds a <c>/</c>, so a group's children share a key with no other group's and with no child the handler
-    /// named itself.
-    /// </summary>
-    internal async Task<EnqueueJobResponse> EnqueueGroupChildAsync<TInput>(
-        string key,
-        TInput input,
-        Action<JobEnqueueOptionsBuilder>? configure
-    )
-        where TInput : notnull
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        return await EnqueueChildCoreAsync(input, BuildChildOptions(key, configure), CancellationToken);
-    }
-
     private JobEnqueueOptions BuildChildOptions(string name, Action<JobEnqueueOptionsBuilder>? configure)
     {
         JobEnqueueOptions? configured = null;
@@ -228,6 +234,25 @@ public abstract partial class JobContext
         CancellationToken ct
     )
         where TInput : notnull;
+
+    /// <summary>
+    /// Subclass sink: batch-enqueues a fan-out group's children under this job's parent fence. The default falls back
+    /// to per-child <see cref="EnqueueChildCoreAsync{TInput}"/> so <see cref="JobContext"/> subclasses without durable
+    /// storage keep working identically.
+    /// </summary>
+    private protected virtual async Task<IReadOnlyList<EnqueueJobResponse>> EnqueueChildBatchCoreAsync<TInput>(
+        IReadOnlyList<(TInput Input, JobEnqueueOptions Options)> children,
+        CancellationToken ct
+    )
+        where TInput : notnull
+    {
+        var started = new EnqueueJobResponse[children.Count];
+        for (var i = 0; i < children.Count; i++)
+        {
+            started[i] = await EnqueueChildCoreAsync(children[i].Input, children[i].Options, ct);
+        }
+        return started;
+    }
 
     /// <summary>
     /// Subclass sink: raw-route child enqueue through the shared enqueue path.

@@ -200,7 +200,7 @@ public sealed class ResultCeilingTests
             ScriptedSession.Unreachable.GetRequiredService<LocksOperations>(),
             firing: null,
             deadlineAtUtc: null,
-            cancellationToken: CancellationToken.None,
+            ct: CancellationToken.None,
             maxInlinePayloadBytes: cap,
             log: log
         );

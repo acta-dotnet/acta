@@ -291,16 +291,18 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
     private Task<DateTime> ReadCursorInstantAsync(long cursorOwnerJobId, CancellationToken ct) =>
         AlertTestOps.ReadAlertsCursorInstantAsync(Services, TestNamespace, NamespaceId, cursorOwnerJobId, ct);
 
-    // A staged row names no worker, so (0, id) is its key.
+    // Scope reads to this fact's namespace so pk_events seeks inside it.
     private async Task<DateTime> StampOfAsync(long eventId, CancellationToken ct) =>
         DateTime.SpecifyKind(
-            Assert.Single(await Db.From<EventEntity>().Where(e => e.WorkerId == 0 && e.Id == eventId).ToListAsync(ct)).CreatedAtUtc,
+            Assert
+                .Single(await Db.From<EventEntity>().Where(e => e.NamespaceId == NamespaceId && e.Id == eventId).ToListAsync(ct))
+                .CreatedAtUtc,
             DateTimeKind.Utc
         );
 
     /// <summary>Two staged rows of one job in the order their attempts ran.</summary>
     private async Task<List<EventEntity>> StagedAsync(long first, long second, CancellationToken ct) =>
-        (await Db.From<EventEntity>().Where(e => e.WorkerId == 0 && (e.Id == first || e.Id == second)).ToListAsync(ct))
+        (await Db.From<EventEntity>().Where(e => e.NamespaceId == NamespaceId && (e.Id == first || e.Id == second)).ToListAsync(ct))
             .OrderBy(e => e.ExecutionNumber)
             .ToList();
 
@@ -311,8 +313,13 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
     private async Task BackdateToHorizonAsync(long eventId, CancellationToken ct)
     {
         var aged = await AlertTestOps.HorizonOfThisMomentAsync(Services, ct);
+        var current = Assert.Single(
+            await Db.From<EventEntity>().Where(e => e.NamespaceId == NamespaceId && e.Id == eventId).ToListAsync(ct)
+        );
         await Db.From<EventEntity>()
-            .Where(e => e.WorkerId == 0 && e.Id == eventId)
+            .Where(e =>
+                e.NamespaceId == NamespaceId && e.WorkerId == current.WorkerId && e.CreatedAtUtc == current.CreatedAtUtc && e.Id == eventId
+            )
             .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = aged }, ct);
     }
 

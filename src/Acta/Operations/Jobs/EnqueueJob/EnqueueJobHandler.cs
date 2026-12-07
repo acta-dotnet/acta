@@ -16,12 +16,31 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
     /// </summary>
     private const int MaxBatchedInputBytes = 32 * 1024;
 
-    private readonly int _maxInlinePayloadBytes = options.Value.MaxInlinePayloadBytes;
+    private readonly int _maxInlinePayloadBytes = options.Value.Advanced.MaxInlinePayloadBytes;
 
     private readonly EnqueueJobBatcher<EnqueueJobPending> _batcher = new(
         static (job, ct) => job.Alone.WriteAsync(job.Request, job.Row, job.JobRef, transaction: null, parentFence: null, ct),
-        WriteTogetherAsync
+        WriteTogetherAsync,
+        session is NoLedgerSession ? 6 : DefaultMaxWritersFor(session.Provider)
     );
+
+    /// <summary>
+    /// Scope tuple matching the database unique indexes: per namespace for roots, per parent for children.
+    /// </summary>
+    internal static (string Namespace, long ParentId, string Key)? DeduplicationScope(JobEnqueueValues row) =>
+        row.IdempotencyKey is not { } key ? null
+        : row.ParentJobId is { } parentId ? (string.Empty, parentId, key)
+        : (row.NamespaceName, 0L, key);
+
+    /// <summary>Provider-tuned concurrent write cap before single enqueues coalesce into batches.</summary>
+    internal static int DefaultMaxWritersFor(DbProvider provider) =>
+        provider switch
+        {
+            DbProvider.Sqlite => 1,
+            DbProvider.SqlServer => 3,
+            DbProvider.Postgres => 6,
+            _ => 6,
+        };
 
     public async Task<EnqueueJobResponse> HandleAsync(EnqueueJobCommand command, CancellationToken ct)
     {
@@ -35,10 +54,11 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
     }
 
     /// <summary>
-    /// Whether the job may share a write. Two jobs with one idempotency key answer each other only in separate
-    /// writes, and an ambient transaction is refused on its caller's own call.
+    /// Whether the job may share a coalesced write. Keyed enqueues always bypass the batcher (and its bounded writer
+    /// slots) so an open caller transaction holding an idempotency key can never stall unrelated unkeyed callers; an
+    /// ambient transaction is refused on its caller's own call.
     /// </summary>
-    private static bool Batchable(JobEnqueueValues row) =>
+    internal static bool Batchable(JobEnqueueValues row) =>
         row.IdempotencyKey is null && row.Input.Data.Length <= MaxBatchedInputBytes && System.Transactions.Transaction.Current is null;
 
     private async Task<EnqueueJobResponse> WriteAsync(
@@ -67,11 +87,25 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
         return outcome;
     }
 
-    /// <summary>The jobs as one call of the batch operation, each under the ref its caller was already given.</summary>
+    /// <summary>
+    /// Writes already-prepared unkeyed jobs as one batch call, skipping redundant validation and dedup checks.
+    /// </summary>
     private static async Task<IReadOnlyList<EnqueueJobResponse>> WriteTogetherAsync(IReadOnlyList<EnqueueJobPending> jobs)
     {
-        var command = new EnqueueJobsCommand([.. jobs.Select(job => job.Request)], JobRefs: [.. jobs.Select(job => job.JobRef)]);
-        return (await jobs[0].Batch.HandleAsync(command, CancellationToken.None)).Jobs;
+        var count = jobs.Count;
+        var requests = new EnqueueJobRequest[count];
+        var rows = new JobEnqueueValues[count];
+        var jobRefs = new Guid[count];
+
+        for (var i = 0; i < count; i++)
+        {
+            var item = jobs[i];
+            requests[i] = item.Request;
+            rows[i] = item.Row;
+            jobRefs[i] = item.JobRef;
+        }
+
+        return (await jobs[0].Batch.HandlePreparedAsync(requests, rows, jobRefs, CancellationToken.None)).Jobs;
     }
 
     /// <summary>
@@ -119,22 +153,27 @@ internal readonly record struct EnqueueJobPending(
 );
 
 /// <summary>
-/// Lets <see cref="MaxWriters"/> enqueues write at once. A job that finds them all busy waits, and the next writer to
-/// finish hands its place to the job waiting longest, which writes every job waiting behind it in one batch. Under
+/// Lets <paramref name="maxWriters"/> enqueues write at once. A job that finds them all busy waits, and the next writer
+/// to finish hands its place to the job waiting longest, which writes every job waiting behind it in one batch. Under
 /// load one commit then stores many jobs, and a quiet host writes each job at once, as if this were not here.
 /// </summary>
 internal sealed class EnqueueJobBatcher<TJob>(
     Func<TJob, CancellationToken, Task<EnqueueJobResponse>> writeOne,
-    Func<IReadOnlyList<TJob>, Task<IReadOnlyList<EnqueueJobResponse>>> writeMany
+    Func<IReadOnlyList<TJob>, Task<IReadOnlyList<EnqueueJobResponse>>> writeMany,
+    int maxWriters,
+    Func<TJob, (string Namespace, long ParentId, string Key)?>? dedupKey = null
 )
 {
-    public const int MaxWriters = 16;
     public const int MaxRows = 128;
 
+    private readonly int _maxWriters = Math.Max(1, maxWriters);
     private readonly Lock _gate = new();
 
     /// <summary>The jobs no writer has taken, oldest first. One is here only while every writer is busy.</summary>
     private readonly LinkedList<EnqueueJobWaiter> _waiting = new();
+
+    /// <summary>Reused under <see cref="_gate"/> during <see cref="TakeFollowers"/> to defer same-batch duplicate keys.</summary>
+    private readonly HashSet<(string Namespace, long ParentId, string Key)> _batchKeys = [];
     private int _writers;
 
     public async Task<EnqueueJobResponse> EnqueueAsync(TJob job, CancellationToken ct)
@@ -143,14 +182,14 @@ internal sealed class EnqueueJobBatcher<TJob>(
         CancellationTokenRegistration withdrawal = default;
         lock (_gate)
         {
-            if (_writers < MaxWriters)
+            if (_writers < _maxWriters)
             {
                 _writers++;
             }
             else
             {
                 // Registered before the gate opens, so no writer takes a job whose caller has already cancelled.
-                var node = waiting = _waiting.AddLast(new EnqueueJobWaiter(job));
+                var node = waiting = _waiting.AddLast(new EnqueueJobWaiter(job, aloneOnly: false));
                 withdrawal = ct.UnsafeRegister((_, token) => Withdraw(node, token), null);
             }
         }
@@ -166,10 +205,10 @@ internal sealed class EnqueueJobBatcher<TJob>(
                 leads = await waiter.Leads.Task.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             }
 
-            // A batch took the job. One the database refused wrote nothing, and the job's own enqueue answers for it.
+            // A batch took the job. One the database refused wrote nothing, so this job retries alone under the writer bound.
             if (!leads)
             {
-                return waiter.Outcome ?? await writeOne(job, ct).ConfigureAwait(false);
+                return waiter.Outcome ?? await WriteAloneBoundedAsync(job, ct).ConfigureAwait(false);
             }
         }
 
@@ -177,12 +216,19 @@ internal sealed class EnqueueJobBatcher<TJob>(
         {
             // A caller that cancelled before its write began stores nothing and hands its place on.
             ct.ThrowIfCancellationRequested();
-            if (waiting is not null && TakeFollowers() is { } followers)
+            if (waiting is not null && TakeFollowers(job) is { } followers)
             {
                 try
                 {
+                    var batch = new TJob[followers.Count + 1];
+                    batch[0] = job;
+                    for (var i = 0; i < followers.Count; i++)
+                    {
+                        batch[i + 1] = followers[i].Job;
+                    }
+
                     // Never cancelled: the write belongs to every caller in it.
-                    var outcomes = await writeMany([job, .. followers.Select(follower => follower.Job)]).ConfigureAwait(false);
+                    var outcomes = await writeMany(batch).ConfigureAwait(false);
                     for (var i = 0; i < followers.Count; i++)
                     {
                         followers[i].Outcome = outcomes[i + 1];
@@ -193,23 +239,61 @@ internal sealed class EnqueueJobBatcher<TJob>(
                 }
                 catch (EnqueueRejectedException)
                 {
-                    foreach (var follower in followers)
+                    for (var i = 0; i < followers.Count; i++)
                     {
-                        follower.Leads.TrySetResult(false);
+                        followers[i].Leads.TrySetResult(false);
                     }
                 }
                 // Whether the batch was stored is unknown, so no job in it is written again; each caller gets the failure.
                 catch (Exception ex)
                 {
-                    foreach (var follower in followers)
+                    for (var i = 0; i < followers.Count; i++)
                     {
-                        follower.Leads.TrySetException(ex);
+                        followers[i].Leads.TrySetException(ex);
                     }
 
                     throw;
                 }
             }
 
+            return await writeOne(job, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            PassTurn();
+        }
+    }
+
+    /// <summary>Runs one rejected-batch follower's fallback write under the same writer concurrency bound.</summary>
+    private async Task<EnqueueJobResponse> WriteAloneBoundedAsync(TJob job, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        LinkedListNode<EnqueueJobWaiter>? waiting = null;
+        CancellationTokenRegistration withdrawal = default;
+        lock (_gate)
+        {
+            if (_writers < _maxWriters)
+            {
+                _writers++;
+            }
+            else
+            {
+                var node = waiting = _waiting.AddLast(new EnqueueJobWaiter(job, aloneOnly: true));
+                withdrawal = ct.UnsafeRegister((_, token) => Withdraw(node, token), null);
+            }
+        }
+
+        if (waiting is not null)
+        {
+            using (withdrawal)
+            {
+                await waiting.Value.Leads.Task.ConfigureAwait(false);
+            }
+        }
+
+        try
+        {
+            ct.ThrowIfCancellationRequested();
             return await writeOne(job, ct).ConfigureAwait(false);
         }
         finally
@@ -238,18 +322,55 @@ internal sealed class EnqueueJobBatcher<TJob>(
     }
 
     /// <summary>
-    /// The jobs waiting behind a job that was just given a writer's place, as many as its batch holds; null when none
-    /// waits.
+    /// The jobs waiting behind <paramref name="leader"/> up to <see cref="MaxRows"/>, skipping alone-only fallbacks
+    /// and deferring any waiter whose idempotency key collides with one already taken into this batch.
     /// </summary>
-    private List<EnqueueJobWaiter>? TakeFollowers()
+    private List<EnqueueJobWaiter>? TakeFollowers(TJob leader)
     {
         List<EnqueueJobWaiter>? followers = null;
+        var leaderKey = dedupKey?.Invoke(leader);
         lock (_gate)
         {
-            while ((followers?.Count ?? 0) < MaxRows - 1 && _waiting.First is { } next)
+            try
             {
-                _waiting.RemoveFirst();
-                (followers ??= []).Add(next.Value);
+                var seededLeader = false;
+                var node = _waiting.First;
+                while (node is not null && (followers?.Count ?? 0) < MaxRows - 1)
+                {
+                    var next = node.Next;
+                    var waiter = node.Value;
+                    if (waiter.AloneOnly)
+                    {
+                        node = next;
+                        continue;
+                    }
+
+                    if (dedupKey is not null && dedupKey(waiter.Job) is { } key)
+                    {
+                        if (!seededLeader)
+                        {
+                            seededLeader = true;
+                            if (leaderKey is { } lk)
+                            {
+                                _batchKeys.Add(lk);
+                            }
+                        }
+
+                        if (!_batchKeys.Add(key))
+                        {
+                            node = next;
+                            continue;
+                        }
+                    }
+
+                    _waiting.Remove(node);
+                    (followers ??= []).Add(waiter);
+                    node = next;
+                }
+            }
+            finally
+            {
+                _batchKeys.Clear();
             }
         }
 
@@ -277,9 +398,11 @@ internal sealed class EnqueueJobBatcher<TJob>(
     /// A job waiting for a writer. <c>Leads</c> ends true when the job is given a writer's place, and false when another
     /// job's batch took it: <c>Outcome</c> is then what that batch stored for it, or null when the batch was refused.
     /// </summary>
-    private sealed class EnqueueJobWaiter(TJob job)
+    private sealed class EnqueueJobWaiter(TJob job, bool aloneOnly)
     {
         public TJob Job => job;
+
+        public bool AloneOnly => aloneOnly;
 
         public TaskCompletionSource<bool> Leads { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 

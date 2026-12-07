@@ -40,7 +40,7 @@ internal sealed record ClaimedAttempt(ClaimedJob Claim, int WorkerId, InFlightJo
             locks: services.GetRequiredService<LocksOperations>(),
             firing: null,
             deadlineAtUtc: null,
-            cancellationToken: entry.AttemptToken,
+            ct: entry.AttemptToken,
             inFlightJob: entry,
             workerId: workerId,
             clock: services.GetRequiredService<IActaClock>()

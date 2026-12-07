@@ -1,4 +1,6 @@
+using System.Collections;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Acta;
 
@@ -24,20 +26,22 @@ internal static partial class ActaLog
         string? actaCorrelationKey,
         string? actaLedger
     ) =>
-        log.BeginScope(
-            JobScopeState(
-                actaJobId,
-                actaJobRef,
-                actaJobName,
-                actaNamespace,
-                actaExecutionNumber,
-                actaWorkerId,
-                actaCorrelationKey,
-                actaLedger
-            )
-        );
+        ReferenceEquals(log, NullLogger.Instance) || (log is NonThrowingLogger { IsNull: true })
+            ? null
+            : log.BeginScope(
+                JobScopeState(
+                    actaJobId,
+                    actaJobRef,
+                    actaJobName,
+                    actaNamespace,
+                    actaExecutionNumber,
+                    actaWorkerId,
+                    actaCorrelationKey,
+                    actaLedger
+                )
+            );
 
-    internal static IReadOnlyList<KeyValuePair<string, object>> JobScopeState(
+    internal static JobLogScopeState JobScopeState(
         long actaJobId,
         string actaJobRef,
         string actaJobName,
@@ -46,28 +50,50 @@ internal static partial class ActaLog
         long actaWorkerId,
         string? actaCorrelationKey,
         string? actaLedger
-    )
+    ) => new(actaJobId, actaJobRef, actaJobName, actaNamespace, actaExecutionNumber, actaWorkerId, actaCorrelationKey, actaLedger);
+
+    /// <summary>
+    /// Struct scope state carrying the per-attempt identity fields without allocating a list, array, or boxed longs
+    /// unless a log sink actually enumerates the scope.
+    /// </summary>
+    internal readonly struct JobLogScopeState(
+        long actaJobId,
+        string actaJobRef,
+        string actaJobName,
+        string actaNamespace,
+        long actaExecutionNumber,
+        long actaWorkerId,
+        string? actaCorrelationKey,
+        string? actaLedger
+    ) : IReadOnlyList<KeyValuePair<string, object>>
     {
-        var state = new List<KeyValuePair<string, object>>(8)
+        public int Count => 6 + (actaCorrelationKey is not null ? 1 : 0) + (actaLedger is not null ? 1 : 0);
+
+        public KeyValuePair<string, object> this[int index] =>
+            index switch
+            {
+                0 => new("ActaJobId", actaJobId),
+                1 => new("ActaJobRef", actaJobRef),
+                2 => new("ActaJobName", actaJobName),
+                3 => new("ActaNamespace", actaNamespace),
+                4 => new("ActaExecutionNumber", actaExecutionNumber),
+                5 => new("ActaWorkerId", actaWorkerId),
+                6 when actaCorrelationKey is not null => new("ActaCorrelationKey", actaCorrelationKey),
+                6 when actaLedger is not null => new("ActaLedger", actaLedger),
+                7 when actaCorrelationKey is not null && actaLedger is not null => new("ActaLedger", actaLedger),
+                _ => throw new ArgumentOutOfRangeException(nameof(index)),
+            };
+
+        public IEnumerator<KeyValuePair<string, object>> GetEnumerator()
         {
-            new("ActaJobId", actaJobId),
-            new("ActaJobRef", actaJobRef),
-            new("ActaJobName", actaJobName),
-            new("ActaNamespace", actaNamespace),
-            new("ActaExecutionNumber", actaExecutionNumber),
-            new("ActaWorkerId", actaWorkerId),
-        };
-        if (actaCorrelationKey is not null)
-        {
-            state.Add(new("ActaCorrelationKey", actaCorrelationKey));
+            var count = Count;
+            for (var i = 0; i < count; i++)
+            {
+                yield return this[i];
+            }
         }
 
-        if (actaLedger is not null)
-        {
-            state.Add(new("ActaLedger", actaLedger));
-        }
-
-        return state;
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Acta worker started in namespace ({ActaNamespace}) ({ActaDetail}).")]
@@ -105,7 +131,7 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Acta worker clock skew {ActaDurationMs}ms exceeds the fail threshold for namespace ({ActaNamespace}) ({ActaDetail}), but AllowClockSkew is set; proceeding."
+        Message = "Acta worker clock skew {ActaDurationMs}ms exceeds the fail threshold for namespace ({ActaNamespace}) ({ActaDetail}), but Advanced.AllowClockSkew is set; proceeding."
     )]
     public static partial void ClockSkewOverFailThresholdAllowed(ILogger log, long actaDurationMs, string actaNamespace, string actaDetail);
 
@@ -123,7 +149,7 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "A result of job ({ActaJobName}) ({ActaJobRef}) is past MaxInlinePayloadBytes ({ActaDetail}). The cap does not refuse a result, since the work behind it is already done; results are outgrowing it."
+        Message = "A result of job ({ActaJobName}) ({ActaJobRef}) is past Advanced.MaxInlinePayloadBytes ({ActaDetail}). The cap does not refuse a result, since the work behind it is already done; results are outgrowing it."
     )]
     public static partial void ResultOverCap(ILogger log, string actaJobName, string actaJobRef, string actaDetail);
 
@@ -490,7 +516,7 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Namespace ({ActaNamespace}): crash recovery is off, so crashed workers are never marked dead and their in-flight jobs are never reclaimed. Those jobs stay Executing behind a lapsed lease permanently. Set JobsOptions.RunSystemJobs = true, or run an equivalent reclaim sweep yourself."
+        Message = "Namespace ({ActaNamespace}): crash recovery is off, so crashed workers are never marked dead and their in-flight jobs are never reclaimed. Those jobs stay Executing behind a lapsed lease permanently. Set JobsOptions.Advanced.RunSystemJobs = true, or run an equivalent reclaim sweep yourself."
     )]
     public static partial void CrashRecoveryOff(ILogger log, string actaNamespace);
 
@@ -571,6 +597,8 @@ internal static partial class ActaLog
     /// </summary>
     internal sealed class NonThrowingLogger(ILogger inner) : ILogger
     {
+        public bool IsNull => ReferenceEquals(inner, NullLogger.Instance) || inner is NullLogger;
+
         public bool IsEnabled(LogLevel logLevel)
         {
             try

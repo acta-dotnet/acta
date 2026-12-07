@@ -56,6 +56,15 @@ public abstract partial class JobContext
     }
 
     /// <summary>
+    /// Get a durable per-job variable and whether it exists, distinguishing an absent variable from a stored default value.
+    /// </summary>
+    public async Task<(bool Found, T? Value)> TryGetVariableAsync<T>(string name)
+    {
+        name = ValidateUserVariableName(name);
+        return await TryGetVariableCoreAsync<T>(name, CancellationToken);
+    }
+
+    /// <summary>
     /// Get a durable per-job variable, or <c>default</c> when the variable is absent.
     /// </summary>
     public async Task<T?> GetVariableOrDefaultAsync<T>(string name)

@@ -18,9 +18,9 @@ public sealed class AnvilStateReader(
 {
     private readonly DateTime _processStartUtc = session.ProcessStartUtc;
     private readonly string _namespaceName = session.NamespaceName;
-    private readonly TimeSpan _workerDeadAfter = options.Value.WorkerDeadAfter;
-    private readonly int _heartbeatSeconds = (int)options.Value.HeartbeatInterval.TotalSeconds;
-    private readonly int _leaseTtlSeconds = (int)options.Value.LeaseTtl.TotalSeconds;
+    private readonly TimeSpan _workerDeadAfter = options.Value.Advanced.WorkerDeadAfter;
+    private readonly int _heartbeatSeconds = (int)options.Value.Advanced.HeartbeatInterval.TotalSeconds;
+    private readonly int _leaseTtlSeconds = (int)options.Value.Advanced.LeaseTtl.TotalSeconds;
 
     public async ValueTask<AnvilState> ReadAsync(CancellationToken ct = default)
     {

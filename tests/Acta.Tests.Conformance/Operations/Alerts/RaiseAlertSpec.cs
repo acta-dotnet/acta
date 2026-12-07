@@ -298,7 +298,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     public async Task AlertAsync_through_context_stamps_kind_and_key()
     {
         var ct = TestContext.Current.CancellationToken;
-        var ctx = BuildContext(ct);
+        var ctx = await BuildContextAsync(ct);
 
         var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, channelName: "ops", deduplicationKey: "ctx-key");
 
@@ -326,7 +326,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     public async Task ResolveAlertAsync_through_context_resolves_the_open_incident()
     {
         var ct = TestContext.Current.CancellationToken;
-        var ctx = BuildContext(ct);
+        var ctx = await BuildContextAsync(ct);
         var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, deduplicationKey: "resolve-key");
 
         Assert.True(await ctx.ResolveAlertAsync("resolve-key"));
@@ -348,7 +348,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     public async Task ResolveAlertAsync_with_a_reason_records_it_on_the_event()
     {
         var ct = TestContext.Current.CancellationToken;
-        var ctx = BuildContext(ct);
+        var ctx = await BuildContextAsync(ct);
         var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, deduplicationKey: "reason-key");
 
         Assert.True(await ctx.ResolveAlertAsync("reason-key", "Sara decided: RefundAnyway"));
@@ -404,8 +404,9 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(1, count.OccurrenceCount);
     }
 
-    private RuntimeJobContext BuildContext(CancellationToken ct)
+    private async Task<RuntimeJobContext> BuildContextAsync(CancellationToken ct)
     {
+        await ExecutionFenceStaging.ExecutingAsync(Db, JobIdValue, ct, executionNumber: ExecNo);
         var job = new ClaimedJob(
             JobId: JobIdValue,
             JobRef: new JobRef(JobRefValue),
@@ -433,9 +434,10 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
             executionStore: Services.GetRequiredService<ExecutionOperations>(),
             serializers: Services.GetRequiredService<IJobPayloadSerializerRegistry>(),
             locks: Services.GetRequiredService<LocksOperations>(),
-            cancellationToken: ct,
+            ct: ct,
             firing: null,
-            deadlineAtUtc: null
+            deadlineAtUtc: null,
+            workerId: JobStateStaging.StagedWorkerId
         );
     }
 

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,7 +23,7 @@ internal sealed partial class RuntimeJobContext(
     LocksOperations locks,
     FiringEnvelope? firing,
     DateTime? deadlineAtUtc,
-    CancellationToken cancellationToken,
+    CancellationToken ct,
     int maxInlinePayloadBytes = int.MaxValue,
     InFlightJob? inFlightJob = null,
     JobDescriptor? descriptor = null,
@@ -57,12 +56,25 @@ internal sealed partial class RuntimeJobContext(
     /// </summary>
     internal bool Fenced => Volatile.Read(ref _fenced) == 1;
 
+    private (int Attempted, int DelaySeconds, bool InBudget)? _failureRetry;
+    private bool _failureRetryComputed;
+
     /// <summary>
-    /// The retry a retryable failure of this attempt earns, planned once so <see cref="IsLastAttempt"/> and the
-    /// completion read the same jittered backoff; null for a context built without a descriptor.
+    /// The retry a retryable failure of this attempt earns, planned lazily on first read so <see cref="IsLastAttempt"/>
+    /// and a retryable failure share the same jittered backoff while succeeded attempts skip backoff math altogether.
     /// </summary>
-    internal (int Attempted, int DelaySeconds, bool InBudget)? FailureRetry { get; } =
-        descriptor is null ? null : WorkerFinalizer.PlanFailureRetry(descriptor, job);
+    internal (int Attempted, int DelaySeconds, bool InBudget)? FailureRetry
+    {
+        get
+        {
+            if (!_failureRetryComputed)
+            {
+                _failureRetry = _descriptor is null ? null : WorkerFinalizer.PlanFailureRetry(_descriptor, job);
+                _failureRetryComputed = true;
+            }
+            return _failureRetry;
+        }
+    }
 
     public override bool IsLastAttempt =>
         _descriptor is { } d && FailureRetry is { } retry && WorkerFinalizer.FailureEndsJob(d, retry, TimeUntilDeadline);
@@ -71,6 +83,8 @@ internal sealed partial class RuntimeJobContext(
 
     private protected override bool IsNonRetryable(Exception exception) =>
         _nonRetryableExceptions.Matches(exception, JobName, CancellationToken.IsCancellationRequested);
+
+    private CancellationToken HardStopToken => inFlightJob?.HostToken ?? CancellationToken.None;
 
     private ExecutionFence Fence => new(JobId, ExecutionNumber, WorkerId);
 
@@ -113,7 +127,7 @@ internal sealed partial class RuntimeJobContext(
     public override JobRef JobRef { get; } = job.JobRef;
     public override long ExecutionNumber { get; } = job.ExecutionNumber;
     public override int WorkerId { get; } = workerId;
-    public override CancellationToken CancellationToken { get; } = cancellationToken;
+    public override CancellationToken CancellationToken { get; } = ct;
     public override IReadOnlyList<TriggeringSchedule> TriggeringSchedules { get; } = firing?.Contributors ?? [];
     public override Guid? FiringId { get; } = firing?.FiringId;
     public override DateTime? DeadlineAtUtc { get; } = deadlineAtUtc;
@@ -177,10 +191,10 @@ internal sealed partial class RuntimeJobContext(
         }
 
         EnsureInlineSize($"variable '{name}'", payload);
-        // The factory has returned, so its value is a fact, as a returned step body is: a cancel of the attempt that
-        // arrived meanwhile must not lose it. The fence still refuses an attempt that no longer holds the job.
+        // The factory has returned, so its value is a fact, as a returned step body is: an attempt-level cancel
+        // must not lose it, while a hard host stop still bounds shutdown. The fence still refuses a superseded attempt.
         var stored = await FencedAsync(() =>
-            CheckpointAccess.GetOrSetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, payload, CancellationToken.None)
+            CheckpointAccess.GetOrSetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, payload, HardStopToken)
         );
         return Deserialize<T>(stored);
     }
@@ -226,13 +240,19 @@ internal sealed partial class RuntimeJobContext(
     /// </summary>
     private volatile bool _suspending;
 
-    private protected override Task ResetStateCoreAsync(CancellationToken ct) =>
-        _suspending
-            ? throw new InvalidOperationException(
+    private protected override async Task ResetStateCoreAsync(CancellationToken ct)
+    {
+        if (_suspending)
+        {
+            throw new InvalidOperationException(
                 "ResetStateAsync ran after a wait or sleep suspended this attempt, as from a finally or catch block around "
                     + "one. It would delete the checkpoint the job waits on. Reset state as the handler's last action."
-            )
-            : FencedAsync(() => jobOperations.ResetJobStateAsync(Fence, ct));
+            );
+        }
+
+        await FencedAsync(() => jobOperations.ResetJobStateAsync(Fence, ct));
+        InvalidatePreloadedSteps();
+    }
 
     private protected override async Task SleepCoreAsync(
         string name,
@@ -337,7 +357,7 @@ internal sealed partial class RuntimeJobContext(
         await FencedAsync(() => jobOperations.CancelTreeAsync(child.JobId, input, Fence, ct));
     }
 
-    // The id lookup checks the ref's ledger and passes the id through without a read.
+    /// <summary>The id lookup checks the ref's ledger and passes the id through without a read.</summary>
     private protected override Task CheckChildLedgerCoreAsync(EnqueueJobResponse child, CancellationToken ct) =>
         child.JobRef.Ledger is null ? Task.CompletedTask : jobOperations.GetIdAsync(child, ct);
 
@@ -347,89 +367,6 @@ internal sealed partial class RuntimeJobContext(
         var serializer = serializers.Resolve(valueFormatId);
         var payload = JobPayload.Trusted(serializer.Format, value);
         return serializer.Deserialize<T>(payload);
-    }
-
-    private protected override Task<EnqueueJobResponse> EnqueueChildCoreAsync<TInput>(
-        TInput input,
-        JobEnqueueOptions options,
-        CancellationToken ct
-    ) => RememberChildAsync(FencedAsync(() => jobOperations.EnqueueChildAsync(input, options, Fence, ct)), options.IdempotencyKey);
-
-    private protected override Task<EnqueueJobResponse> EnqueueChildCoreAsync(EnqueueJobRequest request, CancellationToken ct) =>
-        RememberChildAsync(FencedAsync(() => jobOperations.EnqueueChildAsync(request, Fence, ct)), request.IdempotencyKey);
-
-    private protected override Task<EnqueueJobResponse> EnqueueChildCallCoreAsync<TInput>(
-        JobRoute route,
-        TInput input,
-        JobEnqueueOptions options,
-        CancellationToken ct
-    ) => RememberChildAsync(FencedAsync(() => jobOperations.EnqueueChildAsync(route, input, options, Fence, ct)), options.IdempotencyKey);
-
-    // The name each child this attempt enqueued or found was given, by its latch's name, so a wait on it names it. A replay
-    // enqueues or finds its children again before it waits; a child carried over in a variable has no entry and is named by
-    // its ref.
-    private readonly ConcurrentDictionary<string, string> _childNames = new(StringComparer.Ordinal);
-
-    private async Task<EnqueueJobResponse> RememberChildAsync(Task<EnqueueJobResponse> enqueue, string? name)
-    {
-        EnqueueJobResponse child;
-        try
-        {
-            child = await enqueue;
-        }
-        // A retired definition, and a suspended tenant the child names, refuse the start before it looks for the child
-        // already there, and a replay starts its children again: the child this job started before the refusal began is
-        // answered as it was then.
-        catch (EnqueueRejectedException ex)
-            when (name is not null && ex.Reason is EnqueueRejectionReason.DefinitionRetired or EnqueueRejectionReason.TenantSuspended)
-        {
-            if ((await ListChildJobsByNameCoreAsync([name], CancellationToken))?.GetValueOrDefault(name) is not { } found)
-            {
-                throw;
-            }
-            return found;
-        }
-        if (name is not null)
-        {
-            _childNames[RaiseChildLatch.Name(child.JobRef.Value)] = name;
-        }
-        return child;
-    }
-
-    private protected override async Task<IReadOnlyDictionary<string, EnqueueJobResponse>?> ListChildJobsByNameCoreAsync(
-        IReadOnlyList<string> names,
-        CancellationToken ct
-    )
-    {
-        var children = new Dictionary<string, EnqueueJobResponse>(StringComparer.Ordinal);
-        foreach (var child in (await executionStore.ListChildJobsByNameAsync(JobId, names, ct)).Children)
-        {
-            children[child.IdempotencyKey] = new EnqueueJobResponse(child.JobId, child.JobRef, EnqueueJobAction.Deduplicated);
-            _childNames[RaiseChildLatch.Name(child.JobRef.Value)] = child.IdempotencyKey;
-        }
-        return children;
-    }
-
-    private SignalSuspendSignal ChildPending(string latchName) =>
-        _childNames.TryGetValue(latchName, out var name)
-            ? new SignalSuspendSignal(latchName, $"Child '{name}' pending.", name)
-            : new SignalSuspendSignal(latchName, $"Child {JobRef.Prefix}{latchName[RaiseChildLatch.NamePrefix.Length..]} pending.");
-
-    private protected override Task<(bool Stored, TResult? Value)> ReadChildResultCoreAsync<TResult>(
-        JobLookup child,
-        long? executionNumber,
-        CancellationToken ct
-    )
-        where TResult : default => jobOperations.ReadResultAsync<TResult>(child, executionNumber, ct);
-
-    private protected override async Task<(JobOutcome<TResult>? Success, string? JobName)> ReadChildSuccessCoreAsync<TResult>(
-        EnqueueJobResponse child,
-        long? executionNumber,
-        CancellationToken ct
-    )
-    {
-        var (success, now) = await jobOperations.ReadSuccessAsync<TResult>(child.JobId, child.JobRef, executionNumber, ct);
-        return (success, now?.JobName);
     }
 
     private protected override Task WriteNoteCoreAsync<T>(string message, T? detail, CancellationToken ct)
@@ -459,22 +396,22 @@ internal sealed partial class RuntimeJobContext(
     ) =>
         new(
             (
-                await alerts.RaiseAlertAsync(
-                    RaiseAlertCommand.Manual(JobNamespace, JobId, severityCode, title, message, channelName, deduplicationKey),
-                    ct
+                await FencedAsync(() =>
+                    alerts.RaiseAlertAsync(
+                        RaiseAlertCommand.Manual(JobNamespace, JobId, severityCode, title, message, channelName, deduplicationKey, Fence),
+                        ct
+                    )
                 )
             ).AlertRef,
             JobRef.Ledger
         );
 
-    // The job's own handler resolves it, so the job's ref is the actor, as for a reset of its state.
-    private protected override async Task<bool> ResolveAlertCoreAsync(
-        string deduplicationKey,
-        string? reasonMessage,
-        CancellationToken ct
-    ) =>
-        await alerts.GetAlertRefByDeduplicationKeyAsync(NamespaceId, deduplicationKey, ct) is { } open
-        && (await alerts.As(JobRef.Bare.ToString()).ResolveAsync(open, reasonMessage, ct)).Action == ControlAction.Applied;
+    /// <summary>The job's own handler resolves it, so the job's ref is the actor, as for a reset of its state.</summary>
+    private protected override Task<bool> ResolveAlertCoreAsync(string deduplicationKey, string? reasonMessage, CancellationToken ct) =>
+        FencedAsync(async () =>
+            await alerts.GetAlertRefByDeduplicationKeyAsync(NamespaceId, deduplicationKey, ct) is { } open
+            && (await alerts.As(JobRef.Bare.ToString()).ResolveAlertAsync(open, reasonMessage, Fence, ct)).Action == ControlAction.Applied
+        );
 
     /// <summary>
     /// A write the handler sends (a variable, progress, a note's detail) throws past the inline cap and never reaches

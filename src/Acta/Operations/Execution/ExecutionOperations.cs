@@ -16,7 +16,9 @@ internal sealed class ExecutionOperations(
     RecordJobNoteHandler recordJobNote,
     ListChildJobIdsHandler listChildJobIds,
     ListChildJobsByNameHandler listChildJobsByName,
+    ListJobChildLatchesHandler listJobChildLatches,
     ListStaleJobChildLatchesHandler listStaleJobChildLatches,
+    ListSucceededJobStepsHandler listSucceededJobSteps,
     ArmOrConsumeJobSleepTimerHandler armOrConsumeJobSleepTimer,
     GetScheduleFiringHandler getScheduleFiring
 )
@@ -114,6 +116,20 @@ internal sealed class ExecutionOperations(
         IReadOnlyList<string> names,
         CancellationToken ct
     ) => listChildJobsByName.HandleAsync(new ListChildJobsByNameQuery(parentJobId, names), ct);
+
+    /// <summary>
+    /// Reads every settled child-outcome latch of a parent job under the attempt's execution fence so a group wait
+    /// resolves landed children in one read while refusing superseded attempts.
+    /// </summary>
+    public Task<ListJobChildLatchesResponse> ListJobChildLatchesAsync(ExecutionFence fence, CancellationToken ct) =>
+        listJobChildLatches.HandleAsync(new ListJobChildLatchesQuery(fence), ct);
+
+    /// <summary>
+    /// Reads every succeeded step of a job under the attempt's execution fence so a replayed attempt resolves
+    /// completed steps without N step-start round-trips while refusing superseded attempts.
+    /// </summary>
+    public Task<ListSucceededJobStepsResponse> ListSucceededJobStepsAsync(ExecutionFence fence, CancellationToken ct) =>
+        listSucceededJobSteps.HandleAsync(new ListSucceededJobStepsQuery(fence), ct);
 
     /// <summary>
     /// Maintenance backstop feed: finds Pending child-done latches in one namespace whose child

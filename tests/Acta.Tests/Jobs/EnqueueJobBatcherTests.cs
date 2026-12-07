@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Threading.Channels;
+using Acta.Tests.Runtime;
 using Xunit;
 
 namespace Acta.Tests.Jobs;
@@ -228,6 +230,239 @@ public sealed class EnqueueJobBatcherTests
         Assert.False(writes.Alone.TryRead(out _));
     }
 
+    [Fact(DisplayName = "Distinct idempotency keys coalesce into one batch while colliding keys defer to the next batch")]
+    public async Task Distinct_keys_coalesce_and_colliding_keys_defer()
+    {
+        var writes = new KeyedWrites(maxWriters: 1);
+        var busy = writes.Enqueue((1, "k0"))[0];
+        var busyWrite = await writes.NextAloneAsync();
+
+        var waiting = writes.Enqueue((2, "k1"), (3, "k2"), (4, "k1"), (5, "k3"), (6, "k2"));
+        busyWrite.Land();
+
+        var firstBatch = await writes.NextTogetherAsync();
+        Assert.Equal([2, 3, 5], firstBatch.Jobs.Select(j => j.Id));
+        firstBatch.Land();
+
+        var secondBatch = await writes.NextTogetherAsync();
+        Assert.Equal([4, 6], secondBatch.Jobs.Select(j => j.Id));
+        secondBatch.Land();
+
+        Assert.Equal([2L, 3L, 4L, 5L, 6L], (await Within(Task.WhenAll(waiting))).Select(o => o.JobId));
+        await Within(busy);
+    }
+
+    [Fact(DisplayName = "Rejected-batch follower fallbacks stay bounded by maxWriters")]
+    public async Task Rejected_batch_fallbacks_stay_bounded_by_max_writers()
+    {
+        var writes = new KeyedWrites(maxWriters: 1);
+        var busy = writes.Enqueue((1, null))[0];
+        var busyWrite = await writes.NextAloneAsync();
+
+        var waiting = writes.Enqueue((10, null), (11, null), (12, null));
+        busyWrite.Land();
+
+        var batch = await writes.NextTogetherAsync();
+        batch.Done.SetException(new EnqueueRejectedException(EnqueueRejectionReason.NamespaceSuspended, "refused"));
+
+        // With maxWriters = 1, only one fallback write may run at a time.
+        for (var i = 0; i < 3; i++)
+        {
+            var alone = await writes.NextAloneAsync();
+            Assert.False(writes.Alone.TryRead(out _));
+            alone.Land();
+        }
+
+        Assert.Equal([10L, 11L, 12L], (await Within(Task.WhenAll(waiting))).Select(o => o.JobId));
+        await Within(busy);
+    }
+
+    [Theory]
+    [InlineData(DbProvider.Sqlite, 1)]
+    [InlineData(DbProvider.SqlServer, 3)]
+    [InlineData(DbProvider.Postgres, 6)]
+    public void Max_writers_matches_provider_concurrency(DbProvider provider, int expected) =>
+        Assert.Equal(expected, EnqueueJobHandler.DefaultMaxWritersFor(provider));
+
+    [Fact]
+    public void Deduplication_scope_mirrors_root_and_child_unique_indexes()
+    {
+        var (_, rootA) = JobEnqueue.Prepare(new EnqueueJobRequest("ns-a", "job") { IdempotencyKey = "k" }, "r", 64 * 1024);
+        var (_, rootB) = JobEnqueue.Prepare(new EnqueueJobRequest("ns-b", "job") { IdempotencyKey = "k" }, "r", 64 * 1024);
+        var (_, childA) = JobEnqueue.Prepare(
+            new EnqueueJobRequest("ns-a", "job") { IdempotencyKey = "k", ParentJobId = 42 },
+            "r",
+            64 * 1024
+        );
+        var (_, childB) = JobEnqueue.Prepare(
+            new EnqueueJobRequest("ns-b", "job") { IdempotencyKey = "k", ParentJobId = 42 },
+            "r",
+            64 * 1024
+        );
+
+        Assert.NotEqual(EnqueueJobHandler.DeduplicationScope(rootA), EnqueueJobHandler.DeduplicationScope(rootB));
+        Assert.Equal(EnqueueJobHandler.DeduplicationScope(childA), EnqueueJobHandler.DeduplicationScope(childB));
+    }
+
+    [Fact]
+    public async Task Keyed_enqueues_bypass_batcher_and_writer_slots_while_unkeyed_enqueues_coalesce()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (_, unkeyedRow) = JobEnqueue.Prepare(new EnqueueJobRequest("ns", "job"), "r", 64 * 1024);
+        var (_, keyedRow) = JobEnqueue.Prepare(new EnqueueJobRequest("ns", "job") { IdempotencyKey = "k1" }, "r", 64 * 1024);
+        Assert.True(EnqueueJobHandler.Batchable(unkeyedRow));
+        Assert.False(EnqueueJobHandler.Batchable(keyedRow));
+
+        // Hold the sole batcher writer slot (Sqlite maxWriters = 1) on an unkeyed write; a keyed enqueue must bypass
+        // both coalescing and the occupied batcher slot and land immediately via EnqueueJob.
+        var unkeyedStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseUnkeyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var keyedCalls = 0;
+        var batchCalls = 0;
+        var nextId = 0L;
+
+        var session = new ScriptedSession(
+            async (call, _) =>
+            {
+                if (call.Stem == "EnqueueJob")
+                {
+                    var key = call.Parameters["p_idempotency_key"] as string;
+                    if (key is not null)
+                    {
+                        Interlocked.Increment(ref keyedCalls);
+                        return new EnqueueJobRow(0, Interlocked.Increment(ref nextId), JobRef.New(), EnqueueJobAction.Inserted);
+                    }
+
+                    unkeyedStarted.TrySetResult();
+                    await releaseUnkeyed.Task;
+                    return new EnqueueJobRow(0, Interlocked.Increment(ref nextId), JobRef.New(), EnqueueJobAction.Inserted);
+                }
+
+                if (call.Stem == "EnqueueJobs")
+                {
+                    Interlocked.Increment(ref batchCalls);
+                    var count = JsonDocument.Parse((string)call.Parameters["p_rows"]!).RootElement.GetArrayLength();
+                    var rows = new EnqueueJobsRow[count];
+                    for (var i = 0; i < count; i++)
+                    {
+                        rows[i] = new EnqueueJobsRow(i, Interlocked.Increment(ref nextId), JobRef.New(), EnqueueJobAction.Inserted);
+                    }
+                    return rows;
+                }
+
+                throw new NotSupportedException(call.Stem);
+            }
+        );
+
+        var options = Microsoft.Extensions.Options.Options.Create(new JobsOptions());
+        var wakeup = new WorkerWakeupPublisher(new InProcessWakeup());
+        var enqueueJob = new EnqueueJobHandler(session, wakeup, options);
+        var enqueueJobs = new EnqueueJobsHandler(enqueueJob, session, wakeup, options);
+
+        var blocker = enqueueJob.HandleAsync(new EnqueueJobCommand(new EnqueueJobRequest("ns", "job"), Batch: enqueueJobs), ct);
+        await unkeyedStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        // Two unkeyed followers queue behind the busy writer so they coalesce into one batch when it frees.
+        var follower1 = enqueueJob.HandleAsync(new EnqueueJobCommand(new EnqueueJobRequest("ns", "job"), Batch: enqueueJobs), ct);
+        var follower2 = enqueueJob.HandleAsync(new EnqueueJobCommand(new EnqueueJobRequest("ns", "job"), Batch: enqueueJobs), ct);
+
+        // Keyed enqueue completes immediately even while the batcher's only writer slot is occupied.
+        var keyed = await enqueueJob
+            .HandleAsync(new EnqueueJobCommand(new EnqueueJobRequest("ns", "job") { IdempotencyKey = "k-bypass" }, Batch: enqueueJobs), ct)
+            .WaitAsync(TimeSpan.FromSeconds(10), ct);
+        Assert.Equal(EnqueueJobAction.Inserted, keyed.Action);
+        Assert.Equal(1, Volatile.Read(ref keyedCalls));
+        Assert.False(blocker.IsCompleted);
+
+        releaseUnkeyed.TrySetResult();
+        await Task.WhenAll(blocker, follower1, follower2).WaitAsync(TimeSpan.FromSeconds(10), ct);
+        Assert.Equal(1, Volatile.Read(ref batchCalls));
+    }
+
+    [Fact]
+    public async Task EnqueueJobsHandler_reports_jobs_index_in_item_validation_errors()
+    {
+        var session = new ScriptedSession(_ => throw new NotSupportedException());
+        var options = Microsoft.Extensions.Options.Options.Create(new JobsOptions());
+        var wakeup = new WorkerWakeupPublisher(new InProcessWakeup());
+        var enqueueJob = new EnqueueJobHandler(session, wakeup, options);
+        var enqueueJobs = new EnqueueJobsHandler(enqueueJob, session, wakeup, options);
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+            enqueueJobs.HandleAsync(
+                new EnqueueJobsCommand([new EnqueueJobRequest("ns", "valid-job"), new EnqueueJobRequest("ns", "INVALID JOB NAME")]),
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Contains("jobs[1]", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("requests[1]", ex.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class KeyedWrites
+    {
+        private readonly Channel<(int Id, TaskCompletionSource<EnqueueJobResponse> Done)> _alone = Channel.CreateUnbounded<(
+            int,
+            TaskCompletionSource<EnqueueJobResponse>
+        )>();
+        private readonly Channel<(
+            IReadOnlyList<(int Id, string? Key)> Jobs,
+            TaskCompletionSource<IReadOnlyList<EnqueueJobResponse>> Done
+        )> _together = Channel.CreateUnbounded<(IReadOnlyList<(int, string?)>, TaskCompletionSource<IReadOnlyList<EnqueueJobResponse>>)>();
+
+        public KeyedWrites(int maxWriters) =>
+            Batcher = new(
+                (job, _) =>
+                {
+                    var done = new TaskCompletionSource<EnqueueJobResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _alone.Writer.TryWrite((job.Id, done));
+                    return done.Task;
+                },
+                jobs =>
+                {
+                    var done = new TaskCompletionSource<IReadOnlyList<EnqueueJobResponse>>(
+                        TaskCreationOptions.RunContinuationsAsynchronously
+                    );
+                    _together.Writer.TryWrite((jobs, done));
+                    return done.Task;
+                },
+                maxWriters,
+                static job => job.Key is { } key ? ("ns", 0L, key) : null
+            );
+
+        public EnqueueJobBatcher<(int Id, string? Key)> Batcher { get; }
+
+        public ChannelReader<(int Id, TaskCompletionSource<EnqueueJobResponse> Done)> Alone => _alone.Reader;
+
+        public Task<EnqueueJobResponse>[] Enqueue(params (int Id, string? Key)[] jobs) =>
+            [.. jobs.Select(job => Batcher.EnqueueAsync(job, CancellationToken.None))];
+
+        public async Task<KeyedAlone> NextAloneAsync()
+        {
+            var (id, done) = await Within(_alone.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask());
+            return new(id, done);
+        }
+
+        public async Task<KeyedTogether> NextTogetherAsync()
+        {
+            var (jobs, done) = await Within(_together.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask());
+            return new(jobs, done);
+        }
+
+        public readonly record struct KeyedAlone(int Id, TaskCompletionSource<EnqueueJobResponse> Done)
+        {
+            public void Land() => Done.SetResult(Outcome(Id));
+        }
+
+        public readonly record struct KeyedTogether(
+            IReadOnlyList<(int Id, string? Key)> Jobs,
+            TaskCompletionSource<IReadOnlyList<EnqueueJobResponse>> Done
+        )
+        {
+            public void Land() => Done.SetResult([.. Jobs.Select(j => Outcome(j.Id))]);
+        }
+    }
+
     private static EnqueueJobResponse Outcome(int job) => new(job, JobRef.New(), EnqueueJobAction.Inserted);
 
     /// <summary>The task, bounded so that a job nothing writes fails its test.</summary>
@@ -251,6 +486,8 @@ public sealed class EnqueueJobBatcherTests
         private readonly Channel<WriteAlone> _alone = Channel.CreateUnbounded<WriteAlone>();
         private readonly Channel<WriteTogether> _together = Channel.CreateUnbounded<WriteTogether>();
 
+        private const int WriterLimit = 16;
+
         public Writes() =>
             Batcher = new(
                 (job, ct) =>
@@ -264,7 +501,8 @@ public sealed class EnqueueJobBatcherTests
                     var write = new WriteTogether(jobs, new(TaskCreationOptions.RunContinuationsAsynchronously));
                     _together.Writer.TryWrite(write);
                     return write.Done.Task;
-                }
+                },
+                WriterLimit
             );
 
         public EnqueueJobBatcher<int> Batcher { get; }
@@ -285,7 +523,7 @@ public sealed class EnqueueJobBatcherTests
         public List<(WriteAlone Write, Task<EnqueueJobResponse> Enqueue)> FillWriters()
         {
             var busy = new List<(WriteAlone, Task<EnqueueJobResponse>)>();
-            for (var job = 1; job <= EnqueueJobBatcher<int>.MaxWriters; job++)
+            for (var job = 1; job <= WriterLimit; job++)
             {
                 var enqueue = Batcher.EnqueueAsync(job, CancellationToken.None);
                 Assert.True(Alone.TryRead(out var write), $"job {job} found no free writer");

@@ -29,6 +29,39 @@ internal sealed record GetAlertFloorResponse(bool SlotFound, AlertsCursor Cursor
         return new DateTime(ticks, DateTimeKind.Utc);
     }
 
+    /// <summary>
+    /// The projector's cursor instant without dragging it back to undispositioned poison skips, so unrelated expired
+    /// rows still purge while poison jobs are protected individually. <paramref name="cutoffUtc"/> when no projector runs.
+    /// </summary>
+    public DateTime CursorFloor(DateTime cutoffUtc) => SlotFound ? Cursor.Utc : cutoffUtc;
+
+    /// <summary>
+    /// Distinct job ids owned by undispositioned poison skips as a JSON array of <c>{"job_id":...}</c> objects for
+    /// retention's protected-job exclusion, or null when no skip is held.
+    /// </summary>
+    public string? ProtectedJobIdsJson()
+    {
+        if (Poison.Count == 0)
+        {
+            return null;
+        }
+
+        var seen = new HashSet<long>();
+        var text = new StringBuilder("[");
+        var written = 0;
+        for (var i = 0; i < Poison.Count; i++)
+        {
+            var jobId = Poison[i].JobId;
+            if (!seen.Add(jobId))
+            {
+                continue;
+            }
+
+            text.Append(CultureInfo.InvariantCulture, $"{(written++ > 0 ? "," : "")}{{\"job_id\":{jobId}}}");
+        }
+        return text.Append(']').ToString();
+    }
+
     /// <summary>The skipped events as the JSON array the replay read consumes, or null when there are none.</summary>
     public string? PoisonJson()
     {

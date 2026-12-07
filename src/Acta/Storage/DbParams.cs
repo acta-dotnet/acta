@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -55,6 +56,18 @@ internal static class DbParams
             DateTimeKind.Local => value.ToUniversalTime(),
             _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
         };
+
+    /// <summary>
+    /// The array behind a payload's bytes when they occupy the entire backing array, and a copy otherwise.
+    /// A <see cref="JobPayload"/> owns its array and nothing writes to it, so provider commands send it without copying.
+    /// </summary>
+    public static byte[] OwnedBytes(ReadOnlyMemory<byte> bytes) =>
+        MemoryMarshal.TryGetArray(bytes, out var segment)
+        && segment.Array is { } array
+        && segment.Offset == 0
+        && segment.Count == array.Length
+            ? array
+            : bytes.ToArray();
 
     /// <summary>
     /// A caller's expected version bound against a 32-bit version column: itself when the column can hold it, else -1,

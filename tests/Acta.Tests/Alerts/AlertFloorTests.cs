@@ -53,4 +53,24 @@ public sealed class AlertFloorTests
 
         Assert.Equal(new PoisonAlertEvent(42, 123, Stamp.Ticks, 0), PoisonAlertEvent.Parse("alerts-skip-42", record));
     }
+
+    [Fact]
+    public void CursorFloor_ignores_poison_skips_and_ProtectedJobIdsJson_deduplicates_job_ids()
+    {
+        var cursor = new AlertsCursor(Stamp.AddDays(5).Ticks, 1, 9);
+        var skips = new PoisonAlertEvent[]
+        {
+            new(1, 101, Stamp.Ticks, 1),
+            new(2, 101, Stamp.AddSeconds(1).Ticks, 2),
+            new(3, 202, Stamp.AddSeconds(2).Ticks, 1),
+        };
+        var withPoison = new GetAlertFloorResponse(true, cursor, skips);
+        var withoutPoison = new GetAlertFloorResponse(true, cursor, []);
+        var withoutSlot = new GetAlertFloorResponse(false, new AlertsCursor(0, 0, 0), []);
+
+        Assert.Equal(cursor.Utc, withPoison.CursorFloor(Stamp.AddDays(10)));
+        Assert.Equal("[{\"job_id\":101},{\"job_id\":202}]", withPoison.ProtectedJobIdsJson());
+        Assert.Null(withoutPoison.ProtectedJobIdsJson());
+        Assert.Equal(Stamp.AddDays(10), withoutSlot.CursorFloor(Stamp.AddDays(10)));
+    }
 }

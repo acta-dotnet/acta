@@ -113,7 +113,12 @@ public sealed class AlertCaptureReplaySpec : ActaRuntimeTestBase<ConformanceFixt
             var failed = Assert.Single(await AlertCaptureOps.JobEventsAsync(Db, job.JobId, ct), e => e.EventCode == EventCode.JobFailed);
             var stamp = oldest.AddMilliseconds((149 - i) / 2);
             await Db.From<EventEntity>()
-                .Where(e => e.WorkerId == failed.WorkerId && e.Id == failed.Id)
+                .Where(e =>
+                    e.NamespaceId == failed.NamespaceId
+                    && e.WorkerId == failed.WorkerId
+                    && e.CreatedAtUtc == failed.CreatedAtUtc
+                    && e.Id == failed.Id
+                )
                 .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = stamp }, ct);
             skipped.Add((job, failed.Id, stamp));
         }
@@ -160,7 +165,12 @@ public sealed class AlertCaptureReplaySpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(1, await CountVariableAsync(projector, AlertTestOps.SkipVariableName(failed.Id), ct));
 
         await Db.From<EventEntity>()
-            .Where(e => e.WorkerId == failed.WorkerId && e.Id == failed.Id)
+            .Where(e =>
+                e.NamespaceId == failed.NamespaceId
+                && e.WorkerId == failed.WorkerId
+                && e.CreatedAtUtc == failed.CreatedAtUtc
+                && e.Id == failed.Id
+            )
             .UpdateOnlyAsync(() => new EventEntity { DetailsFormatId = JobPayloadFormat.Json.Id, Details = new byte[] { 0xff } }, ct);
         await Db.From<DefinitionEntity>()
             .Where(d => d.Id == failed.DefinitionId)
@@ -172,5 +182,43 @@ public sealed class AlertCaptureReplaySpec : ActaRuntimeTestBase<ConformanceFixt
         await AlertCaptureOps.SweepUntilGoneAsync(Services, Db, NamespaceId, job.JobId, ct);
         Assert.Null(await Jobs.GetAsync(job, ct));
         Assert.Empty(await AlertCaptureOps.JobEventsAsync(Db, job.JobId, ct));
+    }
+
+    [Fact(DisplayName = "A held poison skip does not block retention of unrelated expired jobs or events in the same namespace")]
+    public async Task Held_poison_skip_does_not_wedge_unrelated_retention()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var poisonJob = await AlertCaptureOps.FailTerminallyAsync(Runtime, Jobs, TestNamespace, ct);
+        await AlertCaptureOps.AgeAsync(Db, poisonJob.JobId, ct);
+        var poisonEvent = Assert.Single(await AlertCaptureOps.JobEventsAsync(Db, poisonJob.JobId, ct), e =>
+            e.EventCode == EventCode.JobFailed
+        );
+        var veryOld = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        await Db.From<EventEntity>()
+            .Where(e =>
+                e.NamespaceId == poisonEvent.NamespaceId
+                && e.WorkerId == poisonEvent.WorkerId
+                && e.CreatedAtUtc == poisonEvent.CreatedAtUtc
+                && e.Id == poisonEvent.Id
+            )
+            .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = veryOld }, ct);
+
+        await AlertCaptureOps.OverrideChannelAsync(Db, poisonJob.JobId, BrokenChannel, ct);
+        await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
+
+        // Enqueue, succeed, and age an unrelated job whose failure channel is healthy, then let the projector pass it.
+        FlakyRecoverProbe.Reset(TestNamespace, failingAttempts: 0);
+        var unrelated = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "flaky-recover", JobPayload.None), ct);
+        await AlertTestOps.RunUntilAttemptsAsync(Runtime, unrelated, () => FlakyRecoverProbe.Attempts(TestNamespace), 1, ct);
+        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(unrelated, ct))?.Status);
+        await AlertCaptureOps.AgeAsync(Db, unrelated.JobId, ct);
+        await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
+
+        // Retention purges the unrelated job and all its events while keeping the 2020 poison job and its event intact.
+        await AlertCaptureOps.SweepUntilGoneAsync(Services, Db, NamespaceId, unrelated.JobId, ct);
+        Assert.Null(await Jobs.GetAsync(unrelated, ct));
+        Assert.Empty(await AlertCaptureOps.JobEventsAsync(Db, unrelated.JobId, ct));
+        Assert.NotNull(await Jobs.GetAsync(poisonJob, ct));
+        Assert.Contains(await AlertCaptureOps.JobEventsAsync(Db, poisonJob.JobId, ct), e => e.Id == poisonEvent.Id);
     }
 }

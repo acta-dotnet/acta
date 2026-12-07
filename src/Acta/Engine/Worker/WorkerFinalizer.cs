@@ -37,7 +37,7 @@ internal sealed partial class WorkerFinalizer(
     // a Ready row waits to be found by a process this one shares no wakeup transport with, and a
     // process that carries the missing handler is exactly who has to pick this job up. Validation
     // keeps it at or above one second, so the delay never rounds to zero.
-    private readonly int _handBackDelaySeconds = (int)Math.Ceiling(options.SafetyPollInterval.TotalSeconds);
+    private readonly int _handBackDelaySeconds = (int)Math.Ceiling(options.Advanced.SafetyPollInterval.TotalSeconds);
 
     /// <summary>The most completions one call writes; commit cost flattens well before this.</summary>
     public const int MaxBatch = 128;
@@ -47,14 +47,6 @@ internal sealed partial class WorkerFinalizer(
     /// result past it is written alone.
     /// </summary>
     public const int MaxBatchBytes = 4 * 1024 * 1024;
-
-    /// <summary>
-    /// How long a batch that found a backlog waits for more before it is written. Without the wait a batch holds only
-    /// what arrived during the previous write, a handful of rows at any rate; with it the cap fills at a few thousand
-    /// completions a second, which halves the commits per job. A lone completion never waits: the window opens only
-    /// when the first read already found more than one waiting.
-    /// </summary>
-    public static readonly TimeSpan BatchWindow = TimeSpan.FromMilliseconds(50);
 
     /// <summary>
     /// How many times a batch is tried before each of its rows is written alone, so a row the database keeps refusing
@@ -75,16 +67,21 @@ internal sealed partial class WorkerFinalizer(
     private readonly List<Task> _cancels = [];
 
     private readonly ActaLog.NonThrowingLogger _log = new(log);
+    private readonly WorkerWakeupChannel _namespaceChannel = WorkerWakeupChannel.WorkerNamespace(context.WorkerRegistration.NamespaceName);
+    private readonly WorkerWakeupChannel _admissionChannel = WorkerWakeupChannel.Admission(context.WorkerRegistration.NamespaceName);
 
     private int WorkerId => context.Worker.WorkerId;
 
     /// <summary>
-    /// The worker's one finalizer loop: finalizes each completion together with whatever else is already waiting,
-    /// until the channel is completed and empty, so a batch forms only when the writes fall behind. A fault ends its batch.
+    /// The worker's one finalizer loop: finalizes each completion together with whatever else is already waiting in
+    /// the channel (0ms linger on lone completions; one timer-free yield during bursts to coalesce ready continuations),
+    /// until the channel is completed and empty.
     /// </summary>
     public async Task RunLoopAsync(CancellationToken hostCt)
     {
         var reader = registry.Completed.Reader;
+        var batch = new List<InFlightJob>(MaxBatch);
+        var prevBatchCount = 0;
         try
         {
             await foreach (var first in reader.ReadAllAsync(hostCt))
@@ -93,11 +90,24 @@ internal sealed partial class WorkerFinalizer(
                 // channel completing behind it cannot drop it.
                 for (InFlightJob? start = first; start is not null; )
                 {
-                    (var entries, start) = await TakeBatchAsync(start, reader);
+                    var (bytes, held) = TakeBatch(start, reader, batch);
+                    if (
+                        (batch.Count >= 2 || prevBatchCount >= 4)
+                        && held is null
+                        && batch.Count < MaxBatch
+                        && bytes < MaxBatchBytes
+                        && !reader.Completion.IsCompleted
+                    )
+                    {
+                        await Task.Yield();
+                        (_, held) = DrainReady(reader, batch, bytes);
+                    }
+                    start = held;
+                    prevBatchCount = batch.Count;
                     try
                     {
-                        await FinalizeAsync(entries, apart: true, hostCt);
-                        metrics?.RecordCompletionBatch(context.WorkerRegistration.NamespaceName, entries.Count);
+                        await FinalizeAsync(batch, apart: true, hostCt);
+                        metrics?.RecordCompletionBatch(context.WorkerRegistration.NamespaceName, batch.Count);
                     }
                     catch (Exception ex)
                     {
@@ -106,21 +116,22 @@ internal sealed partial class WorkerFinalizer(
                         {
                             if (_log.IsEnabled(LogLevel.Error))
                             {
-                                ActaLog.FinalizerFaulted(_log, ex, $"{entries.Count} completions");
+                                ActaLog.FinalizerFaulted(_log, ex, $"{batch.Count} completions");
                             }
                         }
+                    }
+                    finally
+                    {
+                        batch.Clear();
                     }
                 }
             }
         }
         catch (OperationCanceledException) when (hostCt.IsCancellationRequested)
         {
-            // A hard stop: completions still queued re-run after recovery, as an interrupted write does. A wait that sees
-            // the stop ends without reading what was queued behind the last read, so their failure lines are written here.
-            while (reader.TryRead(out var unwritten))
-            {
-                LogUnwritten(unwritten);
-            }
+            // A hard stop: completions still queued re-run after recovery, as an interrupted write does. Entries already
+            // popped into batch plus anything still in the channel log and clear here.
+            DrainUnwritten(batch, reader);
         }
 
         // A drain ends once the rows repeating apart land and the descendant cancels finish; a hard stop ends them. The
@@ -134,57 +145,18 @@ internal sealed partial class WorkerFinalizer(
         await Task.WhenAll(cancels);
     }
 
-    /// <summary>
-    /// The batch <paramref name="first"/> starts: what else is waiting, up to <see cref="MaxBatch"/> entries and
-    /// <see cref="MaxBatchBytes"/> of results, and the entry held out because its result would take the batch past
-    /// the bytes, which starts the next batch.
-    /// </summary>
-    private static async Task<(List<InFlightJob> Entries, InFlightJob? Held)> TakeBatchAsync(
-        InFlightJob first,
-        ChannelReader<InFlightJob> reader
-    )
-    {
-        List<InFlightJob> entries = [first];
-        var bytes = first.Completion!.Result.Length;
-        using var window = new CancellationTokenSource(BatchWindow);
-        while (entries.Count < MaxBatch && bytes < MaxBatchBytes)
-        {
-            if (!reader.TryRead(out var next))
-            {
-                if (entries.Count == 1 || !await WaitForNextAsync(reader, window.Token))
-                {
-                    break;
-                }
-                reader.TryRead(out next);
-            }
-
-            if (bytes + next!.Completion!.Result.Length > MaxBatchBytes)
-            {
-                return (entries, next);
-            }
-            entries.Add(next);
-            bytes += next.Completion.Result.Length;
-        }
-
-        return (entries, null);
-    }
-
-    /// <summary>Waits for another completion until the window closes or the channel ends; false when nothing more comes.</summary>
-    private static async Task<bool> WaitForNextAsync(ChannelReader<InFlightJob> reader, CancellationToken window)
+    /// <summary>Writes <paramref name="entry"/>'s completion on its own and removes the entry.</summary>
+    public async Task<RunOnceStatus> FinalizeAsync(InFlightJob entry, CancellationToken hostCt)
     {
         try
         {
-            return await reader.WaitToReadAsync(window);
+            return await FinalizeAloneAsync(Plan(entry), apart: false, hostCt);
         }
-        catch (OperationCanceledException)
+        finally
         {
-            return false;
+            registry.Remove(entry);
         }
     }
-
-    /// <summary>Writes <paramref name="entry"/>'s completion on its own and removes the entry.</summary>
-    public async Task<RunOnceStatus> FinalizeAsync(InFlightJob entry, CancellationToken hostCt) =>
-        (await FinalizeAsync([entry], apart: false, hostCt))[0];
 
     /// <summary>
     /// Writes the completions in one call, lands each answer, and removes every entry. A batch still failing after
@@ -195,48 +167,65 @@ internal sealed partial class WorkerFinalizer(
     {
         try
         {
-            var writes = entries.Select(Plan).ToList();
-            CompleteExecutionsResponse? answer = null;
-            if (writes.Count > 1)
+            if (entries.Count == 1)
             {
-                try
+                return [await FinalizeAloneAsync(Plan(entries[0]), apart, hostCt)];
+            }
+
+            var writes = new List<PlannedWrite>(entries.Count);
+            for (var i = 0; i < entries.Count; i++)
+            {
+                writes.Add(Plan(entries[i]));
+            }
+
+            CompleteExecutionsResponse? answer = null;
+            try
+            {
+                answer = await RepeatAsync(
+                    token => CompleteAsync(writes, token),
+                    _log,
+                    writes[0].Entry.Claim.JobRef,
+                    hostCt,
+                    metrics,
+                    RepeatFirstDelay,
+                    BatchTries
+                );
+            }
+            catch (Exception ex) when (!hostCt.IsCancellationRequested)
+            {
+                if (_log.IsEnabled(LogLevel.Error))
                 {
-                    answer = await RepeatAsync(
-                        token => CompleteAsync(writes, token),
-                        _log,
-                        writes[0].Entry.Claim.JobRef,
-                        hostCt,
-                        metrics,
-                        RepeatFirstDelay,
-                        BatchTries
-                    );
-                }
-                catch (Exception ex) when (!hostCt.IsCancellationRequested)
-                {
-                    if (_log.IsEnabled(LogLevel.Error))
-                    {
-                        ActaLog.CompletionBatchFailing(_log, ex, $"{writes.Count} completions");
-                    }
+                    ActaLog.CompletionBatchFailing(_log, ex, $"{writes.Count} completions");
                 }
             }
             if (answer is null)
             {
-                return await Task.WhenAll(writes.Select(write => FinalizeAloneAsync(write, apart, hostCt)));
+                var alone = new Task<RunOnceStatus>[writes.Count];
+                for (var i = 0; i < writes.Count; i++)
+                {
+                    alone[i] = FinalizeAloneAsync(writes[i], apart, hostCt);
+                }
+                return await Task.WhenAll(alone);
             }
 
-            var rows = answer.Rows.ToDictionary(row => (row.JobId, row.ExecutionNumber));
+            var byKey = IndexRowsIfUnordered(writes, answer.Rows);
             var statuses = new RunOnceStatus[writes.Count];
             for (var i = 0; i < writes.Count; i++)
             {
-                statuses[i] = await LandAsync(writes[i], rows[writes[i].Entry.Key], apart, hostCt);
+                var row = byKey is null ? answer.Rows[i] : byKey[writes[i].Entry.Key];
+                statuses[i] = await LandAsync(writes[i], row, apart, hostCt);
             }
             return statuses;
         }
         finally
         {
-            foreach (var entry in entries.Where(entry => !_apart.ContainsKey(entry)))
+            for (var i = 0; i < entries.Count; i++)
             {
-                registry.Remove(entry);
+                var entry = entries[i];
+                if (!_apart.ContainsKey(entry))
+                {
+                    registry.Remove(entry);
+                }
             }
         }
     }
@@ -305,7 +294,7 @@ internal sealed partial class WorkerFinalizer(
     private async Task<RunOnceStatus> WriteAloneAsync(PlannedWrite write, int tries, bool apart, CancellationToken hostCt)
     {
         var answer = await RepeatAsync(
-            token => CompleteAsync([write], token),
+            token => execution.CompleteExecutionsAsync(new CompleteExecutionsCommand(WorkerId, [write.Row]), token),
             _log,
             write.Entry.Claim.JobRef,
             hostCt,
@@ -318,8 +307,15 @@ internal sealed partial class WorkerFinalizer(
         return status;
     }
 
-    private Task<CompleteExecutionsResponse> CompleteAsync(List<PlannedWrite> writes, CancellationToken ct) =>
-        execution.CompleteExecutionsAsync(new CompleteExecutionsCommand(WorkerId, [.. writes.Select(write => write.Row)]), ct);
+    private Task<CompleteExecutionsResponse> CompleteAsync(List<PlannedWrite> writes, CancellationToken ct)
+    {
+        var rows = new CompleteExecutionsValues[writes.Count];
+        for (var i = 0; i < writes.Count; i++)
+        {
+            rows[i] = writes[i].Row;
+        }
+        return execution.CompleteExecutionsAsync(new CompleteExecutionsCommand(WorkerId, rows), ct);
+    }
 
     /// <summary>
     /// Plans <paramref name="entry"/>'s write and the status it reports once the write lands, then logs a handler's
@@ -423,7 +419,10 @@ internal sealed partial class WorkerFinalizer(
             return new(entry, completion, HandBack(job, completion), RunOnceStatus.Rearmed);
         }
 
-        var retry = PlanRetry(completion, entry.Context?.FailureRetry ?? PlanFailureRetry(descriptor, job));
+        (int Attempted, int DelaySeconds, bool InBudget) retry =
+            completion.Outcome == CompletionKind.Failed && IsRetryable(completion.Reason)
+                ? (entry.Context?.FailureRetry ?? PlanFailureRetry(descriptor, job))
+                : (0, 0, false);
 
         // Deadline reschedule guard (Strict): if the next retry would land after the deadline,
         // terminate Cancelled+JobDeadlineExceeded via the handler status instead of re-arming.
@@ -487,7 +486,8 @@ internal sealed partial class WorkerFinalizer(
         {
             try
             {
-                await WakeAsync(complete, job, ns, hostCt);
+                // The completion has already committed: finish post-commit wakes even if hostCt cancels mid-batch.
+                await WakeAsync(complete, job, CancellationToken.None);
 
                 // Handler cancel: cancel the descendant subtree as follow-up transactions (the completion
                 // above already raised this job's own latch in-routine). A first try that committed and lost its
@@ -584,7 +584,7 @@ internal sealed partial class WorkerFinalizer(
     {
         // A zero first delay is the test seam: the curve stays at zero however many tries it takes.
         var backoff = firstDelay is { } first
-            ? Backoff.Exponential(first, first > RepeatBackoff.MaxDelay ? first : RepeatBackoff.MaxDelay)
+            ? Backoff.Exponential(first, first > RepeatBackoff.MaxDelay ? first : RepeatBackoff.MaxDelay).WithJitter(0)
             : RepeatBackoff;
         var counted = false;
         try
@@ -639,58 +639,4 @@ internal sealed partial class WorkerFinalizer(
             }
         }
     }
-
-    /// <summary>
-    /// Publishes on the FINAL state the routine reports, never the category the caller guessed: a signal that arrived
-    /// Set while the handler ran lands the job Ready inside complete_executions, which no other publish site sees. A
-    /// final Ready wakes the namespace's claim loops (due now is WorkAvailable, a run time ahead of db_now is
-    /// HorizonChanged so sleeping loops re-read their horizon); a final terminal status wakes the job's completion
-    /// channel for a colocated CallAsync caller.
-    /// </summary>
-    private async Task WakeAsync(CompleteExecutionsRow complete, ClaimedJob job, string ns, CancellationToken ct)
-    {
-        var terminal = complete.FinalJobStatusCode is { } finalStatus && ((JobStatusCode)finalStatus).IsFinished;
-        if (complete.FinalJobStatusCode == (byte)JobStatusCode.Ready)
-        {
-            var wakeReason =
-                complete.FinalNextRunAtUtc is { } nextRun && nextRun > complete.DbNowUtc
-                    ? WorkerWakeupReason.HorizonChanged
-                    : WorkerWakeupReason.WorkAvailable;
-            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.WorkerNamespace(ns), wakeReason, ct);
-        }
-        else if (terminal)
-        {
-            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.JobCompletion(job.JobId), WorkerWakeupReason.JobFinished, ct);
-        }
-
-        // The completion handed a lane to its next member inside complete_executions; lanes are namespace-scoped,
-        // so the member is claimable in this namespace.
-        if (complete.LanePromoted)
-        {
-            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.WorkerNamespace(ns), WorkerWakeupReason.WorkAvailable, ct);
-        }
-
-        // It settled a firing (a slot back to Idle or stopped, a per-occurrence root finished) and so made the schedules
-        // waiting on it due: this host's schedule admitter takes them now instead of at its safety poll.
-        var scheduled = job.Kind == JobKindCode.Permanent || job.ScheduleId is not null;
-        if (scheduled && (terminal || complete.FinalJobStatusCode == (byte)JobStatusCode.Idle))
-        {
-            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.Admission(ns), WorkerWakeupReason.WorkAvailable, ct);
-        }
-
-        // A terminal child's raise flipped its Suspended parent to Ready inside complete_executions;
-        // the routine knows only the parent's numeric namespace id, so every worker namespace hears it.
-        if (complete.ParentReleased)
-        {
-            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.AllWorkerNamespaces, WorkerWakeupReason.WorkAvailable, ct);
-        }
-    }
-
-    /// <summary>One entry's write as planned: the completion after the deadline guard, its batch row, and its status.</summary>
-    private readonly record struct PlannedWrite(
-        InFlightJob Entry,
-        ExecutionCompletion Completion,
-        CompleteExecutionsValues Row,
-        RunOnceStatus Status
-    );
 }

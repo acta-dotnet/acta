@@ -12,6 +12,19 @@ BEGIN TRY
         @ack DATETIME2(7), @resolved DATETIME2(7),
         @definition_id INT, @tenant_id INT, @lineage_root_job_id BIGINT;
 
+    -- Optional execution fence: lock jobs_state before alerts (unified lock order jobs_state -> jobs -> alerts).
+    IF @p_execution_number IS NOT NULL
+        AND NOT EXISTS (
+            SELECT 1
+            FROM {{schema}}.jobs_state WITH (UPDLOCK, ROWLOCK)
+            WHERE
+                job_id = @p_job_id
+                AND job_status_code = 50 /* JobStatusCode.Executing */
+                AND execution_number = @p_execution_number
+                AND leased_by_worker_id = @p_leased_by_worker_id
+        )
+        THROW 50012, 'ACTA:EXECUTION_FENCED:resolve_alert: the job is no longer executing this attempt.', 1;
+
     SELECT
         @namespace_id = a.namespace_id,
         @alert_id = a.alert_id,

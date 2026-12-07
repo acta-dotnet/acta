@@ -210,7 +210,7 @@ public sealed class OutboxStagingCoreTests
         var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
-            transaction.AddToActaOutboxAsync(Valid(), "Orders", cancellationToken: TestContext.Current.CancellationToken)
+            transaction.AddToActaOutboxAsync(Valid(), "Orders", ct: TestContext.Current.CancellationToken)
         );
         Assert.Contains("uppercase", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -224,7 +224,7 @@ public sealed class OutboxStagingCoreTests
         await transaction.CommitAsync(TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            transaction.AddToActaOutboxAsync(Valid(), cancellationToken: TestContext.Current.CancellationToken)
+            transaction.AddToActaOutboxAsync(Valid(), ct: TestContext.Current.CancellationToken)
         );
     }
 
@@ -244,7 +244,7 @@ public sealed class OutboxStagingCoreTests
 
         await using (var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct))
         {
-            await transaction.AddToActaOutboxAsync(Valid(), cancellationToken: ct);
+            await transaction.AddToActaOutboxAsync(Valid(), ct: ct);
             await transaction.CommitAsync(ct);
         }
 

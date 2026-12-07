@@ -8,6 +8,9 @@ namespace Acta;
 /// </summary>
 internal sealed class JobBehaviorPipeline(IReadOnlyList<Func<IServiceProvider, IJobPipelineBehavior>> resolvers)
 {
+    /// <summary>True when no pipeline behaviors are registered, so dispatch can call the handler invoker directly.</summary>
+    public bool IsEmpty => resolvers.Count == 0;
+
     /// <summary>
     /// Builds the outer-to-inner chain around <paramref name="innermost"/> (the handler invocation
     /// wrapped as a no-arg delegate). The reverse fold makes the last-registered behavior wrap the

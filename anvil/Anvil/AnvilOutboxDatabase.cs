@@ -64,7 +64,7 @@ public sealed class AnvilOutboxDatabase(string path, AnvilSession session)
                     CorrelationKey: session.RunId,
                     Tags: [new TagInput("demo", "anvil"), new TagInput("ingress", "outbox")]
                 ),
-                cancellationToken: ct
+                ct: ct
             );
         }
 

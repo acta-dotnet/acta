@@ -2,9 +2,6 @@ using System.Diagnostics;
 
 namespace Acta;
 
-// The child forms that take a generated call, as IJobs has them: the child is the job the call names, so nothing is
-// inferred from the input's type, and a call of a job with a result carries the result type. Each mirrors the
-// input-typed form of the same name and shape in JobContext.Children.cs.
 public abstract partial class JobContext
 {
     /// <summary>
@@ -18,14 +15,23 @@ public abstract partial class JobContext
     )
         where TInput : notnull => EnqueueChildCallAsync(name, job.Contract.Route, job.Input, configure);
 
-    /// <inheritdoc cref="EnqueueChildAsync{TInput}(string, JobCall{TInput}, Action{JobEnqueueOptionsBuilder})"/>
-    public Task<EnqueueJobResponse> EnqueueChildAsync<TInput, TResult>(
+    /// <summary>
+    /// <see cref="EnqueueChildAsync{TInput}(string, JobCall{TInput}, Action{JobEnqueueOptionsBuilder})"/> for a
+    /// result-bearing generated call: the returned <see cref="ChildJobHandle{TResult}"/> carries <typeparamref name="TResult"/>
+    /// into <see cref="WaitChildAsync{TResult}(ChildJobHandle{TResult})"/> and
+    /// <see cref="GetChildResultAsync{TResult}(ChildJobHandle{TResult})"/> without repeating the type argument.
+    /// </summary>
+    public async Task<ChildJobHandle<TResult>> EnqueueChildAsync<TInput, TResult>(
         string name,
         JobCall<TInput, TResult> job,
         Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TInput : notnull
-        where TResult : notnull => EnqueueChildCallAsync(name, job.Contract.Route, job.Input, configure);
+        where TResult : notnull
+    {
+        var enqueued = await EnqueueChildCallAsync(name, job.Contract.Route, job.Input, configure);
+        return new ChildJobHandle<TResult>(enqueued.JobId, enqueued.JobRef, enqueued.Action);
+    }
 
     /// <summary>
     /// <see cref="CallChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder})"/> for a

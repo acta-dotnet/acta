@@ -118,16 +118,186 @@ public sealed class RuntimeJobContextCancellationTests
         Assert.Equal(AccessJobCheckpointAction.Get, Action(Assert.Single(db.Calls)));
     }
 
+    [Fact]
+    public async Task Cancelled_attempt_stops_immediately_without_replaying_preloaded_steps()
+    {
+        var preloadCalls = 0;
+        var db = new ScriptedSession(call =>
+        {
+            if (call.Stem == "ListSucceededJobSteps")
+            {
+                Interlocked.Increment(ref preloadCalls);
+                return new[]
+                {
+                    new ListSucceededJobStepsItem("s1", JobPayloadFormat.None.Id, null),
+                    new ListSucceededJobStepsItem("s2", JobPayloadFormat.None.Id, null),
+                };
+            }
+            throw new NotSupportedException(call.Stem);
+        });
+
+        using var attempt = new CancellationTokenSource();
+        var ctx = Context(db, attempt.Token, executionNumber: 2);
+
+        // First step preloads and replays cleanly.
+        await ctx.RunStepAsync("s1", _ => throw new InvalidOperationException("must not run"));
+        Assert.Equal(1, Volatile.Read(ref preloadCalls));
+
+        // Once the attempt token is cancelled, a subsequent preloaded step MUST throw OperationCanceledException immediately.
+        await attempt.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ctx.RunStepAsync("s2", _ => throw new InvalidOperationException("must not run"))
+        );
+    }
+
+    [Fact]
+    public async Task Concurrent_RunStepAsync_calls_share_a_single_step_preload()
+    {
+        var preloadCalls = 0;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var db = new ScriptedSession(
+            async (call, _) =>
+            {
+                if (call.Stem == "ListSucceededJobSteps")
+                {
+                    Interlocked.Increment(ref preloadCalls);
+                    entered.TrySetResult();
+                    await release.Task;
+                    return Enumerable
+                        .Range(0, 20)
+                        .Select(i => new ListSucceededJobStepsItem($"step-{i}", JobPayloadFormat.None.Id, null))
+                        .ToArray();
+                }
+                throw new NotSupportedException(call.Stem);
+            }
+        );
+
+        var ctx = Context(db, CancellationToken.None, executionNumber: 2);
+        var tasks = Enumerable
+            .Range(0, 20)
+            .Select(i => ctx.RunStepAsync($"step-{i}", _ => throw new InvalidOperationException("must replay")))
+            .ToArray();
+
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        release.TrySetResult();
+        await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, Volatile.Read(ref preloadCalls));
+    }
+
+    [Fact]
+    public async Task ResetStateAsync_prevents_in_flight_preload_from_repopulating_stale_steps()
+    {
+        var preloadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePreload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var startStepCalls = 0;
+
+        var db = new ScriptedSession(
+            async (call, _) =>
+            {
+                switch (call.Stem)
+                {
+                    case "ListSucceededJobSteps":
+                        preloadStarted.TrySetResult();
+                        await releasePreload.Task;
+                        return new[] { new ListSucceededJobStepsItem("s1", JobPayloadFormat.None.Id, null) };
+                    case "ResetJobState":
+                        return null;
+                    case "StartJobStep":
+                        Interlocked.Increment(ref startStepCalls);
+                        return new StartJobStepResponse(
+                            StartJobStepOutcomeCode.Invoke,
+                            Version: 1,
+                            ResultFormatId: 0,
+                            Result: null,
+                            FailureMessage: null,
+                            StartedExecutionNumber: 2
+                        );
+                    case "CompleteJobStep":
+                        return new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Succeeded);
+                    default:
+                        throw new NotSupportedException(call.Stem);
+                }
+            }
+        );
+
+        var ctx = Context(db, CancellationToken.None, executionNumber: 2);
+
+        // Start a step that triggers preload and blocks in DB; call ResetStateAsync while that preload is in flight.
+        var firstRun = ctx.RunStepAsync("s1", _ => Task.CompletedTask);
+        await preloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        await ctx.ResetStateAsync();
+        releasePreload.TrySetResult();
+        await firstRun.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        // Because ResetStateAsync bumped the preload generation, the stale preload result must NOT have populated the cache.
+        var bodyRan = false;
+        await ctx.RunStepAsync("s1", _ =>
+        {
+            bodyRan = true;
+            return Task.CompletedTask;
+        });
+
+        Assert.True(bodyRan);
+        Assert.True(Volatile.Read(ref startStepCalls) >= 1);
+    }
+
+    [Fact]
+    public async Task Step_preload_enforces_4MiB_budget_and_falls_back_to_StartJobStep_for_overflow()
+    {
+        var twoMiB = new byte[2 * 1024 * 1024];
+        var startStepNames = new List<string>();
+        var db = new ScriptedSession(call =>
+        {
+            if (call.Stem == "ListSucceededJobSteps")
+            {
+                return new[]
+                {
+                    new ListSucceededJobStepsItem("s1", JobPayloadFormat.Bytes.Id, twoMiB),
+                    new ListSucceededJobStepsItem("s2", JobPayloadFormat.Bytes.Id, twoMiB),
+                    new ListSucceededJobStepsItem("s3", JobPayloadFormat.Bytes.Id, twoMiB),
+                };
+            }
+            if (call.Stem == "StartJobStep")
+            {
+                startStepNames.Add((string)call.Parameters["p_step_name"]!);
+                return new StartJobStepResponse(
+                    StartJobStepOutcomeCode.ReplaySuccess,
+                    Version: 1,
+                    ResultFormatId: JobPayloadFormat.Bytes.Id,
+                    Result: twoMiB,
+                    FailureMessage: null,
+                    StartedExecutionNumber: 1
+                );
+            }
+            throw new NotSupportedException(call.Stem);
+        });
+
+        var ctx = Context(db, CancellationToken.None, executionNumber: 2);
+
+        // s1 and s2 fit within the 4 MiB preload budget -> replayed without StartJobStep.
+        await ctx.RunStepAsync("s1", _ => throw new InvalidOperationException("must replay"));
+        await ctx.RunStepAsync("s2", _ => throw new InvalidOperationException("must replay"));
+        Assert.Empty(startStepNames);
+
+        // s3 pushes cumulative bytes to 6 MiB (> 4 MiB cap) -> skipped by preload, resolved cleanly via StartJobStep.
+        await ctx.RunStepAsync("s3", _ => throw new InvalidOperationException("must replay via StartJobStep"));
+        Assert.Equal(["s3"], startStepNames);
+    }
+
     private static AccessJobCheckpointAction Action(BoundCall call) => (AccessJobCheckpointAction)call.Get(ActaSchema.Sql.CheckpointAction);
 
-    private static RuntimeJobContext Context(ScriptedSession db, CancellationToken attempt) =>
+    private static RuntimeJobContext Context(ScriptedSession db, CancellationToken attempt, long executionNumber = 1) =>
         new(
             new ClaimedJob(
                 JobId: 42,
                 JobRef: JobRef.New(),
                 DefinitionId: 1,
                 TenantId: null,
-                ExecutionNumber: 1,
+                ExecutionNumber: executionNumber,
                 CorrelationKey: null,
                 ConcurrencyKey: null,
                 InputFormatId: 0,
@@ -140,13 +310,13 @@ public sealed class RuntimeJobContextCancellationTests
             namespaceName: "test",
             namespaceId: 1,
             leaseTtlSeconds: 180,
-            jobOperations: null!,
+            jobOperations: db.Services().GetRequiredService<JobsOperations>(),
             signals: null!,
             alerts: null!,
             executionStore: db.Services().GetRequiredService<ExecutionOperations>(),
             new ThrowingSerializerRegistry(),
             ScriptedSession.Unreachable.GetRequiredService<LocksOperations>(),
-            cancellationToken: attempt,
+            ct: attempt,
             firing: null,
             deadlineAtUtc: null
         );

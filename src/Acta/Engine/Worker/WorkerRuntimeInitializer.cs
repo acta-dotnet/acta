@@ -48,7 +48,7 @@ internal sealed class WorkerRuntimeInitializer(
         // lease and are never re-run - and nothing surfaces that until a worker actually dies. Say it
         // at startup instead, because someone switching these off to trim overhead is not expecting
         // to have switched off crash recovery.
-        context.RunsRecovery = SystemJobs.RunsRecovery(options.Value.RunSystemJobs, registration.Relay is not null);
+        context.RunsRecovery = SystemJobs.RunsRecovery(options.Value.Advanced.RunSystemJobs, registration.Relay is not null);
         if (!context.RunsRecovery)
         {
             ActaLog.CrashRecoveryOff(_log, ns);
@@ -98,15 +98,7 @@ internal sealed class WorkerRuntimeInitializer(
         var outcome = "completed";
         try
         {
-            var gone = (await workers.ListAsync(new ListWorkersQuery(JobNamespace: ns, PageSize: 100), ct))
-                .Items.Where(w =>
-                    w.Status is WorkerStatusCode.Active or WorkerStatusCode.Draining
-                    && w.WorkerId != context.WorkerId
-                    && w.HostName == Environment.MachineName
-                    && w.ProcessId is { } processId
-                    && ProcessEnded(processId, w.StartedAtUtc)
-                )
-                .ToList();
+            var gone = await ListGoneWorkersAsync(ns, ct);
             if (gone.Count == 0)
             {
                 return;
@@ -126,6 +118,36 @@ internal sealed class WorkerRuntimeInitializer(
 
         // A pass the start ran counts as the heartbeat's do; a start with nothing to release ran none.
         metrics?.RecordRecoveryPass(ns, outcome);
+    }
+
+    private async Task<List<ListWorkersItem>> ListGoneWorkersAsync(string ns, CancellationToken ct)
+    {
+        var gone = new List<ListWorkersItem>();
+        foreach (var status in (WorkerStatusCode[])[WorkerStatusCode.Active, WorkerStatusCode.Draining])
+        {
+            string? cursor = null;
+            do
+            {
+                var page = await workers.ListAsync(
+                    new ListWorkersQuery(JobNamespace: ns, Status: status, PageSize: 100, Cursor: cursor),
+                    ct
+                );
+                foreach (var w in page.Items)
+                {
+                    if (
+                        w.WorkerId != context.WorkerId
+                        && w.HostName == Environment.MachineName
+                        && w.ProcessId is { } processId
+                        && ProcessEnded(processId, w.StartedAtUtc)
+                    )
+                    {
+                        gone.Add(w);
+                    }
+                }
+                cursor = page.HasMore ? page.NextCursor : null;
+            } while (cursor is not null);
+        }
+        return gone;
     }
 
     /// <summary>
@@ -176,7 +198,7 @@ internal sealed class WorkerRuntimeInitializer(
             throw new InvalidOperationException(
                 $"Worker namespace '{ns}' cannot start: this build declares jobs that are not deployed there ({string.Join(", ", undeployed)}). "
                     + "Run this app with the arguments 'jobs deploy' ('dotnet run -- jobs deploy' from its project), with the workers' "
-                    + "configuration (the same RunSystemJobs and outbox relay)."
+                    + "configuration (the same Advanced.RunSystemJobs and outbox relay)."
             );
         }
 
@@ -230,7 +252,7 @@ internal sealed class WorkerRuntimeInitializer(
                 RuntimeInformation.FrameworkDescription,
                 Environment.ProcessId,
                 options.Value.MaxConcurrentExecutors,
-                options.Value.LeaseTtlSeconds,
+                options.Value.Advanced.LeaseTtlSeconds,
                 WorkerRef.New().Value,
                 requiresDeployment: !debug
             ),
@@ -287,7 +309,7 @@ internal sealed class WorkerRuntimeInitializer(
             TimeProvider.System,
             ClockSkewValidator.DefaultWarnThreshold,
             ClockSkewValidator.DefaultFailThreshold,
-            opts.AllowClockSkew,
+            opts.Advanced.AllowClockSkew,
             _log
         );
 

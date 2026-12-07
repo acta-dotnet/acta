@@ -50,6 +50,37 @@ public sealed class ChildGroupReplaySpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal("Child 'echo/1' pending.", (await ReadLatestEventAsync(parent.JobId, EventCode.JobSuspended, ct)).EventMessage);
     }
 
+    [Fact(DisplayName = "A partially-started map batches only the missing children and joins all results cleanly")]
+    public async Task A_partial_replay_batches_missing_children_and_joins_all_results()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-map-counted", JobPayload.None), ct);
+        await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(
+                TestNamespace,
+                "job-child-echo",
+                JobPayload.Json(new ChildEcho(2)),
+                IdempotencyKey: "echo/2",
+                ParentJobId: parent.JobId
+            ),
+            ct
+        );
+
+        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(2, ChildJobProbes.MapInputsBuilt[parent.JobId]);
+
+        var children = await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct);
+        Assert.Equal("echo/1,echo/2,echo/3", string.Join(",", children.Select(c => c.IdempotencyKey).Order()));
+
+        foreach (var child in children)
+        {
+            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        }
+
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(3, (await Jobs.GetResultAsync<ChildEchoResult>(parent, ct)).Doubled);
+    }
+
     // Forces a replay of a parent parked on a child that has not landed.
     private Task SetJobStatusReadyAsync(long jobId, CancellationToken ct) =>
         Db.ExecuteRawAsync(

@@ -51,7 +51,9 @@ public sealed partial class ChildNamesByRefSpec : ActaRuntimeTestBase<Conformanc
         );
 
         var checkpoints = await Db.From<CheckpointEntity>().Where(c => treeIds.Contains(c.JobId)).ToListAsync(ct);
-        var events = await Db.From<EventEntity>().Where(e => e.LineageRootJobId == parent.JobId).ToListAsync(ct);
+        var events = await Db.From<EventEntity>()
+            .Where(e => e.LineageRootJobId == parent.JobId || (e.EntityCode == EntityCode.Job && e.EntityId == parent.JobId))
+            .ToListAsync(ct);
         var texts = new List<(string Where, string Text)>();
         foreach (var c in checkpoints)
         {

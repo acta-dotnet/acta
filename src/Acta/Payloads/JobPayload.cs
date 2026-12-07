@@ -8,9 +8,10 @@ namespace Acta;
 /// <summary>
 /// Wire-format payload: the encoded <see cref="Data"/> of an input, result, checkpoint value, or step result, paired
 /// with the <see cref="JobPayloadFormat"/> that routes it to its decoder; <c>Format.IsNone</c> means no payload. A
-/// <c>readonly struct</c> since it appears on every payload at scale, built through <see cref="FromBytes"/> (ownership
-/// transfer) or <see cref="CopyBytes"/> (defensive copy), which check json bytes, or unchecked through
-/// <see cref="Trusted"/> for serializer output and stored rows.
+/// <c>readonly struct</c> since it appears on every payload at scale, built through
+/// <see cref="FromBytes(JobPayloadFormat, byte[])"/> (ownership transfer) or
+/// <see cref="CopyBytes(JobPayloadFormat, ReadOnlySpan{byte})"/> (defensive copy), which check json bytes, or unchecked
+/// through <see cref="Trusted"/> for serializer output and stored rows.
 /// </summary>
 public readonly struct JobPayload
 {
@@ -44,29 +45,68 @@ public readonly struct JobPayload
         Data = bytes;
     }
 
+    /// <summary>Default maximum JSON nesting depth enforced at ingress, matching System.Text.Json's default.</summary>
+    internal const int DefaultMaxJsonDepth = 64;
+
+    /// <summary>
+    /// Effective JSON nesting ceiling: <c>Math.Max(64, configured)</c> from the registered
+    /// <see cref="JsonJobPayloadSerializer"/> options, falling back to 64 when unset or another serializer owns JSON.
+    /// </summary>
+    internal static int MaxJsonDepth(IJobPayloadSerializerRegistry? serializers) =>
+        serializers is not null
+        && serializers.IsRegistered(JobPayloadFormat.Json.Id)
+        && serializers.Resolve(JobPayloadFormat.Json.Id) is JsonJobPayloadSerializer json
+            ? Math.Max(DefaultMaxJsonDepth, json.Options.MaxDepth)
+            : DefaultMaxJsonDepth;
+
     /// <summary>
     /// Creates a payload by taking ownership of the provided byte array without copying. Json bytes must be exactly
     /// one strict JSON value in UTF-8 (no comments, no trailing comma, no NUL byte), so a handler can read it and the
     /// operator views can decode it; other formats carry any bytes.
     /// </summary>
-    /// <remarks>The caller must not mutate <paramref name="ownedBytes"/> afterwards; use <see cref="CopyBytes"/> when it may.</remarks>
+    /// <remarks>The caller must not mutate <paramref name="ownedBytes"/> afterwards; use <see cref="CopyBytes(JobPayloadFormat, ReadOnlySpan{byte})"/> when it may.</remarks>
     /// <exception cref="ArgumentException">Json bytes that are not one strict JSON value in UTF-8.</exception>
     public static JobPayload FromBytes(JobPayloadFormat format, byte[] ownedBytes)
     {
         ArgumentNullException.ThrowIfNull(ownedBytes);
 
-        CheckJson(format, ownedBytes);
+        // Depth stays the serializer's call on the public SDK; edge depth caps live at the HTTP/outbox boundary.
+        CheckJson(format, ownedBytes, ownedBytes.Length);
+        return new JobPayload(format, ownedBytes);
+    }
+
+    /// <summary>
+    /// Overload of <see cref="FromBytes(JobPayloadFormat, byte[])"/> honoring a serializer's configured JSON nesting
+    /// ceiling (<c>Math.Max(64, maxDepth)</c>).
+    /// </summary>
+    /// <exception cref="ArgumentException">Json bytes that are not one strict JSON value in UTF-8 within <paramref name="maxDepth"/>.</exception>
+    internal static JobPayload FromBytes(JobPayloadFormat format, byte[] ownedBytes, int maxDepth)
+    {
+        ArgumentNullException.ThrowIfNull(ownedBytes);
+
+        CheckJson(format, ownedBytes, Math.Max(DefaultMaxJsonDepth, maxDepth));
         return new JobPayload(format, ownedBytes);
     }
 
     /// <summary>
     /// Creates a payload by copying the provided bytes into a new owned buffer, under the same json rule as
-    /// <see cref="FromBytes"/>.
+    /// <see cref="FromBytes(JobPayloadFormat, byte[])"/>.
     /// </summary>
     /// <exception cref="ArgumentException">Json bytes that are not one strict JSON value in UTF-8.</exception>
     public static JobPayload CopyBytes(JobPayloadFormat format, ReadOnlySpan<byte> bytes)
     {
-        CheckJson(format, bytes);
+        CheckJson(format, bytes, bytes.Length);
+        return new JobPayload(format, bytes.ToArray());
+    }
+
+    /// <summary>
+    /// Overload of <see cref="CopyBytes(JobPayloadFormat, ReadOnlySpan{byte})"/> honoring a serializer's configured JSON
+    /// nesting ceiling (<c>Math.Max(64, maxDepth)</c>).
+    /// </summary>
+    /// <exception cref="ArgumentException">Json bytes that are not one strict JSON value in UTF-8 within <paramref name="maxDepth"/>.</exception>
+    internal static JobPayload CopyBytes(JobPayloadFormat format, ReadOnlySpan<byte> bytes, int maxDepth)
+    {
+        CheckJson(format, bytes, Math.Max(DefaultMaxJsonDepth, maxDepth));
         return new JobPayload(format, bytes.ToArray());
     }
 
@@ -74,11 +114,11 @@ public readonly struct JobPayload
     /// A payload whose bytes need no check: a serializer's own output, valid by construction, or a stored row, which
     /// a read must surface as it is rather than refuse.
     /// </summary>
-    internal static JobPayload Trusted(JobPayloadFormat format, byte[] ownedBytes) => new(format, ownedBytes);
+    internal static JobPayload Trusted(JobPayloadFormat format, ReadOnlyMemory<byte> bytes) => new(format, bytes);
 
     // PostgreSQL's operator views decode json through CONVERT_FROM, which fails the whole SELECT on a NUL byte or invalid
     // UTF-8, and a handler cannot read what the strict serializer rejects, so a json payload is checked where it enters.
-    private static void CheckJson(JobPayloadFormat format, ReadOnlySpan<byte> bytes)
+    private static void CheckJson(JobPayloadFormat format, ReadOnlySpan<byte> bytes, int maxDepth)
     {
         if (format.Id != JobPayloadFormat.Json.Id)
         {
@@ -89,9 +129,8 @@ public readonly struct JobPayload
             throw new ArgumentException("A json payload must be valid UTF-8 with no NUL (0x00) byte.", nameof(bytes));
         }
 
-        // One value, read to its end; with the reader's strict defaults the next read throws on a trailing token. Depth
-        // stays the serializer's call: a value cannot nest deeper than it has bytes.
-        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { MaxDepth = bytes.Length });
+        // One value, read to its end; with the reader's strict defaults the next read throws on a trailing token.
+        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { MaxDepth = maxDepth });
         try
         {
             if (reader.Read())
@@ -144,7 +183,7 @@ public readonly struct JobPayload
     /// <summary>
     /// Wraps <paramref name="value"/> as a <see cref="JobPayloadFormat.Bytes"/>-format payload through
     /// <see cref="BytesJobPayloadSerializer.Default"/>. Caller transfers ownership of the array per the
-    /// <see cref="FromBytes"/> contract. Empty array is allowed.
+    /// <see cref="FromBytes(JobPayloadFormat, byte[])"/> contract. Empty array is allowed.
     /// </summary>
     public static JobPayload Bytes(byte[] value) => BytesJobPayloadSerializer.Default.Serialize(value);
 }

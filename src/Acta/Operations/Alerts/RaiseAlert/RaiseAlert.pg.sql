@@ -1,13 +1,42 @@
--- One batch, one transaction; only the final SELECT selects a column. The job row is locked before any of
--- its alert rows, the order retention's job sweep takes with FOR UPDATE (docs/sql-internals.md, "Alert
--- lock order"), so a raise waits out a delete of its job. FOR SHARE, not FOR KEY SHARE: see that section.
-SELECT FROM (SELECT j.job_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id FOR SHARE) raise_alert_lock;
+-- One batch, one transaction; only the final SELECT selects a column. Unified lock order is jobs_state -> jobs ->
+-- alerts (docs/sql-internals.md): when fenced, lock jobs_state FOR SHARE before jobs FOR SHARE so a handler raise
+-- cannot invert against Cancel/Pause/Purge/UpdateInput, and lock jobs FOR SHARE before any alert rows.
+SELECT FROM set_config(
+    'acta.raise_alert_fenced',
+    CASE
+        WHEN @p_execution_number::BIGINT IS NOT NULL
+            AND NOT EXISTS (
+                SELECT 1
+                FROM (
+                    SELECT r.job_id
+                    FROM {{schema}}.jobs_state r
+                    WHERE
+                        r.job_id = @p_job_id
+                        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                        AND r.execution_number = @p_execution_number
+                        AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
+                    FOR SHARE
+                ) owner_lock
+            )
+            THEN '1'
+        ELSE ''
+    END,
+    true
+);
 
--- An unknown namespace or job is refused before anything is written; the anonymous block only raises.
+SELECT FROM (
+    SELECT j.job_id
+    FROM {{schema}}.jobs j
+    WHERE j.job_id = @p_job_id AND current_setting('acta.raise_alert_fenced') <> '1'
+    FOR SHARE
+) raise_alert_lock;
+
+-- An unknown namespace or job, or a superseded execution fence, is refused before anything is written.
 SELECT FROM set_config(
     'acta.raise_alert_unknown',
     CASE
         WHEN NOT EXISTS (SELECT 1 FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name) THEN 'namespace'
+        WHEN current_setting('acta.raise_alert_fenced') = '1' THEN 'fenced'
         WHEN @p_job_id::BIGINT IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id) THEN 'job'
         ELSE ''
     END,
@@ -21,6 +50,9 @@ BEGIN
     END IF;
     IF current_setting('acta.raise_alert_unknown') = 'job' THEN
         RAISE EXCEPTION 'ACTA:ALERT_UNKNOWN_JOB:raise_alert: unknown job id' USING ERRCODE = 'P0001';
+    END IF;
+    IF current_setting('acta.raise_alert_unknown') = 'fenced' THEN
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:raise_alert: the job is no longer executing this attempt.' USING ERRCODE = 'P0001';
     END IF;
 END
 $$;

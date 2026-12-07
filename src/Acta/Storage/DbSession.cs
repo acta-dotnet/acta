@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -9,7 +8,7 @@ namespace Acta;
 /// Provider-backed execute surface. Owns connection open, deadlock retry, routine-vs-inline dispatch,
 /// provider-owned write transactions, and primary-result-set selection so handlers stay provider-free.
 /// </summary>
-internal sealed class DbSession : IDbSession
+internal sealed partial class DbSession : IDbSession, IAsyncDisposable, IDisposable
 {
     private readonly string _connectionString;
     private readonly ISqlDialect _dialect;
@@ -30,6 +29,9 @@ internal sealed class DbSession : IDbSession
 
     /// <summary>The queue this session's owned writes wait their turn on (<see cref="ISqlDialect.OwnedWriteQueue"/>), or null.</summary>
     private readonly SemaphoreSlim? _writeQueue;
+
+    /// <summary>The persistent writer slot lease when the dialect keeps one long-lived writer, or null.</summary>
+    private readonly IOwnedWriteSession? _ownedWriter;
 
     /// <summary>One once <see cref="ISqlDialect.VerifyOwnedConnectionAsync"/> has accepted this session's server.</summary>
     private int _connectionVerified;
@@ -54,10 +56,11 @@ internal sealed class DbSession : IDbSession
         _connectionString = options.ConnectionString;
         _dialect = dialect;
         _sql = sql;
-        _commandTimeoutSeconds = (int)Math.Ceiling(options.CommandTimeout.TotalSeconds);
-        _retryAttempts = Math.Max(1, options.DeadlockRetryAttempts);
+        _commandTimeoutSeconds = (int)Math.Ceiling(options.Advanced.CommandTimeout.TotalSeconds);
+        _retryAttempts = Math.Max(1, options.Advanced.DeadlockRetryAttempts);
         _log = new ActaLog.NonThrowingLogger(log ?? NullLogger<DbSession>.Instance);
         _writeQueue = dialect.OwnedWriteQueue(options.ConnectionString);
+        _ownedWriter = dialect.AcquireOwnedWriteSession(options.ConnectionString);
         _ledgers = ledgers;
         _peer = peer;
     }
@@ -68,43 +71,15 @@ internal sealed class DbSession : IDbSession
 
     public string Schema { get; }
 
-    // A handler reads this before a peer's first connection has loaded its ledger: until then a peer is addressed by the
-    // name its host registered it under, which the check that follows proves the ledger answers to.
+    /// <summary>
+    /// A handler reads this before a peer's first connection has loaded its ledger: until then a peer is addressed by the
+    /// name its host registered it under, which the check that follows proves the ledger answers to.
+    /// </summary>
     public string? LedgerName => _ledgers?.Current?.Ledger?.LedgerName ?? _peer?.Name;
 
     public async Task<DbConnection> OpenConnectionAsync(CancellationToken ct)
     {
-        // Acta-owned connections never enlist in an ambient System.Transactions scope: the driver defaults
-        // (Enlist=true) would silently give an owned enqueue the transactional contract, and a second
-        // connection in the scope forces distributed-transaction escalation the providers cannot honor.
-        // The explicit paths (ExecuteInTransactionAsync, the staging extensions) supply their transaction
-        // directly and never reach here, so only owned opens are rejected.
-        if (System.Transactions.Transaction.Current is not null)
-        {
-            throw new InvalidOperationException(
-                "An ambient System.Transactions.TransactionScope is active, and Acta-owned connections never "
-                    + "enlist in one. Rewrite to one of: pass the open transaction to the transactional IJobs "
-                    + "enqueue overload for an atomic commit in the same database; stage through the provider "
-                    + "outbox primitive (AddToActaOutboxAsync) for a different database; or wrap this call in a "
-                    + "TransactionScope(TransactionScopeOption.Suppress) for a deliberate independent Acta commit."
-            );
-        }
-
-        // Before this call holds a connection, since the check reads the ledger on one of its own.
-        if (_peer is not null && Volatile.Read(ref _peerChecked) == 0 && !_checkingPeer.Value)
-        {
-            _checkingPeer.Value = true;
-            try
-            {
-                await _peer.RunAsync(ct);
-            }
-            finally
-            {
-                _checkingPeer.Value = false;
-            }
-
-            Volatile.Write(ref _peerChecked, 1);
-        }
+        await EnsureAmbientAndPeerCheckedAsync(ct);
 
         var connection = _dialect.CreateConnection(_connectionString);
         try
@@ -120,7 +95,7 @@ internal sealed class DbSession : IDbSession
         }
         catch
         {
-            await DisposeFailedAttemptAsync(null, connection);
+            await DisposeFailedAttemptAsync(null, connection, persistentWriter: false, null);
             throw;
         }
     }
@@ -155,7 +130,8 @@ internal sealed class DbSession : IDbSession
         ExecuteThenCommitAsync(
             command,
             bind,
-            (cmd, kind, statements, token) => ReadPrimaryRowsAsync(cmd, mapRow, kind, command.ReturnsPayload, statements, token),
+            (cmd, kind, statements, token) =>
+                ReadPrimaryRowsAsync(cmd, mapRow, kind, command.ReturnsPayload, command.AppendResultSets, statements, token),
             ct
         );
 
@@ -170,7 +146,8 @@ internal sealed class DbSession : IDbSession
         var rows = await ExecuteThenCommitAsync(
             command,
             bind,
-            (cmd, kind, statements, token) => ReadPrimaryRowsAsync(cmd, mapRow, kind, command.ReturnsPayload, statements, token),
+            (cmd, kind, statements, token) =>
+                ReadPrimaryRowsAsync(cmd, mapRow, kind, command.ReturnsPayload, command.AppendResultSets, statements, token),
             ct
         );
         return rows.Count > 0 ? rows[^1] : null;
@@ -202,7 +179,7 @@ internal sealed class DbSession : IDbSession
                 {
                     var cmd = CreateBoundWriteCommand(connection, transaction, command, kind, bind);
                     return await UseWriteResourceAsync(cmd, c =>
-                        ReadPrimaryRowsAsync(c, mapRow, kind, command.ReturnsPayload, statements, token)
+                        ReadPrimaryRowsAsync(c, mapRow, kind, command.ReturnsPayload, command.AppendResultSets, statements, token)
                     );
                 },
                 static _ => false,
@@ -211,22 +188,6 @@ internal sealed class DbSession : IDbSession
                 _dialect.IsCancellation
             )
         );
-    }
-
-    /// <summary>
-    /// Structural validation only (no database-identity probe): the transaction must be attached to an
-    /// open connection of this provider's concrete ADO.NET type. Fails before any command executes.
-    /// </summary>
-    private DbConnection ValidateCallerTransaction(DbTransaction transaction)
-    {
-        var connection = CallerTransaction.RequireOpenConnection(transaction);
-        return !_dialect.OwnsConnection(connection)
-            ? throw new ArgumentException(
-                $"The supplied transaction is bound to a '{connection.GetType().Name}', which is not the {Provider} provider this "
-                    + "Acta client is configured for.",
-                nameof(transaction)
-            )
-            : connection;
     }
 
     public Task ExecuteAsync(StoreCommand command, Action<DbCommand> bind, CancellationToken ct) =>
@@ -269,7 +230,20 @@ internal sealed class DbSession : IDbSession
         await _writeQueue.WaitAsync(ct);
         try
         {
-            return await ExecuteThenCommitCoreAsync(command, bind, execute, ct);
+            if (_ownedWriter is null)
+            {
+                return await ExecuteThenCommitCoreAsync(command, bind, execute, ct);
+            }
+
+            await _ownedWriter.EnterWriteAsync(ct);
+            try
+            {
+                return await ExecuteThenCommitCoreAsync(command, bind, execute, ct);
+            }
+            finally
+            {
+                _ownedWriter.ExitWrite();
+            }
         }
         finally
         {
@@ -292,10 +266,11 @@ internal sealed class DbSession : IDbSession
     {
         var kind = _sql.Resolve(command);
         IReadOnlyList<string>? cachedStatements = null;
+        var persistentWriter = _ownedWriter is not null;
         var executed = await Run(
             async token =>
             {
-                var conn = await OpenConnectionAsync(token);
+                var conn = await OpenWriteConnectionAsync(token);
                 DbTransaction? tx = null;
                 try
                 {
@@ -305,8 +280,10 @@ internal sealed class DbSession : IDbSession
                     var block =
                         tx is null && kind == StoreExecutionKind.Inline ? _dialect.BeginInlineWriteTransaction(conn, multiStatement) : null;
                     tx ??= block;
-                    var cmd = CreateBoundWriteCommand(conn, tx, command, kind, bind);
-                    var value = await UseWriteResourceAsync(cmd, c => execute(c, kind, multiStatement ? statements : null, token));
+                    var (cmd, cachedCmd) = CreateOwnedWriteCommand(conn, tx, command, kind, bind);
+                    var value = await UseOwnedWriteCommandAsync(cmd, cachedCmd, c =>
+                        execute(c, kind, multiStatement ? statements : null, token)
+                    );
                     if (block is not null)
                     {
                         // A conflict at this commit aborted the batch, so the batch runs again. A lost connection is
@@ -316,13 +293,13 @@ internal sealed class DbSession : IDbSession
 
                     return new ExecutedBatch<T>(conn, tx, Committed: block is not null, value);
                 }
-                catch
+                catch (Exception ex)
                 {
                     // Roll the failed attempt back here rather than leaning on a scope exit: the
                     // connection and transaction outlive this lambda on the success path, so only the
                     // throwing path may dispose them, and it must - transaction first - before a retry
                     // opens a fresh one.
-                    await DisposeFailedAttemptAsync(tx, conn);
+                    await DisposeFailedAttemptAsync(tx, conn, persistentWriter, ex);
                     throw;
                 }
             },
@@ -335,12 +312,33 @@ internal sealed class DbSession : IDbSession
         return await DeadlockRetry.RunAsync(
             async token =>
             {
-                await using (executed.Connection)
-                await using (executed.Transaction)
+                if (persistentWriter)
                 {
-                    if (executed.Transaction is not null && !executed.Committed)
+                    try
                     {
-                        await executed.Transaction.CommitAsync(token);
+                        await using (executed.Transaction)
+                        {
+                            if (executed.Transaction is not null && !executed.Committed)
+                            {
+                                await executed.Transaction.CommitAsync(token);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _ownedWriter!.RecoverAfterFailure(executed.Connection, ex);
+                        throw;
+                    }
+                }
+                else
+                {
+                    await using (executed.Connection)
+                    await using (executed.Transaction)
+                    {
+                        if (executed.Transaction is not null && !executed.Committed)
+                        {
+                            await executed.Transaction.CommitAsync(token);
+                        }
                     }
                 }
 
@@ -351,40 +349,6 @@ internal sealed class DbSession : IDbSession
             ct,
             _dialect.IsCancellation
         );
-    }
-
-    /// <summary>
-    /// Tears a failed attempt down without ever becoming the failure itself. The transaction goes first (its dispose
-    /// rolls back) and the connection goes regardless, because a rollback on a connection the database already aborted
-    /// is the likeliest thing here to throw, and losing the connection to it would leak one per failed attempt. Both
-    /// teardown failures are swallowed so the attempt's own exception propagates: DeadlockRetry classifies whatever
-    /// leaves this scope, and a dispose exception in its place would hide a transient and abandon a retry that would
-    /// have succeeded. Each is still logged at warning, since a connection that failed to dispose never returns to the pool.
-    /// </summary>
-    private async ValueTask DisposeFailedAttemptAsync(DbTransaction? tx, DbConnection conn)
-    {
-        try
-        {
-            if (tx is not null)
-            {
-                await tx.DisposeAsync();
-            }
-        }
-        catch (Exception ex)
-        {
-            ActaLog.TransactionRollbackFailed(_log, ex);
-        }
-        finally
-        {
-            try
-            {
-                await conn.DisposeAsync();
-            }
-            catch (Exception ex)
-            {
-                ActaLog.ConnectionDisposeFailed(_log, ex);
-            }
-        }
     }
 
     /// <summary>
@@ -441,17 +405,6 @@ internal sealed class DbSession : IDbSession
         }
     }
 
-    private IReadOnlyList<string>? LoadSplitStatements(DbConnection conn, StoreCommand command, StoreExecutionKind kind)
-    {
-        if (kind != StoreExecutionKind.Inline || !_dialect.SplitInlineStatements(conn))
-        {
-            return null;
-        }
-
-        var statements = SqlStatementSplitter.Split(_sql.Load(command.Operation));
-        return statements.Count > 1 ? statements : null;
-    }
-
     /// <summary>
     /// Server commands expose one business result set, after any that select no column. SQLite and outbox inline batches
     /// select the final result set. Drain completely before reporting success or committing a session-owned transaction.
@@ -461,6 +414,7 @@ internal sealed class DbSession : IDbSession
         Func<DbDataReader, T> mapRow,
         StoreExecutionKind kind,
         bool returnsPayload,
+        bool appendResultSets,
         IReadOnlyList<string>? statements,
         CancellationToken ct
     )
@@ -484,7 +438,10 @@ internal sealed class DbSession : IDbSession
                         {
                             if (reader.FieldCount > 0)
                             {
-                                rows.Clear();
+                                if (!appendResultSets)
+                                {
+                                    rows.Clear();
+                                }
                                 while (await NextRowAsync(reader))
                                 {
                                     rows.Add(MapRow(reader, mapRow));
@@ -527,10 +484,16 @@ internal sealed class DbSession : IDbSession
             {
                 do
                 {
-                    rows.Clear();
-                    while (await NextRowAsync(reader))
+                    if (reader.FieldCount > 0)
                     {
-                        rows.Add(MapRow(reader, mapRow));
+                        if (!appendResultSets)
+                        {
+                            rows.Clear();
+                        }
+                        while (await NextRowAsync(reader))
+                        {
+                            rows.Add(MapRow(reader, mapRow));
+                        }
                     }
                 } while (await reader.NextResultAsync(ct));
             }
@@ -555,69 +518,6 @@ internal sealed class DbSession : IDbSession
         });
     }
 
-    private static T MapRow<T>(DbDataReader reader, Func<DbDataReader, T> mapRow)
-    {
-        try
-        {
-            return mapRow(reader);
-        }
-        catch (Exception ex)
-        {
-            throw new ClientCommandFailure(ex);
-        }
-    }
-
-    /// <summary>
-    /// A mapper/binder/teardown exception is never evidence that the database aborted the operation.
-    /// Preserves its original public exception while excluding it from provider conflict classification.
-    /// </summary>
-    private sealed class ClientCommandFailure(Exception cause) : ActaException("Client command processing failed.", cause);
-
-    private async Task<T> UseWriteResourceAsync<TResource, T>(TResource resource, Func<TResource, Task<T>> execute)
-        where TResource : IAsyncDisposable
-    {
-        T result;
-        try
-        {
-            result = await execute(resource);
-        }
-        catch
-        {
-            try
-            {
-                await resource.DisposeAsync();
-            }
-            catch (Exception cleanup)
-            {
-                ActaLog.CommandDisposeFailed(_log, cleanup);
-            }
-            throw;
-        }
-
-        try
-        {
-            await resource.DisposeAsync();
-        }
-        catch (Exception ex)
-        {
-            throw new ClientCommandFailure(ex);
-        }
-        return result;
-    }
-
-    private static async Task<T> UnwrapClientFailureAsync<T>(Func<Task<T>> execute)
-    {
-        try
-        {
-            return await execute();
-        }
-        catch (ClientCommandFailure ex)
-        {
-            ExceptionDispatchInfo.Throw(ex.InnerException!);
-            throw;
-        }
-    }
-
     public Task<T> RunInTransactionAsync<T>(
         Func<DbTransaction, CancellationToken, Task<T>> action,
         Func<T, bool> commit,
@@ -626,7 +526,8 @@ internal sealed class DbSession : IDbSession
         RunWithRetryAsync(
             async token =>
             {
-                var connection = await OpenConnectionAsync(token);
+                var persistentWriter = _ownedWriter is not null;
+                var connection = await OpenWriteConnectionAsync(token);
                 DbTransaction? transaction = null;
                 T result;
                 try
@@ -639,12 +540,28 @@ internal sealed class DbSession : IDbSession
                         await transaction.CommitAsync(token);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
                     // Disposing the uncommitted transaction rolls it back. The attempt's own failure is the one
                     // classified and thrown, whatever its cleanup does.
-                    await DisposeFailedAttemptAsync(transaction, connection);
+                    await DisposeFailedAttemptAsync(transaction, connection, persistentWriter, ex);
                     throw;
+                }
+
+                if (persistentWriter)
+                {
+                    try
+                    {
+                        await using (transaction)
+                        {
+                            return result;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _ownedWriter!.RecoverAfterFailure(connection, ex);
+                        throw;
+                    }
                 }
 
                 await using (connection)
@@ -666,7 +583,20 @@ internal sealed class DbSession : IDbSession
         await _writeQueue.WaitAsync(ct);
         try
         {
-            return await Run(action, ct);
+            if (_ownedWriter is null)
+            {
+                return await Run(action, ct);
+            }
+
+            await _ownedWriter.EnterWriteAsync(ct);
+            try
+            {
+                return await Run(action, ct);
+            }
+            finally
+            {
+                _ownedWriter.ExitWrite();
+            }
         }
         finally
         {

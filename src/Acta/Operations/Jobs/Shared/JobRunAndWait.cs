@@ -266,9 +266,9 @@ internal static class JobRunAndWait
             ct
         );
 
-        async ValueTask<GetJobResponse?> ReadAsync(CancellationToken c)
+        async ValueTask<GetJobResponse?> ReadAsync(CancellationToken readCt)
         {
-            var snapshot = await jobs.GetAsync(job, c);
+            var snapshot = await jobs.GetAsync(job, readCt);
             if (snapshot is not null)
             {
                 check?.Invoke(snapshot);

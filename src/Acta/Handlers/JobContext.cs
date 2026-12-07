@@ -247,7 +247,7 @@ public abstract partial class JobContext
     public async Task<AlertRef> AlertAsync(
         string title,
         string message,
-        AlertSeverityCode severityCode,
+        AlertSeverityCode severityCode = AlertSeverityCode.Warning,
         string? channelName = null,
         string? deduplicationKey = null
     )
@@ -307,7 +307,7 @@ public abstract partial class JobContext
     /// <inheritdoc cref="NoteAsync(string)"/>
     /// <param name="message">The note line; truncated to the event message column width.</param>
     /// <param name="detail">
-    /// Structured context, stored as JSON. Bounded by <c>JobsOptions.MaxInlinePayloadBytes</c>, the
+    /// Structured context, stored as JSON. Bounded by <c>JobsOptions.Advanced.MaxInlinePayloadBytes</c>, the
     /// same cap as every other caller-controlled write, and a payload past it throws
     /// <see cref="PayloadTooLargeException"/> rather than truncating or surfacing a driver error.
     /// </param>

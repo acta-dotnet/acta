@@ -32,6 +32,31 @@ public abstract partial class JobContext
     }
 
     /// <summary>
+    /// Typed variant of <see cref="WaitChildAsync(EnqueueJobResponse)"/> for a <see cref="ChildJobHandle{TResult}"/>:
+    /// waits for the child to reach a terminal status and reads its <typeparamref name="TResult"/> result from the
+    /// execution whose landing settled the wait.
+    /// </summary>
+    public async Task<JobOutcome<TResult>> WaitChildAsync<TResult>(ChildJobHandle<TResult> child)
+        where TResult : notnull
+    {
+        ThrowIfInAtMostOnceStep(nameof(WaitChildAsync));
+        ValidateChild(child, nameof(child));
+        return await SettleChildAsync<TResult>(child, timeout: null);
+    }
+
+    /// <summary>
+    /// Bounded twin of <see cref="WaitChildAsync{TResult}(ChildJobHandle{TResult})"/>: on expiry the outcome reports
+    /// <see cref="JobOutcome.TimedOut"/> with no value, and Acta cancels the child and its subtree.
+    /// </summary>
+    public async Task<JobOutcome<TResult>> WaitChildAsync<TResult>(ChildJobHandle<TResult> child, TimeSpan timeout)
+        where TResult : notnull
+    {
+        ThrowIfInAtMostOnceStep(nameof(WaitChildAsync));
+        ValidateChild(child, nameof(child));
+        return await SettleChildAsync<TResult>(child, timeout);
+    }
+
+    /// <summary>
     /// Waits one child's latch, under <paramref name="timeout"/> when one is given, and answers its outcome beside the
     /// execution whose landing set the latch, whose result the typed wait reads; null when the latch names none or the
     /// wait timed out.
@@ -125,12 +150,17 @@ public abstract partial class JobContext
             );
         }
 
+        // Preload already-settled child latches in one read when joining multiple children so landed members resolve
+        // in memory without N wait_job_signal round-trips, while still iterating in caller order for pending waits.
+        var preloaded = children.Count >= 2 ? await ListSetChildLatchesCoreAsync(CancellationToken) : null;
         var outcomes = new (JobOutcome Outcome, long? ExecutionNumber)[children.Count];
         for (var i = 0; i < children.Count; i++)
         {
-            var latch = deadlineAtUtc is { } due
-                ? await WaitSignalUntilCoreAsync(RaiseChildLatch.Name(children[i].JobRef.Value), due, CancellationToken)
-                : await WaitSignalCoreAsync(RaiseChildLatch.Name(children[i].JobRef.Value), CancellationToken);
+            var latchName = RaiseChildLatch.Name(children[i].JobRef.Value);
+            var latch =
+                preloaded is not null && preloaded.TryGetValue(latchName, out var settled) ? settled
+                : deadlineAtUtc is { } due ? await WaitSignalUntilCoreAsync(latchName, due, CancellationToken)
+                : await WaitSignalCoreAsync(latchName, CancellationToken);
             outcomes[i] = await ResolveChildWaitAsync(children[i], latch);
         }
         return outcomes;
@@ -167,6 +197,14 @@ public abstract partial class JobContext
             ToWaitTimeoutSeconds(bound);
         }
     }
+
+    /// <summary>
+    /// Subclass sink: returns already-settled child latches of this job in one read, or null when no durable preload
+    /// is available, so <see cref="WaitChildGroupAsync"/> skips per-child round-trips for landed children.
+    /// </summary>
+    private protected virtual Task<IReadOnlyDictionary<string, SignalCheckpointState>?> ListSetChildLatchesCoreAsync(
+        CancellationToken ct
+    ) => Task.FromResult<IReadOnlyDictionary<string, SignalCheckpointState>?>(null);
 
     /// <summary>
     /// Subclass sink: read the group's stored absolute deadline, writing <c>db_now + timeout</c> on the

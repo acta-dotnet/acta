@@ -16,12 +16,14 @@ internal sealed class EnqueueJobsHandler(
     IOptions<JobsOptions> options
 )
 {
-    // Under SQL Server's 5,000-lock escalation threshold per index: a batch at the threshold can escalate to a table
-    // lock on jobs for its whole transaction, stalling every locking reader of jobs behind it.
-    private const int MaxRows = 1000;
-    private const long MaxPayloadBytes = 64L * 1024 * 1024;
+    /// <summary>
+    /// Under SQL Server's 5,000-lock escalation threshold per index: a batch at the threshold can escalate to a table
+    /// lock on jobs for its whole transaction, stalling every locking reader of jobs behind it.
+    /// </summary>
+    internal const int MaxRows = 1000;
+    internal const long MaxPayloadBytes = 64L * 1024 * 1024;
 
-    private readonly int _maxInlinePayloadBytes = options.Value.MaxInlinePayloadBytes;
+    private readonly int _maxInlinePayloadBytes = options.Value.Advanced.MaxInlinePayloadBytes;
 
     public async Task<EnqueueJobsResponse> HandleAsync(EnqueueJobsCommand command, CancellationToken ct)
     {
@@ -32,11 +34,28 @@ internal sealed class EnqueueJobsHandler(
             return new EnqueueJobsResponse([]);
         }
 
+        if (command.ParentFence is { } fence)
+        {
+            for (var i = 0; i < requests.Count; i++)
+            {
+                if (requests[i].ParentJobId != fence.JobId)
+                {
+                    throw new ArgumentException(
+                        $"Fenced enqueue batch request at index {i} must target parent job {fence.JobId}.",
+                        nameof(command)
+                    );
+                }
+            }
+        }
+
         // One row dispatches to the scalar path; the outcomes are contractually identical.
         if (requests.Count == 1)
         {
             return new EnqueueJobsResponse([
-                await enqueueJob.HandleAsync(new EnqueueJobCommand(requests[0], command.Transaction, JobRef: command.JobRefs?[0]), ct),
+                await enqueueJob.HandleAsync(
+                    new EnqueueJobCommand(requests[0], command.Transaction, JobRef: command.JobRefs?[0], ParentFence: command.ParentFence),
+                    ct
+                ),
             ]);
         }
 
@@ -50,7 +69,29 @@ internal sealed class EnqueueJobsHandler(
             jobRefs[i] = command.JobRefs?[i] ?? JobRef.New().Value;
         }
 
-        var outcomeRows = await JobEnqueue.ExecuteAsync(() => InsertAsync(rows, jobRefs, command.Transaction, ct));
+        return await WritePreparedAsync(prepared, rows, jobRefs, command.Transaction, command.ParentFence, ct);
+    }
+
+    /// <summary>
+    /// Writes already-prepared, deduplication-checked rows without running <see cref="Prepare"/> a second time.
+    /// </summary>
+    internal Task<EnqueueJobsResponse> HandlePreparedAsync(
+        EnqueueJobRequest[] prepared,
+        JobEnqueueValues[] rows,
+        Guid[] jobRefs,
+        CancellationToken ct
+    ) => WritePreparedAsync(prepared, rows, jobRefs, transaction: null, parentFence: null, ct);
+
+    private async Task<EnqueueJobsResponse> WritePreparedAsync(
+        EnqueueJobRequest[] prepared,
+        JobEnqueueValues[] rows,
+        Guid[] jobRefs,
+        DbTransaction? transaction,
+        ExecutionFence? parentFence,
+        CancellationToken ct
+    )
+    {
+        var outcomeRows = await JobEnqueue.ExecuteAsync(() => InsertAsync(rows, jobRefs, transaction, parentFence, ct));
         if (outcomeRows.Count != rows.Length)
         {
             throw new InvalidOperationException(
@@ -65,7 +106,7 @@ internal sealed class EnqueueJobsHandler(
             outcomes[row.Ordinal] = new EnqueueJobResponse(row.JobId, row.JobRef, row.Action);
         }
 
-        if (command.Transaction is null)
+        if (transaction is null)
         {
             await WakeNamespacesAsync(prepared, outcomes, ct);
         }
@@ -74,13 +115,15 @@ internal sealed class EnqueueJobsHandler(
     }
 
     /// <summary>
-    /// One <c>enqueue_jobs</c> call, through <paramref name="transaction"/> when it is set; the refs align with the
-    /// rows by position and each outcome carries its input ordinal.
+    /// One <c>enqueue_jobs</c> call, through <paramref name="transaction"/> when it is set, under
+    /// <paramref name="parentFence"/> when a running handler starts a child batch; the refs align with the rows by
+    /// position and each outcome carries its input ordinal.
     /// </summary>
     internal Task<IReadOnlyList<EnqueueJobsRow>> InsertAsync(
         IReadOnlyList<JobEnqueueValues> rows,
         IReadOnlyList<Guid> jobRefs,
         DbTransaction? transaction,
+        ExecutionFence? parentFence,
         CancellationToken ct
     )
     {
@@ -90,7 +133,13 @@ internal sealed class EnqueueJobsHandler(
             ? session.ExecuteAsync(command, Bind, map, ct)
             : session.ExecuteInTransactionAsync(transaction, command, Bind, map, ct);
 
-        void Bind(DbCommand cmd) => session.Dialect.BindEnqueueJobs(cmd, rows, jobRefs, session.Schema);
+        // Bound after the dialect's batch parameters, as the routine's two last arguments.
+        void Bind(DbCommand cmd)
+        {
+            session.Dialect.BindEnqueueJobs(cmd, rows, jobRefs, session.Schema);
+            cmd.Add(session.Dialect, ActaSchema.Sql.ParentExecutionNumber, parentFence?.ExecutionNumber);
+            cmd.Add(session.Dialect, ActaSchema.Sql.ParentWorkerId, parentFence?.WorkerId);
+        }
     }
 
     /// <summary>Prepares every row against the batch limits, then rejects same-batch duplicate keys.</summary>
@@ -112,7 +161,7 @@ internal sealed class EnqueueJobsHandler(
         long payloadBytes = 0;
         for (var i = 0; i < requests.Count; i++)
         {
-            (prepared[i], rows[i]) = JobEnqueue.Prepare(requests[i], $"{nameof(requests)}[{i}]", maxInlinePayloadBytes);
+            (prepared[i], rows[i]) = JobEnqueue.Prepare(requests[i], $"jobs[{i}]", maxInlinePayloadBytes);
             payloadBytes += rows[i].Input.Data.Length;
         }
 

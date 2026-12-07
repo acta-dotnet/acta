@@ -149,7 +149,8 @@ internal sealed class JobsOperations(
 
     public Task<GetJobResponse?> GetAsync(JobLookup job, CancellationToken ct = default) => getJob.HandleAsync(new GetJobQuery(job), ct);
 
-    public Task<ListJobsResponse> ListAsync(ListJobsQuery query, CancellationToken ct = default) => listJobs.HandleAsync(query, ct);
+    public Task<ListJobsResponse> ListAsync(ListJobsQuery? query = null, CancellationToken ct = default) =>
+        listJobs.HandleAsync(query ?? new ListJobsQuery(), ct);
 
     public Task<ExplainJobResponse?> ExplainAsync(JobLookup job, CancellationToken ct = default) =>
         explainJob.HandleAsync(new ExplainJobQuery(job), ct);
@@ -354,6 +355,24 @@ internal sealed class JobsOperations(
     /// <summary>A child enqueue of an explicit route, under its parent's fence like the typed one.</summary>
     internal Task<EnqueueJobResponse> EnqueueChildAsync(EnqueueJobRequest request, ExecutionFence parent, CancellationToken ct) =>
         enqueueJob.HandleAsync(new EnqueueJobCommand(request, ParentFence: parent), ct);
+
+    /// <summary>Maximum payload bytes accepted in a single <c>enqueue_jobs</c> batch.</summary>
+    internal const int MaxBatchRows = EnqueueJobsHandler.MaxRows;
+    internal const long MaxBatchPayloadBytes = EnqueueJobsHandler.MaxPayloadBytes;
+
+    /// <summary>Builds a child enqueue request from a typed input or generated call without executing it.</summary>
+    internal EnqueueJobRequest BuildChildRequest<TInput>(TInput input, JobEnqueueOptions options)
+        where TInput : notnull => routing.FromInput(input, options);
+
+    /// <summary>
+    /// Enqueues a batch of children from their parent's running handler in one fenced statement, so an attempt that
+    /// lost the parent starts none of them.
+    /// </summary>
+    internal Task<EnqueueJobsResponse> EnqueueJobsAsync(
+        IReadOnlyList<EnqueueJobRequest> requests,
+        ExecutionFence parent,
+        CancellationToken ct
+    ) => enqueueJobs.HandleAsync(new EnqueueJobsCommand(requests, ParentFence: parent), ct);
 
     /// <summary>The batch enqueue under the ref given at each request's position instead of a fresh one.</summary>
     internal Task<EnqueueJobsResponse> EnqueueJobsAsync(

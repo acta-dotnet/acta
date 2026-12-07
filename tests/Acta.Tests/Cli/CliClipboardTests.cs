@@ -634,7 +634,8 @@ public class CliRunnerClipboardTests
         public ILedger Ledger => this;
         public DbProvider? Provider => DbProvider.Sqlite;
 
-        public Task<ListJobsResponse> ListAsync(ListJobsQuery query, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<ListJobsResponse> ListAsync(ListJobsQuery? query = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
 
         /// <summary>The job carries no retained events; whether it still exists is the status read.</summary>
         public Task<ListEventsResponse> ListEventsAsync(ListEventsQuery query, CancellationToken ct = default) =>

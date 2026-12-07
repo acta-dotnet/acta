@@ -47,7 +47,7 @@ public sealed class RuntimeJobContextLockReleaseTests
             executionStore: null!,
             new ThrowingSerializerRegistry(),
             locks,
-            cancellationToken: CancellationToken.None,
+            ct: CancellationToken.None,
             firing: null,
             deadlineAtUtc: null,
             log: logger

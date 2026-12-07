@@ -133,7 +133,9 @@ public sealed class EnqueueJobsRejectionSpec : ActaRuntimeTestBase<ConformanceFi
             [Row(null, new AddNumbers(2, 2), [new TagInput("probe", "taken-ref")]), Row(null, new AddNumbers(3, 3))]
         );
 
-        await Assert.ThrowsAnyAsync<Exception>(() => enqueueJobs.InsertAsync(rows, [taken.JobRef.Value, JobRef.New().Value], null, ct));
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            enqueueJobs.InsertAsync(rows, [taken.JobRef.Value, JobRef.New().Value], null, null, ct)
+        );
 
         Assert.Equal(before, await CountJobsAsync(ct));
         Assert.Empty(await Db.From<TagEntity>().Where(t => t.TagName == "probe").ToListAsync(ct));

@@ -4,91 +4,184 @@ namespace Acta;
 
 /// <summary>
 /// Default <see cref="IWorkerWakeup"/>, registered unconditionally (an enqueue-only process publishes to no waiters):
-/// same-process signaling with one <see cref="AsyncWakeSignal"/> per channel name, and an
+/// same-process signaling with one <see cref="AsyncWakeSignal"/> per channel, and an
 /// <see cref="WorkerWakeupChannel.AllWorkerNamespaces"/> wake sets each known non-job channel. Worker-namespace
-/// channels (a bounded keyspace) allocate on publish, so a keyed wake ahead of the first wait latches; job-completion
-/// channels (unbounded) never allocate on publish and are removed when the last waiter leaves, so per-job wakes cannot
-/// grow the dictionary; a removal racing a new waiter loses it to the poll floor, by design. Cross-process reach needs a transport.
+/// channels allocate on publish so a wake ahead of the first wait latches; job-completion waiters live in a numeric
+/// dictionary, broadcast to every concurrent waiter on completion, and are removed when the last waiter leaves.
+/// Cross-process reach needs a transport.
 /// </summary>
 internal sealed class InProcessWakeup : IWorkerWakeup
 {
     private sealed class Entry(WorkerWakeupChannelKind kind)
     {
+        private const int Retired = -1;
+
         public readonly AsyncWakeSignal Signal = new();
         public readonly WorkerWakeupChannelKind Kind = kind;
-        public int Waiters;
+        private int _waiters;
+
+        /// <summary>
+        /// Claims a waiter slot unless another thread already retired this entry for dictionary removal.
+        /// </summary>
+        public bool TryEnter()
+        {
+            while (true)
+            {
+                var current = Volatile.Read(ref _waiters);
+                if (current < 0)
+                {
+                    return false;
+                }
+
+                if (Interlocked.CompareExchange(ref _waiters, current + 1, current) == current)
+                {
+                    return true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Releases a waiter slot; returns <c>true</c> only for the sole waiter that transitions the entry to
+        /// <see cref="Retired"/> so the caller can remove it from the dictionary without racing a new arrival.
+        /// </summary>
+        public bool ReleaseAndTryRetire()
+        {
+            while (true)
+            {
+                var current = Volatile.Read(ref _waiters);
+                var next = current == 1 ? Retired : current - 1;
+                if (Interlocked.CompareExchange(ref _waiters, next, current) == current)
+                {
+                    return next == Retired;
+                }
+            }
+        }
     }
 
     private readonly ConcurrentDictionary<string, Entry> _channels = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<long, Entry> _jobWaiters = new();
+    private int _jobWaiterCount;
 
-    public ValueTask WakeAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, CancellationToken ct = default)
+    /// <summary>True while at least one local caller is awaiting a job-completion wake.</summary>
+    internal bool HasJobWaiters => Volatile.Read(ref _jobWaiterCount) > 0;
+
+    /// <summary>Wakes every local waiter for <paramref name="jobId"/> without formatting a channel string.</summary>
+    internal void WakeJob(long jobId)
+    {
+        if (Volatile.Read(ref _jobWaiterCount) > 0 && _jobWaiters.TryGetValue(jobId, out var entry))
+        {
+            entry.Signal.SetAll();
+        }
+    }
+
+    /// <summary>Synchronously wakes local waiters for <paramref name="channel"/> without allocating a task.</summary>
+    internal void WakeLocal(WorkerWakeupChannel channel)
     {
         if (channel.Kind == WorkerWakeupChannelKind.AllWorkerNamespaces)
         {
             foreach (var entry in _channels.Values)
             {
-                if (entry.Kind != WorkerWakeupChannelKind.JobCompletion)
-                {
-                    entry.Signal.Set();
-                }
+                entry.Signal.Set();
             }
         }
         else if (channel.AllocatesOnPublish)
         {
             _channels.GetOrAdd(channel.Name, static (_, kind) => new Entry(kind), channel.Kind).Signal.Set();
         }
-        else if (_channels.TryGetValue(channel.Name, out var entry))
+        else if (Volatile.Read(ref _jobWaiterCount) > 0 && TryParseJobId(channel.Name, out var jobId))
         {
-            entry.Signal.Set();
+            if (_jobWaiters.TryGetValue(jobId, out var entry))
+            {
+                entry.Signal.SetAll();
+            }
         }
+    }
 
+    public ValueTask WakeAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, CancellationToken ct = default)
+    {
+        WakeLocal(channel);
         return ValueTask.CompletedTask;
     }
 
-    public async ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct)
+    public ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct)
     {
-        var entry = _channels.GetOrAdd(channel.Name, static (_, kind) => new Entry(kind), channel.Kind);
         if (channel.AllocatesOnPublish)
         {
-            return await entry.Signal.WaitAsync(timeout, ct);
+            var entry = _channels.GetOrAdd(channel.Name, static (_, kind) => new Entry(kind), channel.Kind);
+            return entry.Signal.WaitAsync(timeout, ct);
         }
 
-        // Unbounded keyspace: the waiter owns the entry's lifetime. The keyed Remove only removes
-        // THIS entry instance, so a fresh entry created by a racing waiter survives.
-        Interlocked.Increment(ref entry.Waiters);
+        if (!TryParseJobId(channel.Name, out var jobId))
+        {
+            return new ValueTask<WorkerWakeupWaitStatus>(WorkerWakeupWaitStatus.TimedOut);
+        }
+
+        return WaitJobAsync(jobId, timeout, ct);
+    }
+
+    private async ValueTask<WorkerWakeupWaitStatus> WaitJobAsync(long jobId, TimeSpan timeout, CancellationToken ct)
+    {
+        Entry entry;
+        while (true)
+        {
+            var candidate = _jobWaiters.GetOrAdd(jobId, static _ => new Entry(WorkerWakeupChannelKind.JobCompletion));
+            if (candidate.TryEnter())
+            {
+                entry = candidate;
+                break;
+            }
+
+            // A departing waiter retired this entry and is still removing it; help evict it and register a live one.
+            ((ICollection<KeyValuePair<long, Entry>>)_jobWaiters).Remove(new KeyValuePair<long, Entry>(jobId, candidate));
+        }
+
+        Interlocked.Increment(ref _jobWaiterCount);
         try
         {
             return await entry.Signal.WaitAsync(timeout, ct);
         }
         finally
         {
-            if (Interlocked.Decrement(ref entry.Waiters) == 0)
+            Interlocked.Decrement(ref _jobWaiterCount);
+            if (entry.ReleaseAndTryRetire())
             {
-                ((ICollection<KeyValuePair<string, Entry>>)_channels).Remove(new KeyValuePair<string, Entry>(channel.Name, entry));
+                ((ICollection<KeyValuePair<long, Entry>>)_jobWaiters).Remove(new KeyValuePair<long, Entry>(jobId, entry));
             }
         }
+    }
+
+    private static bool TryParseJobId(string name, out long jobId)
+    {
+        if (
+            name.StartsWith(WorkerWakeupChannel.JobCompletionPrefix, StringComparison.Ordinal)
+            && long.TryParse(name.AsSpan(WorkerWakeupChannel.JobCompletionPrefix.Length), out jobId)
+            && jobId > 0
+        )
+        {
+            return true;
+        }
+        jobId = 0;
+        return false;
     }
 }
 
 /// <summary>
-/// Auto-reset, coalescing async wake event. <see cref="Set"/> completes one pending waiter; with none pending it
-/// latches one pending wake so the next <see cref="WaitAsync"/> returns immediately once, so a wake raced against an
-/// in-flight re-read pass is never lost, and many sets between waits collapse onto that one. A waiter that times
-/// out or is cancelled retires its own completion source under the gate, and <see cref="Set"/> skips retired waiters,
-/// retrying until it wakes a live one or latches; completed heads are swept on enqueue so an idle loop's repeated
-/// timeouts never grow the queue, and the delay task is cancelled on a wake, so no timer outlives its wait.
+/// Auto-reset, coalescing async wake event. <see cref="Set"/> completes one pending waiter (or latches one wake when
+/// none is pending); <see cref="SetAll"/> broadcasts to every pending waiter.
 /// </summary>
 internal sealed class AsyncWakeSignal
 {
-    private readonly Queue<TaskCompletionSource> _waiters = new();
+    private static readonly TimeSpan MaxWaitTimeout = TimeSpan.FromMilliseconds(int.MaxValue - 1);
+
     private readonly System.Threading.Lock _gate = new();
+    private readonly Queue<TaskCompletionSource> _waiters = new();
     private bool _latched;
 
     public void Set()
     {
         while (true)
         {
-            TaskCompletionSource? candidate;
+            TaskCompletionSource? candidate = null;
             lock (_gate)
             {
                 while (_waiters.Count > 0 && _waiters.Peek().Task.IsCompleted)
@@ -96,13 +189,15 @@ internal sealed class AsyncWakeSignal
                     _waiters.Dequeue();
                 }
 
-                if (_waiters.Count == 0)
+                if (_waiters.Count > 0)
+                {
+                    candidate = _waiters.Dequeue();
+                }
+                else
                 {
                     _latched = true;
                     return;
                 }
-
-                candidate = _waiters.Dequeue();
             }
 
             // A false result means the waiter retired itself between dequeue and here; loop so the
@@ -114,7 +209,46 @@ internal sealed class AsyncWakeSignal
         }
     }
 
-    public async ValueTask<WorkerWakeupWaitStatus> WaitAsync(TimeSpan timeout, CancellationToken ct)
+    public void SetAll()
+    {
+        while (true)
+        {
+            List<TaskCompletionSource>? candidates = null;
+            lock (_gate)
+            {
+                while (_waiters.Count > 0)
+                {
+                    var candidate = _waiters.Dequeue();
+                    if (!candidate.Task.IsCompleted)
+                    {
+                        (candidates ??= []).Add(candidate);
+                    }
+                }
+
+                if (candidates is null)
+                {
+                    _latched = true;
+                    return;
+                }
+            }
+
+            var wokeAny = false;
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                if (candidates[i].TrySetResult())
+                {
+                    wokeAny = true;
+                }
+            }
+
+            if (wokeAny)
+            {
+                return;
+            }
+        }
+    }
+
+    public ValueTask<WorkerWakeupWaitStatus> WaitAsync(TimeSpan timeout, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
@@ -124,7 +258,7 @@ internal sealed class AsyncWakeSignal
             if (_latched)
             {
                 _latched = false;
-                return WorkerWakeupWaitStatus.Signaled;
+                return new ValueTask<WorkerWakeupWaitStatus>(WorkerWakeupWaitStatus.Signaled);
             }
 
             while (_waiters.Count > 0 && _waiters.Peek().Task.IsCompleted)
@@ -136,25 +270,36 @@ internal sealed class AsyncWakeSignal
             _waiters.Enqueue(waiter);
         }
 
-        using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var delay = Task.Delay(timeout, delayCts.Token);
-        var winner = await Task.WhenAny(waiter.Task, delay);
-        if (winner == waiter.Task)
-        {
-            // Cancel the delay so its timer dies now. A cancelled Task.Delay left unawaited is safe:
-            // it transitions to Canceled, which never surfaces as an unobserved fault.
-            await delayCts.CancelAsync();
-            return WorkerWakeupWaitStatus.Signaled;
-        }
-
-        // Timeout or cancellation: retire the waiter so a Set after this point latches. A failed
-        // retire means Set won the race; consume that wake rather than dropping it.
-        if (!waiter.TrySetCanceled(ct))
-        {
-            return WorkerWakeupWaitStatus.Signaled;
-        }
-
-        ct.ThrowIfCancellationRequested();
-        return WorkerWakeupWaitStatus.TimedOut;
+        return WaitQueuedAsync(waiter, timeout, ct);
     }
+
+    private static async ValueTask<WorkerWakeupWaitStatus> WaitQueuedAsync(
+        TaskCompletionSource waiter,
+        TimeSpan timeout,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            await waiter.Task.WaitAsync(NormalizeTimeout(timeout), ct);
+            return WorkerWakeupWaitStatus.Signaled;
+        }
+        catch (TimeoutException)
+        {
+            return waiter.TrySetCanceled(CancellationToken.None) ? WorkerWakeupWaitStatus.TimedOut : WorkerWakeupWaitStatus.Signaled;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            if (!waiter.TrySetCanceled(ct))
+            {
+                return WorkerWakeupWaitStatus.Signaled;
+            }
+            throw;
+        }
+    }
+
+    private static TimeSpan NormalizeTimeout(TimeSpan timeout) =>
+        timeout == Timeout.InfiniteTimeSpan || timeout > MaxWaitTimeout ? Timeout.InfiniteTimeSpan
+        : timeout < TimeSpan.Zero ? TimeSpan.Zero
+        : timeout;
 }

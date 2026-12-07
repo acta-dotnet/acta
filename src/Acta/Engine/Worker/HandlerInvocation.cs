@@ -158,6 +158,11 @@ internal sealed class HandlerInvocation(
         RuntimeJobContext jobContext
     )
     {
+        if (pipeline.IsEmpty && !DebugBreak.Requested)
+        {
+            return descriptor.Invoker(attemptServices, requestObject, jobContext, jobContext.CancellationToken);
+        }
+
         ValueTask<JobHandlerOutput> handlerInvocation()
         {
             // CLI 'jobs debug --break': raise the debugger and stop right here, so step-into
@@ -373,7 +378,7 @@ internal sealed class HandlerInvocation(
         }
 
         var serializer = serializers.Resolve(job.InputFormatId);
-        var payload = JobPayload.Trusted(serializer.Format, job.Input.ToArray());
+        var payload = JobPayload.Trusted(serializer.Format, job.Input);
         return descriptor.DeserializeInput(serializer, payload);
     }
 }

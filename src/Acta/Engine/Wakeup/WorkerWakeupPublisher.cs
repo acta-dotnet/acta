@@ -15,6 +15,37 @@ internal sealed class WorkerWakeupPublisher(IWorkerWakeup wakeup, ILogger<Worker
 {
     private readonly ILogger _log = (ILogger?)log ?? NullLogger.Instance;
 
+    /// <summary>
+    /// Wakes job-completion waiters for <paramref name="jobId"/>, bypassing channel string formatting when only the
+    /// in-process wake transport is active.
+    /// </summary>
+    public ValueTask WakeJobCompletionAsync(long jobId, CancellationToken ct = default)
+    {
+        if (wakeup is InProcessWakeup inProcess)
+        {
+            try
+            {
+                metrics?.RecordWakeupPublish(null, "job-completion", "job-finished");
+                if (inProcess.HasJobWaiters)
+                {
+                    inProcess.WakeJob(jobId);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    metrics?.RecordWakeupPublishFailure(null, "job-completion", "job-finished", ex.GetType().Name);
+                    ActaLog.WakePublishFailed(_log, ex, WorkerWakeupChannel.JobCompletion(jobId).Name);
+                }
+                catch (Exception) { }
+            }
+            return ValueTask.CompletedTask;
+        }
+
+        return WakeAsync(WorkerWakeupChannel.JobCompletion(jobId), WorkerWakeupReason.JobFinished, ct);
+    }
+
     public async ValueTask WakeAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, CancellationToken ct = default)
     {
         try
