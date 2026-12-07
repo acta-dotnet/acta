@@ -8,17 +8,16 @@ using NpgsqlTypes;
 namespace Acta.Postgres;
 
 /// <summary>
-/// PostgreSQL <see cref="ISqlDialect"/>: pooled <see cref="NpgsqlDataSource"/> connections with auto-prepare,
-/// generic parameter coercion, and zero-LINQ routine binding.
+/// PostgreSQL <see cref="ISqlDialect"/>: pooled <see cref="NpgsqlConnection"/> instances with default
+/// <c>Max Auto Prepare=64</c>, generic parameter coercion, and zero-LINQ routine binding.
 /// </summary>
-internal sealed partial class PostgresDialect : ISqlDialect, IDisposable, IAsyncDisposable
+internal sealed partial class PostgresDialect : ISqlDialect
 {
+    private const int DefaultMaxAutoPrepare = 64;
+
     internal static ISqlDialect SharedOutboxInner { get; } = new PostgresDialect();
 
-    private readonly object _ownershipGate = new();
-    private readonly ConcurrentDictionary<string, (string EffectiveKey, NpgsqlDataSource Source)> _ownedDataSources = new(
-        StringComparer.Ordinal
-    );
+    private readonly ConcurrentDictionary<string, string> _effectiveConnectionStrings = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Schema, string Routine, int Count), CachedRoutine> _routineCommands = new();
 
     public DbProvider Provider => DbProvider.Postgres;
@@ -43,66 +42,26 @@ internal sealed partial class PostgresDialect : ISqlDialect, IDisposable, IAsync
         );
 
     public DbConnection CreateConnection(string connectionString) =>
-        string.IsNullOrWhiteSpace(connectionString)
-            ? new NpgsqlConnection(connectionString)
-            : DataSourceFor(connectionString).CreateConnection();
+        new NpgsqlConnection(
+            string.IsNullOrWhiteSpace(connectionString)
+                ? connectionString
+                : _effectiveConnectionStrings.GetOrAdd(connectionString, static cs => ApplyAutoPrepareDefault(cs))
+        );
 
-    internal NpgsqlDataSource DataSourceFor(string connectionString)
+    /// <summary>
+    /// Enables statement auto-prepare by default so hot routines skip parse and describe overhead. Callers behind a
+    /// transaction pooler that disallows prepared statements keep control by passing <c>Max Auto Prepare=0</c>.
+    /// </summary>
+    internal static string ApplyAutoPrepareDefault(string connectionString)
     {
-        if (_ownedDataSources.TryGetValue(connectionString, out var existing))
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        if (builder.ShouldSerialize("Max Auto Prepare"))
         {
-            return existing.Source;
+            return connectionString;
         }
 
-        lock (_ownershipGate)
-        {
-            if (_ownedDataSources.TryGetValue(connectionString, out existing))
-            {
-                return existing.Source;
-            }
-
-            var acquired = PostgresDataSourceCache.Acquire(connectionString);
-            _ownedDataSources[connectionString] = acquired;
-            return acquired.Source;
-        }
-    }
-
-    internal static string ApplyAutoPrepareDefault(string connectionString) =>
-        PostgresDataSourceCache.ApplyAutoPrepareDefault(connectionString);
-
-    public void Dispose()
-    {
-        var keys = TakeOwnedKeys();
-        if (keys.Length > 0)
-        {
-            PostgresDataSourceCache.Release(keys);
-        }
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        var keys = TakeOwnedKeys();
-        return keys.Length > 0 ? PostgresDataSourceCache.ReleaseAsync(keys) : ValueTask.CompletedTask;
-    }
-
-    private string[] TakeOwnedKeys()
-    {
-        lock (_ownershipGate)
-        {
-            if (_ownedDataSources.IsEmpty)
-            {
-                return [];
-            }
-
-            var keys = new string[_ownedDataSources.Count];
-            var i = 0;
-            foreach (var entry in _ownedDataSources.Values)
-            {
-                keys[i++] = entry.EffectiveKey;
-            }
-            _ownedDataSources.Clear();
-            return keys;
-        }
+        builder.MaxAutoPrepare = DefaultMaxAutoPrepare;
+        return builder.ConnectionString;
     }
 
     public ValueTask VerifyOwnedConnectionAsync(DbConnection connection, CancellationToken ct) =>

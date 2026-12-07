@@ -202,7 +202,7 @@ public interface IJobs
     Task<GetJobResponse?> GetAsync(JobLookup job, CancellationToken ct = default);
 
     /// <summary>List jobs newest first, optionally filtered by namespace, status, definition, tenant, correlation id, or tags.</summary>
-    Task<ListJobsResponse> ListAsync(ListJobsQuery query, CancellationToken ct = default);
+    Task<ListJobsResponse> ListAsync(ListJobsQuery? query = null, CancellationToken ct = default);
 
     /// <summary>
     /// Explain the durable state of the job identified by <paramref name="job"/> in plain English:

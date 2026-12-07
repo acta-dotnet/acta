@@ -47,7 +47,26 @@ internal sealed class PeerLedgers(IServiceProvider host, IReadOnlyDictionary<str
             );
         }
 
-        return _built.GetOrAdd(name, _ => new Lazy<ServiceProvider>(() => Build(peer))).Value.GetRequiredService<JobsOperations>();
+        var entry = _built.GetOrAdd(
+            name,
+            static (_, state) =>
+                new Lazy<ServiceProvider>(() => state.Self.Build(state.Peer), LazyThreadSafetyMode.ExecutionAndPublication),
+            (Self: this, Peer: peer)
+        );
+        try
+        {
+            return entry.Value.GetRequiredService<JobsOperations>();
+        }
+        catch
+        {
+            // Evict a faulted entry so a transient build failure never poisons the peer for later callers; dispose any
+            // provider already created if resolving JobsOperations failed after Build succeeded.
+            if (_built.TryRemove(new KeyValuePair<string, Lazy<ServiceProvider>>(name, entry)) && entry.IsValueCreated)
+            {
+                entry.Value.Dispose();
+            }
+            throw;
+        }
     }
 
     private ServiceProvider Build(LedgerBuilder peer)

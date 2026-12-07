@@ -96,4 +96,10 @@ public interface IActaBuilder
     /// lines are <c>UseApi</c> alone, and it runs no worker. Nothing connects at startup; the CLI serves the host's ledger.
     /// </summary>
     IActaBuilder AddLedger(string name, Action<ILedgerBuilder> configure);
+
+    /// <summary>
+    /// Disables automatic command-line takeover when the process is invoked with a leading <c>jobs</c> subcommand,
+    /// so consumer CLI tools that define their own <c>jobs</c> command are not intercepted by Acta.
+    /// </summary>
+    IActaBuilder DisableCli();
 }

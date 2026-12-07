@@ -31,27 +31,21 @@ public sealed class PostgresDialectTests
     }
 
     [Fact]
-    public void DataSourceFor_shares_one_data_source_across_dialect_instances_until_all_dispose()
+    public void CreateConnection_applies_auto_prepare_default_and_respects_explicit_zero()
     {
-        const string cs = "Host=localhost;Database=acta_shared_pool_test;Username=postgres";
-        using var first = new PostgresDialect();
-        using var second = new PostgresDialect();
+        var dialect = new PostgresDialect();
+        using var defaulted = (NpgsqlConnection)dialect.CreateConnection("Host=localhost;Database=acta_test;Username=postgres");
+        Assert.Equal(64, new NpgsqlConnectionStringBuilder(defaulted.ConnectionString).MaxAutoPrepare);
 
-        var source1 = first.DataSourceFor(cs);
-        var source2 = second.DataSourceFor(cs);
-
-        Assert.Same(source1, source2);
-
-        first.Dispose();
-        // Still owned by second, so creating a connection succeeds.
-        using var conn = second.CreateConnection(cs);
-        Assert.IsType<NpgsqlConnection>(conn);
+        using var disabled = (NpgsqlConnection)
+            dialect.CreateConnection("Host=localhost;Database=acta_test;Username=postgres;Max Auto Prepare=0");
+        Assert.Equal(0, new NpgsqlConnectionStringBuilder(disabled.ConnectionString).MaxAutoPrepare);
     }
 
     [Fact]
-    public void CreateConnection_with_empty_connection_string_returns_unopened_connection_without_data_source()
+    public void CreateConnection_with_empty_connection_string_returns_unopened_connection()
     {
-        using var dialect = new PostgresDialect();
+        var dialect = new PostgresDialect();
         using var conn = dialect.CreateConnection(string.Empty);
         using var cmd = conn.CreateCommand();
 
@@ -62,7 +56,7 @@ public sealed class PostgresDialectTests
     [Fact]
     public void ConfigureRoutineCommand_caches_command_text_and_respects_parameter_shape()
     {
-        using var dialect = new PostgresDialect();
+        var dialect = new PostgresDialect();
         using var cmd1 = new NpgsqlCommand();
         cmd1.Parameters.AddWithValue("@p_a", 1);
         cmd1.Parameters.AddWithValue("@p_b", 2);
@@ -86,7 +80,7 @@ public sealed class PostgresDialectTests
     [Fact]
     public void BindEnqueueJobs_sets_p_plain_only_when_every_row_is_plain()
     {
-        using var dialect = new PostgresDialect();
+        var dialect = new PostgresDialect();
         var plainRow = new JobEnqueueValues("ns", "job", JobPayload.None);
         var keyedRow = plainRow with { IdempotencyKey = "k1" };
         var lanedRow = plainRow with { Lane = "lane-1" };
@@ -105,7 +99,7 @@ public sealed class PostgresDialectTests
     [Fact]
     public void BindHeldLeases_and_BindCompleteExecutions_bind_all_arrays_without_linq()
     {
-        using var dialect = new PostgresDialect();
+        var dialect = new PostgresDialect();
         using var leaseCmd = new NpgsqlCommand();
         var token = Guid.NewGuid();
         dialect.BindHeldLeases(leaseCmd, [(10L, 2L), (20L, 3L)], [new LockToken(LockKindCode.Concurrency, "k", 0, token)]);

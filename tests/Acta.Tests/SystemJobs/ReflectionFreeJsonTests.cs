@@ -110,7 +110,7 @@ public sealed class ReflectionFreeJsonTests
             executionStore: services.GetRequiredService<ExecutionOperations>(),
             services.GetRequiredService<IJobPayloadSerializerRegistry>(),
             services.GetRequiredService<LocksOperations>(),
-            cancellationToken: ct,
+            ct: ct,
             firing: null,
             deadlineAtUtc: null
         );

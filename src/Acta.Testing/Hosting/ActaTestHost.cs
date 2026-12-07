@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -23,7 +21,7 @@ public static class ActaTestHost
     /// <summary>
     /// Build and initialize a test host. <paramref name="configureJobs"/> receives the
     /// <see cref="IActaBuilder"/> and the schema to offer the provider; the integrator calls e.g.
-    /// <c>j.UsePostgres(opts =&gt; { opts.ConnectionString = …; opts.Schema = schema; opts.MigrateOnStartup = true; }).AddWorker&lt;TManifest&gt;()</c>.
+    /// <c>j.UsePostgres(opts =&gt; { opts.ConnectionString = "..."; opts.Schema = schema; opts.MigrateOnStartup = true; }).AddWorker&lt;TManifest&gt;()</c>.
     /// <para>
     /// Set the provider's <c>MigrateOnStartup</c> whenever the host owns its schema: nothing has
     /// provisioned a throwaway schema, so without it the bootstrap's migration-history preflight throws
@@ -130,6 +128,147 @@ public static class ActaTestHost
 
             var outcome = await runtime.RunOnceAsync(jobId, ct);
             return (ActaRunStatus)(byte)outcome;
+        }
+
+        public async Task<int> DrainAsync(int maxTicks = 100, CancellationToken ct = default)
+        {
+            EnsureHasWorkers(nameof(DrainAsync));
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTicks);
+
+            var ticks = 0;
+            while (ticks < maxTicks)
+            {
+                var madeProgress = false;
+                foreach (var runtime in runtimes)
+                {
+                    foreach (var ns in runtime.RegisteredNamespaceIds.Keys)
+                    {
+                        if (await runtime.RunOnceAsync(ns, ct) != RunOnceStatus.NothingClaimed)
+                        {
+                            ticks++;
+                            madeProgress = true;
+                            if (ticks >= maxTicks)
+                            {
+                                break;
+                            }
+                        }
+                    }
+
+                    if (ticks >= maxTicks)
+                    {
+                        break;
+                    }
+                }
+
+                if (!madeProgress)
+                {
+                    return ticks;
+                }
+            }
+
+            if (await HasDueReadyWorkAsync(ct))
+            {
+                throw new InvalidOperationException(
+                    $"DrainAsync reached maxTicks ({maxTicks}) with work still claimable. Increase maxTicks or check for re-arming loops."
+                );
+            }
+
+            return ticks;
+        }
+
+        public async Task<GetJobResponse> RunToCompletionAsync(JobLookup job, int maxTicks = 100, CancellationToken ct = default)
+        {
+            EnsureHasWorkers(nameof(RunToCompletionAsync));
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTicks);
+
+            var jobId = await JobIdAsync(job, ct);
+            var lookup = JobLookup.ById(jobId);
+            for (var ticks = 0; ticks < maxTicks; ticks++)
+            {
+                var current = await Jobs.GetAsync(lookup, ct) ?? throw NoSuchJob(job);
+                if (current.Status.IsFinished)
+                {
+                    return current;
+                }
+
+                var madeProgress = false;
+                if (
+                    current.Status == JobStatusCode.Ready
+                    || (current.Status == JobStatusCode.Suspended && current.NextRunAtUtc is not null)
+                )
+                {
+                    var targetRuntime = ResolveRuntime(current.JobNamespace);
+                    madeProgress = await targetRuntime.RunOnceAsync(current.JobNamespace, jobId, ct) != RunOnceStatus.NothingClaimed;
+                }
+
+                if (!madeProgress)
+                {
+                    foreach (var runtime in runtimes)
+                    {
+                        foreach (var ns in runtime.RegisteredNamespaceIds.Keys)
+                        {
+                            if (await runtime.RunOnceAsync(ns, ct) != RunOnceStatus.NothingClaimed)
+                            {
+                                madeProgress = true;
+                                break;
+                            }
+                        }
+
+                        if (madeProgress)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                if (!madeProgress)
+                {
+                    var after = await Jobs.GetAsync(lookup, ct) ?? throw NoSuchJob(job);
+                    return after.Status.IsFinished
+                        ? after
+                        : throw new InvalidOperationException(
+                            $"Job {after.JobRef} ('{after.JobName}') is {after.Status} and no work is claimable."
+                        );
+                }
+            }
+
+            var final = await Jobs.GetAsync(lookup, ct) ?? throw NoSuchJob(job);
+            return final.Status.IsFinished
+                ? final
+                : throw new InvalidOperationException($"Job {final.JobRef} ('{final.JobName}') did not finish within {maxTicks} ticks.");
+        }
+
+        private void EnsureHasWorkers(string method)
+        {
+            if (runtimes.Length == 0)
+            {
+                throw new InvalidOperationException($"{method} requires a worker. Call AddWorker<TManifest>() in the start callback.");
+            }
+        }
+
+        private async Task<bool> HasDueReadyWorkAsync(CancellationToken ct)
+        {
+            var namespaceIds = runtimes.SelectMany(r => r.RegisteredNamespaceIds.Values).Distinct().ToArray();
+            if (namespaceIds.Length == 0)
+            {
+                return false;
+            }
+
+            var now = await provider.GetRequiredService<ClockOperations>().GetUtcNowAsync(ct);
+            foreach (var namespaceId in namespaceIds)
+            {
+                var count = await Db.From<JobStateEntity>()
+                    .Where(r =>
+                        r.NamespaceId == namespaceId && r.Status == JobStatusCode.Ready && (r.NextRunAtUtc == null || r.NextRunAtUtc <= now)
+                    )
+                    .CountAsync(ct);
+                if (count > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public async Task<ActaRecoveryReport> RunRecoveryOnceAsync(string jobNamespace, CancellationToken ct = default)
@@ -379,26 +518,10 @@ internal sealed class NeverStoppingLifetime : IHostApplicationLifetime
 }
 
 /// <summary>
-/// Test-only drive helpers that claim a <em>specific</em> job by id and retry while the claim comes
-/// back empty. The single-row claim uses READPAST, so under parallel load a sibling's concurrent
-/// activity on the shared ready index can momentarily hide a freshly-committed row; production
-/// tolerates this by ticking again (its batch loop never depends on one tick), so these reproduce that
-/// for the deterministic single-shot test primitives. Retry up to a short budget, then return the last
-/// result so a genuinely unclaimable job still surfaces <see cref="RunOnceStatus.NothingClaimed"/> /
-/// an empty claim. The retry lives here (test code), never in the production claim path.
+/// Test-only drive helpers that claim a specific job by id and retry briefly on transient READPAST misses,
+/// stopping early once the attached probe reports the row is no longer claimable (not Ready and not a
+/// bounded Suspended wait) so unclaimable jobs return <see cref="RunOnceStatus.NothingClaimed"/> promptly.
 /// </summary>
-/// <remarks>
-/// An empty claim is transient only while the row is still claimable: a Ready row may yet be taken,
-/// whether the empty answer was a skip or the row is not due; a Suspended row with a due instant is a
-/// bounded wait the claim admits once that instant passes, and a scenario that ticks a parent toward a
-/// child-wait deadline depends on that; a Suspended row with no due instant is an unbounded wait nothing
-/// here can release, and every other status is owned, paused or finished. For those the answer will not
-/// change however long this waits, and a fact expecting it used to wait out the whole budget to hear it,
-/// which over the suite was more waiting than testing. A host attaches its services per runtime and the
-/// loop then stops as soon as the row is no longer claimable; a host that attaches nothing keeps the
-/// budget. The claim-only helper keys on a store, not a runtime, and keeps the budget: it obtains a lease
-/// that is expected to succeed, so it only ever pays on failure.
-/// </remarks>
 internal static class TestRunners
 {
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
@@ -509,92 +632,5 @@ internal static class TestRunners
             }
             await Task.Delay(25, ct);
         }
-    }
-}
-
-/// <summary>
-/// The one implementation of "move a bounded group wait past its deadline", shared by
-/// <see cref="IActaTestHost.ForceGroupWaitTimeoutDueAsync"/> and by the conformance specs that drive a
-/// WorkerRuntime directly instead of a test host. Two copies of it could disagree about which rows a
-/// staged expiry moves, and the failure mode is a test that reads as passing.
-/// </summary>
-internal static class WaitTimeoutStaging
-{
-    /// <summary>
-    /// Rewrites every stored group deadline on <paramref name="jobId"/> to <paramref name="dueAtUtc"/>
-    /// and moves every armed child latch to the same instant, which is what real elapsed time would do
-    /// to both. Rewinding the latches alone would leave the deadline in the future and let a member
-    /// armed after it start a fresh countdown. Returns how many group deadlines were moved, so the
-    /// caller can decide whether finding none is an error. <paramref name="deadlineName"/> narrows the
-    /// write to one group on a job holding several, which the public helper deliberately does not
-    /// expose: an author has no way to know a deadline's derived name.
-    /// </summary>
-    public static async Task<int> ForceGroupWaitDueAsync(
-        IDbSession db,
-        long jobId,
-        DateTime dueAtUtc,
-        CancellationToken ct,
-        string? deadlineName = null
-    )
-    {
-        var deadlines = await FindGroupDeadlinesAsync(db, jobId, deadlineName, ct);
-        if (deadlines.Count == 0)
-        {
-            return 0;
-        }
-
-        // The bytes are written directly rather than through the payload serializer registry, because
-        // this helper holds a db session and nothing else, and JSON for a long is its invariant decimal
-        // digits either way. What the shortcut cannot see is a change of payload format on the sink, so
-        // the format id is checked rather than assumed: a mismatch means the sink moved and this write
-        // would quietly store bytes the runtime cannot read back.
-        var value = Encoding.UTF8.GetBytes(dueAtUtc.Ticks.ToString(CultureInfo.InvariantCulture));
-        foreach (var name in deadlines)
-        {
-            await db.From<CheckpointEntity>()
-                .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Variable && c.CheckpointName == name)
-                .UpdateOnlyAsync(() => new CheckpointEntity { Value = value, ModifiedAtUtc = DbFn.UtcNow }, ct);
-        }
-
-        await db.From<CheckpointEntity>()
-            .Where(c =>
-                c.JobId == jobId && c.Kind == CheckpointKindCode.Child && c.Status == CheckpointStatusCode.Pending && c.DueAtUtc != null
-            )
-            .UpdateOnlyAsync(() => new CheckpointEntity { DueAtUtc = dueAtUtc, ModifiedAtUtc = DbFn.UtcNow }, ct);
-
-        return deadlines.Count;
-    }
-
-    /// <summary>
-    /// Filtered in memory rather than in the query: the deadline's name is a prefix match on a framework-owned
-    /// key, and a job carries a handful of variables at most.
-    /// </summary>
-    private static async Task<IReadOnlyList<string>> FindGroupDeadlinesAsync(
-        IDbSession db,
-        long jobId,
-        string? deadlineName,
-        CancellationToken ct
-    )
-    {
-        var variables = await db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Variable)
-            .ToListAsync(ct);
-        var deadlines = variables
-            .Where(c => c.CheckpointName.StartsWith(JobContext.GroupDeadlinePrefix, StringComparison.Ordinal))
-            .Where(c => deadlineName is null || c.CheckpointName == deadlineName)
-            .ToList();
-
-        foreach (var deadline in deadlines)
-        {
-            if (deadline.ValueFormatId != JobPayloadFormat.Json.Id)
-            {
-                throw new InvalidOperationException(
-                    $"Group deadline '{deadline.CheckpointName}' on job {jobId} carries payload format {deadline.ValueFormatId}, not JSON. "
-                        + "The staging helper writes the deadline as JSON ticks and has to move with the sink that stores it."
-                );
-            }
-        }
-
-        return [.. deadlines.Select(c => c.CheckpointName)];
     }
 }

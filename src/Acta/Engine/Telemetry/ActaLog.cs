@@ -651,4 +651,7 @@ internal static partial class ActaLog
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "ActaHost background worker runtime faulted; workers are no longer running.")]
+    public static partial void RuntimeHostFaulted(ILogger log, Exception exception);
 }

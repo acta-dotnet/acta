@@ -45,7 +45,7 @@ public sealed class PgCockroachIsolationPreflightSpec : IntegrationSpec<PgConfor
         );
         Assert.Contains("transaction_isolation", startupError.Message, StringComparison.Ordinal);
 
-        using var dialect = new PostgresDialect();
+        var dialect = new PostgresDialect();
         var badSession = new DbSession(
             new SqlProviderOptions { ConnectionString = serializable, Schema = Schema.SchemaName },
             dialect,

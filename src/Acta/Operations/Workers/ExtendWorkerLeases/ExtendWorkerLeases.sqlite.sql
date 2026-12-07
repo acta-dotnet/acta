@@ -21,7 +21,7 @@ SET
     version = version + 1
 WHERE worker_id = @p_leased_by_worker_id;
 
--- Renew held locks directly via UPDATE ... FROM json_each + RETURNING with no temp tables.
+-- Renew held locks directly via UPDATE ... FROM json_each + RETURNING.
 UPDATE {{schema}}.locks AS k
 SET expires_at_utc = {{now}} + (@p_lease_ttl_seconds) * 1000
 FROM json_each(@p_locks) h

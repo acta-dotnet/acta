@@ -70,7 +70,7 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
             db.SavingChanges += Saving;
         }
         var handle = new StagedJob();
-        pending.Jobs.Add((send, handle));
+        pending.Jobs.Add(new StagedEntry(send, call, configure, handle));
         return handle;
     }
 
@@ -285,16 +285,128 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
 
     private static IJobs Jobs(DbContext db) => Services(db).GetRequiredService<IJobs>();
 
-    /// <summary>Writes the staged jobs from <paramref name="from"/> on, through one <see cref="IJobs"/> for the batch under <c>UseActa</c>.</summary>
+    private const int MaxBatchRows = 1000;
+    private const long MaxBatchPayloadBytes = 64L * 1024 * 1024;
+
+    /// <summary>
+    /// Writes the staged jobs from <paramref name="from"/> on: batches multiple jobs into
+    /// <see cref="IJobs.EnqueueJobsAsync(DbTransaction, IReadOnlyList{EnqueueJobRequest}, CancellationToken)"/> waves
+    /// under <c>UseActa</c> when <see cref="JobRequestRouting"/> is registered, splitting waves before a duplicate
+    /// idempotency key or batch cap so same-save deduplication and FIFO order match sequential enqueues.
+    /// </summary>
     private async Task<Answer[]> SendAsync(DbContext db, Pending pending, DbTransaction transaction, int from, CancellationToken ct)
     {
-        var jobs = outbox is null ? Jobs(db) : null;
-        var written = new Answer[pending.Jobs.Count - from];
-        for (var i = 0; i < written.Length; i++)
+        var count = pending.Jobs.Count - from;
+        var written = new Answer[count];
+        if (outbox is null)
         {
-            written[i] = await pending.Jobs[from + i].Send(jobs, transaction, ct);
+            var services = Services(db);
+            var jobs = services.GetRequiredService<IJobs>();
+            if (count > 1 && services.GetService<JobRequestRouting>() is { } routing)
+            {
+                var requests = new EnqueueJobRequest[count];
+                for (var i = 0; i < count; i++)
+                {
+                    var entry = pending.Jobs[from + i];
+                    requests[i] = routing.FromInput(entry.Call(), BuildOptions(entry.Configure));
+                }
+
+                await SendWavesAsync(jobs, transaction, requests, written, ct);
+                return written;
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                written[i] = await pending.Jobs[from + i].Send(jobs, transaction, ct);
+            }
+            return written;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            written[i] = await pending.Jobs[from + i].Send(null, transaction, ct);
         }
         return written;
+    }
+
+    private static async Task SendWavesAsync(
+        IJobs jobs,
+        DbTransaction transaction,
+        EnqueueJobRequest[] requests,
+        Answer[] written,
+        CancellationToken ct
+    )
+    {
+        HashSet<(long? ParentJobId, string? NamespaceScope, string IdempotencyKey)>? seen = null;
+        var waveStart = 0;
+        long waveBytes = 0;
+
+        for (var i = 0; i < requests.Length; i++)
+        {
+            var req = requests[i];
+            var payloadBytes = req.Input.Data.Length;
+            (long? ParentJobId, string? NamespaceScope, string IdempotencyKey)? key = req.IdempotencyKey is { } rawKey
+                ? (req.ParentJobId, req.ParentJobId is null ? (req.JobNamespace ?? "").Trim().ToLowerInvariant() : null, rawKey.Trim())
+                : null;
+
+            var hitDuplicate = key is { } candidate && seen is not null && seen.Contains(candidate);
+            var hitLimit = i > waveStart && (i - waveStart >= MaxBatchRows || waveBytes + payloadBytes > MaxBatchPayloadBytes);
+            if (hitDuplicate || hitLimit)
+            {
+                await DispatchWaveAsync(jobs, transaction, requests, written, waveStart, i - waveStart, ct);
+                seen?.Clear();
+                waveStart = i;
+                waveBytes = 0;
+            }
+
+            if (key is { } activeKey)
+            {
+                seen ??= [];
+                seen.Add(activeKey);
+            }
+
+            waveBytes += payloadBytes;
+        }
+
+        await DispatchWaveAsync(jobs, transaction, requests, written, waveStart, requests.Length - waveStart, ct);
+    }
+
+    private static async Task DispatchWaveAsync(
+        IJobs jobs,
+        DbTransaction transaction,
+        EnqueueJobRequest[] requests,
+        Answer[] written,
+        int start,
+        int length,
+        CancellationToken ct
+    )
+    {
+        if (length == 1)
+        {
+            var receipt = await jobs.EnqueueAsync(transaction, requests[start], ct);
+            written[start] = new Answer(receipt, receipt.JobRef);
+            return;
+        }
+
+        IReadOnlyList<EnqueueJobRequest> slice =
+            start == 0 && length == requests.Length ? requests : new ArraySegment<EnqueueJobRequest>(requests, start, length);
+        var batch = await jobs.EnqueueJobsAsync(transaction, slice, ct);
+        for (var i = 0; i < length; i++)
+        {
+            written[start + i] = new Answer(batch.Jobs[i], batch.Jobs[i].JobRef);
+        }
+    }
+
+    private static JobEnqueueOptions? BuildOptions(Action<JobEnqueueOptionsBuilder>? configure)
+    {
+        if (configure is null)
+        {
+            return null;
+        }
+
+        var builder = new JobEnqueueOptionsBuilder();
+        configure(builder);
+        return builder.Build();
     }
 
     /// <summary>
@@ -382,7 +494,7 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
     {
         public int Lease { get; } = lease;
 
-        public List<(Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> Send, StagedJob Handle)> Jobs { get; } = [];
+        public List<StagedEntry> Jobs { get; } = [];
 
         /// <summary>Whether the save in progress accepts its changes on success, as <c>SaveChangesAsync(false)</c> does not.</summary>
         public bool AcceptAll { get; set; } = true;
@@ -417,4 +529,11 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
 
     /// <summary>What writing one staged job answered: the enqueue's receipt under <c>UseActa</c>, and the job's ref.</summary>
     private readonly record struct Answer(EnqueueJobResponse? Receipt, JobRef Ref);
+
+    private readonly record struct StagedEntry(
+        Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> Send,
+        Func<IJobCall> Call,
+        Action<JobEnqueueOptionsBuilder>? Configure,
+        StagedJob Handle
+    );
 }

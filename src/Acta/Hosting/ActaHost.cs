@@ -1,0 +1,204 @@
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+namespace Acta;
+
+/// <summary>
+/// Standalone hostless Acta runtime for console tools, desktop apps, and scripts that do not run
+/// <c>Microsoft.Extensions.Hosting</c>. Starts schema bootstrap and any registered workers on
+/// <see cref="StartAsync"/> and drains them cleanly on <see cref="StopAsync"/> or disposal.
+/// </summary>
+public sealed class ActaHost : IAsyncDisposable
+{
+    private static readonly TimeSpan DefaultDisposeTimeout = TimeSpan.FromSeconds(30);
+
+    private readonly ServiceProvider _services;
+    private readonly WorkerRuntimeHost? _workerHost;
+    private readonly CancellationTokenSource _lifetimeCts;
+    private readonly ActaLog.NonThrowingLogger? _log;
+    private readonly Lock _stopGate = new();
+    private Task? _drainTask;
+    private Exception? _runtimeFault;
+
+    private ActaHost(ServiceProvider services, WorkerRuntimeHost? workerHost, CancellationTokenSource lifetimeCts)
+    {
+        _services = services;
+        _workerHost = workerHost;
+        _lifetimeCts = lifetimeCts;
+        if (services.GetService<ILoggerFactory>() is { } loggerFactory and not NullLoggerFactory)
+        {
+            _log = new ActaLog.NonThrowingLogger(loggerFactory.CreateLogger<ActaHost>());
+        }
+        ObserveRuntimeFault();
+    }
+
+    /// <summary>The public surface: enqueue, reads, controls, and every other domain group.</summary>
+    public IJobs Jobs => _services.GetRequiredService<IJobs>();
+
+    /// <summary>The host's service provider for resolving application services registered alongside Acta.</summary>
+    public IServiceProvider Services => _services;
+
+    /// <summary>The first background runtime exception observed from <c>WorkerRuntimeHost.ExecuteTask</c>, if any.</summary>
+    internal Exception? RuntimeFault => Volatile.Read(ref _runtimeFault);
+
+    /// <summary>
+    /// Builds and starts a standalone Acta host. Disposes the underlying container if startup fails.
+    /// The <paramref name="ct"/> token bounds startup initialization only; steady-state workers run until
+    /// <see cref="StopAsync"/> or <see cref="DisposeAsync"/>.
+    /// </summary>
+    public static async Task<ActaHost> StartAsync(
+        Action<IActaBuilder> configure,
+        Action<IServiceCollection>? configureServices = null,
+        CancellationToken ct = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+
+        var services = new ServiceCollection();
+        services.UseActa(j =>
+        {
+            j.DisableCli();
+            configure(j);
+        });
+        configureServices?.Invoke(services);
+        services.TryAddSingleton<ILoggerFactory, NullLoggerFactory>();
+        services.TryAdd(ServiceDescriptor.Singleton(typeof(ILogger<>), typeof(NullLogger<>)));
+        services.TryAddSingleton<IHostApplicationLifetime, StandaloneApplicationLifetime>();
+
+        var provider = services.BuildServiceProvider(validateScopes: true);
+        var lifetimeCts = new CancellationTokenSource();
+        try
+        {
+            provider.GetService<IStartupValidator>()?.Validate();
+
+            var workerHost = provider.GetServices<IHostedService>().OfType<WorkerRuntimeHost>().FirstOrDefault();
+            if (workerHost is not null)
+            {
+                await workerHost.StartStandaloneAsync(ct, lifetimeCts.Token);
+            }
+
+            return new ActaHost(provider, workerHost, lifetimeCts);
+        }
+        catch
+        {
+            lifetimeCts.Dispose();
+            await provider.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Drains and stops all running workers gracefully. Safe to call concurrently or more than once; concurrent
+    /// callers await the same in-flight drain. Throws if a background worker runtime faulted before stop.
+    /// </summary>
+    public async Task StopAsync(CancellationToken ct = default)
+    {
+        await EnsureDrainAsync(ct);
+
+        if (Volatile.Read(ref _runtimeFault) is { } fault)
+        {
+            ExceptionDispatchInfo.Capture(fault).Throw();
+        }
+    }
+
+    /// <summary>Stops the host if still running, waits for any in-flight drain, and disposes its service provider.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(DefaultDisposeTimeout);
+            await EnsureDrainAsync(timeout.Token);
+        }
+        finally
+        {
+            _lifetimeCts.Dispose();
+            await _services.DisposeAsync();
+        }
+    }
+
+    private Task EnsureDrainAsync(CancellationToken ct)
+    {
+        Task drain;
+        lock (_stopGate)
+        {
+            drain = _drainTask ??= DrainCoreAsync(ct);
+        }
+
+        return drain.IsCompleted || !ct.CanBeCanceled ? drain : drain.WaitAsync(ct);
+    }
+
+    private async Task DrainCoreAsync(CancellationToken ct)
+    {
+        try
+        {
+            if (_workerHost is not null)
+            {
+                await _workerHost.StopAsync(ct);
+            }
+        }
+        finally
+        {
+            await _lifetimeCts.CancelAsync();
+        }
+    }
+
+    private void ObserveRuntimeFault()
+    {
+        if (_workerHost?.ExecuteTask is not { } executeTask)
+        {
+            return;
+        }
+
+        _ = executeTask.ContinueWith(
+            static (task, state) => ((ActaHost)state!).OnRuntimeFaulted(task.Exception!),
+            this,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
+    }
+
+    private void OnRuntimeFaulted(AggregateException aggregate)
+    {
+        var fault = aggregate.Flatten().InnerExceptions is [{ } single] ? single : aggregate.Flatten();
+        Interlocked.CompareExchange(ref _runtimeFault, fault, null);
+
+        if (_log is not null)
+        {
+            ActaLog.RuntimeHostFaulted(_log, fault);
+            return;
+        }
+
+        var message = $"ActaHost background worker runtime faulted; workers are no longer running: {fault}";
+        Trace.TraceError(message);
+        try
+        {
+            Console.Error.WriteLine(message);
+        }
+        catch (IOException)
+        {
+            // Standard error may be closed or redirected to a broken pipe during host teardown.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Standard error writer was already disposed.
+        }
+    }
+
+    private sealed class StandaloneApplicationLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication() { }
+    }
+}

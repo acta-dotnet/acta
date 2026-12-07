@@ -34,7 +34,13 @@ internal sealed class WorkerRuntimeHost(
     /// can enqueue against this process's definitions immediately. It runs once per process, before any
     /// worker's claim loop, and a failed bootstrap throws out of here before host startup completes.
     /// </summary>
-    public override async Task StartAsync(CancellationToken cancellationToken)
+    public override Task StartAsync(CancellationToken cancellationToken) => StartStandaloneAsync(cancellationToken, cancellationToken);
+
+    /// <summary>
+    /// Runs startup initialization under <paramref name="startupCt"/> and binds background execution to
+    /// <paramref name="lifetimeCt"/> so standalone hosts can cancel startup independently of steady-state runtime life.
+    /// </summary>
+    internal async Task StartStandaloneAsync(CancellationToken startupCt, CancellationToken lifetimeCt)
     {
         await WorkerRuntimeStartup.RunAsync(
             _bootstraps,
@@ -42,9 +48,9 @@ internal sealed class WorkerRuntimeHost(
             ledger,
             registry,
             _runtimes,
-            cancellationToken
+            startupCt
         );
-        await base.StartAsync(cancellationToken);
+        await base.StartAsync(lifetimeCt);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

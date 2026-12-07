@@ -181,7 +181,7 @@ public sealed class PeerLedgersTests
         var (path, peer) = TempFile();
         try
         {
-            await SqliteMigrations.ApplyAsync(peer, cancellationToken: ct);
+            await SqliteMigrations.ApplyAsync(peer, ct: ct);
             var services = new ServiceCollection();
             services.UseActa(a => a.UsePostgres("Host=nowhere;Database=home").AddLedger("analytics", l => l.UseSqlite(peer)));
             await using var host = services.BuildServiceProvider();
@@ -220,7 +220,7 @@ public sealed class PeerLedgersTests
                 a.OverrideNamespace<TestJobs.TestJobsManifest>("peer-startup");
                 a.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
             });
-            services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+            services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
             await using var provider = services.BuildServiceProvider(validateScopes: true);
             var host = Assert.Single(provider.GetServices<IHostedService>());
 
@@ -239,6 +239,32 @@ public sealed class PeerLedgersTests
             File.Delete(homePath);
             File.Delete(peerPath);
         }
+    }
+
+    [Fact]
+    public async Task A_transient_peer_build_failure_does_not_poison_later_calls()
+    {
+        await using var host = Build(_ => { });
+        var attempts = 0;
+        var peer = new LedgerBuilder("analytics");
+        peer.UseSqlite("Data Source=analytics.db");
+        var realProvider = peer.Provider!;
+        peer.Provider = (services, options) =>
+        {
+            if (Interlocked.Increment(ref attempts) == 1)
+            {
+                throw new InvalidOperationException("transient peer build failure");
+            }
+
+            realProvider(services, options);
+        };
+
+        using var peers = new PeerLedgers(host, new Dictionary<string, LedgerBuilder>(StringComparer.Ordinal) { ["analytics"] = peer });
+
+        Assert.Throws<InvalidOperationException>(() => peers.Jobs("analytics"));
+        var built = peers.Jobs("analytics");
+        Assert.Equal(2, attempts);
+        Assert.Same(built, peers.Jobs("analytics"));
     }
 
     private static (string Path, string ConnectionString) TempFile()

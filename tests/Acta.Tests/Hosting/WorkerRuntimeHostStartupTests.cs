@@ -45,7 +45,7 @@ public sealed class WorkerRuntimeHostStartupTests
             });
             // The framework's recurring slots would be claimable while the loop runs; this test is about
             // the host's edges, not about what it executes.
-            services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+            services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
 
             await using var provider = services.BuildServiceProvider(validateScopes: true);
             var host = Assert.IsType<WorkerRuntimeHost>(Assert.Single(provider.GetServices<IHostedService>()));
@@ -77,7 +77,7 @@ public sealed class WorkerRuntimeHostStartupTests
 
         try
         {
-            await SqliteMigrations.ApplyAsync(connectionString, cancellationToken: ct);
+            await SqliteMigrations.ApplyAsync(connectionString, ct: ct);
             var services = new ServiceCollection();
             services.UseActa(j =>
             {
@@ -85,7 +85,7 @@ public sealed class WorkerRuntimeHostStartupTests
                 j.OverrideNamespace<TestJobs.TestJobsManifest>(WorkerNamespace);
                 j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
             });
-            services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+            services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
             await using var provider = services.BuildServiceProvider(validateScopes: true);
             var host = Assert.IsType<WorkerRuntimeHost>(Assert.Single(provider.GetServices<IHostedService>()));
 
@@ -134,7 +134,7 @@ public sealed class WorkerRuntimeHostStartupTests
                 j.OverrideNamespace<TestJobs.TestJobsManifest>(WorkerNamespace);
                 j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
             });
-            services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+            services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
             services.AddSingleton(logging.CreateLogger<WorkerRuntimeHost>());
             await using var provider = services.BuildServiceProvider(validateScopes: true);
             var host = Assert.IsType<WorkerRuntimeHost>(Assert.Single(provider.GetServices<IHostedService>()));

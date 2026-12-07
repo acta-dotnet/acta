@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -115,6 +116,11 @@ public static class ActaServiceCollectionExtensions
         // start rather than first .Value read.
         services.AddOptions<JobsOptions>().ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<JobsOptions>, JobsOptionsValidator>());
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IPostConfigureOptions<JobsOptions>, HostEnvironmentJobsOptionsPostConfigure>(
+                static sp => new HostEnvironmentJobsOptionsPostConfigure(sp.GetService<IHostEnvironment>())
+            )
+        );
 
         // Swappable wake transport. InProcessWakeup is the default: same-process enqueues, control
         // verbs, and completions wake local waiters (claim loops, CallAsync completion waits)
@@ -236,6 +242,9 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<GetScheduleTargetHandler>();
         services.TryAddSingleton<ResumeScheduleHandler>();
         services.TryAddSingleton<TriggerScheduleHandler>();
+        services.TryAddSingleton<GetScheduleUpsertTargetHandler>();
+        services.TryAddSingleton<UpsertScheduleHandler>();
+        services.TryAddSingleton<RemoveScheduleHandler>();
         services.TryAddSingleton<SchedulesOperations>();
 
         services.TryAddSingleton<ArchiveCalendarHandler>();
@@ -299,7 +308,9 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<CompleteJobStepHandler>();
         services.TryAddSingleton<ListChildJobIdsHandler>();
         services.TryAddSingleton<ListChildJobsByNameHandler>();
+        services.TryAddSingleton<ListJobChildLatchesHandler>();
         services.TryAddSingleton<ListStaleJobChildLatchesHandler>();
+        services.TryAddSingleton<ListSucceededJobStepsHandler>();
         services.TryAddSingleton<ReclaimStuckJobsHandler>();
         services.TryAddSingleton<GetScheduleFiringHandler>();
         services.TryAddSingleton<RecordJobNoteHandler>();
@@ -318,6 +329,7 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<PurgeExpiredWorkersHandler>();
         services.TryAddSingleton<PurgeExpiredLocksHandler>();
         services.TryAddSingleton<PurgeUnusedLanesHandler>();
+        services.TryAddSingleton<PurgeOrphanedSchedulesHandler>();
         services.TryAddSingleton<MaintenanceOperations>();
 
         services.TryAddSingleton<RaiseJobSignalHandler>();
@@ -411,6 +423,7 @@ public static class ActaServiceCollectionExtensions
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IValidateOptions<JobsOptions>, JsonMetadataValidator>(sp => new JsonMetadataValidator(
                 () => sp.GetRequiredService<JobRequestRouting>().Routes.Descriptors,
+                () => sp.GetRequiredService<JobRequestRouting>().Routes.Contracts,
                 sp
             ))
         );
@@ -437,7 +450,8 @@ public static class ActaServiceCollectionExtensions
             services.AddSingleton(sp => new OutboxRelayRegistry(
                 workers,
                 sp.GetRequiredService<JobsOperations>,
-                sp.GetService<ILoggerFactory>()
+                sp.GetService<ILoggerFactory>(),
+                sp.GetService<IJobPayloadSerializerRegistry>()
             ));
         }
     }
@@ -448,7 +462,9 @@ public static class ActaServiceCollectionExtensions
         // CLI mode: a process started as `myapp jobs <verb> ...` runs the verb and exits instead of
         // booting the worker. The swap replaces the worker host; WorkerRuntime singletons stay
         // registered so the debug verb can run one job in-process.
-        var cliArgs = CliArgsOverride.Value is { } over ? over() : CliCommandParser.DetectInvocation(Environment.GetCommandLineArgs());
+        var cliArgs = builder.CliDisabled
+            ? null
+            : (CliArgsOverride.Value is { } over ? over() : CliCommandParser.DetectInvocation(Environment.GetCommandLineArgs()));
         if (cliArgs is not null)
         {
             var namespaces = builder.Held.Select(h => h.JobNamespace).Distinct(StringComparer.Ordinal).ToArray();
@@ -471,5 +487,10 @@ public static class ActaServiceCollectionExtensions
             // enqueue resolves. A hub has no schema to bootstrap and no worker to run.
             services.AddHostedService<WorkerRuntimeHost>();
         }
+    }
+
+    private sealed class HostEnvironmentJobsOptionsPostConfigure(IHostEnvironment? environment) : IPostConfigureOptions<JobsOptions>
+    {
+        public void PostConfigure(string? name, JobsOptions options) => options.ApplyDefaultEnvironmentName(environment?.EnvironmentName);
     }
 }

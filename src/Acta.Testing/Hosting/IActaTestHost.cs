@@ -30,6 +30,18 @@ public interface IActaTestHost : IAsyncDisposable
     /// </summary>
     Task<ActaRunStatus> RunOnceAsync(JobLookup job, CancellationToken ct = default);
 
+    /// <summary>
+    /// Repeatedly claims and runs ready work across all registered worker namespaces until no namespace claims a job,
+    /// returning the number of non-empty ticks executed. Throws if work remains claimable after <paramref name="maxTicks"/>.
+    /// </summary>
+    Task<int> DrainAsync(int maxTicks = 100, CancellationToken ct = default);
+
+    /// <summary>
+    /// Drives <paramref name="job"/> and any ready work (such as child jobs) across registered worker namespaces until
+    /// <paramref name="job"/> reaches a finished status, returning its final <see cref="GetJobResponse"/>.
+    /// </summary>
+    Task<GetJobResponse> RunToCompletionAsync(JobLookup job, int maxTicks = 100, CancellationToken ct = default);
+
     /// <summary>Run one framework recovery pass for <paramref name="jobNamespace"/>.</summary>
     Task<ActaRecoveryReport> RunRecoveryOnceAsync(string jobNamespace, CancellationToken ct = default);
 
@@ -85,6 +97,9 @@ public interface IActaTestHost : IAsyncDisposable
 /// </summary>
 public enum ActaRunStatus : byte
 {
+    /// <summary>Uninitialized tick outcome.</summary>
+    Unspecified = 0,
+
     /// <summary>
     /// Nothing was claimable this tick (no Ready job, or a claim lost its row before start), or the tick's attempt was
     /// superseded: its lease expired and recovery took the job back, so its completion settled nothing.

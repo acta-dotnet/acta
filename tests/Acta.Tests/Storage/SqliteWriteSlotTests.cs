@@ -455,6 +455,125 @@ public sealed class SqliteWriteSlotTests
         }
     }
 
+    [Fact]
+    public async Task DataDirectory_macro_and_relative_paths_open_the_same_file_for_writer_and_readers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempDir = Path.Combine(Path.GetTempPath(), $"acta-datadir-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var previousDataDir = AppDomain.CurrentDomain.GetData("DataDirectory");
+        var macroCs = "Data Source=|DataDirectory|macro-test.db";
+        var relativeCs = "Data Source=relative-test.db";
+        var macroPath = Path.Combine(tempDir, "macro-test.db");
+        var relativePath = Path.Combine(tempDir, "relative-test.db");
+
+        try
+        {
+            AppDomain.CurrentDomain.SetData("DataDirectory", tempDir);
+
+            // Writer connection string must preserve caller Data Source so Microsoft.Data.Sqlite resolves DataDirectory identically.
+            var (macroSlotKey, macroWriterCs) = SqliteWriteSlot.NormalizeWriterOptions(macroCs, caseInsensitiveFileSystem: true);
+            Assert.Contains("|DataDirectory|macro-test.db", macroWriterCs, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(macroPath.ToUpperInvariant(), macroSlotKey, StringComparison.Ordinal);
+
+            await SqliteMigrations.ApplyAsync(macroCs, "acta", ct);
+            await using (var session = NewSession(macroCs))
+            {
+                await InsertNamespaceAsync(session, "ns-macro", ct);
+            }
+            Assert.Equal(["ns-macro"], await ReadNamespacesAsync(macroCs, ct));
+            Assert.True(File.Exists(macroPath));
+
+            await SqliteMigrations.ApplyAsync(relativeCs, "acta", ct);
+            await using (var session = NewSession(relativeCs))
+            {
+                await InsertNamespaceAsync(session, "ns-rel", ct);
+            }
+            Assert.Equal(["ns-rel"], await ReadNamespacesAsync(relativeCs, ct));
+            Assert.True(File.Exists(relativePath));
+        }
+        finally
+        {
+            SqliteDialect.RemoveWriteQueue(macroCs);
+            SqliteDialect.RemoveWriteQueue(relativeCs);
+            ClearPool(macroCs);
+            ClearPool(relativeCs);
+            AppDomain.CurrentDomain.SetData("DataDirectory", previousDataDir);
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ContainsTempTableDdl_ignores_comments_and_ExtendWorkerLeases_caches_prepared_command()
+    {
+        Assert.False(SqliteWriteSlot.ContainsTempTableDdl("-- with no temp tables\nUPDATE t SET a = 1;"));
+        Assert.False(SqliteWriteSlot.ContainsTempTableDdl("/* CREATE TEMP TABLE x (a INT) */ SELECT 'TEMP TABLE';"));
+        Assert.True(SqliteWriteSlot.ContainsTempTableDdl("CREATE TEMP TABLE _claimed (job_id INT);"));
+        Assert.True(SqliteWriteSlot.ContainsTempTableDdl("CREATE TEMPORARY TABLE _claimed (job_id INT);"));
+
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.Combine(Path.GetTempPath(), $"acta-slot-hb-{Guid.NewGuid():N}.db");
+        var cs = new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString;
+
+        try
+        {
+            const string ns = "slot-hb-cache";
+            await using var host = await ActaTestHost.StartAsync(
+                (j, _) =>
+                {
+                    j.UseSqlite(o =>
+                    {
+                        o.ConnectionString = cs;
+                        o.MigrateOnStartup = true;
+                    });
+                    j.OverrideNamespace<TestJobs.TestJobsManifest>(ns);
+                    j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
+                },
+                new ActaTestHostOptions { ConfigureServices = s => s.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false) },
+                ct
+            );
+
+            var workersOps = host.Services.GetRequiredService<WorkersOperations>();
+            var started = await workersOps.StartWorkerAsync(
+                StartWorkerCommand.Create(ns, "host", "1.0.0", null, null, Environment.ProcessId, 4, 60, Guid.CreateVersion7(), false),
+                ct
+            );
+            Assert.NotNull(started);
+            var before = SqliteWriteSlot.PreparedCommandCount(cs);
+            var hb = new ExtendWorkerLeasesCommand(started.WorkerId!.Value, LeaseTtlSeconds: 60, Draining: false, [], []);
+            await workersOps.ExtendWorkerLeasesAsync(hb, ct);
+            var afterFirst = SqliteWriteSlot.PreparedCommandCount(cs);
+            await workersOps.ExtendWorkerLeasesAsync(hb, ct);
+            var afterSecond = SqliteWriteSlot.PreparedCommandCount(cs);
+
+            Assert.Equal(before + 1, afterFirst);
+            Assert.Equal(afterFirst, afterSecond);
+        }
+        finally
+        {
+            SqliteDialect.RemoveWriteQueue(cs);
+            ClearPool(cs);
+            TryDelete(path);
+            TryDelete(path + "-wal");
+            TryDelete(path + "-shm");
+        }
+    }
+
+    [Fact]
+    public void DatabaseIdentityFor_respects_case_sensitivity_flag()
+    {
+        var lower = SqliteWriteSlot.DatabaseIdentityFor("Data Source=acta.db", caseInsensitiveFileSystem: true);
+        var upper = SqliteWriteSlot.DatabaseIdentityFor("Data Source=ACTA.DB", caseInsensitiveFileSystem: true);
+        Assert.Equal(lower, upper);
+
+        var sensitiveLower = SqliteWriteSlot.DatabaseIdentityFor("Data Source=acta.db", caseInsensitiveFileSystem: false);
+        var sensitiveUpper = SqliteWriteSlot.DatabaseIdentityFor("Data Source=ACTA.DB", caseInsensitiveFileSystem: false);
+        Assert.NotEqual(sensitiveLower, sensitiveUpper);
+    }
+
     private static Task InsertNamespaceAsync(DbSession session, string name, CancellationToken ct) =>
         session.RunInTransactionAsync(
             async (tx, token) =>

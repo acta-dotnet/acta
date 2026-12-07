@@ -1,6 +1,8 @@
 using System.Data.Common;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Acta.EntityFrameworkCore;
 
@@ -15,13 +17,14 @@ internal sealed class ActaOutbox(
     IReadOnlyList<(Type Manifest, string JobNamespace, JobDescriptorManifest Descriptors)> overridden
 )
 {
-    /// <summary>The serializers the outbox writes inputs with: JSON with Acta's default options, and bytes; neither needs a container.</summary>
-    private static readonly JobPayloadSerializerRegistry Payloads = new([
+    /// <summary>Fallback serializers when the context has no DI <see cref="IJobPayloadSerializerRegistry"/>.</summary>
+    private static readonly JobPayloadSerializerRegistry DefaultPayloads = new([
         JsonJobPayloadSerializer.Default,
         BytesJobPayloadSerializer.Default,
     ]);
 
-    private readonly JobRequestRouting _routing = new(Payloads, overridden);
+    private readonly JobRequestRouting _defaultRouting = new(DefaultPayloads, overridden);
+    private readonly ConditionalWeakTable<IJobPayloadSerializerRegistry, JobRequestRouting> _routings = new();
 
     /// <summary>
     /// Checks a staged job now and answers the insert the save runs. A call built now is checked by its own route. A call
@@ -36,6 +39,8 @@ internal sealed class ActaOutbox(
     )
     {
         var name = db.GetType().Name;
+        var serializers = ResolvePayloads(db);
+        var routing = RoutingFor(serializers);
         JobEnqueueOptions? options = null;
         if (configure is not null)
         {
@@ -52,33 +57,45 @@ internal sealed class ActaOutbox(
         }
         if (builtAtSave is null)
         {
-            Admit(name, call().Route);
+            Admit(name, call().Route, serializers);
         }
-        else if (_routing.Routes.RoutesTaking(builtAtSave) is { Count: > 0 } taking && !taking.Any(Writes))
+        else if (routing.Routes.RoutesTaking(builtAtSave) is { Count: > 0 } taking && !taking.Any(r => Writes(r, serializers)))
         {
-            Admit(name, taking[0]);
+            Admit(name, taking[0], serializers);
         }
         var insert = Insert(db);
         return (transaction, ct) =>
         {
             var built = call();
-            Admit(name, built.Route);
-            return insert(transaction, _routing.FromInput(built, options), table, schema, ct);
+            Admit(name, built.Route, serializers);
+            return insert(transaction, routing.FromInput(built, options), table, schema, ct);
         };
     }
 
-    private static bool Writes(JobRoute route) => route.InputFormat.IsNone || Payloads.IsRegistered(route.InputFormat.Id);
+    private static IJobPayloadSerializerRegistry ResolvePayloads(DbContext db) =>
+        db.GetService<IDbContextOptions>()
+            .FindExtension<CoreOptionsExtension>()
+            ?.ApplicationServiceProvider?.GetService<IJobPayloadSerializerRegistry>()
+        ?? DefaultPayloads;
+
+    private JobRequestRouting RoutingFor(IJobPayloadSerializerRegistry serializers) =>
+        ReferenceEquals(serializers, DefaultPayloads)
+            ? _defaultRouting
+            : _routings.GetValue(serializers, s => new JobRequestRouting(s, overridden));
+
+    private static bool Writes(JobRoute route, IJobPayloadSerializerRegistry serializers) =>
+        route.InputFormat.IsNone || serializers.IsRegistered(route.InputFormat.Id);
 
     /// <summary>Refuses a default call, and a job whose input takes a format the outbox does not write.</summary>
-    private static void Admit(string name, JobRoute route)
+    private static void Admit(string name, JobRoute route, IJobPayloadSerializerRegistry serializers)
     {
         route.ThrowIfUninitialized();
-        if (!Writes(route))
+        if (!Writes(route, serializers))
         {
             throw new InvalidOperationException(
                 $"Job '{route.Namespace}/{route.JobName}' takes its input as '{route.InputFormat.Name}', and {name}'s "
-                    + "UseActaOutbox writes only json and bytes inputs: stage it with AddToActaOutboxAsync on the save's "
-                    + "transaction and a payload of your own."
+                    + "UseActaOutbox writes only json and bytes inputs unless a matching serializer is registered in DI: stage "
+                    + "it with AddToActaOutboxAsync on the save's transaction and a payload of your own."
             );
         }
     }

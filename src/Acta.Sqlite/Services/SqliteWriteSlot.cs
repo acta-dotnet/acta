@@ -15,7 +15,8 @@ namespace Acta.Sqlite;
 /// </summary>
 internal sealed class SqliteWriteSlot
 {
-    private const int MaxPreparedCommands = 64;
+    private const int MaxPreparedCommands = 256;
+    private static bool IsCaseInsensitiveFileSystem => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
 
     private static readonly ConcurrentDictionary<string, DatabaseEntry> Entries = new(StringComparer.Ordinal);
 
@@ -41,7 +42,7 @@ internal sealed class SqliteWriteSlot
     internal static IOwnedWriteSession AcquireSession(string connectionString, SqliteDialect dialect)
     {
         var entry = Entries.GetOrAdd(DatabaseIdentity(connectionString), static _ => new DatabaseEntry());
-        var (slotKey, writerConnectionString) = NormalizeWriterOptions(connectionString, OperatingSystem.IsWindows());
+        var (slotKey, writerConnectionString) = NormalizeWriterOptions(connectionString, IsCaseInsensitiveFileSystem);
         var slot = entry.GetOrAddSlot(slotKey, writerConnectionString, dialect);
         lock (slot._lifecycleGate)
         {
@@ -58,11 +59,16 @@ internal sealed class SqliteWriteSlot
         }
     }
 
+    /// <summary>Number of prepared statements currently cached on the active write slot(s) for <paramref name="connectionString"/>.</summary>
+    internal static int PreparedCommandCount(string connectionString) =>
+        Entries.TryGetValue(DatabaseIdentity(connectionString), out var entry) ? entry.PreparedCommandCount() : 0;
+
     /// <summary>
-    /// A plain file database is its full path however the connection string spells it (case-folded only on Windows,
-    /// where paths are case-insensitive); URI, in-memory, and <c>memdb</c> names stay case-sensitive on every OS.
+    /// A plain file database is its resolved full path however the connection string spells it (case-folded on Windows
+    /// and macOS, where default filesystems are case-insensitive); URI, in-memory, and <c>memdb</c> names stay
+    /// case-sensitive on every OS.
     /// </summary>
-    internal static string DatabaseIdentity(string connectionString) => DatabaseIdentityFor(connectionString, OperatingSystem.IsWindows());
+    internal static string DatabaseIdentity(string connectionString) => DatabaseIdentityFor(connectionString, IsCaseInsensitiveFileSystem);
 
     internal static string DatabaseIdentityFor(string connectionString, bool caseInsensitiveFileSystem)
     {
@@ -72,29 +78,30 @@ internal sealed class SqliteWriteSlot
             return connectionString;
         }
 
-        var fullPath = Path.GetFullPath(builder.DataSource);
+        var fullPath = ResolveDatabaseFilePath(builder.DataSource);
         return caseInsensitiveFileSystem ? fullPath.ToUpperInvariant() : fullPath;
     }
 
-    private static (string SlotKey, string WriterConnectionString) NormalizeWriterOptions(
+    /// <summary>
+    /// Keeps the caller's exact <c>Data Source</c> on <c>WriterConnectionString</c> (only disabling pooling) so
+    /// <c>Microsoft.Data.Sqlite</c> expands <c>|DataDirectory|</c> and <c>AppDomain.CurrentDomain.GetData("DataDirectory")</c>
+    /// identically for writer, readers, and migrator, while deriving <c>SlotKey</c> from the resolved path.
+    /// </summary>
+    internal static (string SlotKey, string WriterConnectionString) NormalizeWriterOptions(
         string connectionString,
         bool caseInsensitiveFileSystem
     )
     {
         var builder = new SqliteConnectionStringBuilder(connectionString);
-        var fullPath = IsPlainFileNotMemDb(builder) ? Path.GetFullPath(builder.DataSource) : null;
-        if (fullPath is not null)
-        {
-            builder.DataSource = fullPath;
-        }
+        var fullPath = IsPlainFileNotMemDb(builder) ? ResolveDatabaseFilePath(builder.DataSource) : null;
 
         builder.Pooling = false;
         var writerConnectionString = builder.ConnectionString;
 
         string slotKey;
-        if (fullPath is not null && caseInsensitiveFileSystem)
+        if (fullPath is not null)
         {
-            builder.DataSource = fullPath.ToUpperInvariant();
+            builder.DataSource = caseInsensitiveFileSystem ? fullPath.ToUpperInvariant() : fullPath;
             slotKey = builder.ConnectionString;
         }
         else
@@ -103,6 +110,30 @@ internal sealed class SqliteWriteSlot
         }
 
         return (slotKey, writerConnectionString);
+    }
+
+    private static string ResolveDatabaseFilePath(string dataSource)
+    {
+        const string dataDirectoryMacro = "|DataDirectory|";
+        var dataDirectory = AppDomain.CurrentDomain.GetData("DataDirectory") as string;
+
+        if (dataSource.StartsWith(dataDirectoryMacro, StringComparison.OrdinalIgnoreCase))
+        {
+            var tail = dataSource[dataDirectoryMacro.Length..];
+            if (!string.IsNullOrEmpty(dataDirectory))
+            {
+                return Path.GetFullPath(Path.Combine(dataDirectory, tail));
+            }
+
+            return dataSource;
+        }
+
+        if (!Path.IsPathRooted(dataSource) && !string.IsNullOrEmpty(dataDirectory))
+        {
+            return Path.GetFullPath(Path.Combine(dataDirectory, dataSource));
+        }
+
+        return Path.GetFullPath(dataSource);
     }
 
     private static bool IsPlainFileNotMemDb(SqliteConnectionStringBuilder builder) =>
@@ -120,6 +151,24 @@ internal sealed class SqliteWriteSlot
                 static (_, state) => new SqliteWriteSlot(state.writerConnectionString, state.dialect),
                 (writerConnectionString, dialect)
             );
+
+        public int PreparedCommandCount()
+        {
+            var total = 0;
+            foreach (var slot in _slots.Values)
+            {
+                slot._internalWriteGate.Wait();
+                try
+                {
+                    total += slot._preparedCommands.Count;
+                }
+                finally
+                {
+                    slot._internalWriteGate.Release();
+                }
+            }
+            return total;
+        }
 
         public void CloseAll()
         {
@@ -193,7 +242,7 @@ internal sealed class SqliteWriteSlot
         try
         {
             // Cold scripts that create temp tables cannot be pre-prepared before the temp table exists.
-            var cacheable = ReferenceEquals(sqlite, _writer) && !finalSql.Contains("TEMP TABLE", StringComparison.OrdinalIgnoreCase);
+            var cacheable = ReferenceEquals(sqlite, _writer) && !ContainsTempTableDdl(finalSql);
 
             if (cacheable && _preparedCommands.TryGetValue(finalSql, out var existing))
             {
@@ -297,6 +346,97 @@ internal sealed class SqliteWriteSlot
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Detects <c>CREATE TEMP[ORARY] TABLE</c> DDL outside SQL comments (<c>--</c>, <c>/* ... */</c>) and string
+    /// literals so comments mentioning temp tables never defeat prepared-command caching.
+    /// </summary>
+    internal static bool ContainsTempTableDdl(string sql)
+    {
+        var span = sql.AsSpan();
+        var i = 0;
+        var prevWord = ReadOnlySpan<char>.Empty;
+        while (i < span.Length)
+        {
+            var c = span[i];
+            if (c == '-' && i + 1 < span.Length && span[i + 1] == '-')
+            {
+                i += 2;
+                while (i < span.Length && span[i] != '\n')
+                {
+                    i++;
+                }
+                continue;
+            }
+
+            if (c == '/' && i + 1 < span.Length && span[i + 1] == '*')
+            {
+                i += 2;
+                while (i + 1 < span.Length && !(span[i] == '*' && span[i + 1] == '/'))
+                {
+                    i++;
+                }
+                i = i + 1 < span.Length ? i + 2 : span.Length;
+                continue;
+            }
+
+            if (c is '\'' or '"')
+            {
+                var quote = c;
+                i++;
+                while (i < span.Length)
+                {
+                    if (span[i] == quote)
+                    {
+                        if (i + 1 < span.Length && span[i + 1] == quote)
+                        {
+                            i += 2;
+                            continue;
+                        }
+                        i++;
+                        break;
+                    }
+                    i++;
+                }
+                prevWord = ReadOnlySpan<char>.Empty;
+                continue;
+            }
+
+            if (char.IsLetter(c) || c == '_')
+            {
+                var start = i;
+                i++;
+                while (i < span.Length && (char.IsLetterOrDigit(span[i]) || span[i] == '_'))
+                {
+                    i++;
+                }
+
+                var word = span[start..i];
+                if (
+                    word.Equals("TABLE", StringComparison.OrdinalIgnoreCase)
+                    && (
+                        prevWord.Equals("TEMP", StringComparison.OrdinalIgnoreCase)
+                        || prevWord.Equals("TEMPORARY", StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    return true;
+                }
+
+                prevWord = word;
+                continue;
+            }
+
+            if (!char.IsWhiteSpace(c))
+            {
+                prevWord = ReadOnlySpan<char>.Empty;
+            }
+
+            i++;
+        }
+
+        return false;
     }
 
     private static bool IsFatal(Exception? exception) =>

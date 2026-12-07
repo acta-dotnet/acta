@@ -44,6 +44,63 @@ public static class SqliteActaExtensions
         });
 
     /// <summary>
+    /// Selects a file-backed SQLite database at <paramref name="filePath"/> with schema migrations applied at startup,
+    /// then runs <paramref name="configure"/> for any further options.
+    /// </summary>
+    public static IActaBuilder UseSqliteFile(this IActaBuilder builder, string filePath, Action<SqlProviderOptions>? configure = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = filePath }.ConnectionString;
+        return builder.UseSqlite(o =>
+        {
+            o.ConnectionString = connectionString;
+            o.MigrateOnStartup = true;
+            configure?.Invoke(o);
+        });
+    }
+
+    extension(ActaHost)
+    {
+        /// <summary>
+        /// Opens a standalone hostless Acta runtime backed by the SQLite file at <paramref name="filePath"/> with
+        /// schema migrations applied at startup.
+        /// </summary>
+        public static Task<ActaHost> OpenSqliteAsync(
+            string filePath,
+            Action<IActaBuilder>? configure = null,
+            Action<IServiceCollection>? configureServices = null,
+            CancellationToken ct = default
+        ) =>
+            ActaHost.StartAsync(
+                j =>
+                {
+                    j.UseSqliteFile(filePath);
+                    configure?.Invoke(j);
+                },
+                configureServices,
+                ct
+            );
+
+        /// <summary>
+        /// Opens a standalone hostless Acta runtime backed by an ephemeral in-memory SQLite database.
+        /// </summary>
+        public static Task<ActaHost> OpenSqliteEphemeralAsync(
+            Action<IActaBuilder>? configure = null,
+            Action<IServiceCollection>? configureServices = null,
+            CancellationToken ct = default
+        ) =>
+            ActaHost.StartAsync(
+                j =>
+                {
+                    j.UseSqliteEphemeral();
+                    configure?.Invoke(j);
+                },
+                configureServices,
+                ct
+            );
+    }
+
+    /// <summary>
     /// Selects SQLite held in this process's memory as Acta's provider, for a program that accepts losing every job:
     /// no connection string, the schema and the jobs applied at start, and a database per host that is gone when the
     /// host is disposed or the process ends. Reads and writes take turns, SQLite caps the database at 1 GiB, and the

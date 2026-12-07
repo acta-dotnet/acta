@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Acta.Testing;
 using Acta.Tests.Runtime;
@@ -15,7 +16,7 @@ namespace Acta.Tests.SystemJobs;
 /// uses, with an application resolver that supplies none. The test process runs with reflection on, so the switch itself
 /// is proven only to leave a start alone; the native publish gate runs the reflection-off side.
 /// </summary>
-public sealed class JsonMetadataValidatorTests
+public sealed partial class JsonMetadataValidatorTests
 {
     private static readonly JsonSerializerOptions ReflectionFree = new(JsonSerializerDefaults.Web)
     {
@@ -92,6 +93,63 @@ public sealed class JsonMetadataValidatorTests
 
         Assert.Null(JsonMetadataValidator.Refusal([Json("send-invoice", typeof(Invoice))], serializers));
     }
+
+    [Fact]
+    public void Generated_multi_parameter_args_roundtrip_reflection_free_and_validate_parameter_types()
+    {
+        // Trigger TestJobsManifest module initializers.
+        var descriptor = TestJobsManifest.Descriptors.Descriptors.Single(d => d.JobName == "format-invoice");
+        Assert.Equal([typeof(int), typeof(string)], descriptor.InputParameterTypes);
+
+        // Reflection-free serialization and deserialization work for primitive multi-param args with no user context.
+        var serializer = new JsonJobPayloadSerializer(ReflectionFree);
+        var payload = serializer.Serialize(new TestJobsManifest.FormatInvoiceArgs(42, "Acme"));
+        var decoded = serializer.Deserialize<TestJobsManifest.FormatInvoiceArgs>(payload);
+        Assert.Equal(42, decoded.invoiceId);
+        Assert.Equal("Acme", decoded.customer);
+
+        // Startup validation accepts the generated args record and checks each parameter type (catching complex ones).
+        var missingComplexParam = descriptor with
+        {
+            ResultType = null,
+            ResultPayloadFormat = null,
+            InputParameterTypes = [typeof(int), typeof(Invoice)],
+        };
+        var refusal = JsonMetadataValidator.Refusal([missingComplexParam], Serializers());
+        Assert.NotNull(refusal);
+        Assert.Contains($"job 'format-invoice' input parameter '{typeof(Invoice).FullName}'", refusal);
+        Assert.DoesNotContain("FormatInvoiceArgs", refusal);
+
+        // Complex parameter types plus nullable value and reference types resolve from the app's JsonSerializerContext.
+        var complexDescriptor = TestJobsManifest.Descriptors.Descriptors.Single(d => d.JobName == "format-invoice-complex");
+        Assert.Equal([typeof(InvoiceLine), typeof(int), typeof(string)], complexDescriptor.InputParameterTypes);
+        Assert.NotNull(JsonMetadataValidator.Refusal([complexDescriptor], Serializers()));
+
+        var appReflectionFree = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            TypeInfoResolver = JsonJobPayloadSerializer.ReflectionFreeResolver(ComplexArgsJsonContext.Default),
+        };
+        var appSerializers = new JobPayloadSerializerRegistry([new JsonJobPayloadSerializer(appReflectionFree)]);
+        Assert.Null(JsonMetadataValidator.Refusal([complexDescriptor], appSerializers));
+
+        var complexSerializer = new JsonJobPayloadSerializer(appReflectionFree);
+        var roundtripped = complexSerializer.Deserialize<TestJobsManifest.FormatInvoiceComplexArgs>(
+            complexSerializer.Serialize(new TestJobsManifest.FormatInvoiceComplexArgs(new InvoiceLine("item"), 3, null))
+        );
+        Assert.Equal("item", roundtripped.line.Text);
+        Assert.Equal(3, roundtripped.count);
+        Assert.Null(roundtripped.note);
+
+        var withNullInt = complexSerializer.Deserialize<TestJobsManifest.FormatInvoiceComplexArgs>(
+            complexSerializer.Serialize(new TestJobsManifest.FormatInvoiceComplexArgs(new InvoiceLine("item2"), null, "rush"))
+        );
+        Assert.Equal("item2", withNullInt.line.Text);
+        Assert.Null(withNullInt.count);
+        Assert.Equal("rush", withNullInt.note);
+    }
+
+    [JsonSerializable(typeof(InvoiceLine))]
+    private sealed partial class ComplexArgsJsonContext : JsonSerializerContext;
 
     // The same registrations the refusal names start cleanly while reflection is on.
     [Fact]

@@ -9,20 +9,27 @@ namespace Acta;
 /// </summary>
 internal sealed class JobRouteRegistry
 {
-    public static readonly JobRouteRegistry Empty = new([]);
+    public static readonly JobRouteRegistry Empty = new([], []);
 
     private readonly ImmutableArray<(string JobNamespace, JobDescriptorManifest Manifest)> _manifests;
+    private readonly ImmutableArray<JobManifestRegistry.JobContractEntry> _contracts;
     private readonly Dictionary<Type, List<JobRoute>> _routesByInput = [];
     private readonly Dictionary<(string Namespace, string JobName), JobDescriptor?> _descriptors = [];
+    private readonly Dictionary<(string Namespace, string JobName), (Type InputType, Type? ResultType)?> _contractTypes = [];
     private readonly Dictionary<(string Declared, string JobName), List<string>> _namespacesByCall = [];
 
-    private JobRouteRegistry(ImmutableArray<(string JobNamespace, JobDescriptorManifest Manifest)> manifests)
+    private JobRouteRegistry(
+        ImmutableArray<(string JobNamespace, JobDescriptorManifest Manifest)> manifests,
+        ImmutableArray<JobManifestRegistry.JobContractEntry> contracts
+    )
     {
         _manifests = manifests;
+        var manifestOwned = new HashSet<(string DeclaredNamespace, string JobName, Type InputType)>();
         foreach (var (jobNamespace, manifest) in manifests)
         {
             foreach (var descriptor in manifest.Descriptors)
             {
+                manifestOwned.Add((manifest.JobNamespace, descriptor.JobName, descriptor.InputType));
                 // One job held twice keeps one route. Two manifests that give a job of one name different formats keep
                 // both, so the input form reads them as the ambiguity they are.
                 var routes = _routesByInput.TryGetValue(descriptor.InputType, out var list)
@@ -53,18 +60,48 @@ internal sealed class JobRouteRegistry
                 }
             }
         }
+
+        var activeContracts = ImmutableArray.CreateBuilder<JobManifestRegistry.JobContractEntry>();
+        foreach (var contract in contracts)
+        {
+            if (manifestOwned.Contains((contract.JobNamespace, contract.JobName, contract.InputType)))
+            {
+                continue;
+            }
+
+            activeContracts.Add(contract);
+            var routes = _routesByInput.TryGetValue(contract.InputType, out var list) ? list : _routesByInput[contract.InputType] = [];
+            var route = new JobRoute(contract.JobNamespace, contract.JobName, contract.InputFormat);
+            if (!routes.Contains(route))
+            {
+                routes.Add(route);
+            }
+
+            var job = (contract.JobNamespace, contract.JobName);
+            var types = (contract.InputType, contract.ResultType);
+            if (!_contractTypes.TryAdd(job, types) && _contractTypes[job] is { } known && known != types)
+            {
+                _contractTypes[job] = null;
+            }
+        }
+        _contracts = activeContracts.ToImmutable();
     }
 
-    /// <summary>The registry of <paramref name="manifests"/>, each under its namespace, built in one pass; a repeated pair counts once.</summary>
-    public static JobRouteRegistry Of(IEnumerable<(string JobNamespace, JobDescriptorManifest Manifest)> manifests) =>
-        new([.. manifests.Distinct()]);
+    /// <summary>The registry of <paramref name="manifests"/> and standalone <paramref name="contracts"/>, built in one pass.</summary>
+    public static JobRouteRegistry Of(
+        IEnumerable<(string JobNamespace, JobDescriptorManifest Manifest)> manifests,
+        IEnumerable<JobManifestRegistry.JobContractEntry>? contracts = null
+    ) => new([.. manifests.Distinct()], contracts is null ? [] : [.. contracts.Distinct()]);
 
     /// <summary>This registry with <paramref name="manifest"/>'s jobs under <paramref name="jobNamespace"/>, added once.</summary>
     public JobRouteRegistry With(string jobNamespace, JobDescriptorManifest manifest) =>
-        _manifests.Contains((jobNamespace, manifest)) ? this : new([.. _manifests, (jobNamespace, manifest)]);
+        _manifests.Contains((jobNamespace, manifest)) ? this : new([.. _manifests, (jobNamespace, manifest)], _contracts);
 
     /// <summary>Every job's descriptor, once.</summary>
     public IEnumerable<JobDescriptor> Descriptors => _manifests.SelectMany(m => m.Manifest.Descriptors).Distinct();
+
+    /// <summary>Every standalone <c>[JobContract]</c> entry not already backed by a loaded manifest.</summary>
+    public IReadOnlyList<JobManifestRegistry.JobContractEntry> Contracts => _contracts;
 
     /// <summary>The routes of every job that takes <paramref name="inputType"/>.</summary>
     public IReadOnlyList<JobRoute> RoutesTaking(Type inputType) => _routesByInput.TryGetValue(inputType, out var routes) ? routes : [];
@@ -75,6 +112,20 @@ internal sealed class JobRouteRegistry
     /// </summary>
     public JobDescriptor? Find(string jobNamespace, string jobName) =>
         _descriptors.TryGetValue((jobNamespace, jobName), out var descriptor) ? descriptor : null;
+
+    /// <summary>
+    /// The declared input and result types of a job in a namespace from either a loaded manifest or a standalone
+    /// <c>[JobContract]</c>, or null when unknown or conflicting.
+    /// </summary>
+    public (Type InputType, Type? ResultType)? FindTypes(string jobNamespace, string jobName)
+    {
+        if (_descriptors.TryGetValue((jobNamespace, jobName), out var descriptor))
+        {
+            return descriptor is null ? null : (descriptor.InputType, descriptor.ResultType);
+        }
+
+        return _contractTypes.TryGetValue((jobNamespace, jobName), out var types) ? types : null;
+    }
 
     /// <summary>
     /// The namespace a generated call goes to: the one the manifest that declares the job under

@@ -63,18 +63,12 @@ internal abstract class SchemaBootstrap(SqlProviderOptions options, ILogger? log
 }
 
 /// <summary>
-/// Compares the ADO driver assembly actually loaded into the process against the major version the provider package
-/// was built and certified against, at provider bootstrap, and warns once on a mismatch. The package dependency is an
-/// unbounded floor, so the host decides the driver version; this makes an uncertified major visible without stopping a
-/// host whose driver moved because another library pulled the next major in.
+/// Compares the ADO driver assembly actually loaded into the process against each provider's certified major
+/// version at bootstrap and warns once on a mismatch in either direction. Because package dependencies use an
+/// unbounded floor, this surfaces an uncertified major without blocking startup.
 /// </summary>
 internal static class DriverVersionPreflight
 {
-    // Each provider package owns its certified major as a constant next to its package reference; this class owns the
-    // comparison and the message, so all three providers say the same thing in the same words. A mismatch in either
-    // direction is reported: a driver behind the certified major can be missing behavior Acta relies on, and a driver
-    // ahead of it is a new major because its authors reserved the right to change something.
-
     /// <summary>Logs one warning when <paramref name="driverAssembly"/>'s major version is not <paramref name="certifiedMajor"/>.</summary>
     public static void Run(Assembly driverAssembly, int certifiedMajor, ILogger? log)
     {

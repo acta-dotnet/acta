@@ -14,7 +14,8 @@ namespace Acta;
 internal sealed class OutboxRelayRegistry(
     IEnumerable<WorkerRegistration> workers,
     Func<JobsOperations> jobs,
-    ILoggerFactory? loggerFactory = null
+    ILoggerFactory? loggerFactory = null,
+    IJobPayloadSerializerRegistry? serializers = null
 )
 {
     private readonly Dictionary<string, OutboxRelayRegistration> _byNamespace = workers
@@ -44,6 +45,6 @@ internal sealed class OutboxRelayRegistry(
         {
             var registration = Registration(ns);
             var source = OutboxOperations.OpenSource(registration.SourceFactory.Create(registration.Schema, registration.Table));
-            return new OutboxRelay(source, _jobs(), _loggerFactory?.CreateLogger<OutboxRelay>());
+            return new OutboxRelay(source, _jobs(), _loggerFactory?.CreateLogger<OutboxRelay>(), serializers);
         });
 }
