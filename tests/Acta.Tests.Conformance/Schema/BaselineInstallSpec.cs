@@ -30,7 +30,7 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
     [Fact(DisplayName = "Schema base tables equal the ActaSchema entity set with nothing missing or extra")]
     public async Task InstallsExactlyTheModelledEntityTables()
     {
-        var expected = ActaSchema.Entities.Select(e => e.TableName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        var expected = ActaEntitySchema.Entities.Select(e => e.TableName).OrderBy(n => n, StringComparer.Ordinal).ToList();
         var actual = (await Fixture.ListTablesAsync(Schema.SchemaName))
             .Where(t =>
                 t != MigrationHistoryTable
@@ -53,7 +53,7 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
     {
         // Round-trip: applying the whole committed migration history must reconstruct the model's
         // columns per table: the backstop against a hand-edited delta drifting from ActaSchema.
-        foreach (var entity in ActaSchema.Entities)
+        foreach (var entity in ActaEntitySchema.Entities)
         {
             var cols = await Fixture.ListColumnsAsync(Schema.SchemaName, entity.TableName);
 
@@ -100,7 +100,7 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
     [Fact(DisplayName = "Each modelled index is installed with matching uniqueness and key columns")]
     public async Task InstallsTheModelledIndexes()
     {
-        foreach (var entity in ActaSchema.Entities)
+        foreach (var entity in ActaEntitySchema.Entities)
         {
             var dbIndexes = (await Fixture.ListIndexesAsync(Schema.SchemaName, entity.TableName)).ToDictionary(
                 i => i.Name,
@@ -129,7 +129,7 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
     [Fact(DisplayName = "Each modelled foreign key is installed with matching target and on-delete action")]
     public async Task InstallsTheModelledForeignKeys()
     {
-        foreach (var entity in ActaSchema.Entities)
+        foreach (var entity in ActaEntitySchema.Entities)
         {
             if (entity.ForeignKeys.Count == 0)
             {
@@ -138,7 +138,7 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
             var dbFks = await Fixture.ListForeignKeysAsync(Schema.SchemaName, entity.TableName);
             foreach (var fk in entity.ForeignKeys)
             {
-                var targetTable = ActaSchema.Entities.First(e => e.ClrType == fk.Target).TableName;
+                var targetTable = ActaEntitySchema.Entities.First(e => e.ClrType == fk.Target).TableName;
                 var expectedOnDelete = fk.OnDelete switch
                 {
                     DbForeignKeyAction.Cascade => "cascade",
@@ -160,7 +160,7 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
     [Fact(DisplayName = "Each modelled check constraint is installed")]
     public async Task InstallsTheModelledChecks()
     {
-        foreach (var entity in ActaSchema.Entities)
+        foreach (var entity in ActaEntitySchema.Entities)
         {
             if (entity.Checks.Count == 0)
             {
@@ -185,7 +185,7 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
         // Presence assertions alone cannot see a hand-edited migration that ADDS something. An extra
         // index silently changes the query plan on one provider only; an extra constraint silently
         // changes what the database accepts.
-        foreach (var entity in ActaSchema.Entities)
+        foreach (var entity in ActaEntitySchema.Entities)
         {
             var modelledIndexes = entity
                 .Indexes.Where(i => IsExpectedIndex(entity, i))
@@ -253,7 +253,7 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
         // other override is drift.
         var expected = new List<string>();
         var actual = new List<string>();
-        foreach (var entity in ActaSchema.Entities)
+        foreach (var entity in ActaEntitySchema.Entities)
         {
             if (Fixture.DialectToken == "mssql")
             {

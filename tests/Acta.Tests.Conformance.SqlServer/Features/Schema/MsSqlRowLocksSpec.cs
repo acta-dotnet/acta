@@ -15,7 +15,7 @@ public sealed class MsSqlRowLocksSpec : IntegrationSpec<ConformanceFixture>
     public async Task Disable_page_locks_tables_refuse_page_locks()
     {
         var ct = TestContext.Current.CancellationToken;
-        var tables = ActaSchema.Entities.Where(static e => e.DisablePageLocks).Select(static e => e.TableName).ToArray();
+        var tables = ActaEntitySchema.Entities.Where(static e => e.DisablePageLocks).Select(static e => e.TableName).ToArray();
         Assert.NotEmpty(tables);
         var objectIds = string.Join(", ", tables.Select(t => $"OBJECT_ID(N'{Schema.SchemaName}.{t}')"));
 

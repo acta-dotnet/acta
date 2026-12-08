@@ -242,7 +242,7 @@ internal static partial class ProvisionScriptEmitter
     internal static string? NativePgStorageParametersBlock(string schema)
     {
         var entries = new List<string>();
-        foreach (var entity in ActaSchema.Entities)
+        foreach (var entity in ActaEntitySchema.Entities)
         {
             var options = new List<string>(3);
             if (entity.FillFactor > 0)

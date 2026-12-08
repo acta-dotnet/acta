@@ -12,37 +12,35 @@ internal static class ClearJobSignalEndpoint
 {
     public static void Map(RouteGroupBuilder controls) =>
         controls
-            .MapDelete(
-                "/jobs/{jobRef}/signals/{signalName}",
-                async Task<IResult> (string jobRef, string signalName, HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapDeleteRoute("/jobs/{jobRef}/signals/{signalName}", async (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            {
+                if (!JobRef.TryParse(RouteKeys.Value(http, "jobRef"), out var parsed))
                 {
-                    if (!JobRef.TryParse(jobRef, out var parsed))
-                    {
-                        return RefSegment.Malformed("jobRef", "job");
-                    }
+                    return RefSegment.Malformed("jobRef", "job");
+                }
 
-                    try
-                    {
-                        signalName = HttpBoundaryValidation.CanonicalizeName(
-                            signalName,
-                            nameof(signalName),
-                            HttpBoundaryValidation.ExtendedNameMaxLength,
-                            reserveSystem: true
-                        );
-                    }
-                    catch (ArgumentException ex)
-                    {
-                        return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal name.", ex.Message);
-                    }
-
-                    return await jobs.ControlAsOperatorAsync(
-                        http,
-                        "Invalid request.",
-                        ActaApiResponseJsonContext.Relaxed.ClearJobSignalResponse,
-                        acting => acting.ClearSignalAsync(JobLookup.ByRef(parsed), signalName, ct)
+                string signalName;
+                try
+                {
+                    signalName = HttpBoundaryValidation.CanonicalizeName(
+                        RouteKeys.Value(http, "signalName"),
+                        "signalName",
+                        HttpBoundaryValidation.ExtendedNameMaxLength,
+                        reserveSystem: true
                     );
                 }
-            )
+                catch (ArgumentException ex)
+                {
+                    return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal name.", ex.Message);
+                }
+
+                return await jobs.ControlAsOperatorAsync(
+                    http,
+                    "Invalid request.",
+                    ActaApiResponseJsonContext.Relaxed.ClearJobSignalResponse,
+                    acting => acting.ClearSignalAsync(JobLookup.ByRef(parsed), signalName, ct)
+                );
+            })
             .WithMetadata(new ActaOperationAttribute("clearJobSignal", ActaPermissions.Control))
             .WithSummary("Clear a named signal from a finished job, so a restart waits for it again")
             .Produces<ClearJobSignalResponse>(StatusCodes.Status200OK)

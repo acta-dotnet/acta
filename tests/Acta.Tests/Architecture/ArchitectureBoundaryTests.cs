@@ -66,6 +66,61 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
+    /// No shipped assembly may reference the non-packable repo-internal <c>Acta.SchemaModel</c> or
+    /// <c>Acta.Generators.Internal</c> assemblies: entities, schema attributes, and DDL metadata stay out of
+    /// every consumer package.
+    /// </summary>
+    [Fact]
+    public void Shipped_assemblies_never_reference_schema_model_or_internal_generators()
+    {
+        var failures = new List<string>();
+        foreach (var assembly in ShippedCode.Assemblies)
+        {
+            var name = assembly.GetName().Name!;
+            foreach (var referenced in assembly.GetReferencedAssemblies())
+            {
+                if (referenced.Name is "Acta.SchemaModel" or "Acta.Generators.Internal")
+                {
+                    failures.Add($"{name} references {referenced.Name}");
+                }
+            }
+        }
+
+        var repoRoot = ResolveRepoRoot();
+        foreach (var projectFile in Directory.EnumerateFiles(Path.Combine(repoRoot, "src"), "*.csproj", SearchOption.AllDirectories))
+        {
+            var document = XDocument.Load(projectFile);
+            if (string.Equals(document.Descendants("IsPackable").FirstOrDefault()?.Value, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var project = Relative(repoRoot, projectFile);
+            foreach (var reference in document.Descendants("ProjectReference"))
+            {
+                var include = reference.Attribute("Include")?.Value ?? "";
+                if (include.Contains("Acta.SchemaModel", StringComparison.OrdinalIgnoreCase))
+                {
+                    failures.Add($"{project} has a ProjectReference to Acta.SchemaModel");
+                }
+
+                if (
+                    include.Contains("Acta.Generators.Internal", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(reference.Attribute("ReferenceOutputAssembly")?.Value, "false", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    failures.Add($"{project} references Acta.Generators.Internal output assembly");
+                }
+            }
+        }
+
+        Assert.True(
+            failures.Count == 0,
+            "Shipped libraries must never reference repo-internal assemblies:\n" + string.Join("\n", failures)
+        );
+    }
+
+    /// <summary>
     /// The projects EF Core may reach: Acta.EntityFrameworkCore, its tests, its how-to, and Acta.Tests, whose gates over
     /// every shipped assembly (the public API baseline, <c>ShippedCode</c>) load the package.
     /// </summary>

@@ -257,12 +257,7 @@ public static class ActaTestHost
             var now = await provider.GetRequiredService<ClockOperations>().GetUtcNowAsync(ct);
             foreach (var namespaceId in namespaceIds)
             {
-                var count = await Db.From<JobStateEntity>()
-                    .Where(r =>
-                        r.NamespaceId == namespaceId && r.Status == JobStatusCode.Ready && (r.NextRunAtUtc == null || r.NextRunAtUtc <= now)
-                    )
-                    .CountAsync(ct);
-                if (count > 0)
+                if (await TestStagingSql.CountDueReadyJobsAsync(Db, namespaceId, now, ct) > 0)
                 {
                     return true;
                 }
@@ -291,12 +286,7 @@ public static class ActaTestHost
 
         private async Task MakeDueAsync(long jobId, CancellationToken ct)
         {
-            var affected = await Db.From<JobStateEntity>()
-                .Where(r => r.Id == jobId)
-                .UpdateOnlyAsync(
-                    () => new JobStateEntity { NextRunAtUtc = DateTime.UtcNow.AddMinutes(-1), ModifiedAtUtc = DbFn.UtcNow },
-                    ct
-                );
+            var affected = await TestStagingSql.SetJobNextRunAsync(Db, jobId, DateTime.UtcNow.AddMinutes(-1), ct);
             if (affected != 1)
             {
                 throw new InvalidOperationException($"ForceJobDueAsync expected one jobs_state row for job {jobId}, found {affected}.");
@@ -307,10 +297,14 @@ public static class ActaTestHost
         {
             var jobId = await JobIdAsync(job, ct);
             var timer = await FindPendingTimerAsync(jobId, name, ct);
-            var due = DateTime.UtcNow.AddMinutes(-1);
-            var affected = await Db.From<CheckpointEntity>()
-                .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Timer && c.CheckpointName == timer.CheckpointName)
-                .UpdateOnlyAsync(() => new CheckpointEntity { DueAtUtc = due, ModifiedAtUtc = DbFn.UtcNow }, ct);
+            var affected = await TestStagingSql.SetCheckpointDueAsync(
+                Db,
+                jobId,
+                CheckpointKindCode.Timer,
+                timer.CheckpointName,
+                DateTime.UtcNow.AddMinutes(-1),
+                ct
+            );
             if (affected != 1)
             {
                 throw new InvalidOperationException(
@@ -325,10 +319,14 @@ public static class ActaTestHost
         {
             var jobId = await JobIdAsync(job, ct);
             var wait = await FindPendingWaitAsync(jobId, name, ct);
-            var due = DateTime.UtcNow.AddMinutes(-1);
-            var affected = await Db.From<CheckpointEntity>()
-                .Where(c => c.JobId == jobId && c.Kind == wait.Kind && c.CheckpointName == wait.CheckpointName)
-                .UpdateOnlyAsync(() => new CheckpointEntity { DueAtUtc = due, ModifiedAtUtc = DbFn.UtcNow }, ct);
+            var affected = await TestStagingSql.SetCheckpointDueAsync(
+                Db,
+                jobId,
+                wait.Kind,
+                wait.CheckpointName,
+                DateTime.UtcNow.AddMinutes(-1),
+                ct
+            );
             if (affected != 1)
             {
                 throw new InvalidOperationException(
@@ -358,12 +356,7 @@ public static class ActaTestHost
         public async Task ExpireExecutionLeaseAsync(JobLookup job, CancellationToken ct = default)
         {
             var jobId = await JobIdAsync(job, ct);
-            var affected = await Db.From<JobStateEntity>()
-                .Where(r => r.Id == jobId && r.LeasedByWorkerId != null)
-                .UpdateOnlyAsync(
-                    () => new JobStateEntity { LeaseExpiresAtUtc = DateTime.UtcNow.AddMinutes(-5), ModifiedAtUtc = DbFn.UtcNow },
-                    ct
-                );
+            var affected = await TestStagingSql.SetJobLeaseExpiredAsync(Db, jobId, DateTime.UtcNow.AddMinutes(-5), ct);
             if (affected != 1)
             {
                 throw new InvalidOperationException($"Job {jobId} does not currently have an execution lease to expire.");
@@ -386,19 +379,7 @@ public static class ActaTestHost
 
             // Moments ago on the admitter's clock rather than a minute: the admitter decides a late occurrence by the
             // misfire policy, and the default grace is sixty seconds, so a forced occurrence stays on time.
-            var due = target.NowUtc.AddSeconds(-5);
-            var affected = await Db.From<ScheduleStateEntity>()
-                .Where(r => r.Id == target.ScheduleId)
-                .UpdateOnlyAsync(
-                    () =>
-                        new ScheduleStateEntity
-                        {
-                            NextOccurrenceAtUtc = due,
-                            NextEvaluationAtUtc = due,
-                            ModifiedAtUtc = DbFn.UtcNow,
-                        },
-                    ct
-                );
+            var affected = await TestStagingSql.SetScheduleDueAsync(Db, target.ScheduleId, target.NowUtc.AddSeconds(-5), ct);
             if (affected != 1)
             {
                 throw new InvalidOperationException(
@@ -440,45 +421,41 @@ public static class ActaTestHost
             return new InvalidOperationException($"{named} does not exist; enqueue it before driving it.");
         }
 
-        private async Task<CheckpointEntity> FindPendingTimerAsync(long jobId, string? name, CancellationToken ct)
+        private async Task<TestStagingSql.PendingCheckpoint> FindPendingTimerAsync(long jobId, string? name, CancellationToken ct)
         {
-            var checkpoints = await Db.From<CheckpointEntity>()
-                .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Timer && c.Status == CheckpointStatusCode.Pending)
-                .ToListAsync(ct);
+            var checkpoints = await TestStagingSql.ListPendingTimersAsync(Db, jobId, ct);
             var candidates = checkpoints.AsEnumerable();
             if (!string.IsNullOrWhiteSpace(name))
             {
                 candidates = candidates.Where(c => c.CheckpointName == name);
             }
 
-            var checkpoint = candidates.OrderBy(c => c.DueAtUtc ?? DateTime.MaxValue).FirstOrDefault();
+            var checkpoint = candidates
+                .OrderBy(c => c.DueAtUtc ?? DateTime.MaxValue)
+                .Cast<TestStagingSql.PendingCheckpoint?>()
+                .FirstOrDefault();
             if (checkpoint is null)
             {
                 var target = string.IsNullOrWhiteSpace(name) ? "a pending Timer checkpoint" : $"Timer checkpoint '{name}'";
                 throw new InvalidOperationException($"Job {jobId} has no {target} to force due.");
             }
 
-            return checkpoint;
+            return checkpoint.Value;
         }
 
-        private async Task<CheckpointEntity> FindPendingWaitAsync(long jobId, string? name, CancellationToken ct)
+        private async Task<TestStagingSql.PendingCheckpoint> FindPendingWaitAsync(long jobId, string? name, CancellationToken ct)
         {
-            var waits = await Db.From<CheckpointEntity>()
-                .Where(c =>
-                    c.JobId == jobId
-                    && (c.Kind == CheckpointKindCode.Signal || c.Kind == CheckpointKindCode.Child)
-                    && c.Status == CheckpointStatusCode.Pending
-                )
-                .ToListAsync(ct);
+            var waits = await TestStagingSql.ListPendingWaitsAsync(Db, jobId, ct);
             var candidates = waits.Where(c => c.DueAtUtc is not null);
             if (!string.IsNullOrWhiteSpace(name))
             {
                 candidates = candidates.Where(c => c.CheckpointName == name);
             }
 
-            var wait = candidates.OrderBy(c => c.DueAtUtc).FirstOrDefault();
-            return wait
-                ?? throw new InvalidOperationException(
+            var wait = candidates.OrderBy(c => c.DueAtUtc).Cast<TestStagingSql.PendingCheckpoint?>().FirstOrDefault();
+            return wait is { } found
+                ? found
+                : throw new InvalidOperationException(
                     string.IsNullOrWhiteSpace(name)
                         ? $"Job {jobId} has no pending wait with an expiration to force due; an unbounded wait never times out."
                         : $"Job {jobId} has no pending wait '{name}' with an expiration to force due; an unbounded wait never times out."

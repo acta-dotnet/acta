@@ -68,7 +68,7 @@ public sealed class CommandTextCompositionTests
         ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::EnsureDatabaseAndApplyAsync"] = (1, "database name, ValidateDatabaseName"),
         ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::ApplyNativeStorageParametersAsync"] = (
             1,
-            "schema and entity table names bare-identifier validated; numeric storage params from ActaSchema.Entities"
+            "schema and entity table names bare-identifier validated; numeric storage params from ActaSchema.PostgresStorageTables"
         ),
         ["Acta.SqlServer/Services/SqlServerSchemaMigrator.cs::EnsureDatabaseAndApplyAsync"] = (1, "database name, ValidateDatabaseName"),
         // CockroachDB schema_locked toggle around atomic migrations. ALTER TABLE takes no parameters for
@@ -115,14 +115,12 @@ public sealed class CommandTextCompositionTests
         ["Acta.Postgres/PostgresOutboxStagingExtensions.cs::InsertAsync"] = (1, "shared staging INSERT, table ref validated"),
         ["Acta.SqlServer/SqlServerOutboxStagingExtensions.cs::InsertAsync"] = (1, "shared staging INSERT, table ref validated"),
         ["Acta.Sqlite/SqliteOutboxStagingExtensions.cs::InsertAsync"] = (1, "shared staging INSERT, table ref validated"),
-        // Acta.Testing is the spec-authoring seam and composes on purpose: DbFrom builds its SELECT /
-        // UPDATE / DELETE / INSERT from generated DbEntitySpec column metadata, and ExecuteRawAsync
-        // executes SQL the test author wrote. Neither has an untrusted caller - the caller is the
-        // test - and both bind every value through DbValueCoercion as a DbParameter, so no value is
-        // ever concatenated into the text even here.
-        ["Acta.Testing/Relational/DbSessionQueryExtensions.cs::RunAsync"] = (1, "generated column metadata, values parameterized"),
-        ["Acta.Testing/Relational/DbSessionQueryExtensions.cs::InsertCoreAsync"] = (1, "generated column metadata, values parameterized"),
-        ["Acta.Testing/Relational/TestConnectionExtensions.cs::ExecuteRawAsync"] = (1, "spec-authored raw SQL, {schema} substitution only"),
+        // Acta.Testing stages test-host deadlines via fixed templates rendered through SchemaQualifier.Render
+        // with every runtime value bound through ISqlDialect.CreateParameter.
+        ["Acta.Testing/Hosting/TestStagingSql.cs::CreateCommand"] = (
+            1,
+            "fixed staging templates, SchemaQualifier.Render + utc_now literal, all values parameterized"
+        ),
     };
 
     [Fact(DisplayName = "Every src CommandText assignment loads embedded SQL, is literal, or is a declared composition")]

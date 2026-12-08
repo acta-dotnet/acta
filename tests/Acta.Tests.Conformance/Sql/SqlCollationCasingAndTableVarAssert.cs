@@ -87,7 +87,7 @@ public static partial class SqlCollationCasingAndTableVarAssert
 
     private static HashSet<string> BuildCaseExactColumns()
     {
-        var names = ActaSchema
+        var names = ActaEntitySchema
             .Entities.SelectMany(static e => e.Columns)
             .Where(static c => c.CaseExact)
             .Select(static c => c.Name)

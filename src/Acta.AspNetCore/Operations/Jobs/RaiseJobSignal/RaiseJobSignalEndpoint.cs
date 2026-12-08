@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace Acta.AspNetCore;
@@ -15,65 +16,55 @@ internal static class RaiseJobSignalEndpoint
 {
     public static void Map(RouteGroupBuilder controls) =>
         controls
-            .MapPost(
-                "/jobs/{jobRef}/signals/{signalName}",
-                async Task<IResult> (
-                    string jobRef,
-                    string signalName,
-                    HttpContext http,
-                    IJobs jobs,
-                    IOptions<JobsOptions> jobsOptions,
-                    CancellationToken ct
-                ) =>
+            .MapPostRoute("/jobs/{jobRef}/signals/{signalName}", async (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            {
+                if (!JobRef.TryParse(RouteKeys.Value(http, "jobRef"), out var parsed))
                 {
-                    if (!JobRef.TryParse(jobRef, out var parsed))
-                    {
-                        return RefSegment.Malformed("jobRef", "job");
-                    }
+                    return RefSegment.Malformed("jobRef", "job");
+                }
 
-                    try
-                    {
-                        signalName = HttpBoundaryValidation.CanonicalizeName(
-                            signalName,
-                            nameof(signalName),
-                            HttpBoundaryValidation.ExtendedNameMaxLength,
-                            reserveSystem: true
-                        );
-                    }
-                    catch (ArgumentException ex)
-                    {
-                        return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal name.", ex.Message);
-                    }
-
-                    var (bytes, error) = await ControlEndpointValidation.ReadOptionalJsonBytesAsync(
-                        http,
-                        jobsOptions.Value.Advanced.MaxInlinePayloadBytes,
-                        ct
-                    );
-                    if (error is not null)
-                    {
-                        return error;
-                    }
-
-                    // An empty body raises a presence-only signal; a body that is one strict JSON value passes through verbatim.
-                    JobPayload payload;
-                    try
-                    {
-                        payload = bytes is null ? JobPayload.None : HttpBoundaryValidation.FromOwnedJsonBytes(bytes, "body");
-                    }
-                    catch (ArgumentException ex)
-                    {
-                        return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal value.", ex.Message);
-                    }
-
-                    return await jobs.ControlAsOperatorAsync(
-                        http,
-                        "Invalid request.",
-                        ActaApiResponseJsonContext.Relaxed.RaiseJobSignalResponse,
-                        acting => acting.RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, ct)
+                string signalName;
+                try
+                {
+                    signalName = HttpBoundaryValidation.CanonicalizeName(
+                        RouteKeys.Value(http, "signalName"),
+                        "signalName",
+                        HttpBoundaryValidation.ExtendedNameMaxLength,
+                        reserveSystem: true
                     );
                 }
-            )
+                catch (ArgumentException ex)
+                {
+                    return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal name.", ex.Message);
+                }
+
+                var maxInlinePayloadBytes = http
+                    .RequestServices.GetRequiredService<IOptions<JobsOptions>>()
+                    .Value.Advanced.MaxInlinePayloadBytes;
+                var (bytes, error) = await ControlEndpointValidation.ReadOptionalJsonBytesAsync(http, maxInlinePayloadBytes, ct);
+                if (error is not null)
+                {
+                    return error;
+                }
+
+                // An empty body raises a presence-only signal; a body that is one strict JSON value passes through verbatim.
+                JobPayload payload;
+                try
+                {
+                    payload = bytes is null ? JobPayload.None : HttpBoundaryValidation.FromOwnedJsonBytes(bytes, "body");
+                }
+                catch (ArgumentException ex)
+                {
+                    return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal value.", ex.Message);
+                }
+
+                return await jobs.ControlAsOperatorAsync(
+                    http,
+                    "Invalid request.",
+                    ActaApiResponseJsonContext.Relaxed.RaiseJobSignalResponse,
+                    acting => acting.RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, ct)
+                );
+            })
             .WithMetadata(new ActaOperationAttribute("raiseJobSignal", ActaPermissions.Control))
             .WithSummary("Raise a named signal on the job, with an optional JSON value")
             // The signal value is free-form JSON passed through verbatim, so the declared body type is

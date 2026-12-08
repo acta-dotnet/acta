@@ -12,9 +12,9 @@ internal static class UpdateJobInputEndpoint
 {
     public static void Map(RouteGroupBuilder controls, ActaEndpointOptions options) =>
         controls
-            .MapPut("/jobs/{jobRef}/input", async Task<IResult> (string jobRef, HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapPutRoute("/jobs/{jobRef}/input", async (HttpContext http, IJobs jobs, CancellationToken ct) =>
             {
-                if (!JobRef.TryParse(jobRef, out var parsed))
+                if (!JobRef.TryParse(RouteKeys.Value(http, "jobRef"), out var parsed))
                 {
                     return RefSegment.Malformed("jobRef", "job");
                 }

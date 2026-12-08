@@ -13,7 +13,7 @@ internal static class CockroachSchemaLock
 {
     private const int RelockTimeoutSeconds = 30;
 
-    private static readonly string[] ActaTableNames = [.. ActaSchema.Entities.Select(static e => e.TableName), "migrations"];
+    private static readonly string[] ActaTableNames = [.. ActaSchema.TableNames, "migrations"];
 
     /// <summary>
     /// True for CockroachDB's <c>57000</c> rejection of DDL against a <c>schema_locked = true</c> table, which a retry

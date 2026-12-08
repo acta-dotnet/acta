@@ -12,9 +12,9 @@ internal static class RemoveScheduleEndpoint
 {
     public static void Map(RouteGroupBuilder controls, ActaEndpointOptions options) =>
         controls
-            .MapDelete(
+            .MapDeleteRoute(
                 "/schedules/{jobNamespace}/{jobName}/{scheduleName}",
-                async Task<IResult> (HttpContext http, IJobs jobs, CancellationToken ct) =>
+                async (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 {
                     ScheduleLookup schedule;
                     try

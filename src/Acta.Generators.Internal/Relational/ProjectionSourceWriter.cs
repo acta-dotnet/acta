@@ -67,7 +67,6 @@ internal static class ProjectionSourceWriter
     /// for the rest of the reader. Every other row binds by position in SELECT order, forwarding the query's ledger name.
     /// </summary>
     internal const string RowBindingSource = """
-            private static readonly int[][] SequentialOrdinalCache = BuildSequentialOrdinalCache();
             private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type ReaderType, string Projection), CachedByNameOrdinals> ByNameCache = new();
 
             private sealed class CachedByNameOrdinals(string[] actualNames, int[] ordinals)
@@ -76,43 +75,13 @@ internal static class ProjectionSourceWriter
                 public readonly int[] Ordinals = ordinals;
             }
 
-            private static int[][] BuildSequentialOrdinalCache()
-            {
-                var cache = new int[65][];
-                for (var len = 0; len < cache.Length; len++)
-                {
-                    var ordinals = new int[len];
-                    for (var i = 0; i < len; i++)
-                    {
-                        ordinals[i] = i;
-                    }
-                    cache[len] = ordinals;
-                }
-                return cache;
-            }
-
-            private static int[] SequentialOrdinals(int columns)
-            {
-                if ((uint)columns < (uint)SequentialOrdinalCache.Length)
-                {
-                    return SequentialOrdinalCache[columns];
-                }
-
-                var ordinals = new int[columns];
-                for (var i = 0; i < columns; i++)
-                {
-                    ordinals[i] = i;
-                }
-                return ordinals;
-            }
-
             private static class PositionCache<T>
             {
                 public static Func<DbDataReader, T>? Default;
                 public static System.Collections.Concurrent.ConcurrentDictionary<string, Func<DbDataReader, T>>? ByLedger;
             }
 
-            internal static Func<DbDataReader, T> ByPosition<T>(int columns, Func<DbDataReader, int[], string?, T> bind, string? ledger)
+            internal static Func<DbDataReader, T> ByPosition<T>(Func<DbDataReader, string?, T> bind, string? ledger)
             {
                 if (ledger is null)
                 {
@@ -122,8 +91,7 @@ internal static class ProjectionSourceWriter
                         return cached;
                     }
 
-                    var ordinals = SequentialOrdinals(columns);
-                    Func<DbDataReader, T> created = r => bind(r, ordinals, null);
+                    Func<DbDataReader, T> created = r => bind(r, null);
                     System.Threading.Volatile.Write(ref PositionCache<T>.Default, created);
                     return created;
                 }
@@ -134,14 +102,25 @@ internal static class ProjectionSourceWriter
                 );
                 return byLedger.GetOrAdd(
                     ledger,
-                    static (name, state) =>
-                    {
-                        var ordinals = SequentialOrdinals(state.Columns);
-                        var b = state.Bind;
-                        return r => b(r, ordinals, name);
-                    },
-                    (Columns: columns, Bind: bind)
+                    static (name, b) => r => b(r, name),
+                    bind
                 );
+            }
+
+            internal static Func<DbDataReader, T> ByName<T>(string projection, string columns, Func<DbDataReader, int[], string?, T> bind, string? ledger)
+            {
+                DbDataReader? reader = null;
+                var ordinals = Array.Empty<int>();
+                return r =>
+                {
+                    if (!ReferenceEquals(r, reader))
+                    {
+                        ordinals = ResolveByNameOrdinals(r, projection, columns);
+                        reader = r;
+                    }
+
+                    return bind(r, ordinals, ledger);
+                };
             }
 
             internal static Func<DbDataReader, T> ByName<T>(string projection, string[] columns, Func<DbDataReader, int[], string?, T> bind, string? ledger)
@@ -158,6 +137,20 @@ internal static class ProjectionSourceWriter
 
                     return bind(r, ordinals, ledger);
                 };
+            }
+
+            private static int[] ResolveByNameOrdinals(DbDataReader r, string projection, string columns)
+            {
+                var key = (r.GetType(), projection);
+                if (ByNameCache.TryGetValue(key, out var cached) && MatchesSchema(r, cached.ActualNames))
+                {
+                    return cached.Ordinals;
+                }
+
+                var names = columns.Length == 0 ? Array.Empty<string>() : columns.Split(',');
+                var (actual, ordinals) = Ordinals(r, projection, names);
+                ByNameCache[key] = new CachedByNameOrdinals(actual, ordinals);
+                return ordinals;
             }
 
             private static int[] ResolveByNameOrdinals(DbDataReader r, string projection, string[] columns)
@@ -259,12 +252,27 @@ internal static class ProjectionSourceWriter
         }
     }
 
+    private static bool HasRefMember(ProjectionInfo projection)
+    {
+        foreach (var member in projection.Members)
+        {
+            if (member.Kind == ProjectionMemberKind.Ref)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     internal static void AppendBindMethod(StringBuilder sb, ProjectionInfo projection)
     {
-        var columns = projection.Members.Select(static m => "\"" + m.Column + "\"");
-        sb.AppendLine($"    internal static readonly string[] {projection.ColumnsName} = [{string.Join(", ", columns)}];");
-        sb.AppendLine();
-        sb.AppendLine($"    public static {projection.TypeFqn} {projection.MethodName}(DbDataReader r, int[] o, string? l) =>");
+        var hasRefs = HasRefMember(projection);
+        var signature =
+            projection.ByName ? "(DbDataReader r, int[] o, string? l)"
+            : hasRefs ? "(DbDataReader r, string? l)"
+            : "(DbDataReader r)";
+
+        sb.AppendLine($"    public static {projection.TypeFqn} {projection.MethodName}{signature} =>");
 
         if (projection.Members.Length == 0)
         {
@@ -277,7 +285,7 @@ internal static class ProjectionSourceWriter
         for (var i = 0; i < projection.Members.Length; i++)
         {
             var member = projection.Members[i];
-            sb.Append($"            {GeneratorText.EscapeIdentifier(member.Name)}: {BindExpression(member, i)}");
+            sb.Append($"            {GeneratorText.EscapeIdentifier(member.Name)}: {BindExpression(member, i, projection.ByName)}");
             sb.AppendLine(i == projection.Members.Length - 1 ? "" : ",");
         }
         sb.AppendLine("        );");
@@ -296,14 +304,27 @@ internal static class ProjectionSourceWriter
 
         foreach (var projection in projections)
         {
-            var binder = projection.ByName
-                ? $"ByName<{projection.TypeFqn}>(\"{projection.TypeName}\", {projection.ColumnsName}, "
-                : $"ByPosition<{projection.TypeFqn}>({projection.ColumnsName}.Length, ";
             sb.AppendLine($"        if (typeof(T) == typeof({projection.TypeFqn}))");
             sb.AppendLine("        {");
-            sb.AppendLine(
-                $"            read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.{binder}{projection.MethodName}, ledger);"
-            );
+            if (projection.ByName)
+            {
+                var columns = string.Join(",", projection.Members.Select(static m => m.Column));
+                sb.AppendLine(
+                    $"            read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.ByName<{projection.TypeFqn}>(\"{projection.TypeName}\", \"{columns}\", {projection.MethodName}, ledger);"
+                );
+            }
+            else if (HasRefMember(projection))
+            {
+                sb.AppendLine(
+                    $"            read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.ByPosition<{projection.TypeFqn}>({projection.MethodName}, ledger);"
+                );
+            }
+            else
+            {
+                sb.AppendLine(
+                    $"            read = (Func<DbDataReader, T>)(object)(Func<DbDataReader, {projection.TypeFqn}>){projection.MethodName};"
+                );
+            }
             sb.AppendLine("            return;");
             sb.AppendLine("        }");
             sb.AppendLine();
@@ -313,10 +334,10 @@ internal static class ProjectionSourceWriter
         sb.AppendLine();
     }
 
-    /// <summary><paramref name="column"/> indexes the projection's column list; <c>o[column]</c> is that column's reader ordinal.</summary>
-    internal static string BindExpression(ProjectionMemberInfo member, int column)
+    /// <summary>Binds one projection member: <c>o[column]</c> when reading by name, or the literal ordinal <paramref name="column"/> by position.</summary>
+    internal static string BindExpression(ProjectionMemberInfo member, int column, bool byName)
     {
-        var ord = "o[" + column.ToString(CultureInfo.InvariantCulture) + "]";
+        var ord = byName ? "o[" + column.ToString(CultureInfo.InvariantCulture) + "]" : column.ToString(CultureInfo.InvariantCulture);
         var typed = BindTypedExpression(member, ord);
         return member.IsNullable ? "r.IsDBNull(" + ord + ") ? null : " + typed : typed;
     }

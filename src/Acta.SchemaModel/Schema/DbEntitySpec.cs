@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// One entity's complete persistence shape: the runtime mirror of everything the attribute layer declares on a
 /// <c>[DbTable]</c> class. Instances are emitted as literals by the schema generator, with no runtime reflection;
-/// reach one via <c>ActaSchema.Job.Entity</c> (typed) or <c>ActaSchema.For&lt;TEntity&gt;()</c> (generic).
+/// reach one via <c>ActaEntitySchema.Job.Entity</c> (typed) or <c>ActaEntitySchema.For&lt;TEntity&gt;()</c> (generic).
 /// </summary>
 internal sealed class DbEntitySpec
 {

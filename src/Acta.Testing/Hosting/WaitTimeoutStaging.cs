@@ -42,16 +42,32 @@ internal static class WaitTimeoutStaging
         var value = Encoding.UTF8.GetBytes(dueAtUtc.Ticks.ToString(CultureInfo.InvariantCulture));
         foreach (var name in deadlines)
         {
-            await db.From<CheckpointEntity>()
-                .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Variable && c.CheckpointName == name)
-                .UpdateOnlyAsync(() => new CheckpointEntity { Value = value, ModifiedAtUtc = DbFn.UtcNow }, ct);
+            await TestStagingSql.ExecuteWriteAsync(
+                db,
+                "UPDATE {{schema}}.checkpoints SET value = @p_value, modified_at_utc = {{utc_now}} WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name",
+                (cmd, dialect) =>
+                {
+                    cmd.Add(dialect, ActaSchema.Checkpoint.Value, value);
+                    cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
+                    cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKindCode, CheckpointKindCode.Variable);
+                    cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointName, name);
+                },
+                ct
+            );
         }
 
-        await db.From<CheckpointEntity>()
-            .Where(c =>
-                c.JobId == jobId && c.Kind == CheckpointKindCode.Child && c.Status == CheckpointStatusCode.Pending && c.DueAtUtc != null
-            )
-            .UpdateOnlyAsync(() => new CheckpointEntity { DueAtUtc = dueAtUtc, ModifiedAtUtc = DbFn.UtcNow }, ct);
+        await TestStagingSql.ExecuteWriteAsync(
+            db,
+            "UPDATE {{schema}}.checkpoints SET due_at_utc = @p_due_at_utc, modified_at_utc = {{utc_now}} WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_status_code = @p_checkpoint_status_code AND due_at_utc IS NOT NULL",
+            (cmd, dialect) =>
+            {
+                cmd.Add(dialect, ActaSchema.Checkpoint.DueAtUtc, dueAtUtc);
+                cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKindCode, CheckpointKindCode.Child);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatusCode, CheckpointStatusCode.Pending);
+            },
+            ct
+        );
 
         return deadlines.Count;
     }
@@ -67,9 +83,17 @@ internal static class WaitTimeoutStaging
         CancellationToken ct
     )
     {
-        var variables = await db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Variable)
-            .ToListAsync(ct);
+        var variables = await TestStagingSql.QueryListAsync(
+            db,
+            "SELECT checkpoint_name, value_format_id FROM {{schema}}.checkpoints WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code",
+            (cmd, dialect) =>
+            {
+                cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKindCode, CheckpointKindCode.Variable);
+            },
+            static r => (CheckpointName: r.GetString(0), ValueFormatId: Convert.ToByte(r.GetValue(1), CultureInfo.InvariantCulture)),
+            ct
+        );
         var deadlines = variables
             .Where(c => c.CheckpointName.StartsWith(JobContext.GroupDeadlinePrefix, StringComparison.Ordinal))
             .Where(c => deadlineName is null || c.CheckpointName == deadlineName)

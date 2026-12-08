@@ -257,10 +257,9 @@ public class CodeGeneratorDiagnosticTests
 
         Assert.Empty(result.Diagnostics);
         Assert.Empty(result.GeneratedTrees.SelectMany(tree => tree.GetDiagnostics()));
-        Assert.Contains(
-            "Line one.\r\nLine two.\x0085\x2028\x2029\t\0 \"quoted\" \\",
-            result.GeneratedTrees.SelectMany(tree => tree.GetRoot().DescendantTokens()).Select(token => token.ValueText)
-        );
+        var manifestSource = result.Results.Single().GeneratedSources.Single(s => s.HintName == "CodeManifests.g.cs").SourceText.ToString();
+        var one = Assert.Single(DecodeGeneratedManifest(manifestSource), e => e.Id == 1);
+        Assert.Equal("Line one.\r\nLine two.\x0085\x2028\x2029\t\0 \"quoted\" \\", one.Description);
     }
 
     [Fact]
@@ -326,7 +325,7 @@ public class CodeGeneratorDiagnosticTests
 
         Assert.Empty(result.Diagnostics);
         var generated = string.Concat(result.Results.Single().GeneratedSources.Select(s => s.SourceText.ToString()));
-        Assert.Contains("public byte ToId => value switch", generated);
+        Assert.Contains("public byte ToId =>", generated);
         Assert.Contains("public static SampleCode FromCode(string code)", generated);
 
         // The converter reads one token kind. Nothing decodes a JSON number or a numeric string, so
@@ -386,9 +385,60 @@ public class CodeGeneratorDiagnosticTests
         );
 
         Assert.Empty(result.Diagnostics);
-        var generated = string.Concat(result.Results.Single().GeneratedSources.Select(s => s.SourceText.ToString()));
-        Assert.Contains("""new("sample", (byte)1, "one", "First value.", global::Acta.CodeLifecycle.Active),""", generated);
-        Assert.Contains("""new("sample", (byte)2, "gone", "Superseded value.", global::Acta.CodeLifecycle.Deprecated),""", generated);
+        var manifestSource = result.Results.Single().GeneratedSources.Single(s => s.HintName == "CodeManifests.g.cs").SourceText.ToString();
+        var entries = DecodeGeneratedManifest(manifestSource);
+        var one = Assert.Single(entries, e => e.Id == 1);
+        Assert.Equal(("sample", "one", "First value.", CodeLifecycle.Active), (one.CodeKind, one.Code, one.Description, one.Lifecycle));
+        var gone = Assert.Single(entries, e => e.Id == 2);
+        Assert.Equal(
+            ("sample", "gone", "Superseded value.", CodeLifecycle.Deprecated),
+            (gone.CodeKind, gone.Code, gone.Description, gone.Lifecycle)
+        );
+    }
+
+    private static List<CodeManifestEntry> DecodeGeneratedManifest(string manifestSource)
+    {
+        var open = manifestSource.IndexOf("Deflated => [", StringComparison.Ordinal);
+        var start = manifestSource.IndexOf('[', open) + 1;
+        var end = manifestSource.IndexOf(']', start);
+        var deflated = manifestSource[start..end]
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => byte.Parse(s, CultureInfo.InvariantCulture))
+            .ToArray();
+        using var input = new MemoryStream(deflated, writable: false);
+        using var inflate = new System.IO.Compression.DeflateStream(input, System.IO.Compression.CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        inflate.CopyTo(output);
+        var bytes = output.GetBuffer();
+        var pos = 0;
+        int ReadU16()
+        {
+            var v = bytes[pos] | (bytes[pos + 1] << 8);
+            pos += 2;
+            return v;
+        }
+        string ReadStr()
+        {
+            var len = ReadU16();
+            var s = System.Text.Encoding.UTF8.GetString(bytes, pos, len);
+            pos += len;
+            return s;
+        }
+        var families = ReadU16();
+        _ = ReadU16();
+        var entries = new List<CodeManifestEntry>();
+        for (var f = 0; f < families; f++)
+        {
+            var kind = ReadStr();
+            var count = ReadU16();
+            for (var i = 0; i < count; i++)
+            {
+                var id = bytes[pos++];
+                var lc = (CodeLifecycle)bytes[pos++];
+                entries.Add(new CodeManifestEntry(kind, id, ReadStr(), ReadStr(), lc));
+            }
+        }
+        return entries;
     }
 
     [Fact]

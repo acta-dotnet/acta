@@ -55,18 +55,15 @@ public sealed class DbProjectionGeneratorTests
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindEnqueueOutcomeRow");
         Assert.Contains("internal static partial class DbProjectionBinder", source);
-        Assert.Contains(
-            "public static global::GenTests.EnqueueOutcomeRow BindEnqueueOutcomeRow(DbDataReader r, int[] o, string? l)",
-            source
-        );
-        Assert.Contains("Ordinal: r.GetInt32Cell(o[0])", source);
-        Assert.Contains("JobId: r.GetInt64Cell(o[1])", source);
-        Assert.Contains("JobRef: r.GetGuid(o[2])", source);
-        Assert.Contains("Action: (global::GenTests.ProjectionAction)r.GetByteFromNumeric(o[3])", source);
+        Assert.Contains("public static global::GenTests.EnqueueOutcomeRow BindEnqueueOutcomeRow(DbDataReader r)", source);
+        Assert.Contains("Ordinal: r.GetInt32Cell(0)", source);
+        Assert.Contains("JobId: r.GetInt64Cell(1)", source);
+        Assert.Contains("JobRef: r.GetGuid(2)", source);
+        Assert.Contains("Action: (global::GenTests.ProjectionAction)r.GetByteFromNumeric(3)", source);
         Assert.Contains("internal static void __ActaTryResolveDbProjection<T>(ref Func<DbDataReader, T>? read, string? ledger)", source);
         Assert.Contains("if (typeof(T) == typeof(global::GenTests.EnqueueOutcomeRow))", source);
         Assert.Contains(
-            "read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.ByPosition<global::GenTests.EnqueueOutcomeRow>(EnqueueOutcomeRowColumns.Length, BindEnqueueOutcomeRow, ledger);",
+            "read = (Func<DbDataReader, T>)(object)(Func<DbDataReader, global::GenTests.EnqueueOutcomeRow>)BindEnqueueOutcomeRow;",
             source
         );
 
@@ -115,12 +112,9 @@ public sealed class DbProjectionGeneratorTests
 
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindCodedRow");
-        Assert.Contains("Open: global::GenTests.OpenCodeExtensions.FromId(r.GetByteFromNumeric(o[0]))", source);
-        Assert.Contains(
-            "MaybeOpen: r.IsDBNull(o[1]) ? null : global::GenTests.OpenCodeExtensions.FromId(r.GetByteFromNumeric(o[1]))",
-            source
-        );
-        Assert.Contains("Plain: (global::GenTests.PlainCode)r.GetByteFromNumeric(o[2])", source);
+        Assert.Contains("Open: global::GenTests.OpenCodeExtensions.FromId(r.GetByteFromNumeric(0))", source);
+        Assert.Contains("MaybeOpen: r.IsDBNull(1) ? null : global::GenTests.OpenCodeExtensions.FromId(r.GetByteFromNumeric(1))", source);
+        Assert.Contains("Plain: (global::GenTests.PlainCode)r.GetByteFromNumeric(2)", source);
     }
 
     [Fact]
@@ -142,7 +136,10 @@ public sealed class DbProjectionGeneratorTests
 
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindExternalOutcome");
-        Assert.Contains("internal static readonly string[] ExternalOutcomeColumns = [\"id\", \"display_name\"];", source);
+        Assert.Contains(
+            "DbProjectionResolver.ByName<global::GenTests.ExternalOutcome>(\"ExternalOutcome\", \"id,display_name\", BindExternalOutcome, ledger);",
+            source
+        );
     }
 
     [Fact]
@@ -165,10 +162,7 @@ public sealed class DbProjectionGeneratorTests
 
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindPositionalRow");
-        Assert.Contains(
-            "DbProjectionResolver.ByPosition<global::GenTests.PositionalRow>(PositionalRowColumns.Length, BindPositionalRow, ledger);",
-            source
-        );
+        Assert.Contains("(Func<DbDataReader, global::GenTests.PositionalRow>)BindPositionalRow;", source);
         Assert.DoesNotContain("DbProjectionResolver.ByName<global::GenTests.PositionalRow>", source);
     }
 
@@ -193,11 +187,11 @@ public sealed class DbProjectionGeneratorTests
 
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindPayloadRow");
-        Assert.Contains("Id: r.GetInt32Cell(o[0])", source);
-        Assert.Contains("Name: r.IsDBNull(o[1]) ? null : r.GetString(o[1])", source);
-        Assert.Contains("Payload: (byte[])r.GetValue(o[2])", source);
-        Assert.Contains("CreatedAtUtc: r.GetDateTimeUtc(o[3])", source);
-        Assert.Contains("AvailableAtUtc: r.IsDBNull(o[4]) ? null : r.GetDateTimeUtc(o[4])", source);
+        Assert.Contains("Id: r.GetInt32Cell(0)", source);
+        Assert.Contains("Name: r.IsDBNull(1) ? null : r.GetString(1)", source);
+        Assert.Contains("Payload: (byte[])r.GetValue(2)", source);
+        Assert.Contains("CreatedAtUtc: r.GetDateTimeUtc(3)", source);
+        Assert.Contains("AvailableAtUtc: r.IsDBNull(4) ? null : r.GetDateTimeUtc(4)", source);
     }
 
     [Fact]
@@ -236,9 +230,8 @@ public sealed class DbProjectionGeneratorTests
 
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindListRow");
-        Assert.Contains("internal static readonly string[] ListRowColumns = [\"job_id\", \"job_namespace\", \"created_at_utc\"];", source);
         Assert.Contains(
-            "read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.ByName<global::GenTests.ListRow>(\"ListRow\", ListRowColumns, BindListRow, ledger);",
+            "read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.ByName<global::GenTests.ListRow>(\"ListRow\", \"job_id,job_namespace,created_at_utc\", BindListRow, ledger);",
             source
         );
     }
@@ -265,7 +258,7 @@ public sealed class DbProjectionGeneratorTests
 
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindDetailRow");
-        Assert.Contains("DetailRowColumns = [\"job_ref\", \"parent_job_ref\", \"job_key\"];", source);
+        Assert.Contains("\"DetailRow\", \"job_ref,parent_job_ref,job_key\", BindDetailRow, ledger", source);
         Assert.Contains("BindDetailRow(DbDataReader r, int[] o, string? l)", source);
         Assert.Contains("JobRef: new global::Acta.JobRef(r.GetGuid(o[0]), l)", source);
         Assert.Contains("ParentJobRef: r.IsDBNull(o[1]) ? null : new global::Acta.JobRef(r.GetGuid(o[1]), l)", source);

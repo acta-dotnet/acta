@@ -46,7 +46,7 @@ public sealed class AlertNoSecretPersistenceTests
     {
         var root = IntegrationConfig.FindRepoRoot();
         var docs = File.ReadAllText(Path.Combine(root, "docs", "reference", "data-model.md"));
-        var snapshot = File.ReadAllText(Path.Combine(root, "src", "Acta", "Schema", "schema-snapshot.json"));
+        var snapshot = File.ReadAllText(Path.Combine(root, "src", "Acta.SchemaModel", "schema-snapshot.json"));
         var sqlite = Emit.BaselineCodeChecksTests.ProvisionScript("sqlite");
         var postgres = Emit.BaselineCodeChecksTests.ProvisionScript("pg");
         var sqlServer = Emit.BaselineCodeChecksTests.ProvisionScript("mssql");

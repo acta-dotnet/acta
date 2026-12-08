@@ -14,7 +14,7 @@ public sealed class TextLimitParityTests
     [Fact(DisplayName = "A column name means one width everywhere it appears")]
     public void Same_column_name_carries_the_same_size()
     {
-        var offenders = ActaSchema
+        var offenders = ActaEntitySchema
             .Entities.SelectMany(e => e.Columns.Select(c => (e.TableName, c.Name, c.Size)))
             .Where(c => c.Size is not null && !DistinctConceptsSharingAName.Contains(c.Name))
             .GroupBy(c => c.Name)

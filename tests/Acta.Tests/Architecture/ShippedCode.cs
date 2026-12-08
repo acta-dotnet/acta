@@ -6,13 +6,13 @@ namespace Acta.Tests.Architecture;
 /// <summary>The code Acta ships: the files under <c>src/</c>, and the assemblies built from them and their types.</summary>
 internal static class ShippedCode
 {
-    // Every src project but the analyzer, which runs in the compiler rather than in an application.
+    // Every shipped src project (excludes analyzers and the repo-internal schema model).
     public static IReadOnlyList<Assembly> Assemblies { get; } =
     [
         .. Directory
             .EnumerateFiles(Path.Combine(IntegrationConfig.FindRepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories)
             .Select(Path.GetFileNameWithoutExtension)
-            .Where(name => name is not ("Acta.Generators" or "Acta.Generators.Internal"))
+            .Where(name => name is not ("Acta.Generators" or "Acta.Generators.Internal" or "Acta.SchemaModel"))
             .Select(name => Assembly.Load(name!)),
     ];
 

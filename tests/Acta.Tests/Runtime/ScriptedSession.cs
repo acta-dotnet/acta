@@ -100,8 +100,6 @@ internal sealed record BoundCall(string Stem, IReadOnlyDictionary<string, object
 {
     public T Get<T>(DbValueSpec<T> spec) => Decode<T>(spec.ParameterName, spec.Kind);
 
-    public T Get<T>(DbColumnSpec<T> spec) => Decode<T>(spec.ParameterName, spec.Kind);
-
     // SQLite binds an instant as Unix milliseconds, a Guid as its text, and a code as its number; everything else
     // comes back as its driver value.
     private T Decode<T>(string name, DbKind kind) =>

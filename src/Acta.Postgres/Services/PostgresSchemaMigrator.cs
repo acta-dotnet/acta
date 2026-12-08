@@ -413,7 +413,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     {
         SqlIdentifierSyntax.ValidateBareIdentifier(schema, nameof(schema));
         var sb = new StringBuilder();
-        foreach (var entity in ActaSchema.Entities)
+        foreach (var entity in ActaSchema.PostgresStorageTables)
         {
             var desired = new List<(string Key, string Assignment)>(3);
             if (entity.FillFactor > 0)

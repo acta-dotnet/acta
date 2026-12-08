@@ -116,12 +116,18 @@ foreach ($package in Get-ChildItem $feed -Filter '*.nupkg') {
         if ($meta.repository.url -ne 'https://github.com/acta-dotnet/acta') { $failures += "repository url '$($meta.repository.url)'" }
         if (-not $meta.readme -or $entries -notcontains $meta.readme) { $failures += 'readme not declared or not packed' }
         if ($meta.version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { $failures += "version '$($meta.version)' is not a MinVer semver" }
-        # Repo-internal generators (Acta.Generators.Internal) must never ship in any package or nuspec; Acta itself must pack Acta.Generators.dll.
+        # Repo-internal assemblies (Acta.Generators.Internal, Acta.SchemaModel) must never ship in any package or nuspec; Acta itself must pack Acta.Generators.dll.
         if ($entries | Where-Object { $_ -like '*Acta.Generators.Internal*' }) {
             $failures += 'Acta.Generators.Internal assembly leaked into package'
         }
         if ($nuspec.OuterXml -match 'Acta\.Generators\.Internal') {
             $failures += 'Acta.Generators.Internal referenced in nuspec'
+        }
+        if ($entries | Where-Object { $_ -like '*Acta.SchemaModel*' }) {
+            $failures += 'Acta.SchemaModel assembly leaked into package'
+        }
+        if ($nuspec.OuterXml -match 'Acta\.SchemaModel') {
+            $failures += 'Acta.SchemaModel referenced in nuspec'
         }
         if ($package.Name -match '^Acta\.\d' -and $entries -notcontains 'analyzers/dotnet/cs/Acta.Generators.dll') {
             $failures += 'analyzers/dotnet/cs/Acta.Generators.dll missing from Acta package'

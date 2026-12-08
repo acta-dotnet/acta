@@ -10,8 +10,7 @@
     <RootNamespace>Acta</RootNamespace>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)Generated</CompilerGeneratedFilesOutputPath>
-    <!-- Emit XML doc file so Acta.Emit can read summaries: JobPayloadFormat fields, and the entity and property
-         summaries for docs/reference/data-model.md. -->
+    <!-- Emit XML doc file for IntelliSense and so Acta.Emit reads JobPayloadFormat summaries. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Suppress "missing XML comment" warnings: not every public member needs one. -->
     <NoWarn>$(NoWarn);1591</NoWarn>
@@ -57,9 +56,10 @@
     <!-- The EF Core package logs a failed wake after a committed save through ActaLog, as all of src logs, and its
          outbox mode routes a staged call with the internal registries and stages the row through the staging core. -->
     <InternalsVisibleTo Include="Acta.EntityFrameworkCore" />
-    <!-- Code-emission tool reads the [DbTable]/[DbColumn] attribute graph and the ActaSchema metadata
-         to render DDL and docs. -->
+    <!-- Code-emission tool reads code-family manifests and runtime helpers. -->
     <InternalsVisibleTo Include="Acta.Emit" />
+    <!-- Repo-internal schema model declares the persistence entities against Acta's code families and DbKind. -->
+    <InternalsVisibleTo Include="Acta.SchemaModel" />
     <!-- Acta Verify wraps IDbSession to inject faults after a store command commits. -->
     <InternalsVisibleTo Include="Acta.Verify" />
     <!-- The how-tos' lab and Anvil name Acta's views and tables the way SchemaQualifier does. -->
@@ -87,6 +87,9 @@
       OutputItemType="Analyzer"
       ReferenceOutputAssembly="false"
     />
+    <!-- Entity source files feed ActaRuntimeSchemaGenerator to emit thin DbValueSpec parameter descriptors
+         and PostgreSQL storage tables without compiling entity classes, attributes, or DDL specs into Acta.dll. -->
+    <AdditionalFiles Include="..\Acta.SchemaModel\Entities\*.cs" Visible="false" />
     <!-- Generated per-handler invokers call ActivatorUtilities.CreateInstance<T>(IServiceProvider).
          Carried transitively so consuming assemblies (how-tos / user manifests) compile cleanly
          without an explicit reference. -->

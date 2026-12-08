@@ -75,7 +75,7 @@ internal sealed record SchemaSnapshot(
 
     // Signed by the target table, as the DDL references it, so renaming a table model is not a schema change.
     private static string ForeignKeySignature(DbForeignKeySpec f) =>
-        $"{f.Column}->{ActaSchema.For(f.Target).TableName}.{f.TargetColumn}|{f.OnDelete}";
+        $"{f.Column}->{ActaEntitySchema.For(f.Target).TableName}.{f.TargetColumn}|{f.OnDelete}";
 
     // One string per table, so flipping either flag is a changed table option the next migration drafts.
     private static string? TableOptions(EntityModel e) =>

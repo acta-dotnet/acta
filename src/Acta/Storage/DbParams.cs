@@ -12,10 +12,7 @@ namespace Acta;
 /// </summary>
 internal static class DbParams
 {
-    public static DbParameterSpec For<T>(DbColumnSpec<T> spec, object? value) =>
-        new(Name: spec.ParameterName, Value: value, Kind: spec.Kind, Size: spec.Size);
-
-    public static DbParameterSpec For<T>(DbValueSpec<T> spec, T value) =>
+    public static DbParameterSpec For<T>(DbValueSpec<T> spec, object? value) =>
         new(Name: spec.ParameterName, Value: value, Kind: spec.Kind, Size: spec.Size);
 
     public static object Coerce(DbParameterSpec p)

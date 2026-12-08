@@ -18,7 +18,7 @@ internal static class GetCapabilitiesEndpoint
 
     public static void Map(RouteGroupBuilder reads, ActaEndpointOptions options) =>
         reads
-            .MapGet("/capabilities", async (HttpContext http, IJobs jobs) =>
+            .MapGetRoute("/capabilities", async (HttpContext http, IJobs jobs, CancellationToken _) =>
             {
                 var version = typeof(IJobs).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                     ?? typeof(IJobs).Assembly.GetName().Version?.ToString()

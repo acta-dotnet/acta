@@ -16,7 +16,7 @@ internal static class DbSessionQueryExtensions
 /// <summary>
 /// Fluent reader/writer accessor over Acta's generated table metadata: composes reads
 /// (<c>Where/ToListAsync/etc.</c>) and writes (<c>UpdateOnlyAsync/DeleteAsync/InsertAsync</c>)
-/// against the generator-emitted <see cref="DbEntitySpec"/> (<c>ActaSchema.For&lt;TEntity&gt;()</c>)
+/// against the generator-emitted <see cref="DbEntitySpec"/> (<c>ActaEntitySchema.For&lt;TEntity&gt;()</c>)
 /// rather than runtime attribute reflection. Writes source their WHERE from the accumulated
 /// <see cref="Where"/> filter and require it. Unlike named
 /// operations, <c>From&lt;T&gt;</c> writes (<see cref="InsertAsync{TKey}"/>, <see cref="UpdateOnlyAsync"/>,
@@ -33,7 +33,7 @@ internal sealed class DbFrom<TEntity>
     internal DbFrom(IDbSession session)
     {
         _session = session;
-        _entity = ActaSchema.For<TEntity>();
+        _entity = ActaEntitySchema.For<TEntity>();
     }
 
     public DbFrom<TEntity> Where(Expression<Func<TEntity, bool>> predicate)

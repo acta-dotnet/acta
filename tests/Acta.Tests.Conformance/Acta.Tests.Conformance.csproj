@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Acta\Acta.csproj" />
+    <ProjectReference Include="..\..\src\Acta.SchemaModel\Acta.SchemaModel.csproj" />
     <ProjectReference Include="..\..\src\Acta.Testing\Acta.Testing.csproj" />
     <ProjectReference Include="..\Acta.Tests.TestJobs\Acta.Tests.TestJobs.csproj" />
   </ItemGroup>

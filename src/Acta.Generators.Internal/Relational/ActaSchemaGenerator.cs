@@ -10,8 +10,8 @@ using static Acta.Generators.Internal.SchemaSourceWriter;
 namespace Acta.Generators.Internal;
 
 /// <summary>
-/// AOT-first schema generator. Emits per-entity <c>ActaSchema.{Entity}Table</c> accessors, the
-/// <c>ActaSchema.Entities</c> manifest, a typeof-switch
+/// AOT-first schema generator. Emits per-entity <c>ActaEntitySchema.{Entity}Table</c> accessors, the
+/// <c>ActaEntitySchema.Entities</c> manifest, a typeof-switch
 /// <c>For&lt;T&gt;()</c> dispatcher, and ordinal <c>EntityBinder</c> bodies.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
@@ -140,7 +140,7 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
             return;
         }
 
-        spc.AddSource("ActaSchema.Generated.cs", EmitActaSchema(emittable));
+        spc.AddSource("ActaEntitySchema.Generated.cs", EmitActaSchema(emittable));
         spc.AddSource("EntityBinder.Generated.cs", EmitEntityBinder(emittable));
     }
 

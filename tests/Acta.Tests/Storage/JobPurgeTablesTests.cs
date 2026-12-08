@@ -20,7 +20,7 @@ public sealed partial class JobPurgeTablesTests
     {
         string[] owned =
         [
-            .. ActaSchema
+            .. ActaEntitySchema
                 .Entities.Where(e => e.Columns.Any(c => c.Name == "job_id"))
                 .Select(e => e.TableName)
                 .Except(NotOwned, StringComparer.Ordinal),

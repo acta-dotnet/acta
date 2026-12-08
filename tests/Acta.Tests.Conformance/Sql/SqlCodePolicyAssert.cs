@@ -421,7 +421,7 @@ public static partial class SqlCodePolicyAssert
     {
         return
         [
-            .. ActaSchema
+            .. ActaEntitySchema
                 .Entities.SelectMany(static entity => entity.Columns)
                 .Where(static column =>
                     column.IsCoded || column.CodeKind is not null || column.Name.EndsWith("_format_id", StringComparison.Ordinal)

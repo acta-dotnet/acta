@@ -297,7 +297,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         var strays = new List<string>();
         var jobs = SchemaQualifier.Qualify(Db.Provider, Db.Schema, "jobs");
         await using var connection = await Db.OpenConnectionAsync(ct);
-        foreach (var entity in ActaSchema.Entities)
+        foreach (var entity in ActaEntitySchema.Entities)
         {
             var mine =
                 entity.Columns.Any(c => c.Name == "namespace_id") ? $" WHERE namespace_id = {NamespaceId} OR namespace_id IS NULL"

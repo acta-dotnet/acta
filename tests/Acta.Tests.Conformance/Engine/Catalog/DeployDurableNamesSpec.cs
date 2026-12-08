@@ -587,7 +587,7 @@ public sealed class DeployDryRunSpec : DeployDurableNamesBase
     {
         var rows = new List<string>();
         await using var connection = await Db.OpenConnectionAsync(ct);
-        foreach (var table in ActaSchema.Entities.Select(e => e.TableName).Append("migrations"))
+        foreach (var table in ActaEntitySchema.Entities.Select(e => e.TableName).Append("migrations"))
         {
             await using var command = connection.CreateCommand();
             command.CommandText = $"SELECT * FROM {SchemaQualifier.Qualify(Db.Provider, Db.Schema, table)}";

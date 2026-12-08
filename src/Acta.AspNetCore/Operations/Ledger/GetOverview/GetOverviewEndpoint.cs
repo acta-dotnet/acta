@@ -9,7 +9,7 @@ internal static class GetOverviewEndpoint
 {
     public static void Map(RouteGroupBuilder reads) =>
         reads
-            .MapGet("/overview", static (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapGetRoute("/overview", static (HttpContext http, IJobs jobs, CancellationToken ct) =>
             {
                 var query = QueryReader.Bind(http.Request, static query => new GetOverviewQuery(JobNamespace: query.Text("jobNamespace")));
                 return RouteTable.Run(async () =>

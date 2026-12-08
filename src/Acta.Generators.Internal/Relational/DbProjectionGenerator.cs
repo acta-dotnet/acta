@@ -99,10 +99,7 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
         bool ByName,
         EquatableArray<ProjectionMemberInfo> Members,
         EquatableArray<DiagnosticInfo> Diagnostics
-    )
-    {
-        public string ColumnsName => TypeName + "Columns";
-    }
+    );
 
     internal readonly record struct ProjectionMemberInfo(
         string Name,

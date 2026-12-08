@@ -262,7 +262,7 @@ as one JS file on purpose. `npm run size` fails when the bundle grows past its b
 
 ## Schema migrations
 
-The table models in `src/Acta/Domain/Entities/` are the authority for tables, and the routine and view
+The table models in `src/Acta.SchemaModel/Entities/` are the authority for tables, and the routine and view
 sources beside their operations and under `src/Acta/Schema/Views/` are the authority for bodies.
 `tools/Acta.Emit` writes the committed migrations from both.
 
@@ -310,7 +310,7 @@ Adding one:
 1. Change the source: a table model, a routine body beside its operation, or a view under
    `src/Acta/Schema/Views/`.
 2. Run `dotnet run --project tools/Acta.Emit -- schema add --name <snake_case_name>`. It writes the
-   migration for every provider, saves `src/Acta/Schema/schema-snapshot.json`, regenerates the
+   migration for every provider, saves `src/Acta.SchemaModel/schema-snapshot.json`, regenerates the
    reference docs and schema scripts, and prints a `WARNING` or `TODO` for what it will not guess:
    removed, renamed, or retyped columns, synthetic checks, backfills, and a routine or view that
    disappeared.
@@ -390,7 +390,7 @@ hand-written page goes in `docs/`. A stale contract test names its own regenerat
 | --- | --- |
 | `docs/reference/data-model.md`, `code-families.md`, `schema-{pg,mssql,sqlite}.sql` | `dotnet run --project tools/Acta.Emit -- docs` |
 | `docs/reference/how-tos.md`, `site/learn.html`, and everything under `site/learn/` but the hand-kept `first-project.html` | `dotnet run --project tools/Acta.Emit -- docs` |
-| Migrations and `src/Acta/Schema/schema-snapshot.json` | `dotnet run --project tools/Acta.Emit -- schema add --name <n>` |
+| Migrations and `src/Acta.SchemaModel/schema-snapshot.json` | `dotnet run --project tools/Acta.Emit -- schema add --name <n>` |
 | `docs/reference/conformance-contracts.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter DocsContractTests` |
 | `docs/reference/operations.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter OperationsIndexTests` |
 | `docs/reference/openapi.json` and `docs/reference/openapi-3.0.json` | `ACTA_EMIT_OPENAPI=1 dotnet test tests/Acta.Tests --filter OpenApiContractTests` |
@@ -509,7 +509,7 @@ LIMIT 1;
   run.
 - Every SQL Server query that update-locks `jobs_state` and joins `jobs` lists `jobs_state` first and carries
   `OPTION (FORCE ORDER, LOOP JOIN)` so lock order stays `jobs_state -> jobs` under RCSI-OFF too.
-- Table models in `src/Acta/Domain/Entities/` group columns by semantic section with trailing audit and concurrency
+- Table models in `src/Acta.SchemaModel/Entities/` group columns by semantic section with trailing audit and concurrency
   columns (`created_at_utc`, `modified_at_utc`, `version`) at the end (documented exceptions: `EventEntity.created_at_utc`
   as part of `pk_events`, `JobStateEntity`'s `result*` columns before `version`, and `CalendarEntity`'s key `version`).
 - PostgreSQL SQL spells a 32-bit integer `INT4`, never `INTEGER` or `INT`, because other
@@ -890,7 +890,7 @@ Where code lives in `src/`, and the tests that hold it there.
 - `src/Acta.AspNetCore` is the HTTP API: `MapActaApi`, the routes in `Operations/<Group>/`, and the `Http/` helpers (route shapes, binding, validation, the JSON context, headers). It references only `Acta` (never a provider or dashboard), sharing `Acta`'s internal validation, code-manifest, and payload-depth helpers via `InternalsVisibleTo`.
 - `src/Acta.Dashboard` is the dashboard: the Svelte app in `DashboardApp/`, and at the project root `MapActa`, which maps the dashboard and the API in one call, and the code that serves the app. It references only `Acta.AspNetCore`, which grants it its internals, and names no type of `Acta`.
 - `src/Acta.EntityFrameworkCore` stages jobs on an EF Core context: `UseActa()` and `UseActaOutbox(...)` on the context's options and `Enqueue` on the context at the project root, the save interceptor that writes the jobs, and the outbox it stages into. It references `Acta`, uses its public types, `ActaLog`, and for the outbox the request routing and the staging core, and is the one shipped project that references EF Core. It names no provider package: the outbox finds the staging type of the one the context's connection needs by name, and that type's initializer adds its insert to the staging core.
-- `src/Acta.Redis` is the Redis wakeup, `src/Acta.Testing` the test host and runners, `src/Acta.Generators` the consumer-shipped source generators, and `src/Acta.Generators.Internal` the non-packable repository-internal code, projection, and schema generators.
+- `src/Acta.Redis` is the Redis wakeup, `src/Acta.Testing` the test host and runners, `src/Acta.Generators` the consumer-shipped source generators, `src/Acta.Generators.Internal` the non-packable repository-internal code, projection, and schema generators, and `src/Acta.SchemaModel` the non-packable persistence entity declarations and `schema-snapshot.json` consumed by code generation, `Acta.Emit`, and tests.
 - A file holds one top-level type and is named for it, with the generic arities of one name together and a partial type's other files named `Type.Part.cs`; a type that exactly one other type references, tests aside, sits below that type in its file instead, and a reference from an interface's implementation counts as the interface's, so a type that only an interface and its implementations reference sits below the interface, unless a layout rule gives it a file of its own, or the two files differ in namespace, analyzer rulings, or test allowlist entries.
 
 ### Operations
@@ -973,14 +973,14 @@ Definitions the boxes rest on: a worker is one process runtime registered for on
 
 ### The other folders
 
-- `Domain/`: what Acta is made of. Every type outside an operation that is public, or that code outside `Operations/` names, sits in `Domain/<Group>/` for the group it belongs to: refs, lookups, enqueue options and builders, exceptions, each group's control response interface, the claim and completion types, schedule math, and the rows the engine reads. What spans groups, `IControlResponse`, `ControlAction` and `ActaException`, sits at its root. `Domain/Codes/` holds the persisted code families with the code attributes and manifests that declare them, and `Domain/Entities/` the table models, one class per table.
+- `Domain/`: what Acta is made of. Every type outside an operation that is public, or that code outside `Operations/` names, sits in `Domain/<Group>/` for the group it belongs to: refs, lookups, enqueue options and builders, exceptions, each group's control response interface, the claim and completion types, schedule math, and the rows the engine reads. What spans groups, `IControlResponse`, `ControlAction` and `ActaException`, sits at its root. `Domain/Codes/` holds the persisted code families with the code attributes and manifests that declare them.
 - `Handlers/`: the handler API: `JobContext`, the job attributes, backoff and rate-limit specs, steps, waits, locks, children, and their outcomes.
 - `Configuration/`: `JobsOptions`, `SqlProviderOptions`, and the options validator.
 - `Payloads/`: `JobPayload`, the payload formats, and the serializers and their registry.
 - `Primitives/`: name, key, duration, and ref syntax, text limits, and message truncation.
 - `Querying/`: `IPagedResponse`, paging and its cursors, query limits, and query validation.
 - `Storage/`: database access beside `Schema/`: the session, `ISqlDialect`, SQL identifier syntax, value coercion, deadlock retry, and the SQL resource catalog.
-- `Schema/`: the schema model, the migration runner, and the operator view sources in `Schema/Views/`.
+- `Schema/`: the runtime parameter specs (`ActaSchema`), the migration runner, and the operator view sources in `Schema/Views/`. The entity table declarations and `schema-snapshot.json` live in the non-packable `src/Acta.SchemaModel` project.
 - `Hosting/`: `ActaBuilder`, the builder interfaces and plug-in seams, provider registration, option validators, and what registration builds and operations read: `WorkerRegistration`, the manifests the process has loaded (`JobManifestRegistry`), a container's `NamespaceOverrides`, the `JobRequestRouting` that builds a `JobRouteRegistry` from them and the container's workers, which the EF Core package's outbox builds too, and `OutboxRelayRegistry`. They stay here rather than in `Engine/` because operations name them.
 - `Cli/`: the operator CLI, a presenter over the public facades.
 
@@ -988,7 +988,7 @@ Definitions the boxes rest on: a worker is one process runtime registered for on
 
 | Test | Rule |
 |---|---|
-| `OperationLayoutTests` | a group's root holds its operations class and the interfaces it implements, the `Operations/` root no file, and below `Domain/` only `Codes/`, `Entities/`, and a folder per group; a `Shared/` type, anywhere in `src/`, is internal and named only below the folder's parent; operation folders (`Shared/` is not one) and depth, file names, all three dialects or none, no SQL outside `Operations/`, `Schema/Views/`, and a provider's `Migrations/`, every view in all three dialects, a handler per operation; no `Operations/` file names a type declared under `Engine/` other than `Engine/Wakeup/`; only `Operations/` and registration name a handler, and `Domain/` names no row; route folders in `Acta.AspNetCore` to the same depth and file names |
+| `OperationLayoutTests` | a group's root holds its operations class and the interfaces it implements, the `Operations/` root no file, and below `Domain/` only `Codes/` and a folder per group; a `Shared/` type, anywhere in `src/`, is internal and named only below the folder's parent; operation folders (`Shared/` is not one) and depth, file names, all three dialects or none, no SQL outside `Operations/`, `Schema/Views/`, and a provider's `Migrations/`, every view in all three dialects, a handler per operation; no `Operations/` file names a type declared under `Engine/` other than `Engine/Wakeup/`; only `Operations/` and registration name a handler, and `Domain/` names no row; route folders in `Acta.AspNetCore` to the same depth and file names |
 | `TypeNamingTests` | the banned suffixes, `Request` only in `Acta.AspNetCore` and the SDK's `EnqueueJobRequest`, the `Row` rule, and `Entity` on every table model |
 | `HandlerResponseTests` | `XHandler.HandleAsync` takes `XCommand` or `XQuery`, `HandleAsync(XCommand)` returns `XResponse` or nothing, `HandleAsync(ListXQuery)` returns `ListXResponse`, a public one an `IPagedResponse<ListXItem>`, and a `GetX` handler returns `GetXResponse`; rows, commands, queries, responses, and response elements declared in their slice under its name, a row named by no other slice, and every other type in a slice, enums included, starting with the operation's name |
 | `ResponseCollectionTests` | every collection on a public or HTTP read response is a page's `Items` or capped by a named constant |

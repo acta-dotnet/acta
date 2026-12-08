@@ -9,12 +9,65 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Acta.AspNetCore;
 
 /// <summary>
-/// The route shapes a group's table is written in. Each maps a concrete lambda, so the Request Delegate Generator
-/// still binds it, declares its shape's responses once, and answers caller errors the API-wide way: a malformed
-/// query value, cursor, or route key is a 400, and an addressable target that is not there is a 404.
+/// The route shapes a group's table is written in. Every API and dashboard route funnels through two Request Delegate
+/// Generator call sites here so the generator emits one thunk per shape while preserving endpoint filters and AOT.
 /// </summary>
 internal static class RouteTable
 {
+    private static readonly string[] GetVerb = [HttpMethods.Get];
+    private static readonly string[] PostVerb = [HttpMethods.Post];
+    private static readonly string[] PutVerb = [HttpMethods.Put];
+    private static readonly string[] DeleteVerb = [HttpMethods.Delete];
+
+    public static RouteHandlerBuilder MapGetRoute(
+        this RouteGroupBuilder group,
+        string pattern,
+        Func<HttpContext, IJobs, CancellationToken, Task<IResult>> handler
+    ) => MapRoute(group, pattern, GetVerb, handler);
+
+    public static RouteHandlerBuilder MapPostRoute(
+        this RouteGroupBuilder group,
+        string pattern,
+        Func<HttpContext, IJobs, CancellationToken, Task<IResult>> handler
+    ) => MapRoute(group, pattern, PostVerb, handler);
+
+    public static RouteHandlerBuilder MapPutRoute(
+        this RouteGroupBuilder group,
+        string pattern,
+        Func<HttpContext, IJobs, CancellationToken, Task<IResult>> handler
+    ) => MapRoute(group, pattern, PutVerb, handler);
+
+    public static RouteHandlerBuilder MapDeleteRoute(
+        this RouteGroupBuilder group,
+        string pattern,
+        Func<HttpContext, IJobs, CancellationToken, Task<IResult>> handler
+    ) => MapRoute(group, pattern, DeleteVerb, handler);
+
+    /// <summary>Maps a GET page/asset route for <c>Acta.Dashboard</c> through the shared RDG site, without injecting <see cref="IJobs"/>.</summary>
+    internal static RouteHandlerBuilder MapGetPage(this RouteGroupBuilder group, string pattern, Func<HttpContext, IResult> handler) =>
+        MapHttpMethods(group, pattern, GetVerb, http => ValueTask.FromResult(handler(http)));
+
+    /// <summary>Maps an any-verb catch-all route for <c>Acta.Dashboard</c> through the single shared <c>Map</c> RDG site.</summary>
+    internal static RouteHandlerBuilder MapAnyPage(this RouteGroupBuilder group, string pattern, Func<HttpContext, IResult> handler) =>
+        group.Map(pattern, (HttpContext http) => handler(http));
+
+    private static RouteHandlerBuilder MapRoute(
+        RouteGroupBuilder group,
+        string pattern,
+        string[] methods,
+        Func<HttpContext, IJobs, CancellationToken, Task<IResult>> handler
+    ) =>
+        MapHttpMethods(group, pattern, methods, http => new ValueTask<IResult>(
+            handler(http, http.RequestServices.GetRequiredService<IJobs>(), http.RequestAborted)
+        ));
+
+    private static RouteHandlerBuilder MapHttpMethods(
+        RouteGroupBuilder group,
+        string pattern,
+        string[] methods,
+        Func<HttpContext, ValueTask<IResult>> handler
+    ) => group.MapMethods(pattern, methods, (HttpContext http) => handler(http));
+
     /// <summary>
     /// One page of a list: a malformed filter or cursor is the 400, and an unreachable database the 503. A list under a
     /// target, or one whose filter names one, declares the 404 itself.
@@ -31,7 +84,7 @@ internal static class RouteTable
     )
         where TResponse : IPagedResponse<object> =>
         group
-            .MapGet(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapGetRoute(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 Run(async () => Json(await list(new ReadCall(jobs, ct), QueryReader.Bind(http.Request, bind)), json))
             )
             .WithMetadata(operation)
@@ -56,7 +109,7 @@ internal static class RouteTable
     )
         where TDetail : class =>
         group
-            .MapGet(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapGetRoute(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 Run(async () => await read(http, new ReadCall(jobs, ct)) is { } detail ? Json(detail, json) : NotFound(entity))
             )
             .WithMetadata(operation)
@@ -78,7 +131,7 @@ internal static class RouteTable
         Func<HttpContext, ReadCall, Task<JobPayload?>> read
     ) =>
         group
-            .MapGet(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapGetRoute(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 Run(async () => RawPayload.Serve(http, await read(http, new ReadCall(jobs, ct))))
             )
             .WithMetadata(operation)
@@ -107,7 +160,7 @@ internal static class RouteTable
         // One operation serves the tags of several owners, so each id puts the owner before the subject.
         var owner = char.ToUpperInvariant(entity[0]) + entity[1..];
         reads
-            .MapGet(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapGetRoute(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 TagRoutes.ListAsync(http, new ReadCall(jobs, ct), () => target(http), exists)
             )
             .WithMetadata(new ActaOperationAttribute($"list{owner}Tags", ActaPermissions.Read))
@@ -119,7 +172,7 @@ internal static class RouteTable
             .WithQueryParameters([.. QueryParameterDocExtensions.PagingCore, .. QueryParameterDocExtensions.IncludeTotal]);
 
         controls
-            .MapPut(pattern + "/{tagName}", (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapPutRoute(pattern + "/{tagName}", (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 TagRoutes.UpsertAsync(http, jobs, () => target(http), RouteKeys.Value(http, "tagName"), ct)
             )
             .WithMetadata(new ActaOperationAttribute($"upsert{owner}Tag", writePermission))
@@ -129,7 +182,7 @@ internal static class RouteTable
             .Produces<UpsertTagResponse>(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         controls
-            .MapDelete(pattern + "/{tagName}", (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapDeleteRoute(pattern + "/{tagName}", (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 TagRoutes.RemoveAsync(http, jobs, () => target(http), RouteKeys.Value(http, "tagName"), ct)
             )
             .WithMetadata(new ActaOperationAttribute($"remove{owner}Tag", writePermission))
@@ -163,7 +216,7 @@ internal static class RouteTable
         where TBody : class, IControlRequest
         where TResponse : IControlResponse =>
         DeclareControl<TBody, TResponse>(
-            controls.MapPost(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            controls.MapPostRoute(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 ControlAsync(
                     new ControlCall<TBody>(http, jobs, null, null, ct),
                     options,
@@ -201,7 +254,7 @@ internal static class RouteTable
         where TBody : class, IControlRequest
         where TResponse : IControlResponse =>
         DeclareControl<TBody, TResponse>(
-            controls.MapPut(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            controls.MapPutRoute(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
                 ControlAsync(new ControlCall<TBody>(http, jobs, null, null, ct), options, body, response, true, invalidTitle, key, apply)
             ),
             operation,

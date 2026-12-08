@@ -9,7 +9,7 @@ internal static class RegisterTenantEndpoint
 {
     public static void Map(RouteGroupBuilder controls) =>
         controls
-            .MapPost("/tenants", async Task<IResult> (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapPostRoute("/tenants", async (HttpContext http, IJobs jobs, CancellationToken ct) =>
             {
                 var (request, bodyError) = await ControlEndpointValidation.ReadJsonBodyAsync(
                     http,

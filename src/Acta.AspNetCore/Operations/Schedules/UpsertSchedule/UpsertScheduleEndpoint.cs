@@ -12,89 +12,86 @@ internal static class UpsertScheduleEndpoint
 {
     public static void Map(RouteGroupBuilder controls, ActaEndpointOptions options) =>
         controls
-            .MapPut(
-                "/schedules/{jobNamespace}/{jobName}/{scheduleName}",
-                async Task<IResult> (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapPutRoute("/schedules/{jobNamespace}/{jobName}/{scheduleName}", async (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            {
+                ScheduleLookup schedule;
+                try
                 {
-                    ScheduleLookup schedule;
+                    schedule = SchedulesEndpoints.Key(http);
+                }
+                catch (MalformedRouteKeyException ex)
+                {
+                    return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid route key.", ex.Message);
+                }
+
+                var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(
+                    http,
+                    ActaApiJsonContext.ForPayloadEnvelope().UpsertScheduleRequest,
+                    required: true,
+                    ct
+                );
+                if (error is not null)
+                {
+                    return error;
+                }
+
+                var reason = string.IsNullOrWhiteSpace(body!.ReasonMessage) ? null : body.ReasonMessage.Trim();
+                if (reason is not null && ControlEndpointValidation.ValidateReasonLength(reason, options) is { } reasonError)
+                {
+                    return reasonError;
+                }
+
+                JobPayload? input = null;
+                if (body.Input is { } envelope)
+                {
                     try
                     {
-                        schedule = SchedulesEndpoints.Key(http);
+                        input = envelope.ToPayload("input");
                     }
-                    catch (MalformedRouteKeyException ex)
+                    catch (InvalidControlException ex)
                     {
-                        return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid route key.", ex.Message);
-                    }
-
-                    var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(
-                        http,
-                        ActaApiJsonContext.ForPayloadEnvelope().UpsertScheduleRequest,
-                        required: true,
-                        ct
-                    );
-                    if (error is not null)
-                    {
-                        return error;
-                    }
-
-                    var reason = string.IsNullOrWhiteSpace(body!.ReasonMessage) ? null : body.ReasonMessage.Trim();
-                    if (reason is not null && ControlEndpointValidation.ValidateReasonLength(reason, options) is { } reasonError)
-                    {
-                        return reasonError;
-                    }
-
-                    JobPayload? input = null;
-                    if (body.Input is { } envelope)
-                    {
-                        try
-                        {
-                            input = envelope.ToPayload("input");
-                        }
-                        catch (InvalidControlException ex)
-                        {
-                            return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, ex.Title, ex.Message);
-                        }
-                    }
-
-                    var request = new Acta.UpsertScheduleRequest(
-                        Expression: body.Expression,
-                        Calendar: body.Calendar,
-                        TimeZoneId: body.TimeZoneId,
-                        MisfireStrategy: body.MisfireStrategy ?? MisfireStrategyCode.Skip,
-                        MaxOutstanding: body.MaxOutstanding ?? 1,
-                        FullBehavior: body.FullBehavior ?? ScheduleFullBehaviorCode.Wait,
-                        ExpireAfter: body.ExpireAfterSeconds is { } expireSeconds ? TimeSpan.FromSeconds(expireSeconds) : null,
-                        ExpireAction: body.ExpireAction,
-                        Availability: body.Availability,
-                        StartAtUtc: body.StartAtUtc is { } start ? ControlEndpointValidation.Instant(start) : null,
-                        EndBeforeUtc: body.EndBeforeUtc is { } end ? ControlEndpointValidation.Instant(end) : null,
-                        Description: body.Description,
-                        TenantName: body.TenantName,
-                        Input: input,
-                        ReasonMessage: reason
-                    );
-
-                    try
-                    {
-                        var response = await jobs.AsOperator(http).Schedules.UpsertAsync(schedule, request, ct);
-                        if (response.Action == ControlAction.Applied)
-                        {
-                            http.Response.Headers.Location = $"{http.Request.PathBase}{http.Request.Path}";
-                            return RouteTable.Json(
-                                response,
-                                ActaApiResponseJsonContext.Relaxed.UpsertScheduleResponse,
-                                statusCode: response.Created ? StatusCodes.Status201Created : StatusCodes.Status200OK
-                            );
-                        }
-
-                        return RouteTable.Control(response, ActaApiResponseJsonContext.Relaxed.UpsertScheduleResponse);
-                    }
-                    catch (Exception ex) when (ex is ArgumentException or InvalidQueryException)
-                    {
-                        return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid schedule request.", ex.Message);
+                        return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, ex.Title, ex.Message);
                     }
                 }
-            )
+
+                var request = new Acta.UpsertScheduleRequest(
+                    Expression: body.Expression,
+                    Calendar: body.Calendar,
+                    TimeZoneId: body.TimeZoneId,
+                    MisfireStrategy: body.MisfireStrategy ?? MisfireStrategyCode.Skip,
+                    MaxOutstanding: body.MaxOutstanding ?? 1,
+                    FullBehavior: body.FullBehavior ?? ScheduleFullBehaviorCode.Wait,
+                    ExpireAfter: body.ExpireAfterSeconds is { } expireSeconds ? TimeSpan.FromSeconds(expireSeconds) : null,
+                    ExpireAction: body.ExpireAction,
+                    Availability: body.Availability,
+                    StartAtUtc: body.StartAtUtc is { } start ? ControlEndpointValidation.Instant(start) : null,
+                    EndBeforeUtc: body.EndBeforeUtc is { } end ? ControlEndpointValidation.Instant(end) : null,
+                    Description: body.Description,
+                    TenantName: body.TenantName,
+                    Input: input,
+                    ReasonMessage: reason
+                );
+
+                try
+                {
+                    var response = await jobs.AsOperator(http).Schedules.UpsertAsync(schedule, request, ct);
+                    if (response.Action == ControlAction.Applied)
+                    {
+                        http.Response.Headers.Location = $"{http.Request.PathBase}{http.Request.Path}";
+                        return RouteTable.Json(
+                            response,
+                            ActaApiResponseJsonContext.Relaxed.UpsertScheduleResponse,
+                            statusCode: response.Created ? StatusCodes.Status201Created : StatusCodes.Status200OK
+                        );
+                    }
+
+                    return RouteTable.Control(response, ActaApiResponseJsonContext.Relaxed.UpsertScheduleResponse);
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidQueryException)
+                {
+                    return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid schedule request.", ex.Message);
+                }
+            })
             .WithMetadata(new ActaOperationAttribute("upsertSchedule", ActaPermissions.Control))
             .WithSummary("Create or update a runtime dynamic recurring schedule")
             .AcceptsJson<UpsertScheduleRequest>()

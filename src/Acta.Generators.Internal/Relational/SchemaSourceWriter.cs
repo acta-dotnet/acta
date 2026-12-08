@@ -11,7 +11,7 @@ using static Acta.Generators.Internal.ActaSchemaGenerator;
 
 namespace Acta.Generators.Internal;
 
-/// <summary>Writes the <c>ActaSchema</c> table accessors, the entity manifest, and the ordinal entity binders.</summary>
+/// <summary>Writes the <c>ActaEntitySchema</c> table accessors, the entity manifest, and the ordinal entity binders.</summary>
 internal static class SchemaSourceWriter
 {
     internal static string EmitActaSchema(ImmutableArray<EntityInfo> entities)
@@ -23,7 +23,7 @@ internal static class SchemaSourceWriter
         sb.AppendLine();
         sb.AppendLine("namespace Acta;");
         sb.AppendLine();
-        sb.AppendLine("internal static partial class ActaSchema");
+        sb.AppendLine("internal static partial class ActaEntitySchema");
         sb.AppendLine("{");
 
         // --- Static singleton accessors ---
@@ -67,7 +67,7 @@ internal static class SchemaSourceWriter
             sb.AppendLine($"        if (entityType == typeof({e.EntityFqn})) return {Accessor(e)}.Entity;");
         }
         sb.AppendLine("        throw new InvalidOperationException(");
-        sb.AppendLine("            $\"Type {entityType.FullName} is not a [DbTable] entity in the Acta assembly.\");");
+        sb.AppendLine("            $\"Type {entityType.FullName} is not a [DbTable] entity in the Acta.SchemaModel assembly.\");");
         sb.AppendLine("    }");
         sb.AppendLine();
 

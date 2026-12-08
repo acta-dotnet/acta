@@ -11,7 +11,7 @@ internal sealed class SchemaModel
     {
         var docs = XmlDocSource.ForAssembly(typeof(JobEntity).Assembly);
 
-        var entities = ActaSchema
+        var entities = ActaEntitySchema
             .Entities.Select(spec => new EntityModel(spec, docs))
             .OrderBy(e => e.TableName, StringComparer.Ordinal)
             .ToList();

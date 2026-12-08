@@ -17,7 +17,7 @@ internal static class ListLedgersEndpoint
     private static readonly string[] Read = [ActaPermissions.Read];
 
     public static void Map(RouteGroupBuilder api, ActaEndpointOptions options) =>
-        api.MapGet("/ledgers", (HttpContext http, IJobs jobs, CancellationToken ct) => RouteTable.Run(async () =>
+        api.MapGetRoute("/ledgers", (HttpContext http, IJobs jobs, CancellationToken ct) => RouteTable.Run(async () =>
                 {
                     var query = QueryReader.Bind(http.Request, static query => new ListLedgersQuery(
                         PageSize: query.Int("pageSize"),

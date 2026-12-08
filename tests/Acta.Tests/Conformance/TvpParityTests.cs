@@ -109,7 +109,7 @@ public sealed partial class TvpParityTests
     [Fact]
     public void Baseline_tvp_key_columns_carry_the_binary_collation_of_their_case_exact_column()
     {
-        var caseExact = ActaSchema
+        var caseExact = ActaEntitySchema
             .Entities.SelectMany(e => e.Columns)
             .Where(c => c.CaseExact)
             .Select(c => c.Name)

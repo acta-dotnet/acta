@@ -2,7 +2,6 @@ using System.Text;
 using Acta.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace Acta.Dashboard;
@@ -39,19 +38,23 @@ public static class ActaDashboardEndpointRouteBuilderExtensions
         // Rooted, so it composes with the request's path base; a pattern written without the
         // leading slash is a valid route but not a valid path segment.
         var basePath = pattern.Trim('/') is { Length: > 0 } trimmed ? "/" + trimmed : "";
-        group.MapGet("", (HttpContext http) => ServeIndex(http, options, basePath));
-        group.MapGet("/assets/{**assetPath}", (string assetPath) => ServeAsset("assets/" + assetPath, options));
-        group.Map(
-            "/{**" + ActaEndpointRouteBuilderExtensions.CatchAllRouteValue + "}",
-            ([FromRoute(Name = ActaEndpointRouteBuilderExtensions.CatchAllRouteValue)] string path, HttpContext http) =>
-                ActaEndpointRouteBuilderExtensions.IsUnknownEndpoint(http.Request, path)
-                    ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Unknown endpoint.")
-                    : ServeIndex(http, options, basePath)
+        group.MapGetPage("", http => ServeIndex(http, options, basePath));
+        group.MapGetPage("/assets/{**assetPath}", http => ServeAsset("assets/" + RouteValue(http, "assetPath"), options));
+        group.MapAnyPage("/{**" + ActaEndpointRouteBuilderExtensions.CatchAllRouteValue + "}", http =>
+            ActaEndpointRouteBuilderExtensions.IsUnknownEndpoint(
+                http.Request,
+                RouteValue(http, ActaEndpointRouteBuilderExtensions.CatchAllRouteValue)
+            )
+                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Unknown endpoint.")
+                : ServeIndex(http, options, basePath)
         );
 
         options.ConfigureEndpoints?.Invoke(group);
         return group;
     }
+
+    private static string RouteValue(HttpContext http, string name) =>
+        http.Request.RouteValues.TryGetValue(name, out var value) && value is string text ? text : "";
 
     // The base href carries the request's path base in front of the mount pattern: behind a reverse
     // proxy that strips a prefix, UsePathBase puts it back on the request, and relative asset URLs in

@@ -7,7 +7,6 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Acta.Dashboard</RootNamespace>
-    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
     <Description>Acta.Dashboard is the embedded web dashboard for Acta, a Svelte app the host serves beside the HTTP API of Acta.AspNetCore. The host owns authentication and authorization.</Description>

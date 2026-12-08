@@ -12,7 +12,7 @@ internal static class EnqueueJobEndpoint
 {
     public static void Map(RouteGroupBuilder controls) =>
         controls
-            .MapPost("/jobs", async Task<IResult> (HttpContext http, IJobs jobs, CancellationToken ct) =>
+            .MapPostRoute("/jobs", async (HttpContext http, IJobs jobs, CancellationToken ct) =>
             {
                 var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(
                     http,

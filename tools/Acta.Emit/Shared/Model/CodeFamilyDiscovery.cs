@@ -13,23 +13,22 @@ internal static class CodeFamilyDiscovery
         var asm = typeof(Acta.JobStatusCode).Assembly;
         return asm.GetTypes()
             .Where(type => type.IsEnum)
-            .Select(enumType => TryReadActaCodeFamily(enumType, asm))
+            .Select(TryReadActaCodeFamily)
             .OfType<CodeFamilyModel>()
             .OrderBy(family => family.Name, StringComparer.Ordinal)
             .ToList();
     }
 
-    private static CodeFamilyModel? TryReadActaCodeFamily(Type enumType, Assembly asm)
+    private static CodeFamilyModel? TryReadActaCodeFamily(Type enumType)
     {
-        var extName = $"{enumType.Namespace}.{enumType.Name}Extensions";
-        var extType = asm.GetType(extName);
-        if (extType is null)
+        var kindAttr = enumType.GetCustomAttribute<Acta.CodeKindAttribute>();
+        if (kindAttr is null)
         {
             return null;
         }
 
-        var manifestField = extType.GetField("_manifest", BindingFlags.NonPublic | BindingFlags.Static);
-        if (manifestField?.GetValue(null) is not IReadOnlyList<Acta.CodeManifestEntry> { Count: > 0 } manifest)
+        var manifest = Acta.CodeManifests.ForKind(kindAttr.CodeKind);
+        if (manifest.Count == 0)
         {
             return null;
         }
