@@ -1102,12 +1102,12 @@ sealed class Acta.HandlerCancelException : Acta.JobControlException
 sealed class Acta.HandlerFailException : Acta.JobControlException
 sealed class Acta.HandlerPauseException : Acta.JobControlException
 interface Acta.IActaBuilder
+    Acta.IActaBuilder AddCli()
     Acta.IActaBuilder AddLedger(System.String name, System.Action<Acta.ILedgerBuilder> configure)
     Acta.IActaBuilder AddPayloadSerializer<TSerializer>() where TSerializer : class, Acta.IJobPayloadSerializer
     Acta.IActaBuilder AddPipelineBehavior<TBehavior>(Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped) where TBehavior : class, Acta.IJobPipelineBehavior
     Acta.IActaBuilder AddWorker<TManifest>(System.Action<Acta.IWorkerBuilder>? configure = null) where TManifest : class, Acta.IJobManifest
     Acta.IActaBuilder ConfigureOptions(System.Action<Acta.JobsOptions> configure)
-    Acta.IActaBuilder DisableCli()
     Acta.IActaBuilder DoNotRetry<TException>() where TException : System.Exception
     Acta.IActaBuilder OverrideNamespace<TManifest>(System.String jobNamespace) where TManifest : class, Acta.IJobManifest
     Acta.IActaBuilder UseJsonPayloads(System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver resolver)

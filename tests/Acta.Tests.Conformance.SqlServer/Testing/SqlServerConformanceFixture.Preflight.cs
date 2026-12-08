@@ -1,6 +1,5 @@
 using System.Data.Common;
 using Acta.SqlServer;
-using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Data.SqlClient;
 
@@ -91,8 +90,8 @@ public sealed partial class SqlServerConformanceFixture
         public string SchemaName => schema;
 
         /// <summary>
-        /// Drops whatever the spec installed, through the product's drop: SQL Server drops a schema only once it is empty,
-        /// and a cleanup that threw over a schema with tables left would hide the spec's own failure.
+        /// Drops whatever the spec installed: SQL Server drops a schema only once it is empty, and a cleanup that
+        /// threw over a schema with tables left would hide the spec's own failure.
         /// </summary>
         public async ValueTask DisposeAsync()
         {
@@ -102,9 +101,7 @@ public sealed partial class SqlServerConformanceFixture
             {
                 await using var conn = new SqlConnection(connectionString);
                 await conn.OpenAsync();
-                await new DropSchemaHandler(conn, ProviderSqlResources.Catalog("mssql", schema), commandTimeoutSeconds: 30).HandleAsync(
-                    CancellationToken.None
-                );
+                await TestSchemaDropper.DropSchemaAsync(conn, "mssql", schema, CancellationToken.None);
                 return true;
             }
         }

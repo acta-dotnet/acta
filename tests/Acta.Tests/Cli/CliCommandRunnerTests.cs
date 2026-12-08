@@ -3,114 +3,33 @@ using Xunit;
 
 namespace Acta.Tests.Cli;
 
-public class CliClipboardTests
-{
-    [Theory]
-    [InlineData("123", "123")]
-    [InlineData(" 123 \r\n", "123")]
-    [InlineData("order-9", "order-9")]
-    [InlineData("id:42", "id:42")]
-    [InlineData("job_019826f000007000800000000000002a\n", "job_019826f000007000800000000000002a")]
-    public void Valid_clipboard_text_resolves(string text, string expected)
-    {
-        Assert.True(CliClipboard.TryResolveTarget(text, out var target));
-        Assert.Equal(expected, target);
-    }
-
-    [Fact]
-    public void Strings_up_to_idempotency_key_max_resolve()
-    {
-        var key = new string('k', IdempotencyKey.MaxLength);
-
-        Assert.True(CliClipboard.TryResolveTarget(key, out var target));
-        Assert.Equal(key, target);
-    }
-
-    // A job ref, an id:<n>, and an idempotency key are all one token of printable ASCII, so nothing else is a target.
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   \r\n")]
-    [InlineData("first\nsecond")]
-    [InlineData("two words")]
-    [InlineData("caf\u00e9")]
-    public void Clipboard_text_that_is_not_one_target_token_does_not_resolve(string? text)
-    {
-        Assert.False(CliClipboard.TryResolveTarget(text, out _));
-    }
-
-    [Fact]
-    public void Strings_over_idempotency_key_max_do_not_resolve()
-    {
-        Assert.False(CliClipboard.TryResolveTarget(new string('k', IdempotencyKey.MaxLength + 1), out _));
-    }
-}
-
 /// <summary>
 /// The runner resolves its target: a <c>job_...</c> target is a job ref, <c>id:&lt;n&gt;</c> the
-/// internal id on a read verb only, and anything else, a bare integer included, an idempotency key. It fills a read
-/// verb's missing target from the clipboard and names what it took, and refuses a control without one. The fake IJobs
-/// resolves exactly one job, by <see cref="NothingJobs.KnownJobId"/>, its ref, or <see cref="NothingJobs.KnownIdempotencyKey"/>
-/// in <c>shop</c>, and records every lookup and control, so each case shows what the target resolved to.
+/// internal id on a read verb only, and anything else, a bare integer included, an idempotency key. Any verb without a
+/// target is a usage error. The fake IJobs resolves exactly one job, by <see cref="NothingJobs.KnownJobId"/>, its ref,
+/// or <see cref="NothingJobs.KnownIdempotencyKey"/> in <c>shop</c>, and records every lookup and control, so each case
+/// shows what the target resolved to.
 /// </summary>
-public class CliRunnerClipboardTests
+public sealed class CliCommandRunnerTests
 {
-    private static async Task<(int ExitCode, string Error, NothingJobs Jobs)> RunInfoAsync(Func<string?> clipboard)
-    {
-        var output = new StringWriter();
-        var error = new StringWriter();
-        var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, [], ["shop"], output, error, clipboard);
-
-        var exitCode = await runner.RunAsync(
-            new CliCommand(CliVerb.Info, Target: null, null, null, null, null, Json: false),
-            TestContext.Current.CancellationToken
-        );
-        return (exitCode, error.ToString(), jobs);
-    }
-
-    [Theory]
-    [InlineData("4711\r\n", "4711", JobLookupKind.IdempotencyKey)]
-    [InlineData("id:42", "id:42", JobLookupKind.JobId)]
-    [InlineData(" job_019826f000007000800000000000002a ", "job_019826f000007000800000000000002a", JobLookupKind.JobRef)]
-    public async Task A_read_takes_a_missing_target_from_the_clipboard_and_names_it(string clipboardText, string target, JobLookupKind kind)
-    {
-        var (exitCode, error, jobs) = await RunInfoAsync(() => clipboardText);
-
-        Assert.Equal(0, exitCode);
-        Assert.Contains($"Target from the clipboard: {target}", error);
-        Assert.Equal(kind, Assert.Single(jobs.Lookups).Kind);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("multi\nline clipboard junk")]
-    [InlineData("two words")]
-    public async Task Unusable_clipboard_reports_a_missing_target(string? clipboardText)
-    {
-        var (exitCode, error, jobs) = await RunInfoAsync(() => clipboardText);
-
-        Assert.Equal(64, exitCode);
-        Assert.Contains("missing", error);
-        Assert.Empty(jobs.Lookups);
-    }
-
     // internal because CliVerb is internal (CS0051); xUnit v3 discovers internal theories.
     [Theory]
+    [InlineData(CliVerb.Info)]
+    [InlineData(CliVerb.Status)]
+    [InlineData(CliVerb.Result)]
+    [InlineData(CliVerb.Events)]
+    [InlineData(CliVerb.Explain)]
     [InlineData(CliVerb.Cancel)]
     [InlineData(CliVerb.Pause)]
     [InlineData(CliVerb.Resume)]
     [InlineData(CliVerb.Restart)]
     [InlineData(CliVerb.Signal)]
     [InlineData(CliVerb.Debug)]
-    internal async Task A_control_without_a_target_is_a_usage_error_and_never_reads_the_clipboard(CliVerb verb)
+    internal async Task A_verb_without_a_target_is_a_usage_error(CliVerb verb)
     {
         var error = new StringWriter();
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), error, () =>
-            throw new InvalidOperationException("clipboard must not be read")
-        );
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), error);
 
         var exit = await runner.RunAsync(
             new CliCommand(verb, Target: null, SignalName: "approval", null, null, null, Json: false),
@@ -118,7 +37,7 @@ public class CliRunnerClipboardTests
         );
 
         Assert.Equal(64, exit);
-        Assert.Contains("job ref or idempotency key", error.ToString());
+        Assert.Contains("Job target is missing", error.ToString());
         Assert.Empty(jobs.Lookups);
     }
 
@@ -342,7 +261,7 @@ public class CliRunnerClipboardTests
         var output = new StringWriter();
         var error = new StringWriter();
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, [], ["shop", "billing"], output, error, () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop", "billing"], output, error);
 
         Assert.True(CliCommandParser.TryParse(args, out var command, out var parseError), parseError);
         var exit = await runner.RunAsync(command, TestContext.Current.CancellationToken);
@@ -350,28 +269,10 @@ public class CliRunnerClipboardTests
     }
 
     [Fact]
-    public async Task Explicit_target_never_touches_the_clipboard()
-    {
-        var output = new StringWriter();
-        var error = new StringWriter();
-        var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, [], ["shop"], output, error, () =>
-            throw new InvalidOperationException("clipboard must not be read")
-        );
-
-        var exitCode = await runner.RunAsync(
-            new CliCommand(CliVerb.Info, Target: "43", null, null, null, null, Json: false),
-            TestContext.Current.CancellationToken
-        );
-
-        Assert.Equal(2, exitCode);
-    }
-
-    [Fact]
     public async Task Signal_without_value_raises_presence_only()
     {
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), new StringWriter(), () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), new StringWriter());
 
         var exit = await runner.RunAsync(
             new CliCommand(
@@ -395,7 +296,7 @@ public class CliRunnerClipboardTests
     public async Task Signal_with_value_passes_a_json_payload_through()
     {
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), new StringWriter(), () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), new StringWriter());
         const string json = "{\"approved\":true}";
 
         var exit = await runner.RunAsync(
@@ -424,7 +325,7 @@ public class CliRunnerClipboardTests
     {
         // A raise repeating the signal's first value changed nothing and is no failure, as HTTP answers it 200.
         var jobs = new NothingJobs { SignalAction = answer };
-        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), new StringWriter(), () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), new StringWriter());
 
         var exit = await runner.RunAsync(
             new CliCommand(
@@ -447,7 +348,7 @@ public class CliRunnerClipboardTests
     {
         var jobs = new NothingJobs();
         var error = new StringWriter();
-        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), error, () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), error);
 
         var exit = await runner.RunAsync(
             new CliCommand(
@@ -504,7 +405,7 @@ public class CliRunnerClipboardTests
         var output = new StringWriter();
         var error = new StringWriter();
         var jobs = new NothingJobs { JobVanishedAfterResolve = vanished };
-        var runner = new CliCommandRunner(jobs, [], ["shop"], output, error, () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], output, error);
 
         Assert.True(CliCommandParser.TryParse([verb, NothingJobs.KnownIdempotencyKey], out var command, out var parseError), parseError);
         var exit = await runner.RunAsync(command, TestContext.Current.CancellationToken);

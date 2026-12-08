@@ -11,7 +11,7 @@ namespace Acta.Tests.Hosting;
 
 /// <summary>
 /// Embedded hostless <see cref="ActaHost"/>, <c>UseSqliteFile</c>, <c>JobsOptions.EnvironmentName</c> DI binding,
-/// <c>DisableCli</c>, and <see cref="IActaTestHost"/> <c>DrainAsync</c>/<c>RunToCompletionAsync</c>.
+/// opt-in <c>AddCli</c>, and <see cref="IActaTestHost"/> <c>DrainAsync</c>/<c>RunToCompletionAsync</c>.
 /// </summary>
 public sealed class ActaHostTests
 {
@@ -84,34 +84,39 @@ public sealed class ActaHostTests
     {
         var services = new ServiceCollection();
         services.AddSingleton<IHostEnvironment>(new FakeHostEnvironment("Staging"));
-        services.UseActa(j => j.UseSqliteEphemeral().DisableCli());
+        services.UseActa(j => j.UseSqliteEphemeral());
         using var provider = services.BuildServiceProvider();
         Assert.Equal("Staging", provider.GetRequiredService<IOptions<JobsOptions>>().Value.EnvironmentName);
 
         var explicitServices = new ServiceCollection();
         explicitServices.AddSingleton<IHostEnvironment>(new FakeHostEnvironment("Staging"));
-        explicitServices.UseActa(j => j.UseSqliteEphemeral().DisableCli().ConfigureOptions(o => o.EnvironmentName = "Production"));
+        explicitServices.UseActa(j => j.UseSqliteEphemeral().ConfigureOptions(o => o.EnvironmentName = "Production"));
         using var explicitProvider = explicitServices.BuildServiceProvider();
         Assert.Equal("Production", explicitProvider.GetRequiredService<IOptions<JobsOptions>>().Value.EnvironmentName);
 
         var clearedServices = new ServiceCollection();
         clearedServices.AddSingleton<IHostEnvironment>(new FakeHostEnvironment("Staging"));
-        clearedServices.UseActa(j => j.UseSqliteEphemeral().DisableCli().ConfigureOptions(o => o.EnvironmentName = null));
+        clearedServices.UseActa(j => j.UseSqliteEphemeral().ConfigureOptions(o => o.EnvironmentName = null));
         using var clearedProvider = clearedServices.BuildServiceProvider();
         Assert.Null(clearedProvider.GetRequiredService<IOptions<JobsOptions>>().Value.EnvironmentName);
     }
 
     [Fact]
-    public void DisableCli_prevents_cli_command_host_takeover()
+    public void Cli_is_opt_in_and_AddCli_enables_cli_command_host_takeover()
     {
         var previous = ActaServiceCollectionExtensions.CliArgsOverride.Value;
         ActaServiceCollectionExtensions.CliArgsOverride.Value = static () => ["status"];
         try
         {
-            var services = new ServiceCollection();
-            services.UseActa(j => j.UseSqliteEphemeral().DisableCli());
-            Assert.DoesNotContain(services, d => d.ImplementationType == typeof(CliCommandHost));
-            Assert.Contains(services, d => d.ImplementationType == typeof(WorkerRuntimeHost));
+            var defaultServices = new ServiceCollection();
+            defaultServices.UseActa(j => j.UseSqliteEphemeral());
+            Assert.DoesNotContain(defaultServices, d => d.ImplementationType == typeof(CliCommandHost));
+            Assert.Contains(defaultServices, d => d.ImplementationType == typeof(WorkerRuntimeHost));
+
+            var cliServices = new ServiceCollection();
+            cliServices.UseActa(j => j.UseSqliteEphemeral().AddCli());
+            Assert.Contains(cliServices, d => d.ImplementationType == typeof(CliCommandHost));
+            Assert.DoesNotContain(cliServices, d => d.ImplementationType == typeof(WorkerRuntimeHost));
         }
         finally
         {

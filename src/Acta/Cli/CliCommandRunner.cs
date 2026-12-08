@@ -14,7 +14,6 @@ internal sealed partial class CliCommandRunner(
     IReadOnlyList<string> namespaces,
     TextWriter output,
     TextWriter error,
-    Func<string?>? clipboard = null,
     LedgerRegistry? ledgers = null,
     IClockOperations? clock = null,
     IJobPayloadSerializerRegistry? serializers = null
@@ -45,28 +44,15 @@ internal sealed partial class CliCommandRunner(
             return await RunScheduleAsync(command, ct);
         }
 
-        // The clipboard serves the reads only: a control acts on the job the operator typed.
         var read = command.IsRead;
         if (command.Target is null)
         {
-            if (!read)
-            {
-                await error.WriteLineAsync(
-                    "Job target is missing: a control takes the job ref or idempotency key of its job; only a read takes it from the clipboard."
-                );
-                return ExitUsage;
-            }
-
-            if (!CliClipboard.TryResolveTarget((clipboard ?? CliClipboard.ReadText)(), out var fromClipboard))
-            {
-                await error.WriteLineAsync(
-                    "Job target is missing: pass a job ref, an idempotency key, or id:<n>, or copy one to the clipboard."
-                );
-                return ExitUsage;
-            }
-
-            await error.WriteLineAsync($"Target from the clipboard: {fromClipboard}");
-            command = command with { Target = fromClipboard };
+            await error.WriteLineAsync(
+                read
+                    ? "Job target is missing: pass a job ref, an idempotency key, or id:<n>."
+                    : "Job target is missing: a control takes the job ref or idempotency key of its job."
+            );
+            return ExitUsage;
         }
 
         if (!TryBuildLookup(command, read, out var lookup, out var usageError))

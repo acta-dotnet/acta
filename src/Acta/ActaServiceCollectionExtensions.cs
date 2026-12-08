@@ -456,31 +456,17 @@ public static class ActaServiceCollectionExtensions
         }
     }
 
-    /// <summary>The process host: a CLI verb when the command line asks for one, else the worker host.</summary>
+    /// <summary>The process host: a CLI verb when the host opted in via <see cref="IActaBuilder.AddCli"/> and the command line asks for one, else the worker host.</summary>
     private static void AddHost(IServiceCollection services, ActaBuilder builder, bool hub)
     {
-        // CLI mode: a process started as `myapp jobs <verb> ...` runs the verb and exits instead of
-        // booting the worker. The swap replaces the worker host; WorkerRuntime singletons stay
-        // registered so the debug verb can run one job in-process.
-        var cliArgs = builder.CliDisabled
-            ? null
-            : (CliArgsOverride.Value is { } over ? over() : CliCommandParser.DetectInvocation(Environment.GetCommandLineArgs()));
-        if (cliArgs is not null)
+        // CLI mode: when opted in via AddCli() and started as `myapp jobs <verb> ...`, the CLI host replaces the
+        // worker host; WorkerRuntime singletons stay registered so the debug verb can run one job in-process.
+        if (builder.TryRegisterCli?.Invoke(services, builder, hub) == true)
         {
-            var namespaces = builder.Held.Select(h => h.JobNamespace).Distinct(StringComparer.Ordinal).ToArray();
-            services.AddSingleton(new CliInvocation(cliArgs, namespaces));
-            services.AddHostedService<CliCommandHost>();
-
-            // A read verb's session opens the database read-only, so a read of a database nothing provisioned reports
-            // it missing instead of creating an empty one.
-            if (!hub && CliCommandParser.TryParse(cliArgs, out var command, out _) && command.IsRead)
-            {
-                services
-                    .AddOptions<SqlProviderOptions>()
-                    .PostConfigure<ISqlDialect>(static (o, d) => o.ConnectionString = d.ReadOnlyConnectionString(o.ConnectionString));
-            }
+            return;
         }
-        else if (!hub)
+
+        if (!hub)
         {
             // The process host runs provider bootstrap once, then every worker's RunAsync; registered on every host
             // with a provider, so an enqueue-only process (no workers) still bootstraps the schema before any

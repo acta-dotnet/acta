@@ -219,7 +219,7 @@ public sealed class RedisWakeupTests
         config.BacklogPolicy = BacklogPolicy.FailFast;
         using var redis = await ConnectionMultiplexer.ConnectAsync(config);
         var options = UniquePrefix();
-        await using var wakeup = new RedisWakeup(redis, Options.Create(options)) { JitterSource = new ZeroDraw() };
+        await using var wakeup = new RedisWakeup(redis, Options.Create(options)) { JitterDraw = static _ => 0 };
         var channel = WorkerWakeupChannel.WorkerNamespace("billing");
         var message = RedisChannel.Literal(options.ChannelPrefix + ":wake:" + channel.Name);
 
@@ -238,7 +238,7 @@ public sealed class RedisWakeupTests
         config.BacklogPolicy = BacklogPolicy.FailFast;
         using var redis = await ConnectionMultiplexer.ConnectAsync(config);
         var options = UniquePrefix();
-        await using var wakeup = new RedisWakeup(redis, Options.Create(options)) { JitterSource = new ZeroDraw() };
+        await using var wakeup = new RedisWakeup(redis, Options.Create(options)) { JitterDraw = static _ => 0 };
         var channel = WorkerWakeupChannel.WorkerNamespace("billing");
         var message = RedisChannel.Literal(options.ChannelPrefix + ":wake:" + channel.Name);
 
@@ -310,7 +310,7 @@ public sealed class RedisWakeupTests
         // The full jitter window, drawn at its longest, so every wake this burst schedules is still pending
         // when it ends and the count below is the number of timers the burst actually allocated.
         prefix.RemoteWakeJitter = RedisWakeupOptions.MaxRemoteWakeJitter;
-        await using var receiver = new RedisWakeup(redis, Options.Create(prefix)) { JitterSource = new MaxDraw() };
+        await using var receiver = new RedisWakeup(redis, Options.Create(prefix)) { JitterDraw = static max => max - 1 };
 
         // No publish window, so every wake of the burst reaches the receiver as its own message.
         await using var sender = new RedisWakeup(redis, Options.Create(prefix)) { PublishWindow = TimeSpan.Zero };
@@ -426,15 +426,5 @@ public sealed class RedisWakeupTests
             Assert.True(subscribing.Elapsed < HangGuard, "no wait on a job subscribed to job completions.");
             await wakeup.WaitAsync(WorkerWakeupChannel.JobCompletion(1), TimeSpan.FromMilliseconds(1), None);
         } while (!wakeup.HearsCompletions);
-    }
-
-    private sealed class ZeroDraw : Random
-    {
-        public override long NextInt64(long maxValue) => 0;
-    }
-
-    private sealed class MaxDraw : Random
-    {
-        public override long NextInt64(long maxValue) => maxValue - 1;
     }
 }

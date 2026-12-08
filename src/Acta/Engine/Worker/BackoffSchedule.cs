@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Acta;
 
 /// <summary>
@@ -26,7 +28,8 @@ internal static class BackoffSchedule
         if (backoff.Jitter > 0)
         {
             var swing = delay * backoff.Jitter;
-            delay += (Random.Shared.NextDouble() * 2 - 1) * swing;
+            var unit = RandomNumberGenerator.GetInt32(1 << 24) / (double)(1 << 24);
+            delay += (unit * 2 - 1) * swing;
         }
 
         if (delay < 0)

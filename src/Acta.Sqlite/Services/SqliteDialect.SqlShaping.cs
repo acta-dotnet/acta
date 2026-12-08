@@ -92,6 +92,6 @@ internal sealed partial class SqliteDialect
     }
 
     // The keyset cursors spread their catch-all over lines, so any whitespace separates the words.
-    [GeneratedRegex(@"\(\s*(@p_\w+)\s+IS\s+NULL\s+OR\s+")]
+    [GeneratedRegex(@"\(\s*(@p_\w+)\s+IS\s+NULL\s+OR\s+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex NullCatchAllHead();
 }

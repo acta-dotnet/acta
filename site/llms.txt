@@ -247,7 +247,7 @@ public static class ShippingHandlers
   ShippingContract.ShipOrderJob, JobPayloadFormat.Json), order)`. A contracts assembly has no `[Job]`, so it declares
   no namespace.
 - Never enable `MigrateOnStartup` outside an explicitly local or development configuration. There, startup applies the schema and writes the app's jobs and schedules, so one `dotnet run` is enough. An app that owns its SQLite file, such as a desktop tool or a single-file exe, is such a local configuration.
-- Production runs `<app> jobs migrate` from a deploy step before the new build starts: it applies the schema, deploys the app's job definitions and schedules, and records the app's version. `<app> jobs deploy` does the deploy alone and needs no DDL right. A worker start writes no definition or schedule, and refuses a namespace its build's version has not deployed in.
+- Production adds `j.AddCli()` inside `UseActa(...)` and runs `<app> jobs migrate` from a deploy step before the new build starts: it applies the schema, deploys the app's job definitions and schedules, and records the app's version. `<app> jobs deploy` does the deploy alone and needs no DDL right. A worker start writes no definition or schedule, and refuses a namespace its build's version has not deployed in.
 - Once `jobs migrate` or `jobs deploy` has deployed a namespace, a `MigrateOnStartup` start writes no definition or schedule there, on a local database too: a new or changed job then takes `jobs deploy`, or a fresh local database.
 - Give each build its own version: `JobsOptions.DeploymentVersion`, by default the entry assembly's informational version. An app that is `1.0.0` on every build is one version to Acta.
 - A job that must exist only if your own write commits takes your transaction first: `await jobs.EnqueueAsync(transaction, new ShipOrder(orderId), ct: ct)` inserts it through your open `DbTransaction` (every enqueue shape has the overload), so the order row and its job commit or roll back together. It answers an `EnqueueJobResponse` (`JobRef`, `Action`), not a `JobHandle`, since the row exists only once you commit: follow the job after the commit with `jobs.WaitAsync(response.JobRef)`. A plain connection of your own needs nothing registered: Acta prepares a SQLite connection it is handed itself. Your tables may share Acta's database, a SQLite file included; Acta's tables are in its own schema, `acta` by default, which SQLite, having no schemas, puts before each name as a prefix (`acta_jobs`, `acta_steps`, `acta_events`, ...). Acta never commits or rolls back your transaction, and the job is picked up after the commit by polling, not at once. On SQLite keep it short: it holds the database's one write lock, which every Acta write in the process waits on. When the business data lives in another database, stage the job in an outbox table instead: `docs/developer-guide.md`, "Transactional enqueue and the external outbox".
@@ -671,11 +671,12 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
 
 ## Watch a job
 
-Every Acta host is also a control CLI: `<app> jobs <verb>` runs against the app's own configured database
-and exits, starting no worker, so it must run with the same configuration and environment as the app. The
-argument `jobs` is reserved for it: a host started with `jobs` as its first argument, or its first after host
-switches such as `--environment Staging`, runs the verb as the host starts and exits, so an app's own launcher never
-passes `jobs` there. Code before `app.Run` still runs on that path; guard host-only startup work (seeding, your own
+A host that calls `j.AddCli()` inside `UseActa(...)` is also a control CLI: `<app> jobs <verb>` runs against
+the app's own configured database and exits, starting no worker, so it must run with the same configuration
+and environment as the app. Without that call Acta never reads the arguments, and the same command line
+starts the workers. With it the argument `jobs` is reserved for the CLI: a host started with `jobs` as its
+first argument, or its first after host switches such as `--environment Staging`, runs the verb as the host
+starts and exits, so an app's own launcher never passes `jobs` there. Code before `app.Run` still runs on that path; guard host-only startup work (seeding, your own
 files) with `if (!args.Contains("jobs"))`.
 Keep the job ref an enqueue returns (`job_...`); it is the job's public identity everywhere. On a named ledger it comes back as an address (`job_...@eu`), and what you store is its `Bare`.
 

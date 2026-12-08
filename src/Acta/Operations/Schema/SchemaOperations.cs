@@ -4,14 +4,13 @@ namespace Acta;
 
 /// <summary>
 /// The schema bootstrap's statements, each run over the caller's connection: the installer lock, the migration-history
-/// table and its rows, the drop, and the probe of a producer's outbox table.
+/// table and its rows, and the probe of a producer's outbox table.
 /// </summary>
 internal sealed class SchemaOperations(DbConnection connection, SqlResourceCatalog sql, int commandTimeoutSeconds)
 {
     private readonly AcquireSchemaLockHandler _acquireSchemaLock = new(connection, sql, commandTimeoutSeconds);
     private readonly EnsureMigrationsHandler _ensureMigrations = new(connection, sql, commandTimeoutSeconds);
     private readonly ListAppliedMigrationsHandler _listAppliedMigrations = new(connection, sql, commandTimeoutSeconds);
-    private readonly DropSchemaHandler _dropSchema = new(connection, sql, commandTimeoutSeconds);
     private readonly GetOutboxTableHandler _getOutboxTable = new(connection, sql, commandTimeoutSeconds);
 
     /// <summary>
@@ -42,10 +41,4 @@ internal sealed class SchemaOperations(DbConnection connection, SqlResourceCatal
     /// <summary>Reads the migration history, inside <paramref name="transaction"/> when one is given.</summary>
     public Task<ListAppliedMigrationsResponse> ListAppliedMigrationsAsync(DbTransaction? transaction, CancellationToken ct) =>
         _listAppliedMigrations.HandleAsync(new ListAppliedMigrationsQuery(transaction), ct);
-
-    /// <summary>
-    /// Drops everything Acta installed in the schema, the history table included, outside any transaction. A schema that is
-    /// already gone drops nothing and succeeds.
-    /// </summary>
-    public Task DropSchemaAsync(CancellationToken ct) => _dropSchema.HandleAsync(ct);
 }

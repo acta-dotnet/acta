@@ -14,6 +14,37 @@ namespace Acta;
 /// </summary>
 internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider services) : IHostedService
 {
+    /// <summary>
+    /// Detects a leading <c>jobs</c> CLI invocation and registers <see cref="CliCommandHost"/> in place of
+    /// <c>WorkerRuntimeHost</c>. Referenced only through <see cref="ActaBuilder.AddCli"/> so hosts that do not opt in
+    /// trim the CLI cleanly.
+    /// </summary>
+    internal static bool TryRegister(IServiceCollection services, ActaBuilder builder, bool hub)
+    {
+        var cliArgs = ActaServiceCollectionExtensions.CliArgsOverride.Value is { } over
+            ? over()
+            : CliCommandParser.DetectInvocation(Environment.GetCommandLineArgs());
+        if (cliArgs is null)
+        {
+            return false;
+        }
+
+        var namespaces = builder.Held.Select(h => h.JobNamespace).Distinct(StringComparer.Ordinal).ToArray();
+        services.AddSingleton(new CliInvocation(cliArgs, namespaces));
+        services.AddHostedService<CliCommandHost>();
+
+        // A read verb's session opens the database read-only, so a read of a database nothing provisioned reports
+        // it missing instead of creating an empty one.
+        if (!hub && CliCommandParser.TryParse(cliArgs, out var command, out _) && command.IsRead)
+        {
+            services
+                .AddOptions<SqlProviderOptions>()
+                .PostConfigure<ISqlDialect>(static (o, d) => o.ConnectionString = d.ReadOnlyConnectionString(o.ConnectionString));
+        }
+
+        return true;
+    }
+
     /// <summary>Runs the verb on the console and exits the process with its exit code.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {

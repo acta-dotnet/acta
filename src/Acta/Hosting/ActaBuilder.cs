@@ -76,12 +76,12 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     /// <summary>The ledgers declared via <c>AddLedger</c>, by name. Read by <see cref="ActaServiceCollectionExtensions.UseActa"/>.</summary>
     internal IReadOnlyDictionary<string, LedgerBuilder> Ledgers => _ledgers;
 
-    /// <summary>True when the host opted out of automatic <c>jobs</c> CLI takeover.</summary>
-    internal bool CliDisabled { get; private set; }
+    /// <summary>Set by <see cref="AddCli"/> so <c>UseActa</c> never references the CLI types when the host does not opt in.</summary>
+    internal Func<IServiceCollection, ActaBuilder, bool, bool>? TryRegisterCli { get; private set; }
 
-    public IActaBuilder DisableCli()
+    public IActaBuilder AddCli()
     {
-        CliDisabled = true;
+        TryRegisterCli = CliCommandHost.TryRegister;
         return this;
     }
 

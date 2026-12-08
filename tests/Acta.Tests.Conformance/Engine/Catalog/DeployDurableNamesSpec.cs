@@ -101,6 +101,7 @@ public abstract class DeployDurableNamesBase : ActaStorageTestBase<ConformanceFi
             services.UseActa(j =>
             {
                 Fixture.ApplyProvider(j, Schema.SchemaName);
+                j.AddCli();
                 declare(j);
             });
         }

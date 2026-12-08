@@ -149,7 +149,7 @@ public class CliCommandParserTests
         Assert.Null(cmd.Target);
     }
 
-    // A signal is a control, so its job never comes from the clipboard: one positional is a job without a name.
+    // A signal requires both a job target and a signal name, so one positional is a job without a name.
     [Fact]
     public void Signal_with_one_positional_is_an_error()
     {

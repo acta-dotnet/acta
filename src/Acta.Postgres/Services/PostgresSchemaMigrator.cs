@@ -347,30 +347,6 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
         await SchemaMigrations.PreflightAsync(conn, schemaName, DialectToken, ProviderAssembly, ct);
     }
 
-    public static async Task ResetSchemaAsync(NpgsqlConnection connection, string schemaName, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(connection);
-        SqlIdentifierSyntax.ValidateBareIdentifier(schemaName, nameof(schemaName));
-        if (connection.State != ConnectionState.Open)
-        {
-            await connection.OpenAsync(ct);
-        }
-
-        var server = await DetectServerAsync(connection, ct);
-        await SchemaMigrations.ResetSchemaAsync(
-            connection,
-            schemaName,
-            DialectToken,
-            ProviderAssembly,
-            CreateInstallTransaction(connection, server),
-            ct
-        );
-        if (server == PostgresServer.PostgreSql)
-        {
-            await ApplyNativeStorageParametersAsync(connection, schemaName, ct);
-        }
-    }
-
     /// <summary>
     /// Applies native PostgreSQL heap reloptions (<c>fillfactor</c> and tighter autovacuum thresholds) on native
     /// PostgreSQL only, when migrations were actually applied, keeping the shared SQL init script free of <c>DO $$</c>

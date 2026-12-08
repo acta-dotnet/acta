@@ -11,8 +11,8 @@ namespace Acta.Tests.Conformance.Postgres;
 /// append-only test schema). Skipped from normal runs via <see cref="FactAttribute.Explicit"/>.
 /// </summary>
 /// <remarks>
-/// The apply is delegated to <see cref="PostgresSchemaMigrator.ResetSchemaAsync"/>, the single
-/// source of truth for migration mechanics.
+/// Drops the schema through <see cref="TestSchemaDropper"/> and re-applies migrations through
+/// <see cref="PostgresMigrations.ApplyAsync"/>.
 /// </remarks>
 public sealed class DatabaseSetup
 {
@@ -44,9 +44,13 @@ public sealed class DatabaseSetup
 
         EnsureDevDatabaseName(builder.Database);
 
-        await using var c = new NpgsqlConnection(builder.ConnectionString);
-        await c.OpenAsync(ct);
-        await PostgresSchemaMigrator.ResetSchemaAsync(c, schemaName, ct);
+        await using (var c = new NpgsqlConnection(builder.ConnectionString))
+        {
+            await c.OpenAsync(ct);
+            await TestSchemaDropper.DropSchemaAsync(c, "pg", schemaName, ct);
+        }
+
+        await PostgresMigrations.ApplyAsync(builder.ConnectionString, schemaName, ct);
     }
 
     private static void EnsureDevDatabaseName(string databaseName)

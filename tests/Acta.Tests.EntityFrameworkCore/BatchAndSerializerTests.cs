@@ -158,7 +158,6 @@ public sealed partial class BatchAndSerializerTests
             j.UseSqliteFile(filePath);
             j.AddWorker<EntityFrameworkCoreJobs>();
             j.ConfigureOptions(o => o.Advanced.RunSystemJobs = false);
-            j.DisableCli();
         });
         services.AddDbContext<ShopDb>(o => o.UseSqlite(connectionString).UseActa());
         return services.BuildServiceProvider(validateScopes: true);

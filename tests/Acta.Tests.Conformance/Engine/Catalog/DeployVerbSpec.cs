@@ -108,6 +108,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
             services.UseActa(j =>
             {
                 Fixture.ApplyProvider(j, Schema.SchemaName);
+                j.AddCli();
                 declare(j);
             });
         }

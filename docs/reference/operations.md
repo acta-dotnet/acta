@@ -226,7 +226,6 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | Operation | Facade | HTTP | CLI | SQL | Writes | Specs |
 | --- | --- | --- | --- | --- | --- | --- |
 | `AcquireSchemaLock` | · | · | · | inline | · | `AcquireSchemaLockSpec` |
-| `DropSchema` | · | · | · | inline | · | `DropSchemaSpec` |
 | `EnsureMigrations` | · | · | · | inline | · | `EnsureMigrationsSpec` |
 | `GetOutboxTable` | · | · | · | inline | · | `GetOutboxTableSpec` |
 | `ListAppliedMigrations` | · | · | · | inline | · | `ListAppliedMigrationsSpec` |

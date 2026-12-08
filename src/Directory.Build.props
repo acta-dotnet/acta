@@ -9,4 +9,10 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+  <!-- Omit [Nullable]/[NullableContext] metadata on internal and private members: consumers only
+       compile against the public surface, so internal nullability attributes add ~120 KB across the
+       shipped assemblies for no consumer benefit. -->
+  <PropertyGroup>
+    <Features>$(Features);nullablePublicOnly</Features>
+  </PropertyGroup>
 </Project>

@@ -438,7 +438,6 @@ internal static partial class CliOutput
         writer.WriteLine();
         writer.WriteLine("A job_... target is a job ref or its address, id:<n> the internal job id (reads only),");
         writer.WriteLine("and any other target, a bare integer included, an idempotency key (see --ns).");
-        writer.WriteLine("Omit a read's target to take it from the clipboard; a control always names its job.");
         writer.WriteLine();
         writer.WriteLine($"Registered namespaces: {(namespaces.Count == 0 ? "(none)" : string.Join(", ", namespaces))}");
         writer.WriteLine("Exit codes: 0 applied/found, 1 rejected/failed, 2 not found, 64 usage error, 130 cancelled (Ctrl-C).");

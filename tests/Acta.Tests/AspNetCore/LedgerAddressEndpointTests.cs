@@ -267,6 +267,7 @@ public sealed class LedgerAddressEndpointTests
                 });
                 j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
                 j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
+                j.AddCli();
             });
         }
         finally

@@ -28,12 +28,14 @@
     <PackageReference Include="Npgsql" />
   </ItemGroup>
   <ItemGroup>
-    <!-- This dialect's SQL: its migrations, and the inline SQL beside each operation in Acta. -->
-    <DeflatedResource Include="Migrations/**/*.sql" Exclude="$(DefaultItemExcludes)">
-      <LogicalName>$(AssemblyName).$([MSBuild]::ValueOrDefault('%(RelativeDir)', '').Replace('\', '.').Replace('/', '.'))%(Filename)%(Extension)</LogicalName>
-    </DeflatedResource>
-    <DeflatedResource Include="../Acta/Operations/**/*.pg.sql" Exclude="../Acta/Operations/**/*.routine.*.sql">
-      <LogicalName>$(AssemblyName).Operations.$([MSBuild]::ValueOrDefault('%(RecursiveDir)', '').Replace('\', '.').Replace('/', '.'))%(Filename)%(Extension)</LogicalName>
-    </DeflatedResource>
+    <!-- This dialect's SQL: its migrations and its inline operation SQL, each packed into one deflated bundle. -->
+    <DeflatedBundle Include="Migrations/**/*.sql" Exclude="$(DefaultItemExcludes)">
+      <BundleName>$(AssemblyName).Migrations.bundle</BundleName>
+      <EntryName>$(AssemblyName).$([MSBuild]::ValueOrDefault('%(RelativeDir)', '').Replace('\', '.').Replace('/', '.'))%(Filename)%(Extension)</EntryName>
+    </DeflatedBundle>
+    <DeflatedBundle Include="../Acta/Operations/**/*.pg.sql" Exclude="../Acta/Operations/**/*.routine.*.sql">
+      <BundleName>$(AssemblyName).Operations.bundle</BundleName>
+      <EntryName>$(AssemblyName).Operations.$([MSBuild]::ValueOrDefault('%(RecursiveDir)', '').Replace('\', '.').Replace('/', '.'))%(Filename)%(Extension)</EntryName>
+    </DeflatedBundle>
   </ItemGroup>
 </Project>

@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -97,20 +96,6 @@ internal static partial class SchemaMigrations
         }
 
         Verify(Discover(providerAssembly), applied, dialectToken);
-    }
-
-    /// <summary>Drops the schema and re-applies every migration.</summary>
-    public static async Task ResetSchemaAsync(
-        DbConnection conn,
-        string schemaName,
-        string dialectToken,
-        Assembly providerAssembly,
-        InstallTransaction install,
-        CancellationToken ct
-    )
-    {
-        await Operations(conn, schemaName, dialectToken, providerAssembly).DropSchemaAsync(ct);
-        await ApplyAsync(conn, schemaName, dialectToken, providerAssembly, install, ct);
     }
 
     /// <summary>
@@ -292,24 +277,23 @@ internal static partial class SchemaMigrations
     /// </summary>
     public static IReadOnlyList<SchemaMigration> Discover(Assembly assembly)
     {
-        var prefix = assembly.GetName().Name + ".Migrations.";
+        var assemblyName = assembly.GetName().Name!;
+        var prefix = assemblyName + ".Migrations.";
         var found = new List<SchemaMigration>();
 
-        foreach (var resource in assembly.GetManifestResourceNames())
+        foreach (var (logicalName, content) in SqlResourceBundle.Read(assembly, assemblyName + SqlResourceBundle.MigrationsSuffix))
         {
-            if (!resource.StartsWith(prefix, StringComparison.Ordinal) || !resource.EndsWith(".sql", StringComparison.Ordinal))
+            if (!logicalName.StartsWith(prefix, StringComparison.Ordinal) || !logicalName.EndsWith(".sql", StringComparison.Ordinal))
             {
                 continue;
             }
 
-            using var stream = assembly.GetManifestResourceStream(resource)!;
-            using var reader = new StreamReader(new DeflateStream(stream, CompressionMode.Decompress));
-            found.Add(new SchemaMigration(resource[prefix.Length..^".sql".Length], reader.ReadToEnd()));
+            found.Add(new SchemaMigration(logicalName[prefix.Length..^".sql".Length], content));
         }
 
         return found.Count == 0
             ? throw new InvalidOperationException(
-                $"No migration scripts found under Migrations in {assembly.GetName().Name}. "
+                $"No migration scripts found under Migrations in {assemblyName}. "
                     + "The provider package must embed its complete Migrations/*.sql sequence."
             )
             : InApplyOrder(found);
@@ -357,7 +341,7 @@ internal static partial class SchemaMigrations
     internal static IEnumerable<string> SplitOnGo(string script) =>
         GoSeparatorRegex().Split(script).Select(batch => batch.Trim()).Where(batch => batch.Length > 0);
 
-    [GeneratedRegex(@"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
     private static partial Regex GoSeparatorRegex();
 }
 

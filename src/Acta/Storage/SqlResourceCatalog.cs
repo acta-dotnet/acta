@@ -1,41 +1,44 @@
 using System.Collections.Concurrent;
-using System.IO.Compression;
 using System.Reflection;
 
 namespace Acta;
 
 /// <summary>
-/// Catalog of one dialect's inline SQL: the <c>X.{dialect}.sql</c> files beside their operations in <c>Acta</c>, which the
-/// dialect's provider assembly embeds. A file is addressed by its stem, unique per dialect, so a caller names
-/// <c>GetOverview</c> and never its folder. Migrations are not catalog resources; routine and view sources are not embedded,
-/// because their bodies reach a database only inside a migration. Lookups never fall back across dialects; loading a stem
-/// with no file throws. Rendered text substitutes <c>{{schema}}</c> and its lock keys (<see cref="SchemaQualifier"/>) and
-/// <c>{{now}}</c> (SQLite's epoch-milliseconds instant), cached per resource for the process lifetime.
+/// Catalog of one dialect's inline SQL from its provider's <c>Operations.bundle</c>, addressed by unique stem.
+/// Migrations, routines, and views are excluded; lookups never fall back across dialects. Rendered text substitutes
+/// <c>{{schema}}</c> (<see cref="SchemaQualifier"/>) and <c>{{now}}</c> and caches per stem for the process lifetime.
 /// </summary>
 internal sealed class SqlResourceCatalog
 {
-    private readonly Assembly _assembly;
+    private static readonly ConcurrentDictionary<Assembly, IReadOnlyList<(string LogicalName, string Content)>> Bundles = new();
+
     private readonly string _dialect;
     private readonly string? _schema;
     private readonly string? _table;
-    private readonly Dictionary<string, string> _resources = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string LogicalName, string Content)> _resources = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _rendered = new(StringComparer.Ordinal);
 
     public SqlResourceCatalog(Assembly assembly, string dialect, string? schema, string? table = null)
     {
-        _assembly = assembly;
         _dialect = dialect;
         _schema = schema;
         _table = table;
+        var bundleName = assembly.GetName().Name + SqlResourceBundle.OperationsSuffix;
+        var entries = Bundles.GetOrAdd(assembly, static (a, name) => SqlResourceBundle.Read(a, name), bundleName);
         var suffix = "." + dialect + ".sql";
-        foreach (var resource in assembly.GetManifestResourceNames().Where(n => n.EndsWith(suffix, StringComparison.Ordinal)))
+        foreach (var entry in entries)
         {
-            var name = resource[..^suffix.Length];
+            if (!entry.LogicalName.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var name = entry.LogicalName[..^suffix.Length];
             var stem = name[(name.LastIndexOf('.') + 1)..];
-            if (!_resources.TryAdd(stem, resource))
+            if (!_resources.TryAdd(stem, entry))
             {
                 throw new InvalidOperationException(
-                    $"The {dialect} SQL has two files with the stem '{stem}': '{_resources[stem]}' and '{resource}'."
+                    $"The {dialect} SQL has two files with the stem '{stem}': '{_resources[stem].LogicalName}' and '{entry.LogicalName}'."
                 );
             }
         }
@@ -53,13 +56,11 @@ internal sealed class SqlResourceCatalog
 
     private string Render(string stem)
     {
-        if (!_resources.TryGetValue(stem, out var resource))
+        if (!_resources.TryGetValue(stem, out var entry))
         {
             throw new InvalidOperationException($"The {_dialect} SQL has no file for '{stem}'.");
         }
 
-        using var stream = _assembly.GetManifestResourceStream(resource)!;
-        using var reader = new StreamReader(new DeflateStream(stream, CompressionMode.Decompress));
         // {{table}} and {{table_ref}} are substituted only for an outbox catalog, the relay source's or the
         // outbox install's, whose commands target a producer-owned table whose name is configurable; ledger
         // resources never use them. {{table_ref}} is the DML table reference: schema-qualified when a schema override is
@@ -69,9 +70,8 @@ internal sealed class SqlResourceCatalog
         // The single home of the outbox schema/table concatenation (also validates the identifiers,
         // already-validated upstream so it never throws here for a ledger catalog).
         var tableRef = OutboxIdentifier.Qualify(table, _schema);
-        var text = reader.ReadToEnd();
         // An outbox catalog may carry no schema, and its SQL names none: the token is a ledger resource's.
-        return (_schema is null ? text : SchemaQualifier.Render(text, _dialect, _schema))
+        return (_schema is null ? entry.Content : SchemaQualifier.Render(entry.Content, _dialect, _schema))
             .Replace("{{table_ref}}", tableRef, StringComparison.Ordinal)
             .Replace("{{table}}", table, StringComparison.Ordinal)
             .Replace("{{now}}", "CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)", StringComparison.Ordinal);

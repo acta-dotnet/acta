@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
@@ -425,8 +426,19 @@ internal sealed class WorkerClaimer(
             return safetyPoll;
         }
 
-        var jitterTicks = jitterMax > TimeSpan.Zero ? Random.Shared.NextInt64(jitterMax.Ticks + 1) : 0;
+        var jitterTicks = jitterMax > TimeSpan.Zero ? DrawJitterTicks(jitterMax.Ticks) : 0;
         var jittered = baseDelay + TimeSpan.FromTicks(jitterTicks);
         return jittered > safetyPoll ? safetyPoll : jittered;
+    }
+
+    private static long DrawJitterTicks(long maxInclusive)
+    {
+        if (maxInclusive < int.MaxValue)
+        {
+            return RandomNumberGenerator.GetInt32((int)maxInclusive + 1);
+        }
+
+        var maxMs = (int)Math.Min(maxInclusive / TimeSpan.TicksPerMillisecond, int.MaxValue - 1);
+        return (long)RandomNumberGenerator.GetInt32(maxMs + 1) * TimeSpan.TicksPerMillisecond;
     }
 }

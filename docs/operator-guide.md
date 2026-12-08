@@ -355,7 +355,7 @@ instead of enqueuing.
 
 ## Built-in control CLI
 
-Every Acta host doubles as a control CLI: `<app> jobs <verb>` runs the verb against the database and exits, starting no worker; only `migrate` changes the schema ([Migration ownership](#migration-ownership)), and `deploy` and `migrate` write the host's job definitions and schedules ([Deploying jobs](#deploying-jobs)). `jobs` comes first, after any host switches such as `--environment Staging`, and is reserved: an app cannot take it as its own first argument.
+Call `j.AddCli()` inside `UseActa(...)` so an Acta host doubles as a control CLI: `<app> jobs <verb>` runs the verb against the database and exits, starting no worker; only `migrate` changes the schema ([Migration ownership](#migration-ownership)), and `deploy` and `migrate` write the host's job definitions and schedules ([Deploying jobs](#deploying-jobs)). Without `AddCli()`, Acta never inspects process arguments. When enabled, `jobs` comes first, after any host switches such as `--environment Staging`.
 
 ```
 <app> jobs help
@@ -375,7 +375,7 @@ Every Acta host doubles as a control CLI: `<app> jobs <verb>` runs the verb agai
 <app> jobs migrate [--force] [--json]
 ```
 
-A `job_...` target is a job ref, bare or addressed (`job_...@eu`), `id:<n>` the internal id, and any other target, a bare integer included, an idempotency key; a job ref followed by `@` and anything but a ledger name exits 64, and so does an address the database's ledger does not answer to. `id:<n>` is for reads (`info`, `status`, `result`, `explain`, `events`), and a control (`cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug`) given one exits 64, since an internal id names a job in any namespace. A read with no target takes it from the clipboard and prints what it took to stderr; a control with no target exits 64. Add `--ns <ns>` to pick the namespace for an idempotency-key lookup and `--json` for JSON output. A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart it makes of a finished job, its only event); a read, `deploy` or `migrate` given `--actor` exits 64.
+A `job_...` target is a job ref, bare or addressed (`job_...@eu`), `id:<n>` the internal id, and any other target, a bare integer included, an idempotency key; a job ref followed by `@` and anything but a ledger name exits 64, and so does an address the database's ledger does not answer to. `id:<n>` is for reads (`info`, `status`, `result`, `explain`, `events`), and a control (`cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug`) given one exits 64, since an internal id names a job in any namespace. Any read or control given no target exits 64. Add `--ns <ns>` to pick the namespace for an idempotency-key lookup and `--json` for JSON output. A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart it makes of a finished job, its only event); a read, `deploy` or `migrate` given `--actor` exits 64.
 
 On SQLite a read opens the database file read-only, so a read of a file `migrate` has not provisioned creates nothing and prints ``not provisioned; run `<app> jobs migrate` `` to stderr, exiting 1. A file an earlier run left empty answers the same.
 
@@ -507,7 +507,7 @@ for production deployments, not for an evaluation.
 - Choose SQL Server or PostgreSQL for distributed multi-worker deployments. Use SQLite for embedded
   single-node deployments, local development, demos, and tests.
 - Apply Acta migrations and deploy the app's jobs in a deployment step before workers start, with `<app> jobs migrate`
-  ([Migration ownership](#migration-ownership), [Deploying jobs](#deploying-jobs)). Keep `MigrateOnStartup = false` outside development. A worker start writes no definition or schedule, and refuses to start in a namespace its build has not deployed in.
+  ([Migration ownership](#migration-ownership), [Deploying jobs](#deploying-jobs)). The host calls `j.AddCli()` for it ([Built-in control CLI](#built-in-control-cli)). Keep `MigrateOnStartup = false` outside development. A worker start writes no definition or schedule, and refuses to start in a namespace its build has not deployed in.
 - Run one Acta package version across the workers of a namespace, apart from the overlap of a rolling deploy.
 - Deploy with a rolling restart: run `<app> jobs migrate`, start the new build, stop the old one. See
   [Rolling deploys](#rolling-deploys) for what each build does with the other's jobs.
@@ -581,7 +581,7 @@ In production a deploy step applies Acta's migrations, never application startup
 | Deploy step | `<app> jobs migrate`, or `{Provider}Migrations.ApplyAsync` from code. A server database must exist; SQLite creates the file. |
 | A DBA | The script for your provider: [`schema-pg.sql`](./reference/schema-pg.sql), [`schema-mssql.sql`](./reference/schema-mssql.sql), [`schema-sqlite.sql`](./reference/schema-sqlite.sql). |
 
-`jobs migrate` runs your app with its own `Use{Provider}` options, so it migrates the connection string and schema the workers use, and then deploys the app's jobs ([Deploying jobs](#deploying-jobs)). Hand it the deploy login through configuration and run it before the new build starts. The example assumes the app reads its connection string with `GetConnectionString("acta")`, as the [wiring shape](./developer-guide.md#wiring-shape) does:
+`jobs migrate` runs your app with its own `Use{Provider}` options, so it migrates the connection string and schema the workers use, and then deploys the app's jobs ([Deploying jobs](#deploying-jobs)). It is a verb of the [built-in control CLI](#built-in-control-cli), so the host calls `j.AddCli()` inside `UseActa(...)`; without that call the same command line starts the workers. Hand it the deploy login through configuration and run it before the new build starts. The example assumes the app reads its connection string with `GetConnectionString("acta")`, as the [wiring shape](./developer-guide.md#wiring-shape) does:
 
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
@@ -598,7 +598,7 @@ namespace billing: 1.6.1+b81d04e (Production)
 - It never creates a PostgreSQL or SQL Server database, never opens `master` or `postgres`, and never touches an outbox table.
 - Locally it is `dotnet run -- jobs migrate`; on a container platform, run the same image with the arguments `jobs migrate` as a pre-deploy job.
 - A verb runs while your host starts, and the process exits when it is done. A hosted service registered before `UseActa` has started by then and is ended without a stop, and one registered after it never starts, so register Acta before any service that should not run for a verb.
-- A separate tool calls `await PostgresMigrations.ApplyAsync(connectionString, schema: "acta")`, or `SqlServerMigrations` or `SqliteMigrations`, which returns the names it applied.
+- A separate tool calls `await PostgresMigrations.ApplyAsync(connectionString, schema: "acta")`, or `SqlServerMigrations` or `SqliteMigrations`, which returns the names it applied. It applies the schema and deploys no job: `jobs deploy` does that.
 - From 1.0.0 a rollback is safe: an older build runs against the newer schema, and its `jobs migrate` changes nothing.
 - The provider's schema script re-creates every routine and view on each run, so re-running it is safe; run it with a client that stops at the first error (`psql -v ON_ERROR_STOP=1`, `ysqlsh -v ON_ERROR_STOP=1`, `cockroach sql --set=errexit=true`, `sqlcmd -b`, `sqlite3 -bail`). An older release's script stops before it changes a database a newer release upgraded. On YugabyteDB, completed DDL survives a failed script and a re-run finishes idempotently. On CockroachDB, prefer `jobs migrate` (which unlocks existing `schema_locked` Acta tables beforehand and restores `schema_locked = true` afterward, around one `SERIALIZABLE` transaction with `autocommit_before_ddl = off`); for a manual `schema-pg.sql` run, ensure the session has `autocommit_before_ddl = on` (the default) so re-runs stay idempotent over `schema_locked` tables, expect an auto-commit notice and a harmless `25P01` warning at `COMMIT`, and run only one installer at a time because the auto-commit releases the lock early.
 - On SQL Server, every install, the script included, refuses a system database and never changes the settings of a database that already exists. Only `MigrateOnStartup`, when it creates the database, turns `READ_COMMITTED_SNAPSHOT` on in it, as EF Core does. Acta runs with it on or off; turning it on yourself waits for every other session to leave the database, so do it in a maintenance window.
@@ -634,7 +634,7 @@ The external outbox's table lives in the producer's database, so Acta never crea
 
 ### Deploying jobs
 
-`<app> jobs deploy` writes the job definitions and schedules of every namespace the host runs a worker for, and records the app's version there. It applies no migration and needs no DDL right, so the workers' login can run it; `jobs migrate` applies the schema and then runs the same deploy.
+`<app> jobs deploy` writes the job definitions and schedules of every namespace the host runs a worker for, and records the app's version there. It applies no migration and needs no DDL right, so the workers' login can run it; `jobs migrate` applies the schema and then runs the same deploy. The two verbs are the only way to deploy outside development, so a production host calls `j.AddCli()` ([Built-in control CLI](#built-in-control-cli)).
 
 ```
 $ dotnet MyApp.dll jobs deploy

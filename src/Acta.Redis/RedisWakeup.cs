@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -62,8 +63,8 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
     /// <summary>Whether this process has subscribed to job completions. Test seam for the per-route subscription.</summary>
     internal bool HearsCompletions => _completions.Active;
 
-    /// <summary>Draws each remote wake's jitter. Test seam, since a zero draw is otherwise left to chance.</summary>
-    internal Random JitterSource { get; init; } = Random.Shared;
+    /// <summary>Draws each remote wake's jitter in ticks. Test seam, since a zero draw is otherwise left to chance.</summary>
+    internal Func<long, long> JitterDraw { get; init; } = static maxExclusive => RandomNumberGenerator.GetInt32((int)maxExclusive);
 
     /// <summary>Per-instance prefix stamped on outbound messages to drop self-echoes. Test seam.</summary>
     internal string InstancePrefix => _instancePrefix;
@@ -264,7 +265,7 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
         }
 
         Interlocked.Increment(ref _jitteredWakesScheduled);
-        _ = DeliverAsync(channel, TimeSpan.FromTicks(JitterSource.NextInt64(_remoteJitterMax.Ticks + 1)));
+        _ = DeliverAsync(channel, TimeSpan.FromTicks(JitterDraw(_remoteJitterMax.Ticks + 1)));
     }
 
     private async Task DeliverAsync(WorkerWakeupChannel channel, TimeSpan jitter)

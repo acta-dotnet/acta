@@ -1,4 +1,3 @@
-using System.Data;
 using System.Reflection;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
@@ -163,17 +162,5 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
         await using var conn = new SqlConnection(connectionString);
         await conn.OpenAsync(ct);
         await SchemaMigrations.PreflightAsync(conn, schemaName, DialectToken, ProviderAssembly, ct);
-    }
-
-    public static async Task ResetSchemaAsync(SqlConnection connection, string schemaName, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(connection);
-        SqlIdentifierSyntax.ValidateBareIdentifier(schemaName, nameof(schemaName));
-        if (connection.State != ConnectionState.Open)
-        {
-            await connection.OpenAsync(ct);
-        }
-
-        await SchemaMigrations.ResetSchemaAsync(connection, schemaName, DialectToken, ProviderAssembly, InstallTransaction.Plain, ct);
     }
 }

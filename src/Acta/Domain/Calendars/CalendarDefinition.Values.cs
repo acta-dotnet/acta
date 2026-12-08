@@ -6,7 +6,7 @@ namespace Acta;
 
 internal static partial class CalendarDefinition
 {
-    [GeneratedRegex(@"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+\z")]
+    [GeneratedRegex(@"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex IanaZoneId();
 
     // The values a definition is made of, read with their paths: a window, a weekday, a date, a time, an instant, a

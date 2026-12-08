@@ -3006,11 +3006,6 @@
 - **Guarantees:**
   - A second runner takes the lock only after the first runner's transaction commits
 
-### Dropping the schema removes every table Acta installed
-- **Contract:** DropSchema removes every modelled table and the migration-history table, and dropping a schema that is already gone succeeds.
-- **Guarantees:**
-  - An installed schema loses every table and its history, and a second drop succeeds
-
 ### The migration-history table is created once and keeps its rows
 - **Contract:** EnsureMigrations creates the migration-history table inside the migration transaction when it is missing, and leaves an existing table and its rows alone.
 - **Guarantees:**
@@ -3538,7 +3533,6 @@
 | `CountOutboxBacklog` | yes | yes | yes |
 | `CountQuarantinedOutbox` | yes | yes | yes |
 | `DiscardQuarantinedOutbox` | yes | yes | yes |
-| `DropSchema` | yes | yes | yes |
 | `EnqueueJob` | yes | yes | yes |
 | `EnqueueJobs` | yes | yes | yes |
 | `EnsureMigrations` | yes | yes | yes |

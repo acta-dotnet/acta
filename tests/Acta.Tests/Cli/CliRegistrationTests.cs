@@ -199,7 +199,7 @@ public sealed class CliRegistrationTests
                     useProvider(j);
                 }
 
-                j.OverrideNamespace<FakeManifest>("payments").AddWorker<FakeManifest>();
+                j.OverrideNamespace<FakeManifest>("payments").AddWorker<FakeManifest>().AddCli();
             });
         }
         finally

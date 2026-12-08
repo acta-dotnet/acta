@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 
 namespace Acta;
 
@@ -100,7 +101,7 @@ public abstract partial class JobContext
     {
         var exp = LockBackoffBaseMs * (1L << Math.Min(attempt, 20));
         var capped = (int)Math.Min(exp, LockBackoffCapMs);
-        var jittered = Random.Shared.Next(capped / 2, capped + 1);
+        var jittered = RandomNumberGenerator.GetInt32(capped / 2, capped + 1);
         return (int)Math.Clamp(jittered, 1, remainingMs);
     }
 

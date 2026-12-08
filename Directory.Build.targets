@@ -96,6 +96,103 @@
     </ItemGroup>
   </Target>
 
+  <!-- A DeflatedBundle item is packed with every other item sharing its BundleName into one deflated
+       length-prefixed bundle (SqlResourceBundle). Packing one dialect's SQL into one Deflate stream
+       shares the dictionary across statements and removes per-file ManifestResource metadata. -->
+  <ItemGroup>
+    <UpToDateCheckInput Include="@(DeflatedBundle)" />
+  </ItemGroup>
+  <UsingTask
+    TaskName="DeflateBundles"
+    TaskFactory="RoslynCodeTaskFactory"
+    AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll"
+  >
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <DestinationFolder ParameterType="System.String" Required="true" />
+      <TargetFile ParameterType="System.String" Required="true" />
+      <Bundles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+      <Manifests ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="Microsoft.Build.Utilities" />
+      <Using Namespace="System.IO.Compression" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+        Directory.CreateDirectory(DestinationFolder);
+        var targetTicks = new FileInfo(TargetFile).LastWriteTimeUtc.Ticks;
+        var bundles = new List<ITaskItem>();
+        var manifests = new List<ITaskItem>();
+        var utf8NoBom = new UTF8Encoding(false);
+
+        foreach (var group in Files.GroupBy(f => f.GetMetadata("BundleName"), StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var bundleName = group.Key;
+            var entries = group
+                .Select(f => new
+                {
+                    EntryName = f.GetMetadata("EntryName"),
+                    FullPath = f.GetMetadata("FullPath"),
+                })
+                .OrderBy(e => e.EntryName, StringComparer.Ordinal)
+                .ThenBy(e => e.FullPath, StringComparer.Ordinal)
+                .ToList();
+
+            var stamp = new StringBuilder();
+            stamp.Append(targetTicks).Append('\n');
+            foreach (var entry in entries)
+            {
+                var info = new FileInfo(entry.FullPath);
+                stamp.Append(entry.EntryName).Append('|').Append(info.Length).Append('|').Append(info.LastWriteTimeUtc.Ticks).Append('\n');
+            }
+
+            var bundlePath = Path.Combine(DestinationFolder, bundleName);
+            var manifestPath = bundlePath + ".manifest";
+            var manifestText = stamp.ToString();
+
+            if (!File.Exists(bundlePath) || !File.Exists(manifestPath) || File.ReadAllText(manifestPath) != manifestText)
+            {
+                using (var output = File.Create(bundlePath))
+                using (var deflate = new DeflateStream(output, CompressionLevel.Optimal))
+                using (var writer = new BinaryWriter(deflate, utf8NoBom))
+                {
+                    writer.Write(entries.Count);
+                    foreach (var entry in entries)
+                    {
+                        var bytes = File.ReadAllBytes(entry.FullPath);
+                        writer.Write(entry.EntryName);
+                        writer.Write(bytes.Length);
+                        writer.Write(bytes);
+                    }
+                }
+
+                File.WriteAllText(manifestPath, manifestText);
+            }
+
+            var bundleItem = new TaskItem(bundlePath);
+            bundleItem.SetMetadata("LogicalName", bundleName);
+            bundles.Add(bundleItem);
+            manifests.Add(new TaskItem(manifestPath));
+        }
+
+        Bundles = bundles.ToArray();
+        Manifests = manifests.ToArray();
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+  <Target Name="DeflateResourceBundles" BeforeTargets="AssignTargetPaths" Condition="'@(DeflatedBundle)' != ''">
+    <DeflateBundles Files="@(DeflatedBundle)" DestinationFolder="$(_DeflatedDir)" TargetFile="$(MSBuildThisFileFullPath)">
+      <Output TaskParameter="Bundles" ItemName="_DeflatedBundleOutput" />
+      <Output TaskParameter="Manifests" ItemName="_DeflatedBundleManifest" />
+    </DeflateBundles>
+    <ItemGroup>
+      <EmbeddedResource Include="@(_DeflatedBundleOutput)" LogicalName="%(_DeflatedBundleOutput.LogicalName)" />
+      <FileWrites Include="@(_DeflatedBundleOutput);@(_DeflatedBundleManifest)" />
+    </ItemGroup>
+  </Target>
+
   <!-- A package's XML documentation describes only what its consumer can call: the public and
        protected members of its public types. An agent reading the packed file would otherwise learn
        internal APIs it cannot reach. The build output keeps every member, for the project references

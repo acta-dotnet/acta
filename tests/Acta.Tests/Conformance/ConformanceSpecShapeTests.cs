@@ -188,7 +188,7 @@ public sealed partial class ConformanceSpecShapeTests
             )
         || type.DescendantNodes()
             .OfType<ObjectCreationExpressionSyntax>()
-            .Any(obj => SimpleTypeName(obj.Type) is "DropSchemaHandler" or "EnsureMigrationsHandler");
+            .Any(obj => SimpleTypeName(obj.Type) is "EnsureMigrationsHandler");
 
     private static bool ContainsSchemaDdlLiteral(ClassDeclarationSyntax type) =>
         type.DescendantTokens()

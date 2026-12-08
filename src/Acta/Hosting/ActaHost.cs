@@ -65,11 +65,7 @@ public sealed class ActaHost : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(configure);
 
         var services = new ServiceCollection();
-        services.UseActa(j =>
-        {
-            j.DisableCli();
-            configure(j);
-        });
+        services.UseActa(configure);
         configureServices?.Invoke(services);
         services.TryAddSingleton<ILoggerFactory, NullLoggerFactory>();
         services.TryAdd(ServiceDescriptor.Singleton(typeof(ILogger<>), typeof(NullLogger<>)));

@@ -98,8 +98,10 @@ public interface IActaBuilder
     IActaBuilder AddLedger(string name, Action<ILedgerBuilder> configure);
 
     /// <summary>
-    /// Disables automatic command-line takeover when the process is invoked with a leading <c>jobs</c> subcommand,
-    /// so consumer CLI tools that define their own <c>jobs</c> command are not intercepted by Acta.
+    /// Enables the built-in <c>jobs</c> command-line runner: when the process is invoked with a leading <c>jobs</c>
+    /// argument (for example <c>jobs migrate</c>, <c>jobs deploy</c>, or <c>jobs status</c>), the host runs that verb
+    /// instead of starting workers and exits with its exit code. Off by default so hosts that never invoke CLI verbs
+    /// never intercept process arguments and trim the CLI cleanly under Native AOT.
     /// </summary>
-    IActaBuilder DisableCli();
+    IActaBuilder AddCli();
 }

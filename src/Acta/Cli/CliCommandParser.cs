@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// Hand-rolled parser for the jobs CLI: verb, positional target (and signal name), then flags.
 /// Grammar: jobs verb [target] [name] [--reason msg] [--value json] [--actor name] [--ns ns] [--json]. A missing
-/// target parses as null; the runner fills a read verb's from the clipboard and refuses a control's.
+/// target parses as null and the runner rejects it with a usage error.
 /// </summary>
 internal static class CliCommandParser
 {

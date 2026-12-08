@@ -48,23 +48,34 @@
          SchemaMigrations.Discover resolves this test assembly as a provider (the real providers ship
          only a baseline, so the multi-migration path is untestable there). The runner takes its
          bootstrap SQL from the provider it is given, so this one embeds SQLite's. -->
-    <DeflatedResource
+    <DeflatedBundle
       Include="Fixtures\MigrationChain\M20260101000000_init.sql"
-      LogicalName="Acta.Tests.Migrations.M20260101000000_init.sql"
+      BundleName="Acta.Tests.Migrations.bundle"
+      EntryName="Acta.Tests.Migrations.M20260101000000_init.sql"
     />
-    <DeflatedResource
+    <DeflatedBundle
       Include="Fixtures\MigrationChain\M20260102000000_add_widgets.sql"
-      LogicalName="Acta.Tests.Migrations.M20260102000000_add_widgets.sql"
+      BundleName="Acta.Tests.Migrations.bundle"
+      EntryName="Acta.Tests.Migrations.M20260102000000_add_widgets.sql"
     />
-    <DeflatedResource
+    <DeflatedBundle
       Include="..\..\src\Acta\Operations\Schema\**\*.sqlite.sql"
-      LogicalName="Acta.Tests.Operations.Schema.%(Filename)%(Extension)"
+      BundleName="Acta.Tests.Operations.bundle"
+      EntryName="Acta.Tests.Operations.Schema.%(Filename)%(Extension)"
     />
   </ItemGroup>
   <ItemGroup>
     <!-- Two files with one stem under a made-up "twice" dialect, which only the duplicate-stem test reads. -->
-    <DeflatedResource Include="Fixtures\Catalog\A\Twice.twice.sql" LogicalName="Acta.Tests.Fixtures.Catalog.A.Twice.twice.sql" />
-    <DeflatedResource Include="Fixtures\Catalog\B\Twice.twice.sql" LogicalName="Acta.Tests.Fixtures.Catalog.B.Twice.twice.sql" />
+    <DeflatedBundle
+      Include="Fixtures\Catalog\A\Twice.twice.sql"
+      BundleName="Acta.Tests.Operations.bundle"
+      EntryName="Acta.Tests.Fixtures.Catalog.A.Twice.twice.sql"
+    />
+    <DeflatedBundle
+      Include="Fixtures\Catalog\B\Twice.twice.sql"
+      BundleName="Acta.Tests.Operations.bundle"
+      EntryName="Acta.Tests.Fixtures.Catalog.B.Twice.twice.sql"
+    />
   </ItemGroup>
 
   <!-- The OpenAPI package's XML-comment generator keeps only public types and writes a cref as its C# signature, so
