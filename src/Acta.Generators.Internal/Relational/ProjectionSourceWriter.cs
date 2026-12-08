@@ -70,7 +70,11 @@ internal static class ProjectionSourceWriter
             private static readonly int[][] SequentialOrdinalCache = BuildSequentialOrdinalCache();
             private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type ReaderType, string Projection), CachedByNameOrdinals> ByNameCache = new();
 
-            private sealed record CachedByNameOrdinals(string[] ActualNames, int[] Ordinals);
+            private sealed class CachedByNameOrdinals(string[] actualNames, int[] ordinals)
+            {
+                public readonly string[] ActualNames = actualNames;
+                public readonly int[] Ordinals = ordinals;
+            }
 
             private static int[][] BuildSequentialOrdinalCache()
             {

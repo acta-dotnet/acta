@@ -1,3 +1,11 @@
 namespace Acta;
 
-internal sealed record ListCalendarSchedulesResponse(IReadOnlyList<DueSchedule> Schedules);
+internal sealed class ListCalendarSchedulesResponse
+{
+    public IReadOnlyList<DueSchedule> Schedules { get; init; }
+
+    public ListCalendarSchedulesResponse(IReadOnlyList<DueSchedule> Schedules)
+    {
+        this.Schedules = Schedules;
+    }
+}

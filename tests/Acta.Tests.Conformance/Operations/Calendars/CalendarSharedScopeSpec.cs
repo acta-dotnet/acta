@@ -33,10 +33,11 @@ public sealed class CalendarSharedScopeSpec : ActaStorageTestBase<ConformanceFix
         }
 
         // The publication's read finds the family in sys, under the sys namespace id.
-        var (current, candidate) = await Services
+        var publication = await Services
             .GetRequiredService<GetCalendarPublicationHandler>()
             .HandleAsync(new GetCalendarPublicationQuery("sys", shared.CalendarName, 1), ct);
-        Assert.Null(current);
+        Assert.Null(publication.Current);
+        var candidate = publication.Candidate;
         Assert.NotNull(candidate);
         Assert.Equal(
             (NameSyntax.SystemNamespaceId, 1, CalendarStatusCode.Draft),

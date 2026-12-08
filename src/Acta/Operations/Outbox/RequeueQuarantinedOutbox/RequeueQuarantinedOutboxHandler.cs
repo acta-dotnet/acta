@@ -17,4 +17,12 @@ internal sealed class RequeueQuarantinedOutboxHandler(IDbSession session)
 
 /// <summary>The id of one row the requeue moved back to Pending, returned by the same statement.</summary>
 [DbProjection]
-internal sealed record RequeueQuarantinedOutboxRow(Guid JobRef);
+internal sealed class RequeueQuarantinedOutboxRow
+{
+    public readonly Guid JobRef;
+
+    public RequeueQuarantinedOutboxRow(Guid JobRef)
+    {
+        this.JobRef = JobRef;
+    }
+}

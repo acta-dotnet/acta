@@ -348,8 +348,17 @@ internal static partial class SchemaMigrations
 /// <summary>
 /// One discovered migration: its file stem, which its history row records, and its <c>{{schema}}</c>-templated body.
 /// </summary>
-internal sealed record SchemaMigration(string Name, string Template)
+internal sealed class SchemaMigration
 {
+    public readonly string Name;
+    public readonly string Template;
+
+    public SchemaMigration(string Name, string Template)
+    {
+        this.Name = Name;
+        this.Template = Template;
+    }
+
     /// <summary>
     /// What a migration's history row writes for <c>content_hash</c>: the runner fills in <see cref="ContentHash"/>, and
     /// the published script, which is applied by hand, NULL.

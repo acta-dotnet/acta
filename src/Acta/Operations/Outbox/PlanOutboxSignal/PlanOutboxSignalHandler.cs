@@ -23,4 +23,12 @@ internal sealed class PlanOutboxSignalHandler(IDbSession session)
 
 /// <summary>The plan outcome projection: how many rows the rewrite changed (0 or 1).</summary>
 [DbProjection]
-internal sealed record PlanOutboxSignalRow(long Planned);
+internal sealed class PlanOutboxSignalRow
+{
+    public readonly long Planned;
+
+    public PlanOutboxSignalRow(long Planned)
+    {
+        this.Planned = Planned;
+    }
+}

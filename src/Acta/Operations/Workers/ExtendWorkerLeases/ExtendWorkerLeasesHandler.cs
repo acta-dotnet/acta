@@ -54,11 +54,29 @@ internal sealed class ExtendWorkerLeasesHandler(IDbSession session)
 /// transaction held the row; a lock hold it renewed, by <see cref="HoldToken"/>; or the row with neither, carrying the
 /// namespace's newest definition change and whether this call took the namespace's recovery pass.
 /// </summary>
-internal readonly record struct ExtendWorkerLeasesRow(
-    long? JobId,
-    long? ExecutionNumber,
-    Guid? HoldToken,
-    bool Renewed,
-    DateTime? DefinitionsModifiedAtUtc,
-    bool RecoveryClaimed = false
-);
+internal readonly struct ExtendWorkerLeasesRow
+{
+    public readonly long? JobId;
+    public readonly long? ExecutionNumber;
+    public readonly Guid? HoldToken;
+    public readonly bool Renewed;
+    public readonly DateTime? DefinitionsModifiedAtUtc;
+    public readonly bool RecoveryClaimed;
+
+    public ExtendWorkerLeasesRow(
+        long? JobId,
+        long? ExecutionNumber,
+        Guid? HoldToken,
+        bool Renewed,
+        DateTime? DefinitionsModifiedAtUtc,
+        bool RecoveryClaimed = false
+    )
+    {
+        this.JobId = JobId;
+        this.ExecutionNumber = ExecutionNumber;
+        this.HoldToken = HoldToken;
+        this.Renewed = Renewed;
+        this.DefinitionsModifiedAtUtc = DefinitionsModifiedAtUtc;
+        this.RecoveryClaimed = RecoveryClaimed;
+    }
+}

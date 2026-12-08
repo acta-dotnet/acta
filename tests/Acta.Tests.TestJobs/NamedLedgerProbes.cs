@@ -52,6 +52,6 @@ public static class NamedLedgerProbes
 
     /// <summary>A schedule whose every occurrence is a root of its own, so a manual trigger mints the root's ref.</summary>
     [Job("named-ledger-scheduled", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-    [Schedule("daily", Cron.Daily)]
+    [Schedule("daily", "0 0 * * *")]
     public static Task Scheduled(CancellationToken ct) => Task.CompletedTask;
 }

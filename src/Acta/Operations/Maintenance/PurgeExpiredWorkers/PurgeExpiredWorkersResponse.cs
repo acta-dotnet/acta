@@ -1,4 +1,12 @@
 namespace Acta;
 
 /// <summary>How many worker rows the batch deleted.</summary>
-internal readonly record struct PurgeExpiredWorkersResponse(int Purged);
+internal readonly struct PurgeExpiredWorkersResponse
+{
+    public readonly int Purged;
+
+    public PurgeExpiredWorkersResponse(int Purged)
+    {
+        this.Purged = Purged;
+    }
+}

@@ -75,4 +75,16 @@ internal sealed class RetireDefinitionHandler(
 
 /// <summary>The retire's first transaction's one row: the action, the definition's version after it, and its namespace id.</summary>
 [DbProjection(ByName = true)]
-internal sealed record RetireDefinitionRow(DefinitionOverrideAction Action, long? Version, int? NamespaceId);
+internal sealed class RetireDefinitionRow
+{
+    public readonly DefinitionOverrideAction Action;
+    public readonly long? Version;
+    public readonly int? NamespaceId;
+
+    public RetireDefinitionRow(DefinitionOverrideAction Action, long? Version, int? NamespaceId)
+    {
+        this.Action = Action;
+        this.Version = Version;
+        this.NamespaceId = NamespaceId;
+    }
+}

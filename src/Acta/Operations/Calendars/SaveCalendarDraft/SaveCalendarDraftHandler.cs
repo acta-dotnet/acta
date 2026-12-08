@@ -105,10 +105,26 @@ internal sealed class SaveCalendarDraftHandler(IDbSession session)
 /// family's role, and on a name clash the namespace holding the family the name already belongs to.
 /// </summary>
 [DbProjection(ByName = true)]
-internal sealed record SaveCalendarDraftRow(
-    ControlAction Action,
-    int? Version,
-    string? ContentHash,
-    CalendarRoleCode? FamilyRole,
-    string? ClashNamespace
-);
+internal sealed class SaveCalendarDraftRow
+{
+    public readonly ControlAction Action;
+    public readonly int? Version;
+    public readonly string? ContentHash;
+    public readonly CalendarRoleCode? FamilyRole;
+    public readonly string? ClashNamespace;
+
+    public SaveCalendarDraftRow(
+        ControlAction Action,
+        int? Version,
+        string? ContentHash,
+        CalendarRoleCode? FamilyRole,
+        string? ClashNamespace
+    )
+    {
+        this.Action = Action;
+        this.Version = Version;
+        this.ContentHash = ContentHash;
+        this.FamilyRole = FamilyRole;
+        this.ClashNamespace = ClashNamespace;
+    }
+}

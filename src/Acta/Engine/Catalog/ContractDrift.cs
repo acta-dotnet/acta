@@ -7,7 +7,19 @@ namespace Acta;
 /// One contract change found at registration: a stored definition whose contract columns differ from the incoming
 /// descriptor.
 /// </summary>
-internal sealed record ContractDrift(string JobName, DefinitionContract Stored, DefinitionContract Incoming);
+internal sealed class ContractDrift
+{
+    public readonly string JobName;
+    public readonly DefinitionContract Stored;
+    public readonly DefinitionContract Incoming;
+
+    public ContractDrift(string JobName, DefinitionContract Stored, DefinitionContract Incoming)
+    {
+        this.JobName = JobName;
+        this.Stored = Stored;
+        this.Incoming = Incoming;
+    }
+}
 
 /// <summary>
 /// Compares incoming descriptor contracts against the stored rows and reports the changes.

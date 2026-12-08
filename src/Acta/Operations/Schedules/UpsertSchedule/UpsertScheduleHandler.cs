@@ -500,34 +500,92 @@ internal sealed class UpsertScheduleHandler(
         return DateTime.SpecifyKind(utc, DateTimeKind.Utc);
     }
 
-    private sealed record UpsertScheduleValidated(
-        string JobNamespace,
-        string JobName,
-        string ScheduleName,
-        string Expression,
-        ScheduleExpressionKindCode ExpressionKind,
-        string TimeZoneId,
-        MisfireStrategyCode MisfireStrategy,
-        int MaxOutstanding,
-        ScheduleFullBehaviorCode FullBehavior,
-        int? ExpireAfterSeconds,
-        ScheduleExpireActionCode? ExpireAction,
-        string? Availability,
-        DateTime? StartAtUtc,
-        DateTime? EndBeforeUtc,
-        string? Description,
-        string? TenantName,
-        JobPayload? Input,
-        string? ReasonMessage
-    );
+    private sealed class UpsertScheduleValidated
+    {
+        public readonly string JobNamespace;
+        public readonly string JobName;
+        public readonly string ScheduleName;
+        public readonly string Expression;
+        public readonly ScheduleExpressionKindCode ExpressionKind;
+        public readonly string TimeZoneId;
+        public readonly MisfireStrategyCode MisfireStrategy;
+        public readonly int MaxOutstanding;
+        public readonly ScheduleFullBehaviorCode FullBehavior;
+        public readonly int? ExpireAfterSeconds;
+        public readonly ScheduleExpireActionCode? ExpireAction;
+        public readonly string? Availability;
+        public readonly DateTime? StartAtUtc;
+        public readonly DateTime? EndBeforeUtc;
+        public readonly string? Description;
+        public readonly string? TenantName;
+        public readonly JobPayload? Input;
+        public readonly string? ReasonMessage;
+
+        public UpsertScheduleValidated(
+            string JobNamespace,
+            string JobName,
+            string ScheduleName,
+            string Expression,
+            ScheduleExpressionKindCode ExpressionKind,
+            string TimeZoneId,
+            MisfireStrategyCode MisfireStrategy,
+            int MaxOutstanding,
+            ScheduleFullBehaviorCode FullBehavior,
+            int? ExpireAfterSeconds,
+            ScheduleExpireActionCode? ExpireAction,
+            string? Availability,
+            DateTime? StartAtUtc,
+            DateTime? EndBeforeUtc,
+            string? Description,
+            string? TenantName,
+            JobPayload? Input,
+            string? ReasonMessage
+        )
+        {
+            this.JobNamespace = JobNamespace;
+            this.JobName = JobName;
+            this.ScheduleName = ScheduleName;
+            this.Expression = Expression;
+            this.ExpressionKind = ExpressionKind;
+            this.TimeZoneId = TimeZoneId;
+            this.MisfireStrategy = MisfireStrategy;
+            this.MaxOutstanding = MaxOutstanding;
+            this.FullBehavior = FullBehavior;
+            this.ExpireAfterSeconds = ExpireAfterSeconds;
+            this.ExpireAction = ExpireAction;
+            this.Availability = Availability;
+            this.StartAtUtc = StartAtUtc;
+            this.EndBeforeUtc = EndBeforeUtc;
+            this.Description = Description;
+            this.TenantName = TenantName;
+            this.Input = Input;
+            this.ReasonMessage = ReasonMessage;
+        }
+    }
 }
 
 /// <summary>The resulting state row returned by <c>UpsertSchedule</c>.</summary>
 [DbProjection(ByName = true)]
-internal sealed record UpsertScheduleRow(
-    ControlAction Action,
-    ScheduleStatusCode? Status,
-    DateTime? PausedUntilUtc,
-    DateTime? NextOccurrenceAtUtc,
-    long? Version
-);
+internal sealed class UpsertScheduleRow
+{
+    public readonly ControlAction Action;
+    public readonly ScheduleStatusCode? Status;
+    public readonly DateTime? PausedUntilUtc;
+    public readonly DateTime? NextOccurrenceAtUtc;
+    public readonly long? Version;
+
+    public UpsertScheduleRow(
+        ControlAction Action,
+        ScheduleStatusCode? Status,
+        DateTime? PausedUntilUtc,
+        DateTime? NextOccurrenceAtUtc,
+        long? Version
+    )
+    {
+        this.Action = Action;
+        this.Status = Status;
+        this.PausedUntilUtc = PausedUntilUtc;
+        this.NextOccurrenceAtUtc = NextOccurrenceAtUtc;
+        this.Version = Version;
+    }
+}

@@ -61,25 +61,71 @@ internal sealed class GetScheduleTargetHandler(IDbSession session, IActaClock cl
 /// version it was read.
 /// </summary>
 [DbProjection(ByName = true)]
-internal sealed record GetScheduleTargetRow(
-    int ScheduleId,
-    long? JobId,
-    int NamespaceId,
-    NamespaceStatusCode NamespaceStatus,
-    string ScheduleName,
-    string Expression,
-    string? TimeZoneId,
-    ScheduleExpressionKindCode ExpressionKind,
-    DateTime? NextOccurrenceAtUtc,
-    ScheduleStatusCode Status,
-    DateTime? PausedUntilUtc,
-    long Version,
-    int MaxOutstanding,
-    int OutstandingCount,
-    long StateVersion,
-    DateTime? IntervalAnchorAtUtc,
-    string? AvailabilityCalendarName,
-    DateTime? StartAtUtc,
-    DateTime? EndBeforeUtc,
-    TenantStatusCode? TenantStatus
-);
+internal sealed class GetScheduleTargetRow
+{
+    public readonly int ScheduleId;
+    public readonly long? JobId;
+    public readonly int NamespaceId;
+    public readonly NamespaceStatusCode NamespaceStatus;
+    public readonly string ScheduleName;
+    public readonly string Expression;
+    public readonly string? TimeZoneId;
+    public readonly ScheduleExpressionKindCode ExpressionKind;
+    public readonly DateTime? NextOccurrenceAtUtc;
+    public readonly ScheduleStatusCode Status;
+    public readonly DateTime? PausedUntilUtc;
+    public readonly long Version;
+    public readonly int MaxOutstanding;
+    public readonly int OutstandingCount;
+    public readonly long StateVersion;
+    public readonly DateTime? IntervalAnchorAtUtc;
+    public readonly string? AvailabilityCalendarName;
+    public readonly DateTime? StartAtUtc;
+    public readonly DateTime? EndBeforeUtc;
+    public readonly TenantStatusCode? TenantStatus;
+
+    public GetScheduleTargetRow(
+        int ScheduleId,
+        long? JobId,
+        int NamespaceId,
+        NamespaceStatusCode NamespaceStatus,
+        string ScheduleName,
+        string Expression,
+        string? TimeZoneId,
+        ScheduleExpressionKindCode ExpressionKind,
+        DateTime? NextOccurrenceAtUtc,
+        ScheduleStatusCode Status,
+        DateTime? PausedUntilUtc,
+        long Version,
+        int MaxOutstanding,
+        int OutstandingCount,
+        long StateVersion,
+        DateTime? IntervalAnchorAtUtc,
+        string? AvailabilityCalendarName,
+        DateTime? StartAtUtc,
+        DateTime? EndBeforeUtc,
+        TenantStatusCode? TenantStatus
+    )
+    {
+        this.ScheduleId = ScheduleId;
+        this.JobId = JobId;
+        this.NamespaceId = NamespaceId;
+        this.NamespaceStatus = NamespaceStatus;
+        this.ScheduleName = ScheduleName;
+        this.Expression = Expression;
+        this.TimeZoneId = TimeZoneId;
+        this.ExpressionKind = ExpressionKind;
+        this.NextOccurrenceAtUtc = NextOccurrenceAtUtc;
+        this.Status = Status;
+        this.PausedUntilUtc = PausedUntilUtc;
+        this.Version = Version;
+        this.MaxOutstanding = MaxOutstanding;
+        this.OutstandingCount = OutstandingCount;
+        this.StateVersion = StateVersion;
+        this.IntervalAnchorAtUtc = IntervalAnchorAtUtc;
+        this.AvailabilityCalendarName = AvailabilityCalendarName;
+        this.StartAtUtc = StartAtUtc;
+        this.EndBeforeUtc = EndBeforeUtc;
+        this.TenantStatus = TenantStatus;
+    }
+}

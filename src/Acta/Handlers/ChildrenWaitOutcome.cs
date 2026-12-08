@@ -8,7 +8,7 @@ namespace Acta;
 /// holds or however often the handler replays; only the unfinished children are cancelled on expiry, never the
 /// awaiting Job. Construction is gated to the framework.
 /// </summary>
-public sealed record ChildrenWaitOutcome
+public sealed class ChildrenWaitOutcome
 {
     private ChildrenWaitOutcome(IReadOnlyList<JobOutcome> children) => Children = children;
 

@@ -39,7 +39,7 @@ public sealed class ListCalendarDependentsSpec : ActaStorageTestBase<Conformance
         Assert.True(page.HasMore);
         Assert.Equal(
             [
-                new ListCalendarDependentsItem(
+                (
                     TestNamespace,
                     jobName,
                     "evening",
@@ -47,7 +47,7 @@ public sealed class ListCalendarDependentsSpec : ActaStorageTestBase<Conformance
                     ScheduleStatusCode.Orphaned,
                     ScheduledDeliveryCode.PerOccurrence
                 ),
-                new ListCalendarDependentsItem(
+                (
                     TestNamespace,
                     jobName,
                     "morning",
@@ -56,7 +56,7 @@ public sealed class ListCalendarDependentsSpec : ActaStorageTestBase<Conformance
                     ScheduledDeliveryCode.PerOccurrence
                 ),
             ],
-            page.Items.Concat(rest.Items)
+            page.Items.Concat(rest.Items).Select(i => (i.JobNamespace, i.JobName, i.ScheduleName, i.Binding, i.Status, i.ScheduledDelivery))
         );
         Assert.Null(rest.NextCursor);
         // The namespace's list also carries the shared families other specs leave in sys; this test's id keeps to its own.

@@ -24,4 +24,16 @@ internal sealed class AcknowledgeAlertHandler(GetLedgerHandler getLedger, IDbSes
 /// after the attempt.
 /// </summary>
 [DbProjection]
-internal sealed record AcknowledgeAlertRow(ControlAction Action, DateTime? AcknowledgedAtUtc, DateTime? ResolvedAtUtc);
+internal sealed class AcknowledgeAlertRow
+{
+    public readonly ControlAction Action;
+    public readonly DateTime? AcknowledgedAtUtc;
+    public readonly DateTime? ResolvedAtUtc;
+
+    public AcknowledgeAlertRow(ControlAction Action, DateTime? AcknowledgedAtUtc, DateTime? ResolvedAtUtc)
+    {
+        this.Action = Action;
+        this.AcknowledgedAtUtc = AcknowledgedAtUtc;
+        this.ResolvedAtUtc = ResolvedAtUtc;
+    }
+}

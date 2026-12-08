@@ -17,4 +17,12 @@ internal sealed class ListQuarantinedOutboxIdsHandler(IDbSession session)
 
 /// <summary>The id of one Quarantined row the command targets.</summary>
 [DbProjection]
-internal sealed record ListQuarantinedOutboxIdsRow(Guid JobRef);
+internal sealed class ListQuarantinedOutboxIdsRow
+{
+    public readonly Guid JobRef;
+
+    public ListQuarantinedOutboxIdsRow(Guid JobRef)
+    {
+        this.JobRef = JobRef;
+    }
+}

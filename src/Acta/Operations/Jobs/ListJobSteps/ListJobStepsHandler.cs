@@ -49,17 +49,38 @@ internal sealed class ListJobStepsHandler(GetJobIdHandler getJobId, IDbSession s
 
 /// <summary>Flat <c>steps</c> row for the job read surface, in SELECT order, with the ref of the job the step belongs to.</summary>
 [DbProjection]
-internal sealed record ListJobStepsRow(
-    string Name,
-    StepStatusCode Status,
-    string? FailureMessage,
-    DateTime CreatedAtUtc,
-    DateTime ModifiedAtUtc,
-    long StartedExecutionNumber,
-    long? RecordedExecutionNumber,
-    JobRef JobRef
-)
+internal sealed class ListJobStepsRow
 {
+    public readonly string Name;
+    public readonly StepStatusCode Status;
+    public readonly string? FailureMessage;
+    public readonly DateTime CreatedAtUtc;
+    public readonly DateTime ModifiedAtUtc;
+    public readonly long StartedExecutionNumber;
+    public readonly long? RecordedExecutionNumber;
+    public readonly JobRef JobRef;
+
+    public ListJobStepsRow(
+        string Name,
+        StepStatusCode Status,
+        string? FailureMessage,
+        DateTime CreatedAtUtc,
+        DateTime ModifiedAtUtc,
+        long StartedExecutionNumber,
+        long? RecordedExecutionNumber,
+        JobRef JobRef
+    )
+    {
+        this.Name = Name;
+        this.Status = Status;
+        this.FailureMessage = FailureMessage;
+        this.CreatedAtUtc = CreatedAtUtc;
+        this.ModifiedAtUtc = ModifiedAtUtc;
+        this.StartedExecutionNumber = StartedExecutionNumber;
+        this.RecordedExecutionNumber = RecordedExecutionNumber;
+        this.JobRef = JobRef;
+    }
+
     public ListJobStepsItem ToItem() =>
         new(
             Name,

@@ -6,4 +6,16 @@ namespace Acta;
 /// <c>DbParams.For</c> to materialize the bound <c>DbParameterSpec</c>. Enum-backed parameters carry their physical
 /// integer <see cref="DbKind"/> (<see cref="DbKind.Byte"/> / <see cref="DbKind.Int16"/> / <see cref="DbKind.Int32"/>).
 /// </summary>
-internal readonly record struct DbValueSpec<T>(string ParameterName, DbKind Kind, int? Size = null);
+internal readonly struct DbValueSpec<T>
+{
+    public readonly string ParameterName;
+    public readonly DbKind Kind;
+    public readonly int? Size;
+
+    public DbValueSpec(string ParameterName, DbKind Kind, int? Size = null)
+    {
+        this.ParameterName = ParameterName;
+        this.Kind = Kind;
+        this.Size = Size;
+    }
+}

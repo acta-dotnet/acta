@@ -46,7 +46,17 @@ public sealed class ListOutboxSourcesStatusSpec : OutboxRelayHostBase
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(slotId, ct));
 
         var after = Assert.Single((await Outbox.ListSourcesAsync(new ListOutboxSourcesQuery(JobNamespace: TestNamespace), ct)).Items);
-        Assert.Equal(quarantined, after);
+        Assert.Equal(
+            (
+                quarantined.JobNamespace,
+                quarantined.JobRef,
+                quarantined.LastTickAtUtc,
+                quarantined.Backlog,
+                quarantined.QuarantineTotal,
+                quarantined.IsLocal
+            ),
+            (after.JobNamespace, after.JobRef, after.LastTickAtUtc, after.Backlog, after.QuarantineTotal, after.IsLocal)
+        );
     }
 
     [Fact(

@@ -172,7 +172,19 @@ public abstract partial class JobContext
     /// presence-only signal with no payload (<see cref="Value"/> is <c>null</c>). <c>TimedOut</c> is
     /// set when the wait's stored expiration passed with nothing raised.
     /// </summary>
-    private protected readonly record struct SignalCheckpointState(byte ValueFormatId, byte[]? Value, bool TimedOut = false);
+    private protected readonly struct SignalCheckpointState
+    {
+        public readonly byte ValueFormatId;
+        public readonly byte[]? Value;
+        public readonly bool TimedOut;
+
+        public SignalCheckpointState(byte ValueFormatId, byte[]? Value, bool TimedOut = false)
+        {
+            this.ValueFormatId = ValueFormatId;
+            this.Value = Value;
+            this.TimedOut = TimedOut;
+        }
+    }
 
     /// <summary>
     /// Subclass sink: reads or arms the named signal. Returns normally with its payload when

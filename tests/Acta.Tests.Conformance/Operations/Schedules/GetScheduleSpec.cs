@@ -41,7 +41,13 @@ public sealed class GetScheduleSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         Assert.Equal(ScheduleName, read.ScheduleName);
         Assert.Null(read.StartAtUtc);
         Assert.Null(read.EndBeforeUtc);
-        Assert.Equal(AsRead(listed), read);
+        var expected = AsRead(listed);
+        foreach (var property in typeof(GetScheduleResponse).GetProperties())
+        {
+            var left = property.GetValue(expected);
+            var right = property.GetValue(read);
+            Assert.True(Equals(left, right), $"GetScheduleResponse.{property.Name}: expected {left ?? "<null>"}, got {right ?? "<null>"}.");
+        }
     }
 
     [Fact(DisplayName = "The path is folded: padded, upper-cased names read the same schedule")]

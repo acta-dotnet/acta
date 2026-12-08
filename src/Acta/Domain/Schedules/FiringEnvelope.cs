@@ -11,8 +11,21 @@ namespace Acta;
 /// kebab, a zone id is held to ASCII when its schedule registers, the rest are ids and instants), which is what lets
 /// the SQL store it as UTF-8 bytes without a conversion step.
 /// </summary>
-internal sealed record FiringEnvelope(Guid FiringId, string Kind, DateTime AdmittedAtUtc, IReadOnlyList<TriggeringSchedule> Contributors)
+internal sealed class FiringEnvelope
 {
+    public Guid FiringId { get; init; }
+    public string Kind { get; init; }
+    public DateTime AdmittedAtUtc { get; init; }
+    public IReadOnlyList<TriggeringSchedule> Contributors { get; init; }
+
+    public FiringEnvelope(Guid FiringId, string Kind, DateTime AdmittedAtUtc, IReadOnlyList<TriggeringSchedule> Contributors)
+    {
+        this.FiringId = FiringId;
+        this.Kind = Kind;
+        this.AdmittedAtUtc = AdmittedAtUtc;
+        this.Contributors = Contributors;
+    }
+
     public const string ScheduledKind = "scheduled";
 
     public const string ManualKind = "manual";

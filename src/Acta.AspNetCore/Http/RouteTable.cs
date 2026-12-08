@@ -276,7 +276,7 @@ internal static class RouteTable
         try
         {
             return await request.Jobs.ControlAsOperatorAsync(http, invalidTitle, responseJson, acting =>
-                apply(request with { Jobs = acting, Body = body, ReasonMessage = reason }, target)
+                apply(new ControlCall<TBody>(http, acting, body, reason, ct), target)
             );
         }
         catch (InvalidControlException ex)
@@ -450,11 +450,37 @@ internal static class RouteTable
 /// One control request as a route table's verb sees it: the parsed body, its trimmed and capped reason, and the jobs
 /// facade as the request's operator (<see cref="RouteTable.AsOperator"/>).
 /// </summary>
-internal sealed record ControlCall<TBody>(HttpContext Http, IJobs Jobs, TBody? Body, string? ReasonMessage, CancellationToken Ct)
-    where TBody : class;
+internal sealed class ControlCall<TBody>
+    where TBody : class
+{
+    public readonly HttpContext Http;
+    public readonly IJobs Jobs;
+    public readonly TBody? Body;
+    public readonly string? ReasonMessage;
+    public readonly CancellationToken Ct;
+
+    public ControlCall(HttpContext Http, IJobs Jobs, TBody? Body, string? ReasonMessage, CancellationToken Ct)
+    {
+        this.Http = Http;
+        this.Jobs = Jobs;
+        this.Body = Body;
+        this.ReasonMessage = ReasonMessage;
+        this.Ct = Ct;
+    }
+}
 
 /// <summary>What a route table's reads use: the jobs facade, which resolves a job ref and reaches the other groups.</summary>
-internal sealed record ReadCall(IJobs Jobs, CancellationToken Ct);
+internal sealed class ReadCall
+{
+    public readonly IJobs Jobs;
+    public readonly CancellationToken Ct;
+
+    public ReadCall(IJobs Jobs, CancellationToken Ct)
+    {
+        this.Jobs = Jobs;
+        this.Ct = Ct;
+    }
+}
 
 /// <summary>
 /// The tag subresource over <see cref="ITags"/>, behind every group's tag routes. One rule decides the target's

@@ -27,4 +27,14 @@ internal sealed class ListDefinitionManifestsHandler(IDbSession session)
 
 /// <summary>One stored definition's name and manifest.</summary>
 [DbProjection(ByName = true)]
-internal readonly record struct ListDefinitionManifestsRow(string DefinitionName, string Manifest);
+internal readonly struct ListDefinitionManifestsRow
+{
+    public readonly string DefinitionName;
+    public readonly string Manifest;
+
+    public ListDefinitionManifestsRow(string DefinitionName, string Manifest)
+    {
+        this.DefinitionName = DefinitionName;
+        this.Manifest = Manifest;
+    }
+}

@@ -364,7 +364,7 @@ public sealed class ManifestClassNamespaceTests
             public static class PayoutJobs
             {
                 [Job("sync")]
-                [Schedule("nightly", Cron.Daily)]
+                [Schedule("nightly", "0 0 * * *")]
                 public static void Sync(SyncInput input) { }
 
                 [Job("refund")]

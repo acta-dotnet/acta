@@ -8,18 +8,34 @@ namespace Acta.AspNetCore;
 /// A payload as a request carries it inside a JSON body: exactly one of <see cref="Json"/>, a JSON payload as the value
 /// itself, and <see cref="Base64"/>, a payload in any other format beside its <see cref="FormatId"/>.
 /// </summary>
-/// <param name="Json">A JSON payload, embedded as the JSON value itself: any JSON value, null included. Beside base64 a null here
-/// counts as left out.</param>
-/// <param name="Base64">A payload in any other format, base64-encoded. The request body's size limit counts the encoded text, a
-/// third longer than the payload.</param>
-/// <param name="FormatId">The payload format's id. Beside base64 it is required: 2 for bytes, or 128 to 255 for an application's own.
-/// Beside json it is left out, or is 1.</param>
-internal sealed record JobPayloadBody(
-    [property: JsonConverter(typeof(EmbeddedJsonConverter))] JsonElement? Json = null,
-    string? Base64 = null,
-    byte? FormatId = null
-)
+internal sealed class JobPayloadBody
 {
+    /// <summary>
+    /// A JSON payload, embedded as the JSON value itself: any JSON value, null included. Beside base64 a null here
+    /// counts as left out.
+    /// </summary>
+    [JsonConverter(typeof(EmbeddedJsonConverter))]
+    public JsonElement? Json { get; init; }
+
+    /// <summary>
+    /// A payload in any other format, base64-encoded. The request body's size limit counts the encoded text, a
+    /// third longer than the payload.
+    /// </summary>
+    public string? Base64 { get; init; }
+
+    /// <summary>
+    /// The payload format's id. Beside base64 it is required: 2 for bytes, or 128 to 255 for an application's own.
+    /// Beside json it is left out, or is 1.
+    /// </summary>
+    public byte? FormatId { get; init; }
+
+    public JobPayloadBody(JsonElement? Json = null, string? Base64 = null, byte? FormatId = null)
+    {
+        this.Json = Json;
+        this.Base64 = Base64;
+        this.FormatId = FormatId;
+    }
+
     /// <summary>
     /// The payload the request's <paramref name="member"/> carries. It refuses, with the member at fault, other than
     /// exactly one of json and base64, a formatId beside json other than JSON's, and base64 that does not decode or lacks

@@ -66,11 +66,22 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session)
 /// is the cursor.
 /// </summary>
 [DbProjection]
-internal readonly record struct ReclaimStuckJobsRow(
-    long JobId,
-    JobStatusCode? ToStatus,
-    long? ParentJobId,
-    Guid? JobRef,
-    bool LaneRepaired,
-    int? AfterWorkerId
-);
+internal readonly struct ReclaimStuckJobsRow
+{
+    public readonly long JobId;
+    public readonly JobStatusCode? ToStatus;
+    public readonly long? ParentJobId;
+    public readonly Guid? JobRef;
+    public readonly bool LaneRepaired;
+    public readonly int? AfterWorkerId;
+
+    public ReclaimStuckJobsRow(long JobId, JobStatusCode? ToStatus, long? ParentJobId, Guid? JobRef, bool LaneRepaired, int? AfterWorkerId)
+    {
+        this.JobId = JobId;
+        this.ToStatus = ToStatus;
+        this.ParentJobId = ParentJobId;
+        this.JobRef = JobRef;
+        this.LaneRepaired = LaneRepaired;
+        this.AfterWorkerId = AfterWorkerId;
+    }
+}

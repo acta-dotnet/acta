@@ -215,7 +215,7 @@ internal static class ScheduleEvaluator
         }
         catch (Exception ex) when (IsSourceFailure(ex))
         {
-            return Unchanged(cursor, ScheduleEvaluationStatusCode.Failing, now + ErrorRetryDelay, pauseEnded) with { Error = ex.Message };
+            return Unchanged(cursor, ScheduleEvaluationStatusCode.Failing, now + ErrorRetryDelay, pauseEnded, error: ex.Message);
         }
 
         return Moved(following, now, pauseEnded, pausedByExpiry, admit, skippedFrom, skippedThrough, expiredFrom, expiredThrough);
@@ -253,8 +253,9 @@ internal static class ScheduleEvaluator
         ScheduleCursor cursor,
         ScheduleEvaluationStatusCode status,
         DateTime? nextEvaluationAtUtc,
-        bool pauseEnded
-    ) => new(null, null, null, null, null, cursor.NextOccurrenceAtUtc, nextEvaluationAtUtc, status, pauseEnded, false);
+        bool pauseEnded,
+        string? error = null
+    ) => new(null, null, null, null, null, cursor.NextOccurrenceAtUtc, nextEvaluationAtUtc, status, pauseEnded, false, Error: error);
 
     /// <summary>
     /// A cursor moved to <paramref name="next"/>: Exhausted when nothing follows, evaluated again at the occurrence

@@ -528,12 +528,36 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
     }
 
     /// <summary>What writing one staged job answered: the enqueue's receipt under <c>UseActa</c>, and the job's ref.</summary>
-    private readonly record struct Answer(EnqueueJobResponse? Receipt, JobRef Ref);
+    private readonly struct Answer
+    {
+        public readonly EnqueueJobResponse? Receipt;
+        public readonly JobRef Ref;
 
-    private readonly record struct StagedEntry(
-        Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> Send,
-        Func<IJobCall> Call,
-        Action<JobEnqueueOptionsBuilder>? Configure,
-        StagedJob Handle
-    );
+        public Answer(EnqueueJobResponse? Receipt, JobRef Ref)
+        {
+            this.Receipt = Receipt;
+            this.Ref = Ref;
+        }
+    }
+
+    private readonly struct StagedEntry
+    {
+        public readonly Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> Send;
+        public readonly Func<IJobCall> Call;
+        public readonly Action<JobEnqueueOptionsBuilder>? Configure;
+        public readonly StagedJob Handle;
+
+        public StagedEntry(
+            Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> Send,
+            Func<IJobCall> Call,
+            Action<JobEnqueueOptionsBuilder>? Configure,
+            StagedJob Handle
+        )
+        {
+            this.Send = Send;
+            this.Call = Call;
+            this.Configure = Configure;
+            this.Handle = Handle;
+        }
+    }
 }

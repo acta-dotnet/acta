@@ -469,11 +469,23 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
 }
 
 /// <summary>The header, steps, and checkpoints of one Job, read in one statement.</summary>
-internal sealed record ExplainJobRows(
-    ExplainJobHeaderRow Header,
-    IReadOnlyList<ExplainJobStepRow> Steps,
-    IReadOnlyList<ExplainJobCheckpointRow> Checkpoints
-);
+internal sealed class ExplainJobRows
+{
+    public readonly ExplainJobHeaderRow Header;
+    public readonly IReadOnlyList<ExplainJobStepRow> Steps;
+    public readonly IReadOnlyList<ExplainJobCheckpointRow> Checkpoints;
+
+    public ExplainJobRows(
+        ExplainJobHeaderRow Header,
+        IReadOnlyList<ExplainJobStepRow> Steps,
+        IReadOnlyList<ExplainJobCheckpointRow> Checkpoints
+    )
+    {
+        this.Header = Header;
+        this.Steps = Steps;
+        this.Checkpoints = Checkpoints;
+    }
+}
 
 /// <summary>
 /// Header row of the explain read: the job/jobs_state snapshot plus the leasing worker's liveness (via a
@@ -483,47 +495,131 @@ internal sealed record ExplainJobRows(
 /// row_kind 1 row. The two counts are the attempts lost since the last restart, failed and reclaimed by crash recovery.
 /// </summary>
 [DbProjection(ByName = true)]
-internal sealed record ExplainJobHeaderRow(
-    long JobId,
-    JobRef JobRef,
-    string JobNamespace,
-    string JobName,
-    JobKindCode Kind,
-    JobStatusCode Status,
-    int FailureCount,
-    int MaxAttemptsEffective,
-    DateTime? NextRunAtUtc,
-    int? LeasedByWorkerId,
-    DateTime? LeaseExpiresAtUtc,
-    string? WorkerDeploymentVersion,
-    WorkerStatusCode? WorkerStatus,
-    DateTime? WorkerLastSeenAtUtc,
-    string? LatestReasonMessage,
-    string? LatestReasonActor,
-    byte? LatestReasonDetailsFormatId,
-    byte[]? LatestReasonDetails,
-    string? LastExecutedByWorkerVersion,
-    WorkerRef? LeasedByWorkerRef,
-    WorkerRef? LastExecutedByWorkerRef,
-    DefinitionStatusCode DefinitionStatus,
-    int? FailedExecutions = null,
-    int? OrphanedExecutions = null
-);
+internal sealed class ExplainJobHeaderRow
+{
+    public readonly long JobId;
+    public readonly JobRef JobRef;
+    public readonly string JobNamespace;
+    public readonly string JobName;
+    public readonly JobKindCode Kind;
+    public readonly JobStatusCode Status;
+    public readonly int FailureCount;
+    public readonly int MaxAttemptsEffective;
+    public readonly DateTime? NextRunAtUtc;
+    public readonly int? LeasedByWorkerId;
+    public readonly DateTime? LeaseExpiresAtUtc;
+    public readonly string? WorkerDeploymentVersion;
+    public readonly WorkerStatusCode? WorkerStatus;
+    public readonly DateTime? WorkerLastSeenAtUtc;
+    public readonly string? LatestReasonMessage;
+    public readonly string? LatestReasonActor;
+    public readonly byte? LatestReasonDetailsFormatId;
+    public readonly byte[]? LatestReasonDetails;
+    public readonly string? LastExecutedByWorkerVersion;
+    public readonly WorkerRef? LeasedByWorkerRef;
+    public readonly WorkerRef? LastExecutedByWorkerRef;
+    public readonly DefinitionStatusCode DefinitionStatus;
+    public readonly int? FailedExecutions;
+    public readonly int? OrphanedExecutions;
+
+    public ExplainJobHeaderRow(
+        long JobId,
+        JobRef JobRef,
+        string JobNamespace,
+        string JobName,
+        JobKindCode Kind,
+        JobStatusCode Status,
+        int FailureCount,
+        int MaxAttemptsEffective,
+        DateTime? NextRunAtUtc,
+        int? LeasedByWorkerId,
+        DateTime? LeaseExpiresAtUtc,
+        string? WorkerDeploymentVersion,
+        WorkerStatusCode? WorkerStatus,
+        DateTime? WorkerLastSeenAtUtc,
+        string? LatestReasonMessage,
+        string? LatestReasonActor,
+        byte? LatestReasonDetailsFormatId,
+        byte[]? LatestReasonDetails,
+        string? LastExecutedByWorkerVersion,
+        WorkerRef? LeasedByWorkerRef,
+        WorkerRef? LastExecutedByWorkerRef,
+        DefinitionStatusCode DefinitionStatus,
+        int? FailedExecutions = null,
+        int? OrphanedExecutions = null
+    )
+    {
+        this.JobId = JobId;
+        this.JobRef = JobRef;
+        this.JobNamespace = JobNamespace;
+        this.JobName = JobName;
+        this.Kind = Kind;
+        this.Status = Status;
+        this.FailureCount = FailureCount;
+        this.MaxAttemptsEffective = MaxAttemptsEffective;
+        this.NextRunAtUtc = NextRunAtUtc;
+        this.LeasedByWorkerId = LeasedByWorkerId;
+        this.LeaseExpiresAtUtc = LeaseExpiresAtUtc;
+        this.WorkerDeploymentVersion = WorkerDeploymentVersion;
+        this.WorkerStatus = WorkerStatus;
+        this.WorkerLastSeenAtUtc = WorkerLastSeenAtUtc;
+        this.LatestReasonMessage = LatestReasonMessage;
+        this.LatestReasonActor = LatestReasonActor;
+        this.LatestReasonDetailsFormatId = LatestReasonDetailsFormatId;
+        this.LatestReasonDetails = LatestReasonDetails;
+        this.LastExecutedByWorkerVersion = LastExecutedByWorkerVersion;
+        this.LeasedByWorkerRef = LeasedByWorkerRef;
+        this.LastExecutedByWorkerRef = LastExecutedByWorkerRef;
+        this.DefinitionStatus = DefinitionStatus;
+        this.FailedExecutions = FailedExecutions;
+        this.OrphanedExecutions = OrphanedExecutions;
+    }
+}
 
 /// <summary>One <c>steps</c> row for the explain read, bound by name from a row_kind 2 row.</summary>
 [DbProjection(ByName = true)]
-internal sealed record ExplainJobStepRow(string StepName, StepStatusCode StepStatus, string? FailureMessage);
+internal sealed class ExplainJobStepRow
+{
+    public readonly string StepName;
+    public readonly StepStatusCode StepStatus;
+    public readonly string? FailureMessage;
+
+    public ExplainJobStepRow(string StepName, StepStatusCode StepStatus, string? FailureMessage)
+    {
+        this.StepName = StepName;
+        this.StepStatus = StepStatus;
+        this.FailureMessage = FailureMessage;
+    }
+}
 
 /// <summary>
 /// One <c>checkpoints</c> row of any kind for the explain read, bound by name from a row_kind 3 row; a child latch
 /// carries its child's ref and name.
 /// </summary>
 [DbProjection(ByName = true)]
-internal sealed record ExplainJobCheckpointRow(
-    CheckpointKindCode CheckpointKind,
-    string CheckpointName,
-    CheckpointStatusCode? CheckpointStatus,
-    DateTime? DueAtUtc,
-    JobRef? ChildJobRef = null,
-    string? ChildName = null
-);
+internal sealed class ExplainJobCheckpointRow
+{
+    public readonly CheckpointKindCode CheckpointKind;
+    public readonly string CheckpointName;
+    public readonly CheckpointStatusCode? CheckpointStatus;
+    public readonly DateTime? DueAtUtc;
+    public readonly JobRef? ChildJobRef;
+    public readonly string? ChildName;
+
+    public ExplainJobCheckpointRow(
+        CheckpointKindCode CheckpointKind,
+        string CheckpointName,
+        CheckpointStatusCode? CheckpointStatus,
+        DateTime? DueAtUtc,
+        JobRef? ChildJobRef = null,
+        string? ChildName = null
+    )
+    {
+        this.CheckpointKind = CheckpointKind;
+        this.CheckpointName = CheckpointName;
+        this.CheckpointStatus = CheckpointStatus;
+        this.DueAtUtc = DueAtUtc;
+        this.ChildJobRef = ChildJobRef;
+        this.ChildName = ChildName;
+    }
+}

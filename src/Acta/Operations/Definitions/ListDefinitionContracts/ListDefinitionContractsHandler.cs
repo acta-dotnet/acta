@@ -23,35 +23,92 @@ internal sealed class ListDefinitionContractsHandler(IDbSession session)
 /// Flat database row for a stored definition; maps into the nested contract/policy shape after binding.
 /// </summary>
 [DbProjection(ByName = true)]
-internal sealed record ListDefinitionContractsRow(
-    string DefinitionName,
-    string InputTypeName,
-    string? ResultTypeName,
-    byte InputFormatId,
-    string InputFormatName,
-    byte ResultFormatId,
-    string ResultFormatName,
-    int DefinitionId,
-    string DefinitionHash,
-    DefinitionStatusCode Status,
-    JobPriorityCode Priority,
-    int MaxAttempts,
-    int? ConcurrencyLimit,
-    string? RateLimit,
-    string? RateName,
-    string Backoff,
-    int ExecutionTimeoutSeconds,
-    int DeadlineSeconds,
-    DeadlineBehaviorCode DeadlineBehavior,
-    int JobRetentionSeconds,
-    EventRecordingCode EventRecording,
-    AlertProfileCode AlertProfile,
-    FiringFailurePolicyCode FiringFailurePolicy,
-    ScheduledDeliveryCode ScheduledDelivery,
-    string? AlertChannelName,
-    string? RunbookUrl
-)
+internal sealed class ListDefinitionContractsRow
 {
+    public readonly string DefinitionName;
+    public readonly string InputTypeName;
+    public readonly string? ResultTypeName;
+    public readonly byte InputFormatId;
+    public readonly string InputFormatName;
+    public readonly byte ResultFormatId;
+    public readonly string ResultFormatName;
+    public readonly int DefinitionId;
+    public readonly string DefinitionHash;
+    public readonly DefinitionStatusCode Status;
+    public readonly JobPriorityCode Priority;
+    public readonly int MaxAttempts;
+    public readonly int? ConcurrencyLimit;
+    public readonly string? RateLimit;
+    public readonly string? RateName;
+    public readonly string Backoff;
+    public readonly int ExecutionTimeoutSeconds;
+    public readonly int DeadlineSeconds;
+    public readonly DeadlineBehaviorCode DeadlineBehavior;
+    public readonly int JobRetentionSeconds;
+    public readonly EventRecordingCode EventRecording;
+    public readonly AlertProfileCode AlertProfile;
+    public readonly FiringFailurePolicyCode FiringFailurePolicy;
+    public readonly ScheduledDeliveryCode ScheduledDelivery;
+    public readonly string? AlertChannelName;
+    public readonly string? RunbookUrl;
+
+    public ListDefinitionContractsRow(
+        string DefinitionName,
+        string InputTypeName,
+        string? ResultTypeName,
+        byte InputFormatId,
+        string InputFormatName,
+        byte ResultFormatId,
+        string ResultFormatName,
+        int DefinitionId,
+        string DefinitionHash,
+        DefinitionStatusCode Status,
+        JobPriorityCode Priority,
+        int MaxAttempts,
+        int? ConcurrencyLimit,
+        string? RateLimit,
+        string? RateName,
+        string Backoff,
+        int ExecutionTimeoutSeconds,
+        int DeadlineSeconds,
+        DeadlineBehaviorCode DeadlineBehavior,
+        int JobRetentionSeconds,
+        EventRecordingCode EventRecording,
+        AlertProfileCode AlertProfile,
+        FiringFailurePolicyCode FiringFailurePolicy,
+        ScheduledDeliveryCode ScheduledDelivery,
+        string? AlertChannelName,
+        string? RunbookUrl
+    )
+    {
+        this.DefinitionName = DefinitionName;
+        this.InputTypeName = InputTypeName;
+        this.ResultTypeName = ResultTypeName;
+        this.InputFormatId = InputFormatId;
+        this.InputFormatName = InputFormatName;
+        this.ResultFormatId = ResultFormatId;
+        this.ResultFormatName = ResultFormatName;
+        this.DefinitionId = DefinitionId;
+        this.DefinitionHash = DefinitionHash;
+        this.Status = Status;
+        this.Priority = Priority;
+        this.MaxAttempts = MaxAttempts;
+        this.ConcurrencyLimit = ConcurrencyLimit;
+        this.RateLimit = RateLimit;
+        this.RateName = RateName;
+        this.Backoff = Backoff;
+        this.ExecutionTimeoutSeconds = ExecutionTimeoutSeconds;
+        this.DeadlineSeconds = DeadlineSeconds;
+        this.DeadlineBehavior = DeadlineBehavior;
+        this.JobRetentionSeconds = JobRetentionSeconds;
+        this.EventRecording = EventRecording;
+        this.AlertProfile = AlertProfile;
+        this.FiringFailurePolicy = FiringFailurePolicy;
+        this.ScheduledDelivery = ScheduledDelivery;
+        this.AlertChannelName = AlertChannelName;
+        this.RunbookUrl = RunbookUrl;
+    }
+
     public StoredDefinitionContract ToContract() =>
         new(
             DefinitionName,

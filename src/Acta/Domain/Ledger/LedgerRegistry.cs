@@ -59,5 +59,13 @@ internal sealed class LedgerRegistry(SqlProviderOptions options)
     public static bool AnswersTo(GetLedgerResponse? ledger, string address) => ledger?.LedgerName == address;
 
     /// <summary>A loaded ledger: the database's, or null when it had none.</summary>
-    internal sealed record Loaded(GetLedgerResponse? Ledger);
+    internal sealed class Loaded
+    {
+        public readonly GetLedgerResponse? Ledger;
+
+        public Loaded(GetLedgerResponse? Ledger)
+        {
+            this.Ledger = Ledger;
+        }
+    }
 }

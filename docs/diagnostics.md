@@ -140,8 +140,8 @@ public Task Close(NightlyClose input, CancellationToken ct) => ...;
 **Invalid schedule expression.** The expression is neither a cron expression in the Cronos dialect
 (5 or 6 fields) nor an interval of whole milliseconds and at least one second, since an occurrence is
 stored at millisecond precision. An interval's largest unit is the day: `"P1M"` and `"P1Y"` are refused,
-because a month and a year have no fixed length. `Cron.Hourly` and the other `Cron` constants are
-known-good cron strings; an interval is `"5m"`, `"PT5M"`, or `"P1D"`.
+because a month and a year have no fixed length. Examples: `"0 * * * *"` (hourly) or `"*/15 * * * * *"`
+(every 15 seconds) for a cron; `"5m"`, `"PT5M"`, or `"P1D"` for an interval.
 
 ## ACTA0123 <a id="acta0123"></a>
 
@@ -172,7 +172,7 @@ new job name, since delivery is immutable once deployed.
 least one second, and `Continue` or `Pause`.
 
 ```csharp
-[Schedule("hourly", Cron.Hourly, ExpireAfter = "1h", ExpireAction = ScheduleExpireActionCode.Continue)]
+[Schedule("hourly", "0 * * * *", ExpireAfter = "1h", ExpireAction = ScheduleExpireActionCode.Continue)]
 ```
 
 ## ACTA0127 <a id="acta0127"></a>
@@ -194,7 +194,7 @@ the name; a deploy does.
 the start is earlier than the end.
 
 ```csharp
-[Schedule("year-end-push", Cron.Hourly, StartAtUtc = "2027-12-01T00:00:00Z", EndBeforeUtc = "2028-01-01T00:00:00Z")]
+[Schedule("year-end-push", "0 * * * *", StartAtUtc = "2027-12-01T00:00:00Z", EndBeforeUtc = "2028-01-01T00:00:00Z")]
 ```
 
 ## ACTA0131 <a id="acta0131"></a>

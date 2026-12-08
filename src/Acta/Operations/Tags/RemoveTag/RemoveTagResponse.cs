@@ -1,8 +1,15 @@
 namespace Acta;
 
 /// <summary>What removing one tag did: applied, or the target did not exist.</summary>
-/// <param name="Action">What the call did: applied, or not-found.</param>
-public sealed record RemoveTagResponse(ControlAction Action) : ITagMutationResponse
+public sealed class RemoveTagResponse : ITagMutationResponse
 {
+    /// <summary>What the call did: applied, or not-found.</summary>
+    public ControlAction Action { get; init; }
+
+    public RemoveTagResponse(ControlAction Action)
+    {
+        this.Action = Action;
+    }
+
     long? IControlResponse.Version => null;
 }

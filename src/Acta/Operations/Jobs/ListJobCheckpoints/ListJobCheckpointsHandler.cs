@@ -55,18 +55,41 @@ internal sealed class ListJobCheckpointsHandler(GetJobIdHandler getJobId, IDbSes
 /// read the same rows again.
 /// </summary>
 [DbProjection]
-internal sealed record ListJobCheckpointsRow(
-    byte KindId,
-    string CheckpointName,
-    CheckpointStatusCode? Status,
-    DateTime? DueAtUtc,
-    byte ValueFormatId,
-    long? ValueByteLength,
-    DateTime CreatedAtUtc,
-    DateTime ModifiedAtUtc,
-    long? ExecutionNumber
-)
+internal sealed class ListJobCheckpointsRow
 {
+    public readonly byte KindId;
+    public readonly string CheckpointName;
+    public readonly CheckpointStatusCode? Status;
+    public readonly DateTime? DueAtUtc;
+    public readonly byte ValueFormatId;
+    public readonly long? ValueByteLength;
+    public readonly DateTime CreatedAtUtc;
+    public readonly DateTime ModifiedAtUtc;
+    public readonly long? ExecutionNumber;
+
+    public ListJobCheckpointsRow(
+        byte KindId,
+        string CheckpointName,
+        CheckpointStatusCode? Status,
+        DateTime? DueAtUtc,
+        byte ValueFormatId,
+        long? ValueByteLength,
+        DateTime CreatedAtUtc,
+        DateTime ModifiedAtUtc,
+        long? ExecutionNumber
+    )
+    {
+        this.KindId = KindId;
+        this.CheckpointName = CheckpointName;
+        this.Status = Status;
+        this.DueAtUtc = DueAtUtc;
+        this.ValueFormatId = ValueFormatId;
+        this.ValueByteLength = ValueByteLength;
+        this.CreatedAtUtc = CreatedAtUtc;
+        this.ModifiedAtUtc = ModifiedAtUtc;
+        this.ExecutionNumber = ExecutionNumber;
+    }
+
     public ListJobCheckpointsItem ToItem() =>
         new(
             CheckpointKindCode.FromId(KindId),

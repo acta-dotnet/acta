@@ -1,7 +1,21 @@
 namespace Acta;
 
 /// <summary>One step's state, with <see cref="Explanation"/> rendering it as a plain-English clause.</summary>
-/// <param name="Name">The step's name, unique within its job.</param>
-/// <param name="Status">The step's status.</param>
-/// <param name="Explanation">The step's state in a plain-English clause.</param>
-public sealed record ExplainJobStep(string Name, StepStatusCode Status, string Explanation);
+public sealed class ExplainJobStep
+{
+    /// <summary>The step's name, unique within its job.</summary>
+    public string Name { get; init; }
+
+    /// <summary>The step's status.</summary>
+    public StepStatusCode Status { get; init; }
+
+    /// <summary>The step's state in a plain-English clause.</summary>
+    public string Explanation { get; init; }
+
+    public ExplainJobStep(string Name, StepStatusCode Status, string Explanation)
+    {
+        this.Name = Name;
+        this.Status = Status;
+        this.Explanation = Explanation;
+    }
+}

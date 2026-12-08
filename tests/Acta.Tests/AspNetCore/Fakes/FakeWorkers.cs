@@ -20,20 +20,23 @@ internal sealed class FakeWorkers : IWorkers
 
     Task<ListWorkersResponse> IWorkers.ListAsync(ListWorkersQuery query, CancellationToken ct) => List(query, ct);
 
-    private static readonly GetWorkerResponse Known = new(
-        KnownWorkerRef,
-        42,
-        "billing",
-        WorkerStatusCode.Active,
-        "worker-host",
-        "deploy-42",
-        "engine-1",
-        ".NET 10.0.0",
-        4242,
-        8,
-        new DateTime(2026, 6, 12, 8, 0, 0, DateTimeKind.Utc),
-        false,
-        new DateTime(2026, 6, 12, 7, 0, 0, DateTimeKind.Utc),
-        new DateTime(2026, 6, 12, 8, 0, 0, DateTimeKind.Utc)
-    );
+    private static readonly GetWorkerResponse Known = KnownWorker(stale: false);
+
+    internal static GetWorkerResponse KnownWorker(bool stale) =>
+        new(
+            KnownWorkerRef,
+            42,
+            "billing",
+            WorkerStatusCode.Active,
+            "worker-host",
+            "deploy-42",
+            "engine-1",
+            ".NET 10.0.0",
+            4242,
+            8,
+            new DateTime(2026, 6, 12, 8, 0, 0, DateTimeKind.Utc),
+            stale,
+            new DateTime(2026, 6, 12, 7, 0, 0, DateTimeKind.Utc),
+            new DateTime(2026, 6, 12, 8, 0, 0, DateTimeKind.Utc)
+        );
 }

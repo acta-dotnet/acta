@@ -8,8 +8,19 @@ namespace Acta;
 /// and has not dispositioned. Without a slot no projector runs there, so nothing is owed and the floor is the
 /// retention cutoff itself.
 /// </summary>
-internal sealed record GetAlertFloorResponse(bool SlotFound, AlertsCursor Cursor, IReadOnlyList<PoisonAlertEvent> Poison)
+internal sealed class GetAlertFloorResponse
 {
+    public readonly bool SlotFound;
+    public readonly AlertsCursor Cursor;
+    public readonly IReadOnlyList<PoisonAlertEvent> Poison;
+
+    public GetAlertFloorResponse(bool SlotFound, AlertsCursor Cursor, IReadOnlyList<PoisonAlertEvent> Poison)
+    {
+        this.SlotFound = SlotFound;
+        this.Cursor = Cursor;
+        this.Poison = Poison;
+    }
+
     /// <summary>
     /// The oldest stamp the projector still owes: its cursor's, or an undispositioned skip's when that is older.
     /// <paramref name="cutoffUtc"/> when the namespace has no projector.

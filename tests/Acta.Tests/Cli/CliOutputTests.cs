@@ -147,7 +147,7 @@ public class CliOutputTests
         Assert.Contains("\"tenantName\":null", jsonNull.ToString());
     }
 
-    private static GetJobResponse Snapshot(JobStatusCode status, int? tenantId) =>
+    private static GetJobResponse Snapshot(JobStatusCode status, int? tenantId, DateTime? createdAtUtc = null) =>
         new(
             JobId: 7,
             JobRef: JobRef.New(),
@@ -179,7 +179,7 @@ public class CliOutputTests
             LeaseExpiresAtUtc: null,
             ConcurrencyKey: null,
             RetentionUntilUtc: null,
-            CreatedAtUtc: new DateTime(2026, 6, 11, 8, 0, 0, DateTimeKind.Utc),
+            CreatedAtUtc: createdAtUtc ?? new DateTime(2026, 6, 11, 8, 0, 0, DateTimeKind.Utc),
             ModifiedAtUtc: new DateTime(2026, 6, 11, 8, 0, 0, DateTimeKind.Utc),
             LeasedByWorkerRef: null,
             Version: 3
@@ -195,17 +195,25 @@ public class CliOutputTests
         var instant = new DateTime(2026, 11, 8, 4, 47, 22, DateTimeKind.Utc).AddTicks(fractionTicks);
         var api = JsonSerializer.Serialize(instant, typeof(DateTime), ActaApiJsonContext.Default).Trim('"');
         var page = new ListEventsResponse(
-            [Event(EventCode.JobFailed) with { CreatedAtUtc = instant }],
+            [Event(EventCode.JobFailed, createdAtUtc: instant)],
             NextCursor: null,
             HasMore: false,
             PageSize: 50,
             TotalCount: null
         );
-        var snapshot = Snapshot(JobStatusCode.Ready, tenantId: null) with { CreatedAtUtc = instant };
-        var explanation = SentinelExplanation() with
-        {
-            Lease = SentinelExplanation().Lease! with { ExpiresAtUtc = instant, WorkerLastSeenAtUtc = instant },
-        };
+        var snapshot = Snapshot(JobStatusCode.Ready, tenantId: null, createdAtUtc: instant);
+        var explanation = SentinelExplanation(
+            lease: new ExplainJobLease(
+                WorkerId: SentinelWorkerId,
+                WorkerVersion: null,
+                ExpiresAtUtc: instant,
+                Expired: true,
+                WorkerLastSeenAtUtc: instant,
+                WorkerDead: true,
+                RecoveryExpectation: "Recovery should return it to Ready on its next pass.",
+                WorkerRef: SentinelWorkerRef
+            )
+        );
 
         var plain = new StringWriter();
         CliOutput.WriteEvents(plain, SampleJobRef, page, json: false);
@@ -235,11 +243,17 @@ public class CliOutputTests
         Assert.Contains("\"status\":null", json.ToString());
     }
 
-    private static ListEventsItem Event(EventCode code, string? message = null, string? details = null, string? actor = null) =>
+    private static ListEventsItem Event(
+        EventCode code,
+        string? message = null,
+        string? details = null,
+        string? actor = null,
+        DateTime? createdAtUtc = null
+    ) =>
         new(
             EventId: 1,
             EventCode: code,
-            CreatedAtUtc: new DateTime(2026, 6, 21, 12, 30, 1, DateTimeKind.Utc),
+            CreatedAtUtc: createdAtUtc ?? new DateTime(2026, 6, 21, 12, 30, 1, DateTimeKind.Utc),
             JobNamespace: "shop",
             Entity: EntityCode.Job,
             EntityId: 7,
@@ -365,26 +379,29 @@ public class CliOutputTests
         Assert.Contains("events: run 'jobs events", w.ToString());
     }
 
-    private static ExplainJobResponse Explanation() =>
+    private static ExplainJobResponse Explanation(
+        JobStatusCode status = JobStatusCode.Suspended,
+        string? headline = null,
+        ExplainJobWait? activeWait = null,
+        string? reason = null,
+        IReadOnlyList<ExplainJobAction>? nextActions = null
+    ) =>
         new(
             JobId: 4821,
             JobRef: SampleJobRef,
             JobNamespace: "payments",
             JobName: "checkout",
-            Status: JobStatusCode.Suspended,
+            Status: status,
             StatusMeaning: JobStatusCode.Suspended.Description,
-            Headline: "Suspended, waiting for signal \"fraud-review\".",
-            ActiveWait: new ExplainJobWait(CheckpointKindCode.Signal, "fraud-review", null),
+            Headline: headline ?? "Suspended, waiting for signal \"fraud-review\".",
+            ActiveWait: activeWait ?? new ExplainJobWait(CheckpointKindCode.Signal, "fraud-review", null),
             Lease: null,
             LastExecutedBy: $"{ExplainWorkerRef} (version payments-v42)",
             Steps: [new ExplainJobStep("reserve-stock", StepStatusCode.Succeeded, "succeeded and will not rerun")],
             StepsHasMore: true,
-            Reason: null,
-            NextActions:
-            [
-                new ExplainJobAction("raise-signal", "raise signal \"fraud-review\""),
-                new ExplainJobAction("cancel", "cancel the job"),
-            ]
+            Reason: reason,
+            NextActions: nextActions
+                ?? [new ExplainJobAction("raise-signal", "raise signal \"fraud-review\""), new ExplainJobAction("cancel", "cancel the job")]
         );
 
     [Fact]
@@ -458,7 +475,7 @@ public class CliOutputTests
     public void Explanation_plain_prints_the_reason_as_the_handler_wrote_it()
     {
         var w = new StringWriter();
-        var failed = Explanation() with { Status = JobStatusCode.Failed, Headline = "Failed.", Reason = "carrier acme-post answered 503" };
+        var failed = Explanation(status: JobStatusCode.Failed, headline: "Failed.", reason: "carrier acme-post answered 503");
 
         CliOutput.WriteExplanation(w, failed, json: false);
 
@@ -521,7 +538,7 @@ public class CliOutputTests
     public void Explanation_json_gives_a_child_wait_its_childs_ref()
     {
         var child = JobRef.New();
-        var waiting = Explanation() with { ActiveWait = new ExplainJobWait(CheckpointKindCode.Child, "slow", null, child, "slow") };
+        var waiting = Explanation(activeWait: new ExplainJobWait(CheckpointKindCode.Child, "slow", null, child, "slow"));
         var w = new StringWriter();
         CliOutput.WriteExplanation(w, waiting, json: true);
 
@@ -535,7 +552,7 @@ public class CliOutputTests
         var w = new StringWriter();
         var lease = new ExplainJobLease(SentinelWorkerId, "1.0.0", null, false, null, false, "The lease is valid.", SentinelWorkerRef);
 
-        CliOutput.WriteExplanation(w, SentinelExplanation() with { Lease = lease }, json: true);
+        CliOutput.WriteExplanation(w, SentinelExplanation(lease: lease), json: true);
 
         using var parsed = JsonDocument.Parse(w.ToString());
         var written = parsed.RootElement.GetProperty("lease");
@@ -548,11 +565,10 @@ public class CliOutputTests
     public void Json_output_writes_apostrophes_and_plus_signs_as_they_are()
     {
         var w = new StringWriter();
-        var explanation = Explanation() with
-        {
-            Reason = "carrier's gateway answered 503 for order 7+8",
-            NextActions = [new ExplainJobAction("inspect-timeline", "inspect the timeline with 'jobs events'")],
-        };
+        var explanation = Explanation(
+            reason: "carrier's gateway answered 503 for order 7+8",
+            nextActions: [new ExplainJobAction("inspect-timeline", "inspect the timeline with 'jobs events'")]
+        );
 
         CliOutput.WriteExplanation(w, explanation, json: true);
 
@@ -1293,7 +1309,7 @@ public class CliOutputTests
             TotalCount: null
         );
 
-    private static ExplainJobResponse SentinelExplanation() =>
+    private static ExplainJobResponse SentinelExplanation(ExplainJobLease? lease = null) =>
         new(
             JobId: SentinelJobId,
             JobRef: SampleJobRef,
@@ -1303,16 +1319,17 @@ public class CliOutputTests
             StatusMeaning: JobStatusCode.Executing.Description,
             Headline: "Executing, but its lease expired 2m ago.",
             ActiveWait: null,
-            Lease: new ExplainJobLease(
-                WorkerId: SentinelWorkerId,
-                WorkerVersion: null,
-                ExpiresAtUtc: new DateTime(2026, 7, 4, 11, 58, 0, DateTimeKind.Utc),
-                Expired: true,
-                WorkerLastSeenAtUtc: new DateTime(2026, 7, 4, 11, 56, 0, DateTimeKind.Utc),
-                WorkerDead: true,
-                RecoveryExpectation: "Recovery should return it to Ready on its next pass.",
-                WorkerRef: SentinelWorkerRef
-            ),
+            Lease: lease
+                ?? new ExplainJobLease(
+                    WorkerId: SentinelWorkerId,
+                    WorkerVersion: null,
+                    ExpiresAtUtc: new DateTime(2026, 7, 4, 11, 58, 0, DateTimeKind.Utc),
+                    Expired: true,
+                    WorkerLastSeenAtUtc: new DateTime(2026, 7, 4, 11, 56, 0, DateTimeKind.Utc),
+                    WorkerDead: true,
+                    RecoveryExpectation: "Recovery should return it to Ready on its next pass.",
+                    WorkerRef: SentinelWorkerRef
+                ),
             LastExecutedBy: null,
             Steps: [new ExplainJobStep("reserve-stock", StepStatusCode.Succeeded, "succeeded and will not rerun")],
             StepsHasMore: false,

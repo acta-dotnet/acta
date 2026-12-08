@@ -3,20 +3,46 @@ using System.Text.Json.Serialization;
 namespace Acta;
 
 /// <summary>One namespace in a page.</summary>
-/// <param name="NamespaceId">The namespace's internal id; the JSON omits it.</param>
-/// <param name="JobNamespace">The namespace's name.</param>
-/// <param name="Status">The namespace's status.</param>
-/// <param name="OwnerTeam">The team that owns the namespace, when one is recorded.</param>
-/// <param name="Description">The namespace's description, when one is recorded.</param>
-/// <param name="DeploymentVersion">The app version currently deployed in the namespace; null when no deploy has recorded one.</param>
-/// <param name="Version">The namespace's version, which every change to it increments; the namespace update takes it as
-/// expectedVersion.</param>
-public sealed record ListNamespacesItem(
-    [property: JsonIgnore] int NamespaceId,
-    string JobNamespace,
-    NamespaceStatusCode Status,
-    string? OwnerTeam,
-    string? Description,
-    string? DeploymentVersion,
-    long Version
-);
+public sealed class ListNamespacesItem
+{
+    /// <summary>The namespace's internal id; the JSON omits it.</summary>
+    [JsonIgnore]
+    public int NamespaceId { get; init; }
+
+    /// <summary>The namespace's name.</summary>
+    public string JobNamespace { get; init; }
+
+    /// <summary>The namespace's status.</summary>
+    public NamespaceStatusCode Status { get; init; }
+
+    /// <summary>The team that owns the namespace, when one is recorded.</summary>
+    public string? OwnerTeam { get; init; }
+
+    /// <summary>The namespace's description, when one is recorded.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>The app version currently deployed in the namespace; null when no deploy has recorded one.</summary>
+    public string? DeploymentVersion { get; init; }
+
+    /// <summary>The namespace's version, which every change to it increments; the namespace update takes it as expectedVersion.</summary>
+    public long Version { get; init; }
+
+    public ListNamespacesItem(
+        int NamespaceId,
+        string JobNamespace,
+        NamespaceStatusCode Status,
+        string? OwnerTeam,
+        string? Description,
+        string? DeploymentVersion,
+        long Version
+    )
+    {
+        this.NamespaceId = NamespaceId;
+        this.JobNamespace = JobNamespace;
+        this.Status = Status;
+        this.OwnerTeam = OwnerTeam;
+        this.Description = Description;
+        this.DeploymentVersion = DeploymentVersion;
+        this.Version = Version;
+    }
+}

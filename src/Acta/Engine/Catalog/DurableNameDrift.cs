@@ -8,13 +8,21 @@ namespace Acta;
 /// compatibility. A removal is proven only in a kind the build read in full; in another kind the build may still record
 /// the name where it could not be read.
 /// </summary>
-internal sealed record DurableNameDrift(
-    string JobName,
-    IReadOnlyList<DurableNameChange> Changes,
-    IReadOnlyList<string> Unknown,
-    bool RemovalProven
-)
+internal sealed class DurableNameDrift
 {
+    public readonly string JobName;
+    public readonly IReadOnlyList<DurableNameChange> Changes;
+    public readonly IReadOnlyList<string> Unknown;
+    public readonly bool RemovalProven;
+
+    public DurableNameDrift(string JobName, IReadOnlyList<DurableNameChange> Changes, IReadOnlyList<string> Unknown, bool RemovalProven)
+    {
+        this.JobName = JobName;
+        this.Changes = Changes;
+        this.Unknown = Unknown;
+        this.RemovalProven = RemovalProven;
+    }
+
     /// <summary>
     /// The drift of each job of <paramref name="descriptors"/> that <paramref name="stored"/> holds a manifest text for,
     /// in name order. A <c>sys.</c> job is Acta's own and is not compared, and a job with the same names in both

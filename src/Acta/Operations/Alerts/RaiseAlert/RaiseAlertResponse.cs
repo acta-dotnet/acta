@@ -8,4 +8,16 @@ namespace Acta;
 /// threshold-crossing event (the mark still names it) apart from a replayed neighbour whose raise the row had already
 /// absorbed.
 /// </summary>
-internal sealed record RaiseAlertResponse(int OccurrenceCount, long? LastProjectedExecutionNumber, Guid AlertRef);
+internal sealed class RaiseAlertResponse
+{
+    public readonly int OccurrenceCount;
+    public readonly long? LastProjectedExecutionNumber;
+    public readonly Guid AlertRef;
+
+    public RaiseAlertResponse(int OccurrenceCount, long? LastProjectedExecutionNumber, Guid AlertRef)
+    {
+        this.OccurrenceCount = OccurrenceCount;
+        this.LastProjectedExecutionNumber = LastProjectedExecutionNumber;
+        this.AlertRef = AlertRef;
+    }
+}

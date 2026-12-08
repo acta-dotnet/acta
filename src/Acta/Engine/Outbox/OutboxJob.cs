@@ -28,7 +28,7 @@ internal sealed class OutboxJob(
         AlertProfile = AlertProfileCode.SysCritical,
         Backoff = SystemJobs.Backoff
     )]
-    [Schedule("default", Cron.Every5Seconds)]
+    [Schedule("default", "*/5 * * * * *")]
     public async Task Handle(JobContext ctx, CancellationToken ct)
     {
         // The relay is the executing namespace's own: resolve THIS namespace's registration and a source

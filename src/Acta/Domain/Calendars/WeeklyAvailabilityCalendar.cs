@@ -146,11 +146,36 @@ internal sealed class WeeklyAvailabilityCalendar(
 }
 
 /// <summary>A local window of a weekly rule or a date override: <c>[Start, End)</c>, overnight when the end is at or before the start, <c>24:00</c> as the end of the date.</summary>
-internal readonly record struct LocalWindow(TimeOnly Start, TimeOnly End, bool EndOfDay);
+internal readonly struct LocalWindow
+{
+    public readonly TimeOnly Start;
+    public readonly TimeOnly End;
+    public readonly bool EndOfDay;
+
+    public LocalWindow(TimeOnly Start, TimeOnly End, bool EndOfDay)
+    {
+        this.Start = Start;
+        this.End = End;
+        this.EndOfDay = EndOfDay;
+    }
+}
 
 /// <summary>A range cut out of the windows: whole local dates, the first and the last both included, or two UTC instants, <c>[from, to)</c>.</summary>
-internal readonly record struct ExcludedRange(DateOnly? FromDate, DateOnly? ToDate, DateTime? FromInstant, DateTime? ToInstant)
+internal readonly struct ExcludedRange
 {
+    public readonly DateOnly? FromDate;
+    public readonly DateOnly? ToDate;
+    public readonly DateTime? FromInstant;
+    public readonly DateTime? ToInstant;
+
+    public ExcludedRange(DateOnly? FromDate, DateOnly? ToDate, DateTime? FromInstant, DateTime? ToInstant)
+    {
+        this.FromDate = FromDate;
+        this.ToDate = ToDate;
+        this.FromInstant = FromInstant;
+        this.ToInstant = ToInstant;
+    }
+
     public (DateTime StartUtc, DateTime EndUtc) Resolve(TimeZoneInfo zone) =>
         FromDate is { } from
             ? (

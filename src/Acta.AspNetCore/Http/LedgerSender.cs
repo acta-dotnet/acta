@@ -452,7 +452,17 @@ internal static class LedgerSender
             extensions: reasonCode is null ? null : new Dictionary<string, object?> { ["reasonCode"] = reasonCode }
         );
 
-    private sealed record CachedLedgerRoute(string ApiUrl, string MountPath);
+    private sealed class CachedLedgerRoute
+    {
+        public readonly string ApiUrl;
+        public readonly string MountPath;
+
+        public CachedLedgerRoute(string ApiUrl, string MountPath)
+        {
+            this.ApiUrl = ApiUrl;
+            this.MountPath = MountPath;
+        }
+    }
 
     // The caller's body, streamed on as it arrives; chunked bodies flush each read so incremental senders do not stall.
     private sealed class BodyContent(Stream body, bool flushEachChunk) : HttpContent

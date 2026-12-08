@@ -355,7 +355,21 @@ internal sealed partial class DbSession : IDbSession, IAsyncDisposable, IDisposa
     /// Carries the still-open connection and transaction of a batch that executed cleanly out of the retried
     /// region, so a transaction it did not commit commits outside it.
     /// </summary>
-    private readonly record struct ExecutedBatch<T>(DbConnection Connection, DbTransaction? Transaction, bool Committed, T Value);
+    private readonly struct ExecutedBatch<T>
+    {
+        public readonly DbConnection Connection;
+        public readonly DbTransaction? Transaction;
+        public readonly bool Committed;
+        public readonly T Value;
+
+        public ExecutedBatch(DbConnection Connection, DbTransaction? Transaction, bool Committed, T Value)
+        {
+            this.Connection = Connection;
+            this.Transaction = Transaction;
+            this.Committed = Committed;
+            this.Value = Value;
+        }
+    }
 
     /// <summary>
     /// Binds parameters before configuring the routine: the Postgres routine command text is built

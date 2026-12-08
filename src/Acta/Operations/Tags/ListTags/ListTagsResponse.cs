@@ -1,10 +1,29 @@
 namespace Acta;
 
 /// <summary>One page of a target's tags, by normalized name in ordinal order.</summary>
-/// <param name="Items">The page's items, at most pageSize of them.</param>
-/// <param name="NextCursor">The cursor to pass back for the next page; null on the last page.</param>
-/// <param name="HasMore">Whether more items exist beyond this page.</param>
-/// <param name="PageSize">The page size the server used, after defaulting and clamping.</param>
-/// <param name="TotalCount">The number of rows the filter matches; null unless the request set includeTotal.</param>
-public sealed record ListTagsResponse(IReadOnlyList<ListTagsItem> Items, string? NextCursor, bool HasMore, int PageSize, long? TotalCount)
-    : IPagedResponse<ListTagsItem>;
+public sealed class ListTagsResponse : IPagedResponse<ListTagsItem>
+{
+    /// <summary>The page's items, at most pageSize of them.</summary>
+    public IReadOnlyList<ListTagsItem> Items { get; init; }
+
+    /// <summary>The cursor to pass back for the next page; null on the last page.</summary>
+    public string? NextCursor { get; init; }
+
+    /// <summary>Whether more items exist beyond this page.</summary>
+    public bool HasMore { get; init; }
+
+    /// <summary>The page size the server used, after defaulting and clamping.</summary>
+    public int PageSize { get; init; }
+
+    /// <summary>The number of rows the filter matches; null unless the request set includeTotal.</summary>
+    public long? TotalCount { get; init; }
+
+    public ListTagsResponse(IReadOnlyList<ListTagsItem> Items, string? NextCursor, bool HasMore, int PageSize, long? TotalCount)
+    {
+        this.Items = Items;
+        this.NextCursor = NextCursor;
+        this.HasMore = HasMore;
+        this.PageSize = PageSize;
+        this.TotalCount = TotalCount;
+    }
+}

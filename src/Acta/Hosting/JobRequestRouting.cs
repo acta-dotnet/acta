@@ -48,7 +48,17 @@ internal sealed class JobRequestRouting(
         }
     }
 
-    private sealed record LoadedRoutes(JobManifestRegistry.LoadedManifests Loaded, JobRouteRegistry Routes);
+    private sealed class LoadedRoutes
+    {
+        public readonly JobManifestRegistry.LoadedManifests Loaded;
+        public readonly JobRouteRegistry Routes;
+
+        public LoadedRoutes(JobManifestRegistry.LoadedManifests Loaded, JobRouteRegistry Routes)
+        {
+            this.Loaded = Loaded;
+            this.Routes = Routes;
+        }
+    }
 
     /// <summary>
     /// The request for an input whose CLR type maps to exactly one job. A generated call passed as the input, as a call

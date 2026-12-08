@@ -27,4 +27,14 @@ internal sealed class GetScheduleFiringHandler(IDbSession session)
 }
 
 [DbProjection(ByName = true)]
-internal sealed record GetScheduleFiringRow(byte[]? Value, bool FirstAttempt);
+internal sealed class GetScheduleFiringRow
+{
+    public readonly byte[]? Value;
+    public readonly bool FirstAttempt;
+
+    public GetScheduleFiringRow(byte[]? Value, bool FirstAttempt)
+    {
+        this.Value = Value;
+        this.FirstAttempt = FirstAttempt;
+    }
+}

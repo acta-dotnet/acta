@@ -8,13 +8,26 @@ namespace Acta;
 /// commits as a statement under <see cref="SchemaMigrations.CommandTimeoutSeconds"/> rather than through the driver, and
 /// whether DDL postconditions must be verified after commit (CockroachDB materializes deferred schema mutations at commit).
 /// </summary>
-internal sealed record InstallTransaction(
-    IsolationLevel Isolation,
-    Func<DbTransaction, CancellationToken, Task>? PrepareAsync,
-    bool CommitAsStatement,
-    bool VerifyAfterCommit = false
-)
+internal sealed class InstallTransaction
 {
+    public readonly IsolationLevel Isolation;
+    public readonly Func<DbTransaction, CancellationToken, Task>? PrepareAsync;
+    public readonly bool CommitAsStatement;
+    public readonly bool VerifyAfterCommit;
+
+    public InstallTransaction(
+        IsolationLevel Isolation,
+        Func<DbTransaction, CancellationToken, Task>? PrepareAsync,
+        bool CommitAsStatement,
+        bool VerifyAfterCommit = false
+    )
+    {
+        this.Isolation = Isolation;
+        this.PrepareAsync = PrepareAsync;
+        this.CommitAsStatement = CommitAsStatement;
+        this.VerifyAfterCommit = VerifyAfterCommit;
+    }
+
     /// <summary>SQL Server's and SQLite's: the default level, nothing first, and the driver's commit.</summary>
     public static readonly InstallTransaction Plain = new(IsolationLevel.Unspecified, PrepareAsync: null, CommitAsStatement: false);
 }

@@ -6,9 +6,23 @@ namespace Acta;
 /// stranded lanes had their lowest Blocked member released, and the row the next call reads on past, null once the
 /// walk reached the last stuck job.
 /// </summary>
-internal sealed record ReclaimStuckJobsResponse(
-    int Reclaimed,
-    IReadOnlyList<(Guid ChildJobRef, long ParentJobId)> FailedChildren,
-    int RepairedLanes,
-    ReclaimCursor? Next
-);
+internal sealed class ReclaimStuckJobsResponse
+{
+    public readonly int Reclaimed;
+    public readonly IReadOnlyList<(Guid ChildJobRef, long ParentJobId)> FailedChildren;
+    public readonly int RepairedLanes;
+    public readonly ReclaimCursor? Next;
+
+    public ReclaimStuckJobsResponse(
+        int Reclaimed,
+        IReadOnlyList<(Guid ChildJobRef, long ParentJobId)> FailedChildren,
+        int RepairedLanes,
+        ReclaimCursor? Next
+    )
+    {
+        this.Reclaimed = Reclaimed;
+        this.FailedChildren = FailedChildren;
+        this.RepairedLanes = RepairedLanes;
+        this.Next = Next;
+    }
+}

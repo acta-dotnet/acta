@@ -468,8 +468,7 @@ public sealed class DashboardApiEndpointTests
     {
         var ct = TestContext.Current.CancellationToken;
         var fakes = new FakeOperations();
-        var known = await fakes.Workers.Get(FakeWorkers.KnownWorkerRef, ct);
-        fakes.Workers.Get = (_, _) => Task.FromResult<GetWorkerResponse?>(known! with { Stale = true });
+        fakes.Workers.Get = (_, _) => Task.FromResult<GetWorkerResponse?>(FakeWorkers.KnownWorker(stale: true));
         var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
         await using var _ = app;
 

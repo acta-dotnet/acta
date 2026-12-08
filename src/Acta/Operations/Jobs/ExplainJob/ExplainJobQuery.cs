@@ -1,4 +1,12 @@
 namespace Acta;
 
 /// <summary>The job to explain.</summary>
-internal sealed record ExplainJobQuery(JobLookup Job);
+internal sealed class ExplainJobQuery
+{
+    public readonly JobLookup Job;
+
+    public ExplainJobQuery(JobLookup Job)
+    {
+        this.Job = Job;
+    }
+}

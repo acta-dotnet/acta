@@ -18,7 +18,7 @@ public static class DoNotRetryProbes
         CompensatedAsync(ctx, new ArgumentNullException("orderId"), ct);
 
     [Job("do-not-retry-scheduled", MaxAttempts = 3)]
-    [Schedule("default", Cron.Daily)]
+    [Schedule("default", "0 0 * * *")]
     public static Task Scheduled(JobContext ctx, CancellationToken ct) => throw new ArgumentException("The feed is malformed.");
 
     private static async Task CompensatedAsync(JobContext ctx, Exception thrown, CancellationToken ct)

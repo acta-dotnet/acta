@@ -4,21 +4,50 @@ namespace Acta;
 /// Validated alert raise; construct via <see cref="Create"/> so channel canonicalization, deduplication-key
 /// normalization, and bounded-prose truncation happen once, identically for every caller.
 /// </summary>
-internal sealed record RaiseAlertCommand(
-    string JobNamespace,
-    long? JobId,
-    AlertSeverityCode Severity,
-    AlertKindCode Kind,
-    string Title,
-    string Message,
-    string ChannelName,
-    AlertDeliveryStatusCode DeliveryStatus,
-    string? DeduplicationKey,
-    long? SourceExecutionNumber,
-    Guid AlertRef,
-    ExecutionFence? Fence = null
-)
+internal sealed class RaiseAlertCommand
 {
+    public readonly string JobNamespace;
+    public readonly long? JobId;
+    public readonly AlertSeverityCode Severity;
+    public readonly AlertKindCode Kind;
+    public readonly string Title;
+    public readonly string Message;
+    public readonly string ChannelName;
+    public readonly AlertDeliveryStatusCode DeliveryStatus;
+    public readonly string? DeduplicationKey;
+    public readonly long? SourceExecutionNumber;
+    public readonly Guid AlertRef;
+    public readonly ExecutionFence? Fence;
+
+    public RaiseAlertCommand(
+        string JobNamespace,
+        long? JobId,
+        AlertSeverityCode Severity,
+        AlertKindCode Kind,
+        string Title,
+        string Message,
+        string ChannelName,
+        AlertDeliveryStatusCode DeliveryStatus,
+        string? DeduplicationKey,
+        long? SourceExecutionNumber,
+        Guid AlertRef,
+        ExecutionFence? Fence = null
+    )
+    {
+        this.JobNamespace = JobNamespace;
+        this.JobId = JobId;
+        this.Severity = Severity;
+        this.Kind = Kind;
+        this.Title = Title;
+        this.Message = Message;
+        this.ChannelName = ChannelName;
+        this.DeliveryStatus = DeliveryStatus;
+        this.DeduplicationKey = DeduplicationKey;
+        this.SourceExecutionNumber = SourceExecutionNumber;
+        this.AlertRef = AlertRef;
+        this.Fence = Fence;
+    }
+
     public static RaiseAlertCommand Create(
         string jobNamespace,
         long? jobId,
@@ -29,7 +58,8 @@ internal sealed record RaiseAlertCommand(
         string channelName,
         AlertDeliveryStatusCode deliveryStatus,
         string? deduplicationKey,
-        long? sourceExecutionNumber
+        long? sourceExecutionNumber,
+        ExecutionFence? fence = null
     )
     {
         channelName = NameSyntax.Canonicalize(channelName, nameof(channelName), maxLength: TextLimits.AlertChannelName);
@@ -52,7 +82,8 @@ internal sealed record RaiseAlertCommand(
             // The candidate public ref is minted here so every caller carries one; the raise consumes it
             // only when the upsert actually inserts, so one incident keeps one ref across every repeat it
             // absorbs and the next incident on the same key gets a new one.
-            Acta.AlertRef.New().Value
+            Acta.AlertRef.New().Value,
+            fence
         );
     }
 
@@ -82,9 +113,7 @@ internal sealed record RaiseAlertCommand(
             channelName ?? "default",
             AlertDeliveryStatusCode.Pending,
             deduplicationKey,
-            sourceExecutionNumber: null
-        ) with
-        {
-            Fence = fence,
-        };
+            sourceExecutionNumber: null,
+            fence: fence
+        );
 }

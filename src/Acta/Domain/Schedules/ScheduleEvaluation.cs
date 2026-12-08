@@ -8,21 +8,50 @@ namespace Acta;
 /// occurrence the source no longer produces. Two decisions with the same cursor fields, status, and nothing decided
 /// are the same, which is how a pass tells a no-op from a write.
 /// </summary>
-internal sealed record ScheduleEvaluation(
-    AdmittedOccurrence? Admit,
-    DateTime? SkippedFromUtc,
-    DateTime? SkippedThroughUtc,
-    DateTime? ExpiredFromUtc,
-    DateTime? ExpiredThroughUtc,
-    DateTime? NextOccurrenceAtUtc,
-    DateTime? NextEvaluationAtUtc,
-    ScheduleEvaluationStatusCode Status,
-    bool PauseEnded,
-    bool PausedByExpiry,
-    string? Error = null,
-    bool SourceChanged = false
-)
+internal sealed class ScheduleEvaluation
 {
+    public readonly AdmittedOccurrence? Admit;
+    public readonly DateTime? SkippedFromUtc;
+    public readonly DateTime? SkippedThroughUtc;
+    public readonly DateTime? ExpiredFromUtc;
+    public readonly DateTime? ExpiredThroughUtc;
+    public readonly DateTime? NextOccurrenceAtUtc;
+    public readonly DateTime? NextEvaluationAtUtc;
+    public readonly ScheduleEvaluationStatusCode Status;
+    public readonly bool PauseEnded;
+    public readonly bool PausedByExpiry;
+    public readonly string? Error;
+    public readonly bool SourceChanged;
+
+    public ScheduleEvaluation(
+        AdmittedOccurrence? Admit,
+        DateTime? SkippedFromUtc,
+        DateTime? SkippedThroughUtc,
+        DateTime? ExpiredFromUtc,
+        DateTime? ExpiredThroughUtc,
+        DateTime? NextOccurrenceAtUtc,
+        DateTime? NextEvaluationAtUtc,
+        ScheduleEvaluationStatusCode Status,
+        bool PauseEnded,
+        bool PausedByExpiry,
+        string? Error = null,
+        bool SourceChanged = false
+    )
+    {
+        this.Admit = Admit;
+        this.SkippedFromUtc = SkippedFromUtc;
+        this.SkippedThroughUtc = SkippedThroughUtc;
+        this.ExpiredFromUtc = ExpiredFromUtc;
+        this.ExpiredThroughUtc = ExpiredThroughUtc;
+        this.NextOccurrenceAtUtc = NextOccurrenceAtUtc;
+        this.NextEvaluationAtUtc = NextEvaluationAtUtc;
+        this.Status = Status;
+        this.PauseEnded = PauseEnded;
+        this.PausedByExpiry = PausedByExpiry;
+        this.Error = Error;
+        this.SourceChanged = SourceChanged;
+    }
+
     /// <summary>Whether the evaluation changes anything the row holds, against the cursor it was made from.</summary>
     public bool Changes(ScheduleCursor cursor, DateTime? nextEvaluationAtUtc) =>
         Admit is not null

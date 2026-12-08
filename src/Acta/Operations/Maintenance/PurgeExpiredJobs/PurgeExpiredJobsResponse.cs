@@ -5,4 +5,14 @@ namespace Acta;
 /// <see cref="Next"/>, and null means the batch reached the end of the expired range, so the walk starts again at the
 /// oldest.
 /// </summary>
-internal readonly record struct PurgeExpiredJobsResponse(int Purged, RetentionCursor? Next);
+internal readonly struct PurgeExpiredJobsResponse
+{
+    public readonly int Purged;
+    public readonly RetentionCursor? Next;
+
+    public PurgeExpiredJobsResponse(int Purged, RetentionCursor? Next)
+    {
+        this.Purged = Purged;
+        this.Next = Next;
+    }
+}

@@ -41,4 +41,16 @@ internal sealed class ReprioritizeJobHandler(GetJobIdHandler getJobId, IDbSessio
 
 /// <summary>The (action, status_code, version) row a reprioritize answers.</summary>
 [DbProjection]
-internal sealed record ReprioritizeJobRow(ControlAction Action, JobStatusCode? Status, long? Version);
+internal sealed class ReprioritizeJobRow
+{
+    public readonly ControlAction Action;
+    public readonly JobStatusCode? Status;
+    public readonly long? Version;
+
+    public ReprioritizeJobRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    {
+        this.Action = Action;
+        this.Status = Status;
+        this.Version = Version;
+    }
+}

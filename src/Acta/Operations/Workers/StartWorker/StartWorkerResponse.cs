@@ -5,4 +5,16 @@ namespace Acta;
 /// recorded there), and the worker id it was given, null when its version may not run in the namespace.
 /// </summary>
 [DbProjection(ByName = true)]
-internal sealed record StartWorkerResponse(int NamespaceId, int? WorkerId, string? CurrentDeploymentVersion);
+internal sealed class StartWorkerResponse
+{
+    public readonly int NamespaceId;
+    public readonly int? WorkerId;
+    public readonly string? CurrentDeploymentVersion;
+
+    public StartWorkerResponse(int NamespaceId, int? WorkerId, string? CurrentDeploymentVersion)
+    {
+        this.NamespaceId = NamespaceId;
+        this.WorkerId = WorkerId;
+        this.CurrentDeploymentVersion = CurrentDeploymentVersion;
+    }
+}

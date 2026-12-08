@@ -45,4 +45,16 @@ internal sealed class GetAlertFloorHandler(IDbSession session, IJobPayloadSerial
 /// slot itself with no such variable; no row at all means the namespace has no slot.
 /// </summary>
 [DbProjection]
-internal sealed record GetAlertFloorRow(string? CheckpointName, byte? ValueFormatId, byte[]? Value);
+internal sealed class GetAlertFloorRow
+{
+    public readonly string? CheckpointName;
+    public readonly byte? ValueFormatId;
+    public readonly byte[]? Value;
+
+    public GetAlertFloorRow(string? CheckpointName, byte? ValueFormatId, byte[]? Value)
+    {
+        this.CheckpointName = CheckpointName;
+        this.ValueFormatId = ValueFormatId;
+        this.Value = Value;
+    }
+}

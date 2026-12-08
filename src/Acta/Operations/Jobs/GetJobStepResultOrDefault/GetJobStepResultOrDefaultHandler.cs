@@ -32,4 +32,14 @@ internal sealed class GetJobStepResultOrDefaultHandler(GetJobIdHandler getJobId,
 
 /// <summary>A succeeded step's stored result: its format and bytes.</summary>
 [DbProjection]
-internal sealed record GetJobStepResultOrDefaultRow(byte ResultFormatId, byte[] Result);
+internal sealed class GetJobStepResultOrDefaultRow
+{
+    public readonly byte ResultFormatId;
+    public readonly byte[] Result;
+
+    public GetJobStepResultOrDefaultRow(byte ResultFormatId, byte[] Result)
+    {
+        this.ResultFormatId = ResultFormatId;
+        this.Result = Result;
+    }
+}

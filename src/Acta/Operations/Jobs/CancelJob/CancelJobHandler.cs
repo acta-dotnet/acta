@@ -170,11 +170,22 @@ internal sealed class CancelJobHandler(
 /// after the cancel commits, and whether the cancel promoted the next member of the job's lane.
 /// </summary>
 [DbProjection]
-internal sealed record CancelJobRow(
-    ControlAction Action,
-    JobStatusCode? Status,
-    long? ParentJobId,
-    Guid? JobRef,
-    long? Version,
-    bool LanePromoted
-);
+internal sealed class CancelJobRow
+{
+    public readonly ControlAction Action;
+    public readonly JobStatusCode? Status;
+    public readonly long? ParentJobId;
+    public readonly Guid? JobRef;
+    public readonly long? Version;
+    public readonly bool LanePromoted;
+
+    public CancelJobRow(ControlAction Action, JobStatusCode? Status, long? ParentJobId, Guid? JobRef, long? Version, bool LanePromoted)
+    {
+        this.Action = Action;
+        this.Status = Status;
+        this.ParentJobId = ParentJobId;
+        this.JobRef = JobRef;
+        this.Version = Version;
+        this.LanePromoted = LanePromoted;
+    }
+}

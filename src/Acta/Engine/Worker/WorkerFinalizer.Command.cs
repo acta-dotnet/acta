@@ -403,10 +403,19 @@ internal sealed partial class WorkerFinalizer
     }
 
     /// <summary>One entry's write as planned: the completion after the deadline guard, its batch row, and its status.</summary>
-    private readonly record struct PlannedWrite(
-        InFlightJob Entry,
-        ExecutionCompletion Completion,
-        CompleteExecutionsValues Row,
-        RunOnceStatus Status
-    );
+    private readonly struct PlannedWrite
+    {
+        public readonly InFlightJob Entry;
+        public readonly ExecutionCompletion Completion;
+        public readonly CompleteExecutionsValues Row;
+        public readonly RunOnceStatus Status;
+
+        public PlannedWrite(InFlightJob Entry, ExecutionCompletion Completion, CompleteExecutionsValues Row, RunOnceStatus Status)
+        {
+            this.Entry = Entry;
+            this.Completion = Completion;
+            this.Row = Row;
+            this.Status = Status;
+        }
+    }
 }

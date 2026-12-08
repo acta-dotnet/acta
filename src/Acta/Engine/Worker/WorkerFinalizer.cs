@@ -458,7 +458,9 @@ internal sealed partial class WorkerFinalizer(
     /// </summary>
     private async Task<RunOnceStatus> LandAsync(PlannedWrite write, CompleteExecutionsRow complete, bool apart, CancellationToken hostCt)
     {
-        var (entry, completion, _, status) = write;
+        var entry = write.Entry;
+        var completion = write.Completion;
+        var status = write.Status;
         var job = entry.Claim;
         var ns = context.WorkerRegistration.NamespaceName;
         var landed = complete.Action == CompleteExecutionsAction.Completed;

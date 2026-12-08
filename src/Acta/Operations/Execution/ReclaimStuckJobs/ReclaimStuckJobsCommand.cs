@@ -5,8 +5,19 @@ namespace Acta;
 /// workers a starting host released because their process had ended: SQLite records their jobs as released, not as a
 /// lease that ran out.
 /// </summary>
-internal sealed record ReclaimStuckJobsCommand(int NamespaceId, IReadOnlyList<int>? ReleasedWorkerIds, ReclaimCursor After)
+internal sealed class ReclaimStuckJobsCommand
 {
+    public readonly int NamespaceId;
+    public readonly IReadOnlyList<int>? ReleasedWorkerIds;
+    public readonly ReclaimCursor After;
+
+    public ReclaimStuckJobsCommand(int NamespaceId, IReadOnlyList<int>? ReleasedWorkerIds, ReclaimCursor After)
+    {
+        this.NamespaceId = NamespaceId;
+        this.ReleasedWorkerIds = ReleasedWorkerIds;
+        this.After = After;
+    }
+
     /// <summary>
     /// The most stuck jobs one call reads, so a call is a short transaction however many leases a crash left expired.
     /// A call that read this many answers the last row it read, and the recovery pass calls again from there: a job

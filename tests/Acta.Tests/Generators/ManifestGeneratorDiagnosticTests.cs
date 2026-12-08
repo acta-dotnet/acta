@@ -805,8 +805,7 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("\"0-5 0 * * * *\"")]
     [InlineData("\"@every_second\"")]
     [InlineData("\"@EVERY_SECOND\"")]
-    [InlineData("Cron.Every5Seconds")]
-    [InlineData("Cron.Every30Seconds")]
+    [InlineData("\"*/30 * * * * *\"")]
     public void A_cron_that_can_fire_more_than_once_a_minute_warns_ACTA0108_and_keeps_the_job(string cron)
     {
         var result = RunGenerator(FrequentSource("[Job(\"sync\")]", $"[Schedule(\"tick\", {cron})]"));
@@ -840,7 +839,6 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("\"30 0 * * * *\"")]
     [InlineData("\"@every_minute\"")]
     [InlineData("\"@hourly\"")]
-    [InlineData("Cron.EveryMinute")]
     public void A_cron_that_fires_at_most_once_a_minute_is_silent(string cron)
     {
         var result = RunGenerator(FrequentSource("[Job(\"sync\")]", $"[Schedule(\"tick\", {cron})]"));
@@ -857,7 +855,7 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("[Job(\"sync\", EventRecording = EventRecordingCode.Audit, ScheduledDelivery = ScheduledDeliveryCode.Permanent)]")]
     public void A_permanent_job_that_states_its_event_recording_is_silent(string job)
     {
-        var result = RunGenerator(FrequentSource(job, "[Schedule(\"tick\", \"PT5S\")]", "[Schedule(\"tock\", Cron.Every5Seconds)]"));
+        var result = RunGenerator(FrequentSource(job, "[Schedule(\"tick\", \"PT5S\")]", "[Schedule(\"tock\", \"*/5 * * * * *\")]"));
 
         Assert.Empty(result.Diagnostics);
         AssertEmitted(result, "sync");
@@ -913,7 +911,7 @@ public class ManifestGeneratorDiagnosticTests
         "`[Schedule(\"faster\")]` on `[Job(\"sync\")]` fires every `5s`"
     )]
     [InlineData(
-        "[Schedule(\"cron\", Cron.Every5Seconds)]",
+        "[Schedule(\"cron\", \"*/5 * * * * *\")]",
         "[Schedule(\"fast\", \"PT30S\")]",
         "`[Schedule(\"fast\")]` on `[Job(\"sync\")]` fires every `PT30S`"
     )]
@@ -1193,7 +1191,7 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("[Job(\"huge-iso\", Deadline = \"PT300000000H\")]")]
     [InlineData("[Job(\"huge-iso\", JobRetention = \"PT300000000H\")]")]
     [InlineData(
-        "[Job(\"huge-iso\")] [Schedule(\"tick\", Cron.Hourly, ExpireAfter = \"PT300000000H\", ExpireAction = ScheduleExpireActionCode.Continue)]"
+        "[Job(\"huge-iso\")] [Schedule(\"tick\", \"0 * * * *\", ExpireAfter = \"PT300000000H\", ExpireAction = ScheduleExpireActionCode.Continue)]"
     )]
     public void An_iso_duration_too_long_for_a_timespan_errors_ACTA0105_instead_of_crashing(string attributes)
     {
@@ -1500,7 +1498,7 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("[Job(\"no-timeout\", ExecutionTimeout = \"never\")]")]
     [InlineData("[Job(\"no-deadline\", Deadline = \"never\")]")]
     [InlineData(
-        "[Job(\"no-expiry\")] [Schedule(\"tick\", Cron.Hourly, ExpireAfter = \"never\", ExpireAction = ScheduleExpireActionCode.Continue)]"
+        "[Job(\"no-expiry\")] [Schedule(\"tick\", \"0 * * * *\", ExpireAfter = \"never\", ExpireAction = ScheduleExpireActionCode.Continue)]"
     )]
     public void Never_is_refused_for_every_duration_but_JobRetention_ACTA0105(string attributes)
     {
@@ -1532,7 +1530,7 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Schedule("orphan", Cron.Hourly)]
+                [Schedule("orphan", "0 * * * *")]
                 public static void Run() { }
             }
             """
@@ -1552,8 +1550,8 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("dup-schedule")]
-                [Schedule("tick", Cron.Hourly)]
-                [Schedule("tick", Cron.Daily)]
+                [Schedule("tick", "0 * * * *")]
+                [Schedule("tick", "0 0 * * *")]
                 public static void Run() { }
             }
             """
@@ -1573,7 +1571,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("bad-schedule-name")]
-                [Schedule("Every Morning", Cron.Daily)]
+                [Schedule("Every Morning", "0 0 * * *")]
                 public static void Run() { }
             }
             """
@@ -1613,7 +1611,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("blank-environment")]
-                [Schedule("tick", Cron.Hourly, Environments = new[] { "production", " " })]
+                [Schedule("tick", "0 * * * *", Environments = new[] { "production", " " })]
                 public static void Run() { }
             }
             """
@@ -1637,7 +1635,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("no-capacity", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-                [Schedule("tick", Cron.Hourly, MaxOutstanding = {{maxOutstanding}})]
+                [Schedule("tick", "0 * * * *", MaxOutstanding = {{maxOutstanding}})]
                 public static void Run() { }
             }
             """
@@ -1660,7 +1658,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("bad-full-behavior", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-                [Schedule("tick", Cron.Hourly, FullBehavior = {{behavior}})]
+                [Schedule("tick", "0 * * * *", FullBehavior = {{behavior}})]
                 public static void Run() { }
             }
             """
@@ -1682,7 +1680,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("slot-capacity"{{delivery}})]
-                [Schedule("tick", Cron.Hourly, MaxOutstanding = 3)]
+                [Schedule("tick", "0 * * * *", MaxOutstanding = 3)]
                 public static void Run() { }
             }
             """
@@ -1703,11 +1701,11 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("per-occurrence", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-                [Schedule("tick", Cron.Hourly, MaxOutstanding = 3, FullBehavior = ScheduleFullBehaviorCode.Skip)]
+                [Schedule("tick", "0 * * * *", MaxOutstanding = 3, FullBehavior = ScheduleFullBehaviorCode.Skip)]
                 public static void PerOccurrence() { }
 
                 [Job("permanent")]
-                [Schedule("tock", Cron.Hourly)]
+                [Schedule("tock", "0 * * * *")]
                 public static void Permanent() { }
             }
             """
@@ -1736,7 +1734,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("catch-up", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-                [Schedule("tick", Cron.Hourly, MisfireStrategy = MisfireStrategyCode.{{strategy}})]
+                [Schedule("tick", "0 * * * *", MisfireStrategy = MisfireStrategyCode.{{strategy}})]
                 public static void Run() { }
             }
             """
@@ -1759,7 +1757,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("bad-misfire")]
-                [Schedule("tick", Cron.Hourly, MisfireStrategy = {{strategy}})]
+                [Schedule("tick", "0 * * * *", MisfireStrategy = {{strategy}})]
                 public static void Run() { }
             }
             """
@@ -1779,11 +1777,11 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("expiring", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-                [Schedule("tick", Cron.Hourly, ExpireAfter = "1h", ExpireAction = ScheduleExpireActionCode.Continue)]
+                [Schedule("tick", "0 * * * *", ExpireAfter = "1h", ExpireAction = ScheduleExpireActionCode.Continue)]
                 public static void Expiring() { }
 
                 [Job("lasting")]
-                [Schedule("tock", Cron.Hourly)]
+                [Schedule("tock", "0 * * * *")]
                 public static void Lasting() { }
             }
             """
@@ -1812,7 +1810,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("half-expiring")]
-                [Schedule("tick", Cron.Hourly, {{expiration}})]
+                [Schedule("tick", "0 * * * *", {{expiration}})]
                 public static void Run() { }
             }
             """
@@ -1832,7 +1830,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("expiring")]
-                [Schedule("tick", Cron.Hourly, ExpireAfter = "soon", ExpireAction = ScheduleExpireActionCode.Continue)]
+                [Schedule("tick", "0 * * * *", ExpireAfter = "soon", ExpireAction = ScheduleExpireActionCode.Continue)]
                 public static void Run() { }
             }
             """
@@ -1885,7 +1883,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("support-sweep")]
-                [Schedule("tick", Cron.Hourly, Availability = "office-hours")]
+                [Schedule("tick", "0 * * * *", Availability = "office-hours")]
                 public static void Run() { }
             }
             """,
@@ -1901,12 +1899,12 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Theory]
-    [InlineData("\"tick\", Cron.Hourly, Calendar = \"pay-days\"")]
+    [InlineData("\"tick\", \"0 * * * *\", Calendar = \"pay-days\"")]
     [InlineData("\"tick\"")]
     [InlineData("\"tick\", Calendar = \" \"")]
     [InlineData("\"tick\", Calendar = \"Pay Days\"")]
-    [InlineData("\"tick\", Cron.Hourly, Availability = \"\"")]
-    [InlineData("\"tick\", Cron.Hourly, Availability = \"Office Hours\"")]
+    [InlineData("\"tick\", \"0 * * * *\", Availability = \"\"")]
+    [InlineData("\"tick\", \"0 * * * *\", Availability = \"Office Hours\"")]
     public void An_incomplete_schedule_source_errors_ACTA0127(string arguments)
     {
         var result = RunGenerator(
@@ -1941,7 +1939,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("year-end")]
-                [Schedule("push", Cron.Hourly, StartAtUtc = "2027-12-01T00:00:00Z", EndBeforeUtc = "2028-01-01T00:00:00Z")]
+                [Schedule("push", "0 * * * *", StartAtUtc = "2027-12-01T00:00:00Z", EndBeforeUtc = "2028-01-01T00:00:00Z")]
                 public static void Run() { }
             }
             """,
@@ -1970,7 +1968,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("from-launch")]
-                [Schedule("tick", Cron.Hourly, StartAtUtc = "2027-12-01T00:00:00Z")]
+                [Schedule("tick", "0 * * * *", StartAtUtc = "2027-12-01T00:00:00Z")]
                 public static void Run() { }
             }
             """,
@@ -2002,7 +2000,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("half-bounded")]
-                [Schedule("tick", Cron.Hourly, {{bounds}})]
+                [Schedule("tick", "0 * * * *", {{bounds}})]
                 public static void Run() { }
             }
             """
@@ -2130,7 +2128,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("described")]
-                [Schedule("tick", Cron.Hourly, Description = "first line\nsecond \"line\"")]
+                [Schedule("tick", "0 * * * *", Description = "first line\nsecond \"line\"")]
                 public static void Run() { }
             }
             """
@@ -2138,32 +2136,6 @@ public class ManifestGeneratorDiagnosticTests
 
         Assert.Empty(result.Diagnostics);
         Assert.DoesNotContain(result.GeneratedTrees.SelectMany(t => t.GetDiagnostics()), d => d.Severity == DiagnosticSeverity.Error);
-    }
-
-    [Fact]
-    public void Every_Cron_constant_passes_expression_validation()
-    {
-        foreach (var field in typeof(Cron).GetFields().Where(f => f.IsLiteral))
-        {
-            var expression = (string)field.GetRawConstantValue()!;
-            var result = RunGenerator(
-                $$"""
-                using Acta;
-                namespace GenTests;
-
-                public static class Handler
-                {
-                    [Job("cron-constant")]
-                    [Schedule("tick", "{{expression}}")]
-                    public static void Run() { }
-                }
-                """
-            );
-
-            // The seconds constants still warn ACTA0108, which speaks to their rate.
-            var raised = result.Diagnostics.Where(d => d.Id != "ACTA0108").ToArray();
-            Assert.True(raised.Length == 0, $"Cron.{field.Name} (\"{expression}\") raised {string.Join(", ", raised.Select(d => d.Id))}");
-        }
     }
 
     // ACTA0123: scheduled input not constructible
@@ -2181,7 +2153,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("scheduled-bad-input")]
-                [Schedule("tick", Cron.Hourly)]
+                [Schedule("tick", "0 * * * *")]
                 public static void Run(Input input) { }
             }
             """
@@ -2602,7 +2574,7 @@ public class ManifestGeneratorDiagnosticTests
     {
         var names = jobNames.Split(',');
         var handlers = string.Concat(
-            names.Select((name, i) => $"[Job(\"{name}\")] [Schedule(\"tick\", Cron.Hourly)] public static void Run{i}() {{ }}\n")
+            names.Select((name, i) => $"[Job(\"{name}\")] [Schedule(\"tick\", \"0 * * * *\")] public static void Run{i}() {{ }}\n")
         );
         var result = RunGenerator(
             $$"""
@@ -2717,7 +2689,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("daily-report")]
-                [Schedule("nightly", Cron.Daily)]
+                [Schedule("nightly", "0 0 * * *")]
                 public static void Run() { }
             }
             """
@@ -2739,7 +2711,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("daily-report")]
-                [Schedule("nightly", Cron.Daily)]
+                [Schedule("nightly", "0 0 * * *")]
                 public static void Run() { }
             }
             """
@@ -2760,7 +2732,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("catch-up-job")]
-                [Schedule("nightly", Cron.Daily, MisfireStrategy = MisfireStrategyCode.CatchUpOnce)]
+                [Schedule("nightly", "0 0 * * *", MisfireStrategy = MisfireStrategyCode.CatchUpOnce)]
                 public static void Run() { }
             }
             """

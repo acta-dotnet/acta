@@ -544,16 +544,17 @@ restates code loses nothing - the code still says it. The homes, in order of pre
    behavior, gotchas - written for the IntelliSense reader; that is the product surface. Internal
    members get a tight `<summary>` only (no `<param>`/`<returns>`/`<remarks>` scaffolding unless a
    tag carries a contract that fits nowhere else), stating only claims the code cannot make. A wire
-   record, a record whose name `docs/reference/openapi.json` lists as a schema, is the HTTP contract's
-   surface whether public or internal: a member's meaning is its `<param>` line, which the contract
-   generator writes as the property's description.
+   DTO, a type whose name `docs/reference/openapi.json` lists as a schema, is the HTTP contract's
+   surface whether public or internal: each member's meaning is written as a property `<summary>`
+   (or a `<param>` line on positional records), which the contract generator writes as the
+   property's description.
 3. **A plain `//` comment inside a method body** stating a claim the code cannot make: an
    invariant, a concurrency or lease contract, an external constraint, a
    why-not-the-obvious-alternative. A few lines at most. `//` never sits on a declaration and `///`
    never appears inside a body, with one structural exception: a comment on one attribute inside an
    attribute list, or on one parameter inside a positional-record parameter list, stays `//`,
-   because `///` has no valid target there (CS1587). On a wire record such a note on one member
-   belongs in that member's `<param>`.
+   because `///` has no valid target there (CS1587). On a wire DTO such a note on one member
+   belongs in that member's `<summary>` (or `<param>` on a positional record).
 4. **A doc file.** Anything needing paragraphs goes to this file or `docs/architecture-decisions.md` (contributors) or
    `llms.txt` (consumers).
 
@@ -573,7 +574,7 @@ comments that restate the test name or the arrange block.
 comment text (no em dashes, arrows, emoji), no comment that names a date, a release candidate, a review, or a CI run,
 no `<remarks>` on internal types (zero exceptions), no stale markers (TODO, "not yet", "placeholder"), no `//`
 line comments on public/internal/protected declarations (use `///` XML docs), and XML doc blocks of 8 lines or less
-(wire-record `<param>` lines excluded) across the core and SQL providers. Run that test class after any comment pass.
+(wire-DTO `<param>` lines excluded) across the core and SQL providers. Run that test class after any comment pass.
 
 ## C# engineering conventions
 

@@ -49,7 +49,7 @@ internal sealed class RetentionJob(
         AlertProfile = AlertProfileCode.SysCritical,
         Backoff = SystemJobs.Backoff
     )]
-    [Schedule("default", Cron.Hourly)]
+    [Schedule("default", "0 * * * *")]
     public async Task Handle(JobContext ctx, CancellationToken ct)
     {
         var swept = await SweepAsync(
@@ -115,7 +115,16 @@ internal sealed class RetentionJob(
                 while (jobs < deleteBudget)
                 {
                     ct.ThrowIfCancellationRequested();
-                    var walked = await maintenance.PurgeExpiredJobsAsync(jobsBatch with { After = cursor }, ct);
+                    var walked = await maintenance.PurgeExpiredJobsAsync(
+                        new PurgeExpiredJobsCommand(
+                            jobsBatch.NamespaceId,
+                            jobsBatch.CutoffUtc,
+                            jobsBatch.BatchSize,
+                            cursor,
+                            jobsBatch.ProtectedJobIdsJson
+                        ),
+                        ct
+                    );
                     jobs = checked(jobs + walked.Purged);
                     cursor = walked.Next;
                     if (cursor is null || walking.Elapsed >= command.JobsWalkBudget)
@@ -244,7 +253,14 @@ internal sealed class RetentionJob(
             async () =>
             {
                 var purged = await maintenance.PurgeExpiredEventsAsync(batch, ct);
-                batch = batch with { AfterCreatedUtc = purged.LastCreatedUtc, AfterEventId = purged.LastEventId };
+                batch = new PurgeExpiredEventsCommand(
+                    batch.NamespaceId,
+                    batch.CutoffUtc,
+                    batch.BatchSize,
+                    purged.LastCreatedUtc,
+                    purged.LastEventId,
+                    batch.ProtectedJobIdsJson
+                );
                 return purged.Purged;
             },
             count,

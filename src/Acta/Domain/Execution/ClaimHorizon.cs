@@ -8,4 +8,14 @@ namespace Acta;
 /// exists; a value at or before <c>DbNowUtc</c> means due rows were transiently locked away (SKIP LOCKED), so the
 /// caller retries after a short floor rather than sleeping out the safety interval. Both instants are DB-sourced.
 /// </summary>
-internal readonly record struct ClaimHorizon(DateTime DbNowUtc, DateTime? NextReadyAtUtc);
+internal readonly struct ClaimHorizon
+{
+    public readonly DateTime DbNowUtc;
+    public readonly DateTime? NextReadyAtUtc;
+
+    public ClaimHorizon(DateTime DbNowUtc, DateTime? NextReadyAtUtc)
+    {
+        this.DbNowUtc = DbNowUtc;
+        this.NextReadyAtUtc = NextReadyAtUtc;
+    }
+}

@@ -6,4 +6,14 @@ namespace Acta;
 /// command's park instant - the age the rejection reports to the operator.
 /// </summary>
 [DbProjection]
-internal sealed record ParkOutboxSignalResponse(byte Action, DateTime? PendingSinceUtc);
+internal sealed class ParkOutboxSignalResponse
+{
+    public readonly byte Action;
+    public readonly DateTime? PendingSinceUtc;
+
+    public ParkOutboxSignalResponse(byte Action, DateTime? PendingSinceUtc)
+    {
+        this.Action = Action;
+        this.PendingSinceUtc = PendingSinceUtc;
+    }
+}

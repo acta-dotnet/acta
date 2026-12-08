@@ -8,23 +8,56 @@ namespace Acta;
 /// deploy and rolls it back. Actor is a control's --actor, or null when omitted (the runner then
 /// records the operating system's user name).
 /// </summary>
-internal sealed record CliCommand(
-    CliVerb Verb,
-    string? Target,
-    string? SignalName,
-    string? SignalValue,
-    string? Reason,
-    string? Namespace,
-    bool Json,
-    int? Take = null,
-    string? Cursor = null,
-    bool Break = false,
-    bool Force = false,
-    string? Actor = null,
-    bool DryRun = false,
-    CliScheduleOptions? Schedule = null
-)
+internal sealed class CliCommand
 {
+    public readonly CliVerb Verb;
+    public readonly string? Target;
+    public readonly string? SignalName;
+    public readonly string? SignalValue;
+    public readonly string? Reason;
+    public readonly string? Namespace;
+    public readonly bool Json;
+    public readonly int? Take;
+    public readonly string? Cursor;
+    public readonly bool Break;
+    public readonly bool Force;
+    public readonly string? Actor;
+    public readonly bool DryRun;
+    public readonly CliScheduleOptions? Schedule;
+
+    public CliCommand(
+        CliVerb Verb,
+        string? Target,
+        string? SignalName,
+        string? SignalValue,
+        string? Reason,
+        string? Namespace,
+        bool Json,
+        int? Take = null,
+        string? Cursor = null,
+        bool Break = false,
+        bool Force = false,
+        string? Actor = null,
+        bool DryRun = false,
+        CliScheduleOptions? Schedule = null
+    )
+    {
+        this.Verb = Verb;
+        this.Target = Target;
+        this.SignalName = SignalName;
+        this.SignalValue = SignalValue;
+        this.Reason = Reason;
+        this.Namespace = Namespace;
+        this.Json = Json;
+        this.Take = Take;
+        this.Cursor = Cursor;
+        this.Break = Break;
+        this.Force = Force;
+        this.Actor = Actor;
+        this.DryRun = DryRun;
+        this.Schedule = Schedule;
+    }
+
     /// <summary>Whether the verb only reads the ledger: nothing it runs writes, so its database can be opened read-only.</summary>
     public bool IsRead =>
         Verb

@@ -34,4 +34,16 @@ internal sealed class RestartJobHandler(GetJobIdHandler getJobId, IDbSession ses
 
 /// <summary>The (action, status_code, version) row a restart answers.</summary>
 [DbProjection]
-internal sealed record RestartJobRow(ControlAction Action, JobStatusCode? Status, long? Version);
+internal sealed class RestartJobRow
+{
+    public readonly ControlAction Action;
+    public readonly JobStatusCode? Status;
+    public readonly long? Version;
+
+    public RestartJobRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    {
+        this.Action = Action;
+        this.Status = Status;
+        this.Version = Version;
+    }
+}

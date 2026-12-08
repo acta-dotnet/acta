@@ -5,11 +5,29 @@ namespace Acta;
 /// whether it is draining, and the recovery interval when this worker takes its namespace's recovery pass (null when it
 /// runs no recovery).
 /// </summary>
-internal sealed record ExtendWorkerLeasesCommand(
-    int WorkerId,
-    int LeaseTtlSeconds,
-    bool Draining,
-    IReadOnlyList<(long JobId, long ExecutionNumber)> Executions,
-    IReadOnlyList<LockToken> Locks,
-    int? RecoveryIntervalSeconds = null
-);
+internal sealed class ExtendWorkerLeasesCommand
+{
+    public readonly int WorkerId;
+    public readonly int LeaseTtlSeconds;
+    public readonly bool Draining;
+    public readonly IReadOnlyList<(long JobId, long ExecutionNumber)> Executions;
+    public readonly IReadOnlyList<LockToken> Locks;
+    public readonly int? RecoveryIntervalSeconds;
+
+    public ExtendWorkerLeasesCommand(
+        int WorkerId,
+        int LeaseTtlSeconds,
+        bool Draining,
+        IReadOnlyList<(long JobId, long ExecutionNumber)> Executions,
+        IReadOnlyList<LockToken> Locks,
+        int? RecoveryIntervalSeconds = null
+    )
+    {
+        this.WorkerId = WorkerId;
+        this.LeaseTtlSeconds = LeaseTtlSeconds;
+        this.Draining = Draining;
+        this.Executions = Executions;
+        this.Locks = Locks;
+        this.RecoveryIntervalSeconds = RecoveryIntervalSeconds;
+    }
+}

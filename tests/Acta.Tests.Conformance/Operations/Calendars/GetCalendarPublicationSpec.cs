@@ -40,7 +40,9 @@ public sealed class GetCalendarPublicationSpec : ActaStorageTestBase<Conformance
         );
         var handler = Services.GetRequiredService<GetCalendarPublicationHandler>();
 
-        var (current, candidate) = await handler.HandleAsync(new GetCalendarPublicationQuery(TestNamespace, calendar.CalendarName, 3), ct);
+        var publication = await handler.HandleAsync(new GetCalendarPublicationQuery(TestNamespace, calendar.CalendarName, 3), ct);
+        var current = publication.Current;
+        var candidate = publication.Candidate;
 
         Assert.NotNull(current);
         Assert.NotNull(candidate);

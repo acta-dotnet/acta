@@ -3,19 +3,46 @@ using System.Text.Json.Serialization;
 namespace Acta;
 
 /// <summary>A direct child of the focused Job, linkable to its own detail view.</summary>
-/// <param name="JobId">The job's internal id; the JSON omits it and carries jobRef.</param>
-/// <param name="JobRef">The job's ref; on a named ledger, its address.</param>
-/// <param name="JobName">The name of the job's definition.</param>
-/// <param name="Status">The job's status.</param>
-/// <param name="CreatedAtUtc">When the row was created, in UTC.</param>
-/// <param name="ModifiedAtUtc">When the row last changed, in UTC.</param>
-/// <param name="ChildName">The name the parent gave the child, the call's name or {map}/{key}; null for one it gave none.</param>
-public sealed record GetJobLineageMapChild(
-    [property: JsonIgnore] long JobId,
-    JobRef JobRef,
-    string JobName,
-    JobStatusCode Status,
-    DateTime CreatedAtUtc,
-    DateTime ModifiedAtUtc,
-    string? ChildName = null
-);
+public sealed class GetJobLineageMapChild
+{
+    /// <summary>The job's internal id; the JSON omits it and carries jobRef.</summary>
+    [JsonIgnore]
+    public long JobId { get; init; }
+
+    /// <summary>The job's ref; on a named ledger, its address.</summary>
+    public JobRef JobRef { get; init; }
+
+    /// <summary>The name of the job's definition.</summary>
+    public string JobName { get; init; }
+
+    /// <summary>The job's status.</summary>
+    public JobStatusCode Status { get; init; }
+
+    /// <summary>When the row was created, in UTC.</summary>
+    public DateTime CreatedAtUtc { get; init; }
+
+    /// <summary>When the row last changed, in UTC.</summary>
+    public DateTime ModifiedAtUtc { get; init; }
+
+    /// <summary>The name the parent gave the child, the call's name or {map}/{key}; null for one it gave none.</summary>
+    public string? ChildName { get; init; }
+
+    public GetJobLineageMapChild(
+        long JobId,
+        JobRef JobRef,
+        string JobName,
+        JobStatusCode Status,
+        DateTime CreatedAtUtc,
+        DateTime ModifiedAtUtc,
+        string? ChildName = null
+    )
+    {
+        this.JobId = JobId;
+        this.JobRef = JobRef;
+        this.JobName = JobName;
+        this.Status = Status;
+        this.CreatedAtUtc = CreatedAtUtc;
+        this.ModifiedAtUtc = ModifiedAtUtc;
+        this.ChildName = ChildName;
+    }
+}

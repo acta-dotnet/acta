@@ -96,19 +96,21 @@ public sealed class DuplicateShapeTests
     // Only what the type declares itself: a derived type or an interface implementation repeats a shape on purpose.
     private static List<string> Shape(Type type)
     {
-        var declared = type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+        var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Where(property => property.GetIndexParameters().Length == 0)
             .ToList();
-        if (declared.Count < MinProperties)
+        var fields = type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+        if (properties.Count + fields.Length < MinProperties)
         {
             return [];
         }
         var implemented = type.GetInterfaces().SelectMany(contract => type.GetInterfaceMap(contract).TargetMethods).ToHashSet();
         return
         [
-            .. declared
+            .. properties
                 .Where(property => !implemented.Contains(property.GetMethod!))
                 .Select(property => property.Name.ToUpperInvariant())
+                .Concat(fields.Select(field => field.Name.ToUpperInvariant()))
                 .Order(StringComparer.Ordinal),
         ];
     }

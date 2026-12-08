@@ -47,7 +47,18 @@ internal sealed class GetJobCheckpointValueHandler(GetJobIdHandler getJobId, IDb
 /// holds none.
 /// </summary>
 [DbProjection]
-internal sealed record GetJobCheckpointValueRow(byte ValueFormatId, DateTime ModifiedAtUtc, byte[] Value)
+internal sealed class GetJobCheckpointValueRow
 {
+    public readonly byte ValueFormatId;
+    public readonly DateTime ModifiedAtUtc;
+    public readonly byte[] Value;
+
+    public GetJobCheckpointValueRow(byte ValueFormatId, DateTime ModifiedAtUtc, byte[] Value)
+    {
+        this.ValueFormatId = ValueFormatId;
+        this.ModifiedAtUtc = ModifiedAtUtc;
+        this.Value = Value;
+    }
+
     public JobPayload Payload => JobPayload.Trusted(JobPayloadFormat.ForId(ValueFormatId), Value);
 }

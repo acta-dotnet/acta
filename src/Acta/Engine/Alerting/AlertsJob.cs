@@ -94,7 +94,7 @@ internal sealed class AlertsJob(
         AlertProfile = AlertProfileCode.SysCritical,
         Backoff = SystemJobs.Backoff
     )]
-    [Schedule("default", Cron.EveryMinute)]
+    [Schedule("default", "* * * * *")]
     public async Task Handle(JobContext ctx, CancellationToken ct)
     {
         // The database clock is read once, here, and every settlement below stamps itself from that

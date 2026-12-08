@@ -3,10 +3,26 @@ using System.Text.Json.Serialization;
 namespace Acta;
 
 /// <summary>What resuming a job did, and the job's status and version after the attempt.</summary>
-/// <param name="JobId">The job's internal id; the JSON omits it.</param>
-/// <param name="Action">What the call did: applied; rejected, when the job's status refuses it; version-conflict, when expectedVersion is stale; or not-found.</param>
-/// <param name="Status">The job's status after the call; null when the job was not found.</param>
-/// <param name="Version">The job's version after the call; on a version conflict, the version it has now; null when the job was not
-/// found.</param>
-public sealed record ResumeJobResponse([property: JsonIgnore] long JobId, ControlAction Action, JobStatusCode? Status, long? Version)
-    : IJobControlResponse;
+public sealed class ResumeJobResponse : IJobControlResponse
+{
+    /// <summary>The job's internal id; the JSON omits it.</summary>
+    [JsonIgnore]
+    public long JobId { get; init; }
+
+    /// <summary>What the call did: applied; rejected, when the job's status refuses it; version-conflict, when expectedVersion is stale; or not-found.</summary>
+    public ControlAction Action { get; init; }
+
+    /// <summary>The job's status after the call; null when the job was not found.</summary>
+    public JobStatusCode? Status { get; init; }
+
+    /// <summary>The job's version after the call; on a version conflict, the version it has now; null when the job was not found.</summary>
+    public long? Version { get; init; }
+
+    public ResumeJobResponse(long JobId, ControlAction Action, JobStatusCode? Status, long? Version)
+    {
+        this.JobId = JobId;
+        this.Action = Action;
+        this.Status = Status;
+        this.Version = Version;
+    }
+}

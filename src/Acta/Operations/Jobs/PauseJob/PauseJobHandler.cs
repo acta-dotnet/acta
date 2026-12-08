@@ -32,4 +32,18 @@ internal sealed class PauseJobHandler(GetJobIdHandler getJobId, IDbSession sessi
 
 /// <summary>The pause routine's row: the outcome, and whether pausing the lane's running member promoted the next one.</summary>
 [DbProjection]
-internal sealed record PauseJobRow(ControlAction Action, JobStatusCode? Status, long? Version, bool LanePromoted);
+internal sealed class PauseJobRow
+{
+    public readonly ControlAction Action;
+    public readonly JobStatusCode? Status;
+    public readonly long? Version;
+    public readonly bool LanePromoted;
+
+    public PauseJobRow(ControlAction Action, JobStatusCode? Status, long? Version, bool LanePromoted)
+    {
+        this.Action = Action;
+        this.Status = Status;
+        this.Version = Version;
+        this.LanePromoted = LanePromoted;
+    }
+}

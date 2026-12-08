@@ -41,4 +41,14 @@ internal sealed class ClearJobSignalHandler(IDbSession session, GetJobHandler ge
 
 /// <summary>The (action, status_code) row a clear answers; it carries no version.</summary>
 [DbProjection]
-internal sealed record ClearJobSignalRow(ControlAction Action, JobStatusCode? Status);
+internal sealed class ClearJobSignalRow
+{
+    public readonly ControlAction Action;
+    public readonly JobStatusCode? Status;
+
+    public ClearJobSignalRow(ControlAction Action, JobStatusCode? Status)
+    {
+        this.Action = Action;
+        this.Status = Status;
+    }
+}

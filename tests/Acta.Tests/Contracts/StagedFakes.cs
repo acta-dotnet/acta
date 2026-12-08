@@ -85,7 +85,11 @@ internal static class StagedFakes
             );
 
         var listJobs = fakes.Jobs.List;
-        fakes.Jobs.List = async (query, ct) => await listJobs(query, ct) with { Items = [JobItem] };
+        fakes.Jobs.List = async (query, ct) =>
+        {
+            var page = await listJobs(query, ct);
+            return new ListJobsResponse([JobItem], page.NextCursor, page.HasMore, page.PageSize, page.TotalCount);
+        };
         var definitions = fakes.Definitions.List;
         fakes.Definitions.List = (query, ct) => definitions(query with { JobNamespace = "billing" }, ct);
 
@@ -95,19 +99,19 @@ internal static class StagedFakes
         fakes.Namespaces.List = async (query, ct) =>
         {
             var page = await namespaces(query, ct);
-            return page with { Items = Last(page.Items) };
+            return new ListNamespacesResponse(Last(page.Items), page.NextCursor, page.HasMore, page.PageSize, page.TotalCount);
         };
         var calendars = fakes.Calendars.List;
         fakes.Calendars.List = async (query, ct) =>
         {
             var page = await calendars(query, ct);
-            return page with { Items = First(page.Items) };
+            return new ListCalendarsResponse(First(page.Items), page.NextCursor, page.HasMore, page.PageSize, page.TotalCount);
         };
         var tags = fakes.Tags.List;
         fakes.Tags.List = async (query, ct) =>
         {
             var page = await tags(query, ct);
-            return page with { Items = First(page.Items) };
+            return new ListTagsResponse(First(page.Items), page.NextCursor, page.HasMore, page.PageSize, page.TotalCount);
         };
 
         // The errors the document's examples provoke beyond the fakes' own, each as production answers it: the overview
@@ -176,7 +180,7 @@ internal static class StagedFakes
             var result = await saveDraft(calendar, role, definition, expectedLatestVersion, reason, actor, ct);
             if (result.Action == ControlAction.Applied && !savedDrafts.Add((calendar, definition)))
             {
-                return result with { Action = ControlAction.AlreadyInState };
+                return new SaveCalendarDraftResponse(ControlAction.AlreadyInState, result.Version, result.ContentHash, result.Problems);
             }
             return result;
         };

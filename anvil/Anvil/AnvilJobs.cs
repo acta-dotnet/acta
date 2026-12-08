@@ -317,7 +317,7 @@ public static class PulseJob
     // sweep), so the dashboard always has live recurring executions to show.
     [Job("pulse")]
     [Schedule("pulse", "PT1M")]
-    [Schedule("cron-sweep", Cron.Every5Minutes)]
+    [Schedule("cron-sweep", "*/5 * * * *")]
     public static void Handle(Pulse input) { }
 }
 

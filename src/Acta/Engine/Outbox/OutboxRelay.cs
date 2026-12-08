@@ -61,17 +61,39 @@ internal sealed class OutboxRelay(
     private readonly ILogger _log = log ?? NullLogger<OutboxRelay>.Instance;
     private readonly int _maxJsonDepth = JobPayload.MaxJsonDepth(serializers);
 
-    private sealed record OutboxGroup(ClaimOutboxRow Representative, IReadOnlyList<ClaimOutboxRow> Rows)
+    private sealed class OutboxGroup
     {
+        public readonly ClaimOutboxRow Representative;
+        public readonly IReadOnlyList<ClaimOutboxRow> Rows;
+
+        public OutboxGroup(ClaimOutboxRow Representative, IReadOnlyList<ClaimOutboxRow> Rows)
+        {
+            this.Representative = Representative;
+            this.Rows = Rows;
+            Ids = Rows.Select(r => r.JobRef).ToList();
+        }
+
         /// <summary>Materialized once at construction (read on both the finalize and release paths).</summary>
-        public IReadOnlyList<Guid> Ids { get; } = Rows.Select(r => r.JobRef).ToList();
+        public IReadOnlyList<Guid> Ids { get; }
     }
 
     /// <summary>
     /// The one verdict a claimed group's pass reaches, which alone decides its source finalization and its accounting.
     /// Error is the message of a rejection or a reconstruction failure.
     /// </summary>
-    private readonly record struct GroupVerdict(OutboxGroup Group, GroupVerdictKind Kind, string? Error = null);
+    private readonly struct GroupVerdict
+    {
+        public readonly OutboxGroup Group;
+        public readonly GroupVerdictKind Kind;
+        public readonly string? Error;
+
+        public GroupVerdict(OutboxGroup Group, GroupVerdictKind Kind, string? Error = null)
+        {
+            this.Group = Group;
+            this.Kind = Kind;
+            this.Error = Error;
+        }
+    }
 
     private enum GroupVerdictKind
     {
@@ -241,9 +263,11 @@ internal sealed class OutboxRelay(
         var quarantines = new List<OutboxQuarantine>();
         var reschedules = new List<OutboxReschedule>();
         var deferredIds = new List<Guid>();
-        foreach (var (group, kind, error) in verdicts)
+        foreach (var verdict in verdicts)
         {
-            switch (kind)
+            var group = verdict.Group;
+            var error = verdict.Error;
+            switch (verdict.Kind)
             {
                 case GroupVerdictKind.Inserted:
                     // The representative relayed one new job and its coalesced members were absorbed.

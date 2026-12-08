@@ -1,4 +1,12 @@
 namespace Acta;
 
 /// <summary>One schedule by its path.</summary>
-internal sealed record GetScheduleQuery(ScheduleLookup Schedule);
+internal sealed class GetScheduleQuery
+{
+    public readonly ScheduleLookup Schedule;
+
+    public GetScheduleQuery(ScheduleLookup Schedule)
+    {
+        this.Schedule = Schedule;
+    }
+}

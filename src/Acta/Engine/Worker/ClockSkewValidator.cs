@@ -102,8 +102,17 @@ internal sealed class ClockSkewValidator(
 /// clock at that point is estimated as the midpoint of the two bracketing local reads; the estimate's uncertainty is
 /// bounded by half the round-trip, which is why the validator keeps the sample with the smallest round-trip.
 /// </summary>
-internal readonly record struct ClockSkewSample(TimeSpan Skew, TimeSpan RoundTrip)
+internal readonly struct ClockSkewSample
 {
+    public readonly TimeSpan Skew;
+    public readonly TimeSpan RoundTrip;
+
+    public ClockSkewSample(TimeSpan Skew, TimeSpan RoundTrip)
+    {
+        this.Skew = Skew;
+        this.RoundTrip = RoundTrip;
+    }
+
     /// <summary>
     /// Build a sample from a DB read bracketed by two local reads. <paramref name="dbNowUtc"/> minus the
     /// local midpoint is the signed skew (positive when the DB clock leads the local clock).

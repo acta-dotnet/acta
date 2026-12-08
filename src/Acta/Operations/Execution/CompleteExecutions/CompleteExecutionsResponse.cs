@@ -1,4 +1,12 @@
 namespace Acta;
 
 /// <summary>One answer per completion of the batch.</summary>
-internal sealed record CompleteExecutionsResponse(IReadOnlyList<CompleteExecutionsRow> Rows);
+internal sealed class CompleteExecutionsResponse
+{
+    public readonly IReadOnlyList<CompleteExecutionsRow> Rows;
+
+    public CompleteExecutionsResponse(IReadOnlyList<CompleteExecutionsRow> Rows)
+    {
+        this.Rows = Rows;
+    }
+}

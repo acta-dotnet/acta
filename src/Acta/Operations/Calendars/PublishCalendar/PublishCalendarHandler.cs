@@ -38,10 +38,12 @@ internal sealed class PublishCalendarHandler(
         PublishCalendarResponse? last = null;
         for (var attempt = 0; attempt <= MaxReplans; attempt++)
         {
-            var (current, candidate) = await family.HandleAsync(
+            var publication = await family.HandleAsync(
                 new GetCalendarPublicationQuery(jobNamespace, calendarName, command.CandidateVersion),
                 ct
             );
+            var current = publication.Current;
+            var candidate = publication.Candidate;
             if (candidate is null)
             {
                 return new PublishCalendarResponse(ControlAction.NotFound, null, [], [], null);
@@ -266,4 +268,14 @@ internal sealed class PublishCalendarHandler(
 
 /// <summary>What the apply answers: the action and the version current when it looked.</summary>
 [DbProjection(ByName = true)]
-internal sealed record PublishCalendarRow(ControlAction Action, int? CurrentVersion);
+internal sealed class PublishCalendarRow
+{
+    public readonly ControlAction Action;
+    public readonly int? CurrentVersion;
+
+    public PublishCalendarRow(ControlAction Action, int? CurrentVersion)
+    {
+        this.Action = Action;
+        this.CurrentVersion = CurrentVersion;
+    }
+}

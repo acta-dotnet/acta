@@ -31,6 +31,6 @@ public static class StoredJsonProbe
 
     /// <summary>A scheduled job, whose definition stores the default input each firing starts from.</summary>
     [Job("stored-json-scheduled")]
-    [Schedule("daily", Cron.Daily)]
+    [Schedule("daily", "0 0 * * *")]
     public static Task Scheduled(StoredDefault input, CancellationToken ct) => Task.CompletedTask;
 }

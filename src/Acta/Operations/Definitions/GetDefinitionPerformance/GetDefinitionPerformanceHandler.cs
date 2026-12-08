@@ -221,11 +221,29 @@ internal sealed class GetDefinitionPerformanceHandler(GetDefinitionIdHandler get
 /// counts the executions that recorded no wait.
 /// </summary>
 [DbProjection]
-internal sealed record GetDefinitionPerformanceRow(
-    int IntervalNumber,
-    EventCode EventCode,
-    int? DurationGroupMs,
-    int? WaitGroupMs,
-    long ExecutionCount,
-    DateTime OldestAtUtc
-);
+internal sealed class GetDefinitionPerformanceRow
+{
+    public readonly int IntervalNumber;
+    public readonly EventCode EventCode;
+    public readonly int? DurationGroupMs;
+    public readonly int? WaitGroupMs;
+    public readonly long ExecutionCount;
+    public readonly DateTime OldestAtUtc;
+
+    public GetDefinitionPerformanceRow(
+        int IntervalNumber,
+        EventCode EventCode,
+        int? DurationGroupMs,
+        int? WaitGroupMs,
+        long ExecutionCount,
+        DateTime OldestAtUtc
+    )
+    {
+        this.IntervalNumber = IntervalNumber;
+        this.EventCode = EventCode;
+        this.DurationGroupMs = DurationGroupMs;
+        this.WaitGroupMs = WaitGroupMs;
+        this.ExecutionCount = ExecutionCount;
+        this.OldestAtUtc = OldestAtUtc;
+    }
+}

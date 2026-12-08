@@ -152,25 +152,69 @@ internal sealed class GetJobLineageMapHandler(GetJobIdHandler getJobId, IDbSessi
 }
 
 /// <summary>The five result sets the lineage read returns for one focused Job; the job nodes bind the public models.</summary>
-internal sealed record GetJobLineageMapRows(
-    GetJobLineageMapNode Focus,
-    IReadOnlyList<GetJobLineageMapNode> Ancestors,
-    IReadOnlyList<GetJobLineageMapStepRow> Steps,
-    IReadOnlyList<GetJobLineageMapCheckpointRow> Checkpoints,
-    IReadOnlyList<GetJobLineageMapChild> Children
-);
+internal sealed class GetJobLineageMapRows
+{
+    public readonly GetJobLineageMapNode Focus;
+    public readonly IReadOnlyList<GetJobLineageMapNode> Ancestors;
+    public readonly IReadOnlyList<GetJobLineageMapStepRow> Steps;
+    public readonly IReadOnlyList<GetJobLineageMapCheckpointRow> Checkpoints;
+    public readonly IReadOnlyList<GetJobLineageMapChild> Children;
+
+    public GetJobLineageMapRows(
+        GetJobLineageMapNode Focus,
+        IReadOnlyList<GetJobLineageMapNode> Ancestors,
+        IReadOnlyList<GetJobLineageMapStepRow> Steps,
+        IReadOnlyList<GetJobLineageMapCheckpointRow> Checkpoints,
+        IReadOnlyList<GetJobLineageMapChild> Children
+    )
+    {
+        this.Focus = Focus;
+        this.Ancestors = Ancestors;
+        this.Steps = Steps;
+        this.Checkpoints = Checkpoints;
+        this.Children = Children;
+    }
+}
 
 /// <summary>One <c>steps</c> row of the focused Job for the lineage read, in SELECT order.</summary>
 [DbProjection]
-internal sealed record GetJobLineageMapStepRow(string StepName, StepStatusCode Status);
+internal sealed class GetJobLineageMapStepRow
+{
+    public readonly string StepName;
+    public readonly StepStatusCode Status;
+
+    public GetJobLineageMapStepRow(string StepName, StepStatusCode Status)
+    {
+        this.StepName = StepName;
+        this.Status = Status;
+    }
+}
 
 /// <summary>One <c>checkpoints</c> row of the focused Job for the lineage read, in SELECT order; a child latch carries its child's ref and name.</summary>
 [DbProjection]
-internal sealed record GetJobLineageMapCheckpointRow(
-    CheckpointKindCode Kind,
-    string CheckpointName,
-    CheckpointStatusCode? Status,
-    DateTime? DueAtUtc,
-    JobRef? ChildJobRef = null,
-    string? ChildName = null
-);
+internal sealed class GetJobLineageMapCheckpointRow
+{
+    public readonly CheckpointKindCode Kind;
+    public readonly string CheckpointName;
+    public readonly CheckpointStatusCode? Status;
+    public readonly DateTime? DueAtUtc;
+    public readonly JobRef? ChildJobRef;
+    public readonly string? ChildName;
+
+    public GetJobLineageMapCheckpointRow(
+        CheckpointKindCode Kind,
+        string CheckpointName,
+        CheckpointStatusCode? Status,
+        DateTime? DueAtUtc,
+        JobRef? ChildJobRef = null,
+        string? ChildName = null
+    )
+    {
+        this.Kind = Kind;
+        this.CheckpointName = CheckpointName;
+        this.Status = Status;
+        this.DueAtUtc = DueAtUtc;
+        this.ChildJobRef = ChildJobRef;
+        this.ChildName = ChildName;
+    }
+}

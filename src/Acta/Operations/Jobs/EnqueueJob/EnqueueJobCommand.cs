@@ -8,10 +8,26 @@ namespace Acta;
 /// <c>Batch</c> is the batch operation that may write the job together with others enqueued at the same moment; null
 /// writes it alone.
 /// </summary>
-internal sealed record EnqueueJobCommand(
-    EnqueueJobRequest Request,
-    DbTransaction? Transaction = null,
-    ExecutionFence? ParentFence = null,
-    Guid? JobRef = null,
-    EnqueueJobsHandler? Batch = null
-);
+internal sealed class EnqueueJobCommand
+{
+    public readonly EnqueueJobRequest Request;
+    public readonly DbTransaction? Transaction;
+    public readonly ExecutionFence? ParentFence;
+    public readonly Guid? JobRef;
+    public readonly EnqueueJobsHandler? Batch;
+
+    public EnqueueJobCommand(
+        EnqueueJobRequest Request,
+        DbTransaction? Transaction = null,
+        ExecutionFence? ParentFence = null,
+        Guid? JobRef = null,
+        EnqueueJobsHandler? Batch = null
+    )
+    {
+        this.Request = Request;
+        this.Transaction = Transaction;
+        this.ParentFence = ParentFence;
+        this.JobRef = JobRef;
+        this.Batch = Batch;
+    }
+}

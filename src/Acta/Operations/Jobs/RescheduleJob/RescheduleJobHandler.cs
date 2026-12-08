@@ -41,4 +41,16 @@ internal sealed class RescheduleJobHandler(GetJobIdHandler getJobId, IDbSession 
 
 /// <summary>The (action, status_code, version) row a reschedule answers.</summary>
 [DbProjection]
-internal sealed record RescheduleJobRow(ControlAction Action, JobStatusCode? Status, long? Version);
+internal sealed class RescheduleJobRow
+{
+    public readonly ControlAction Action;
+    public readonly JobStatusCode? Status;
+    public readonly long? Version;
+
+    public RescheduleJobRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    {
+        this.Action = Action;
+        this.Status = Status;
+        this.Version = Version;
+    }
+}

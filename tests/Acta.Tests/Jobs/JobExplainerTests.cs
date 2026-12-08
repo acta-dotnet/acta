@@ -31,7 +31,9 @@ public class JobExplainerTests
         // Retention deletes workers rows, so a jobs_state/events worker id can outlive its row. The LEFT
         // JOINs then yield neither a ref nor a deployment version while the id still points somewhere.
         bool workerRowPurged = false,
-        DefinitionStatusCode definitionStatus = DefinitionStatusCode.Active
+        DefinitionStatusCode definitionStatus = DefinitionStatusCode.Active,
+        int orphanedExecutions = 0,
+        int failedExecutions = 0
     ) =>
         new(
             JobId: 4821,
@@ -57,7 +59,9 @@ public class JobExplainerTests
             // so the fixture mirrors that.
             LeasedByWorkerRef: workerRowPurged ? null : leasedByWorkerRef ?? (leasedByWorkerId is null ? null : LeaseWorkerRef),
             LastExecutedByWorkerRef: workerRowPurged ? null : lastExecutedByWorkerRef,
-            DefinitionStatus: definitionStatus
+            DefinitionStatus: definitionStatus,
+            OrphanedExecutions: orphanedExecutions,
+            FailedExecutions: failedExecutions
         );
 
     private static ExplainJobRows Data(
@@ -295,7 +299,7 @@ public class JobExplainerTests
     [Fact]
     public void A_success_after_lost_attempts_says_how_many_it_lost()
     {
-        var recovered = Data(Header(JobStatusCode.Succeeded) with { OrphanedExecutions = 1, FailedExecutions = 2 });
+        var recovered = Data(Header(JobStatusCode.Succeeded, orphanedExecutions: 1, failedExecutions: 2));
 
         Assert.Equal("Succeeded after 1 lost lease and 2 failed attempts.", ExplainJobHandler.Explain(recovered, Now).Headline);
         Assert.Equal("Succeeded.", ExplainJobHandler.Explain(Data(Header(JobStatusCode.Succeeded)), Now).Headline);
@@ -464,7 +468,7 @@ public class JobExplainerTests
         var settled = ExplainJobHandler.Explain(
             Data(
                 Header(JobStatusCode.Paused, JobKindCode.Permanent),
-                checkpoints: [firing with { CheckpointStatus = CheckpointStatusCode.Succeeded }]
+                checkpoints: [Checkpoint(CheckpointKindCode.Firing, "sys.firing", CheckpointStatusCode.Succeeded)]
             ),
             Now
         );

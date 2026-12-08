@@ -5,7 +5,7 @@ namespace Acta;
 /// item, in input order. The map waits for every child and returns; it never throws because a child
 /// failed. Call <see cref="ThrowIfAnyFailed"/> to opt into escalation. Construction is gated to the framework.
 /// </summary>
-public record MapOutcome<TKey>
+public class MapOutcome<TKey>
     where TKey : notnull
 {
     internal MapOutcome(IReadOnlyList<MapItemOutcome<TKey>> items) => Items = items;
@@ -43,7 +43,7 @@ public record MapOutcome<TKey>
 /// A <see cref="MapOutcome{TKey}"/> of generated calls of a job with a result: each item's outcome carries its typed
 /// result. Construction is gated to the framework.
 /// </summary>
-public sealed record MapOutcome<TKey, TResult> : MapOutcome<TKey>
+public sealed class MapOutcome<TKey, TResult> : MapOutcome<TKey>
     where TKey : notnull
     where TResult : notnull
 {

@@ -6,8 +6,17 @@ namespace Acta;
 /// The durable-name manifest a definition stores, the text <see cref="JobDescriptor.DurableNames"/> carries, read into
 /// each name's guard by kind and name (<c>none</c> for a name without one) and the kinds whose names were not all read.
 /// </summary>
-internal sealed record DurableNameManifest(IReadOnlyDictionary<(string Kind, string Name), string> Guards, IReadOnlySet<string> Unknown)
+internal sealed class DurableNameManifest
 {
+    public readonly IReadOnlyDictionary<(string Kind, string Name), string> Guards;
+    public readonly IReadOnlySet<string> Unknown;
+
+    public DurableNameManifest(IReadOnlyDictionary<(string Kind, string Name), string> Guards, IReadOnlySet<string> Unknown)
+    {
+        this.Guards = Guards;
+        this.Unknown = Unknown;
+    }
+
     /// <summary>The manifest of a handler no generator read: no name, and every kind unknown.</summary>
     public const string AllUnknown = """{"manifest":1,"names":[],"unknown":["child","signal","step","timer","variable"]}""";
 

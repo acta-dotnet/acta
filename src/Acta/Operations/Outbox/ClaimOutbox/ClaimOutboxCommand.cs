@@ -2,7 +2,19 @@ namespace Acta;
 
 /// <summary>
 /// A bounded claim request: expired-lease recovery plus a due-Pending claim of at most
-/// <paramref name="BatchSize"/> rows, stamping <paramref name="ClaimToken"/> valid for
-/// <paramref name="LeaseTtlSeconds"/> from the source-database clock.
+/// <see cref="BatchSize"/> rows, stamping <see cref="ClaimToken"/> valid for
+/// <see cref="LeaseTtlSeconds"/> from the source-database clock.
 /// </summary>
-internal sealed record ClaimOutboxCommand(Guid ClaimToken, int BatchSize, int LeaseTtlSeconds);
+internal sealed class ClaimOutboxCommand
+{
+    public readonly Guid ClaimToken;
+    public readonly int BatchSize;
+    public readonly int LeaseTtlSeconds;
+
+    public ClaimOutboxCommand(Guid ClaimToken, int BatchSize, int LeaseTtlSeconds)
+    {
+        this.ClaimToken = ClaimToken;
+        this.BatchSize = BatchSize;
+        this.LeaseTtlSeconds = LeaseTtlSeconds;
+    }
+}

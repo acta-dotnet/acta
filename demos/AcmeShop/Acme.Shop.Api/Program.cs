@@ -96,7 +96,14 @@ app.MapPost("/admin/orders/{jobRef}/fraud-decision", async (string jobRef, Fraud
     }
 
     var result = await jobs.RaiseSignalAsync(parsed, "fraud-review", decision, ct);
-    return Results.Ok(new { raised = result.ToString() });
+    return Results.Ok(
+        new
+        {
+            action = result.Action.ToString(),
+            status = result.Status?.ToString(),
+            reason = result.Reason,
+        }
+    );
 });
 
 // Live operations dashboard (read plus controls). Local-only by default; remote requests get 403.

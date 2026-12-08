@@ -33,7 +33,7 @@ public Task Reconcile(JobContext ctx, CancellationToken ct) => ...;
 ```
 
 - A schedule's name is kebab-case, stable for operators, and unique within the definition; several `[Schedule]` may decorate one handler, each with its own cursor.
-- The expression is a cron with five fields, or six for seconds (`Cron.Hourly` and its siblings name the common ones), an ISO 8601 duration (`"PT5M"`), or a plain one (`"5m"`, `"1h"`). A duration's largest unit is the day: a month or a year has no fixed length, so write it as a cron. An interval steps on the grid of its anchor, the deploy that introduced it, and never drifts.
+- The expression is a cron with five fields, or six for seconds (for example `"0 * * * *"` or `"*/15 * * * * *"`), an ISO 8601 duration (`"PT5M"`), or a plain one (`"5m"`, `"1h"`). A duration's largest unit is the day: a month or a year has no fixed length, so write it as a cron. An interval steps on the grid of its anchor, the deploy that introduced it, and never drifts.
 - `TimeZoneId` is an IANA or Windows id, UTC by default. An interval on its own ignores it; one held to an availability calendar reads the calendar's windows in it.
 - On the night the clocks change, a cron that names an hour they skip fires at the moment they jump, one that names an hour they repeat fires once, in its first pass, and a cron that steps through that hour (`*/30 * * * *`) fires in both passes.
 - `Environments` names the environments the schedule registers in, matched against `JobsOptions.EnvironmentName` by the deploy; a schedule with no list registers everywhere. The attribute expression is compile-time code, so a cadence per environment can be two `[Schedule]` attributes with their own names and `Environments` (`"2s"` for `demo`, `"30s"` for `production`), or read from configuration at startup with `IWorkerBuilder.AddSchedule` below.
@@ -240,7 +240,7 @@ What the admitter does, by what it finds:
 
 ```csharp
 [Job("year-end-push")]
-[Schedule("hourly", Cron.Hourly, StartAtUtc = "2027-12-01T00:00:00Z", EndBeforeUtc = "2028-01-01T00:00:00Z")]
+[Schedule("hourly", "0 * * * *", StartAtUtc = "2027-12-01T00:00:00Z", EndBeforeUtc = "2028-01-01T00:00:00Z")]
 public Task Push(JobContext ctx, CancellationToken ct) => ...;
 ```
 

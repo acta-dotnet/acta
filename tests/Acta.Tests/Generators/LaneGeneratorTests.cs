@@ -71,7 +71,7 @@ public sealed class LaneGeneratorTests
             public static class Handler
             {
                 [Job("laned-tick", Lane = "orders")]
-                [Schedule("tick", Cron.Hourly)]
+                [Schedule("tick", "0 * * * *")]
                 public static void Run() { }
             }
             """

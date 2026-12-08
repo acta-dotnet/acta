@@ -403,4 +403,12 @@ internal static class ActaEndpointIdentity
 /// confirmation rule in the document's introduction with that name, so a document says what a
 /// control call needs while the product assembly stays free of any OpenAPI dependency.
 /// </summary>
-internal sealed record ControlEndpointDoc(string? ConfirmationHeaderName);
+internal sealed class ControlEndpointDoc
+{
+    public readonly string? ConfirmationHeaderName;
+
+    public ControlEndpointDoc(string? ConfirmationHeaderName)
+    {
+        this.ConfirmationHeaderName = ConfirmationHeaderName;
+    }
+}

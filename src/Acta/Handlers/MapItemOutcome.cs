@@ -4,7 +4,7 @@ namespace Acta;
 /// One mapped item's result: the original key and the terminal outcome of the child it was fanned out to, whose
 /// <see cref="JobOutcome.JobId"/> names that child. Built by the framework.
 /// </summary>
-public record MapItemOutcome<TKey>
+public class MapItemOutcome<TKey>
     where TKey : notnull
 {
     internal MapItemOutcome(TKey key, JobOutcome outcome)
@@ -24,7 +24,7 @@ public record MapItemOutcome<TKey>
 }
 
 /// <summary>A <see cref="MapItemOutcome{TKey}"/> whose child was a call of a job with a result. Built by the framework.</summary>
-public sealed record MapItemOutcome<TKey, TResult> : MapItemOutcome<TKey>
+public sealed class MapItemOutcome<TKey, TResult> : MapItemOutcome<TKey>
     where TKey : notnull
     where TResult : notnull
 {

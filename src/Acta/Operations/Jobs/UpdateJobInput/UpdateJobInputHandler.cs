@@ -40,4 +40,16 @@ internal sealed class UpdateJobInputHandler(GetJobIdHandler getJobId, IDbSession
 
 /// <summary>The (action, status_code, version) row an input update answers.</summary>
 [DbProjection]
-internal sealed record UpdateJobInputRow(ControlAction Action, JobStatusCode? Status, long? Version);
+internal sealed class UpdateJobInputRow
+{
+    public readonly ControlAction Action;
+    public readonly JobStatusCode? Status;
+    public readonly long? Version;
+
+    public UpdateJobInputRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    {
+        this.Action = Action;
+        this.Status = Status;
+        this.Version = Version;
+    }
+}

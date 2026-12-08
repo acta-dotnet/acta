@@ -52,4 +52,14 @@ internal sealed class RemoveScheduleHandler(IDbSession session)
 
 /// <summary>Outcome row returned by <c>RemoveSchedule</c>.</summary>
 [DbProjection(ByName = true)]
-internal sealed record RemoveScheduleRow(ControlAction Action, long? Version);
+internal sealed class RemoveScheduleRow
+{
+    public readonly ControlAction Action;
+    public readonly long? Version;
+
+    public RemoveScheduleRow(ControlAction Action, long? Version)
+    {
+        this.Action = Action;
+        this.Version = Version;
+    }
+}

@@ -276,7 +276,10 @@ internal sealed class ScheduleAdmitter(
         }
 
         var ordinal = groups.Count;
-        var group = new AdmitScheduleFiringsGroup(ordinal, null, null, s.ScheduleId, s.StateVersion, false, null);
+        var admitOccurrence = false;
+        string? envelope = null;
+        Guid? jobRef = null;
+        string? idempotencyKey = null;
         string? admittedDetails = null;
         var skippedDetails = SkippedDetails(s, e);
         if (e.Admit is { } admit)
@@ -289,17 +292,26 @@ internal sealed class ScheduleAdmitter(
             {
                 var firingId = Guid.CreateVersion7();
                 admittedDetails = AdmittedDetails(s, admit, firingId);
-                group = group with
-                {
-                    Admit = true,
-                    Envelope = new FiringEnvelope(firingId, FiringEnvelope.ScheduledKind, nowUtc, [Contributor(s, admit)]).ToJson(),
-                    JobRef = Guid.CreateVersion7(),
-                    IdempotencyKey = OccurrenceKey(s.DefinitionName, s.ScheduleName, admit.OccurrenceAtUtc),
-                };
+                admitOccurrence = true;
+                envelope = new FiringEnvelope(firingId, FiringEnvelope.ScheduledKind, nowUtc, [Contributor(s, admit)]).ToJson();
+                jobRef = Guid.CreateVersion7();
+                idempotencyKey = OccurrenceKey(s.DefinitionName, s.ScheduleName, admit.OccurrenceAtUtc);
             }
         }
 
-        groups.Add(group);
+        groups.Add(
+            new AdmitScheduleFiringsGroup(
+                ordinal,
+                null,
+                null,
+                s.ScheduleId,
+                s.StateVersion,
+                admitOccurrence,
+                envelope,
+                JobRef: jobRef,
+                IdempotencyKey: idempotencyKey
+            )
+        );
         rows.Add(Row(ordinal, s, e, admittedDetails, skippedDetails));
         Decide(decisions, ordinal, e, atCapacity: full && e.Admit is not null, nowUtc);
     }
@@ -454,7 +466,35 @@ internal sealed class ScheduleAdmitter(
 /// What one admission pass did, and when the namespace next needs the engine by the database's clock: the firings it
 /// admitted, the groups it applied with or without one, and the groups of the last plan it sent that another writer beat.
 /// </summary>
-internal sealed record AdmissionPass(int Admitted, int Applied, int Stale, DateTime? NextWakeUtc, DateTime DbNowUtc);
+internal sealed class AdmissionPass
+{
+    public readonly int Admitted;
+    public readonly int Applied;
+    public readonly int Stale;
+    public readonly DateTime? NextWakeUtc;
+    public readonly DateTime DbNowUtc;
+
+    public AdmissionPass(int Admitted, int Applied, int Stale, DateTime? NextWakeUtc, DateTime DbNowUtc)
+    {
+        this.Admitted = Admitted;
+        this.Applied = Applied;
+        this.Stale = Stale;
+        this.NextWakeUtc = NextWakeUtc;
+        this.DbNowUtc = DbNowUtc;
+    }
+}
 
 /// <summary>One decision a plan's group took, for the meter once the group applies; an admitted occurrence carries its lag.</summary>
-internal sealed record PlannedMeasurement(int Ordinal, string Decision, TimeSpan? Lag);
+internal sealed class PlannedMeasurement
+{
+    public readonly int Ordinal;
+    public readonly string Decision;
+    public readonly TimeSpan? Lag;
+
+    public PlannedMeasurement(int Ordinal, string Decision, TimeSpan? Lag)
+    {
+        this.Ordinal = Ordinal;
+        this.Decision = Decision;
+        this.Lag = Lag;
+    }
+}

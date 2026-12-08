@@ -32,4 +32,16 @@ internal sealed class ResolveAlertHandler(GetLedgerHandler getLedger, IDbSession
 /// after the attempt.
 /// </summary>
 [DbProjection]
-internal sealed record ResolveAlertRow(ControlAction Action, DateTime? AcknowledgedAtUtc, DateTime? ResolvedAtUtc);
+internal sealed class ResolveAlertRow
+{
+    public readonly ControlAction Action;
+    public readonly DateTime? AcknowledgedAtUtc;
+    public readonly DateTime? ResolvedAtUtc;
+
+    public ResolveAlertRow(ControlAction Action, DateTime? AcknowledgedAtUtc, DateTime? ResolvedAtUtc)
+    {
+        this.Action = Action;
+        this.AcknowledgedAtUtc = AcknowledgedAtUtc;
+        this.ResolvedAtUtc = ResolvedAtUtc;
+    }
+}

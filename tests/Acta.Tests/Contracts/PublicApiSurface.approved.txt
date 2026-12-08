@@ -152,7 +152,7 @@ interface Acta.Testing.IActaTestHost : System.IAsyncDisposable
     System.Threading.Tasks.Task<System.Int32> DrainAsync(System.Int32 maxTicks = 100, System.Threading.CancellationToken ct = default)
 
 ## Acta
-sealed record Acta.AcknowledgeAlertResponse : Acta.IAlertControlResponse
+sealed class Acta.AcknowledgeAlertResponse : Acta.IAlertControlResponse
     .ctor(Acta.AlertRef AlertRef, Acta.ControlAction Action, System.Nullable<System.DateTime> AcknowledgedAtUtc, System.Nullable<System.DateTime> ResolvedAtUtc)
     Acta.AlertRef AlertRef { get;init; }
     Acta.ControlAction Action { get;init; }
@@ -296,7 +296,7 @@ sealed record Acta.AlertTarget
 static class Acta.AlertTransportKinds
     const System.String Log = "log"
     const System.String SlackWebhook = "slack-webhook"
-sealed record Acta.ArchiveCalendarResponse : Acta.ICalendarControlResponse
+sealed class Acta.ArchiveCalendarResponse : Acta.ICalendarControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version, System.Int32 DependentCount)
     Acta.ControlAction Action { get;init; }
     System.Int32 DependentCount { get;init; }
@@ -361,7 +361,7 @@ record struct Acta.CalendarWindow
     .ctor(System.DateTime StartUtc, System.Nullable<System.DateTime> EndUtc)
     System.DateTime StartUtc { get;init; }
     System.Nullable<System.DateTime> EndUtc { get;init; }
-sealed record Acta.CancelJobResponse : Acta.IJobControlResponse
+sealed class Acta.CancelJobResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Int64 JobId { get;init; }
@@ -415,13 +415,13 @@ sealed class Acta.ChildGroupException : Acta.ActaException
     System.Collections.Generic.IReadOnlyList<Acta.JobOutcome> Failed { get; }
 sealed record Acta.ChildJobHandle<TResult> : Acta.EnqueueJobResponse where TResult : notnull
     .ctor(System.Int64 JobId, Acta.JobRef JobRef, Acta.EnqueueJobAction Action)
-sealed record Acta.ChildrenWaitOutcome
+sealed class Acta.ChildrenWaitOutcome
     System.Boolean Succeeded { get; }
     System.Boolean TimedOut { get; }
     System.Collections.Generic.IReadOnlyList<Acta.JobOutcome> Children { get; }
     System.Collections.Generic.IReadOnlyList<Acta.JobOutcome> Failed { get; }
     System.Void ThrowIfAnyFailed()
-sealed record Acta.ClearJobSignalResponse : Acta.IJobControlResponse
+sealed class Acta.ClearJobSignalResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.String? Reason = null)
     Acta.ControlAction Action { get;init; }
     System.Int64 JobId { get;init; }
@@ -441,49 +441,6 @@ enum Acta.ControlAction : System.Byte
     Rejected = 3
     Unspecified = 0
     VersionConflict = 5
-static class Acta.Cron
-    const System.String BusinessHours = "0 9-17 * * 1-5"
-    const System.String Daily = "0 0 * * *"
-    const System.String DailyAt13 = "0 13 * * *"
-    const System.String DailyAt18 = "0 18 * * *"
-    const System.String DailyAt5 = "0 5 * * *"
-    const System.String DailyAt9 = "0 9 * * *"
-    const System.String DailyAtNoon = "0 12 * * *"
-    const System.String Every10Minutes = "*/10 * * * *"
-    const System.String Every12Hours = "0 */12 * * *"
-    const System.String Every15Minutes = "*/15 * * * *"
-    const System.String Every15Seconds = "*/15 * * * * *"
-    const System.String Every2Hours = "0 */2 * * *"
-    const System.String Every2Minutes = "*/2 * * * *"
-    const System.String Every30Minutes = "*/30 * * * *"
-    const System.String Every30Seconds = "*/30 * * * * *"
-    const System.String Every3Minutes = "*/3 * * * *"
-    const System.String Every4Hours = "0 */4 * * *"
-    const System.String Every5Minutes = "*/5 * * * *"
-    const System.String Every5Seconds = "*/5 * * * * *"
-    const System.String Every6Hours = "0 */6 * * *"
-    const System.String Every8Hours = "0 */8 * * *"
-    const System.String EveryFriday = "0 0 * * 5"
-    const System.String EveryMinute = "* * * * *"
-    const System.String EveryMonday = "0 0 * * 1"
-    const System.String EveryMondayAt8 = "0 8 * * 1"
-    const System.String EverySaturday = "0 0 * * 6"
-    const System.String EverySunday = "0 0 * * 0"
-    const System.String EveryThursday = "0 0 * * 4"
-    const System.String EveryTuesday = "0 0 * * 2"
-    const System.String EveryWednesday = "0 0 * * 3"
-    const System.String FifteenthOfMonth = "0 0 15 * *"
-    const System.String FifteenthOfQuarter = "0 0 15 */3 *"
-    const System.String FirstOfMonth = "0 0 1 * *"
-    const System.String FirstOfMonthAt5 = "0 5 1 * *"
-    const System.String FirstOfQuarter = "0 0 1 */3 *"
-    const System.String Hourly = "0 * * * *"
-    const System.String Monthly = "0 0 1 * *"
-    const System.String Quarterly = "0 0 1 */3 *"
-    const System.String Weekdays = "0 0 * * 1-5"
-    const System.String Weekends = "0 0 * * 0,6"
-    const System.String Weekly = "0 0 * * 0"
-    const System.String Yearly = "0 0 1 1 *"
 enum Acta.DbProvider : System.Byte
     Postgres = 2
     SqlServer = 1
@@ -540,7 +497,7 @@ sealed class Acta.DefinitionStatusCodeJsonConverter : System.Text.Json.Serializa
     .ctor()
     Acta.DefinitionStatusCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.DefinitionStatusCode value, System.Text.Json.JsonSerializerOptions options)
-sealed record Acta.DiscardOutboxResponse : Acta.IOutboxControlResponse
+sealed class Acta.DiscardOutboxResponse : Acta.IOutboxControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.DateTime> PendingSinceUtc)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.DateTime> PendingSinceUtc { get;init; }
@@ -593,7 +550,7 @@ record Acta.EnqueueJobResponse
     Acta.JobRef JobRef { get;init; }
     System.Int64 JobId { get;init; }
     protected .ctor(Acta.EnqueueJobResponse original)
-sealed record Acta.EnqueueJobsResponse
+sealed class Acta.EnqueueJobsResponse
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.EnqueueJobResponse> Jobs)
     System.Collections.Generic.IReadOnlyList<Acta.EnqueueJobResponse> Jobs { get;init; }
 sealed class Acta.EnqueueRejectedException : Acta.ActaException
@@ -715,11 +672,11 @@ sealed class Acta.EventRecordingCodeJsonConverter : System.Text.Json.Serializati
     .ctor()
     Acta.EventRecordingCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.EventRecordingCode value, System.Text.Json.JsonSerializerOptions options)
-sealed record Acta.ExplainJobAction
+sealed class Acta.ExplainJobAction
     .ctor(System.String Kind, System.String Description)
     System.String Description { get;init; }
     System.String Kind { get;init; }
-sealed record Acta.ExplainJobLease
+sealed class Acta.ExplainJobLease
     .ctor(System.Int32 WorkerId, System.String? WorkerVersion, System.Nullable<System.DateTime> ExpiresAtUtc, System.Boolean Expired, System.Nullable<System.DateTime> WorkerLastSeenAtUtc, System.Boolean WorkerDead, System.String RecoveryExpectation, System.Nullable<Acta.WorkerRef> WorkerRef)
     System.Boolean Expired { get;init; }
     System.Boolean WorkerDead { get;init; }
@@ -729,7 +686,7 @@ sealed record Acta.ExplainJobLease
     System.Nullable<System.DateTime> WorkerLastSeenAtUtc { get;init; }
     System.String RecoveryExpectation { get;init; }
     System.String? WorkerVersion { get;init; }
-sealed record Acta.ExplainJobResponse
+sealed class Acta.ExplainJobResponse
     .ctor(System.Int64 JobId, Acta.JobRef JobRef, System.String JobNamespace, System.String JobName, Acta.JobStatusCode Status, System.String StatusMeaning, System.String Headline, Acta.ExplainJobWait? ActiveWait, Acta.ExplainJobLease? Lease, System.String? LastExecutedBy, System.Collections.Generic.IReadOnlyList<Acta.ExplainJobStep> Steps, System.Boolean StepsHasMore, System.String? Reason, System.Collections.Generic.IReadOnlyList<Acta.ExplainJobAction> NextActions)
     Acta.ExplainJobLease? Lease { get;init; }
     Acta.ExplainJobWait? ActiveWait { get;init; }
@@ -745,12 +702,12 @@ sealed record Acta.ExplainJobResponse
     System.String StatusMeaning { get;init; }
     System.String? LastExecutedBy { get;init; }
     System.String? Reason { get;init; }
-sealed record Acta.ExplainJobStep
+sealed class Acta.ExplainJobStep
     .ctor(System.String Name, Acta.StepStatusCode Status, System.String Explanation)
     Acta.StepStatusCode Status { get;init; }
     System.String Explanation { get;init; }
     System.String Name { get;init; }
-sealed record Acta.ExplainJobWait
+sealed class Acta.ExplainJobWait
     .ctor(Acta.CheckpointKindCode Kind, System.String Name, System.Nullable<System.DateTime> DueAtUtc, System.Nullable<Acta.JobRef> ChildJobRef = null, System.String? ChildName = null)
     Acta.CheckpointKindCode Kind { get;init; }
     System.Nullable<Acta.JobRef> ChildJobRef { get;init; }
@@ -776,7 +733,7 @@ sealed class Acta.FiringFailurePolicyCodeJsonConverter : System.Text.Json.Serial
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.FiringFailurePolicyCode value, System.Text.Json.JsonSerializerOptions options)
 static class Acta.GeneratedJsonMetadata
     static System.Void Register<T>(System.Func<System.Text.Json.JsonSerializerOptions, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>> factory)
-sealed record Acta.GetAlertResponse
+sealed class Acta.GetAlertResponse
     .ctor(Acta.AlertRef AlertRef, System.Int64 AlertId, System.String JobNamespace, System.Nullable<System.Int64> JobId, System.Nullable<Acta.JobRef> JobRef, Acta.AlertSeverityCode Severity, Acta.AlertKindCode Kind, System.String Title, System.String Message, System.String ChannelName, System.Int32 OccurrenceCount, System.Nullable<System.DateTime> ResolvedAtUtc, Acta.AlertDeliveryStatusCode DeliveryStatus, System.Int32 RetryCount, System.Nullable<System.DateTime> RetryAfterUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<System.DateTime> AcknowledgedAtUtc)
     Acta.AlertDeliveryStatusCode DeliveryStatus { get;init; }
     Acta.AlertKindCode Kind { get;init; }
@@ -796,7 +753,7 @@ sealed record Acta.GetAlertResponse
     System.String JobNamespace { get;init; }
     System.String Message { get;init; }
     System.String Title { get;init; }
-sealed record Acta.GetCalendarResponse
+sealed class Acta.GetCalendarResponse
     .ctor(System.String JobNamespace, System.String CalendarName, Acta.CalendarRoleCode Role, System.Nullable<System.Int64> CurrentVersion, System.Int64 LatestVersion, System.Int64 ShownVersion, Acta.CalendarStatusCode ShownStatus, System.String Definition)
     Acta.CalendarRoleCode Role { get;init; }
     Acta.CalendarStatusCode ShownStatus { get;init; }
@@ -806,7 +763,7 @@ sealed record Acta.GetCalendarResponse
     System.String CalendarName { get;init; }
     System.String Definition { get;init; }
     System.String JobNamespace { get;init; }
-sealed record Acta.GetDefinitionInputTemplateResponse
+sealed class Acta.GetDefinitionInputTemplateResponse
     .ctor(System.String JobNamespace, System.String JobName, System.String InputTypeName, Acta.JobPayloadFormat InputFormat, System.String? TemplateJson)
     Acta.JobPayloadFormat InputFormat { get;init; }
     System.String InputFormatName { get; }
@@ -828,7 +785,7 @@ sealed record Acta.GetDefinitionPerformanceExecutions
     System.Nullable<System.Int32> WaitP50Ms { get;init; }
     System.Nullable<System.Int32> WaitP95Ms { get;init; }
     System.Nullable<System.Int32> WaitP99Ms { get;init; }
-sealed record Acta.GetDefinitionPerformanceInterval
+sealed class Acta.GetDefinitionPerformanceInterval
     .ctor(System.DateTime StartAtUtc, Acta.GetDefinitionPerformanceExecutions Succeeded, Acta.GetDefinitionPerformanceExecutions Failed)
     Acta.GetDefinitionPerformanceExecutions Failed { get;init; }
     Acta.GetDefinitionPerformanceExecutions Succeeded { get;init; }
@@ -840,7 +797,7 @@ sealed record Acta.GetDefinitionPerformanceQuery
     System.Int32 IntervalSeconds { get;init; }
     System.String JobName { get;init; }
     System.String JobNamespace { get;init; }
-sealed record Acta.GetDefinitionPerformanceResponse
+sealed class Acta.GetDefinitionPerformanceResponse
     .ctor(System.DateTime FromUtc, System.DateTime ToUtc, System.Int32 IntervalSeconds, System.Boolean ExecutionsHasMore, System.Nullable<System.DateTime> OldestAtUtc, Acta.GetDefinitionPerformanceExecutions Succeeded, Acta.GetDefinitionPerformanceExecutions Failed, System.Collections.Generic.IReadOnlyList<Acta.GetDefinitionPerformanceBin> SucceededBins, System.Collections.Generic.IReadOnlyList<Acta.GetDefinitionPerformanceBin> FailedBins, System.Collections.Generic.IReadOnlyList<Acta.GetDefinitionPerformanceBin> SucceededWaitBins, System.Collections.Generic.IReadOnlyList<Acta.GetDefinitionPerformanceBin> FailedWaitBins, System.Collections.Generic.IReadOnlyList<Acta.GetDefinitionPerformanceInterval> Intervals)
     Acta.GetDefinitionPerformanceExecutions Failed { get;init; }
     Acta.GetDefinitionPerformanceExecutions Succeeded { get;init; }
@@ -854,7 +811,7 @@ sealed record Acta.GetDefinitionPerformanceResponse
     System.DateTime ToUtc { get;init; }
     System.Int32 IntervalSeconds { get;init; }
     System.Nullable<System.DateTime> OldestAtUtc { get;init; }
-sealed record Acta.GetDefinitionResponse
+sealed class Acta.GetDefinitionResponse
     .ctor(System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, Acta.DefinitionStatusCode Status, System.String DefinitionHash, System.String CreatedDeploymentVersion, System.String InputTypeName, System.Byte InputFormatId, System.String InputFormatName, System.String? ResultTypeName, System.Byte ResultFormatId, System.String ResultFormatName, Acta.JobPriorityCode Priority, Acta.JobPriorityCode PriorityEffective, System.Int32 MaxAttempts, System.Int32 MaxAttemptsEffective, System.Nullable<System.Int32> ConcurrencyLimit, System.Nullable<System.Int32> ConcurrencyLimitEffective, System.String? RateLimit, System.String? RateLimitEffective, System.String? RateName, System.String? Lane, System.String Backoff, System.String BackoffEffective, System.Int32 ExecutionTimeoutSeconds, System.Int32 ExecutionTimeoutSecondsEffective, System.Int32 DeadlineSeconds, System.Int32 DeadlineSecondsEffective, Acta.DeadlineBehaviorCode DeadlineBehavior, Acta.DeadlineBehaviorCode DeadlineBehaviorEffective, System.Int32 JobRetentionSeconds, System.Int32 JobRetentionSecondsEffective, Acta.EventRecordingCode EventRecording, Acta.EventRecordingCode EventRecordingEffective, Acta.AlertProfileCode AlertProfile, Acta.AlertProfileCode AlertProfileEffective, Acta.FiringFailurePolicyCode FiringFailurePolicy, Acta.ScheduledDeliveryCode ScheduledDelivery, System.String? AlertChannelName, System.String? AlertChannelNameEffective, System.String? RunbookUrl, System.String? RunbookUrlEffective, System.String? DisplayName, System.String? DisplayNameEffective, System.String? Description, System.String? DescriptionEffective, Acta.DefinitionPolicyOverrides Overrides, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version)
     Acta.AlertProfileCode AlertProfile { get;init; }
     Acta.AlertProfileCode AlertProfileEffective { get;init; }
@@ -906,16 +863,16 @@ sealed record Acta.GetDefinitionResponse
     System.String? ResultTypeName { get;init; }
     System.String? RunbookUrl { get;init; }
     System.String? RunbookUrlEffective { get;init; }
-sealed record Acta.GetJobCheckpointValueResponse
+sealed class Acta.GetJobCheckpointValueResponse
     .ctor(Acta.JobPayload Value)
     Acta.JobPayload Value { get;init; }
-sealed record Acta.GetJobIdResponse
+sealed class Acta.GetJobIdResponse
     .ctor(System.Int64 JobId)
     System.Int64 JobId { get;init; }
-sealed record Acta.GetJobInputResponse
+sealed class Acta.GetJobInputResponse
     .ctor(Acta.JobPayload Input)
     Acta.JobPayload Input { get;init; }
-sealed record Acta.GetJobLineageMapChild
+sealed class Acta.GetJobLineageMapChild
     .ctor(System.Int64 JobId, Acta.JobRef JobRef, System.String JobName, Acta.JobStatusCode Status, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.String? ChildName = null)
     Acta.JobRef JobRef { get;init; }
     Acta.JobStatusCode Status { get;init; }
@@ -924,7 +881,7 @@ sealed record Acta.GetJobLineageMapChild
     System.Int64 JobId { get;init; }
     System.String JobName { get;init; }
     System.String? ChildName { get;init; }
-sealed record Acta.GetJobLineageMapNode
+sealed class Acta.GetJobLineageMapNode
     .ctor(System.Int64 JobId, Acta.JobRef JobRef, System.String JobNamespace, System.String JobName, Acta.JobStatusCode Status, System.Nullable<System.Int64> ParentJobId, System.Nullable<Acta.JobRef> ParentJobRef, System.Nullable<System.Int64> LineageRootJobId, System.Nullable<Acta.JobRef> LineageRootJobRef, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc)
     Acta.JobRef JobRef { get;init; }
     Acta.JobStatusCode Status { get;init; }
@@ -940,7 +897,7 @@ sealed record Acta.GetJobLineageMapNode
 sealed record Acta.GetJobLineageMapOptions
     .ctor(System.Int32 ChildLimit = 100)
     System.Int32 ChildLimit { get;init; }
-sealed record Acta.GetJobLineageMapResponse
+sealed class Acta.GetJobLineageMapResponse
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.GetJobLineageMapNode> Ancestors, System.Boolean AncestorsHasMore, Acta.GetJobLineageMapNode Job, System.Collections.Generic.IReadOnlyList<Acta.GetJobLineageMapStep> Steps, System.Boolean StepsHasMore, Acta.GetJobLineageMapWait? ActiveWait, System.Collections.Generic.IReadOnlyList<Acta.GetJobLineageMapChild> Children, System.Boolean ChildrenHasMore)
     Acta.GetJobLineageMapNode Job { get;init; }
     Acta.GetJobLineageMapWait? ActiveWait { get;init; }
@@ -950,19 +907,19 @@ sealed record Acta.GetJobLineageMapResponse
     System.Collections.Generic.IReadOnlyList<Acta.GetJobLineageMapChild> Children { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.GetJobLineageMapNode> Ancestors { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.GetJobLineageMapStep> Steps { get;init; }
-sealed record Acta.GetJobLineageMapStep
+sealed class Acta.GetJobLineageMapStep
     .ctor(System.String Name, Acta.StepStatusCode Status, System.String Explanation)
     Acta.StepStatusCode Status { get;init; }
     System.String Explanation { get;init; }
     System.String Name { get;init; }
-sealed record Acta.GetJobLineageMapWait
+sealed class Acta.GetJobLineageMapWait
     .ctor(Acta.CheckpointKindCode Kind, System.String Name, System.Nullable<System.DateTime> DueAtUtc, System.Nullable<Acta.JobRef> ChildJobRef = null, System.String? ChildName = null)
     Acta.CheckpointKindCode Kind { get;init; }
     System.Nullable<Acta.JobRef> ChildJobRef { get;init; }
     System.Nullable<System.DateTime> DueAtUtc { get;init; }
     System.String Name { get;init; }
     System.String? ChildName { get;init; }
-sealed record Acta.GetJobResponse
+sealed class Acta.GetJobResponse
     .ctor(System.Int64 JobId, Acta.JobRef JobRef, Acta.JobKindCode Kind, System.String JobNamespace, System.Int32 DefinitionId, System.String JobName, System.Nullable<System.Int64> LineageRootJobId, System.Nullable<Acta.JobRef> LineageRootJobRef, System.Nullable<System.Int64> ParentJobId, System.Nullable<Acta.JobRef> ParentJobRef, System.Nullable<System.Int32> TenantId, System.String? TenantName, System.String? IdempotencyKey, System.String? CorrelationKey, System.String? ConcurrencyKey, System.Byte InputFormatId, System.Nullable<System.Int64> InputByteLength, System.Byte ResultFormatId, System.Nullable<System.Int64> ResultByteLength, Acta.JobStatusCode Status, Acta.JobPriorityCode Priority, System.String? Lane, System.Nullable<System.Int64> BlockedBehindJobId, System.Nullable<Acta.JobRef> BlockedBehindJobRef, System.Nullable<System.DateTime> NextRunAtUtc, System.Int64 ExecutionNumber, System.Int32 FailureCount, System.Nullable<System.Int32> LeasedByWorkerId, System.Nullable<System.DateTime> LeaseExpiresAtUtc, System.Nullable<System.DateTime> RetentionUntilUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<Acta.WorkerRef> LeasedByWorkerRef, System.Int64 Version, System.Boolean LeaseLapsed = false)
     Acta.JobKindCode Kind { get;init; }
     Acta.JobPriorityCode Priority { get;init; }
@@ -999,10 +956,10 @@ sealed record Acta.GetJobResponse
     System.String? IdempotencyKey { get;init; }
     System.String? Lane { get;init; }
     System.String? TenantName { get;init; }
-sealed record Acta.GetJobResultResponse
+sealed class Acta.GetJobResultResponse
     .ctor(Acta.JobPayload Result)
     Acta.JobPayload Result { get;init; }
-sealed record Acta.GetJobStatusResponse
+sealed class Acta.GetJobStatusResponse
     .ctor(Acta.JobStatusCode Status)
     Acta.JobStatusCode Status { get;init; }
 sealed record Acta.GetLedgerResponse
@@ -1010,7 +967,7 @@ sealed record Acta.GetLedgerResponse
     System.String? Description { get;init; }
     System.String? DisplayName { get;init; }
     System.String? LedgerName { get;init; }
-sealed record Acta.GetNamespaceResponse
+sealed class Acta.GetNamespaceResponse
     .ctor(System.Int32 NamespaceId, System.String JobNamespace, Acta.NamespaceStatusCode Status, System.String? OwnerTeam, System.String? Description, System.String? DeploymentVersion, System.Int64 Version)
     Acta.NamespaceStatusCode Status { get;init; }
     System.Int32 NamespaceId { get;init; }
@@ -1023,7 +980,7 @@ sealed record Acta.GetOverviewQuery
     .ctor(System.String? JobNamespace = null, System.Int32 DueSoonWindowSeconds = 3600)
     System.Int32 DueSoonWindowSeconds { get;init; }
     System.String? JobNamespace { get;init; }
-sealed record Acta.GetOverviewResponse
+sealed class Acta.GetOverviewResponse
     .ctor(System.Int64 ReadyCount, System.Nullable<System.Int64> OldestReadyAgeSeconds, System.Int64 ExecutingCount, System.Int64 FailedCount, System.Int64 UnresolvedAlertCount, System.Int64 UnresolvedCriticalAlertCount, System.Int64 DeadWorkerCount, System.Int64 StaleWorkerCount, System.Int64 DueSoonScheduleCount, System.Int64 ExecutorCapacity, System.Nullable<System.Int64> ScheduleLagSeconds)
     System.Int64 DeadWorkerCount { get;init; }
     System.Int64 DueSoonScheduleCount { get;init; }
@@ -1036,7 +993,7 @@ sealed record Acta.GetOverviewResponse
     System.Int64 UnresolvedCriticalAlertCount { get;init; }
     System.Nullable<System.Int64> OldestReadyAgeSeconds { get;init; }
     System.Nullable<System.Int64> ScheduleLagSeconds { get;init; }
-sealed record Acta.GetScheduleResponse
+sealed class Acta.GetScheduleResponse
     .ctor(System.Int32 ScheduleId, System.Nullable<System.Int64> JobId, System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, System.String ScheduleName, Acta.ScheduleExpressionKindCode ExpressionKind, System.String Expression, System.String TimeZoneId, Acta.MisfireStrategyCode MisfireStrategy, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.DateTime> NextEvaluationAtUtc, Acta.ScheduleEvaluationStatusCode EvaluationStatus, Acta.ScheduleStatusCode Status, System.Nullable<System.DateTime> PausedUntilUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version, System.Nullable<Acta.JobRef> JobRef, System.Int32 MaxOutstanding, System.Int32 OutstandingCount, Acta.ScheduleFullBehaviorCode FullBehavior, Acta.ScheduledDeliveryCode ScheduledDelivery, System.Nullable<System.Int32> ExpireAfterSeconds, System.Nullable<Acta.ScheduleExpireActionCode> ExpireAction, System.String? AvailabilityCalendarName, System.Nullable<System.DateTime> StartAtUtc, System.Nullable<System.DateTime> EndBeforeUtc, Acta.ScheduleOriginCode Origin = Acta.ScheduleOriginCode.Declared, System.String? TenantName = null, System.String? InputFormat = null, System.String? InputText = null)
     Acta.MisfireStrategyCode MisfireStrategy { get;init; }
     Acta.ScheduleEvaluationStatusCode EvaluationStatus { get;init; }
@@ -1070,7 +1027,7 @@ sealed record Acta.GetScheduleResponse
     System.String? InputFormat { get;init; }
     System.String? InputText { get;init; }
     System.String? TenantName { get;init; }
-sealed record Acta.GetTenantResponse
+sealed class Acta.GetTenantResponse
     .ctor(System.Int32 TenantId, System.String TenantName, System.String? DisplayName, System.String? Description, Acta.TenantStatusCode Status, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version)
     Acta.TenantStatusCode Status { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
@@ -1080,7 +1037,7 @@ sealed record Acta.GetTenantResponse
     System.String TenantName { get;init; }
     System.String? Description { get;init; }
     System.String? DisplayName { get;init; }
-sealed record Acta.GetWorkerResponse
+sealed class Acta.GetWorkerResponse
     .ctor(Acta.WorkerRef WorkerRef, System.Int32 WorkerId, System.String JobNamespace, Acta.WorkerStatusCode Status, System.String HostName, System.String DeploymentVersion, System.String? EngineVersion, System.String? DotnetVersion, System.Nullable<System.Int32> ProcessId, System.Int32 MaxConcurrentExecutors, System.DateTime LastSeenAtUtc, System.Boolean Stale, System.DateTime StartedAtUtc, System.DateTime ModifiedAtUtc)
     Acta.WorkerRef WorkerRef { get;init; }
     Acta.WorkerStatusCode Status { get;init; }
@@ -1774,7 +1731,7 @@ sealed class Acta.LedgerMismatchException : Acta.ActaException
     .ctor(System.String message)
 sealed class Acta.LedgerRequiredException : Acta.ActaException
     .ctor(System.String message)
-sealed record Acta.ListAlertsItem
+sealed class Acta.ListAlertsItem
     .ctor(Acta.AlertRef AlertRef, System.Int64 AlertId, System.String JobNamespace, System.Nullable<System.Int64> JobId, System.Nullable<Acta.JobRef> JobRef, Acta.AlertSeverityCode Severity, Acta.AlertKindCode Kind, System.String Title, System.String Message, System.String ChannelName, System.Int32 OccurrenceCount, System.Nullable<System.DateTime> ResolvedAtUtc, Acta.AlertDeliveryStatusCode DeliveryStatus, System.Int32 RetryCount, System.Nullable<System.DateTime> RetryAfterUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<System.DateTime> AcknowledgedAtUtc)
     Acta.AlertDeliveryStatusCode DeliveryStatus { get;init; }
     Acta.AlertKindCode Kind { get;init; }
@@ -1805,14 +1762,14 @@ sealed record Acta.ListAlertsQuery
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
     System.String? JobNamespace { get;init; }
-sealed record Acta.ListAlertsResponse : Acta.IPagedResponse<Acta.ListAlertsItem>
+sealed class Acta.ListAlertsResponse : Acta.IPagedResponse<Acta.ListAlertsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListAlertsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListAlertsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListCalendarDependentsItem
+sealed class Acta.ListCalendarDependentsItem
     .ctor(System.String JobNamespace, System.String JobName, System.String ScheduleName, Acta.CalendarRoleCode Binding, Acta.ScheduleStatusCode Status, Acta.ScheduledDeliveryCode ScheduledDelivery)
     Acta.CalendarRoleCode Binding { get;init; }
     Acta.ScheduleStatusCode Status { get;init; }
@@ -1826,14 +1783,14 @@ sealed record Acta.ListCalendarDependentsQuery
     System.Boolean IncludeTotal { get;init; }
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
-sealed record Acta.ListCalendarDependentsResponse : Acta.IPagedResponse<Acta.ListCalendarDependentsItem>
+sealed class Acta.ListCalendarDependentsResponse : Acta.IPagedResponse<Acta.ListCalendarDependentsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListCalendarDependentsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListCalendarDependentsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListCalendarVersionsItem
+sealed class Acta.ListCalendarVersionsItem
     .ctor(System.Int64 Version, Acta.CalendarStatusCode Status, System.String ContentHash, System.DateTime CreatedAtUtc, System.Nullable<System.DateTime> PublishedAtUtc, System.DateTime ModifiedAtUtc)
     Acta.CalendarStatusCode Status { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
@@ -1847,14 +1804,14 @@ sealed record Acta.ListCalendarVersionsQuery
     System.Boolean IncludeTotal { get;init; }
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
-sealed record Acta.ListCalendarVersionsResponse : Acta.IPagedResponse<Acta.ListCalendarVersionsItem>
+sealed class Acta.ListCalendarVersionsResponse : Acta.IPagedResponse<Acta.ListCalendarVersionsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListCalendarVersionsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListCalendarVersionsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListCalendarsItem
+sealed class Acta.ListCalendarsItem
     .ctor(System.String JobNamespace, System.String CalendarName, Acta.CalendarRoleCode Role, System.Nullable<System.Int64> CurrentVersion, System.Int64 LatestVersion, Acta.CalendarStatusCode LatestStatus, System.Nullable<System.DateTime> PublishedAtUtc, System.DateTime ModifiedAtUtc, System.Int32 DependentCount)
     Acta.CalendarRoleCode Role { get;init; }
     Acta.CalendarStatusCode LatestStatus { get;init; }
@@ -1874,14 +1831,14 @@ sealed record Acta.ListCalendarsQuery
     System.String? Cursor { get;init; }
     System.String? JobNamespace { get;init; }
     System.String? NameContains { get;init; }
-sealed record Acta.ListCalendarsResponse : Acta.IPagedResponse<Acta.ListCalendarsItem>
+sealed class Acta.ListCalendarsResponse : Acta.IPagedResponse<Acta.ListCalendarsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListCalendarsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListCalendarsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListDefinitionsItem
+sealed class Acta.ListDefinitionsItem
     .ctor(System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, Acta.DefinitionStatusCode Status, System.String InputTypeName, System.String? ResultTypeName, System.Nullable<Acta.JobPriorityCode> PriorityOverride, Acta.JobPriorityCode PriorityEffective, System.Nullable<System.Int32> MaxAttemptsOverride, System.Int32 MaxAttemptsEffective, System.Nullable<System.Int32> ConcurrencyLimitOverride, System.Nullable<System.Int32> ConcurrencyLimitEffective, System.String? RateLimitOverride, System.String? RateLimitEffective, System.String? RateName, System.String? Lane, System.DateTime ModifiedAtUtc, System.Int64 Version)
     Acta.DefinitionStatusCode Status { get;init; }
     Acta.JobPriorityCode PriorityEffective { get;init; }
@@ -1910,14 +1867,14 @@ sealed record Acta.ListDefinitionsQuery
     System.String? Cursor { get;init; }
     System.String? JobNamespace { get;init; }
     System.String? NameContains { get;init; }
-sealed record Acta.ListDefinitionsResponse : Acta.IPagedResponse<Acta.ListDefinitionsItem>
+sealed class Acta.ListDefinitionsResponse : Acta.IPagedResponse<Acta.ListDefinitionsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListDefinitionsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListDefinitionsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListEventsItem
+sealed class Acta.ListEventsItem
     .ctor(System.Int64 EventId, Acta.EventCode EventCode, System.DateTime CreatedAtUtc, System.String JobNamespace, Acta.EntityCode Entity, System.Int64 EntityId, System.String? Subject, System.String? JobName, System.Nullable<Acta.JobRef> JobRef, System.Nullable<System.Int64> LineageRootJobId, System.Nullable<Acta.JobRef> LineageRootJobRef, System.Nullable<System.Int32> DefinitionId, System.Nullable<System.Int32> TenantId, System.String? TenantName, System.Nullable<System.Int32> WorkerId, System.Nullable<Acta.WorkerRef> WorkerRef, System.Nullable<System.Int64> ExecutionNumber, System.Nullable<System.Int32> DurationMs, System.Nullable<System.Int32> WaitMs, System.String? Message, System.String? Actor, System.String? DetailsText)
     Acta.EntityCode Entity { get;init; }
     Acta.EventCode EventCode { get;init; }
@@ -1958,14 +1915,14 @@ sealed record Acta.ListEventsQuery
     System.String? Cursor { get;init; }
     System.String? JobNamespace { get;init; }
     System.String? TenantName { get;init; }
-sealed record Acta.ListEventsResponse : Acta.IPagedResponse<Acta.ListEventsItem>
+sealed class Acta.ListEventsResponse : Acta.IPagedResponse<Acta.ListEventsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListEventsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListEventsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListJobCheckpointsItem
+sealed class Acta.ListJobCheckpointsItem
     .ctor(Acta.CheckpointKindCode Kind, System.String Name, System.Nullable<Acta.CheckpointStatusCode> Status, System.Nullable<System.DateTime> DueAtUtc, System.Byte ValueFormatId, System.Nullable<System.Int64> ValueByteLength, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<System.Int64> ExecutionNumber)
     Acta.CheckpointKindCode Kind { get;init; }
     System.Byte ValueFormatId { get;init; }
@@ -1982,14 +1939,14 @@ sealed record Acta.ListJobCheckpointsQuery
     System.Boolean IncludeTotal { get;init; }
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
-sealed record Acta.ListJobCheckpointsResponse : Acta.IPagedResponse<Acta.ListJobCheckpointsItem>
+sealed class Acta.ListJobCheckpointsResponse : Acta.IPagedResponse<Acta.ListJobCheckpointsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListJobCheckpointsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListJobCheckpointsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListJobStepsItem
+sealed class Acta.ListJobStepsItem
     .ctor(System.String Name, Acta.StepStatusCode Status, System.String? FailureMessage, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 StartedExecutionNumber, System.Nullable<System.Int64> RecordedExecutionNumber, System.String IdempotencyKey)
     Acta.StepStatusCode Status { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
@@ -2005,14 +1962,14 @@ sealed record Acta.ListJobStepsQuery
     System.Boolean IncludeTotal { get;init; }
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
-sealed record Acta.ListJobStepsResponse : Acta.IPagedResponse<Acta.ListJobStepsItem>
+sealed class Acta.ListJobStepsResponse : Acta.IPagedResponse<Acta.ListJobStepsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListJobStepsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListJobStepsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListJobsItem
+sealed class Acta.ListJobsItem
     .ctor(System.Int64 JobId, Acta.JobRef JobRef, System.String JobNamespace, System.String JobName, System.Nullable<System.Int32> TenantId, System.String? TenantName, System.Nullable<System.Int64> ParentJobId, System.Nullable<Acta.JobRef> ParentJobRef, System.Nullable<System.Int64> LineageRootJobId, System.Nullable<Acta.JobRef> LineageRootJobRef, System.String? IdempotencyKey, System.String? CorrelationKey, Acta.JobStatusCode Status, Acta.JobPriorityCode Priority, System.String? Lane, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<System.DateTime> NextRunAtUtc, System.Int64 ExecutionNumber, System.Int32 FailureCount)
     Acta.JobPriorityCode Priority { get;init; }
     Acta.JobRef JobRef { get;init; }
@@ -2050,7 +2007,7 @@ sealed record Acta.ListJobsQuery
     System.String? JobNamespace { get;init; }
     System.String? Lane { get;init; }
     System.String? TenantName { get;init; }
-sealed record Acta.ListJobsResponse : Acta.IPagedResponse<Acta.ListJobsItem>
+sealed class Acta.ListJobsResponse : Acta.IPagedResponse<Acta.ListJobsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListJobsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListJobsItem> Items { get;init; }
@@ -2068,14 +2025,14 @@ sealed record Acta.ListLedgersQuery
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
     System.String? LedgerName { get;init; }
-sealed record Acta.ListLedgersResponse : Acta.IPagedResponse<Acta.ListLedgersItem>
+sealed class Acta.ListLedgersResponse : Acta.IPagedResponse<Acta.ListLedgersItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListLedgersItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListLedgersItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListNamespacesItem
+sealed class Acta.ListNamespacesItem
     .ctor(System.Int32 NamespaceId, System.String JobNamespace, Acta.NamespaceStatusCode Status, System.String? OwnerTeam, System.String? Description, System.String? DeploymentVersion, System.Int64 Version)
     Acta.NamespaceStatusCode Status { get;init; }
     System.Int32 NamespaceId { get;init; }
@@ -2092,14 +2049,14 @@ sealed record Acta.ListNamespacesQuery
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
     System.String? NameContains { get;init; }
-sealed record Acta.ListNamespacesResponse : Acta.IPagedResponse<Acta.ListNamespacesItem>
+sealed class Acta.ListNamespacesResponse : Acta.IPagedResponse<Acta.ListNamespacesItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListNamespacesItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListNamespacesItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListOutboxSourcesItem
+sealed class Acta.ListOutboxSourcesItem
     .ctor(System.String JobNamespace, Acta.JobRef JobRef, System.Nullable<System.DateTime> LastTickAtUtc, System.Nullable<System.Int64> Backlog, System.Nullable<System.Int64> QuarantineTotal, System.Boolean IsLocal)
     Acta.JobRef JobRef { get;init; }
     System.Boolean IsLocal { get;init; }
@@ -2112,14 +2069,14 @@ sealed record Acta.ListOutboxSourcesQuery
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
     System.String? JobNamespace { get;init; }
-sealed record Acta.ListOutboxSourcesResponse : Acta.IPagedResponse<Acta.ListOutboxSourcesItem>
+sealed class Acta.ListOutboxSourcesResponse : Acta.IPagedResponse<Acta.ListOutboxSourcesItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListOutboxSourcesItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListOutboxSourcesItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListQuarantinedOutboxItem
+sealed class Acta.ListQuarantinedOutboxItem
     .ctor(Acta.JobRef JobRef, System.String JobNamespace, System.String JobName, System.String? IdempotencyKey, System.String? CorrelationKey, System.String? TenantName, System.Int32 FailureCount, System.String? LastError, System.DateTime CreatedAtUtc)
     Acta.JobRef JobRef { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
@@ -2136,14 +2093,14 @@ sealed record Acta.ListQuarantinedOutboxQuery
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String JobNamespace { get;init; }
     System.String? Cursor { get;init; }
-sealed record Acta.ListQuarantinedOutboxResponse : Acta.IPagedResponse<Acta.ListQuarantinedOutboxItem>
+sealed class Acta.ListQuarantinedOutboxResponse : Acta.IPagedResponse<Acta.ListQuarantinedOutboxItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListQuarantinedOutboxItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListQuarantinedOutboxItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListSchedulesItem
+sealed class Acta.ListSchedulesItem
     .ctor(System.Int32 ScheduleId, System.Nullable<System.Int64> JobId, System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, System.String ScheduleName, Acta.ScheduleExpressionKindCode ExpressionKind, System.String Expression, System.String TimeZoneId, Acta.MisfireStrategyCode MisfireStrategy, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.DateTime> NextEvaluationAtUtc, Acta.ScheduleEvaluationStatusCode EvaluationStatus, Acta.ScheduleStatusCode Status, System.Nullable<System.DateTime> PausedUntilUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version, System.Nullable<Acta.JobRef> JobRef, System.Int32 MaxOutstanding, System.Int32 OutstandingCount, Acta.ScheduleFullBehaviorCode FullBehavior, Acta.ScheduledDeliveryCode ScheduledDelivery, System.Nullable<System.Int32> ExpireAfterSeconds, System.Nullable<Acta.ScheduleExpireActionCode> ExpireAction, System.String? AvailabilityCalendarName, System.Nullable<System.DateTime> StartAtUtc, System.Nullable<System.DateTime> EndBeforeUtc, Acta.ScheduleOriginCode Origin = Acta.ScheduleOriginCode.Declared, System.String? TenantName = null, System.Boolean HasInput = false)
     Acta.MisfireStrategyCode MisfireStrategy { get;init; }
     Acta.ScheduleEvaluationStatusCode EvaluationStatus { get;init; }
@@ -2186,7 +2143,7 @@ sealed record Acta.ListSchedulesQuery
     System.String? JobName { get;init; }
     System.String? JobNamespace { get;init; }
     System.String? TenantName { get;init; }
-sealed record Acta.ListSchedulesResponse : Acta.IPagedResponse<Acta.ListSchedulesItem>
+sealed class Acta.ListSchedulesResponse : Acta.IPagedResponse<Acta.ListSchedulesItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListSchedulesItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListSchedulesItem> Items { get;init; }
@@ -2203,14 +2160,14 @@ sealed record Acta.ListTagsQuery
     System.Boolean IncludeTotal { get;init; }
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
-sealed record Acta.ListTagsResponse : Acta.IPagedResponse<Acta.ListTagsItem>
+sealed class Acta.ListTagsResponse : Acta.IPagedResponse<Acta.ListTagsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListTagsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListTagsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListTenantsItem
+sealed class Acta.ListTenantsItem
     .ctor(System.Int32 TenantId, System.String TenantName, System.String? DisplayName, System.String? Description, Acta.TenantStatusCode Status, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version)
     Acta.TenantStatusCode Status { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
@@ -2228,14 +2185,14 @@ sealed record Acta.ListTenantsQuery
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
     System.String? NameContains { get;init; }
-sealed record Acta.ListTenantsResponse : Acta.IPagedResponse<Acta.ListTenantsItem>
+sealed class Acta.ListTenantsResponse : Acta.IPagedResponse<Acta.ListTenantsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListTenantsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListTenantsItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
-sealed record Acta.ListWorkersItem
+sealed class Acta.ListWorkersItem
     .ctor(Acta.WorkerRef WorkerRef, System.Int32 WorkerId, System.String JobNamespace, Acta.WorkerStatusCode Status, System.String HostName, System.String DeploymentVersion, System.String? EngineVersion, System.String? DotnetVersion, System.Nullable<System.Int32> ProcessId, System.Int32 MaxConcurrentExecutors, System.DateTime LastSeenAtUtc, System.Boolean Stale, System.DateTime StartedAtUtc, System.DateTime ModifiedAtUtc)
     Acta.WorkerRef WorkerRef { get;init; }
     Acta.WorkerStatusCode Status { get;init; }
@@ -2258,7 +2215,7 @@ sealed record Acta.ListWorkersQuery
     System.Nullable<System.Int32> PageSize { get;init; }
     System.String? Cursor { get;init; }
     System.String? JobNamespace { get;init; }
-sealed record Acta.ListWorkersResponse : Acta.IPagedResponse<Acta.ListWorkersItem>
+sealed class Acta.ListWorkersResponse : Acta.IPagedResponse<Acta.ListWorkersItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListWorkersItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListWorkersItem> Items { get;init; }
@@ -2288,21 +2245,19 @@ sealed class Acta.LockKindCodeJsonConverter : System.Text.Json.Serialization.Jso
     .ctor()
     Acta.LockKindCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.LockKindCode value, System.Text.Json.JsonSerializerOptions options)
-record Acta.MapItemOutcome<TKey> where TKey : notnull
+class Acta.MapItemOutcome<TKey> where TKey : notnull
     Acta.JobOutcome Outcome { get; }
     System.Void Deconstruct(out TKey key, out Acta.JobOutcome outcome)
     TKey Key { get; }
-    protected .ctor(Acta.MapItemOutcome<TKey> original)
-sealed record Acta.MapItemOutcome<TKey, TResult> : Acta.MapItemOutcome<TKey> where TKey : notnull where TResult : notnull
+sealed class Acta.MapItemOutcome<TKey, TResult> : Acta.MapItemOutcome<TKey> where TKey : notnull where TResult : notnull
     Acta.JobOutcome<TResult> Outcome { get; }
-record Acta.MapOutcome<TKey> where TKey : notnull
+class Acta.MapOutcome<TKey> where TKey : notnull
     System.Boolean Succeeded { get; }
     System.Boolean TimedOut { get; }
     System.Collections.Generic.IReadOnlyList<Acta.MapItemOutcome<TKey>> Failed { get; }
     System.Collections.Generic.IReadOnlyList<Acta.MapItemOutcome<TKey>> Items { get; }
     System.Void ThrowIfAnyFailed()
-    protected .ctor(Acta.MapOutcome<TKey> original)
-sealed record Acta.MapOutcome<TKey, TResult> : Acta.MapOutcome<TKey> where TKey : notnull where TResult : notnull
+sealed class Acta.MapOutcome<TKey, TResult> : Acta.MapOutcome<TKey> where TKey : notnull where TResult : notnull
     System.Collections.Generic.IReadOnlyList<Acta.MapItemOutcome<TKey, TResult>> Items { get; }
 enum Acta.MisfireStrategyCode : System.Byte
     CatchUpAll = 40
@@ -2379,13 +2334,13 @@ sealed class Acta.OverdueDecisionCodeJsonConverter : System.Text.Json.Serializat
     .ctor()
     Acta.OverdueDecisionCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.OverdueDecisionCode value, System.Text.Json.JsonSerializerOptions options)
-sealed record Acta.PauseJobResponse : Acta.IJobControlResponse
+sealed class Acta.PauseJobResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Int64 JobId { get;init; }
     System.Nullable<Acta.JobStatusCode> Status { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.PauseScheduleResponse : Acta.IScheduleControlResponse
+sealed class Acta.PauseScheduleResponse : Acta.IScheduleControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<Acta.ScheduleStatusCode> Status, System.Nullable<System.DateTime> PausedUntilUtc, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<Acta.ScheduleStatusCode> Status { get;init; }
@@ -2397,7 +2352,7 @@ sealed class Acta.PayloadTooLargeException : Acta.ActaException
     System.Int32 ActualBytes { get; }
     System.Int32 MaxBytes { get; }
     System.String EntryPoint { get; }
-sealed record Acta.PreviewCalendarItem
+sealed class Acta.PreviewCalendarItem
     .ctor(System.String JobNamespace, System.String JobName, System.String ScheduleName, Acta.CalendarRoleCode Binding, Acta.ScheduleStatusCode Status, System.Boolean Overdue)
     Acta.CalendarRoleCode Binding { get;init; }
     Acta.ScheduleStatusCode Status { get;init; }
@@ -2405,7 +2360,7 @@ sealed record Acta.PreviewCalendarItem
     System.String JobName { get;init; }
     System.String JobNamespace { get;init; }
     System.String ScheduleName { get;init; }
-sealed record Acta.PreviewCalendarResponse
+sealed class Acta.PreviewCalendarResponse
     .ctor(Acta.CalendarRoleCode Role, System.Int64 Version, System.Nullable<System.Int64> CurrentVersion, System.Collections.Generic.IReadOnlyList<System.DateTime> OccurrencesUtc, System.Collections.Generic.IReadOnlyList<System.DateTime> CurrentOccurrencesUtc, System.Collections.Generic.IReadOnlyList<Acta.CalendarWindow> Windows, System.Collections.Generic.IReadOnlyList<Acta.CalendarWindow> CurrentWindows, System.Collections.Generic.IReadOnlyList<Acta.PreviewCalendarItem> Schedules, System.Int64 SchedulesTotal, System.Int64 OverdueTotal)
     Acta.CalendarRoleCode Role { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.CalendarWindow> CurrentWindows { get;init; }
@@ -2417,19 +2372,19 @@ sealed record Acta.PreviewCalendarResponse
     System.Int64 SchedulesTotal { get;init; }
     System.Int64 Version { get;init; }
     System.Nullable<System.Int64> CurrentVersion { get;init; }
-sealed record Acta.PreviewScheduleResponse
+sealed class Acta.PreviewScheduleResponse
     .ctor(System.String Expression, System.String TimeZoneId, System.Collections.Generic.IReadOnlyList<System.DateTime> NextOccurrencesUtc)
     System.Collections.Generic.IReadOnlyList<System.DateTime> NextOccurrencesUtc { get;init; }
     System.String Expression { get;init; }
     System.String TimeZoneId { get;init; }
-sealed record Acta.PublishCalendarResponse : Acta.ICalendarControlResponse
+sealed class Acta.PublishCalendarResponse : Acta.ICalendarControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version, System.Collections.Generic.IReadOnlyList<System.String> RetimedSchedules, System.Collections.Generic.IReadOnlyList<System.String> OverdueSchedules, System.String? Reason)
     Acta.ControlAction Action { get;init; }
     System.Collections.Generic.IReadOnlyList<System.String> OverdueSchedules { get;init; }
     System.Collections.Generic.IReadOnlyList<System.String> RetimedSchedules { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
     System.String? Reason { get;init; }
-sealed record Acta.RaiseJobSignalResponse : Acta.IJobControlResponse
+sealed class Acta.RaiseJobSignalResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.String? Reason = null)
     Acta.ControlAction Action { get;init; }
     System.Int64 JobId { get;init; }
@@ -2440,74 +2395,74 @@ sealed record Acta.RegisterTenantResponse
     Acta.ControlAction Action { get;init; }
     System.Int32 TenantId { get;init; }
     System.String TenantName { get;init; }
-sealed record Acta.RemoveScheduleResponse : Acta.IControlResponse
+sealed class Acta.RemoveScheduleResponse : Acta.IControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version, System.String? Reason = null)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
     System.String? Reason { get;init; }
-sealed record Acta.RemoveTagResponse : Acta.ITagMutationResponse
+sealed class Acta.RemoveTagResponse : Acta.ITagMutationResponse
     .ctor(Acta.ControlAction Action)
     Acta.ControlAction Action { get;init; }
-sealed record Acta.ReplaceTagsResponse : Acta.ITagMutationResponse
+sealed class Acta.ReplaceTagsResponse : Acta.ITagMutationResponse
     .ctor(Acta.ControlAction Action)
     Acta.ControlAction Action { get;init; }
-sealed record Acta.ReprioritizeJobResponse : Acta.IJobControlResponse
+sealed class Acta.ReprioritizeJobResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Int64 JobId { get;init; }
     System.Nullable<Acta.JobStatusCode> Status { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.RequeueOutboxResponse : Acta.IOutboxControlResponse
+sealed class Acta.RequeueOutboxResponse : Acta.IOutboxControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.DateTime> PendingSinceUtc)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.DateTime> PendingSinceUtc { get;init; }
 sealed class Acta.RescheduleJobException : Acta.JobControlException
     System.Nullable<System.DateTimeOffset> ResumeAtUtc { get; }
     System.Nullable<System.TimeSpan> Delay { get; }
-sealed record Acta.RescheduleJobResponse : Acta.IJobControlResponse
+sealed class Acta.RescheduleJobResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Int64 JobId { get;init; }
     System.Nullable<Acta.JobStatusCode> Status { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.ResolveAlertResponse : Acta.IAlertControlResponse
+sealed class Acta.ResolveAlertResponse : Acta.IAlertControlResponse
     .ctor(Acta.AlertRef AlertRef, Acta.ControlAction Action, System.Nullable<System.DateTime> AcknowledgedAtUtc, System.Nullable<System.DateTime> ResolvedAtUtc)
     Acta.AlertRef AlertRef { get;init; }
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.DateTime> AcknowledgedAtUtc { get;init; }
     System.Nullable<System.DateTime> ResolvedAtUtc { get;init; }
-sealed record Acta.RestartJobResponse : Acta.IJobControlResponse
+sealed class Acta.RestartJobResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Int64 JobId { get;init; }
     System.Nullable<Acta.JobStatusCode> Status { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.ResumeJobResponse : Acta.IJobControlResponse
+sealed class Acta.ResumeJobResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Int64 JobId { get;init; }
     System.Nullable<Acta.JobStatusCode> Status { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.ResumeNamespaceResponse : Acta.IControlResponse
+sealed class Acta.ResumeNamespaceResponse : Acta.IControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.ResumeScheduleResponse : Acta.IScheduleControlResponse
+sealed class Acta.ResumeScheduleResponse : Acta.IScheduleControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<Acta.ScheduleStatusCode> Status, System.Nullable<System.DateTime> PausedUntilUtc, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<Acta.ScheduleStatusCode> Status { get;init; }
     System.Nullable<System.DateTime> NextOccurrenceAtUtc { get;init; }
     System.Nullable<System.DateTime> PausedUntilUtc { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.ResumeTenantResponse : Acta.IControlResponse
+sealed class Acta.ResumeTenantResponse : Acta.IControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.RetireDefinitionResponse : Acta.IDefinitionControlResponse
+sealed class Acta.RetireDefinitionResponse : Acta.IDefinitionControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.SaveCalendarDraftResponse : Acta.ICalendarControlResponse
+sealed class Acta.SaveCalendarDraftResponse : Acta.ICalendarControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version, System.String? ContentHash, System.Collections.Generic.IReadOnlyList<System.String> Problems)
     Acta.ControlAction Action { get;init; }
     System.Collections.Generic.IReadOnlyList<System.String> Problems { get;init; }
@@ -2696,11 +2651,11 @@ sealed class Acta.SignalValueContractMismatchException : Acta.ActaException
     .ctor(System.String signalName, System.Type expectedType, System.Exception innerException)
     System.String SignalName { get; }
     System.Type ExpectedType { get; }
-sealed record Acta.SignalWaitOutcome
+sealed class Acta.SignalWaitOutcome
     System.Boolean Received { get; }
     System.Boolean TimedOut { get; }
     System.Void ThrowIfTimedOut()
-sealed record Acta.SignalWaitOutcome<T>
+sealed class Acta.SignalWaitOutcome<T>
     System.Boolean HasValue { get; }
     System.Boolean Received { get; }
     System.Boolean TimedOut { get; }
@@ -2758,11 +2713,11 @@ sealed class Acta.StepStatusCodeJsonConverter : System.Text.Json.Serialization.J
     .ctor()
     Acta.StepStatusCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.StepStatusCode value, System.Text.Json.JsonSerializerOptions options)
-sealed record Acta.SuspendNamespaceResponse : Acta.IControlResponse
+sealed class Acta.SuspendNamespaceResponse : Acta.IControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.SuspendTenantResponse : Acta.IControlResponse
+sealed class Acta.SuspendTenantResponse : Acta.IControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
@@ -2814,7 +2769,7 @@ sealed class Acta.TenantStatusCodeJsonConverter : System.Text.Json.Serialization
     .ctor()
     Acta.TenantStatusCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.TenantStatusCode value, System.Text.Json.JsonSerializerOptions options)
-sealed record Acta.TriggerScheduleResponse : Acta.IScheduleControlResponse
+sealed class Acta.TriggerScheduleResponse : Acta.IScheduleControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<Acta.ScheduleStatusCode> Status, System.Nullable<System.DateTime> PausedUntilUtc, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.Int64> Version, System.Nullable<Acta.JobRef> JobRef)
     Acta.ControlAction Action { get;init; }
     System.Nullable<Acta.JobRef> JobRef { get;init; }
@@ -2828,21 +2783,21 @@ record struct Acta.TriggeringSchedule
     System.DateTime OccurrenceAtUtc { get;init; }
     System.String ScheduleName { get;init; }
     System.String TimeZoneId { get;init; }
-sealed record Acta.UpdateDefinitionOverridesResponse : Acta.IDefinitionControlResponse
+sealed class Acta.UpdateDefinitionOverridesResponse : Acta.IDefinitionControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.UpdateJobInputResponse : Acta.IJobControlResponse
+sealed class Acta.UpdateJobInputResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Int64 JobId { get;init; }
     System.Nullable<Acta.JobStatusCode> Status { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.UpdateNamespaceResponse : Acta.IControlResponse
+sealed class Acta.UpdateNamespaceResponse : Acta.IControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed record Acta.UpdateTenantResponse : Acta.IControlResponse
+sealed class Acta.UpdateTenantResponse : Acta.IControlResponse
     .ctor(Acta.ControlAction Action, System.Nullable<System.Int64> Version)
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
@@ -2863,7 +2818,7 @@ sealed record Acta.UpsertScheduleRequest
     System.String? ReasonMessage { get;init; }
     System.String? TenantName { get;init; }
     System.String? TimeZoneId { get;init; }
-sealed record Acta.UpsertScheduleResponse : Acta.IScheduleControlResponse
+sealed class Acta.UpsertScheduleResponse : Acta.IScheduleControlResponse
     .ctor(Acta.ControlAction Action, System.Boolean Created, System.Nullable<Acta.ScheduleStatusCode> Status, System.Nullable<System.DateTime> PausedUntilUtc, System.Nullable<System.DateTime> NextOccurrenceAtUtc, System.Nullable<System.Int64> Version, System.String? Reason = null)
     Acta.ControlAction Action { get;init; }
     System.Boolean Created { get;init; }
@@ -2872,7 +2827,7 @@ sealed record Acta.UpsertScheduleResponse : Acta.IScheduleControlResponse
     System.Nullable<System.DateTime> PausedUntilUtc { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
     System.String? Reason { get;init; }
-sealed record Acta.UpsertTagResponse : Acta.ITagMutationResponse
+sealed class Acta.UpsertTagResponse : Acta.ITagMutationResponse
     .ctor(Acta.ControlAction Action)
     Acta.ControlAction Action { get;init; }
 record struct Acta.WorkerRef

@@ -253,7 +253,7 @@ public class ManifestCallsTests
             public static class Handler
             {
                 [Job("nightly")]
-                [Schedule("tick", Cron.Daily)]
+                [Schedule("tick", "0 0 * * *")]
                 public static void Run(int day, string region) { }
             }
             """

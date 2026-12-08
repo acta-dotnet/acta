@@ -126,7 +126,7 @@ public sealed class JobDetailEndpointTests
         var fakes = new FakeOperations();
         var get = fakes.Definitions.Get;
         fakes.Definitions.Get = async (jobNamespace, jobName, ct) =>
-            await get(jobNamespace, jobName, ct) is { } definition ? definition with { ResultTypeName = resultTypeName } : null;
+            await get(jobNamespace, jobName, ct) is not null ? FakeDefinitions.CreateSendInvoice(resultTypeName) : null;
         var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
         await using var host = app;
         var ct = TestContext.Current.CancellationToken;

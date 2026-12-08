@@ -73,6 +73,6 @@ public sealed class FrameworkJobRegistrationSpec : ActaRuntimeTestBase<Conforman
 
         var schedule = Assert.Single(await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == def.Id).ToListAsync(ct));
         Assert.Equal("default", schedule.ScheduleName);
-        Assert.Equal(Cron.Hourly, schedule.Expression);
+        Assert.Equal("0 * * * *", schedule.Expression);
     }
 }

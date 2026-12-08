@@ -9,4 +9,12 @@ namespace Acta;
 /// cannot drift. A presence-only tag carries an explicit JSON <c>null</c> value;
 /// <see cref="JsonIgnoreCondition.Never"/> keeps that null in the serialized form.
 /// </summary>
-internal sealed record OutboxMetaJson(IReadOnlyList<TagInput>? Tags);
+internal sealed class OutboxMetaJson
+{
+    public IReadOnlyList<TagInput>? Tags { get; init; }
+
+    public OutboxMetaJson(IReadOnlyList<TagInput>? Tags)
+    {
+        this.Tags = Tags;
+    }
+}

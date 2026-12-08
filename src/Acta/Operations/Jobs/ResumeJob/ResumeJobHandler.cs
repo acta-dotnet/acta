@@ -33,4 +33,16 @@ internal sealed class ResumeJobHandler(GetJobIdHandler getJobId, IDbSession sess
 
 /// <summary>The (action, status_code, version) row a resume answers.</summary>
 [DbProjection]
-internal sealed record ResumeJobRow(ControlAction Action, JobStatusCode? Status, long? Version);
+internal sealed class ResumeJobRow
+{
+    public readonly ControlAction Action;
+    public readonly JobStatusCode? Status;
+    public readonly long? Version;
+
+    public ResumeJobRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    {
+        this.Action = Action;
+        this.Status = Status;
+        this.Version = Version;
+    }
+}

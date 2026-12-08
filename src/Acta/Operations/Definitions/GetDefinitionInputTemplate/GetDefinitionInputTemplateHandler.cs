@@ -34,13 +34,21 @@ internal sealed class GetDefinitionInputTemplateHandler(IDbSession session)
 
 /// <summary>The definition's stored input contract and template.</summary>
 [DbProjection]
-internal sealed record GetDefinitionInputTemplateRow(
-    string InputTypeName,
-    byte InputFormatId,
-    string InputFormatName,
-    string? InputTemplateJson
-)
+internal sealed class GetDefinitionInputTemplateRow
 {
+    public readonly string InputTypeName;
+    public readonly byte InputFormatId;
+    public readonly string InputFormatName;
+    public readonly string? InputTemplateJson;
+
+    public GetDefinitionInputTemplateRow(string InputTypeName, byte InputFormatId, string InputFormatName, string? InputTemplateJson)
+    {
+        this.InputTypeName = InputTypeName;
+        this.InputFormatId = InputFormatId;
+        this.InputFormatName = InputFormatName;
+        this.InputTemplateJson = InputTemplateJson;
+    }
+
     /// <summary>The stored format as the descriptor declared it: a custom format keeps its stored name.</summary>
     public JobPayloadFormat InputFormat =>
         InputFormatId >= 128 ? JobPayloadFormat.Custom(InputFormatId, InputFormatName) : JobPayloadFormat.ForId(InputFormatId);

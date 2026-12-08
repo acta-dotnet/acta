@@ -131,33 +131,86 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
 /// surface as absent text instead of mojibake because only the producing worker knows their schema.
 /// </summary>
 [DbProjection(ByName = true)]
-internal sealed record ListEventsRow(
-    long EventId,
-    EventCode EventCode,
-    DateTime CreatedAtUtc,
-    string JobNamespace,
-    EntityCode EntityCode,
-    long EntityId,
-    string? JobName,
-    JobRef? JobRef,
-    long? LineageRootJobId,
-    JobRef? LineageRootJobRef,
-    int? DefinitionId,
-    int? TenantId,
-    string? TenantName,
-    int WorkerId,
-    WorkerRef? WorkerRef,
-    AlertRef? AlertRef,
-    string? CalendarName,
-    long? ExecutionNumber,
-    int? DurationMs,
-    int? WaitMs,
-    string? EventMessage,
-    string? Actor,
-    byte DetailsFormatId,
-    byte[]? Details
-)
+internal sealed class ListEventsRow
 {
+    public readonly long EventId;
+    public readonly EventCode EventCode;
+    public readonly DateTime CreatedAtUtc;
+    public readonly string JobNamespace;
+    public readonly EntityCode EntityCode;
+    public readonly long EntityId;
+    public readonly string? JobName;
+    public readonly JobRef? JobRef;
+    public readonly long? LineageRootJobId;
+    public readonly JobRef? LineageRootJobRef;
+    public readonly int? DefinitionId;
+    public readonly int? TenantId;
+    public readonly string? TenantName;
+    public readonly int WorkerId;
+    public readonly WorkerRef? WorkerRef;
+    public readonly AlertRef? AlertRef;
+    public readonly string? CalendarName;
+    public readonly long? ExecutionNumber;
+    public readonly int? DurationMs;
+    public readonly int? WaitMs;
+    public readonly string? EventMessage;
+    public readonly string? Actor;
+    public readonly byte DetailsFormatId;
+    public readonly byte[]? Details;
+
+    public ListEventsRow(
+        long EventId,
+        EventCode EventCode,
+        DateTime CreatedAtUtc,
+        string JobNamespace,
+        EntityCode EntityCode,
+        long EntityId,
+        string? JobName,
+        JobRef? JobRef,
+        long? LineageRootJobId,
+        JobRef? LineageRootJobRef,
+        int? DefinitionId,
+        int? TenantId,
+        string? TenantName,
+        int WorkerId,
+        WorkerRef? WorkerRef,
+        AlertRef? AlertRef,
+        string? CalendarName,
+        long? ExecutionNumber,
+        int? DurationMs,
+        int? WaitMs,
+        string? EventMessage,
+        string? Actor,
+        byte DetailsFormatId,
+        byte[]? Details
+    )
+    {
+        this.EventId = EventId;
+        this.EventCode = EventCode;
+        this.CreatedAtUtc = CreatedAtUtc;
+        this.JobNamespace = JobNamespace;
+        this.EntityCode = EntityCode;
+        this.EntityId = EntityId;
+        this.JobName = JobName;
+        this.JobRef = JobRef;
+        this.LineageRootJobId = LineageRootJobId;
+        this.LineageRootJobRef = LineageRootJobRef;
+        this.DefinitionId = DefinitionId;
+        this.TenantId = TenantId;
+        this.TenantName = TenantName;
+        this.WorkerId = WorkerId;
+        this.WorkerRef = WorkerRef;
+        this.AlertRef = AlertRef;
+        this.CalendarName = CalendarName;
+        this.ExecutionNumber = ExecutionNumber;
+        this.DurationMs = DurationMs;
+        this.WaitMs = WaitMs;
+        this.EventMessage = EventMessage;
+        this.Actor = Actor;
+        this.DetailsFormatId = DetailsFormatId;
+        this.Details = Details;
+    }
+
     public ListEventsItem ToItem() =>
         new(
             EventId,

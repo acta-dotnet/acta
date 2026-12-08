@@ -146,7 +146,7 @@ internal sealed partial class PostgresDialect : ISqlDialect
         string sql;
         if (_routineCommands.TryGetValue(key, out var cached) && cached.Matches(parameters))
         {
-            sql = cached.CommandText;
+            sql = cached.Sql;
         }
         else
         {
@@ -182,13 +182,15 @@ internal sealed partial class PostgresDialect : ISqlDialect
         command.CommandType = CommandType.Text;
     }
 
-    private sealed record CachedRoutine(string[] ParameterNames, string CommandText)
+    private sealed class CachedRoutine(string[] parameterNames, string sql)
     {
+        public readonly string Sql = sql;
+
         public bool Matches(DbParameterCollection parameters)
         {
-            for (var i = 0; i < ParameterNames.Length; i++)
+            for (var i = 0; i < parameterNames.Length; i++)
             {
-                if (!string.Equals(ParameterNames[i], parameters[i].ParameterName, StringComparison.Ordinal))
+                if (!string.Equals(parameterNames[i], parameters[i].ParameterName, StringComparison.Ordinal))
                 {
                     return false;
                 }

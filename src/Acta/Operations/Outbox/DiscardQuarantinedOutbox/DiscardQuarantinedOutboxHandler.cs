@@ -17,4 +17,12 @@ internal sealed class DiscardQuarantinedOutboxHandler(IDbSession session)
 
 /// <summary>The id of one row the discard deleted, returned by the same statement.</summary>
 [DbProjection]
-internal sealed record DiscardQuarantinedOutboxRow(Guid JobRef);
+internal sealed class DiscardQuarantinedOutboxRow
+{
+    public readonly Guid JobRef;
+
+    public DiscardQuarantinedOutboxRow(Guid JobRef)
+    {
+        this.JobRef = JobRef;
+    }
+}

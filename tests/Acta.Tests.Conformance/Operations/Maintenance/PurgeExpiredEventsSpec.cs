@@ -144,7 +144,14 @@ public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixt
         {
             var answer = await maintenance.PurgeExpiredEventsAsync(batch, ct);
             answers.Add(answer);
-            batch = batch with { AfterCreatedUtc = answer.LastCreatedUtc, AfterEventId = answer.LastEventId };
+            batch = new PurgeExpiredEventsCommand(
+                batch.NamespaceId,
+                batch.CutoffUtc,
+                batch.BatchSize,
+                answer.LastCreatedUtc,
+                answer.LastEventId,
+                batch.ProtectedJobIdsJson
+            );
         }
 
         // Each batch took the next ten entries: its last is the tenth, the twentieth, and the last, and the empty batch

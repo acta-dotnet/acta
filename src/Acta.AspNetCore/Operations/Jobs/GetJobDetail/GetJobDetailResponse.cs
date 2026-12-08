@@ -7,30 +7,71 @@ namespace Acta.AspNetCore;
 /// schedules that fire it, and the workers that can claim it. A part that does not apply is absent or empty, and each capped list
 /// comes with its total. It carries no payload body: the job states its input's and result's format and size.
 /// </summary>
-/// <param name="Job">The job.</param>
-/// <param name="Checkpoints">The first page of the job's checkpoints, with their total.</param>
-/// <param name="Explain">The explanation of the job's current state.</param>
-/// <param name="Lineage">The job's lineage map.</param>
-/// <param name="Schedules">The first page of the schedules of the job's definition; empty when it has none.</param>
-/// <param name="SchedulesTotal">How many schedules the definition has, so a caller can tell a complete list from a first page.</param>
-/// <param name="MaxAttemptsEffective">The retry budget in force for the job's definition; absent when the definition is gone.</param>
-/// <param name="ResultTypeName">The full name of the type the job's definition declares it returns, as its code spells it; null when it
-/// declares none, or the definition is gone.</param>
-/// <param name="Workers">The first page of the namespace's workers while the job is claimable; absent otherwise.</param>
-/// <param name="WorkersTotal">How many such workers there are; absent with workers.</param>
-internal sealed record GetJobDetailResponse(
-    GetJobResponse Job,
-    ListJobCheckpointsResponse Checkpoints,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExplainJobResponse? Explain,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GetJobLineageMapResponse? Lineage,
-    IReadOnlyList<ListSchedulesItem> Schedules,
-    long? SchedulesTotal,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxAttemptsEffective,
-    string? ResultTypeName,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ListWorkersItem>? Workers,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? WorkersTotal
-)
+internal sealed class GetJobDetailResponse
 {
+    /// <summary>The job.</summary>
+    public GetJobResponse Job { get; init; }
+
+    /// <summary>The first page of the job's checkpoints, with their total.</summary>
+    public ListJobCheckpointsResponse Checkpoints { get; init; }
+
+    /// <summary>The explanation of the job's current state.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExplainJobResponse? Explain { get; init; }
+
+    /// <summary>The job's lineage map.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GetJobLineageMapResponse? Lineage { get; init; }
+
+    /// <summary>The first page of the schedules of the job's definition; empty when it has none.</summary>
+    public IReadOnlyList<ListSchedulesItem> Schedules { get; init; }
+
+    /// <summary>How many schedules the definition has, so a caller can tell a complete list from a first page.</summary>
+    public long? SchedulesTotal { get; init; }
+
+    /// <summary>The retry budget in force for the job's definition; absent when the definition is gone.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxAttemptsEffective { get; init; }
+
+    /// <summary>
+    /// The full name of the type the job's definition declares it returns, as its code spells it; null when it
+    /// declares none, or the definition is gone.
+    /// </summary>
+    public string? ResultTypeName { get; init; }
+
+    /// <summary>The first page of the namespace's workers while the job is claimable; absent otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ListWorkersItem>? Workers { get; init; }
+
+    /// <summary>How many such workers there are; absent with workers.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? WorkersTotal { get; init; }
+
+    public GetJobDetailResponse(
+        GetJobResponse Job,
+        ListJobCheckpointsResponse Checkpoints,
+        ExplainJobResponse? Explain,
+        GetJobLineageMapResponse? Lineage,
+        IReadOnlyList<ListSchedulesItem> Schedules,
+        long? SchedulesTotal,
+        int? MaxAttemptsEffective,
+        string? ResultTypeName,
+        IReadOnlyList<ListWorkersItem>? Workers,
+        long? WorkersTotal
+    )
+    {
+        this.Job = Job;
+        this.Checkpoints = Checkpoints;
+        this.Explain = Explain;
+        this.Lineage = Lineage;
+        this.Schedules = Schedules;
+        this.SchedulesTotal = SchedulesTotal;
+        this.MaxAttemptsEffective = MaxAttemptsEffective;
+        this.ResultTypeName = ResultTypeName;
+        this.Workers = Workers;
+        this.WorkersTotal = WorkersTotal;
+    }
+
     /// <summary>
     /// The dashboard walked the same child cap; keep it here so the lineage panel is unchanged.
     /// </summary>

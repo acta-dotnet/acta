@@ -49,10 +49,12 @@ internal sealed class RaiseJobSignalHandler(
         );
         await JobControl.WakeIfReadyAsync(wakeup, response.Action, response.Status, ct);
         return response.Action == ControlAction.Rejected
-            ? response with
-            {
-                Reason = await RejectionReasonAsync(jobId, name, response.Status, ct),
-            }
+            ? new RaiseJobSignalResponse(
+                response.JobId,
+                response.Action,
+                response.Status,
+                await RejectionReasonAsync(jobId, name, response.Status, ct)
+            )
             : response;
     }
 
@@ -108,4 +110,14 @@ internal sealed class RaiseJobSignalHandler(
 
 /// <summary>The (action, status_code) row a raise answers; it carries no version.</summary>
 [DbProjection]
-internal sealed record RaiseJobSignalRow(ControlAction Action, JobStatusCode? Status);
+internal sealed class RaiseJobSignalRow
+{
+    public readonly ControlAction Action;
+    public readonly JobStatusCode? Status;
+
+    public RaiseJobSignalRow(ControlAction Action, JobStatusCode? Status)
+    {
+        this.Action = Action;
+        this.Status = Status;
+    }
+}

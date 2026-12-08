@@ -25,4 +25,14 @@ internal static class RequestBodyDocExtensions
 /// generation sees the payload without registering <c>IAcceptsMetadata</c>, which would reject missing or wrong-typed
 /// bodies in routing before the handler can return Acta's problem document or apply optional-body defaults.
 /// </summary>
-internal sealed record RequestBodyDoc(Type BodyType, bool Optional);
+internal sealed class RequestBodyDoc
+{
+    public readonly Type BodyType;
+    public readonly bool Optional;
+
+    public RequestBodyDoc(Type BodyType, bool Optional)
+    {
+        this.BodyType = BodyType;
+        this.Optional = Optional;
+    }
+}

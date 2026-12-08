@@ -17,11 +17,23 @@ public sealed class ApiJsonEscapingTests
         var fakes = new FakeOperations();
         var explain = fakes.Jobs.Explain;
         fakes.Jobs.Explain = async (job, ct) =>
-            await explain(job, ct) is { } explanation
-                ? explanation with
-                {
-                    Headline = "Ready on 1.6.1+b81d04e; run 'jobs events' for the timeline.",
-                }
+            await explain(job, ct) is { } e
+                ? new ExplainJobResponse(
+                    e.JobId,
+                    e.JobRef,
+                    e.JobNamespace,
+                    e.JobName,
+                    e.Status,
+                    e.StatusMeaning,
+                    "Ready on 1.6.1+b81d04e; run 'jobs events' for the timeline.",
+                    e.ActiveWait,
+                    e.Lease,
+                    e.LastExecutedBy,
+                    e.Steps,
+                    e.StepsHasMore,
+                    e.Reason,
+                    e.NextActions
+                )
                 : null;
         var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
         await using var _ = app;

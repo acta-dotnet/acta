@@ -66,11 +66,23 @@ public static class JobManifestRegistry
     /// The registered manifests and standalone <c>[JobContract]</c> entries, and their combined routes.
     /// The routes are built once per registration, so a caller that holds no manifest of its own builds nothing.
     /// </summary>
-    internal sealed record LoadedManifests(
-        ImmutableList<(Type Manifest, JobDescriptorManifest Descriptors)> Manifests,
-        ImmutableList<JobContractEntry> Contracts,
-        JobRouteRegistry Routes
-    );
+    internal sealed class LoadedManifests
+    {
+        public readonly ImmutableList<(Type Manifest, JobDescriptorManifest Descriptors)> Manifests;
+        public readonly ImmutableList<JobContractEntry> Contracts;
+        public readonly JobRouteRegistry Routes;
+
+        public LoadedManifests(
+            ImmutableList<(Type Manifest, JobDescriptorManifest Descriptors)> Manifests,
+            ImmutableList<JobContractEntry> Contracts,
+            JobRouteRegistry Routes
+        )
+        {
+            this.Manifests = Manifests;
+            this.Contracts = Contracts;
+            this.Routes = Routes;
+        }
+    }
 
     /// <summary>A standalone <c>[JobContract]</c> registration loaded from a contracts assembly.</summary>
     internal sealed record JobContractEntry(

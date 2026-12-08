@@ -138,19 +138,49 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
 
 /// <summary>The (ordinal, id, ref, action) row the <c>enqueue_job</c> routine returns; its ordinal is always 0.</summary>
 [DbProjection]
-internal readonly record struct EnqueueJobRow(int Ordinal, long JobId, JobRef JobRef, EnqueueJobAction Action);
+internal readonly struct EnqueueJobRow
+{
+    public readonly int Ordinal;
+    public readonly long JobId;
+    public readonly JobRef JobRef;
+    public readonly EnqueueJobAction Action;
+
+    public EnqueueJobRow(int Ordinal, long JobId, JobRef JobRef, EnqueueJobAction Action)
+    {
+        this.Ordinal = Ordinal;
+        this.JobId = JobId;
+        this.JobRef = JobRef;
+        this.Action = Action;
+    }
+}
 
 /// <summary>
 /// A prepared job on its way to a writer, with the operation that writes it alone and the one that writes it beside
 /// others.
 /// </summary>
-internal readonly record struct EnqueueJobPending(
-    EnqueueJobRequest Request,
-    JobEnqueueValues Row,
-    Guid JobRef,
-    EnqueueJobHandler Alone,
-    EnqueueJobsHandler Batch
-);
+internal readonly struct EnqueueJobPending
+{
+    public readonly EnqueueJobRequest Request;
+    public readonly JobEnqueueValues Row;
+    public readonly Guid JobRef;
+    public readonly EnqueueJobHandler Alone;
+    public readonly EnqueueJobsHandler Batch;
+
+    public EnqueueJobPending(
+        EnqueueJobRequest Request,
+        JobEnqueueValues Row,
+        Guid JobRef,
+        EnqueueJobHandler Alone,
+        EnqueueJobsHandler Batch
+    )
+    {
+        this.Request = Request;
+        this.Row = Row;
+        this.JobRef = JobRef;
+        this.Alone = Alone;
+        this.Batch = Batch;
+    }
+}
 
 /// <summary>
 /// Lets <paramref name="maxWriters"/> enqueues write at once. A job that finds them all busy waits, and the next writer

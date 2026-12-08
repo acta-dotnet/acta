@@ -64,10 +64,20 @@ internal sealed class CancelDefinitionJobsHandler(IDbSession session, WorkerWake
 /// a pass that cancelled nothing returns.
 /// </summary>
 [DbProjection(ByName = true)]
-internal readonly record struct CancelDefinitionJobsRow(
-    long? NextAfterJobId,
-    long? JobId,
-    long? ParentJobId,
-    Guid? JobRef,
-    bool LanePromoted
-);
+internal readonly struct CancelDefinitionJobsRow
+{
+    public readonly long? NextAfterJobId;
+    public readonly long? JobId;
+    public readonly long? ParentJobId;
+    public readonly Guid? JobRef;
+    public readonly bool LanePromoted;
+
+    public CancelDefinitionJobsRow(long? NextAfterJobId, long? JobId, long? ParentJobId, Guid? JobRef, bool LanePromoted)
+    {
+        this.NextAfterJobId = NextAfterJobId;
+        this.JobId = JobId;
+        this.ParentJobId = ParentJobId;
+        this.JobRef = JobRef;
+        this.LanePromoted = LanePromoted;
+    }
+}

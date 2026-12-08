@@ -14,8 +14,8 @@ internal sealed class PreviewCalendarHandler(
     {
         var (jobNamespace, calendarName) = CalendarControl.Names(query.Calendar);
         var zone = NextOccurrenceCalculator.ResolveTimeZone(query.TimeZoneId);
-        var (current, candidate) = await family.HandleAsync(new GetCalendarPublicationQuery(jobNamespace, calendarName, query.Version), ct);
-        if (candidate is not { } version)
+        var publication = await family.HandleAsync(new GetCalendarPublicationQuery(jobNamespace, calendarName, query.Version), ct);
+        if (publication.Candidate is not { } version)
         {
             return null;
         }
@@ -24,7 +24,7 @@ internal sealed class PreviewCalendarHandler(
         var from = DateTime.SpecifyKind(query.FromUtc ?? now, DateTimeKind.Utc);
         var count = Math.Clamp(query.Count, 1, NextOccurrenceCalculator.MaxWalk);
         var compiled = Compile(version);
-        var compiledCurrent = current is null ? null : Compile(current);
+        var compiledCurrent = publication.Current is null ? null : Compile(publication.Current);
         var bound = (await dependents.HandleAsync(new ListCalendarSchedulesQuery(version.NamespaceId, calendarName), ct)).Schedules;
         var schedules = bound
             .Select(s => new PreviewCalendarItem(
@@ -40,7 +40,7 @@ internal sealed class PreviewCalendarHandler(
         return new PreviewCalendarResponse(
             version.Role,
             version.Version,
-            current?.Version,
+            publication.Current?.Version,
             ScheduleEvaluator.Preview(() => Occurrences(compiled.Calendar, calendarName, query.TimeZoneId, from, count)),
             ScheduleEvaluator.Preview(() => Occurrences(compiledCurrent?.Calendar, calendarName, query.TimeZoneId, from, count)),
             ScheduleEvaluator.Preview(() => Windows(compiled.Availability, from, zone, count)),

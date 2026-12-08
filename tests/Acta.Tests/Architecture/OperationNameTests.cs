@@ -396,19 +396,30 @@ public sealed class OperationNameTests
         ArchitectureAssert.NoViolations(gets.Concat(lists), "Name a read for what it answers: Get for one thing, List for items.");
     }
 
-    // Items: a collection, a page, or a record whose only member is a collection.
-    private static bool Items(Type? type) =>
-        type is not null
-        && (
+    // Items: a collection, a page, or a response whose only public data member is a collection.
+    private static bool Items(Type? type)
+    {
+        if (type is null)
+        {
+            return false;
+        }
+
+        if (
             Collection(type)
             || type.GetInterfaces()
                 .Any(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IPagedResponse<>))
-            || type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(property => property.Name != "EqualityContract")
-                .ToList()
-                is [var only]
-                && Collection(only.PropertyType)
-        );
+        )
+        {
+            return true;
+        }
+
+        var members = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.Name != "EqualityContract")
+            .Select(property => property.PropertyType)
+            .Concat(type.GetFields(BindingFlags.Public | BindingFlags.Instance).Select(field => field.FieldType))
+            .ToList();
+        return members is [var only] && Collection(only);
+    }
 
     private static bool Collection(Type type) =>
         type != typeof(string) && type != typeof(byte[]) && typeof(IEnumerable).IsAssignableFrom(type);

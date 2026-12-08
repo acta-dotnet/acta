@@ -8,7 +8,7 @@ namespace Acta;
 /// (<see cref="TimedOut"/>). Returned, never thrown; <see cref="ThrowIfTimedOut"/> fails the job with the timeout. Only
 /// the framework constructs one, so no caller can synthesise a signal both received and timed out.
 /// </summary>
-public sealed record SignalWaitOutcome
+public sealed class SignalWaitOutcome
 {
     private readonly string _name;
 
@@ -46,7 +46,7 @@ public sealed record SignalWaitOutcome
 /// <see cref="Value"/> carries the deserialized payload when the signal arrived, and is <c>default</c> on a timeout or
 /// a presence-only raise; <see cref="TryGetValue"/> tells a presence-only raise from a raised default value.
 /// </summary>
-public sealed record SignalWaitOutcome<T>
+public sealed class SignalWaitOutcome<T>
 {
     private readonly string _name;
     private readonly bool _hasValue;

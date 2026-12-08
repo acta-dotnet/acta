@@ -5,8 +5,23 @@ namespace Acta;
 /// <see cref="EventReason"/> when the code does not imply it, the human message, and the signal a raise names. A null
 /// <c>ExpectedVersion</c> writes unconditionally.
 /// </summary>
-internal sealed record JobControlInput(string? Actor, string? Reason, string? Message, long? ExpectedVersion = null, string? Signal = null)
+internal sealed class JobControlInput
 {
+    public readonly string? Actor;
+    public readonly string? Reason;
+    public readonly string? Message;
+    public readonly long? ExpectedVersion;
+    public readonly string? Signal;
+
+    public JobControlInput(string? Actor, string? Reason, string? Message, long? ExpectedVersion = null, string? Signal = null)
+    {
+        this.Actor = Actor;
+        this.Reason = Reason;
+        this.Message = Message;
+        this.ExpectedVersion = ExpectedVersion;
+        this.Signal = Signal;
+    }
+
     /// <summary>The event's JSON details: the reason and the signal, or null when it has neither.</summary>
     public byte[]? Details => EventDetails.Write(("reason", Reason), ("signal", Signal));
 }

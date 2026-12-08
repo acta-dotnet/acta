@@ -61,11 +61,7 @@ internal static class ListLedgersEndpoint
                         }
 
                         return RouteTable.Json(
-                            page with
-                            {
-                                Items = items,
-                                PageSize = size,
-                            },
+                            new ListLedgersResponse(items, page.NextCursor, page.HasMore, size, page.TotalCount),
                             ActaApiResponseJsonContext.Relaxed.ListLedgersResponse
                         );
                     }

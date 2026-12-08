@@ -5,8 +5,19 @@ namespace Acta;
 /// declaration order; <see cref="Manual"/> suppresses provider-native identity emission on an
 /// otherwise-eligible single-column integer PK.
 /// </summary>
-internal sealed record DbPrimaryKeySpec(string Name, IReadOnlyList<string> Columns, bool Manual = false)
+internal sealed class DbPrimaryKeySpec
 {
+    public readonly string Name;
+    public readonly IReadOnlyList<string> Columns;
+    public readonly bool Manual;
+
+    public DbPrimaryKeySpec(string Name, IReadOnlyList<string> Columns, bool Manual = false)
+    {
+        this.Name = Name;
+        this.Columns = Columns;
+        this.Manual = Manual;
+    }
+
     /// <summary>
     /// Optional SQL Server override for <see cref="Columns"/> when SQL Server uses a different clustered key order;
     /// null uses <see cref="Columns"/> on every provider.

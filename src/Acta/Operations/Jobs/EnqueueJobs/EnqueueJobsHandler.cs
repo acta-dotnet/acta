@@ -250,4 +250,18 @@ internal sealed class EnqueueJobsHandler(
 
 /// <summary>One (ordinal, id, ref, action) row of the <c>enqueue_jobs</c> routine, one per input ordinal.</summary>
 [DbProjection]
-internal readonly record struct EnqueueJobsRow(int Ordinal, long JobId, JobRef JobRef, EnqueueJobAction Action);
+internal readonly struct EnqueueJobsRow
+{
+    public readonly int Ordinal;
+    public readonly long JobId;
+    public readonly JobRef JobRef;
+    public readonly EnqueueJobAction Action;
+
+    public EnqueueJobsRow(int Ordinal, long JobId, JobRef JobRef, EnqueueJobAction Action)
+    {
+        this.Ordinal = Ordinal;
+        this.JobId = JobId;
+        this.JobRef = JobRef;
+        this.Action = Action;
+    }
+}

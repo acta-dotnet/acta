@@ -77,9 +77,9 @@ internal sealed class RegisterDefinitionsHandler(
         var registered = command.Transaction is { } transaction
             ? await session.ExecuteInTransactionAsync(transaction, store, Bind, map, ct)
             : await session.ExecuteAsync(store, Bind, map, ct);
-        foreach (var (name, id) in registered)
+        foreach (var row in registered)
         {
-            result[name] = id;
+            result[row.Name] = row.Id;
         }
 
         return result.Count != rows.Count
@@ -302,4 +302,14 @@ internal sealed class RegisterDefinitionsHandler(
 
 /// <summary>One name/id row the registration returns per registered definition.</summary>
 [DbProjection]
-internal readonly record struct RegisterDefinitionsRow(string Name, int Id);
+internal readonly struct RegisterDefinitionsRow
+{
+    public readonly string Name;
+    public readonly int Id;
+
+    public RegisterDefinitionsRow(string Name, int Id)
+    {
+        this.Name = Name;
+        this.Id = Id;
+    }
+}

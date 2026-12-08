@@ -1,5 +1,13 @@
 namespace Acta.AspNetCore;
 
 /// <summary>Body of <c>POST /tenants/{tenantName}/resume</c>: the operator's reason, optional like the body itself.</summary>
-/// <param name="ReasonMessage">Why the operator made this call, recorded on the event the call writes.</param>
-internal sealed record ResumeTenantRequest(string? ReasonMessage = null) : IControlRequest;
+internal sealed class ResumeTenantRequest : IControlRequest
+{
+    /// <summary>Why the operator made this call, recorded on the event the call writes.</summary>
+    public string? ReasonMessage { get; init; }
+
+    public ResumeTenantRequest(string? ReasonMessage = null)
+    {
+        this.ReasonMessage = ReasonMessage;
+    }
+}

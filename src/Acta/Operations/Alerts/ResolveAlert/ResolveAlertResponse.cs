@@ -1,12 +1,27 @@
 namespace Acta;
 
 /// <summary>What resolving an alert did, and its timestamps after the attempt.</summary>
-/// <param name="AlertRef">The alert's ref; on a named ledger, its address.</param>
-/// <param name="Action">What the call did: applied, or not-found.</param>
-/// <param name="AcknowledgedAtUtc">When the alert was acknowledged, in UTC; null while it has not been.</param>
-/// <param name="ResolvedAtUtc">When the alert was resolved, in UTC; null while it is open.</param>
-public sealed record ResolveAlertResponse(AlertRef AlertRef, ControlAction Action, DateTime? AcknowledgedAtUtc, DateTime? ResolvedAtUtc)
-    : IAlertControlResponse
+public sealed class ResolveAlertResponse : IAlertControlResponse
 {
+    /// <summary>The alert's ref; on a named ledger, its address.</summary>
+    public AlertRef AlertRef { get; init; }
+
+    /// <summary>What the call did: applied, or not-found.</summary>
+    public ControlAction Action { get; init; }
+
+    /// <summary>When the alert was acknowledged, in UTC; null while it has not been.</summary>
+    public DateTime? AcknowledgedAtUtc { get; init; }
+
+    /// <summary>When the alert was resolved, in UTC; null while it is open.</summary>
+    public DateTime? ResolvedAtUtc { get; init; }
+
+    public ResolveAlertResponse(AlertRef AlertRef, ControlAction Action, DateTime? AcknowledgedAtUtc, DateTime? ResolvedAtUtc)
+    {
+        this.AlertRef = AlertRef;
+        this.Action = Action;
+        this.AcknowledgedAtUtc = AcknowledgedAtUtc;
+        this.ResolvedAtUtc = ResolvedAtUtc;
+    }
+
     long? IControlResponse.Version => null;
 }
