@@ -56,7 +56,6 @@ The variants and their fixes:
   parameter as input, and an interface reads as a dependency. Inject it through the constructor.
 - A framework type as the input (`JobContext`, `CancellationToken`, a task): the first parameter is
   `TIn`; a payload-less job takes a parameterless record such as `record Reconcile;`.
-- A non-ASCII type name on the input or the result: contract type names are stored in ASCII columns.
 - A generic method, or a method in a generic type: every handler resolves to one closed handler type,
   `TIn`, and optional `TResult`.
 - A `private`, `protected`, or `private protected` method or containing type: the generated manifest

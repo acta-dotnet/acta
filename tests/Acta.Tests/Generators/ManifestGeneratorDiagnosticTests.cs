@@ -566,21 +566,17 @@ public class ManifestGeneratorDiagnosticTests
             }
             """;
 
-    // ACTA0103: the runtime stores a contract type's name in an ASCII column, so every part of it must be ASCII.
+    // A contract type is named as its code spells it: a letter outside ASCII in the type, its namespace, its containing
+    // type or a type argument is no error.
     [Theory]
     [InlineData("public static void Run(Größe input) { }")]
     [InlineData("public static void Run(Straße.Line input) { }")]
     [InlineData("public static void Run(Äußere.Line input) { }")]
     [InlineData("public static void Run(System.Collections.Generic.List<Größe> input) { }")]
     [InlineData("public static Größe[] Run() => null!;")]
-    public void Non_ascii_contract_type_errors_ACTA0103(string handler) =>
-        Assert.Single(Of(RunGenerator(ContractTypeSource(handler)), "ACTA0103"));
-
-    // An ASCII generic is storable, and a collapsed marker result is never stored.
-    [Theory]
     [InlineData("public static void Run(System.Collections.Generic.List<int> input) { }")]
     [InlineData("public static Geschäft Run() => new();")]
-    public void Ascii_or_collapsed_contract_types_pass(string handler) =>
+    public void A_contract_type_named_in_any_script_passes(string handler) =>
         Assert.Empty(RunGenerator(ContractTypeSource(handler)).Diagnostics);
 
     private static string ContractTypeSource(string handler) =>

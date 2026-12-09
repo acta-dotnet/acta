@@ -134,7 +134,7 @@ internal sealed class AlertEntity : IEntity<long>
     /// collapses repeats onto the one open row; when null, every call inserts a fresh row. As wide as every key,
     /// <c>jobs.idempotency_key</c> included, and an automatic alert's <c>auto:job_{uuid}:{kind}:{reason}</c> fits it.
     /// </summary>
-    [DbColumn("deduplication_key", DbKind.AsciiString, Size = 128, CaseExact = true)]
+    [DbColumn("deduplication_key", DbKind.UnicodeString, Size = 128, CaseExact = true)]
     public string? DeduplicationKey { get; init; }
 
     /// <summary>

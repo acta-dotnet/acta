@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261209162509_init has no upgrade path: provision a new one.
+-- init migration other than M20261211071515_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261209162509_init')
+    WHERE name NOT IN ('M20261211071515_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261209162509_init =====
+-- ===== BEGIN M20261211071515_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -90,7 +90,7 @@ CREATE TABLE acta.alerts (
     title nvarchar(512) NOT NULL,
     alert_message nvarchar(512) NOT NULL,
     channel_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-    deduplication_key varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    deduplication_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     occurrence_count int NOT NULL,
     last_projected_execution_number bigint NULL,
     resolved_at_utc datetime2(3) NULL,
@@ -149,10 +149,10 @@ CREATE TABLE acta.definitions (
     definition_status_code tinyint NOT NULL,
     definition_hash varchar(128) NOT NULL,
     created_deployment_version varchar(128) NOT NULL,
-    input_type_name varchar(512) NOT NULL,
+    input_type_name nvarchar(512) NOT NULL,
     input_format_id tinyint NOT NULL,
     input_format_name varchar(128) NOT NULL,
-    result_type_name varchar(512) NULL,
+    result_type_name nvarchar(512) NULL,
     result_format_id tinyint NOT NULL,
     result_format_name varchar(128) NOT NULL,
     tenant_requirement_code tinyint NOT NULL,
@@ -289,9 +289,9 @@ CREATE TABLE acta.jobs (
     parent_job_id bigint NULL,
     tenant_id int NULL,
     schedule_id int NULL,
-    idempotency_key varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-    correlation_key varchar(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-    concurrency_key varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    idempotency_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    correlation_key nvarchar(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    concurrency_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     input_format_id tinyint NOT NULL,
     input varbinary(max) NULL,
     event_recording_code tinyint NOT NULL,
@@ -392,7 +392,7 @@ BEGIN
 CREATE TABLE acta.locks (
     namespace_id int NOT NULL,
     lock_kind_code tinyint NOT NULL,
-    lock_key varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+    lock_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     slot bigint NOT NULL,
     job_id bigint NOT NULL,
     expires_at_utc datetime2(3) NOT NULL,
@@ -598,7 +598,7 @@ CREATE TABLE acta.workers (
     namespace_id int NOT NULL,
     worker_status_code tinyint NOT NULL,
     deployment_version varchar(128) NOT NULL,
-    host_name varchar(256) NOT NULL,
+    host_name nvarchar(256) NOT NULL,
     engine_version varchar(128) NULL,
     dotnet_version varchar(64) NULL,
     process_id int NULL,
@@ -629,12 +629,12 @@ EXEC(N'CREATE TYPE acta.enqueue_jobs AS TABLE (
     job_ref                    UNIQUEIDENTIFIER NOT NULL,
     namespace_name             VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     job_name                   VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-    idempotency_key            VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-    correlation_key            VARCHAR(64)      COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    idempotency_key            NVARCHAR(128)    COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    correlation_key            NVARCHAR(64)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     job_priority_code_override TINYINT          NULL,
     input_format_id            TINYINT          NOT NULL,
     input                      VARBINARY(MAX)   NULL,
-    concurrency_key            VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    concurrency_key            NVARCHAR(128)    COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     next_run_at_utc            DATETIME2(3)     NULL,
     delay_seconds              INT              NULL,
     parent_job_id              BIGINT           NULL,
@@ -704,8 +704,8 @@ EXEC(N'CREATE TYPE acta.register_definitions AS TABLE (
     deadline_seconds                     INT           NOT NULL,
     deadline_behavior_code               TINYINT       NOT NULL,
     retention_seconds                    INT           NOT NULL,
-    input_type_name                      VARCHAR(512)  NOT NULL,
-    result_type_name                     VARCHAR(512)  NULL,
+    input_type_name                      NVARCHAR(512) NOT NULL,
+    result_type_name                     NVARCHAR(512) NULL,
     input_format_id                      TINYINT       NOT NULL,
     input_format_name                    VARCHAR(128)  NOT NULL,
     result_format_id                     TINYINT       NOT NULL,
@@ -1327,8 +1327,8 @@ BEGIN
                     CAST(NULL AS INT) AS definition_id,
                     CAST(NULL AS BIGINT) AS parent_job_id,
                     CAST(NULL AS INT) AS tenant_id,
-                    CAST(NULL AS VARCHAR(64)) AS correlation_key,
-                    CAST(NULL AS VARCHAR(128)) AS concurrency_key,
+                    CAST(NULL AS NVARCHAR(64)) AS correlation_key,
+                    CAST(NULL AS NVARCHAR(128)) AS concurrency_key,
                     CAST(NULL AS TINYINT) AS input_format_id,
                     CAST(NULL AS VARBINARY(MAX)) AS input,
                     CAST(NULL AS TINYINT) AS event_recording_code,
@@ -2341,12 +2341,12 @@ CREATE OR ALTER PROCEDURE acta.enqueue_job
     @p_job_ref UNIQUEIDENTIFIER = NULL,
     @p_namespace_name VARCHAR(128) = NULL,
     @p_job_name VARCHAR(128) = NULL,
-    @p_idempotency_key VARCHAR(128) = NULL,
-    @p_correlation_key VARCHAR(64) = NULL,
+    @p_idempotency_key NVARCHAR(128) = NULL,
+    @p_correlation_key NVARCHAR(64) = NULL,
     @p_job_priority_code_override TINYINT = NULL,
     @p_input_format_id TINYINT = NULL,
     @p_input VARBINARY(MAX) = NULL,
-    @p_concurrency_key VARCHAR(128) = NULL,
+    @p_concurrency_key NVARCHAR(128) = NULL,
     @p_next_run_at_utc DATETIME2(3) = NULL,
     @p_delay_seconds INT = NULL,
     @p_parent_job_id BIGINT = NULL,
@@ -3190,7 +3190,7 @@ BEGIN
                 DECLARE @parents TABLE (
                     ordinal INT PRIMARY KEY,
                     lineage_root_job_id BIGINT NOT NULL,
-                    correlation_key VARCHAR(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+                    correlation_key NVARCHAR(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                     tenant_id INT NULL
                 );
 
@@ -3616,7 +3616,7 @@ BEGIN
 
         DECLARE @lock_held TABLE (
             lock_kind_code TINYINT NOT NULL,
-            lock_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+            lock_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
             slot BIGINT NOT NULL,
             hold_token UNIQUEIDENTIFIER NOT NULL,
             PRIMARY KEY (lock_kind_code, lock_key, slot, hold_token)
@@ -3625,7 +3625,7 @@ BEGIN
         SELECT lock_kind_code, lock_key, slot, hold_token
         FROM OPENJSON(@p_locks) WITH (
             lock_kind_code TINYINT '$.lock_kind_code',
-            lock_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 '$.lock_key',
+            lock_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 '$.lock_key',
             slot BIGINT '$.slot',
             hold_token UNIQUEIDENTIFIER '$.hold_token'
         );
@@ -4613,7 +4613,7 @@ GO
 -- freed, four times the contract in one second under a flood of metered claims.
 CREATE OR ALTER PROCEDURE acta.reserve_rate
     @p_namespace_id INT,
-    @p_lock_key VARCHAR(128),
+    @p_lock_key NVARCHAR(128),
     @p_job_id BIGINT,
     @p_rate_interval_ms INT,
     @p_rate_burst INT,
@@ -5550,11 +5550,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261209162509_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261211071515_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261209162509_init', NULL);
+VALUES ('M20261211071515_init', NULL);
 GO
--- ===== END M20261209162509_init =====
+-- ===== END M20261211071515_init =====
 GO
 COMMIT TRANSACTION;
 GO

@@ -47,8 +47,7 @@ public sealed class StepContextTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("line/1")]
-    [InlineData("two words")]
-    [InlineData("café")]
+    [InlineData("nul\0inside")]
     public void A_discriminator_that_is_not_a_key_without_a_slash_is_refused(string discriminator) =>
         Assert.Throws<ArgumentException>(() => new StepContext("charge-card", Job, 3).IdempotencyKeyFor(discriminator));
 
@@ -59,6 +58,21 @@ public sealed class StepContextTests
 
         Assert.Equal(36, step.IdempotencyKeyFor(new string('x', 128)).Length);
         Assert.Throws<ArgumentException>(() => step.IdempotencyKeyFor(new string('x', 129)));
+    }
+
+    [Fact]
+    public void A_discriminator_in_any_script_gives_a_key_of_its_own_at_the_longest_name_and_text()
+    {
+        // The longest text the key hashes: a 128-character name and 128 code units of three UTF-8 bytes each.
+        var step = new StepContext(new string('n', 128), Job, long.MaxValue);
+        var widest = new string('\u6ce8', 128);
+
+        var key = step.IdempotencyKeyFor(widest);
+
+        Assert.Equal(36, key.Length);
+        Assert.Equal(key, step.IdempotencyKeyFor(widest));
+        Assert.NotEqual(key, step.IdempotencyKeyFor(new string('\u6ce8', 127) + "\u6587"));
+        Assert.NotEqual(step.IdempotencyKeyFor("two words"), step.IdempotencyKeyFor("twowords"));
     }
 
     [Fact]

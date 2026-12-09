@@ -673,8 +673,8 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   standard writes it (`time_zone_id`, an IANA tz id).
 - **`_name`** is a name: Acta's vocabulary, ASCII `dotted.kebab-case`, trimmed and lowercased on input and compared
   bytewise (`tenant_name`, `rate_name`, `lane_name`, `definition_name`).
-- **`_key`** is a key: the caller's identity, Unicode without whitespace, control characters, bidi controls or unpaired
-  surrogates, kept exactly as given and compared exactly, with no case folding or normalization (`idempotency_key`,
+- **`_key`** is a key: the caller's identity, any text as a person's name is, trimmed and then kept and compared
+  exactly, with no case folding or normalization; only a control character and an unpaired surrogate are refused (`idempotency_key`,
   `concurrency_key`, `lock_key`, `correlation_key`, `deduplication_key`). Only an idempotency key reserves `sys.`,
   because the system jobs' keys share its index.
 - **`display_name`, `value`, `alert_message`, `failure_message`, `actor`** are display text: any Unicode within a cap, never compared.

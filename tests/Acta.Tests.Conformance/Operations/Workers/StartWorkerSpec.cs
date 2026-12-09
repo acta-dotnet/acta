@@ -25,14 +25,15 @@ public sealed class StartWorkerSpec : ActaStorageTestBase<ConformanceFixture>
         string deploymentVersion,
         Guid workerRef,
         CancellationToken ct,
-        bool requiresDeployment = true
+        bool requiresDeployment = true,
+        string hostName = "host1"
     ) =>
         Services
             .GetRequiredService<WorkersOperations>()
             .StartWorkerAsync(
                 StartWorkerCommand.Create(
                     namespaceName,
-                    "host1",
+                    hostName,
                     deploymentVersion,
                     null,
                     null,
@@ -84,6 +85,21 @@ public sealed class StartWorkerSpec : ActaStorageTestBase<ConformanceFixture>
 
         Assert.Null(await Db.From<NamespaceEntity>().Where(n => n.NamespaceName == nsName).SingleOrDefaultAsync(ct));
         Assert.Equal(0, await CountWorkersAsync(workerRef, ct));
+    }
+
+    [Fact(DisplayName = "A host name in any script is stored whole")]
+    public async Task A_host_name_in_any_script_is_stored_whole()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var nsName = Unique("sw-host");
+        await WorkerTestOps.EnsureNamespaceAsync(Services, nsName, "test", null, ct);
+        var workerRef = WorkerRef.New().Value;
+        const string HostName = "stre\u017enik-\u6ce8\u6587-01";
+
+        Assert.NotNull(await StartAsync(nsName, "1.0.0", workerRef, ct, hostName: HostName));
+
+        var row = await Db.From<WorkerEntity>().Where(w => w.WorkerRef == workerRef).SingleOrDefaultAsync(ct);
+        Assert.Equal(HostName, row!.HostName);
     }
 
     [Fact(DisplayName = "A start in a namespace no deploy has recorded admits any version")]

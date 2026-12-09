@@ -35,7 +35,7 @@ public sealed class IdempotencyKeyTests
     [InlineData("sys", "invoice-123")]
     [InlineData("sys.acme", "invoice-123")]
     [InlineData("bad tenant", "invoice-123")]
-    [InlineData("acme", "bad key")]
+    [InlineData("acme", "nul\0key")]
     public void ForTenant_rejects_reserved_or_invalid_components(string tenantName, string businessKey)
     {
         Assert.Throws<ArgumentException>(() => IdempotencyKey.ForTenant(tenantName, businessKey));
@@ -53,12 +53,12 @@ public sealed class IdempotencyKeyTests
         Assert.Equal("process-order:Order-123", IdempotencyKey.ForDefinition(" Process-Order ", " Order-123 "));
         Assert.Equal("Migration-42", IdempotencyKey.AcrossDefinitions(" Migration-42 "));
         Assert.Equal("send:auth0|123", IdempotencyKey.ForDefinition("send", "auth0|123"));
+        Assert.Equal("send:Ana Novak \u6ce8\u6587", IdempotencyKey.ForDefinition("send", " Ana Novak \u6ce8\u6587 "));
     }
 
     [Theory]
     [InlineData("bad definition", "order-123")]
-    [InlineData("process-order", "bad key")]
-    [InlineData("process-order", "café")]
+    [InlineData("process-order", "nul\0key")]
     public void Invalid_characters_are_rejected(string definitionName, string businessKey)
     {
         Assert.Throws<ArgumentException>(() => IdempotencyKey.ForDefinition(definitionName, businessKey));

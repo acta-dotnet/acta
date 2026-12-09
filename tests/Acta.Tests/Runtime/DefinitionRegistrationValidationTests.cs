@@ -366,26 +366,35 @@ public sealed class DefinitionRegistrationValidationTests
     }
 
     [Fact]
-    public async Task A_non_ascii_contract_type_fails_registration()
+    public async Task A_contract_type_named_in_any_script_passes_the_gate()
     {
-        var input = await Assert.ThrowsAsync<ArgumentException>(() =>
-            RegisterAsync(Descriptor("sized") with { InputType = typeof(Größe) })
+        // The session stub rejects every call, so reaching it is the proof that the gate let it through.
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            RegisterAsync(Descriptor("sized") with { InputType = typeof(Größe), ResultType = typeof(List<Größe>) })
         );
-        var result = await Assert.ThrowsAsync<ArgumentException>(() =>
-            RegisterAsync(Descriptor("sizes") with { ResultType = typeof(List<Größe>) })
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            RegisterAsync(Descriptor("lines") with { InputType = typeof(List<int>), ResultType = typeof(Dictionary<string, int>) })
         );
-
-        Assert.Contains("input type \"Acta.Tests.Runtime.DefinitionRegistrationValidationTests+Größe\"", input.Message);
-        Assert.Contains("result type", result.Message);
     }
 
     [Fact]
-    public async Task An_ascii_generic_contract_type_passes_the_gate()
+    public async Task A_contract_type_name_longer_than_its_column_fails_registration()
     {
-        var descriptor = Descriptor("lines") with { InputType = typeof(List<int>), ResultType = typeof(Dictionary<string, int>) };
+        var nested = typeof(int);
+        while (
+            JobDefinitionRegistration.ContractOf(Descriptor("deep") with { InputType = nested }).InputTypeName.Length
+            <= ActaTextLimits.DefinitionTypeName
+        )
+        {
+            nested = typeof(List<>).MakeGenericType(nested);
+        }
 
-        // The session stub rejects every call, so reaching it is the proof that the gate let it through.
-        await Assert.ThrowsAsync<NotSupportedException>(() => RegisterAsync(descriptor));
+        var input = await Assert.ThrowsAsync<ArgumentException>(() => RegisterAsync(Descriptor("deep") with { InputType = nested }));
+        var result = await Assert.ThrowsAsync<ArgumentException>(() => RegisterAsync(Descriptor("deeper") with { ResultType = nested }));
+
+        Assert.Contains("input type \"System.Collections.Generic.List", input.Message);
+        Assert.Contains($"at most {ActaTextLimits.DefinitionTypeName} characters", input.Message);
+        Assert.Contains("result type", result.Message);
     }
 
     /// <summary>The same <c>Shop.Line</c> type compiled into an assembly of the given version, each in its own load context.</summary>

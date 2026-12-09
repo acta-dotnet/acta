@@ -38,7 +38,7 @@ public readonly record struct StepContext
     /// <summary>
     /// A key of its own for one of several effects a body has, such as a capture and a refund: the
     /// <see cref="IdempotencyKey"/> of this step and <paramref name="discriminator"/> together. A discriminator is a
-    /// key (printable ASCII without whitespace, at most 128 characters, trimmed) and holds no <c>/</c>.
+    /// key (any text, trimmed, at most 128 UTF-16 code units) and holds no <c>/</c>.
     /// </summary>
     public string IdempotencyKeyFor(string discriminator)
     {
@@ -54,9 +54,9 @@ public readonly record struct StepContext
     /// </summary>
     private string Key(string? discriminator)
     {
-        // At most 310 bytes: a uuid's 32 digits, three separators, a number of at most 19 digits, and a name and a
-        // discriminator of at most 128 ASCII characters each.
-        Span<byte> text = stackalloc byte[3 * NameSyntax.ExtendedMaxLength];
+        // At most 566 bytes: a uuid's 32 digits, three separators, a number of at most 19 digits, a name of at most 128
+        // ASCII characters, and a discriminator of at most 128 UTF-16 code units, each at most three bytes of UTF-8.
+        Span<byte> text = stackalloc byte[5 * NameSyntax.ExtendedMaxLength];
         _job.Value.TryFormat(text, out var length, "N");
         text[length++] = (byte)'/';
         length += Encoding.UTF8.GetBytes(Name, text[length..]);

@@ -5,6 +5,6 @@ FROM OPENJSON (@p_child_names) AS n
 INNER JOIN {{schema}}.jobs AS j WITH (FORCESEEK (ux_jobs_idempotency_key_child (parent_job_id, idempotency_key)))
     ON
         j.parent_job_id = @p_parent_job_id
-        AND j.idempotency_key = CAST(n.[value] COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128))
+        AND j.idempotency_key = CAST(n.[value] COLLATE Latin1_General_100_BIN2_UTF8 AS NVARCHAR(128))
         AND j.parent_job_id IS NOT NULL
         AND j.idempotency_key IS NOT NULL;

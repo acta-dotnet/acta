@@ -193,10 +193,10 @@ internal static class JobDefinitionRegistration
             );
         }
         var contract = ContractOf(descriptor);
-        RequireStorableTypeName("input", contract.InputTypeName);
+        RequireTypeNameFits("input", contract.InputTypeName);
         if (contract.ResultTypeName is { } resultTypeName)
         {
-            RequireStorableTypeName("result", resultTypeName);
+            RequireTypeNameFits("result", resultTypeName);
         }
         if (descriptor.RunbookUrl is { } runbookUrl && !IsRunbookUrl(runbookUrl))
         {
@@ -211,14 +211,13 @@ internal static class JobDefinitionRegistration
             throw Invalid($"has a Description longer than {ActaTextLimits.DefinitionDescription} characters.");
         }
 
-        // SQL Server stores the name in a VARCHAR column, which cannot keep a character outside its code page.
-        void RequireStorableTypeName(string side, string typeName)
+        void RequireTypeNameFits(string side, string typeName)
         {
-            if (!IsPrintableAscii(typeName, ActaTextLimits.DefinitionTypeName))
+            if (typeName.Length > ActaTextLimits.DefinitionTypeName)
             {
                 throw Invalid(
                     $"has the {side} type \"{typeName}\": a contract type name must be at most {ActaTextLimits.DefinitionTypeName} "
-                        + "printable ASCII characters. Rename the type, its namespace, or its generic arguments."
+                        + "characters. Rename the type, its namespace, or its generic arguments."
                 );
             }
         }

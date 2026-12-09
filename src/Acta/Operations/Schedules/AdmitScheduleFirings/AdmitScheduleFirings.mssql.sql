@@ -19,7 +19,7 @@ BEGIN TRY
         admit BIT NOT NULL,
         envelope NVARCHAR(MAX) NULL,
         job_ref UNIQUEIDENTIFIER NULL,
-        idempotency_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+        idempotency_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
         trigger_message NVARCHAR(512) NULL,
         trigger_actor NVARCHAR(128) NULL,
         trigger_details NVARCHAR(MAX) NULL);
@@ -53,7 +53,7 @@ BEGIN TRY
     FROM OPENJSON(@p_groups) WITH (
         ordinal INT '$.ordinal', job_id BIGINT '$.job_id', expected_job_version BIGINT '$.expected_job_version',
         schedule_id INT '$.schedule_id', expected_state_version BIGINT '$.expected_state_version', admit BIT '$.admit',
-        envelope NVARCHAR(MAX) '$.envelope', job_ref UNIQUEIDENTIFIER '$.job_ref', idempotency_key VARCHAR(128) '$.idempotency_key',
+        envelope NVARCHAR(MAX) '$.envelope', job_ref UNIQUEIDENTIFIER '$.job_ref', idempotency_key NVARCHAR(128) '$.idempotency_key',
         trigger_message NVARCHAR(512) '$.trigger_message', trigger_actor NVARCHAR(128) '$.trigger_actor',
         trigger_details NVARCHAR(MAX) '$.trigger_details');
 

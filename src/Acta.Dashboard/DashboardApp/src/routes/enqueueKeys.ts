@@ -1,6 +1,7 @@
 // The dashboard's copy of the key rules the enqueue path enforces (KeySyntax and IdempotencyKey in Acta): a key is
-// trimmed and keeps its case, is printable ASCII without whitespace, is at most 128 characters as an idempotency or
-// concurrency key and 64 as a correlation key, and an idempotency key never starts with the reserved `sys.` prefix. The form
+// any text, trimmed and kept exact, without a control character or half of a surrogate pair, is at most 128 UTF-16 code units (a string's
+// length here as in .NET) as an idempotency or concurrency key and 64 as a correlation key, and an idempotency key never
+// starts with the reserved `sys.` prefix. The form
 // checks before it sends, in the server's words, so a pasted key is never cut or quietly dropped; the server stays
 // authoritative on what it stores. Pure functions, so node --test runs them.
 
@@ -14,7 +15,7 @@ export interface KeyCheck {
   error: string | null;
 }
 
-const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
+const CONTROL_OR_HALF_PAIR = /[\0-\x1f\x7f-\x9f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 
 export function checkKey(raw: string, kind: KeyKind): KeyCheck {
   if (raw === '') return { value: null, error: null };
@@ -22,9 +23,8 @@ export function checkKey(raw: string, kind: KeyKind): KeyCheck {
   if (trimmed === '') return { value: null, error: 'A key needs at least one character; clear the field to leave it out.' };
   const limit = KEY_LIMITS[kind];
   if (trimmed.length > limit) return { value: null, error: `Key length ${trimmed.length} exceeds the ${limit}-char limit.` };
-  if (/\s/.test(trimmed)) return { value: null, error: 'A key holds no whitespace; join the parts with a dash, a dot, or a colon.' };
-  if (!PRINTABLE_ASCII.test(trimmed)) {
-    return { value: null, error: 'A key is printable ASCII (0x21 to 0x7E); this one has a character outside that range.' };
+  if (CONTROL_OR_HALF_PAIR.test(trimmed)) {
+    return { value: null, error: 'A key holds no control character, such as a tab or a line break, and no half of a surrogate pair.' };
   }
   if (kind === 'idempotency' && trimmed.toLowerCase().startsWith('sys.')) {
     return { value: null, error: "The prefix 'sys.' is reserved for the system jobs' keys." };
@@ -33,5 +33,5 @@ export function checkKey(raw: string, kind: KeyKind): KeyCheck {
 }
 
 export function keyHint(kind: KeyKind): string {
-  return `Up to ${KEY_LIMITS[kind]} printable ASCII characters, no spaces; case counts.`;
+  return `Any text up to ${KEY_LIMITS[kind]} characters; case and inner spaces count.`;
 }

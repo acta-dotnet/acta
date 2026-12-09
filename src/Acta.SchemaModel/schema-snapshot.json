@@ -46,7 +46,7 @@
         },
         {
           "Name": "deduplication_key",
-          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=True"
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=True"
         },
         {
           "Name": "occurrence_count",
@@ -305,7 +305,7 @@
         },
         {
           "Name": "input_type_name",
-          "Signature": "AsciiString|512|0|0|False|None||coded=False|codeKind=|caseExact=False"
+          "Signature": "UnicodeString|512|0|0|False|None||coded=False|codeKind=|caseExact=False"
         },
         {
           "Name": "input_format_id",
@@ -317,7 +317,7 @@
         },
         {
           "Name": "result_type_name",
-          "Signature": "AsciiString|512|0|0|True|None||coded=False|codeKind=|caseExact=False"
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False"
         },
         {
           "Name": "result_format_id",
@@ -777,15 +777,15 @@
         },
         {
           "Name": "idempotency_key",
-          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=True"
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=True"
         },
         {
           "Name": "correlation_key",
-          "Signature": "AsciiString|64|0|0|True|None||coded=False|codeKind=|caseExact=True"
+          "Signature": "UnicodeString|64|0|0|True|None||coded=False|codeKind=|caseExact=True"
         },
         {
           "Name": "concurrency_key",
-          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=True"
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=True"
         },
         {
           "Name": "input_format_id",
@@ -1084,7 +1084,7 @@
         },
         {
           "Name": "lock_key",
-          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True"
+          "Signature": "UnicodeString|128|0|0|False|None||coded=False|codeKind=|caseExact=True"
         },
         {
           "Name": "slot",
@@ -1589,7 +1589,7 @@
         },
         {
           "Name": "host_name",
-          "Signature": "AsciiString|256|0|0|False|None||coded=False|codeKind=|caseExact=False"
+          "Signature": "UnicodeString|256|0|0|False|None||coded=False|codeKind=|caseExact=False"
         },
         {
           "Name": "engine_version",
@@ -1668,19 +1668,19 @@
       "arm_or_consume_job_sleep_timer": "738a98f81dea7eb40d90b7296ace4e5a3a1ea57a99987aa0b7ec73c3761fd605",
       "calendars_view": "a1f62b56585559bf5582ff1f1770ecad2b7187d652c72d7aa43e1139502ed662",
       "checkpoints_view": "c966174998d6582a2d5c4d0fc0c77cc3d6350dac5d0230db8b914ac8da9cfc32",
-      "claim_jobs": "7feae4349ec6149a26cd40d577006b6b4e6d3b1914ed9c22a8b312bfd8de24b3",
+      "claim_jobs": "c0d178a668b5351b99c2586626c9fa5206fff41c222d563621e2abd123f1442e",
       "complete_executions": "2253070e8922476949c1dca374c0378913601e600dc9f0843b33531da20183dd",
       "complete_job_step": "de1e660180326bbcdeeaede49ee830b32e6176dd88771569b19769ae98b6c6ac",
       "definitions_view": "c769a65afb65a4fb36a5304469f58718d6ddca9c11cb6b1f434aa2507f0f951d",
       "deployments_view": "96fc0284fb1f47ce344419e633b8f89ade24ded7c4a118d0a514015548affa63",
-      "enqueue_job": "d022adc4c88b0f1af84658b4fa67ef7a6901d348590a4ed5d5bd1895e306673a",
-      "enqueue_jobs": "18b11648bcb454fd6d2f7f6aa4289a5c2244339d244b21a74328e3a186486318",
+      "enqueue_job": "d3c976ab7b29b7c6d841cda013c3b033b43d36cf36fdbb24f2a3fd9b5c933a51",
+      "enqueue_jobs": "7dec44ac38b1e1ddf76925ed22c6b4e02488866bfebde480568151a4e396dc0a",
       "events_view": "e25fc0435392dd2d67bdf20ef334a94dcffd0ce5ea045bf4cf6421ac6f638a13",
-      "extend_worker_leases": "91041db8f33ae3c3dca98c0f6d8858b391aaf0c433d0388dc715a7764bc22c46",
+      "extend_worker_leases": "525e564c6f0f8c23143ff35a688186d1e89169c9be5115d8d1ee9771674d5e98",
       "jobs_view": "b9bbcba2a8d43868b101f6e5cc4774aaef17df7c4f99054eb3a720917a9d7980",
       "raise_job_signal": "9c1a24de1d227446fec27ecf0041eb02bd163603b0b89bf85fc25e63fe946434",
       "reclaim_stuck_jobs": "c7714978b7eaf2b12f4d592a6d2a93d232678dee7a82c20e9b3bad97d4bfcb90",
-      "reserve_rate": "d2050865fa487f46b8dda6fd04c68c7b464983a208a79c2886668786033abafa",
+      "reserve_rate": "150c017bfdc2f2fd0d302f6d7eec5ce18126c1668b6923d499fb68fc0186ee0b",
       "schedules_view": "64d9aec90dd2b93ddbda4b454ecad2ffa2346e0e3815ec51df07edc13132a26b",
       "start_job_step": "c091688733eeb06866b2d846053d7c7b6a1930f394f227c15706ea2ae50ed9ef",
       "steps_view": "7d129e2a02fac71cb5b8469b9d9f315ad07bc854a9ad579a6f7762396504fdf6",

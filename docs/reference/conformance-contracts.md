@@ -459,6 +459,7 @@
 - **Guarantees:**
   - A namespace without definitions reads an empty catalog
   - Each definition reads back its identity, contract, hash, status, and policy
+  - A contract type named in any script reads back with its name whole
   - An operator override reads back as the effective policy
   - A retired definition stays in the catalog with its Retired status
   - The catalog holds only the asked namespace's definitions
@@ -1126,6 +1127,20 @@
   - A timed schedule persists the instant, and it wins over a time set in configure
   - A no-input call schedules its own job, not the call as an input
   - A result call's schedule answers a typed handle
+
+### A key in any script is kept and compared exactly at every door
+- **Contract:** A key in any script is stored whole and compared exactly: two keys that differ in one character are two jobs, two locks and two alerts.
+- **Guarantees:**
+  - Idempotency keys of 128 units that differ in the last character are two jobs, each found by its own key
+  - Keys that differ by an inner space, a tab, an accent's form or one emoji are each a job of their own
+  - Correlation keys of 64 units that differ in the last character filter apart
+  - A batch keeps keys of 128 units that differ in the last character apart, and matches a stored one
+  - A held concurrency key keeps its own job out and lets in the job whose key differs in the last character
+  - The worker loop keeps a job out while its concurrency key is held and runs the job whose key differs in the last character
+  - A handler's lock on a key of 128 units keeps its own key out and leaves the key that differs in the last character free
+  - Lock keys of 128 units that differ in the last character are two locks, and one heartbeat renews both
+  - Alert keys of 128 units that differ in the last character are two alerts, and resolving one leaves the other open
+  - An outbox row hands the relay its keys in any script as they were staged
 
 ### Each held ref answers its job's namespace and name, and an unheld ref is absent
 - **Contract:** ListJobsByRef answers one item per given ref a job holds, with that job's namespace and definition name, and none for a ref no job holds.
@@ -3479,6 +3494,7 @@
 - **Contract:** StartWorker admits any version until a deploy is recorded and then only deployed ones, appends one worker row and event, and never writes the namespace.
 - **Guarantees:**
   - A start in an absent namespace answers nothing and writes neither the namespace nor a worker row
+  - A host name in any script is stored whole
   - A start in a namespace no deploy has recorded admits any version
   - A start in a recorded namespace admits a version that deployed there and refuses one that did not
   - A start that does not require a deployment admits a version that never deployed in the namespace

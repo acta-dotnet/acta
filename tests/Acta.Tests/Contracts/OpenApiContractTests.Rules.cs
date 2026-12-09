@@ -58,15 +58,16 @@ public sealed partial class OpenApiContractTests
         },
         new("EnqueueJobRequest", "idempotencyKey", HttpMethod.Post, "jobs", v => Enqueue("\"idempotencyKey\":{v}", v))
         {
-            Taken = ["\"Order#42\"", Text(128)],
-            Refused = ["\"bad key\"", Text(129)],
-            ServerTaken = ["\" Order#42 \""],
-            ServerRefused = ["\"sys.x\""],
+            Taken = ["\"Order#42\"", "\" Order#42 \"", "\"Ana Novak \\u6ce8\\u6587\"", Text(128), Text(128, '\u6ce8')],
+            Refused = [Text(129)],
+            ServerTaken = [$"\" {new string('a', 128)} \""],
+            ServerRefused = ["\"sys.x\"", "\" sys.x\"", "\"   \"", "\"nul\\u0000key\""],
         },
         new("EnqueueJobRequest", "correlationKey", HttpMethod.Post, "jobs", v => Enqueue("\"correlationKey\":{v}", v))
         {
-            Taken = [Text(64)],
-            Refused = [Text(65), "\"bad key\""],
+            Taken = [Text(64), "\"trace 42 \\u6ce8\\u6587\""],
+            Refused = [Text(65)],
+            ServerRefused = ["\"nul\\u0000key\""],
         },
         new("EnqueueJobRequest", "tenantName", HttpMethod.Post, "jobs", v => Enqueue("\"tenantName\":{v}", v))
         {
@@ -88,8 +89,9 @@ public sealed partial class OpenApiContractTests
         },
         new("EnqueueJobRequest", "concurrencyKey", HttpMethod.Post, "jobs", v => Enqueue("\"concurrencyKey\":{v}", v))
         {
-            Taken = [Text(128)],
+            Taken = [Text(128), "\"customer \\u6ce8\\u6587\""],
             Refused = [Text(129)],
+            ServerRefused = ["\"nul\\u0000key\""],
         },
         new("EnqueueJobRequest", "tags", HttpMethod.Post, "jobs", v => Enqueue("\"tags\":{v}", v))
         {

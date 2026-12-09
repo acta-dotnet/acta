@@ -16,13 +16,14 @@ internal sealed class EnqueueJobRequest
 
     /// <summary>
     /// A key that makes the enqueue repeat-safe within the namespace: a second enqueue with the same key
-    /// matches the first job and enqueues nothing.
+    /// matches the first job and enqueues nothing. A key is any text, stored trimmed and compared exactly, of at most
+    /// 128 UTF-16 code units; an empty key, a control character, and half of a surrogate pair are refused.
     /// </summary>
     public string? IdempotencyKey { get; init; }
 
     /// <summary>
-    /// A key of the caller's that ties this job to related work; kept with its case and copied onto the job's
-    /// events.
+    /// A key of the caller's that ties this job to related work, copied onto the job's events: any text as an
+    /// idempotency key is, of at most 64 UTF-16 code units.
     /// </summary>
     public string? CorrelationKey { get; init; }
 
@@ -42,8 +43,8 @@ internal sealed class EnqueueJobRequest
     public string? Lane { get; init; }
 
     /// <summary>
-    /// A key that limits how many jobs sharing it run at once; omitted, the definition's name is the
-    /// key.
+    /// A key that limits how many jobs sharing it run at once, any text as an idempotency key is; omitted, the
+    /// definition's name is the key.
     /// </summary>
     public string? ConcurrencyKey { get; init; }
 

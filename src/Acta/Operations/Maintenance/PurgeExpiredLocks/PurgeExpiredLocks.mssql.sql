@@ -9,7 +9,7 @@ BEGIN TRY
     DECLARE @lock_del TABLE (
         namespace_id INT NOT NULL,
         lock_kind_code TINYINT NOT NULL,
-        lock_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+        lock_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
         slot BIGINT NOT NULL
     );
     DECLARE @rows INT;

@@ -329,13 +329,6 @@ internal static class ManifestDiagnostics
             location
         );
 
-    public static DiagnosticRecord NonAsciiContractType(IMethodSymbol method, string side, ITypeSymbol type, Location location) =>
-        new(
-            InvalidSignature,
-            $"`[Job]` method `{method.Name}` declares its {side} as `{type.ToDisplayString()}`, whose name is not ASCII. Acta stores contract type names in ASCII columns; give the type, its namespace, its containing types, and its type arguments ASCII names.",
-            location
-        );
-
     public static DiagnosticRecord OpenGenericHandler(IMethodSymbol method, Location location) =>
         new(
             InvalidSignature,

@@ -148,11 +148,11 @@ public class EntitySchemaTests
     }
 
     [Fact]
-    public void IdempotencyKey_Is_NullableAscii128()
+    public void IdempotencyKey_Is_NullableUnicode128()
     {
         var c = ActaEntitySchema.For<JobEntity>().Column("idempotency_key");
 
-        Assert.Equal(DbKind.AsciiString, c.Kind);
+        Assert.Equal(DbKind.UnicodeString, c.Kind);
         Assert.Equal(128, c.Size);
         Assert.True(c.IsNullable);
     }

@@ -91,7 +91,7 @@ public sealed class SqlServerLockContentionTests
                     command.CommandText = body;
                     command.Parameters.Add(new SqlParameter("@p_namespace_id", SqlDbType.Int) { Value = 1 });
                     command.Parameters.Add(
-                        new SqlParameter("@p_lock_key", SqlDbType.VarChar, 128) { Value = sameKey ? "m.same" : $"m.{index}" }
+                        new SqlParameter("@p_lock_key", SqlDbType.NVarChar, 128) { Value = sameKey ? "m.same" : $"m.{index}" }
                     );
                     command.Parameters.Add(new SqlParameter("@p_job_id", SqlDbType.BigInt) { Value = -1L });
                     command.Parameters.Add(new SqlParameter("@p_lease_ttl_seconds", SqlDbType.Int) { Value = 60 });

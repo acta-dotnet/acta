@@ -31,7 +31,7 @@ internal sealed class LockEntity : IEntity
     /// The caller's key, kept exact and compared bytewise: a <c>RunWithLockAsync</c> key, a concurrency key, or a rate
     /// name, which is folded to lowercase before it gets here.
     /// </summary>
-    [DbColumn("lock_key", DbKind.AsciiString, Size = 128, CaseExact = true)]
+    [DbColumn("lock_key", DbKind.UnicodeString, Size = 128, CaseExact = true)]
     public string Key { get; init; } = default!;
 
     /// <summary>A concurrency slot's number, a turn's job id, and 0 on a lock and a meter.</summary>

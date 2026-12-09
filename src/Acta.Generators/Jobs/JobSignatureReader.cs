@@ -320,22 +320,6 @@ internal static class JobSignatureReader
             .Any(t => t.GetMembers().Any(m => m is IFieldSymbol or IPropertySymbol && !m.IsStatic && !m.IsImplicitlyDeclared));
     }
 
-    /// <summary>
-    /// True when every name the runtime stores for this contract type is printable ASCII: its namespace, its own
-    /// and its containing types' names, its type arguments, and an array's element type.
-    /// </summary>
-    internal static bool IsAsciiContractType(ITypeSymbol type) =>
-        type switch
-        {
-            IArrayTypeSymbol array => IsAsciiContractType(array.ElementType),
-            INamedTypeSymbol named => IsPrintableAscii(TypeFullName(named))
-                && (named.ContainingType is null || IsAsciiContractType(named.ContainingType))
-                && named.TypeArguments.All(IsAsciiContractType),
-            _ => IsPrintableAscii(type.Name),
-        };
-
-    private static bool IsPrintableAscii(string value) => value.All(c => c is >= (char)0x20 and <= (char)0x7E);
-
     internal static bool HasAccessibleParameterlessCtor(ITypeSymbol type)
     {
         if (type.IsValueType)

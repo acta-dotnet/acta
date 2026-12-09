@@ -66,9 +66,9 @@ public static class SqlServerOutboxStagingExtensions
         p.Add(new SqlParameter("@job_name", SqlDbType.VarChar, 128) { Value = row.JobName });
         p.Add(new SqlParameter("@input_format_id", SqlDbType.TinyInt) { Value = row.InputFormatId });
         p.Add(new SqlParameter("@input", SqlDbType.VarBinary, -1) { Value = (object?)row.Input ?? DBNull.Value });
-        p.Add(new SqlParameter("@idempotency_key", SqlDbType.VarChar, 128) { Value = (object?)row.IdempotencyKey ?? DBNull.Value });
-        p.Add(new SqlParameter("@correlation_key", SqlDbType.VarChar, 64) { Value = (object?)row.CorrelationKey ?? DBNull.Value });
-        p.Add(new SqlParameter("@concurrency_key", SqlDbType.VarChar, 128) { Value = (object?)row.ConcurrencyKey ?? DBNull.Value });
+        p.Add(new SqlParameter("@idempotency_key", SqlDbType.NVarChar, 128) { Value = (object?)row.IdempotencyKey ?? DBNull.Value });
+        p.Add(new SqlParameter("@correlation_key", SqlDbType.NVarChar, 64) { Value = (object?)row.CorrelationKey ?? DBNull.Value });
+        p.Add(new SqlParameter("@concurrency_key", SqlDbType.NVarChar, 128) { Value = (object?)row.ConcurrencyKey ?? DBNull.Value });
         p.Add(new SqlParameter("@lane_name", SqlDbType.VarChar, 128) { Value = (object?)row.Lane ?? DBNull.Value });
         p.Add(new SqlParameter("@job_priority_code", SqlDbType.TinyInt) { Value = row.PriorityCode is { } code ? code : DBNull.Value });
         p.Add(new SqlParameter("@next_run_at_utc", SqlDbType.DateTime2) { Value = (object?)row.NextRunAtUtc ?? DBNull.Value });

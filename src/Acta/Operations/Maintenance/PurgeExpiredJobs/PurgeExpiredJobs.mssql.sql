@@ -16,7 +16,7 @@ BEGIN TRY
     DECLARE @candidates TABLE (job_id BIGINT NOT NULL PRIMARY KEY, retention_until_utc DATETIME2(0) NOT NULL);
     DECLARE @candidate_links TABLE (job_id BIGINT NOT NULL PRIMARY KEY, parent_job_id BIGINT NULL, lineage_root_job_id BIGINT NULL);
     DECLARE @job_del TABLE (job_id BIGINT NOT NULL);
-    DECLARE @alert_del TABLE (alert_id BIGINT NOT NULL PRIMARY KEY, deduplication_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL);
+    DECLARE @alert_del TABLE (alert_id BIGINT NOT NULL PRIMARY KEY, deduplication_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL);
     DECLARE @alert_seen TABLE (alert_id BIGINT NOT NULL PRIMARY KEY);
 
     /* This namespace's expired jobs from ix_jobs_state_retention after the cursor, read without update locks and skipping

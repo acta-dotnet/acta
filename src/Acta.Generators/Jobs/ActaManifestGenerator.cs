@@ -245,16 +245,6 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             resultType = null;
         }
 
-        // The runtime stores both contract type names in ASCII columns; a collapsed marker result is never stored.
-        if (inputType is not null && !IsAsciiContractType(inputType))
-        {
-            diagnostics.Add(ManifestDiagnostics.NonAsciiContractType(method, "input", inputType, location));
-        }
-        if (resultType is not null && !IsAsciiContractType(resultType))
-        {
-            diagnostics.Add(ManifestDiagnostics.NonAsciiContractType(method, "result", resultType, location));
-        }
-
         // `Format` is the both-sides shorthand; the per-side overrides win only when it is unset.
         var inputExplicit = policy.Format ?? policy.InputFormat;
         var resultExplicit = policy.Format ?? policy.ResultFormat;

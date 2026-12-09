@@ -126,14 +126,14 @@ internal sealed class JobEntity : IEntity<long>
     /// ordinary job keyed by the job's name is unrelated to it; a per-occurrence root carries
     /// <c>sys.occurrence.{hash}.{ticks}</c>, and a manually triggered one <c>sys.manual.{firing}</c>.
     /// </summary>
-    [DbColumn("idempotency_key", DbKind.AsciiString, Size = 128, CaseExact = true)]
+    [DbColumn("idempotency_key", DbKind.UnicodeString, Size = 128, CaseExact = true)]
     public string? IdempotencyKey { get; init; }
 
     /// <summary>
     /// Opaque correlation key threading related jobs across systems: a W3C trace id or a caller's own
     /// custom value, a case-sensitive key like the idempotency key. At most 64 chars; null = uncorrelated.
     /// </summary>
-    [DbColumn("correlation_key", DbKind.AsciiString, Size = 64, CaseExact = true)]
+    [DbColumn("correlation_key", DbKind.UnicodeString, Size = 64, CaseExact = true)]
     public string? CorrelationKey { get; init; }
 
     /// <summary>
@@ -142,7 +142,7 @@ internal sealed class JobEntity : IEntity<long>
     /// Ready after the fixed bounce delay. The key alone admits one at a time; the definition's
     /// <c>concurrency_limit</c> widens it to that many lock slots.
     /// </summary>
-    [DbColumn("concurrency_key", DbKind.AsciiString, Size = 128, CaseExact = true)]
+    [DbColumn("concurrency_key", DbKind.UnicodeString, Size = 128, CaseExact = true)]
     public string? ConcurrencyKey { get; init; }
 
     // ---------- Input ----------

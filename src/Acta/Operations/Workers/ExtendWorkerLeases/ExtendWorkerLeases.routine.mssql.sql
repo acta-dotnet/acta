@@ -56,7 +56,7 @@ BEGIN
 
         DECLARE @lock_held TABLE (
             lock_kind_code TINYINT NOT NULL,
-            lock_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+            lock_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
             slot BIGINT NOT NULL,
             hold_token UNIQUEIDENTIFIER NOT NULL,
             PRIMARY KEY (lock_kind_code, lock_key, slot, hold_token)
@@ -65,7 +65,7 @@ BEGIN
         SELECT lock_kind_code, lock_key, slot, hold_token
         FROM OPENJSON(@p_locks) WITH (
             lock_kind_code TINYINT '$.lock_kind_code',
-            lock_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 '$.lock_key',
+            lock_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 '$.lock_key',
             slot BIGINT '$.slot',
             hold_token UNIQUEIDENTIFIER '$.hold_token'
         );

@@ -23,10 +23,23 @@ test('the normalized length boundary is 128 for an idempotency key and 64 for a 
   assert.equal(checkKey(correlation + 'x', 'correlation').error, 'Key length 65 exceeds the 64-char limit.');
 });
 
-test('embedded whitespace and non-ASCII are refused with the reason', () => {
-  assert.match(checkKey('order 42', 'correlation').error ?? '', /no whitespace/);
-  assert.match(checkKey('naročilo-42', 'idempotency').error ?? '', /printable ASCII/);
-  assert.match(checkKey('tab\there', 'idempotency').error ?? '', /no whitespace/);
+test('a key is any text: inner spaces and any script are kept as typed', () => {
+  assert.deepEqual(checkKey(' order 42 ', 'correlation'), { value: 'order 42', error: null });
+  assert.deepEqual(checkKey('naročilo-42', 'idempotency'), { value: 'naročilo-42', error: null });
+  assert.deepEqual(checkKey('注文 😀', 'concurrency'), { value: '注文 😀', error: null });
+});
+
+test('a control character and half of a surrogate pair are refused with the reason', () => {
+  for (const key of ['nul\0inside', 'tab\tinside', 'line\nbreak', 'escape\x1binside', 'delete\x7finside', 'next\x85line']) {
+    assert.match(checkKey(key, 'idempotency').error ?? '', /no control character/);
+  }
+  assert.match(checkKey('half-\ud83d', 'idempotency').error ?? '', /surrogate pair/);
+  assert.match(checkKey('\ude00-half', 'correlation').error ?? '', /surrogate pair/);
+});
+
+test('the length is counted as the server counts it, in UTF-16 code units', () => {
+  assert.equal(checkKey('😀'.repeat(64), 'idempotency').value, '😀'.repeat(64));
+  assert.equal(checkKey('😀'.repeat(64) + 'x', 'idempotency').error, 'Key length 129 exceeds the 128-char limit.');
 });
 
 test('the sys. prefix is reserved for idempotency keys only, in any case', () => {

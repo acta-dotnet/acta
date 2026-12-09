@@ -643,11 +643,12 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   for the namespace's alert projector (`sys.alerts`) to read past them, so a stuck projector delays
   their deletion. A record the business must keep for good belongs in the application's own table,
   written in a step.
-- Keys (idempotency, concurrency, lock, alert deduplication, correlation) are Unicode, kept exactly:
-  no case folding or normalization, surrounding whitespace trimmed, no whitespace, control
-  characters, or bidi controls inside, at most 128 UTF-16 units (64 for a correlation key).
-  `Order-1` and `order-1` are two keys, so lowercase or normalize an id yourself when its source
-  treats such variants as one.
+- Keys (idempotency, concurrency, lock, alert deduplication, correlation) are any text, as a
+  customer's name is: surrounding whitespace is trimmed and the rest is kept exactly, with no case
+  folding or normalization, at most 128 UTF-16 units (64 for a correlation key), which is what
+  `string.Length` counts. Only an empty key, a control character (a tab or a line break inside
+  it), and half of a surrogate pair are refused. `Order-1` and `order-1` are two keys, so lowercase or normalize an id yourself when its
+  source treats such variants as one.
 - The enqueue `idempotencyKey` prevents a second job ROW, not a second side effect; execution
   stays at-least-once either way. The handle tells which: `handle.Action` is `EnqueueJobAction.Deduplicated` when
   the key matched a job already there, `Inserted` when the enqueue created it. A key holds for as long as

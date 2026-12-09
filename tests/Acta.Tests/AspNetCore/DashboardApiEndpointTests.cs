@@ -977,7 +977,7 @@ public sealed class DashboardApiEndpointTests
 
     [Theory]
     [InlineData("jobNamespace=bad!&idempotencyKey=ck-1")]
-    [InlineData("jobNamespace=billing&idempotencyKey=ck%201")]
+    [InlineData("jobNamespace=billing&idempotencyKey=ck%001")]
     public async Task JobByIdempotencyKey_malformed_namespace_or_key_returns_400(string query)
     {
         var (app, client) = await TestDashboardHost.StartAsync();

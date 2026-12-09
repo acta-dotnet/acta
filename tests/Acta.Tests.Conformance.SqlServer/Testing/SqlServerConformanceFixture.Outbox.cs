@@ -137,7 +137,7 @@ public sealed partial class SqlServerConformanceFixture
         cmd.Parameters.Add(new SqlParameter("@fmt", System.Data.SqlDbType.TinyInt) { Value = seed.InputFormatId });
         cmd.Parameters.Add(new SqlParameter("@data", System.Data.SqlDbType.VarBinary) { Value = (object?)seed.Input ?? DBNull.Value });
         cmd.Parameters.Add(
-            new SqlParameter("@idempotency_key", System.Data.SqlDbType.VarChar, 128)
+            new SqlParameter("@idempotency_key", System.Data.SqlDbType.NVarChar, 128)
             {
                 Value = (object?)seed.IdempotencyKey ?? DBNull.Value,
             }

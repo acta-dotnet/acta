@@ -24,9 +24,6 @@ public sealed partial class OpenApiContractTests
     private static bool IsLenientlyNormalizedName(string value) =>
         value.Length > 0 && (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]) || value.Contains('\u212A'));
 
-    private static bool IsLenientlyTrimmed(string value) =>
-        value.Length > 0 && (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]));
-
     private static bool IsReservedSystemValue(string value) =>
         string.Equals(value, NameSyntax.ReservedSystemName, StringComparison.OrdinalIgnoreCase)
         || value.StartsWith(NameSyntax.SystemPrefix, StringComparison.OrdinalIgnoreCase);
@@ -195,11 +192,8 @@ public sealed partial class OpenApiContractTests
         {
             ("EnqueueJobRequest", "jobNamespace") => value => Enqueues(request => request with { JobNamespace = value }),
             ("EnqueueJobRequest", "jobName") => value => Enqueues(request => request with { JobName = value }),
-            ("EnqueueJobRequest", "idempotencyKey") => value => Enqueues(request => request with { IdempotencyKey = value }),
-            ("EnqueueJobRequest", "correlationKey") => value => Enqueues(request => request with { CorrelationKey = value }),
             ("EnqueueJobRequest", "tenantName") => value => Enqueues(request => request with { TenantName = value }),
             ("EnqueueJobRequest", "lane") => value => Enqueues(request => request with { Lane = value }),
-            ("EnqueueJobRequest", "concurrencyKey") => value => Enqueues(request => request with { ConcurrencyKey = value }),
             ("TagInput", "name") => value => Takes(() => TagInput.Normalize(new TagInput(value), "tag")),
             ("TagInput" or "UpsertTagRequest", "value") => value => Takes(() => TagInput.Normalize(new TagInput("env", value), "tag")),
             ("RegisterTenantRequest", "tenantName") => value =>
@@ -232,10 +226,7 @@ public sealed partial class OpenApiContractTests
                 (rule.MaxLength is { } max && value.Length > max && value.EnumerateRunes().Count() <= max)
                 || (rule.ReservesSystem && IsReservedSystemValue(value))
                 || (rule.Pattern == ActaOpenApiDocument.DisplayValuePattern && value.Any(c => c is >= '\u0080' and <= '\u009F')),
-            Stricter =
-                rule.Pattern == ActaOpenApiDocument.NamePattern() ? IsLenientlyNormalizedName
-                : rule.Member is "idempotencyKey" or "correlationKey" or "concurrencyKey" ? IsLenientlyTrimmed
-                : _ => false,
+            Stricter = rule.Pattern == ActaOpenApiDocument.NamePattern() ? IsLenientlyNormalizedName : _ => false,
         };
     }
 

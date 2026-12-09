@@ -9953,21 +9953,19 @@
           },
           "idempotencyKey": {
             "maxLength": 128,
-            "pattern": "^[!-~]{1,128}$",
             "type": [
               "string",
               "null"
             ],
-            "description": "A key that makes the enqueue repeat-safe within the namespace: a second enqueue with the same key matches the first job and enqueues nothing."
+            "description": "A key that makes the enqueue repeat-safe within the namespace: a second enqueue with the same key matches the first job and enqueues nothing. A key is any text, stored trimmed and compared exactly, of at most 128 UTF-16 code units; an empty key, a control character, and half of a surrogate pair are refused."
           },
           "correlationKey": {
             "maxLength": 64,
-            "pattern": "^[!-~]{1,64}$",
             "type": [
               "string",
               "null"
             ],
-            "description": "A key of the caller's that ties this job to related work; kept with its case and copied onto the job's events."
+            "description": "A key of the caller's that ties this job to related work, copied onto the job's events: any text as an idempotency key is, of at most 64 UTF-16 code units."
           },
           "tenantName": {
             "maxLength": 128,
@@ -10017,12 +10015,11 @@
           },
           "concurrencyKey": {
             "maxLength": 128,
-            "pattern": "^[!-~]{1,128}$",
             "type": [
               "string",
               "null"
             ],
-            "description": "A key that limits how many jobs sharing it run at once; omitted, the definition's name is the key."
+            "description": "A key that limits how many jobs sharing it run at once, any text as an idempotency key is; omitted, the definition's name is the key."
           },
           "tags": {
             "maxItems": 32,

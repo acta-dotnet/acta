@@ -67,6 +67,14 @@ test('the list builders fold names the way the API stores them, and keep keys ex
 
 test('jobsListSql escapes single quotes in interpolated values', () => {
   assert.equal(
+    jobsListSql({ correlationKey: 'naro\u010dilo 42' }, { provider: 'mssql', schema: 'acta' }),
+    "SELECT TOP 100 * FROM acta.jobs_view WHERE correlation_key = N'naro\u010dilo 42' ORDER BY created_at_utc DESC;"
+  );
+  assert.equal(
+    jobsListSql({ correlationKey: 'naro\u010dilo 42' }),
+    "SELECT * FROM acta.jobs_view WHERE correlation_key = 'naro\u010dilo 42' ORDER BY created_at_utc DESC LIMIT 100;"
+  );
+  assert.equal(
     jobsListSql({ correlationKey: "o'brien" }),
     "SELECT * FROM acta.jobs_view WHERE correlation_key = 'o''brien' ORDER BY created_at_utc DESC LIMIT 100;"
   );

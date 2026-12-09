@@ -476,7 +476,7 @@ BEGIN
                 DECLARE @parents TABLE (
                     ordinal INT PRIMARY KEY,
                     lineage_root_job_id BIGINT NOT NULL,
-                    correlation_key VARCHAR(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+                    correlation_key NVARCHAR(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                     tenant_id INT NULL
                 );
 

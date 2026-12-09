@@ -58,6 +58,24 @@ public sealed class ListDefinitionContractsSpec : ActaStorageTestBase<Conformanc
         Assert.Equal(5, catalog[second].Effective.MaxAttempts);
     }
 
+    /// <summary>A contract type whose own name holds letters outside ASCII.</summary>
+    public sealed record Naročilo注文(int Id);
+
+    [Fact(DisplayName = "A contract type named in any script reads back with its name whole")]
+    public async Task A_type_name_in_any_script_reads_back_whole()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var name = Unique("contract-script");
+        var type = typeof(Naročilo注文);
+        var descriptor = Def(name, 3, type) with { ResultType = type, ResultPayloadFormat = JobPayloadFormat.Json };
+        await DefinitionTestOps.RegisterAsync(Services, TestNamespaceId, [descriptor], ct);
+
+        var stored = Assert.Single(await ReadAsync(TestNamespaceId, ct), c => c.DefinitionName == name);
+
+        Assert.Contains("Naro\u010dilo\u6ce8\u6587", type.FullName, StringComparison.Ordinal);
+        Assert.Equal((type.FullName, type.FullName), (stored.Contract.InputTypeName, stored.Contract.ResultTypeName));
+    }
+
     [Fact(DisplayName = "An operator override reads back as the effective policy")]
     public async Task Override_is_the_effective_policy()
     {
@@ -107,12 +125,12 @@ public sealed class ListDefinitionContractsSpec : ActaStorageTestBase<Conformanc
         Assert.Equal(mine, Assert.Single(await ReadAsync(TestNamespaceId, ct)).DefinitionName);
     }
 
-    private static JobDescriptor Def(string name, int maxAttempts) =>
+    private static JobDescriptor Def(string name, int maxAttempts, Type? inputType = null) =>
         new(
             JobName: name,
             HandlerType: typeof(object),
             MethodName: "M",
-            InputType: typeof(int),
+            InputType: inputType ?? typeof(int),
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,

@@ -26,7 +26,7 @@ internal enum DbKind
     /// <summary>ASCII-only varchar; validated at the application boundary.</summary>
     AsciiString,
 
-    /// <summary>Unicode-capable varchar/nvarchar; avoid on hot tables.</summary>
+    /// <summary>Unicode-capable varchar/nvarchar: text a person wrote, and a caller's key.</summary>
     UnicodeString,
 
     // ---------- Unbounded / large values ----------

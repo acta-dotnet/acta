@@ -147,8 +147,8 @@ internal sealed class SqlServerDialect : ISqlDialect
         AddScalar(sql, "@p_job_ref", SqlDbType.UniqueIdentifier, jobRef);
         AddScalar(sql, "@p_namespace_name", SqlDbType.VarChar, row.NamespaceName);
         AddScalar(sql, "@p_job_name", SqlDbType.VarChar, row.JobName);
-        AddScalar(sql, "@p_idempotency_key", SqlDbType.VarChar, (object?)row.IdempotencyKey ?? DBNull.Value);
-        AddScalar(sql, "@p_correlation_key", SqlDbType.VarChar, (object?)row.CorrelationKey ?? DBNull.Value);
+        AddScalar(sql, "@p_idempotency_key", SqlDbType.NVarChar, (object?)row.IdempotencyKey ?? DBNull.Value);
+        AddScalar(sql, "@p_correlation_key", SqlDbType.NVarChar, (object?)row.CorrelationKey ?? DBNull.Value);
         AddScalar(
             sql,
             "@p_job_priority_code_override",
@@ -157,7 +157,7 @@ internal sealed class SqlServerDialect : ISqlDialect
         );
         AddScalar(sql, "@p_input_format_id", SqlDbType.TinyInt, row.Input.Format.Id);
         AddScalar(sql, "@p_input", SqlDbType.VarBinary, row.Input.Format.IsNone ? DBNull.Value : DbParams.OwnedBytes(row.Input.Data));
-        AddScalar(sql, "@p_concurrency_key", SqlDbType.VarChar, (object?)row.ConcurrencyKey ?? DBNull.Value);
+        AddScalar(sql, "@p_concurrency_key", SqlDbType.NVarChar, (object?)row.ConcurrencyKey ?? DBNull.Value);
         AddScalar(sql, "@p_next_run_at_utc", SqlDbType.DateTime2, row.NextRunAtUtc is { } nextRun ? DbParams.ToUtc(nextRun) : DBNull.Value);
         AddScalar(sql, "@p_delay_seconds", SqlDbType.Int, (object?)row.DelaySeconds ?? DBNull.Value);
         AddScalar(sql, "@p_parent_job_id", SqlDbType.BigInt, (object?)row.ParentJobId ?? DBNull.Value);

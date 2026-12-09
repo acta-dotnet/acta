@@ -70,7 +70,7 @@ internal sealed class WorkerEntity : IEntity<int>
     /// <summary>
     /// Hostname or pod name; informational.
     /// </summary>
-    [DbColumn("host_name", DbKind.AsciiString, Size = 256)]
+    [DbColumn("host_name", DbKind.UnicodeString, Size = 256)]
     public string HostName { get; init; } = default!;
 
     /// <summary>

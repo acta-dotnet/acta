@@ -1,7 +1,8 @@
 // Frontend-only "Copy SQL" builder for the jobs, events, schedules, and calendars lists. It renders the
 // filters currently applied on a list route as a SELECT against the curated operator views (jobs_view /
 // events_view / schedules_view / calendars_view, qualified by the configured schema), the stable read
-// surface operators keep queries against. Interpolated string values are single-quote escaped; the code
+// surface operators keep queries against. Interpolated string values are single-quote escaped, and on SQL Server a
+// value outside ASCII, which only a key holds, is an N'...' literal so the server does not narrow it; the code
 // filters go through the decoded text columns (event / entity / job_status), which is what the kebab-case
 // filter values the dashboard carries actually match (the raw *_code columns are the undecoded numeric
 // codes). Names (namespace_name, definition_name, tenant_name, lane_name) are stored lowercase and the API
@@ -39,8 +40,9 @@ type Predicate = { column: string; op: string; value: string } | { raw: string }
 
 // Single-quote escape a string literal. Every predicate the builder emits compares a text column (or
 // a uuid column, which every provider accepts a quoted literal for), so there is no numeric form.
-function sqlLiteral(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
+function sqlLiteral(value: string, dialect?: SqlDialect): string {
+  const unicode = dialect?.provider === 'mssql' && /[^\x00-\x7f]/.test(value);
+  return `${unicode ? 'N' : ''}'${value.replace(/'/g, "''")}'`;
 }
 
 // A public job ref, bare or addressed, carries the uuid's 32 hex digits, but jobs_view.job_ref is the stored uuid:
@@ -58,7 +60,7 @@ function select(dialect: SqlDialect, view: string, predicates: Predicate[], orde
     predicates.length === 0
       ? ''
       : ' WHERE ' +
-        predicates.map((p) => ('raw' in p ? p.raw : `${p.column} ${p.op} ${sqlLiteral(p.value)}`)).join(' AND ');
+        predicates.map((p) => ('raw' in p ? p.raw : `${p.column} ${p.op} ${sqlLiteral(p.value, dialect)}`)).join(' AND ');
   const from = qualifiedView(dialect, view);
   // SQL Server has no trailing LIMIT; the row cap rides in the projection as TOP. pg / sqlite / unknown
   // all take LIMIT.

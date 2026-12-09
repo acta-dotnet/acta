@@ -80,7 +80,7 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// versions, as its code spells it: shown to operators and compared at deploy to warn of a contract change.
     /// Dispatch reads the handler's type in memory, never this column.
     /// </summary>
-    [DbColumn("input_type_name", DbKind.AsciiString, Size = 512)]
+    [DbColumn("input_type_name", DbKind.UnicodeString, Size = 512)]
     public string InputTypeName { get; internal set; } = default!;
 
     /// <summary>
@@ -101,7 +101,7 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// CLR full type name of the handler's result contract, generic arguments without assembly versions;
     /// null for void handlers.
     /// </summary>
-    [DbColumn("result_type_name", DbKind.AsciiString, Size = 512)]
+    [DbColumn("result_type_name", DbKind.UnicodeString, Size = 512)]
     public string? ResultTypeName { get; internal set; }
 
     /// <summary>

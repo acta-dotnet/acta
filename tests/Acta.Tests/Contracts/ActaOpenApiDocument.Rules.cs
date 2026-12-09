@@ -45,12 +45,6 @@ internal static partial class ActaOpenApiDocument
     public static string NamePattern() => "^" + NameSegment + "(?:\\." + NameSegment + ")*$";
 
     /// <summary>
-    /// A caller-supplied key in RE2/ECMA-262 portable syntax: 1 to <paramref name="maxLength"/> printable ASCII
-    /// characters without white space. Any <c>sys.</c> reservation is enforced server-side.
-    /// </summary>
-    public static string KeyPattern(int maxLength) => $"^[!-~]{{1,{maxLength.ToString(CultureInfo.InvariantCulture)}}}$";
-
-    /// <summary>
     /// One rule a handler or validator holds a request member to beyond its type, written into the member's schema:
     /// <c>minimum</c>, <c>maximum</c>, <c>maxLength</c>, <c>minItems</c>, <c>maxItems</c>, and <c>pattern</c> as given.
     /// </summary>
@@ -71,28 +65,13 @@ internal static partial class ActaOpenApiDocument
     [
         new("EnqueueJobRequest", "jobNamespace", MaxLength: NameSyntax.DefaultMaxLength, Pattern: NamePattern(), ReservesSystem: true),
         new("EnqueueJobRequest", "jobName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
-        new(
-            "EnqueueJobRequest",
-            "idempotencyKey",
-            MaxLength: IdempotencyKey.MaxLength,
-            Pattern: KeyPattern(IdempotencyKey.MaxLength),
-            ReservesSystem: true
-        ),
-        new(
-            "EnqueueJobRequest",
-            "correlationKey",
-            MaxLength: NameSyntax.DefaultMaxLength,
-            Pattern: KeyPattern(NameSyntax.DefaultMaxLength)
-        ),
+        // A key is any text, so it carries a length and no pattern; what the server refuses beyond that is in its description.
+        new("EnqueueJobRequest", "idempotencyKey", MaxLength: IdempotencyKey.MaxLength, ReservesSystem: true),
+        new("EnqueueJobRequest", "correlationKey", MaxLength: NameSyntax.DefaultMaxLength),
         new("EnqueueJobRequest", "tenantName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
         new("EnqueueJobRequest", "delaySeconds", Minimum: 0),
         new("EnqueueJobRequest", "lane", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
-        new(
-            "EnqueueJobRequest",
-            "concurrencyKey",
-            MaxLength: NameSyntax.ExtendedMaxLength,
-            Pattern: KeyPattern(NameSyntax.ExtendedMaxLength)
-        ),
+        new("EnqueueJobRequest", "concurrencyKey", MaxLength: NameSyntax.ExtendedMaxLength),
         new("EnqueueJobRequest", "tags", MaxItems: TagLimits.MaxTagsPerTarget),
         new("EnqueueJobsRequest", "jobs", MinItems: 1, MaxItems: EnqueueJobsHandler.MaxRows),
         new("TagInput", "name", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),

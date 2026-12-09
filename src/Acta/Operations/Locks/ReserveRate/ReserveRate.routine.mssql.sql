@@ -14,7 +14,7 @@
 -- freed, four times the contract in one second under a flood of metered claims.
 CREATE OR ALTER PROCEDURE {{schema}}.reserve_rate
     @p_namespace_id INT,
-    @p_lock_key VARCHAR(128),
+    @p_lock_key NVARCHAR(128),
     @p_job_id BIGINT,
     @p_rate_interval_ms INT,
     @p_rate_burst INT,
