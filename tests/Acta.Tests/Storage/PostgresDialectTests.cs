@@ -7,27 +7,48 @@ namespace Acta.Tests.Storage;
 public sealed class PostgresDialectTests
 {
     [Fact]
-    public void ApplyAutoPrepareDefault_enables_auto_prepare_when_unset_and_respects_explicit_zero()
+    public void ApplyConnectionDefaults_enables_auto_prepare_when_unset_and_respects_explicit_zero()
     {
         var defaulted = new NpgsqlConnectionStringBuilder(
-            PostgresDialect.ApplyAutoPrepareDefault("Host=localhost;Database=acta_test;Username=postgres")
+            PostgresDialect.ApplyConnectionDefaults("Host=localhost;Database=acta_test;Username=postgres")
         );
         Assert.Equal(64, defaulted.MaxAutoPrepare);
 
         var disabled = new NpgsqlConnectionStringBuilder(
-            PostgresDialect.ApplyAutoPrepareDefault("Host=localhost;Database=acta_test;Username=postgres;Max Auto Prepare=0")
+            PostgresDialect.ApplyConnectionDefaults("Host=localhost;Database=acta_test;Username=postgres;Max Auto Prepare=0")
         );
         Assert.Equal(0, disabled.MaxAutoPrepare);
 
         var disabledAlias = new NpgsqlConnectionStringBuilder(
-            PostgresDialect.ApplyAutoPrepareDefault("Host=localhost;Database=acta_test;Username=postgres;MaxAutoPrepare=0")
+            PostgresDialect.ApplyConnectionDefaults("Host=localhost;Database=acta_test;Username=postgres;MaxAutoPrepare=0")
         );
         Assert.Equal(0, disabledAlias.MaxAutoPrepare);
 
         var custom = new NpgsqlConnectionStringBuilder(
-            PostgresDialect.ApplyAutoPrepareDefault("Host=localhost;Database=acta_test;Username=postgres;Max Auto Prepare=16")
+            PostgresDialect.ApplyConnectionDefaults("Host=localhost;Database=acta_test;Username=postgres;Max Auto Prepare=16")
         );
         Assert.Equal(16, custom.MaxAutoPrepare);
+    }
+
+    [Fact]
+    public void ApplyConnectionDefaults_turns_off_the_close_reset_when_unset_and_respects_an_explicit_value()
+    {
+        var defaulted = new NpgsqlConnectionStringBuilder(
+            PostgresDialect.ApplyConnectionDefaults("Host=localhost;Database=acta_test;Username=postgres;Max Auto Prepare=0")
+        );
+        Assert.True(defaulted.NoResetOnClose);
+        Assert.Equal(0, defaulted.MaxAutoPrepare);
+
+        var kept = new NpgsqlConnectionStringBuilder(
+            PostgresDialect.ApplyConnectionDefaults("Host=localhost;Database=acta_test;Username=postgres;No Reset On Close=false")
+        );
+        Assert.False(kept.NoResetOnClose);
+        Assert.Equal(64, kept.MaxAutoPrepare);
+
+        var keptAlias = new NpgsqlConnectionStringBuilder(
+            PostgresDialect.ApplyConnectionDefaults("Host=localhost;Database=acta_test;Username=postgres;NoResetOnClose=false")
+        );
+        Assert.False(keptAlias.NoResetOnClose);
     }
 
     [Fact]
@@ -36,6 +57,7 @@ public sealed class PostgresDialectTests
         var dialect = new PostgresDialect();
         using var defaulted = (NpgsqlConnection)dialect.CreateConnection("Host=localhost;Database=acta_test;Username=postgres");
         Assert.Equal(64, new NpgsqlConnectionStringBuilder(defaulted.ConnectionString).MaxAutoPrepare);
+        Assert.True(new NpgsqlConnectionStringBuilder(defaulted.ConnectionString).NoResetOnClose);
 
         using var disabled = (NpgsqlConnection)
             dialect.CreateConnection("Host=localhost;Database=acta_test;Username=postgres;Max Auto Prepare=0");

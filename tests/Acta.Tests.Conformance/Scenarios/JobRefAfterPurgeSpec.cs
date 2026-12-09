@@ -31,7 +31,7 @@ public sealed class JobRefAfterPurgeSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
 
-        // purge-now carries zero retention, so it is immediately deletable once complete.
+        // purge-now carries zero retention, and the job is aged past it before the purge below.
         var enqueued = await EnqueueAndRunAsync("purge-now", new PurgeProbe("ref"), ct);
         var jobId = enqueued.JobId;
         var jobRef = enqueued.JobRef;
@@ -44,6 +44,7 @@ public sealed class JobRefAfterPurgeSpec : ActaRuntimeTestBase<ConformanceFixtur
         ).Items;
         Assert.NotEmpty(before);
         Assert.All(before, row => Assert.Equal<JobRef?>(jobRef, row.JobRef));
+        await RetentionTestOps.AgeJobAsync(Services, jobId, ct);
 
         // Purge the job row but keep its events (wide event window), sweeping until the row is actually
         // gone. One sweep is not enough on the shared parallel schema: the job delete stages its batch

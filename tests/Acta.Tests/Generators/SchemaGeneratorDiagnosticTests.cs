@@ -40,6 +40,8 @@ public class SchemaGeneratorDiagnosticTests
                 public DbKind Kind { get; }
                 public int Size { get; init; }
                 public int IdentityCache { get; init; }
+                public bool IdentityRanged { get; init; }
+                public bool SqlServerWholeSeconds { get; init; }
                 public DbDefault Default { get; init; }
             }
 
@@ -50,7 +52,6 @@ public class SchemaGeneratorDiagnosticTests
                 public string[] Columns { get; init; } = [];
                 public bool Manual { get; init; }
                 public string? Identity { get; init; }
-                public bool OptimizeForSequentialKey { get; init; }
             }
 
             [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
@@ -463,6 +464,72 @@ public class SchemaGeneratorDiagnosticTests
         );
 
         Assert.Contains("at least one value", Assert.Single(Of(result, "ACTA0402")).GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Identity_ranges_on_a_manual_key_errors_ACTA0402()
+    {
+        var result = RunGenerator(
+            """
+            namespace GenTests;
+            using Acta;
+
+            [DbTable("widget")]
+            [DbPrimaryKey(Name = "pk_widget", Columns = ["id"], Manual = true)]
+            internal sealed class Widget
+            {
+                [DbColumn("id", DbKind.Int64, IdentityRanged = true)]
+                public long Id { get; set; }
+            }
+            """
+        );
+
+        Assert.Contains("IdentityRanged", Assert.Single(Of(result, "ACTA0402")).GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Identity_ranges_on_a_narrow_key_errors_ACTA0402()
+    {
+        var result = RunGenerator(
+            """
+            namespace GenTests;
+            using Acta;
+
+            [DbTable("widget")]
+            [DbPrimaryKey(Name = "pk_widget", Columns = ["id"])]
+            internal sealed class Widget
+            {
+                [DbColumn("id", DbKind.Int32, IdentityRanged = true)]
+                public int Id { get; set; }
+            }
+            """
+        );
+
+        Assert.Contains("DbKind.Int64", Assert.Single(Of(result, "ACTA0402")).GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Whole_seconds_on_a_non_instant_errors_ACTA0402()
+    {
+        var result = RunGenerator(
+            """
+            namespace GenTests;
+            using Acta;
+
+            [DbTable("widget")]
+            [DbPrimaryKey(Name = "pk_widget", Columns = ["id"])]
+            internal sealed class Widget
+            {
+                [DbColumn("id", DbKind.Int64)]
+                public long Id { get; set; }
+
+                [DbColumn("seen", DbKind.Int64, SqlServerWholeSeconds = true)]
+                public long Seen { get; set; }
+            }
+            """
+        );
+
+        Assert.Contains("SqlServerWholeSeconds", Assert.Single(Of(result, "ACTA0402")).GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]

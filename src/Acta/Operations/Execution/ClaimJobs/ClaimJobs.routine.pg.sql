@@ -4,28 +4,29 @@ CREATE OR REPLACE FUNCTION {{schema}}.claim_jobs(
     p_claim_limit INT4,
     p_lease_ttl_seconds INT4,
     p_excluded_definition_ids INT4[] DEFAULT '{}',
-    p_claim_from_utc TIMESTAMPTZ DEFAULT NULL
+    p_claim_from_utc TIMESTAMPTZ DEFAULT NULL,
+    p_claim_from_priority SMALLINT DEFAULT NULL
 )
 RETURNS TABLE (
     job_id BIGINT,
-    definition_id INT4,
-    execution_number BIGINT,
-    idempotency_key VARCHAR,
+    job_ref UUID,
     job_kind_code SMALLINT,
+    definition_id INT4,
+    parent_job_id BIGINT,
+    tenant_id INT4,
     correlation_key VARCHAR,
     concurrency_key VARCHAR,
     input_format_id SMALLINT,
     input BYTEA,
-    next_run_at_utc TIMESTAMPTZ,
-    created_at_utc TIMESTAMPTZ,
-    failure_count INT4,
-    job_ref UUID,
-    tenant_id INT4,
-    db_now TIMESTAMPTZ,
-    next_ready_at_utc TIMESTAMPTZ,
+    event_recording_code SMALLINT,
     lane_id BIGINT,
-    parent_job_id BIGINT,
-    schedule_id INT4
+    job_priority_code SMALLINT,
+    next_run_at_utc TIMESTAMPTZ,
+    execution_number BIGINT,
+    failure_count INT4,
+    created_at_utc TIMESTAMPTZ,
+    db_now TIMESTAMPTZ,
+    next_ready_at_utc TIMESTAMPTZ
 )
 LANGUAGE sql
 AS $$
@@ -45,6 +46,9 @@ AS $$
                 50 /* JobPriorityCode.Normal */,
                 10 /* JobPriorityCode.Bulk */
             ]::SMALLINT[])
+            /* The watermark's band ends the scan: the claim before this one never reached a band below it
+               (docs/sql-internals.md, "Claim watermark"). NULL seeks every band. */
+            AND r.job_priority_code >= COALESCE(p_claim_from_priority, 0)
             /* ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
                AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
             AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
@@ -87,64 +91,67 @@ AS $$
         WHERE r.job_id = c.job_id
         RETURNING
             r.job_id,
-            j.definition_id,
-            j.tenant_id,
-            r.execution_number,
-            j.idempotency_key,
+            j.job_ref,
             j.job_kind_code,
+            j.definition_id,
+            j.parent_job_id,
+            j.tenant_id,
             j.correlation_key,
             j.concurrency_key,
             j.input_format_id,
             j.input,
-            r.next_run_at_utc,
-            j.created_at_utc,
-            r.failure_count,
-            j.job_ref,
+            j.event_recording_code,
             r.lane_id,
-            j.parent_job_id,
-            j.schedule_id
+            r.job_priority_code,
+            r.next_run_at_utc,
+            r.execution_number,
+            r.failure_count,
+            j.created_at_utc
     ),
     clock AS (
         SELECT now() AS db_now
     )
     SELECT
         u.job_id,
-        u.definition_id,
-        u.execution_number,
-        u.idempotency_key,
+        u.job_ref,
         u.job_kind_code,
+        u.definition_id,
+        u.parent_job_id,
+        u.tenant_id,
         u.correlation_key,
         u.concurrency_key,
         u.input_format_id,
         u.input,
+        u.event_recording_code,
+        u.lane_id,
+        u.job_priority_code,
         u.next_run_at_utc,
-        u.created_at_utc,
+        u.execution_number,
         u.failure_count,
-        u.job_ref,
-        u.tenant_id,
+        u.created_at_utc,
         /* The claim instant, where the wait the execution records ends. */
         now() AS db_now,
-        NULL::TIMESTAMPTZ AS next_ready_at_utc,
-        u.lane_id,
-        u.parent_job_id,
-        u.schedule_id
+        NULL::TIMESTAMPTZ AS next_ready_at_utc
     FROM updated u
     UNION ALL
     SELECT
         NULL::BIGINT,
+        NULL::UUID,
+        NULL::SMALLINT,
         NULL::INT4,
         NULL::BIGINT,
-        NULL::VARCHAR,
-        NULL::SMALLINT,
+        NULL::INT4,
         NULL::VARCHAR,
         NULL::VARCHAR,
         NULL::SMALLINT,
         NULL::BYTEA,
-        NULL::TIMESTAMPTZ,
-        NULL::TIMESTAMPTZ,
         NULL::SMALLINT,
-        NULL::UUID,
-        NULL::INT4,
+        NULL::BIGINT,
+        NULL::SMALLINT,
+        NULL::TIMESTAMPTZ,
+        NULL::BIGINT,
+        NULL::SMALLINT,
+        NULL::TIMESTAMPTZ,
         c.db_now,
         /* The earliest head across the bands: each band's first index row is its earliest instant. */
         (SELECT MIN(head.next_run_at_utc)
@@ -170,10 +177,7 @@ AS $$
                     )
                 ORDER BY r.next_run_at_utc
                 LIMIT 1
-            ) head),
-        NULL::BIGINT,
-        NULL::BIGINT,
-        NULL::INT4
+            ) head)
     FROM clock c
     WHERE NOT EXISTS (SELECT 1 FROM updated);
 $$;

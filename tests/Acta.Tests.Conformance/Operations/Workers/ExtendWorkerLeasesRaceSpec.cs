@@ -10,8 +10,8 @@ namespace Acta.Tests.Conformance.Operations.Workers;
 
 /// <summary>
 /// A child's completion locks its own jobs_state row and then its parent's, while the lease renewal walks
-/// the rows the worker holds in job-id order, parent first. When one worker runs both, the two meet
-/// in opposite orders. The renewal skips a row another transaction holds and reports it unrenewed, so
+/// the rows the worker holds in job-id order, which can put the parent first. When one worker runs both, the
+/// two can meet in opposite orders. The renewal skips a row another transaction holds and reports it unrenewed, so
 /// it never waits. Deadlock retry is off, so a deadlock fails the test instead of being retried, and the
 /// spec runs on a schema of its own, so only its own statements can form one. SQLite runs one writer at a
 /// time, so the two cannot interleave there.

@@ -118,7 +118,7 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
     // and no page locks, so the storage and locking opt-ins render nothing here.
     public override string TableTrailingOptions(EntityModel e) => "";
 
-    public override string PrimaryKeyTrailingOptions(DbPrimaryKeySpec pk, bool disablePageLocks) => "";
+    public override string PrimaryKeyTrailingOptions(bool disablePageLocks) => "";
 
     public override void EmitProviderColumnChecks(StringBuilder sb, EntityModel e)
     {

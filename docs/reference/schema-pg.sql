@@ -16,20 +16,14 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261207211814_init has no upgrade path: provision a new one.
+-- init migration other than M20261209162509_init has no upgrade path: provision a new one.
 --
--- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL),
--- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB), or cockroach sql --set=errexit=true (CockroachDB).
+-- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL) or
+-- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB). On CockroachDB, run schema-cockroach.sql instead.
 -- On PostgreSQL, the BEGIN ... COMMIT block holds the lock to commit and rolls back whole on
 -- error; a client that runs past an error reaches the history row inside an aborted transaction.
 -- On YugabyteDB, DDL commits outside the transaction, so objects created before a failure stay
 -- in place and re-running the script finishes idempotently.
--- On CockroachDB, prefer `jobs migrate` (which runs one SERIALIZABLE transaction with
--- autocommit_before_ddl = off). For a manual run of this script, ensure the session has
--- autocommit_before_ddl = on (the default) so re-runs stay idempotent over schema_locked tables:
--- expect an auto-commit notice at the first DDL and a harmless 25P01 warning at COMMIT, and run
--- only one installer at a time (including `jobs migrate`), because the auto-commit releases the
--- lock early.
 -- Run it under a DDL-capable principal; the application principal then needs only DML and
 -- EXECUTE, with MigrateOnStartup left false. Because the history rows are recorded by
 -- the script itself, a bootstrap with migrations enabled also accepts the result and applies
@@ -56,14 +50,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261207211814_init')
+        WHERE name NOT IN ('M20261209162509_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261207211814_init =====
+-- ===== BEGIN M20261209162509_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -264,6 +258,7 @@ CREATE TABLE IF NOT EXISTS acta.jobs (
     created_at_utc timestamptz DEFAULT now() NOT NULL
     , CONSTRAINT pk_jobs PRIMARY KEY (job_id)
     , CONSTRAINT ck_jobs_input_pair CHECK ((input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL))
+    , CONSTRAINT ck_jobs_occurrence_schedule CHECK ((job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL))
     , CONSTRAINT ck_jobs_input_format_id_byte CHECK (input_format_id BETWEEN 0 AND 255)
 );
 CREATE INDEX IF NOT EXISTS ix_jobs_parent ON acta.jobs (parent_job_id) WHERE parent_job_id IS NOT NULL;
@@ -323,7 +318,7 @@ CREATE INDEX IF NOT EXISTS ix_jobs_state_claim_ready ON acta.jobs_state (namespa
 CREATE INDEX IF NOT EXISTS ix_jobs_state_retention ON acta.jobs_state (namespace_id, retention_until_utc, job_id) WHERE retention_until_utc IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_jobs_state_worker_inflight ON acta.jobs_state (leased_by_worker_id, job_id) WHERE leased_by_worker_id IS NOT NULL AND job_status_code = 50;
 CREATE INDEX IF NOT EXISTS ix_jobs_state_lane ON acta.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50);
-CREATE INDEX IF NOT EXISTS ix_jobs_state_failed ON acta.jobs_state (namespace_id, job_id DESC) WHERE job_status_code = 200;
+CREATE INDEX IF NOT EXISTS ix_jobs_state_failed ON acta.jobs_state (namespace_id, job_id) WHERE job_status_code = 200;
 CREATE INDEX IF NOT EXISTS ix_jobs_state_lane_member ON acta.jobs_state (lane_id) WHERE lane_id IS NOT NULL;
 
 -- ledgers
@@ -791,28 +786,29 @@ CREATE OR REPLACE FUNCTION acta.claim_jobs(
     p_claim_limit INT4,
     p_lease_ttl_seconds INT4,
     p_excluded_definition_ids INT4[] DEFAULT '{}',
-    p_claim_from_utc TIMESTAMPTZ DEFAULT NULL
+    p_claim_from_utc TIMESTAMPTZ DEFAULT NULL,
+    p_claim_from_priority SMALLINT DEFAULT NULL
 )
 RETURNS TABLE (
     job_id BIGINT,
-    definition_id INT4,
-    execution_number BIGINT,
-    idempotency_key VARCHAR,
+    job_ref UUID,
     job_kind_code SMALLINT,
+    definition_id INT4,
+    parent_job_id BIGINT,
+    tenant_id INT4,
     correlation_key VARCHAR,
     concurrency_key VARCHAR,
     input_format_id SMALLINT,
     input BYTEA,
-    next_run_at_utc TIMESTAMPTZ,
-    created_at_utc TIMESTAMPTZ,
-    failure_count INT4,
-    job_ref UUID,
-    tenant_id INT4,
-    db_now TIMESTAMPTZ,
-    next_ready_at_utc TIMESTAMPTZ,
+    event_recording_code SMALLINT,
     lane_id BIGINT,
-    parent_job_id BIGINT,
-    schedule_id INT4
+    job_priority_code SMALLINT,
+    next_run_at_utc TIMESTAMPTZ,
+    execution_number BIGINT,
+    failure_count INT4,
+    created_at_utc TIMESTAMPTZ,
+    db_now TIMESTAMPTZ,
+    next_ready_at_utc TIMESTAMPTZ
 )
 LANGUAGE sql
 AS $$
@@ -832,6 +828,9 @@ AS $$
                 50 /* JobPriorityCode.Normal */,
                 10 /* JobPriorityCode.Bulk */
             ]::SMALLINT[])
+            /* The watermark's band ends the scan: the claim before this one never reached a band below it
+               (docs/sql-internals.md, "Claim watermark"). NULL seeks every band. */
+            AND r.job_priority_code >= COALESCE(p_claim_from_priority, 0)
             /* ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
                AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
             AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
@@ -874,64 +873,67 @@ AS $$
         WHERE r.job_id = c.job_id
         RETURNING
             r.job_id,
-            j.definition_id,
-            j.tenant_id,
-            r.execution_number,
-            j.idempotency_key,
+            j.job_ref,
             j.job_kind_code,
+            j.definition_id,
+            j.parent_job_id,
+            j.tenant_id,
             j.correlation_key,
             j.concurrency_key,
             j.input_format_id,
             j.input,
-            r.next_run_at_utc,
-            j.created_at_utc,
-            r.failure_count,
-            j.job_ref,
+            j.event_recording_code,
             r.lane_id,
-            j.parent_job_id,
-            j.schedule_id
+            r.job_priority_code,
+            r.next_run_at_utc,
+            r.execution_number,
+            r.failure_count,
+            j.created_at_utc
     ),
     clock AS (
         SELECT now() AS db_now
     )
     SELECT
         u.job_id,
-        u.definition_id,
-        u.execution_number,
-        u.idempotency_key,
+        u.job_ref,
         u.job_kind_code,
+        u.definition_id,
+        u.parent_job_id,
+        u.tenant_id,
         u.correlation_key,
         u.concurrency_key,
         u.input_format_id,
         u.input,
+        u.event_recording_code,
+        u.lane_id,
+        u.job_priority_code,
         u.next_run_at_utc,
-        u.created_at_utc,
+        u.execution_number,
         u.failure_count,
-        u.job_ref,
-        u.tenant_id,
+        u.created_at_utc,
         /* The claim instant, where the wait the execution records ends. */
         now() AS db_now,
-        NULL::TIMESTAMPTZ AS next_ready_at_utc,
-        u.lane_id,
-        u.parent_job_id,
-        u.schedule_id
+        NULL::TIMESTAMPTZ AS next_ready_at_utc
     FROM updated u
     UNION ALL
     SELECT
         NULL::BIGINT,
+        NULL::UUID,
+        NULL::SMALLINT,
         NULL::INT4,
         NULL::BIGINT,
-        NULL::VARCHAR,
-        NULL::SMALLINT,
+        NULL::INT4,
         NULL::VARCHAR,
         NULL::VARCHAR,
         NULL::SMALLINT,
         NULL::BYTEA,
-        NULL::TIMESTAMPTZ,
-        NULL::TIMESTAMPTZ,
         NULL::SMALLINT,
-        NULL::UUID,
-        NULL::INT4,
+        NULL::BIGINT,
+        NULL::SMALLINT,
+        NULL::TIMESTAMPTZ,
+        NULL::BIGINT,
+        NULL::SMALLINT,
+        NULL::TIMESTAMPTZ,
         c.db_now,
         /* The earliest head across the bands: each band's first index row is its earliest instant. */
         (SELECT MIN(head.next_run_at_utc)
@@ -957,10 +959,7 @@ AS $$
                     )
                 ORDER BY r.next_run_at_utc
                 LIMIT 1
-            ) head),
-        NULL::BIGINT,
-        NULL::BIGINT,
-        NULL::INT4
+            ) head)
     FROM clock c
     WHERE NOT EXISTS (SELECT 1 FROM updated);
 $$;
@@ -987,6 +986,10 @@ CREATE OR REPLACE FUNCTION acta.complete_executions(
     p_final_job_status_codes SMALLINT[],
     p_job_next_run_at_utc TIMESTAMPTZ[],
     p_has_schedule BOOLEAN[],
+    p_definition_ids INT4[],
+    p_tenant_ids INT4[],
+    p_event_recording_codes SMALLINT[],
+    p_alerts_enabled BOOLEAN[],
     p_plain BOOLEAN,
     p_schedule_lock_key INT4
 )
@@ -1016,30 +1019,37 @@ DECLARE
     v_locked_schedules INT4[];
 BEGIN
     -- A plain batch (the binder marks one with no shape, lane, or parent) lands, stores, audits, and answers in one
-    -- statement, so it pays for one plan and one executor start rather than one per step.
+    -- statement, so it pays for one plan and one executor start rather than one per step. Its event takes the job's
+    -- definition, tenant and recording from the claim, so it reads no jobs row; a plain job is a root, its own lineage root.
     IF p_plain THEN
         RETURN QUERY
         WITH completions AS (
             SELECT *
             FROM unnest(
                 p_job_ids, p_execution_numbers, p_succeeded, p_result_format_ids, p_results,
-                p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms, p_failure_counts, p_retention_seconds
+                p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms, p_failure_counts, p_retention_seconds,
+                p_definition_ids, p_tenant_ids, p_event_recording_codes, p_alerts_enabled
             ) AS c (
                 job_id, execution_number, succeeded, result_format_id, result,
-                event_code, reason, event_message, duration_ms, wait_ms, failure_count, retention_seconds
+                event_code, reason, event_message, duration_ms, wait_ms, failure_count, retention_seconds,
+                definition_id, tenant_id, event_recording_code, alerts_enabled
             )
         ),
         eligible AS (
             SELECT r.job_id, r.execution_number, r.failure_count AS prior_failure_count
-            FROM acta.jobs_state r
-            INNER JOIN completions c ON c.job_id = r.job_id AND c.execution_number = r.execution_number
-            -- The rows lock by pk_jobs_state probes: "=" would imply ix_jobs_state_worker_inflight's filter and let a generic plan
-            -- walk the worker's range of it, dead entries included (docs/sql-internals.md, "Locking reads seek").
-            WHERE
-                r.job_status_code = 50 /* JobStatusCode.Executing */
-                AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
-            ORDER BY r.job_id
-            FOR UPDATE OF r
+            FROM (SELECT c.job_id, c.execution_number FROM completions c ORDER BY c.job_id) c
+            -- One pk_jobs_state probe per completion, in job id order, though CockroachDB may drop a subquery's order
+            -- (docs/sql-internals.md, "Locking reads seek").
+            CROSS JOIN LATERAL (
+                SELECT r.job_id, r.execution_number, r.failure_count
+                FROM acta.jobs_state r
+                WHERE
+                    r.job_id = c.job_id
+                    AND r.execution_number = c.execution_number
+                    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                    AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
+                FOR UPDATE OF r
+            ) r
         ),
         done AS (
             UPDATE acta.jobs_state r
@@ -1056,12 +1066,11 @@ BEGIN
                 version = r.version + 1
             FROM eligible e
             INNER JOIN completions c ON c.job_id = e.job_id AND c.execution_number = e.execution_number
-            INNER JOIN acta.jobs j ON j.job_id = e.job_id
             WHERE r.job_id = e.job_id
             RETURNING
-                r.job_id, r.execution_number, r.job_status_code, e.prior_failure_count,
-                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
-                j.definition_id, j.tenant_id, j.event_recording_code
+                r.job_id, r.execution_number, r.namespace_id, e.prior_failure_count,
+                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms,
+                c.definition_id, c.tenant_id, c.event_recording_code, c.alerts_enabled
         ),
         -- The attempt's own event under the recording gates and the alert overlay, as in the full path below; a plain
         -- landing is never a recurring fire, so the overlay's success test is the attempt number alone.
@@ -1076,7 +1085,7 @@ BEGIN
             SELECT
                 d.event_code, now(), d.namespace_id,
                 4 /* EntityCode.Job */, d.job_id,
-                d.definition_id, d.tenant_id, d.lineage_root_job_id,
+                d.definition_id, d.tenant_id, d.job_id,
                 p_leased_by_worker_id, d.execution_number, d.duration_ms, d.wait_ms,
                 d.event_message,
                 CASE WHEN d.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
@@ -1088,25 +1097,15 @@ BEGIN
                     d.event_recording_code = 10 /* EventRecordingCode.Failures */
                     AND (d.event_code = 13 /* EventCode.JobFailed */ OR (d.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0))
                 )
-                OR (
-                    d.event_code = 11 /* EventCode.JobExecutionSucceeded */
-                    AND d.execution_number > 1
-                    AND EXISTS (
-                        SELECT 1
-                        FROM acta.definitions jd
-                        WHERE jd.definition_id = d.definition_id
-                          AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
-                    )
-                )
+                OR (d.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1 AND d.alerts_enabled)
             RETURNING 1
         )
-        -- jobs_state reads as it stood before the update, so a row this call completed takes its state from done
-        -- without probing jobs_state again.
+        -- The answer lists only the completions that did not land, which CompleteExecutionsHandler completes with the
+        -- landed ones; jobs_state reads as it stood before the update, which left these rows as they were.
         SELECT
             c.job_id,
             c.execution_number,
             CAST(CASE
-                WHEN d.execution_number = c.execution_number THEN 1 /* CompleteExecutionsAction.Completed */
                 WHEN
                     r.job_status_code IS NULL
                     OR r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
@@ -1114,14 +1113,22 @@ BEGIN
                 WHEN r.leased_by_worker_id IS DISTINCT FROM p_leased_by_worker_id THEN 2 /* CompleteExecutionsAction.NotOwner */
                 ELSE 3 /* CompleteExecutionsAction.AlreadyTerminal */
             END AS SMALLINT),
-            COALESCE(d.job_status_code, r.job_status_code),
-            CASE WHEN d.job_id IS NULL THEN r.next_run_at_utc END,
+            r.job_status_code,
+            r.next_run_at_utc,
             now(),
             CAST(0 AS SMALLINT),
             CAST(0 AS SMALLINT)
         FROM completions c
-        LEFT JOIN done d ON d.job_id = c.job_id
-        LEFT JOIN acta.jobs_state r ON d.job_id IS NULL AND r.job_id = c.job_id;
+        LEFT JOIN done d ON d.job_id = c.job_id AND d.execution_number = c.execution_number
+        -- A probe for each completion that did not land: naming done holds it above that join, and OFFSET 0 keeps the
+        -- planner from turning it into a join.
+        LEFT JOIN LATERAL (
+            SELECT r.job_status_code, r.leased_by_worker_id, r.next_run_at_utc
+            FROM acta.jobs_state r
+            WHERE d.job_id IS NULL AND r.job_id = c.job_id
+            OFFSET 0
+        ) r ON true
+        WHERE d.job_id IS NULL;
         RETURN;
     END IF;
 
@@ -1195,7 +1202,7 @@ BEGIN
             handler_job_status_code, final_job_status_code, job_next_run_at_utc
         )
     ),
-    -- The jobs_state rows lock in job_id order by pk_jobs_state probes, the worker test written as in the plain path.
+    -- One pk_jobs_state probe per completion, in job id order, as in the plain path.
     eligible AS (
         SELECT
             r.job_id,
@@ -1206,8 +1213,17 @@ BEGIN
             -- A wait with no checkpoint has nothing to wait on, so it lands Ready as one whose raise won the race does.
             COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatusCode.Set */) AS sig_state,
             s.due_at_utc AS sig_due
-        FROM acta.jobs_state r
-        INNER JOIN completions c ON c.job_id = r.job_id AND c.execution_number = r.execution_number
+        FROM (SELECT c.job_id, c.execution_number, c.wait_signal_name FROM completions c ORDER BY c.job_id) c
+        CROSS JOIN LATERAL (
+            SELECT r.job_id, r.execution_number, r.failure_count, r.lane_id
+            FROM acta.jobs_state r
+            WHERE
+                r.job_id = c.job_id
+                AND r.execution_number = c.execution_number
+                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
+            FOR UPDATE OF r
+        ) r
         INNER JOIN acta.jobs j ON j.job_id = r.job_id
         LEFT JOIN acta.checkpoints s
             ON
@@ -1215,11 +1231,6 @@ BEGIN
                 AND s.job_id = r.job_id
                 AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
                 AND s.checkpoint_name = c.wait_signal_name
-        WHERE
-            r.job_status_code = 50 /* JobStatusCode.Executing */
-            AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
-        ORDER BY r.job_id
-        FOR UPDATE OF r
     ),
     done AS (
         UPDATE acta.jobs_state r
@@ -1300,10 +1311,10 @@ BEGIN
         convert_to(x.details, 'UTF8')
     FROM unnest(
         p_job_ids, p_execution_numbers, p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms,
-        p_reschedule_event_codes, p_handler_job_status_codes, p_final_job_status_codes
+        p_reschedule_event_codes, p_handler_job_status_codes, p_final_job_status_codes, p_alerts_enabled
     ) AS c (
         job_id, execution_number, event_code, reason, event_message, duration_ms, wait_ms,
-        reschedule_event_code, handler_job_status_code, final_job_status_code
+        reschedule_event_code, handler_job_status_code, final_job_status_code, alerts_enabled
     )
     INNER JOIN acta.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
     INNER JOIN acta.jobs j ON j.job_id = c.job_id
@@ -1344,12 +1355,7 @@ BEGIN
                 c.event_code = 11 /* EventCode.JobExecutionSucceeded */
                 AND c.execution_number > 1
                 AND c.final_job_status_code IS NULL
-                AND EXISTS (
-                    SELECT 1
-                    FROM acta.definitions jd
-                    WHERE jd.definition_id = j.definition_id
-                      AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
-                )
+                AND c.alerts_enabled
             )
         );
 
@@ -1708,7 +1714,7 @@ BEGIN
                         j.schedule_id, r.execution_number,
                         row_number() OVER (
                             PARTITION BY j.schedule_id, CASE WHEN j.schedule_id IS NULL THEN j.job_id END
-                            ORDER BY j.job_id
+                            ORDER BY j.created_at_utc, j.job_id
                         ) AS rn
                     FROM acta.jobs j
                     INNER JOIN acta.jobs_state r ON r.job_id = j.job_id
@@ -1843,7 +1849,13 @@ BEGIN
         CAST(CASE WHEN c.job_id = ANY (v_released) THEN 1 ELSE 0 END AS SMALLINT),
         CAST(CASE WHEN c.job_id = ANY (v_done) AND r.lane_id = ANY (v_promoted) THEN 1 ELSE 0 END AS SMALLINT)
     FROM unnest(p_job_ids, p_execution_numbers) AS c (job_id, execution_number)
-    LEFT JOIN acta.jobs_state r ON r.job_id = c.job_id;
+    -- A probe per completion, as in the plain path; OFFSET 0 keeps the planner from turning it into a join.
+    LEFT JOIN LATERAL (
+        SELECT r.execution_number, r.job_status_code, r.leased_by_worker_id, r.next_run_at_utc, r.lane_id
+        FROM acta.jobs_state r
+        WHERE r.job_id = c.job_id
+        OFFSET 0
+    ) r ON true;
 END;
 $$;
 
@@ -2374,11 +2386,17 @@ DECLARE
     s_held_id BIGINT [];
     s_held_ref UUID [];
     v_root_ids BIGINT [];
+    -- A plain batch's distinct routes, resolved once: element i of every array is one route.
+    r_namespace_name VARCHAR [];
+    r_job_name VARCHAR [];
+    r_namespace_id INT4 [];
+    r_definition_id INT4 [];
+    r_event_recording_code SMALLINT [];
+    r_job_priority_code SMALLINT [];
 BEGIN
-
     batch_count := COALESCE(array_length(p_b_ordinal, 1), 0);
 
-    -- A plain batch (the binder marks one with only unkeyed, untagged, unlaned, tenantless root rows) validates
+    -- A plain batch (the binder marks one with only unkeyed, untagged, unlaned, tenantless root rows) resolves its
     -- distinct routes once and inserts jobs and jobs_state in one statement when no definition supplies a default lane.
     IF p_plain AND p_parent_execution_number IS NULL THEN
         SELECT
@@ -2387,8 +2405,15 @@ BEGIN
             COUNT(*) FILTER (WHERE ns.namespace_status_code = 10 /* NamespaceStatusCode.Active */),
             COUNT(*) FILTER (WHERE jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */),
             COUNT(*) FILTER (WHERE jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */),
-            COUNT(*) FILTER (WHERE jd.lane_name IS NOT NULL)
-        INTO route_count, resolved_count, ns_active_count, retired_count, tenant_req_count, laned_count
+            COUNT(*) FILTER (WHERE jd.lane_name IS NOT NULL),
+            array_agg(r.namespace_name),
+            array_agg(r.job_name),
+            array_agg(ns.namespace_id),
+            array_agg(jd.definition_id),
+            array_agg(jd.event_recording_code_effective),
+            array_agg(jd.job_priority_code_effective)
+        INTO route_count, resolved_count, ns_active_count, retired_count, tenant_req_count, laned_count,
+            r_namespace_name, r_job_name, r_namespace_id, r_definition_id, r_event_recording_code, r_job_priority_code
         FROM (
             SELECT DISTINCT b.namespace_name, b.job_name
             FROM unnest(p_b_namespace_name, p_b_job_name) AS b(namespace_name, job_name)
@@ -2420,24 +2445,7 @@ BEGIN
 
         IF laned_count = 0 THEN
             RETURN QUERY
-            WITH routes AS (
-                SELECT
-                    ns.namespace_name,
-                    jd.definition_name,
-                    ns.namespace_id,
-                    jd.definition_id,
-                    jd.event_recording_code_effective,
-                    jd.job_priority_code_effective
-                FROM (
-                    SELECT DISTINCT b.namespace_name, b.job_name
-                    FROM unnest(p_b_namespace_name, p_b_job_name) AS b(namespace_name, job_name)
-                ) d
-                INNER JOIN acta.namespaces ns ON ns.namespace_name = d.namespace_name
-                INNER JOIN acta.definitions jd
-                    ON jd.namespace_id = ns.namespace_id
-                    AND jd.definition_name = d.job_name
-            ),
-            batch AS (
+            WITH batch AS (
                 SELECT
                     b.ordinal,
                     b.job_ref,
@@ -2447,8 +2455,8 @@ BEGIN
                     b.input_format_id,
                     b.input,
                     b.concurrency_key,
-                    r.event_recording_code_effective AS event_recording_code,
-                    COALESCE(b.priority_override, r.job_priority_code_effective) AS job_priority_code,
+                    r.event_recording_code,
+                    COALESCE(b.priority_override, r.job_priority_code) AS job_priority_code,
                     COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc
                 FROM unnest(
                     p_b_ordinal, p_b_job_ref, p_b_namespace_name, p_b_job_name,
@@ -2459,7 +2467,10 @@ BEGIN
                     correlation_key, priority_override,
                     input_format_id, input, concurrency_key,
                     next_run_at_utc, delay_seconds)
-                INNER JOIN routes r ON r.namespace_name = b.namespace_name AND r.definition_name = b.job_name
+                INNER JOIN unnest(
+                    r_namespace_name, r_job_name, r_namespace_id, r_definition_id, r_event_recording_code, r_job_priority_code
+                ) AS r(namespace_name, job_name, namespace_id, definition_id, event_recording_code, job_priority_code)
+                    ON r.namespace_name = b.namespace_name AND r.job_name = b.job_name
                 ORDER BY b.ordinal
             ),
             inserted_jobs AS (
@@ -2496,6 +2507,12 @@ BEGIN
                 FROM batch b
                 RETURNING jobs.job_id, jobs.job_ref
             ),
+            -- Read twice below, so built once: each stored job beside its batch row.
+            landed AS (
+                SELECT i.job_id, b.ordinal, b.job_ref, b.namespace_id, b.job_priority_code, b.next_run_at_utc
+                FROM inserted_jobs i
+                INNER JOIN batch b ON b.job_ref = i.job_ref
+            ),
             state_insert AS (
                 INSERT INTO acta.jobs_state (
                     job_id,
@@ -2511,31 +2528,29 @@ BEGIN
                     modified_at_utc,
                     version)
                 SELECT
-                    i.job_id,
-                    b.namespace_id,
+                    l.job_id,
+                    l.namespace_id,
                     NULL,
                     NULL,
                     10 /* JobStatusCode.Ready */,
-                    b.job_priority_code,
-                    b.next_run_at_utc,
+                    l.job_priority_code,
+                    l.next_run_at_utc,
                     0,
                     0,
                     NULL,
                     now(),
                     0
-                FROM inserted_jobs i
-                INNER JOIN batch b ON b.job_ref = i.job_ref
-                ORDER BY i.job_id
+                FROM landed l
+                ORDER BY l.job_id
                 RETURNING 1
             )
             SELECT
-                b.ordinal,
-                i.job_id,
-                i.job_ref,
+                l.ordinal,
+                l.job_id,
+                l.job_ref,
                 1 /* EnqueueJobAction.Inserted */::INT4
-            FROM inserted_jobs i
-            INNER JOIN batch b ON b.job_ref = i.job_ref
-            ORDER BY b.ordinal;
+            FROM landed l
+            ORDER BY l.ordinal;
             RETURN;
         END IF;
     END IF;
@@ -4040,7 +4055,7 @@ BEGIN
                     j.schedule_id, r.execution_number,
                     row_number() OVER (
                         PARTITION BY j.schedule_id, CASE WHEN j.schedule_id IS NULL THEN j.job_id END
-                        ORDER BY j.job_id
+                        ORDER BY j.created_at_utc, j.job_id
                     ) AS rn
                 FROM acta.jobs j
                 INNER JOIN acta.jobs_state r ON r.job_id = j.job_id
@@ -4457,8 +4472,7 @@ BEGIN
             RETURN;
         END IF;
 
-        -- A concurrent first start inserted the step first: read it as a replay would, as SQL Server's step lock
-        -- queues this caller behind that insert.
+        -- A concurrent first start inserted the step first: read it as a replay would.
         SELECT
             a.step_status_code,
             a.version AS step_version,
@@ -4913,7 +4927,7 @@ SELECT
     j.job_ref,
     ns.namespace_name,
     d.definition_name,
-    CASE j.job_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'ordinary' WHEN 20 THEN 'permanent' END AS job_kind,
+    CASE j.job_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'ordinary' WHEN 20 THEN 'permanent' WHEN 30 THEN 'occurrence' END AS job_kind,
     j.job_kind_code,
     CASE r.job_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'ready' WHEN 15 THEN 'blocked' WHEN 20 THEN 'suspended' WHEN 30 THEN 'paused' WHEN 40 THEN 'idle' WHEN 50 THEN 'executing' WHEN 100 THEN 'succeeded' WHEN 200 THEN 'failed' WHEN 220 THEN 'cancelled' END AS job_status,
     r.job_status_code,
@@ -5085,10 +5099,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261207211814_init', NULL)
+VALUES ('M20261209162509_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261207211814_init =====
+-- ===== END M20261209162509_init =====
 
 -- ===== native PostgreSQL storage tuning (fillfactor and autovacuum) =====
 DO $$
@@ -5097,7 +5111,7 @@ DECLARE
     v_existing TEXT[];
     v_missing TEXT[];
 BEGIN
-    IF version() NOT LIKE 'CockroachDB%' AND version() NOT LIKE '%-YB-%' THEN
+    IF version() NOT LIKE '%-YB-%' THEN
         FOR v_rec IN
             SELECT tbl, opts
             FROM (VALUES
@@ -5133,6 +5147,16 @@ BEGIN
                 EXECUTE format('ALTER TABLE %I.%I SET (%s)', 'acta', v_rec.tbl, array_to_string(v_missing, ', '));
             END IF;
         END LOOP;
+    END IF;
+END
+$$;
+
+-- ===== native PostgreSQL plan settings of claim_jobs and complete_executions =====
+DO $$
+BEGIN
+    IF version() NOT LIKE '%-YB-%' THEN
+        ALTER FUNCTION acta.claim_jobs SET plan_cache_mode = force_generic_plan SET enable_seqscan = off;
+        ALTER FUNCTION acta.complete_executions SET plan_cache_mode = force_generic_plan SET enable_seqscan = off;
     END IF;
 END
 $$;

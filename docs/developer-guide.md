@@ -36,9 +36,9 @@ see [architecture decisions](./architecture-decisions.md).
 ### One durable work unit
 
 A **Job** is the only independently claimable work unit: what a worker claims under a lease, retries
-under a budget, and the event history audits. Its stored kind says only whether it is an ordinary job or a
-scheduled definition's permanent job; everything else about its shape comes from the descriptor and
-the row.
+under a budget, and the event history audits. Its stored kind says only whether it is an ordinary job, a
+scheduled definition's permanent job, or the root a schedule created for one occurrence; everything
+else about its shape comes from the descriptor and the row.
 
 Everything is a job. A background task is a job. A recurring synchronization controller is a job: one
 permanent job the schedule fires again and again, `Idle` between firings, keeping its durable state
@@ -48,8 +48,8 @@ Steps, variables, timers, signals, and checkpoints are not jobs: they are durabl
 to a job and shares its claim, lease, retry budget, and event history, never claimed on their own. A
 workflow is a composition of these, not a second execution engine: the same claim, lease, recovery,
 and operator controls serve all of it, which is why there is no separate workflow runtime and nothing
-new to operate. Under per-occurrence delivery each scheduled occurrence is an ordinary root job of its
-own ([delivery and capacity](./scheduling.md#delivery-and-capacity)); the
+new to operate. Under per-occurrence delivery each scheduled occurrence is a root job of its
+own, of kind `occurrence` ([delivery and capacity](./scheduling.md#delivery-and-capacity)); the
 [continuous-synchronization lab](../learn/100-scheduling/109-continuous-synchronization/) runs a
 permanent job through a real worker crash.
 
@@ -59,7 +59,7 @@ permanent job through a real worker crash.
 - `JobRef`: the public handle, `job_` plus the 32 hex digits of a UUID, such as `job_01a14f4e954e7bf68ac609f3fcad8e3d`. A ledger is one Acta database, and it can have a name ([Ledger identity](./operator-guide.md#ledger-identity)). On a named ledger every ref Acta hands out is an address, the ref plus `@` and the ledger's name (`job_01a14f4e954e7bf68ac609f3fcad8e3d@eu`), and `Bare` is the same ref without it. A ref Acta creates is a UUIDv7, so those sort by creation time; a job enqueued from SQL with no ref gets a random one. Parsing takes the bare form or an address, with the hex in any casing; a dashed or bare Guid does not parse. Once retention removes a job's row, a lookup by its ref finds nothing: its alerts go with it, and its events carry the numeric `JobId` until their own retention runs out.
 - `IdempotencyKey`: the caller's key for a root job, unique within the namespace while the job holding it exists; retention frees it.
 
-`JobRequestBuilder.IdempotencyKeyFor(businessKey)` composes `<job-name>:<business-key>`. The static `IdempotencyKey` helpers (`ForDefinition`, `PerHour`, `PerDay`, `PerTimeBucket`, `ForTenant`, `AcrossDefinitions`) compose a final key for `JobEnqueueOptionsBuilder.IdempotencyKey(key)`. Keys are case-exact, so `Order-1` and `order-1` are two keys, and namespace-scoped, never tenant-scoped: compose a tenant-relative key with `IdempotencyKey.ForTenant(tenantName, businessKey)`. A key shared across definitions returns the job that holds it, whatever its definition, and a typed wait on that job throws when its definition, as this process registers it, produces a different result type.
+`JobRequestBuilder.IdempotencyKeyFor(businessKey)` composes `<job-name>:<business-key>`. The static `IdempotencyKey` helpers (`ForDefinition`, `PerHour`, `PerDay`, `PerTimeBucket`, `ForTenant`, `AcrossDefinitions`) compose a final key for `JobEnqueueOptionsBuilder.IdempotencyKey(key)`. Keys are Unicode and kept exactly, with no case folding or normalization, so `Order-1` and `order-1` are two keys; whitespace, control characters, and bidi controls are refused, and a key holds at most 128 UTF-16 units (64 for a correlation key). Keys are namespace-scoped, never tenant-scoped: compose a tenant-relative key with `IdempotencyKey.ForTenant(tenantName, businessKey)`. A key shared across definitions returns the job that holds it, whatever its definition, and a typed wait on that job throws when its definition, as this process registers it, produces a different result type.
 
 A ref's equality includes its address: `==` compares the identity and the ledger's name, so a bare ref is not equal to the same job's address. Compare `.Value`, or `.Bare` on both sides. A ref Acta answers bare, such as the one outbox staging returns, equals the job's address, as `jobs.GetAsync` answers it, only by `Bare`.
 
@@ -138,7 +138,7 @@ A signal or child wait can take a timeout (`WaitSignalAsync(name, timeout)`, `Wa
 
 ### Schedules, workers, and providers
 
-A **Schedule** is catalog metadata plus the work it delivers: by default one permanent job per definition, which sits `Idle` between firings, or with `[Job(ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]` a fresh ordinary root job per admitted occurrence. [Scheduling and calendars](./scheduling.md) is its home.
+A **Schedule** is catalog metadata plus the work it delivers: by default one permanent job per definition, which sits `Idle` between firings, or with `[Job(ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]` a fresh root job of kind `occurrence` per admitted occurrence. [Scheduling and calendars](./scheduling.md) is its home.
 
 A **Worker** is a peer process loop: it starts in a namespace its build has deployed in, heartbeats, claims ready rows,
 executes handlers, and refreshes leases. There is no leader or control-plane service.
@@ -1066,6 +1066,7 @@ With EF Core outside a save, pass `transaction.GetDbTransaction()`.
 - On SQLite your transaction holds the database's one write lock, so every Acta write in the process (claims, completions, other enqueues) waits for it, as long as the connection string's `Default Timeout` and then through `DeadlockRetryAttempts` attempts, after which the caller sees `SqliteException`: keep the transaction short. The connection needs only the same `Data Source` as Acta's.
 - After any enqueue exception, roll back the whole business transaction.
 - Supply a stable `IdempotencyKey` if you may retry the whole transaction after an ambiguous commit.
+- On SQL Server, an enqueue whose new `IdempotencyKey` another transaction stores at the same instant fails with error 51205, as a deadlock victim's 1205 does: retry the whole transaction, and the enqueue answers `Deduplicated`.
 - On PostgreSQL, CockroachDB, and YugabyteDB, a laned enqueue inside your own transaction requires `READ COMMITTED` (refused with `EnqueueRejectedException`, `Reason = EnqueueRejectionReason.LaneIsolation`; direct SQL calls see `ACTA:ENQ_LANE_ISOLATION`). On CockroachDB, a business connection kept at `SERIALIZABLE` can still enqueue non-laned root jobs through `IJobs.EnqueueAsync(tx, ...)` while Acta's own ledger connections run at `READ COMMITTED`; any serialization failure (`40001`) inside your transaction reaches your caller, because Acta never retries a caller-owned transaction (retry your whole business transaction with a stable `IdempotencyKey`, or stage through the external outbox). Direct SQL child enqueues (`p_parent_job_id` / `p_parent_execution_number`) rely on `FOR SHARE` and post-lock re-reads and require `READ COMMITTED`.
 - A null, closed, or wrong-provider transaction is rejected before any command runs; pointing it at the database that holds the Acta schema is your job.
 

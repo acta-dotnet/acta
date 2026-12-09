@@ -8,11 +8,15 @@ internal interface IClaimColumns
 {
     long? JobId { get; }
 
-    int? DefinitionId { get; }
-
-    long? ExecutionNumber { get; }
+    JobRef? JobRef { get; }
 
     JobKindCode? JobKindCode { get; }
+
+    int? DefinitionId { get; }
+
+    long? ParentJobId { get; }
+
+    int? TenantId { get; }
 
     string? CorrelationKey { get; }
 
@@ -22,21 +26,19 @@ internal interface IClaimColumns
 
     byte[]? Input { get; }
 
-    DateTime? NextRunAtUtc { get; }
-
-    DateTime? CreatedAtUtc { get; }
-
-    int? FailureCount { get; }
-
-    JobRef? JobRef { get; }
-
-    int? TenantId { get; }
-
-    DateTime? DbNowUtc { get; }
+    EventRecordingCode? EventRecordingCode { get; }
 
     long? LaneId { get; }
 
-    long? ParentJobId { get; }
+    JobPriorityCode? JobPriorityCode { get; }
 
-    int? ScheduleId { get; }
+    DateTime? NextRunAtUtc { get; }
+
+    long? ExecutionNumber { get; }
+
+    int? FailureCount { get; }
+
+    DateTime? CreatedAtUtc { get; }
+
+    DateTime? DbNowUtc { get; }
 }

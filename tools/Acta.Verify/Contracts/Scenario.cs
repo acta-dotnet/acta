@@ -44,6 +44,10 @@ public sealed record Scenario(
     [JsonIgnore]
     public bool CrossNamespace => Work.Any(w => w.ChildNamespace != "verify");
 
+    /// <summary>Whether a handler pauses its job, which waits for the trial to resume it.</summary>
+    [JsonIgnore]
+    public bool PausesJobs => Work.Any(w => w.Control == "pause");
+
     /// <summary>The lane arrival <paramref name="index"/> joins, when the scenario writes one.</summary>
     public string? LaneAt(int index) => Lanes > 0 ? $"lane-{index % Lanes}" : Lane;
 
@@ -102,9 +106,21 @@ public sealed record WorkShape(
     bool AtMostOnce = false,
     bool Witness = false,
     int SignalTimeoutSeconds = 0,
-    string? AfterChildrenSignal = null
+    string? AfterChildrenSignal = null,
+    int Variables = 0,
+    int Notes = 0,
+    int Progress = 0,
+    int CallChildren = 0,
+    int MapChildren = 0,
+    bool Lock = false,
+    bool Alert = false,
+    int RescheduleSeconds = 0,
+    string? Control = null
 )
 {
+    /// <summary>The verbs a <see cref="Control"/> names: how the handler ends or holds its job.</summary>
+    public static readonly string[] Controls = ["fail", "cancel", "pause", "reset"];
+
     public WorkInput ToInput(string key, int index, int seed) =>
         new(
             key,
@@ -126,7 +142,16 @@ public sealed record WorkShape(
             AtMostOnce,
             Witness,
             SignalTimeoutSeconds,
-            AfterChildrenSignal
+            AfterChildrenSignal,
+            Variables,
+            Notes,
+            Progress,
+            CallChildren,
+            MapChildren,
+            Lock,
+            Alert,
+            RescheduleSeconds,
+            Control
         );
 }
 
@@ -228,6 +253,12 @@ public static class ScenarioFiles
             return value.EnumerateObject().ToDictionary(p => p.Name, p => read(p.Value), StringComparer.Ordinal);
         }
         var work = Has("work", out var shapes) ? JsonSerializer.Deserialize(shapes, VerifyJson.Default.WorkShapeArray) ?? [] : [];
+        if (work.FirstOrDefault(w => w.Control is not null && !WorkShape.Controls.Contains(w.Control)) is { } stray)
+        {
+            throw new InvalidOperationException(
+                $"Scenario {group}/{name} writes the control {stray.Control}, which is none of {string.Join(", ", WorkShape.Controls)}."
+            );
+        }
         return new(
             name,
             group,

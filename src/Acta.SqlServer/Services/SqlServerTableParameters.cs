@@ -120,6 +120,10 @@ internal static class SqlServerTableParameters
         new("handler_job_status_code", SqlDbType.TinyInt),
         new("final_job_status_code", SqlDbType.TinyInt),
         new("job_next_run_at_utc", SqlDbType.DateTime2),
+        new("definition_id", SqlDbType.Int),
+        new("tenant_id", SqlDbType.Int),
+        new("event_recording_code", SqlDbType.TinyInt),
+        new("alerts_enabled", SqlDbType.Bit),
     ];
 
     internal static IEnumerable<SqlDataRecord> BuildCompleteExecutionsRecords(IReadOnlyList<CompleteExecutionsValues> completions)
@@ -148,6 +152,10 @@ internal static class SqlServerTableParameters
             SetNullableByte(record, 16, completion.HandlerStatusCode);
             SetNullableByte(record, 17, (byte?)completion.FinalStatus);
             SetNullableDateTime(record, 18, completion.JobNextRunAtUtc);
+            record.SetInt32(19, completion.DefinitionId);
+            SetNullableInt32(record, 20, completion.TenantId);
+            record.SetByte(21, (byte)completion.EventRecording);
+            record.SetBoolean(22, completion.AlertsEnabled);
             yield return record;
         }
     }

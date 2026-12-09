@@ -51,9 +51,7 @@ public sealed class AlertCaptureOverlaySpec : ActaRuntimeTestBase<ConformanceFix
     public async Task Restarted_success_without_alerts_is_silent()
     {
         var ct = TestContext.Current.CancellationToken;
-        await Db.From<DefinitionEntity>()
-            .Where(d => d.NamespaceId == NamespaceId && d.DefinitionName == "failures-audit-probe")
-            .UpdateOnlyAsync(() => new DefinitionEntity { AlertProfileOverride = AlertProfileCode.None }, ct);
+        await OverrideAlertProfileAsync("failures-audit-probe", AlertProfileCode.None, ct);
         FailuresAuditProbe.Reset(TestNamespace, failingAttempts: 0);
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "failures-audit-probe", JobPayload.None), ct);
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FailuresAuditProbe.Attempts(TestNamespace), 1, ct);

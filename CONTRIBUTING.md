@@ -195,9 +195,11 @@ dotnet test tests/Acta.Tests.Conformance.Postgres -c Release --settings tests/Ac
   PostgreSQL's `auto_explain` skips on the other two, and the fixture keeps the product's retry there
   ([Tests and time](#tests-and-time)). On a YugabyteDB cluster `LockWaitProbe` polls each host in the connection
   string with the blocker's transaction id, because `pg_stat_activity` is node-local.
-- `tests/Acta.countdown.runsettings` runs the suite on PostgreSQL in the database `acta-countdown` with
-  `ACTA_TEST_PG_IDS=countdown`: every schema the fixture installs hands out `jobs`, `events` and `alerts` ids counting
-  down, as a server whose ids follow no commit order may, so a rule that reads id order as write order fails there.
+- `tests/Acta.countdown.runsettings` runs the PostgreSQL and SQL Server suites in databases named `acta-countdown`,
+  with `ACTA_TEST_PG_IDS=countdown` and `ACTA_TEST_MSSQL_IDS=countdown`: every schema the fixture installs hands out ids
+  counting down, as a server whose ids follow no commit order may, so a rule that reads id order as write order fails
+  there. PostgreSQL counts down `jobs`, `events` and `alerts`; SQL Server counts down `jobs`, the only ids it draws from
+  a sequence.
 - `.env.example` lists the host port variables.
 
 See [Testing custom jobs](./docs/developer-guide.md#testing-custom-jobs) for the test taxonomy and
@@ -297,8 +299,9 @@ Routine and view statements need no guard: `CREATE OR REPLACE`, `CREATE OR ALTER
 drop-then-create are idempotent as written. On PostgreSQL `CREATE OR REPLACE` cannot change a function's
 parameters and result or take a column from a view, so a second run of the script would fail at an
 earlier definition. The script emitter (`ProvisionScriptEmitter`) publishes earlier PostgreSQL view and
-routine definitions behind catalog existence guards, keeping fresh installs in order and DBA grants intact,
-and `PostgresObjectRedefinitionTests` checks redefinition safety.
+routine definitions behind catalog existence guards, keeping fresh installs in order and DBA grants intact;
+CockroachDB's script, whose PL/pgSQL runs no DDL, leaves them out. `PostgresObjectRedefinitionTests` checks
+redefinition safety.
 
 `schema add` emits existence-guarded `ALTER TABLE` statements on PostgreSQL (`ADD COLUMN IF NOT EXISTS` and
 catalog-guarded constraints) and SQL Server (`COL_LENGTH` / `OBJECT_ID(..., N'C')` / `OBJECT_ID(..., N'F')`).
@@ -388,7 +391,7 @@ hand-written page goes in `docs/`. A stale contract test names its own regenerat
 
 | File | Regenerate |
 | --- | --- |
-| `docs/reference/data-model.md`, `code-families.md`, `schema-{pg,mssql,sqlite}.sql` | `dotnet run --project tools/Acta.Emit -- docs` |
+| `docs/reference/data-model.md`, `code-families.md`, `schema-{pg,cockroach,mssql,sqlite}.sql` | `dotnet run --project tools/Acta.Emit -- docs` |
 | `docs/reference/how-tos.md`, `site/learn.html`, and everything under `site/learn/` but the hand-kept `first-project.html` | `dotnet run --project tools/Acta.Emit -- docs` |
 | Migrations and `src/Acta.SchemaModel/schema-snapshot.json` | `dotnet run --project tools/Acta.Emit -- schema add --name <n>` |
 | `docs/reference/conformance-contracts.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter DocsContractTests` |
@@ -507,6 +510,9 @@ LIMIT 1;
   that column `COLLATE Latin1_General_100_BIN2_UTF8` (exact canonical casing), the collation a `CaseExact` column has:
   left under the database's own collation, the comparison fails with a collation conflict when the routine is created or
   run.
+- SQL Server SQL holds a key as `nvarchar` wherever it holds one: parameters, variables, temp tables, table variables,
+  table types, and `OPENJSON ... WITH` columns. A `varchar` parameter or variable takes the database's code page, which
+  turns every character outside it into `?`, so two different keys would arrive as one.
 - Every SQL Server query that update-locks `jobs_state` and joins `jobs` lists `jobs_state` first and carries
   `OPTION (FORCE ORDER, LOOP JOIN)` so lock order stays `jobs_state -> jobs` under RCSI-OFF too.
 - Table models in `src/Acta.SchemaModel/Entities/` group columns by semantic section with trailing audit and concurrency
@@ -667,9 +673,10 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   standard writes it (`time_zone_id`, an IANA tz id).
 - **`_name`** is a name: Acta's vocabulary, ASCII `dotted.kebab-case`, trimmed and lowercased on input and compared
   bytewise (`tenant_name`, `rate_name`, `lane_name`, `definition_name`).
-- **`_key`** is a key: the caller's identity, printable ASCII without whitespace, kept exactly as given and compared
-  bytewise (`idempotency_key`, `concurrency_key`, `lock_key`, `correlation_key`). Only an idempotency key
-  reserves `sys.`, because the system jobs' keys share its index.
+- **`_key`** is a key: the caller's identity, Unicode without whitespace, control characters, bidi controls or unpaired
+  surrogates, kept exactly as given and compared exactly, with no case folding or normalization (`idempotency_key`,
+  `concurrency_key`, `lock_key`, `correlation_key`, `deduplication_key`). Only an idempotency key reserves `sys.`,
+  because the system jobs' keys share its index.
 - **`display_name`, `value`, `alert_message`, `failure_message`, `actor`** are display text: any Unicode within a cap, never compared.
 - **`_token`** is opaque claim evidence (`claim_token`), proof of ownership rather than identity.
 

@@ -1,3 +1,4 @@
+using Acta.Tests.Conformance.Testing;
 using Acta.Tests.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -118,6 +119,13 @@ internal sealed class WorkerExecutorHarness(
     /// from inside a handler to retire it while the attempt is in flight.
     /// </summary>
     public void RetireDefinition() => _context.ReplaceRetiredDefinitions(new Dictionary<int, int> { [1] = 3600 });
+
+    /// <summary>
+    /// Re-overlays the claim's definition with <paramref name="profile"/>, as the heartbeat does on reading a changed
+    /// catalog. Call from inside a handler to change it while the attempt is in flight.
+    /// </summary>
+    public void OverlayAlertProfile(AlertProfileCode profile) =>
+        _context.DescriptorByDefinitionId[1] = _context.DescriptorByDefinitionId[1] with { AlertProfile = profile };
 
     /// <summary>
     /// Runs one attempt. The default handler invokes <c>ctx.RunStepAsync</c> once with a body that
@@ -281,19 +289,13 @@ internal sealed class WorkerExecutorHarness(
 
     // A deadline lands as the claim's creation plus a whole-second policy, so a fact's instant is reached through both.
     private ClaimedJob Job() =>
-        new(
-            JobId: 4242,
-            JobRef: JobRef.New(),
-            DefinitionId: 1,
-            TenantId: null,
-            ExecutionNumber: 3,
-            CorrelationKey: null,
-            ConcurrencyKey: concurrencyKey,
-            InputFormatId: 0,
-            Input: ReadOnlyMemory<byte>.Empty,
-            NextRunAtUtc: null,
-            CreatedAtUtc: deadlineAtUtc?.AddSeconds(-1) ?? DateTime.UtcNow,
-            FailureCount: failureCount
+        ClaimTestOps.Claimed(
+            jobId: 4242,
+            jobRef: JobRef.New(),
+            concurrencyKey: concurrencyKey,
+            executionNumber: 3,
+            failureCount: failureCount,
+            createdAtUtc: deadlineAtUtc?.AddSeconds(-1) ?? DateTime.UtcNow
         );
 
     private static JobDescriptor Descriptor(

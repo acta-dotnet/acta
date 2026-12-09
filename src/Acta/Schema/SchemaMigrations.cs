@@ -65,6 +65,11 @@ internal static partial class SchemaMigrations
             }
         }
 
+        if (pending.Count > 0 && install.FinishAsync is { } finish)
+        {
+            await finish(schemaName, ct);
+        }
+
         await CommitInstallAsync(conn, tx, install, ct);
         return pending.ConvertAll(m => m.Name);
     }
@@ -323,7 +328,8 @@ internal static partial class SchemaMigrations
     /// <summary>The three ways to apply, as every refusal names them.</summary>
     internal static string HowToApply(string dialectToken) =>
         "run this app with the arguments 'jobs migrate' ('dotnet run -- jobs migrate' from its project), "
-        + $"call {MigrationsClass(dialectToken)}.ApplyAsync, or run the published script docs/reference/schema-{dialectToken}.sql";
+        + $"call {MigrationsClass(dialectToken)}.ApplyAsync, or run the published script docs/reference/schema-{dialectToken}.sql"
+        + (dialectToken == "pg" ? " (schema-cockroach.sql on CockroachDB)" : "");
 
     private static string MigrationsClass(string dialectToken) =>
         dialectToken switch

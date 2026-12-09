@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Acta.Emit.Shared.Model;
 
@@ -39,7 +40,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
             DbKind.Int32 => "int",
             DbKind.Int64 => "bigint",
             DbKind.Guid => "uniqueidentifier",
-            DbKind.UtcInstant => "datetime2(3)",
+            DbKind.UtcInstant => c.SqlServerWholeSeconds ? "datetime2(0)" : "datetime2(3)",
             DbKind.AsciiString => c.Size <= 0 ? "varchar(max)" : $"varchar({c.Size})",
             DbKind.UnicodeString => c.Size <= 0 ? "nvarchar(max)" : $"nvarchar({c.Size})",
             DbKind.BinaryPayload => "varbinary(max)",
@@ -69,7 +70,32 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 + "END"
             : null;
 
-    public override string RenderIdentity(string tableName, ColumnModel c) => " IDENTITY(1,1)";
+    /// <summary>The span of one identity range (docs/sql-internals.md, "Job and event ids").</summary>
+    private const long IdentityRangeSpan = 100_000_000_000_000;
+
+    /// <summary>The mask on a session id that picks its identity range, one of 64.</summary>
+    private const int IdentityRangeMask = 63;
+
+    /// <summary>
+    /// The values a ranged identity's sequence reserves at a time. SQL Server keeps one block for every session and refills it
+    /// under a latch, where a block of 100 queued the sessions (docs/sql-internals.md, "Job and event ids").
+    /// </summary>
+    private const int RangeSequenceCache = 1000;
+
+    /// <summary>The sequence an identity drawn in ranges takes its numbers from, named as PostgreSQL names an identity's own.</summary>
+    private static string RangeSequenceName(string tableName, ColumnModel c) => $"{SchemaPlaceholder}.{tableName}_{c.Name}_seq";
+
+    // The cast keeps the arithmetic bigint, where a literal past int would make it numeric.
+    public override string RenderIdentity(string tableName, ColumnModel c) =>
+        c.IdentityRanged
+            ? $" DEFAULT ((@@SPID & {IdentityRangeMask.ToString(CultureInfo.InvariantCulture)}) * "
+                + $"CAST({IdentityRangeSpan.ToString(CultureInfo.InvariantCulture)} AS bigint) + NEXT VALUE FOR {RangeSequenceName(tableName, c)})"
+            : " IDENTITY(1,1)";
+
+    public override string? RenderRangeSequence(string tableName, ColumnModel c) =>
+        $"IF OBJECT_ID(N'{RangeSequenceName(tableName, c)}', N'SO') IS NULL\n"
+        + $"    CREATE SEQUENCE {RangeSequenceName(tableName, c)} AS bigint START WITH 1 MINVALUE 1 MAXVALUE "
+        + $"{(IdentityRangeSpan - 1).ToString(CultureInfo.InvariantCulture)} CACHE {RangeSequenceCache.ToString(CultureInfo.InvariantCulture)};";
 
     // ROW compression suits insert-hot append tables (events) without page-dictionary compression
     // stalls; PAGE compression suits cold tables. Both are per-table opt-ins on [DbTable].
@@ -99,26 +125,25 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
     public override string? TablePageLocks(string tableName, bool disabled) =>
         $"ALTER INDEX ALL ON {SchemaPlaceholder}.{tableName} SET (ALLOW_PAGE_LOCKS = {(disabled ? "OFF" : "ON")});";
 
-    // OPTIMIZE_FOR_SEQUENTIAL_KEY targets last-page insert contention on a monotonic key, so it is opted in per key via
-    // [DbPrimaryKey(OptimizeForSequentialKey = true)] or [DbIndex(OptimizeForSequentialKey = true)]: only on the
-    // high-insert sequence-keyed tables (events, jobs, jobs_state) and the retention index, where each landing inserts
-    // near one end, not blanket on every index.
-    public override string PrimaryKeyTrailingOptions(DbPrimaryKeySpec pk, bool disablePageLocks) =>
-        With(pk.OptimizeForSequentialKey ? "OPTIMIZE_FOR_SEQUENTIAL_KEY = ON" : null, disablePageLocks ? "ALLOW_PAGE_LOCKS = OFF" : null);
+    // Every key takes OPTIMIZE_FOR_SEQUENTIAL_KEY: it meters the latch queue where inserts meet on an index's newest page,
+    // and an index whose inserts spread never forms that queue.
+    private const string SequentialKey = "OPTIMIZE_FOR_SEQUENTIAL_KEY = ON";
+
+    public override string PrimaryKeyTrailingOptions(bool disablePageLocks) =>
+        With(SequentialKey, disablePageLocks ? "ALLOW_PAGE_LOCKS = OFF" : null);
 
     // A locking read takes page locks when it scans many rows, and READPAST passes row locks only, so on a table whose
     // newest pages every writer changes such a read queues behind the writers and they behind it. Nonclustered indexes
     // inherit the table's ROW/PAGE compression so append-heavy tables (events) stay compact across every index too.
     public override string IndexTrailingOptions(EntityModel e, DbIndexSpec idx) =>
         With(
-            idx.OptimizeForSequentialKey ? "OPTIMIZE_FOR_SEQUENTIAL_KEY = ON" : null,
+            idx.SqlServerFillFactor > 0 ? $"FILLFACTOR = {idx.SqlServerFillFactor}" : null,
+            SequentialKey,
             e.DisablePageLocks ? "ALLOW_PAGE_LOCKS = OFF" : null,
             e.PageCompression ? "DATA_COMPRESSION = PAGE"
                 : e.RowCompression ? "DATA_COMPRESSION = ROW"
                 : null
         );
-
-    public override string? IndexFilter(DbIndexSpec idx) => idx.SqlServerFilter ?? idx.Filter;
 
     private static string With(params string?[] options) =>
         options.OfType<string>().ToList() is { Count: > 0 } set ? $" WITH ({string.Join(", ", set)})" : "";
@@ -202,6 +227,10 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 handler_job_status_code  TINYINT        NULL,
                 final_job_status_code    TINYINT        NULL,
                 job_next_run_at_utc      DATETIME2(3)   NULL,
+                definition_id            INT            NOT NULL,
+                tenant_id                INT            NULL,
+                event_recording_code     TINYINT        NOT NULL,
+                alerts_enabled           BIT            NOT NULL,
                 PRIMARY KEY (job_id, execution_number)
             );');
             GO

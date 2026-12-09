@@ -532,17 +532,16 @@ public sealed class WorkerFinalizerTests
     }
 
     [Theory(DisplayName = "A completion that settles a firing wakes this hosts schedule admitter; a lane promotion wakes the claim loop")]
-    [InlineData(JobKindCode.Permanent, null, JobStatusCode.Idle, false, false, false, true)]
-    [InlineData(JobKindCode.Permanent, null, JobStatusCode.Failed, false, false, true, true)]
-    [InlineData(JobKindCode.Permanent, null, JobStatusCode.Idle, false, true, false, true)]
-    [InlineData(JobKindCode.Ordinary, null, JobStatusCode.Succeeded, false, true, true, false)]
-    [InlineData(JobKindCode.Ordinary, 7, JobStatusCode.Succeeded, false, false, true, true)]
-    [InlineData(JobKindCode.Ordinary, 7, JobStatusCode.Cancelled, false, false, true, true)]
-    [InlineData(JobKindCode.Ordinary, 7, JobStatusCode.Succeeded, true, false, true, true)]
-    [InlineData(JobKindCode.Ordinary, null, JobStatusCode.Succeeded, false, false, true, false)]
+    [InlineData(JobKindCode.Permanent, JobStatusCode.Idle, false, false, false, true)]
+    [InlineData(JobKindCode.Permanent, JobStatusCode.Failed, false, false, true, true)]
+    [InlineData(JobKindCode.Permanent, JobStatusCode.Idle, false, true, false, true)]
+    [InlineData(JobKindCode.Ordinary, JobStatusCode.Succeeded, false, true, true, false)]
+    [InlineData(JobKindCode.Occurrence, JobStatusCode.Succeeded, false, false, true, true)]
+    [InlineData(JobKindCode.Occurrence, JobStatusCode.Cancelled, false, false, true, true)]
+    [InlineData(JobKindCode.Occurrence, JobStatusCode.Succeeded, true, false, true, true)]
+    [InlineData(JobKindCode.Ordinary, JobStatusCode.Succeeded, false, false, true, false)]
     public async Task A_settled_firing_wakes_the_schedule_admitter(
         JobKindCode kind,
-        int? scheduleId,
         JobStatusCode finalStatus,
         bool answerLost,
         bool lanePromoted,
@@ -586,7 +585,7 @@ public sealed class WorkerFinalizerTests
             NullLogger.Instance,
             metrics: null
         );
-        var claim = WorkerHeartbeatLeaseRunwayTests.Entry(1).Claim with { ScheduleId = scheduleId, Kind = kind };
+        var claim = WorkerHeartbeatLeaseRunwayTests.Entry(1).Claim with { Kind = kind };
         var entry = new InFlightJob(claim, null, CancellationToken.None)
         {
             State = InFlightJobState.Finalizing,

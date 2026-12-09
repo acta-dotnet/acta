@@ -173,6 +173,38 @@ public sealed class EnqueueJobTransactionalSpec : ActaRuntimeTestBase<Conformanc
         Assert.Equal(EnqueueJobAction.Inserted, (await other).Action);
     }
 
+    [Fact(DisplayName = "A key an open transaction holds stalls the writes that wait on it, while other keys and unkeyed enqueues land")]
+    public async Task A_held_key_stalls_only_its_own_enqueues()
+    {
+        SkipOnSqlite();
+        var ct = TestContext.Current.CancellationToken;
+        var held = Unique("txn-held");
+
+        await using var conn = await Db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var winner = await Jobs.EnqueueAsync(tx, Request(key: held), ct);
+
+        // Two enqueues of the held key each take a keyed writer and wait on the key.
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var cancelled = Jobs.EnqueueAsync(Request(key: held), giveUp.Token);
+        var waiter = Jobs.EnqueueAsync(Request(key: held), ct);
+        await LockWaitProbe.WaitAsync(Db, "enqueue_job", LockWait.Row, 2, Task.WhenAny(cancelled, waiter), ct);
+
+        // The transaction stays open until these return, so they land only through the writers the held key leaves
+        // free: other keys through the spare keyed writers, unkeyed enqueues through their own.
+        var keyed = Enumerable.Range(0, 32).Select(i => Jobs.EnqueueAsync(Request(key: $"{held}-{i}"), ct)).ToArray();
+        var unkeyed = Enumerable.Range(0, 16).Select(_ => Jobs.EnqueueAsync(Request(), ct)).ToArray();
+        var landed = await Task.WhenAll([.. keyed, .. unkeyed]).WaitAsync(SpecWaits.Gate, ct);
+        Assert.All(landed, outcome => Assert.Equal(EnqueueJobAction.Inserted, outcome.Action));
+
+        // A caller of the held key that gives up is answered; the other waits for the commit and takes its job.
+        await giveUp.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.WaitAsync(SpecWaits.Gate, ct));
+        await tx.CommitAsync(ct);
+        var outcome = await waiter.WaitAsync(SpecWaits.Gate, ct);
+        Assert.Equal((EnqueueJobAction.Deduplicated, winner.JobId), (outcome.Action, outcome.JobId));
+    }
+
     [Fact(DisplayName = "A null transaction throws ArgumentNullException before any work")]
     public async Task Null_transaction_is_rejected()
     {

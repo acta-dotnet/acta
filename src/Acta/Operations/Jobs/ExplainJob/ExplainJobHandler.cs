@@ -193,7 +193,9 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
                 // budget is the definition's current one, which an override may have changed since, so the line
                 // states the count the job ran alone.
                 headline =
-                    h.Kind == JobKindCode.Ordinary && h.FailureCount > 0 && h.FailureCount >= h.MaxAttemptsEffective
+                    h.Kind is JobKindCode.Ordinary or JobKindCode.Occurrence
+                    && h.FailureCount > 0
+                    && h.FailureCount >= h.MaxAttemptsEffective
                         ? $"Failed after {h.FailureCount} {(h.FailureCount == 1 ? "attempt" : "attempts")}."
                         : "Failed.";
                 actions.Add(Move("inspect-timeline", "inspect the timeline with 'jobs events'"));

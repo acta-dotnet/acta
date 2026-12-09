@@ -36,6 +36,13 @@ public static class IntegrationConfig
     public static bool SqlServerRcsiOff =>
         string.Equals(Environment.GetEnvironmentVariable("ACTA_TEST_MSSQL_RCSI"), "off", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// <c>ACTA_TEST_MSSQL_IDS=countdown</c>: every schema the SQL Server fixture installs hands out <c>jobs</c> ids counting
+    /// down. <c>tests/Acta.countdown.runsettings</c> sets it with a catalog of its own.
+    /// </summary>
+    public static bool SqlServerIdsCountDown =>
+        string.Equals(Environment.GetEnvironmentVariable("ACTA_TEST_MSSQL_IDS"), "countdown", StringComparison.OrdinalIgnoreCase);
+
     private static string WithCatalogSuffix(string connectionString, string suffix)
     {
         // Both aliases take the suffix: SqlClient honours whichever comes last, so either may name the catalog.

@@ -7,15 +7,23 @@ namespace Acta.Tests.Conformance.Testing;
 /// count, status, execution number or date part, and a stray id in stored text cannot pass for another number. On SQLite
 /// a class's own schema is the run's shared one, so the run's later rows start past it too, which every spec reads from
 /// the database anyway. An identity that already hands out ids past it, as one counting down from a large number does,
-/// is left as it is: moving it back would hand out an id a row already holds.
+/// is left as it is: moving it back would hand out an id a row already holds. SQL Server's job ids, drawn in ranges, move
+/// their sequence, which numbers the ids inside every range.
 /// </summary>
 internal static class PlantedIds
 {
-    public static Task PlantAsync(IDbSession db, string table, string idColumn, long plantedId, CancellationToken ct) =>
-        TestDdl.RunAsync(() =>
+    public static Task PlantAsync(IDbSession db, string table, string idColumn, long plantedId, CancellationToken ct)
+    {
+        var ranged = ActaEntitySchema.Entities.Single(e => e.TableName == table).Column(idColumn).IdentityRanged;
+        return TestDdl.RunAsync(() =>
             db.Provider switch
             {
                 DbProvider.Postgres => RestartAsync(db, table, idColumn, plantedId, ct),
+                DbProvider.SqlServer when ranged => db.ExecuteRawAsync(
+                    $"IF (SELECT CAST(current_value AS BIGINT) FROM sys.sequences WHERE object_id = OBJECT_ID(N'{{schema}}.{table}_{idColumn}_seq')) < {plantedId} "
+                        + $"ALTER SEQUENCE {{schema}}.{table}_{idColumn}_seq RESTART WITH {plantedId}",
+                    ct
+                ),
                 DbProvider.SqlServer => db.ExecuteRawAsync(
                     $"IF IDENT_CURRENT('{{schema}}.{table}') < {plantedId} DBCC CHECKIDENT ('{{schema}}.{table}', RESEED, {plantedId})",
                     ct
@@ -28,6 +36,7 @@ internal static class PlantedIds
                 ),
             }
         );
+    }
 
     /// <summary>
     /// Restarts the identity rather than setting its sequence: a cached identity hands out the ids it reserved before a

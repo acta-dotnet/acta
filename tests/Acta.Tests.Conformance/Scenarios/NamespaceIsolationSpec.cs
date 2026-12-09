@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using System.Globalization;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
@@ -599,10 +600,23 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
 
         public async Task HoldAsync(CancellationToken ct)
         {
-            _holder = await spec.Db.OpenConnectionAsync(ct);
-            _hold = await _holder.BeginTransactionAsync(ct);
-            Assert.True(await spec.HoldRowsAsync(_holder, _hold, namespaceId, ct) > 0, "nothing was held");
-            _session = await spec.SessionAsync(_holder, _hold, ct);
+            var waited = Stopwatch.StartNew();
+            while (true)
+            {
+                _holder = await spec.Db.OpenConnectionAsync(ct);
+                _hold = await _holder.BeginTransactionAsync(ct);
+                try
+                {
+                    Assert.True(await spec.HoldRowsAsync(_holder, _hold, namespaceId, ct) > 0, "nothing was held");
+                    _session = await spec.SessionAsync(_holder, _hold, ct);
+                    return;
+                }
+                catch (DbException ex) when (spec.Fixture.IsTransient(ex) && waited.Elapsed < SpecWaits.Converge)
+                {
+                    await _hold.DisposeAsync();
+                    await _holder.DisposeAsync();
+                }
+            }
         }
 
         public async Task Check(string name, Func<CancellationToken, Task> operation)
@@ -734,10 +748,11 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
 
     /// <summary>
     /// A column an update may set to itself. On SQL Server, which refuses to update an identity column even to its own
-    /// value, the table's first column that is not identity, computed, or rowversion. On PostgreSQL the first column
-    /// outside the primary key, and <paramref name="fallback"/> for a table that is all key: YugabyteDB rewrites the row of
-    /// an update that names a key column, which holds it as no statement of Acta's does, and a <c>SKIP LOCKED</c> read
-    /// waits on that row instead of passing it.
+    /// value, the table's first column that is not identity, computed, or rowversion, outside the primary key where it
+    /// has one: an update of a clustered key column, even to its own value, deletes and inserts the row. On PostgreSQL the
+    /// first column outside the primary key, and <paramref name="fallback"/> for a table that is all key: YugabyteDB
+    /// rewrites the row of an update that names a key column, which holds it as no statement of Acta's does, and a
+    /// <c>SKIP LOCKED</c> read waits on that row instead of passing it.
     /// </summary>
     private async Task<string> WritableColumnAsync(
         DbConnection connection,
@@ -752,7 +767,9 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         command.CommandText = OnSqlServer
             ? "SELECT TOP 1 c.name FROM sys.columns c "
                 + $"WHERE c.object_id = OBJECT_ID(N'{Schema.SchemaName}.{table}') AND c.is_identity = 0 AND c.is_computed = 0 AND c.system_type_id <> 189 "
-                + "ORDER BY c.column_id"
+                + "ORDER BY CASE WHEN EXISTS (SELECT 1 FROM sys.index_columns ic "
+                + "JOIN sys.indexes i ON i.object_id = ic.object_id AND i.index_id = ic.index_id "
+                + "WHERE i.is_primary_key = 1 AND ic.object_id = c.object_id AND ic.column_id = c.column_id) THEN 1 ELSE 0 END, c.column_id"
             : "SELECT c.column_name FROM information_schema.columns c "
                 + $"WHERE c.table_schema = '{Schema.SchemaName}' AND c.table_name = '{table}' AND c.column_name NOT IN ("
                 + "SELECT k.column_name FROM information_schema.table_constraints p "

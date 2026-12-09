@@ -155,8 +155,8 @@ public sealed class JobAttribute(string name) : Attribute
 
     /// <summary>
     /// How a schedule delivers this definition's work: <c>Permanent</c>, one permanent job the schedules fire
-    /// again and again; <c>PerOccurrence</c>, a fresh ordinary root per admitted occurrence, with its own state,
-    /// retries, and retention. Immutable once registered: change it under a new job name.
+    /// again and again; <c>PerOccurrence</c>, a fresh <see cref="JobKindCode.Occurrence"/> root per admitted
+    /// occurrence, with its own state, retries, and retention. Immutable once registered: change it under a new job name.
     /// </summary>
     public ScheduledDeliveryCode ScheduledDelivery { get; init; } = ScheduledDeliveryCode.Permanent;
 

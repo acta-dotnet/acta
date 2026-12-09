@@ -446,7 +446,10 @@ internal sealed partial class WorkerFinalizer(
             CompletionKind.Rescheduled or CompletionKind.Suspended or CompletionKind.Paused => RunOnceStatus.Rearmed,
             _ => RunOnceStatus.Failed,
         };
-        return new(entry, completion, BuildCommand(descriptor, job, completion, retry), status);
+        // What the write stamps, retention and the alert flag, follows the definition as the worker holds it now, which
+        // the heartbeat re-overlays; the retry plan above keeps the descriptor the attempt started with.
+        var current = context.DescriptorByDefinitionId.TryGetValue(job.DefinitionId, out var held) ? held : descriptor;
+        return new(entry, completion, BuildCommand(current, job, completion, retry), status);
     }
 
     /// <summary>

@@ -116,10 +116,11 @@ internal static class DataModelEmitter
             var nullable = c.IsNullable ? "yes" : "no";
             var @default = FormatDefault(c);
             var note = CodeOrConstraintNote(e, c);
+            var kind = FormatKind(c);
             var description = MarkdownEscape.Cell(c.Summary);
             sb.AppendLine(
                 CultureInfo.InvariantCulture,
-                $"| `{c.Name}`{Anchors.Tag(Anchors.Column(e.TableName, c.Name))} | `{c.Kind}` | {size} | {nullable} | {@default} | {note} | {description} |"
+                $"| `{c.Name}`{Anchors.Tag(Anchors.Column(e.TableName, c.Name))} | {kind} | {size} | {nullable} | {@default} | {note} | {description} |"
             );
         }
         sb.AppendLine();
@@ -142,10 +143,7 @@ internal static class DataModelEmitter
             {
                 cols += $" INCLUDE ({string.Join(", ", idx.Include.Select(c => $"`{c}`"))})";
             }
-            var filter =
-                idx.Filter is null ? "none"
-                : idx.SqlServerFilter is { } ssf ? $"`{idx.Filter}` (SQL Server: `{ssf}`)"
-                : $"`{idx.Filter}`";
+            var filter = idx.Filter is null ? "none" : $"`{idx.Filter}`";
             var usage = idx.Usage.Length == 0 ? "·" : $"`{idx.Usage}`";
             var included = Dialects.Where(d => d.Dialect.IncludesIndex(e, idx)).Select(d => d.Label).ToList();
             var nameCell = included.Count == Dialects.Length ? $"`{idx.Name}`" : $"`{idx.Name}` ({string.Join(", ", included)})";
@@ -218,6 +216,8 @@ internal static class DataModelEmitter
         return families;
     }
 
+    private static string FormatKind(ColumnModel c) => c.SqlServerWholeSeconds ? $"`{c.Kind}`; whole seconds on SQL Server" : $"`{c.Kind}`";
+
     // Length facet of the column type, mirroring the DDL dialects' RenderType.
     // Only variable-width kinds carry a size; fixed-width kinds (Int, Utc, Code, ...) render "·".
     // Unbounded string / payload columns render "max" to match varchar(max) / varbinary(max).
@@ -230,15 +230,13 @@ internal static class DataModelEmitter
         };
 
     // Effective column default, mirroring SqlSchemaEmitter's allocation precedence (identity, then the
-    // DbDefault). Rendered as provider-neutral tokens, an identity's PostgreSQL cache aside; "·" means no default, so the
+    // DbDefault). Rendered as provider-neutral tokens, an identity's ranges and cache aside; "·" means no default, so the
     // caller must supply the value at INSERT.
     private static string FormatDefault(ColumnModel c)
     {
-        return c.IsIdentity
-            ? c.IdentityCache > 0
-                ? $"`Identity`, `CACHE {c.IdentityCache}` on PostgreSQL"
-                : "`Identity`"
-            : c.Default switch
+        if (!c.IsIdentity)
+        {
+            return c.Default switch
             {
                 DbDefault.UtcNow => "`UtcNow`",
                 DbDefault.Zero => "`0`",
@@ -246,6 +244,10 @@ internal static class DataModelEmitter
                 DbDefault.Ten => "`10`",
                 _ => "·",
             };
+        }
+
+        var cache = c.IdentityCache > 0 ? $", `CACHE {c.IdentityCache}` on PostgreSQL" : "";
+        return c.IdentityRanged ? $"`Identity`; in 64 ranges on SQL Server{cache}" : $"`Identity`{cache}";
     }
 
     private static string CodeOrConstraintNote(EntityModel e, ColumnModel c)

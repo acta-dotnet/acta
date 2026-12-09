@@ -111,10 +111,7 @@ public sealed class OneShotRetrySpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         // At Failures with alerts off, only the failures the landing found on the row make the success worth an event.
-        var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
-        await Db.From<DefinitionEntity>()
-            .Where(d => d.NamespaceId == namespaceId && d.DefinitionName == "failures-audit-probe")
-            .UpdateOnlyAsync(() => new DefinitionEntity { AlertProfileOverride = AlertProfileCode.None }, ct);
+        await OverrideAlertProfileAsync("failures-audit-probe", AlertProfileCode.None, ct);
         FailuresAuditProbe.Reset(TestNamespace, failingAttempts: 2);
 
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "failures-audit-probe", JobPayload.None), ct);

@@ -1510,6 +1510,7 @@ record struct Acta.JobHandlerOutput
     System.Boolean HasResult { get;init; }
     System.Object? Result { get;init; }
 enum Acta.JobKindCode : System.Byte
+    Occurrence = 30
     Ordinary = 10
     Permanent = 20
     Unspecified = 0

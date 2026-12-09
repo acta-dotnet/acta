@@ -248,6 +248,39 @@ internal static class StorageFootprintCollector
     private static long FileBytes(string path) => File.Exists(path) ? new FileInfo(path).Length : 0L;
 }
 
+/// <summary>Reads the database server's running count of the deadlocks it has detected.</summary>
+internal static class DeadlockCounter
+{
+    /// <summary>The count so far, or null where Verify reads no such counter or the read fails.</summary>
+    public static async Task<long?> ReadAsync(OwnedProvider state, CancellationToken ct)
+    {
+        var sql = state.Provider switch
+        {
+            "pg" => "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database();",
+            "mssql" =>
+                "SELECT cntr_value FROM sys.dm_os_performance_counters WHERE counter_name = N'Number of Deadlocks/sec' AND instance_name = N'_Total';",
+            _ => null,
+        };
+        if (sql is null)
+        {
+            return null;
+        }
+        try
+        {
+            await using var connection = await state.OpenAsync(ct);
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            return await command.ExecuteScalarAsync(ct) is { } value and not DBNull
+                ? Convert.ToInt64(value, CultureInfo.InvariantCulture)
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(DurableRow[]))]
 [JsonSerializable(typeof(StorageFootprint))]

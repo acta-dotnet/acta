@@ -29,12 +29,12 @@ public sealed partial class DocsReferenceSyncTests
                 continue;
             }
 
-            // schema-{pg,mssql,sqlite}.sql may be listed either individually or in brace-expansion form.
+            // schema-{pg,cockroach,mssql,sqlite}.sql may be listed either individually or in brace-expansion form.
             var listed =
                 contributing.Contains(file, StringComparison.Ordinal)
                 || (
-                    file is "schema-pg.sql" or "schema-mssql.sql" or "schema-sqlite.sql"
-                    && contributing.Contains("schema-{pg,mssql,sqlite}.sql", StringComparison.Ordinal)
+                    Acta.Emit.Features.Docs.ProvisionScriptEmitter.Scripts.Any(s => file == $"schema-{s}.sql")
+                    && contributing.Contains("schema-{pg,cockroach,mssql,sqlite}.sql", StringComparison.Ordinal)
                 );
             if (!listed)
             {

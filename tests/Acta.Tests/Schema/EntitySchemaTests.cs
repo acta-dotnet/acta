@@ -271,7 +271,6 @@ public class EntitySchemaTests
         Assert.Equal(["namespace_id", "created_at_utc", "event_id"], s.PrimaryKey.Columns);
         Assert.Equal(["worker_id", "namespace_id", "created_at_utc", "event_id"], s.PrimaryKey.SqlServerColumns);
         Assert.Equal("event_id", s.PrimaryKey.Identity);
-        Assert.True(s.PrimaryKey.OptimizeForSequentialKey);
         Assert.True(s.Column("event_id").IsIdentity);
         Assert.True(s.Column("namespace_id").IsPrimaryKey);
         Assert.True(s.Column("created_at_utc").IsPrimaryKey);
@@ -284,7 +283,6 @@ public class EntitySchemaTests
 
         var nsCreated = Assert.Single(s.Indexes, i => i.Name == "ix_events_namespace_created");
         Assert.True(nsCreated.OmitWhenPrimaryKeyLeads);
-        Assert.True(nsCreated.OptimizeForSequentialKey);
     }
 
     [Fact]

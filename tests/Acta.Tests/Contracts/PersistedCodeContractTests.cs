@@ -116,6 +116,7 @@ public sealed class PersistedCodeContractTests
         JobKindCode.Unspecified=0|unspecified
         JobKindCode.Ordinary=10|ordinary
         JobKindCode.Permanent=20|permanent
+        JobKindCode.Occurrence=30|occurrence
         JobPriorityCode.Unspecified=0|unspecified
         JobPriorityCode.Bulk=10|bulk
         JobPriorityCode.Normal=50|normal
@@ -209,7 +210,7 @@ public sealed class PersistedCodeContractTests
         LockKindCode.Turn=40|turn
         """;
 
-    private const string ExpectedDescriptionHash = "A39E965A1D72D1A1F08719F5799C9958BA035414658994C43CC12897DC3FF19C";
+    private const string ExpectedDescriptionHash = "6509BEBA80AFA7AE9B0513F1AC595F3B3504CAD739D16A9AB08510256039EA62";
 
     [Fact]
     public void Frozen_contract_covers_every_family_and_value()
@@ -222,7 +223,7 @@ public sealed class PersistedCodeContractTests
         var actual = families.SelectMany(ReadFamily).ToDictionary(x => x.Key, StringComparer.Ordinal);
 
         Assert.Equal(33, families.Length);
-        Assert.Equal(198, expected.Count);
+        Assert.Equal(199, expected.Count);
         Assert.Equal(expected.Keys.Order(), actual.Keys.Order());
 
         foreach (var (key, contract) in expected)
@@ -233,7 +234,7 @@ public sealed class PersistedCodeContractTests
             Assert.False(string.IsNullOrWhiteSpace(value.Description));
         }
 
-        Assert.Equal(198, CodeManifests.All.Count);
+        Assert.Equal(199, CodeManifests.All.Count);
         Assert.Equal(50, Enum.GetValues<EventCode>().Length);
 
         Assert.Equal((byte)200, (byte)JobStatusCode.Failed);
@@ -243,7 +244,7 @@ public sealed class PersistedCodeContractTests
         Assert.Equal((byte)200, (byte)WorkerStatusCode.Dead);
 
         var payloads = new[] { JobPayloadFormat.None, JobPayloadFormat.Json, JobPayloadFormat.Bytes };
-        Assert.Equal(201, actual.Count + payloads.Length);
+        Assert.Equal(202, actual.Count + payloads.Length);
         Assert.Equal([0, 1, 2], payloads.Select(p => (int)p.Id));
 
         var canonical = string.Join(

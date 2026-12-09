@@ -103,7 +103,7 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         Assert.Equal(ControlAction.Applied, result.Action);
         var root = Assert.Single(await Db.From<JobEntity>().Where(j => j.ScheduleId == schedule.Id).ToListAsync(ct));
         Assert.Equal(new JobRef(root.JobRef), result.JobRef);
-        Assert.Equal(JobKindCode.Ordinary, root.Kind);
+        Assert.Equal(JobKindCode.Occurrence, root.Kind);
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(root.Id, ct)).Status);
         var state = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.Id).SingleOrDefaultAsync(ct);
         Assert.Equal(farFuture, state!.NextOccurrenceAtUtc);

@@ -19,19 +19,17 @@ internal sealed class DbIndexAttribute : Attribute
     /// </summary>
     public string[]? Include { get; init; }
 
+    /// <summary>
+    /// The partial-index predicate, emitted as written. SQL Server takes no <c>OR</c> in a filtered index, so there a set
+    /// that needs one splits over indexes of its own (<see cref="Dialects"/>) whose filters each say their part.
+    /// </summary>
     public string? Filter { get; init; }
 
     /// <summary>
-    /// Optional SQL Server override for <see cref="Filter"/> when SQL Server's filtered-index grammar forbids a
-    /// construct such as <c>OR</c>; null uses <see cref="Filter"/> on every provider.
+    /// The dialects that create the index, by token (<c>mssql</c>, <c>pg</c>, <c>sqlite</c>); null creates it on every
+    /// provider. CockroachDB and YugabyteDB take PostgreSQL's.
     /// </summary>
-    public string? SqlServerFilter { get; init; }
-
-    /// <summary>
-    /// Opts the index into SQL Server <c>OPTIMIZE_FOR_SEQUENTIAL_KEY = ON</c>; reserve for a key that every insert lands
-    /// at one end of. No-op on providers without the hint.
-    /// </summary>
-    public bool OptimizeForSequentialKey { get; init; }
+    public string[]? Dialects { get; init; }
 
     /// <summary>
     /// When <c>true</c>, omitted on dialects whose effective primary key already leads with <see cref="Columns"/>,

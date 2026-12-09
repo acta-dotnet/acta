@@ -36,7 +36,8 @@ internal abstract class SqlDdlDialect
 
     /// <summary>Whether this dialect emits <paramref name="idx"/> on <paramref name="e"/>.</summary>
     public bool IncludesIndex(EntityModel e, DbIndexSpec idx) =>
-        !idx.OmitWhenPrimaryKeyLeads || !DbPrimaryKeySpec.LeadsWith(EffectivePrimaryKeyColumns(e), idx.Columns);
+        idx.Dialects?.Contains(ProviderToolName) != false
+        && (!idx.OmitWhenPrimaryKeyLeads || !DbPrimaryKeySpec.LeadsWith(EffectivePrimaryKeyColumns(e), idx.Columns));
 
     public abstract string CreateSchemaStatement { get; }
 
@@ -95,6 +96,12 @@ internal abstract class SqlDdlDialect
     public abstract string RenderIdentity(string tableName, ColumnModel c);
 
     /// <summary>
+    /// The statement creating the sequence of an identity drawn in ranges, emitted before its table since the column's
+    /// default names it; null where the dialect keeps one ascending identity.
+    /// </summary>
+    public virtual string? RenderRangeSequence(string tableName, ColumnModel c) => null;
+
+    /// <summary>
     /// Trailing <c>WITH (...)</c> clause for the table's <c>CREATE TABLE</c>, driven by the entity's
     /// storage flags (e.g. <see cref="DbTableAttribute.PageCompression"/>). Empty when none apply.
     /// </summary>
@@ -140,23 +147,16 @@ internal abstract class SqlDdlDialect
         $"ALTER TABLE {SchemaPlaceholder}.{tableName} ADD CONSTRAINT {fk.Name} FOREIGN KEY ({fk.Column}) REFERENCES {ForeignKeyTargetTable(targetTable)} ({fk.TargetColumn}){onDelete};";
 
     /// <summary>
-    /// Trailing <c>WITH (...)</c> clause for the inline primary-key constraint, driven by the PK's
-    /// storage flags (e.g. <see cref="DbPrimaryKeyAttribute.OptimizeForSequentialKey"/>) and the table's
-    /// <see cref="DbTableAttribute.DisablePageLocks"/>. Empty when none apply.
+    /// Trailing <c>WITH (...)</c> clause for the inline primary-key constraint, from the dialect's own key options and the
+    /// table's <see cref="DbTableAttribute.DisablePageLocks"/>. Empty when none apply.
     /// </summary>
-    public abstract string PrimaryKeyTrailingOptions(DbPrimaryKeySpec pk, bool disablePageLocks);
+    public abstract string PrimaryKeyTrailingOptions(bool disablePageLocks);
 
     /// <summary>
     /// Trailing <c>WITH (...)</c> clause for a <c>CREATE INDEX</c>, driven by the index's storage flags and the table's
     /// compression and <see cref="DbTableAttribute.DisablePageLocks"/> flags. Empty when none apply.
     /// </summary>
     public virtual string IndexTrailingOptions(EntityModel e, DbIndexSpec idx) => "";
-
-    /// <summary>
-    /// Filter predicate rendered for <paramref name="idx"/>, or null when unfiltered. SQL Server overrides this when
-    /// <see cref="DbIndexSpec.SqlServerFilter"/> replaces a predicate containing a construct its grammar forbids.
-    /// </summary>
-    public virtual string? IndexFilter(DbIndexSpec idx) => idx.Filter;
 
     /// <summary>
     /// Per-table CHECK constraints the dialect requires beyond the shared set (e.g. the Postgres byte

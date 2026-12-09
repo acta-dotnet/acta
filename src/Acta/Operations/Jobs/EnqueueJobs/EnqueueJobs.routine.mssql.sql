@@ -1,4 +1,4 @@
--- Lock order: the batch's lanes in id order, dedup locks in key order, the parent's jobs_state row (when fenced),
+-- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced),
 -- then parent jobs rows (docs/sql-internals.md, "Lane lock order" and "Execution fence").
 CREATE OR ALTER PROCEDURE {{schema}}.enqueue_jobs
     @p_batch {{schema}}.enqueue_jobs READONLY,
@@ -106,9 +106,6 @@ BEGIN
             job_ref UNIQUEIDENTIFIER NOT NULL
         );
 
-        DECLARE @dedup_locks TABLE (name NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY);
-        DECLARE @dedup_lock NVARCHAR(255), @dedup_lock_result INT;
-
         IF @plain = 1
             BEGIN
                 -- Plain batch: no parents, no tenants, no lanes. Skip @resolved, @lanes, @parents, and tenant lookups.
@@ -167,23 +164,8 @@ BEGIN
                     END
                 ELSE
                     BEGIN
-                        -- Keyed plain batch: exact key-only app-locks in name order + UPDLOCK seek (no range locks,
-                        -- uniform across Acta-owned and caller transactions), then O(N) MERGE ... OUTPUT.
-                        INSERT INTO @dedup_locks (name)
-                        SELECT DISTINCT CONCAT(N'{{schema}}.dedup:n', rt.ns_id, N':', b.idempotency_key)
-                        FROM @p_batch b
-                        INNER JOIN @routes rt ON rt.namespace_name = b.namespace_name AND rt.job_name = b.job_name
-                        WHERE b.idempotency_key IS NOT NULL;
-
-                        SET @dedup_lock = (SELECT MIN(name) FROM @dedup_locks);
-                        WHILE @dedup_lock IS NOT NULL
-                            BEGIN
-                                EXEC @dedup_lock_result = sp_getapplock @dedup_lock, 'Exclusive', 'Transaction', -1;
-                                IF @dedup_lock_result < 0
-                                    THROW 51205, 'ACTA:DEDUP_LOCK:The idempotency key lock was not granted (deadlock victim or cancelled).', 1;
-                                SET @dedup_lock = (SELECT MIN(name) FROM @dedup_locks WHERE name > @dedup_lock);
-                            END;
-
+                        -- Keyed plain batch: an UPDLOCK seek finds the stored keys (no range locks), then O(N)
+                        -- MERGE ... OUTPUT inserts the rest, as enqueue_job does for one key.
                         INSERT INTO @existing (ordinal, job_id, job_ref)
                         SELECT b.ordinal, j.job_id, j.job_ref
                         FROM @p_batch b
@@ -432,31 +414,9 @@ BEGIN
                             e.ns_id = r.ns_id
                             AND e.lane_name = r.lane;
 
-                -- Every keyed writer takes exact key-only app-locks in name order + UPDLOCK seeks (no HOLDLOCK
-                -- range locks, uniform across Acta-owned and caller transactions).
+                -- Every keyed writer seeks its keys under UPDLOCK (no range locks), as enqueue_job does for one key.
                 IF @has_keys = 1
                     BEGIN
-                        INSERT INTO @dedup_locks (name)
-                        SELECT DISTINCT
-                            CONCAT(
-                                N'{{schema}}.dedup:',
-                                CASE WHEN b.parent_job_id IS NULL THEN CONCAT(N'n', r.ns_id) ELSE CONCAT(N'p', b.parent_job_id) END,
-                                N':',
-                                b.idempotency_key
-                            )
-                        FROM @p_batch b
-                        INNER JOIN @resolved r ON r.ordinal = b.ordinal
-                        WHERE b.idempotency_key IS NOT NULL;
-
-                        SET @dedup_lock = (SELECT MIN(name) FROM @dedup_locks);
-                        WHILE @dedup_lock IS NOT NULL
-                            BEGIN
-                                EXEC @dedup_lock_result = sp_getapplock @dedup_lock, 'Exclusive', 'Transaction', -1;
-                                IF @dedup_lock_result < 0
-                                    THROW 51205, 'ACTA:DEDUP_LOCK:The idempotency key lock was not granted (deadlock victim or cancelled).', 1;
-                                SET @dedup_lock = (SELECT MIN(name) FROM @dedup_locks WHERE name > @dedup_lock);
-                            END;
-
                         INSERT INTO @existing (ordinal, job_id, job_ref)
                         SELECT b.ordinal, j.job_id, j.job_ref
                         FROM @p_batch b
@@ -484,7 +444,7 @@ BEGIN
                 IF @p_parent_execution_number IS NOT NULL
                     BEGIN
                         -- A child batch its parent's handler starts lands only while that attempt holds the parent's row,
-                        -- update-locked after lanes and dedup locks and before the parent's jobs row (docs/sql-internals.md,
+                        -- update-locked after lanes and before the parent's jobs row (docs/sql-internals.md,
                         -- "Job lock order" and "Execution fence").
                         DECLARE
                             @fence_parent_id BIGINT = NULL,
@@ -691,105 +651,52 @@ BEGIN
                         THROW 50010, @ancestor_msg, 1;
                     END;
 
-                IF @laned = 0
-                    BEGIN
-                        MERGE INTO {{schema}}.jobs AS tgt
-                        USING (
-                            SELECT
-                                b.ordinal,
-                                b.job_ref,
-                                p.lineage_root_job_id,
-                                b.parent_job_id,
-                                b.idempotency_key,
-                                COALESCE(b.correlation_key, p.correlation_key) AS correlation_key,
-                                r.ns_id,
-                                r.def_id,
-                                CASE
-                                    WHEN r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
-                                    ELSE COALESCE(r.tenant_id, p.tenant_id)
-                                END AS tenant_id,
-                                b.input_format_id,
-                                b.input,
-                                b.concurrency_key,
-                                r.def_event_recording
-                            FROM @p_batch b
-                            INNER JOIN @resolved r ON r.ordinal = b.ordinal
-                            LEFT JOIN @parents p ON p.ordinal = b.ordinal
-                            WHERE
-                                @has_keys = 0
-                                OR NOT EXISTS (SELECT 1 FROM @existing e WHERE e.ordinal = b.ordinal)
-                        ) AS src
-                        ON 1 = 0
-                        WHEN NOT MATCHED THEN
-                            INSERT (
-                                job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
-                                idempotency_key, correlation_key,
-                                namespace_id, definition_id, tenant_id,
-                                input_format_id, input,
-                                concurrency_key, event_recording_code,
-                                created_at_utc
-                            )
-                            VALUES (
-                                10 /* JobKindCode.Ordinary */, src.job_ref, src.lineage_root_job_id, src.parent_job_id,
-                                src.idempotency_key, src.correlation_key,
-                                src.ns_id, src.def_id, src.tenant_id,
-                                src.input_format_id, src.input,
-                                src.concurrency_key, src.def_event_recording,
-                                @now
-                            )
-                        OUTPUT src.ordinal, INSERTED.job_id, INSERTED.job_ref
-                        INTO @inserted (ordinal, job_id, job_ref);
-                    END
-                ELSE
-                    BEGIN
-                        DECLARE @map TABLE (
-                            job_ref UNIQUEIDENTIFIER PRIMARY KEY,
-                            job_id BIGINT NOT NULL
-                        );
-
-                        INSERT INTO {{schema}}.jobs (
-                            job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
-                            idempotency_key, correlation_key,
-                            namespace_id, definition_id, tenant_id,
-                            input_format_id, input,
-                            concurrency_key, event_recording_code,
-                            created_at_utc
-                        )
-                        OUTPUT INSERTED.job_ref, INSERTED.job_id INTO @map (job_ref, job_id)
-                        SELECT
-                            10 /* JobKindCode.Ordinary */,
-                            b.job_ref,
-                            p.lineage_root_job_id,
-                            b.parent_job_id,
-                            b.idempotency_key,
-                            COALESCE(b.correlation_key, p.correlation_key),
-                            r.ns_id,
-                            r.def_id,
-                            CASE
-                                WHEN r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
-                                ELSE COALESCE(r.tenant_id, p.tenant_id)
-                            END,
-                            b.input_format_id,
-                            b.input,
-                            b.concurrency_key,
-                            r.def_event_recording,
-                            @now
-                        FROM @p_batch b
-                        INNER JOIN @resolved r ON r.ordinal = b.ordinal
-                        LEFT JOIN @parents p ON p.ordinal = b.ordinal
-                        WHERE
-                            @has_keys = 0
-                            OR NOT EXISTS (SELECT 1 FROM @existing e WHERE e.ordinal = b.ordinal)
-                        -- Identity values follow this order, so job-id order equals the caller's batch order.
-                        ORDER BY b.ordinal;
-
-                        -- Drive from @p_batch into @map's PK so the ref-to-ordinal join stays O(N log N).
-                        INSERT INTO @inserted (ordinal, job_id, job_ref)
-                        SELECT b.ordinal, m.job_id, m.job_ref
-                        FROM @p_batch b
-                        INNER JOIN @map m ON m.job_ref = b.job_ref
-                        OPTION (FORCE ORDER, LOOP JOIN);
-                    END;
+                MERGE INTO {{schema}}.jobs AS tgt
+                USING (
+                    SELECT
+                        b.ordinal,
+                        b.job_ref,
+                        p.lineage_root_job_id,
+                        b.parent_job_id,
+                        b.idempotency_key,
+                        COALESCE(b.correlation_key, p.correlation_key) AS correlation_key,
+                        r.ns_id,
+                        r.def_id,
+                        CASE
+                            WHEN r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+                            ELSE COALESCE(r.tenant_id, p.tenant_id)
+                        END AS tenant_id,
+                        b.input_format_id,
+                        b.input,
+                        b.concurrency_key,
+                        r.def_event_recording
+                    FROM @p_batch b
+                    INNER JOIN @resolved r ON r.ordinal = b.ordinal
+                    LEFT JOIN @parents p ON p.ordinal = b.ordinal
+                    WHERE
+                        @has_keys = 0
+                        OR NOT EXISTS (SELECT 1 FROM @existing e WHERE e.ordinal = b.ordinal)
+                ) AS src
+                ON 1 = 0
+                WHEN NOT MATCHED THEN
+                    INSERT (
+                        job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
+                        idempotency_key, correlation_key,
+                        namespace_id, definition_id, tenant_id,
+                        input_format_id, input,
+                        concurrency_key, event_recording_code,
+                        created_at_utc
+                    )
+                    VALUES (
+                        10 /* JobKindCode.Ordinary */, src.job_ref, src.lineage_root_job_id, src.parent_job_id,
+                        src.idempotency_key, src.correlation_key,
+                        src.ns_id, src.def_id, src.tenant_id,
+                        src.input_format_id, src.input,
+                        src.concurrency_key, src.def_event_recording,
+                        @now
+                    )
+                OUTPUT src.ordinal, INSERTED.job_id, INSERTED.job_ref
+                INTO @inserted (ordinal, job_id, job_ref);
 
                 IF @laned = 0
                     INSERT INTO {{schema}}.jobs_state (
@@ -925,6 +832,13 @@ BEGIN
     BEGIN CATCH
         IF @entry_trancount = 0 AND XACT_STATE() <> 0
             ROLLBACK TRANSACTION;
+        -- Another writer inserted the same new key first: retried like a deadlock, the call finds its job.
+        IF ERROR_NUMBER() IN (2601, 2627)
+            AND (
+                ERROR_MESSAGE() LIKE N'%''ux[_]jobs[_]idempotency[_]key[_]root''%'
+                OR ERROR_MESSAGE() LIKE N'%''ux[_]jobs[_]idempotency[_]key[_]child''%'
+            )
+            THROW 51205, 'ACTA:DEDUP_RACE:Another transaction stored the idempotency key first.', 1;
         THROW;
     END CATCH;
 END;

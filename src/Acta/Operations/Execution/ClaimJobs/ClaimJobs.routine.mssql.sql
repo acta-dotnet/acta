@@ -4,7 +4,8 @@ CREATE OR ALTER PROCEDURE {{schema}}.claim_jobs
     @p_claim_limit INT,
     @p_lease_ttl_seconds INT,
     @p_excluded_definition_ids NVARCHAR(MAX) = NULL,
-    @p_claim_from_utc DATETIME2(3) = NULL
+    @p_claim_from_utc DATETIME2(3) = NULL,
+    @p_claim_from_priority TINYINT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -22,6 +23,10 @@ BEGIN
            not yet due. Rounding is monotonic, so the same-precision comparison never can. */
         DECLARE @due_now DATETIME2(3) = @now;
         DECLARE @claim_from DATETIME2(3) = ISNULL(@p_claim_from_utc, CAST('0001-01-01' AS DATETIME2(3)));
+        /* The watermark's band: the claim before this one never reached a band below it (docs/sql-internals.md,
+           "Claim watermark"); NULL seeks every band. Each branch tests it against variables alone, a startup filter,
+           so a band below it never seeks. */
+        DECLARE @lowest_band TINYINT = ISNULL(@p_claim_from_priority, 0);
 
         /* Rolling-deploy exclusion: the definitions this worker already bounced for want of a handler,
            passed as JSON array text. Expanded once here so neither the claim nor the horizon pays for
@@ -56,6 +61,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_realtime
+                    AND @band_realtime >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -78,6 +84,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_critical
+                    AND @band_critical >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -100,6 +107,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_high
+                    AND @band_high >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -122,6 +130,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_normal
+                    AND @band_normal >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -144,6 +153,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_bulk
+                    AND @band_bulk >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -166,10 +176,11 @@ BEGIN
         -- Hold only the updated scalar state columns in tempdb; stream jobs.input directly from jobs below.
         DECLARE @updated TABLE (
             job_id BIGINT NOT NULL PRIMARY KEY,
-            execution_number BIGINT NOT NULL,
+            lane_id BIGINT NULL,
+            job_priority_code TINYINT NOT NULL,
             next_run_at_utc DATETIME2(3) NULL,
-            failure_count INT NOT NULL,
-            lane_id BIGINT NULL
+            execution_number BIGINT NOT NULL,
+            failure_count INT NOT NULL
         );
         DECLARE @claimed_count INT = 0;
 
@@ -187,11 +198,12 @@ BEGIN
                     version = r.version + 1
                 OUTPUT
                     INSERTED.job_id,
-                    INSERTED.execution_number,
+                    INSERTED.lane_id,
+                    INSERTED.job_priority_code,
                     INSERTED.next_run_at_utc,
-                    INSERTED.failure_count,
-                    INSERTED.lane_id
-                INTO @updated (job_id, execution_number, next_run_at_utc, failure_count, lane_id)
+                    INSERTED.execution_number,
+                    INSERTED.failure_count
+                INTO @updated (job_id, lane_id, job_priority_code, next_run_at_utc, execution_number, failure_count)
                 -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state.
                 -- READPAST skips any candidate a concurrent verb holds instead of inverting lock order.
                 FROM @candidates c
@@ -205,25 +217,25 @@ BEGIN
             BEGIN
                 SELECT
                     u.job_id,
-                    j.definition_id,
-                    u.execution_number,
-                    j.idempotency_key,
+                    j.job_ref,
                     j.job_kind_code,
+                    j.definition_id,
+                    j.parent_job_id,
+                    j.tenant_id,
                     j.correlation_key,
                     j.concurrency_key,
                     j.input_format_id,
                     j.input,
+                    j.event_recording_code,
+                    u.lane_id,
+                    u.job_priority_code,
                     u.next_run_at_utc,
-                    j.created_at_utc,
+                    u.execution_number,
                     u.failure_count,
-                    j.job_ref,
-                    j.tenant_id,
+                    j.created_at_utc,
                     /* The claim instant, where the wait the execution records ends. */
                     @now AS db_now,
-                    CAST(NULL AS DATETIME2(3)) AS next_ready_at_utc,
-                    u.lane_id,
-                    j.parent_job_id,
-                    j.schedule_id
+                    CAST(NULL AS DATETIME2(3)) AS next_ready_at_utc
                 FROM @updated u
                 INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = u.job_id
                 ORDER BY u.job_id
@@ -233,19 +245,22 @@ BEGIN
             BEGIN
                 SELECT
                     CAST(NULL AS BIGINT) AS job_id,
-                    CAST(NULL AS INT) AS definition_id,
-                    CAST(NULL AS BIGINT) AS execution_number,
-                    CAST(NULL AS VARCHAR(128)) AS idempotency_key,
+                    CAST(NULL AS UNIQUEIDENTIFIER) AS job_ref,
                     CAST(NULL AS TINYINT) AS job_kind_code,
+                    CAST(NULL AS INT) AS definition_id,
+                    CAST(NULL AS BIGINT) AS parent_job_id,
+                    CAST(NULL AS INT) AS tenant_id,
                     CAST(NULL AS VARCHAR(64)) AS correlation_key,
                     CAST(NULL AS VARCHAR(128)) AS concurrency_key,
                     CAST(NULL AS TINYINT) AS input_format_id,
                     CAST(NULL AS VARBINARY(MAX)) AS input,
+                    CAST(NULL AS TINYINT) AS event_recording_code,
+                    CAST(NULL AS BIGINT) AS lane_id,
+                    CAST(NULL AS TINYINT) AS job_priority_code,
                     CAST(NULL AS DATETIME2(3)) AS next_run_at_utc,
-                    CAST(NULL AS DATETIME2(3)) AS created_at_utc,
+                    CAST(NULL AS BIGINT) AS execution_number,
                     CAST(NULL AS INT) AS failure_count,
-                    CAST(NULL AS UNIQUEIDENTIFIER) AS job_ref,
-                    CAST(NULL AS INT) AS tenant_id,
+                    CAST(NULL AS DATETIME2(3)) AS created_at_utc,
                     @now AS db_now,
                     /* The earliest head across the bands: each band's first index row is its earliest instant. A row
                        another transaction holds is skipped, so an application's open enqueue never holds up an idle claim. */
@@ -277,10 +292,7 @@ BEGIN
                                 )
                             ORDER BY r.next_run_at_utc ASC
                         ) head
-                    ) AS next_ready_at_utc,
-                    CAST(NULL AS BIGINT) AS lane_id,
-                    CAST(NULL AS BIGINT) AS parent_job_id,
-                    CAST(NULL AS INT) AS schedule_id;
+                    ) AS next_ready_at_utc;
             END;
 
         IF @entry_trancount = 0

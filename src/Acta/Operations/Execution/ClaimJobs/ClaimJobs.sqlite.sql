@@ -24,8 +24,11 @@ FROM {{schema}}.jobs_state r
 WHERE
     r.namespace_id = @p_namespace_id
     /* One IN key per band: SQLite seeks the bands in ORDER BY order, leaves each at its first row not yet
-       due, and never sorts. */
-    AND r.job_priority_code IN (SELECT b.job_priority_code FROM temp._claim_bands b)
+       due, and never sorts. The watermark's band ends the list: the claim before this one never reached a
+       band below it (docs/sql-internals.md, "Claim watermark"). NULL lists every band. */
+    AND r.job_priority_code IN (
+        SELECT b.job_priority_code FROM temp._claim_bands b WHERE b.job_priority_code >= COALESCE(@p_claim_from_priority, 0)
+    )
     /* ix_jobs_state_claim_ready's filter restated whole: SQLite matches a partial index only against top-level
        AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
@@ -67,44 +70,47 @@ WHERE
 
 SELECT
     j.job_id,
-    j.definition_id,
-    r.execution_number,
-    j.idempotency_key,
+    j.job_ref,
     j.job_kind_code,
+    j.definition_id,
+    j.parent_job_id,
+    j.tenant_id,
     j.correlation_key,
     j.concurrency_key,
     j.input_format_id,
     j.input,
+    j.event_recording_code,
+    r.lane_id,
+    r.job_priority_code,
     r.next_run_at_utc,
-    j.created_at_utc,
+    r.execution_number,
     r.failure_count,
-    j.job_ref,
-    j.tenant_id,
+    j.created_at_utc,
     /* The claim instant, where the wait the execution records ends. */
     {{now}} AS db_now,
-    NULL AS next_ready_at_utc,
-    r.lane_id,
-    j.parent_job_id,
-    j.schedule_id
+    NULL AS next_ready_at_utc
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id IN (SELECT job_id FROM temp._claimed)
 UNION ALL
 SELECT
     NULL AS job_id,
-    NULL AS definition_id,
-    NULL AS execution_number,
-    NULL AS idempotency_key,
+    NULL AS job_ref,
     NULL AS job_kind_code,
+    NULL AS definition_id,
+    NULL AS parent_job_id,
+    NULL AS tenant_id,
     NULL AS correlation_key,
     NULL AS concurrency_key,
     NULL AS input_format_id,
     NULL AS input,
+    NULL AS event_recording_code,
+    NULL AS lane_id,
+    NULL AS job_priority_code,
     NULL AS next_run_at_utc,
-    NULL AS created_at_utc,
+    NULL AS execution_number,
     NULL AS failure_count,
-    NULL AS job_ref,
-    NULL AS tenant_id,
+    NULL AS created_at_utc,
     {{now}} AS db_now,
     /* The earliest head across the bands: each band's first index row is its earliest instant. */
     (
@@ -132,10 +138,7 @@ SELECT
                 LIMIT 1
             ))
         FROM temp._claim_bands b
-    ) AS next_ready_at_utc,
-    NULL AS lane_id,
-    NULL AS parent_job_id,
-    NULL AS schedule_id
+    ) AS next_ready_at_utc
 WHERE NOT EXISTS (SELECT 1 FROM temp._claimed)
 ORDER BY job_id;
 

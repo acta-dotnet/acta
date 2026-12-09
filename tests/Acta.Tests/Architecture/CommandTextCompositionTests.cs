@@ -70,7 +70,13 @@ public sealed class CommandTextCompositionTests
             1,
             "schema and entity table names bare-identifier validated; numeric storage params from ActaSchema.PostgresStorageTables"
         ),
+        ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::ApplyNativeSettingsAsync"] = (
+            1,
+            "schema bare-identifier validated by InstallSql.PostgresRoutineSettings; routine names and settings are literals"
+        ),
         ["Acta.SqlServer/Services/SqlServerSchemaMigrator.cs::EnsureDatabaseAndApplyAsync"] = (1, "database name, ValidateDatabaseName"),
+        // A constant in core, which the walk cannot follow across files.
+        ["Acta.SqlServer/Services/SqlServerSchemaMigrator.cs::ApplyToDatabaseAsync"] = (1, "InstallSql.SqlServerGuard, a literal"),
         // CockroachDB schema_locked toggle around atomic migrations. ALTER TABLE takes no parameters for
         // identifiers; database is double-quote escaped, schema and table pass ValidateBareIdentifier on
         // the lines above, and the boolean value is chosen from two compile-time literals.

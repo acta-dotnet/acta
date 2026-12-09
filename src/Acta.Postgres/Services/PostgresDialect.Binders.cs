@@ -381,7 +381,10 @@ internal sealed partial class PostgresDialect
         var finalStatusCodes = new short?[count];
         var jobNextRunAtUtcs = new DateTime?[count];
         var hasSchedule = new bool[count];
-        var plain = true;
+        var definitionIds = new int[count];
+        var tenantIds = new int?[count];
+        var eventRecordingCodes = new short[count];
+        var alertsEnabled = new bool[count];
 
         for (var i = 0; i < count; i++)
         {
@@ -406,10 +409,10 @@ internal sealed partial class PostgresDialect
             finalStatusCodes[i] = c.FinalStatus is { } fs ? (short)fs : null;
             jobNextRunAtUtcs[i] = c.JobNextRunAtUtc;
             hasSchedule[i] = c.HasSchedule;
-            if (!c.IsPlain)
-            {
-                plain = false;
-            }
+            definitionIds[i] = c.DefinitionId;
+            tenantIds[i] = c.TenantId;
+            eventRecordingCodes[i] = (short)c.EventRecording;
+            alertsEnabled[i] = c.AlertsEnabled;
         }
 
         // PostgreSQL routine arguments are positional; this order matches complete_executions.
@@ -433,8 +436,12 @@ internal sealed partial class PostgresDialect
         AddArray(postgres, "@p_final_job_status_codes", NpgsqlDbType.Smallint, finalStatusCodes);
         AddArray(postgres, "@p_job_next_run_at_utc", NpgsqlDbType.TimestampTz, jobNextRunAtUtcs);
         AddArray(postgres, "@p_has_schedule", NpgsqlDbType.Boolean, hasSchedule);
+        AddArray(postgres, "@p_definition_ids", NpgsqlDbType.Integer, definitionIds);
+        AddArray(postgres, "@p_tenant_ids", NpgsqlDbType.Integer, tenantIds);
+        AddArray(postgres, "@p_event_recording_codes", NpgsqlDbType.Smallint, eventRecordingCodes);
+        AddArray(postgres, "@p_alerts_enabled", NpgsqlDbType.Boolean, alertsEnabled);
 
-        AddScalar(postgres, "@p_plain", NpgsqlDbType.Boolean, plain);
+        AddScalar(postgres, "@p_plain", NpgsqlDbType.Boolean, request.IsPlain);
         AddScalar(postgres, "@p_schedule_lock_key", NpgsqlDbType.Integer, AdvisoryLockKey.Schedules(schema));
     }
 

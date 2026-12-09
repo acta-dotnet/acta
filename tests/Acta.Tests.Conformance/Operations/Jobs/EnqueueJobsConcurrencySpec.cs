@@ -105,11 +105,10 @@ public sealed class EnqueueJobsConcurrencySpec : ActaRuntimeTestBase<Conformance
         var ids = batches.SelectMany(b => b).ToList();
         Assert.Equal(Producers * batchesPerProducer * BatchSize, ids.Distinct().Count());
 
-        // Job-id order equals batch order within each call, and so does each lane's position order within it.
+        // Each lane's position order within a call equals the batch order; job ids promise no order.
         var statuses = await StatusesAsync(ct);
         foreach (var batch in batches)
         {
-            Assert.True(batch.Zip(batch.Skip(1)).All(pair => pair.First < pair.Second), "a batch's job ids must rise with its ordinals");
             foreach (var laneRows in batch.GroupBy(id => statuses[id].LaneId))
             {
                 var positions = laneRows.Select(id => statuses[id].LanePosition).ToList();

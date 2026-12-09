@@ -1,3 +1,4 @@
+using Acta.Tests.Conformance.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using TestJobs;
@@ -98,20 +99,7 @@ public sealed class TypedEnqueueAmbiguityTests
 
     private static RuntimeJobContext Context(IServiceProvider services) =>
         new(
-            new ClaimedJob(
-                JobId: 1000,
-                JobRef: JobRef.New(),
-                DefinitionId: 1,
-                TenantId: null,
-                ExecutionNumber: 1,
-                CorrelationKey: null,
-                ConcurrencyKey: null,
-                InputFormatId: 0,
-                Input: ReadOnlyMemory<byte>.Empty,
-                NextRunAtUtc: null,
-                CreatedAtUtc: DateTime.UtcNow,
-                FailureCount: 0
-            ),
+            ClaimTestOps.Claimed(jobId: 1000, jobRef: JobRef.New(), createdAtUtc: DateTime.UtcNow),
             jobName: "parent",
             namespaceName: "billing",
             namespaceId: 1,

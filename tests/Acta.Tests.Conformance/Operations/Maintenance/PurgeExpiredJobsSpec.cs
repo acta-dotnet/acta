@@ -56,11 +56,11 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
             ct
         );
         await JobStateStaging.SetStatusAsync(Db, jobId, JobStatusCode.Succeeded, ct);
+        await RetentionTestOps.AgeJobAsync(Services, jobId, ct);
 
-        // Drain rather than assert a single call deletes it: one sweep can pass an eligible row over
-        // (contended under READPAST, or stamped a rounded fraction of a millisecond into the future).
-        // The count still has to come to exactly one across the whole drain, because only this job is
-        // expired.
+        // Drain rather than assert a single call deletes it: one sweep can pass an eligible row over,
+        // contended under READPAST. The count still has to come to exactly one across the whole drain,
+        // because only this job is expired.
         var purged = await RetentionTestOps.PurgeUntilAsync(
             Services,
             ns,
@@ -92,6 +92,10 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         await RaiseForJobAsync(retrying, AlertDeliveryStatusCode.Retrying, key: null, ct);
         // Keyed, as every automatic alert is: on SQL Server its identity row is locked before the row.
         await RaiseForJobAsync(told, AlertDeliveryStatusCode.Delivered, Unique("told"), ct);
+        foreach (var jobId in (long[])[waiting, retrying, told])
+        {
+            await RetentionTestOps.AgeJobAsync(Services, jobId, ct);
+        }
 
         // The retention window is not due, so the settled alert goes only because its job does.
         var purged = await RetentionTestOps.PurgeUntilAsync(
@@ -161,8 +165,10 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var (parent, child) = await EnqueueParentAndChildAsync(ct);
 
-        // Parent to terminal with zero retention; the child stays Ready.
+        // Parent to terminal, its completion stamping its zero retention, then aged past it; the child stays Ready.
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.NotNull((await Db.From<JobStateEntity>().Where(r => r.Id == parent.JobId).SingleOrDefaultAsync(ct))?.RetentionUntilUtc);
+        await RetentionTestOps.AgeJobAsync(Services, parent.JobId, ct);
 
         await RetentionTestOps.PurgeAsync(Services, ns, NoPurgeDays, 1000, 50, ct);
 
@@ -179,9 +185,11 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var (parent, child) = await EnqueueParentAndChildAsync(ct);
 
-        // Both terminal with zero retention: the whole subtree is immediately eligible.
+        // Both terminal and aged past their zero retention: the whole subtree is eligible at once.
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child, ct));
+        await RetentionTestOps.AgeJobAsync(Services, parent.JobId, ct);
+        await RetentionTestOps.AgeJobAsync(Services, child.JobId, ct);
 
         // What this asserts is the lineage guarantee, not a per-call one: the sweep deletes leaves
         // only, so a parent is never removed while a child still references it, and a fully expired
@@ -254,12 +262,13 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         var a = await EnqueueAndRunAsync("purge-now", new PurgeProbe("a"), ct);
         var b = await EnqueueAndRunAsync("purge-now", new PurgeProbe("b"), ct);
+        await RetentionTestOps.AgeJobAsync(Services, a.JobId, ct);
+        await RetentionTestOps.AgeJobAsync(Services, b.JobId, ct);
 
         // batch 1 x 1 iteration never takes more than one of the two due jobs. Repeated until one goes,
         // because a pass is allowed to take none: a row an unrelated transaction holds is skipped under
-        // READPAST, and a job completed microseconds ago is stamped with a retention_until_utc rounded
-        // into the next millisecond, which the sweep's own clock has not reached yet. Neither weakens the
-        // cap: if a 1x1 budget could ever take both, the drained total would be two.
+        // READPAST. That does not weaken the cap: if a 1x1 budget could ever take both, the drained total
+        // would be two.
         var first = await RetentionTestOps.PurgeUntilAsync(
             Services,
             ns,

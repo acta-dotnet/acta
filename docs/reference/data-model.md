@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **269 columns**, **44 indexes**, **43 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **269 columns**, **46 indexes**, **44 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -313,7 +313,9 @@ The append-only event history: what happened to an entity, named by `EventCode` 
 | Name | Columns | Uniqueness | Filter | Usage |
 |---|---|---|---|---|
 | `ix_events_lineage_timeline` | `lineage_root_job_id`, `created_at_utc`, `event_id` | not unique | `lineage_root_job_id IS NOT NULL` | `read_api` |
-| `ix_events_alertable` | `namespace_id`, `created_at_utc`, `execution_number`, `event_id` INCLUDE (`event_code`) | not unique | `entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1))` (SQL Server: `entity_code = 4 AND event_code IN (9, 10, 11, 13)`) | `alert_raise` |
+| `ix_events_alertable` (PostgreSQL, SQLite) | `namespace_id`, `created_at_utc`, `execution_number`, `event_id` INCLUDE (`event_code`) | not unique | `entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1))` | `alert_raise` |
+| `ix_events_alertable_failures` (SQL Server) | `namespace_id`, `created_at_utc`, `execution_number`, `event_id` | not unique | `entity_code = 4 AND event_code IN (9, 10, 13)` | `alert_raise` |
+| `ix_events_alertable_successes` (SQL Server) | `namespace_id`, `created_at_utc`, `execution_number`, `event_id` | not unique | `entity_code = 4 AND event_code = 11 AND execution_number > 1` | `alert_raise` |
 | `ix_events_namespace_timeline` | `namespace_id`, `event_code`, `created_at_utc`, `event_id` | not unique | none | `read_api` |
 | `ix_events_entity_timeline` | `entity_code`, `entity_id`, `created_at_utc`, `event_id` | not unique | none | `read_api` |
 | `ix_events_namespace_created` (SQL Server, SQLite) | `namespace_id`, `created_at_utc` DESC, `event_id` DESC | not unique | none | `dashboard_grid` |
@@ -337,15 +339,15 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `job_id`<a id="column-acta-jobs--job-id"></a> | `Int64` | · | no | `Identity`, `CACHE 100` on PostgreSQL | PK | Primary key and internal engine identity, used by every join, claim, event, and lock; the public handle is `JobRef`. Provider-native IDENTITY: the database assigns the id at INSERT, and `enqueue_jobs` correlates the `RETURNING`/`OUTPUT` rows back to their input via the caller-supplied `JobRef` (insertion order is not guaranteed). The id is unique, not dense, and not in write order across sessions. |
+| `job_id`<a id="column-acta-jobs--job-id"></a> | `Int64` | · | no | `Identity`; in 64 ranges on SQL Server, `CACHE 100` on PostgreSQL | PK | Primary key and internal engine identity, used by every join, claim, event, and lock; the public handle is `JobRef`. The database assigns the id at INSERT, in ranges on SQL Server (docs/sql-internals.md, "Job and event ids"), and `enqueue_jobs` correlates the `RETURNING`/`OUTPUT` rows back to their input via the caller-supplied `JobRef` (insertion order is not guaranteed). The id is unique, not dense, and not in write order across sessions. |
 | `job_ref`<a id="column-acta-jobs--job-ref"></a> | `Guid` | · | no | · | · | The public reference clients see in place of the numeric id ("job_" plus the Guid's 32 hex digits), minted in C# as a UUIDv7 (`New`); the enqueue routines default a missing one, which no C# path relies on. It is copied onto alerts, and it is never used for joins, claim order, or keyset paging. |
-| `job_kind_code`<a id="column-acta-jobs--job-kind-code"></a> | `Byte` | · | no | · | [`JobKindCode`](./code-families.md#code-family-jobkindcode) (`job-kind`) | Ordinary, or the permanent job of a scheduled definition (`ux_jobs_slot` allows one per definition). Written at insert, never mutated: what the row is does not depend on the schedules it owns or on its key. |
+| `job_kind_code`<a id="column-acta-jobs--job-kind-code"></a> | `Byte` | · | no | · | [`JobKindCode`](./code-families.md#code-family-jobkindcode) (`job-kind`) | Ordinary, the permanent job of a scheduled definition (`ux_jobs_slot` allows one per definition), or the root a schedule admitted for one occurrence (`ck_jobs_occurrence_schedule` ties it to `schedule_id`). Written at insert, never mutated: what the row is does not depend on the schedules it owns or on its key. |
 | `namespace_id`<a id="column-acta-jobs--namespace-id"></a> | `Int32` | · | no | · | · | Service-owned execution boundary and the hot-path claim filter. FK semantics enforced by SP, not DB. |
 | `definition_id`<a id="column-acta-jobs--definition-id"></a> | `Int32` | · | no | · | · | Surrogate key into `definitions`; keeps the hot row narrow. |
-| `lineage_root_job_id`<a id="column-acta-jobs--lineage-root-job-id"></a> | `Int64` | · | yes | · | · | Identifies the lineage tree this Job belongs to. `NULL` for root jobs (the root is its own `Id`); children carry `parent.LineageRootJobId`. Set at INSERT, never mutated. Event-emitting routines copy `lineage_root_job_id` directly (staying `NULL` on root job-subject events so root events stay off the partial lineage index); lineage readers coalesce with `entity_id`. |
+| `lineage_root_job_id`<a id="column-acta-jobs--lineage-root-job-id"></a> | `Int64` | · | yes | · | · | Identifies the lineage tree this Job belongs to. `NULL` for root jobs (the root is its own `Id`); children carry `parent.LineageRootJobId`. Set at INSERT, never mutated. |
 | `parent_job_id`<a id="column-acta-jobs--parent-job-id"></a> | `Int64` | · | yes | · | · | Causal parent for child jobs; null for root jobs. No FK; SP write-time validation. |
 | `tenant_id`<a id="column-acta-jobs--tenant-id"></a> | `Int32` | · | yes | · | · | Optional customer / business entity this Job is about, resolved from the enqueue `TenantName` against the `tenants` catalog. NULL when the enqueue supplied no tenant (and for system Jobs). Immutable after enqueue; child Jobs inherit the parent's tenant unless they supply their own. Audit / query / runtime scope only, never a claim or scheduling scope. |
-| `schedule_id`<a id="column-acta-jobs--schedule-id"></a> | `Int32` | · | yes | · | · | The schedule that admitted this root: provenance, never ownership, so no foreign key ties the two. NULL for an ordinary enqueue and for a permanent job. Set at INSERT, never mutated. |
+| `schedule_id`<a id="column-acta-jobs--schedule-id"></a> | `Int32` | · | yes | · | · | The schedule that admitted this root: provenance, never ownership, so no foreign key ties the two. NULL on every kind but occurrence (`ck_jobs_occurrence_schedule`). Set at INSERT, never mutated. |
 | `idempotency_key`<a id="column-acta-jobs--idempotency-key"></a> | `AsciiString` | 128 | yes | · | case-exact | Idempotency key on enqueue and a stable address for `IJobs.GetIdAsync`, compared exactly; user keys cannot start with `"sys."` in any case. Root jobs are unique per namespace (`ux_jobs_idempotency_key_root`) and children per direct parent (`ux_jobs_idempotency_key_child`). A permanent job carries no key, so an ordinary job keyed by the job's name is unrelated to it; a per-occurrence root carries `sys.occurrence.{hash}.{ticks}`, and a manually triggered one `sys.manual.{firing}`. |
 | `correlation_key`<a id="column-acta-jobs--correlation-key"></a> | `AsciiString` | 64 | yes | · | case-exact | Opaque correlation key threading related jobs across systems: a W3C trace id or a caller's own custom value, a case-sensitive key like the idempotency key. At most 64 chars; null = uncorrelated. |
 | `concurrency_key`<a id="column-acta-jobs--concurrency-key"></a> | `AsciiString` | 128 | yes | · | case-exact | Named concurrency key, a case-sensitive key like the idempotency key. Enforced by execution-time lock slot leases (concurrency rows of `locks` named for the key) the runner takes after claim; a claimed loser re-arms Ready after the fixed bounce delay. The key alone admits one at a time; the definition's `concurrency_limit` widens it to that many lock slots. |
@@ -371,12 +373,13 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 | Name | SQL expression |
 |---|---|
 | `ck_jobs_input_pair` | `(input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL)` |
+| `ck_jobs_occurrence_schedule` | `(job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL)` |
 
 ---
 
 ### `acta.jobs_state` <a id="entity-acta-jobs-state"></a>
 
-The hot, mutable state of one job, one row per `jobs` row, split out so claim and complete churn never rewrites the identity and input row. Every state transition updates it and bumps `Version`, the CAS token; the lease (`LeasedByWorkerId`, `LeaseExpiresAtUtc`) lives here too, so a claim is one update and a heartbeat extends the lease without bumping the version. The creation instant is on the jobs row. No foreign key ties it to its job: enqueue writes both rows in one transaction and retention deletes both, and a key's check on each enqueue read the new job row on the last page every concurrent enqueue was writing.
+The hot, mutable state of one job, one row per `jobs` row, split out so claim and complete churn never rewrites the identity and input row. Every state transition updates it and bumps `Version`, the CAS token; the lease (`LeasedByWorkerId`, `LeaseExpiresAtUtc`) lives here too, so a claim is one update and a heartbeat extends the lease without bumping the version. The creation instant is on the jobs row. No foreign key ties it to its job: enqueue writes both rows in one transaction and retention deletes both, and a key's check on each enqueue read the new job row on a page concurrent enqueues were writing.
 
 **CLR type** `Acta.JobStateEntity` · **Primary key** `pk_jobs_state` (`job_id`)
 
@@ -395,7 +398,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 | `failure_count`<a id="column-acta-jobs-state--failure-count"></a> | `Int32` | · | no | · | · | Failure counter for the current cycle, compared against `MaxAttempts`. A permanent job counts its current firing: admission zeroes it, and a spent budget returns the job to Idle instead of failing it. |
 | `leased_by_worker_id`<a id="column-acta-jobs-state--leased-by-worker-id"></a> | `Int32` | · | yes | · | · | Worker that currently holds the in-flight execution lease, if any. No FK; write-time validation in the claim routine. Paired with `LeaseExpiresAtUtc` by `ck_jobs_state_lease_consistency`, and bound to `Status` in both directions by `ck_jobs_state_status_lease` and `ck_jobs_state_inflight_leased`: set exactly while the status is `Executing`, NULL otherwise. |
 | `lease_expires_at_utc`<a id="column-acta-jobs-state--lease-expires-at-utc"></a> | `UtcInstant` | · | yes | · | · | Execution lease expiry instant; the heartbeat pushes it forward without bumping `Version`, and crash recovery reclaims in-flight rows past it. |
-| `retention_until_utc`<a id="column-acta-jobs-state--retention-until-utc"></a> | `UtcInstant` | · | yes | · | · | When `sys.retention` deletes the owning job and this row. |
+| `retention_until_utc`<a id="column-acta-jobs-state--retention-until-utc"></a> | `UtcInstant`; whole seconds on SQL Server | · | yes | · | · | When `sys.retention` deletes the owning job and this row. |
 | `modified_at_utc`<a id="column-acta-jobs-state--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the row was last updated. Set server-side on every mutation. |
 | `result_format_id`<a id="column-acta-jobs-state--result-format-id"></a> | `Byte` | · | no | `0` | [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) | Format-id selector for `Result`; `0` means no result. A success stores the job's result, a permanent job's successful occurrence overwriting the last one, and every claim and restart clears it. |
 | `result`<a id="column-acta-jobs-state--result"></a> | `BinaryPayload` | max | yes | · | · | Encoded result payload; opaque bytes governed by `ResultFormatId`. |
@@ -409,7 +412,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 | `ix_jobs_state_retention` | `namespace_id`, `retention_until_utc`, `job_id` | not unique | `retention_until_utc IS NOT NULL` | `maintenance` |
 | `ix_jobs_state_worker_inflight` | `leased_by_worker_id`, `job_id` | not unique | `leased_by_worker_id IS NOT NULL AND job_status_code = 50` | `heartbeat` |
 | `ix_jobs_state_lane` | `lane_id`, `lane_position` | not unique | `lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50)` | `lane` |
-| `ix_jobs_state_failed` | `namespace_id`, `job_id` DESC | not unique | `job_status_code = 200` | `dashboard` |
+| `ix_jobs_state_failed` | `namespace_id`, `job_id` | not unique | `job_status_code = 200` | `dashboard` |
 | `ix_jobs_state_lane_member` | `lane_id` | not unique | `lane_id IS NOT NULL` | `maintenance` |
 
 **Check constraints**

@@ -170,27 +170,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             ct
         );
 
-        // On CockroachDB parallel commits resolve write intents asynchronously, so a SKIP LOCKED claim can skip the
-        // just-committed High row and take Normal instead. Wait for a non-mutating SKIP LOCKED probe on the High band
-        // to see the row before judging the single-row priority claim.
-        if (Db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer == PgServer.CockroachDb)
-        {
-            await SpecWaits.RepeatUntilAsync(
-                async () =>
-                {
-                    await using var conn = await Db.OpenConnectionAsync(ct);
-                    await using var cmd = conn.CreateCommand();
-                    cmd.CommandText =
-                        $"SELECT r.job_id FROM {Db.Qualify("jobs_state")} r "
-                        + $"WHERE r.namespace_id = {ns} AND r.job_priority_code = {(int)JobPriorityCode.High} "
-                        + "AND r.job_status_code IN (10, 20) AND r.next_run_at_utc IS NOT NULL AND r.next_run_at_utc <= now() "
-                        + "ORDER BY r.next_run_at_utc ASC, r.job_id ASC LIMIT 1 FOR SHARE SKIP LOCKED";
-                    return await cmd.ExecuteScalarAsync(ct) is long seen && seen == high.JobId;
-                },
-                ready => ready,
-                ct
-            );
-        }
+        await AwaitClaimableAsync(ns, JobPriorityCode.High, [high.JobId], ct);
 
         // The exclusion narrows the candidate set and nothing else: a one-row claim still takes the
         // last-enqueued High row ahead of the Normal one it was enqueued after.
@@ -300,6 +280,149 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             ct
         );
         Assert.Contains(earlier.JobId, fromHead);
+    }
+
+    [Fact(DisplayName = "A claim from an instant seeks only its band and the bands above it, and a claim from the head takes the rest")]
+    public async Task A_claim_from_an_instant_seeks_only_its_band_and_the_bands_above_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (_, _, leaseTtl, ns, workerId) = await ClaimDepsAsync(ct);
+        var execution = Services.GetRequiredService<ExecutionOperations>();
+        var dbNow = await Services.GetRequiredService<IActaClock>().GetUtcNowAsync(ct);
+        var normal = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, SupportedJob, JobPayload.None, NextRunAtUtc: dbNow.AddMinutes(-1)),
+            ct
+        );
+        var high = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(
+                TestNamespace,
+                SupportedJob,
+                JobPayload.None,
+                NextRunAtUtc: dbNow.AddMinutes(-1),
+                Priority: JobPriorityCode.High
+            ),
+            ct
+        );
+
+        var claimedFromHigh = new List<ClaimedJob>();
+        var fromHigh = await ClaimIdsUntilAsync(
+            async () =>
+            {
+                var claim = await execution.ClaimJobsAsync(
+                    new ClaimOptions(
+                        ns,
+                        workerId,
+                        MaxBatch: 64,
+                        ClaimFromUtc: dbNow.AddMinutes(-2),
+                        ClaimFromPriority: JobPriorityCode.High
+                    ),
+                    leaseTtl,
+                    ct
+                );
+                claimedFromHigh.AddRange(claim.Jobs);
+                return claim;
+            },
+            [high.JobId],
+            ct
+        );
+        Assert.DoesNotContain(normal.JobId, fromHigh);
+        Assert.All(claimedFromHigh, job => Assert.True(job.Priority >= JobPriorityCode.High, $"job {job.JobId} is {job.Priority}"));
+        Assert.Equal(JobPriorityCode.High, claimedFromHigh.Single(job => job.JobId == high.JobId).Priority);
+
+        var fromHead = await ClaimIdsUntilAsync(
+            () => execution.ClaimJobsAsync(new ClaimOptions(ns, workerId, MaxBatch: 64), leaseTtl, ct),
+            [normal.JobId],
+            ct
+        );
+        Assert.Contains(normal.JobId, fromHead);
+    }
+
+    [Fact(DisplayName = "Claims that each start where the one before left the worker take a band's older row first")]
+    public async Task Claims_from_the_worker_watermark_take_a_band_oldest_first()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (_, _, leaseTtl, ns, workerId) = await ClaimDepsAsync(ct);
+        var execution = Services.GetRequiredService<ExecutionOperations>();
+        var dbNow = await Services.GetRequiredService<IActaClock>().GetUtcNowAsync(ct);
+        var high = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(
+                TestNamespace,
+                SupportedJob,
+                JobPayload.None,
+                NextRunAtUtc: dbNow.AddMinutes(-10),
+                Priority: JobPriorityCode.High
+            ),
+            ct
+        );
+        var older = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, SupportedJob, JobPayload.None, NextRunAtUtc: dbNow.AddMinutes(-11)),
+            ct
+        );
+        var newer = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, SupportedJob, JobPayload.None, NextRunAtUtc: dbNow.AddMinutes(-9)),
+            ct
+        );
+
+        await AwaitClaimableAsync(ns, JobPriorityCode.High, [high.JobId], ct);
+        await AwaitClaimableAsync(ns, JobPriorityCode.Normal, [older.JobId, newer.JobId], ct);
+
+        // One row a claim, as a worker with one free executor claims: the High row first, from the head, and each
+        // claim after it from the watermark the one before it left.
+        var order = new List<long>();
+        (DateTime FromUtc, JobPriorityCode Band)? from = null;
+        await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                var claim = await execution.ClaimJobsAsync(
+                    new ClaimOptions(ns, workerId, MaxBatch: 1, ClaimFromUtc: from?.FromUtc, ClaimFromPriority: from?.Band),
+                    leaseTtl,
+                    ct
+                );
+                order.AddRange(claim.Jobs.Select(job => job.JobId));
+                from = WorkerClaimer.NextClaimFrom(claim.Jobs, asked: 1);
+                return order.Contains(older.JobId) && order.Contains(newer.JobId);
+            },
+            done => done,
+            ct
+        );
+
+        var claimed = string.Join(", ", order);
+        Assert.True(order.IndexOf(high.JobId) < order.IndexOf(older.JobId), $"claimed in order {claimed}");
+        Assert.True(order.IndexOf(older.JobId) < order.IndexOf(newer.JobId), $"claimed in order {claimed}");
+    }
+
+    /// <summary>
+    /// On CockroachDB parallel commits resolve write intents asynchronously, so a SKIP LOCKED claim can skip a row that
+    /// just committed. Waits until a non-mutating SKIP LOCKED probe that walks the band as a claim does sees every one
+    /// of the rows, the band's oldest, before a spec judges which row a claim takes.
+    /// </summary>
+    private async Task AwaitClaimableAsync(int ns, JobPriorityCode band, long[] jobIds, CancellationToken ct)
+    {
+        if (Db.Provider != DbProvider.Postgres || IntegrationConfig.PostgresServer != PgServer.CockroachDb)
+        {
+            return;
+        }
+        await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                await using var conn = await Db.OpenConnectionAsync(ct);
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText =
+                    $"SELECT r.job_id FROM {Db.Qualify("jobs_state")} r "
+                    + $"WHERE r.namespace_id = {ns} AND r.job_priority_code = {(int)band} "
+                    + "AND r.job_status_code IN (10, 20) AND r.next_run_at_utc IS NOT NULL AND r.next_run_at_utc <= now() "
+                    + $"ORDER BY r.next_run_at_utc ASC, r.job_id ASC LIMIT {jobIds.Length} FOR SHARE SKIP LOCKED";
+                var seen = new HashSet<long>();
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    seen.Add(reader.GetInt64(0));
+                }
+                return seen.SetEquals(jobIds);
+            },
+            ready => ready,
+            ct
+        );
     }
 
     [Fact(DisplayName = "A claim from the head takes a row due before 1970")]

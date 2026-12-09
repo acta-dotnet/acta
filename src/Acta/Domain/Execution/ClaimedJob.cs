@@ -1,31 +1,32 @@
 namespace Acta;
 
 /// <summary>
-/// One claimed row: the full job row needed to dispatch, and for the runner to take the <c>concurrency_key</c> lock slot
-/// before the handler, without re-reading <c>jobs</c>; tags and schedules load separately on demand, never joined into
-/// the hot claim. <c>FailureCount</c> feeds the failure-budget decision computed in C# at completion; a completion
-/// matches on worker and <c>ExecutionNumber</c>, which only a claim moves. <c>LaneId</c>, <c>ParentJobId</c>, and
-/// <c>ScheduleId</c> (the schedule that admitted a per-occurrence root) never change after insert, so the completion
-/// trusts them as the claim read them. <c>WaitMs</c> is how long the job sat due before this claim, which its completion records.
+/// One claimed row: what dispatch needs, the <c>concurrency_key</c> lock slot included, without re-reading <c>jobs</c>;
+/// tags and schedules load on demand, never in the hot claim. A completion matches on worker and
+/// <c>ExecutionNumber</c>, which only a claim moves, and trusts as the claim read them <c>Kind</c>,
+/// <c>ParentJobId</c>, and <c>LaneId</c>, which never change after insert, and <c>EventRecording</c>, which only a
+/// recurring slot changes, and a slot never lands plain. <c>FailureCount</c> feeds the failure budget computed at
+/// completion; <c>WaitMs</c> is how long the job sat due before this claim, which its completion records.
 /// </summary>
 internal sealed record ClaimedJob(
     long JobId,
     JobRef JobRef,
+    JobKindCode Kind,
     int DefinitionId,
+    long? ParentJobId,
     int? TenantId,
-    long ExecutionNumber,
     string? CorrelationKey,
     string? ConcurrencyKey,
     byte InputFormatId,
     ReadOnlyMemory<byte> Input,
+    EventRecordingCode EventRecording,
+    long? LaneId,
+    JobPriorityCode Priority,
     DateTime? NextRunAtUtc,
-    DateTime CreatedAtUtc,
+    long ExecutionNumber,
     int FailureCount,
-    long? LaneId = null,
-    long? ParentJobId = null,
-    JobKindCode Kind = JobKindCode.Ordinary,
-    int? ScheduleId = null,
-    int? WaitMs = null
+    DateTime CreatedAtUtc,
+    int? WaitMs
 )
 {
     /// <summary>Reads a job row of either claim routine; the horizon sentinel row is the claim scan's own.</summary>
@@ -33,20 +34,21 @@ internal sealed record ClaimedJob(
         new(
             JobId: row.JobId!.Value,
             JobRef: Required(row.JobRef, "job_ref"),
+            Kind: Required(row.JobKindCode, "job_kind_code"),
             DefinitionId: Required(row.DefinitionId, "definition_id"),
+            ParentJobId: row.ParentJobId,
             TenantId: row.TenantId,
-            ExecutionNumber: Required(row.ExecutionNumber, "execution_number"),
             CorrelationKey: row.CorrelationKey,
             ConcurrencyKey: row.ConcurrencyKey,
             InputFormatId: Required(row.InputFormatId, "input_format_id"),
             Input: row.Input ?? ReadOnlyMemory<byte>.Empty,
-            NextRunAtUtc: row.NextRunAtUtc,
-            CreatedAtUtc: Required(row.CreatedAtUtc, "created_at_utc"),
-            FailureCount: Required(row.FailureCount, "failure_count"),
+            EventRecording: Required(row.EventRecordingCode, "event_recording_code"),
             LaneId: row.LaneId,
-            ParentJobId: row.ParentJobId,
-            Kind: Required(row.JobKindCode, "job_kind_code"),
-            ScheduleId: row.ScheduleId,
+            Priority: Required(row.JobPriorityCode, "job_priority_code"),
+            NextRunAtUtc: row.NextRunAtUtc,
+            ExecutionNumber: Required(row.ExecutionNumber, "execution_number"),
+            FailureCount: Required(row.FailureCount, "failure_count"),
+            CreatedAtUtc: Required(row.CreatedAtUtc, "created_at_utc"),
             WaitMs: row.NextRunAtUtc is { } dueAtUtc && row.DbNowUtc is { } claimedAtUtc ? WaitMsBetween(dueAtUtc, claimedAtUtc) : null
         );
 

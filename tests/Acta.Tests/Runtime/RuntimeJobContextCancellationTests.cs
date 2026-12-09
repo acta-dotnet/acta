@@ -1,3 +1,4 @@
+using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -303,20 +304,7 @@ public sealed class RuntimeJobContextCancellationTests
             }
         );
 
-        var claimed = new ClaimedJob(
-            JobId: 42,
-            JobRef: JobRef.New(),
-            DefinitionId: 1,
-            TenantId: null,
-            ExecutionNumber: 2,
-            CorrelationKey: null,
-            ConcurrencyKey: null,
-            InputFormatId: 0,
-            Input: ReadOnlyMemory<byte>.Empty,
-            NextRunAtUtc: null,
-            CreatedAtUtc: DateTime.UtcNow,
-            FailureCount: 0
-        );
+        var claimed = ClaimTestOps.Claimed(jobId: 42, jobRef: JobRef.New(), executionNumber: 2, createdAtUtc: DateTime.UtcNow);
         using var inFlight = new InFlightJob(claimed, leaseRunway: null, CancellationToken.None);
         var ctx = Context(db, inFlight.AttemptToken, executionNumber: 2, inFlightJob: inFlight);
 
@@ -364,20 +352,7 @@ public sealed class RuntimeJobContextCancellationTests
         InFlightJob? inFlightJob = null
     ) =>
         new(
-            new ClaimedJob(
-                JobId: 42,
-                JobRef: JobRef.New(),
-                DefinitionId: 1,
-                TenantId: null,
-                ExecutionNumber: executionNumber,
-                CorrelationKey: null,
-                ConcurrencyKey: null,
-                InputFormatId: 0,
-                Input: ReadOnlyMemory<byte>.Empty,
-                NextRunAtUtc: null,
-                CreatedAtUtc: DateTime.UtcNow,
-                FailureCount: 0
-            ),
+            ClaimTestOps.Claimed(jobId: 42, jobRef: JobRef.New(), executionNumber: executionNumber, createdAtUtc: DateTime.UtcNow),
             jobName: "step-host",
             namespaceName: "test",
             namespaceId: 1,

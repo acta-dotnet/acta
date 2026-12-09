@@ -34,6 +34,91 @@ public sealed class WorkerClaimerTests
         Assert.Equal([4], store.Limits);
     }
 
+    [Fact(
+        DisplayName = "An empty claim from a watermark whose horizon is due is followed by a claim from the head, with no idle sleep between"
+    )]
+    public async Task An_empty_claim_from_a_watermark_with_a_due_horizon_claims_from_the_head_at_once()
+    {
+        var (bands, sleptAfterCall) = await EmptyClaimFromAWatermarkAsync(HorizonNow.AddSeconds(-1), TestContext.Current.CancellationToken);
+
+        byte?[] expected = [null, (byte)JobPriorityCode.High, null];
+        Assert.Equal(expected, bands);
+        Assert.DoesNotContain(sleptAfterCall, n => n < 3);
+    }
+
+    [Fact(
+        DisplayName = "An empty claim from a watermark whose horizon is not yet due sleeps before the next claim, as one from the head does"
+    )]
+    public async Task An_empty_claim_from_a_watermark_with_a_later_horizon_sleeps()
+    {
+        var (bands, sleptAfterCall) = await EmptyClaimFromAWatermarkAsync(HorizonNow.AddMinutes(1), TestContext.Current.CancellationToken);
+
+        byte?[] expected = [null, (byte)JobPriorityCode.High, null];
+        Assert.Equal(expected, bands);
+        Assert.Equal(2, sleptAfterCall[0]);
+    }
+
+    private static readonly DateTime HorizonNow = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// One claim of a High row fills the worker's one executor; the claim after it, from that row's watermark, finds
+    /// nothing and answers a horizon at <paramref name="nextReadyAtUtc"/>; the third claim ends the run. Returns each
+    /// claim's band and the claim count at each idle sleep, from the first trial whose second claim started from the
+    /// watermark: one that starts after the head-claim interval seeks from the head and shows nothing.
+    /// </summary>
+    private static async Task<(IReadOnlyList<byte?> Bands, List<int> SleptAfterCall)> EmptyClaimFromAWatermarkAsync(
+        DateTime nextReadyAtUtc,
+        CancellationToken ct
+    )
+    {
+        var guard = Stopwatch.StartNew();
+        while (true)
+        {
+            var trial = await EmptyClaimFromAWatermarkTrialAsync(nextReadyAtUtc, ct);
+            if (trial.Bands[1] is not null || guard.Elapsed >= TimeSpan.FromSeconds(30))
+            {
+                return trial;
+            }
+        }
+    }
+
+    private static async Task<(IReadOnlyList<byte?> Bands, List<int> SleptAfterCall)> EmptyClaimFromAWatermarkTrialAsync(
+        DateTime nextReadyAtUtc,
+        CancellationToken ct
+    )
+    {
+        using var cts = new CancellationTokenSource();
+        var calls = 0;
+        var store = new ClaimStore(_ =>
+        {
+            var n = Interlocked.Increment(ref calls);
+            if (n == 1)
+            {
+                return [ClaimRow(1, JobPriorityCode.High)];
+            }
+            if (n == 2)
+            {
+                return [HorizonRow(nextReadyAtUtc)];
+            }
+            cts.Cancel();
+            return [];
+        });
+        var sleptAfterCall = new List<int>();
+        var wakeup = new IdleWakeup(() =>
+        {
+            lock (sleptAfterCall)
+            {
+                sleptAfterCall.Add(Volatile.Read(ref calls));
+            }
+        });
+        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 1, wakeup: wakeup);
+
+        var run = claimer.RunAsync(cts.Token, cts.Token);
+        registry.Remove(await registry.Claimed.Reader.ReadAsync(ct));
+        await run.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        return (store.Bands, sleptAfterCall);
+    }
+
     [Fact]
     public async Task A_full_claim_arms_prefetch_and_a_short_claim_disarms_it()
     {
@@ -406,27 +491,51 @@ public sealed class WorkerClaimerTests
         }
     }
 
-    private static ClaimJobsRow ClaimRow(long jobId) =>
+    private static ClaimJobsRow ClaimRow(long jobId, JobPriorityCode priority = JobPriorityCode.Normal) =>
         new(
             JobId: jobId,
-            DefinitionId: 1,
-            ExecutionNumber: 1,
-            IdempotencyKey: null,
+            JobRef: JobRef.New(),
             JobKindCode: JobKindCode.Ordinary,
+            DefinitionId: 1,
+            ParentJobId: null,
+            TenantId: null,
             CorrelationKey: null,
             ConcurrencyKey: null,
             InputFormatId: 0,
             Input: null,
-            NextRunAtUtc: DateTime.UtcNow,
-            CreatedAtUtc: DateTime.UtcNow,
-            FailureCount: 0,
-            JobRef: JobRef.New(),
-            TenantId: null,
-            DbNowUtc: DateTime.UtcNow,
-            NextReadyAtUtc: null,
+            EventRecordingCode: EventRecordingCode.Audit,
             LaneId: null,
+            JobPriorityCode: priority,
+            NextRunAtUtc: DateTime.UtcNow,
+            ExecutionNumber: 1,
+            FailureCount: 0,
+            CreatedAtUtc: DateTime.UtcNow,
+            DbNowUtc: DateTime.UtcNow,
+            NextReadyAtUtc: null
+        );
+
+    /// <summary>The sentinel row an empty claim answers: no job, the database clock at <see cref="HorizonNow"/>.</summary>
+    private static ClaimJobsRow HorizonRow(DateTime nextReadyAtUtc) =>
+        new(
+            JobId: null,
+            JobRef: null,
+            JobKindCode: null,
+            DefinitionId: null,
             ParentJobId: null,
-            ScheduleId: null
+            TenantId: null,
+            CorrelationKey: null,
+            ConcurrencyKey: null,
+            InputFormatId: null,
+            Input: null,
+            EventRecordingCode: null,
+            LaneId: null,
+            JobPriorityCode: null,
+            NextRunAtUtc: null,
+            ExecutionNumber: null,
+            FailureCount: null,
+            CreatedAtUtc: null,
+            DbNowUtc: HorizonNow,
+            NextReadyAtUtc: nextReadyAtUtc
         );
 
     [Fact]
@@ -498,7 +607,21 @@ public sealed class WorkerClaimerTests
         var latest = new DateTime(2026, 10, 16, 12, 0, 1, DateTimeKind.Utc);
         ClaimedJob[] claimed = [Claimed(latest.AddMilliseconds(-500)), Claimed(latest), Claimed(latest.AddMilliseconds(-200))];
 
-        Assert.Equal(latest.AddMilliseconds(-100), WorkerClaimer.NextClaimFrom(claimed, asked: 3));
+        Assert.Equal((latest.AddMilliseconds(-10), JobPriorityCode.Normal), WorkerClaimer.NextClaimFrom(claimed, asked: 3));
+    }
+
+    [Fact(DisplayName = "A full claim across bands starts the next one in its lowest band, at that band's latest due instant")]
+    public void A_full_claim_across_bands_starts_the_next_one_in_its_lowest_band()
+    {
+        var latest = new DateTime(2026, 10, 16, 12, 0, 1, DateTimeKind.Utc);
+        ClaimedJob[] claimed =
+        [
+            Claimed(latest, JobPriorityCode.High),
+            Claimed(latest.AddMilliseconds(-50)),
+            Claimed(latest.AddMilliseconds(-30)),
+        ];
+
+        Assert.Equal((latest.AddMilliseconds(-40), JobPriorityCode.Normal), WorkerClaimer.NextClaimFrom(claimed, asked: 3));
     }
 
     [Fact]
@@ -515,36 +638,84 @@ public sealed class WorkerClaimerTests
     }
 
     [Theory(DisplayName = "While claims come back full, a claim starts at each band's head once the head-claim interval passes")]
-    [InlineData(149, false)]
-    [InlineData(150, true)]
+    [InlineData(299, false)]
+    [InlineData(300, true)]
     [InlineData(1000, true)]
     public void A_claim_behind_a_full_one_returns_to_the_head_each_interval(int sinceHeadClaimMs, bool fromHead)
     {
         var watermark = new DateTime(2026, 10, 16, 12, 0, 0, DateTimeKind.Utc);
 
-        Assert.Equal(fromHead, WorkerClaimer.ClaimsFromHead(watermark, TimeSpan.FromMilliseconds(sinceHeadClaimMs)));
+        Assert.Equal(
+            fromHead,
+            WorkerClaimer.ClaimsFromHead(watermark, TimeSpan.FromMilliseconds(sinceHeadClaimMs), TimeSpan.FromMilliseconds(300))
+        );
     }
 
     [Fact(DisplayName = "A claim with no watermark starts at each band's head however recently one did")]
     public void A_claim_with_no_watermark_starts_at_the_head()
     {
-        Assert.True(WorkerClaimer.ClaimsFromHead(null, TimeSpan.Zero));
+        Assert.True(WorkerClaimer.ClaimsFromHead(null, TimeSpan.Zero, TimeSpan.FromSeconds(1)));
     }
 
-    private static ClaimedJob Claimed(DateTime due) =>
+    [Theory(DisplayName = "A claim from the head that finds nothing behind the watermark doubles the interval, up to a second")]
+    [InlineData(150, 300)]
+    [InlineData(600, 1000)]
+    [InlineData(1000, 1000)]
+    public void A_head_claim_that_finds_nothing_behind_the_watermark_backs_off(int intervalMs, int nextMs)
+    {
+        var watermark = new DateTime(2026, 10, 16, 12, 0, 0, DateTimeKind.Utc);
+        ClaimedJob[] claimed = [Claimed(watermark), Claimed(watermark.AddMilliseconds(5))];
+
+        Assert.Equal(
+            TimeSpan.FromMilliseconds(nextMs),
+            WorkerClaimer.NextHeadClaimInterval(TimeSpan.FromMilliseconds(intervalMs), claimed, (watermark, JobPriorityCode.Normal))
+        );
+    }
+
+    [Fact(DisplayName = "A claim from the head that takes a row due before the watermark returns the interval to 150 ms")]
+    public void A_head_claim_that_finds_a_row_behind_the_watermark_shortens_the_interval()
+    {
+        var watermark = new DateTime(2026, 10, 16, 12, 0, 0, DateTimeKind.Utc);
+        ClaimedJob[] claimed = [Claimed(watermark.AddMilliseconds(5)), Claimed(watermark.AddMilliseconds(-1))];
+
+        Assert.Equal(
+            TimeSpan.FromMilliseconds(150),
+            WorkerClaimer.NextHeadClaimInterval(TimeSpan.FromSeconds(1), claimed, (watermark, JobPriorityCode.Normal))
+        );
+    }
+
+    [Fact(DisplayName = "A claim from the head that takes a row in a band below the watermark's returns the interval to 150 ms")]
+    public void A_head_claim_that_takes_a_row_below_the_watermark_band_shortens_the_interval()
+    {
+        var watermark = new DateTime(2026, 10, 16, 12, 0, 0, DateTimeKind.Utc);
+        ClaimedJob[] claimed = [Claimed(watermark.AddMilliseconds(5), JobPriorityCode.High), Claimed(watermark.AddMilliseconds(5))];
+
+        Assert.Equal(
+            TimeSpan.FromMilliseconds(150),
+            WorkerClaimer.NextHeadClaimInterval(TimeSpan.FromSeconds(1), claimed, (watermark, JobPriorityCode.High))
+        );
+    }
+
+    private static ClaimedJob Claimed(DateTime due, JobPriorityCode priority = JobPriorityCode.Normal) =>
         new(
             JobId: 1,
             JobRef: JobRef.New(),
+            Kind: JobKindCode.Ordinary,
             DefinitionId: 1,
+            ParentJobId: null,
             TenantId: null,
-            ExecutionNumber: 1,
             CorrelationKey: null,
             ConcurrencyKey: null,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
+            EventRecording: EventRecordingCode.Audit,
+            LaneId: null,
+            Priority: priority,
             NextRunAtUtc: due,
+            ExecutionNumber: 1,
+            FailureCount: 0,
             CreatedAtUtc: due,
-            FailureCount: 0
+            WaitMs: null
         );
 
     private static IReadOnlyList<RecordingLogger.Entry> ClaimErrors(RecordingLogger log) =>
@@ -559,7 +730,8 @@ public sealed class WorkerClaimerTests
         TimeSpan safetyPoll,
         int executors = Executors,
         int prefetchSlots = 0,
-        TimeSpan? prefetchHandBackDwell = null
+        TimeSpan? prefetchHandBackDwell = null,
+        IWorkerWakeup? wakeup = null
     )
     {
         var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, new("default", []), []));
@@ -577,7 +749,7 @@ public sealed class WorkerClaimerTests
                 options,
                 context,
                 registry,
-                new IdleWakeup(),
+                wakeup ?? new IdleWakeup(),
                 log,
                 prefetchHandBackDwell: prefetchHandBackDwell
             ),
@@ -602,6 +774,7 @@ public sealed class WorkerClaimerTests
     internal sealed class ClaimStore(Func<CancellationToken, IReadOnlyList<ClaimJobsRow>> onClaim)
     {
         private readonly List<int> _limits = [];
+        private readonly List<byte?> _bands = [];
         private int _calls;
 
         public int Calls => Volatile.Read(ref _calls);
@@ -613,6 +786,18 @@ public sealed class WorkerClaimerTests
                 lock (_limits)
                 {
                     return [.. _limits];
+                }
+            }
+        }
+
+        /// <summary>The band each claim was limited to, null for a claim of every band.</summary>
+        public IReadOnlyList<byte?> Bands
+        {
+            get
+            {
+                lock (_limits)
+                {
+                    return [.. _bands];
                 }
             }
         }
@@ -629,19 +814,24 @@ public sealed class WorkerClaimerTests
                     lock (_limits)
                     {
                         _limits.Add(call.Get(ActaSchema.Sql.ClaimLimit));
+                        _bands.Add(call.Get(ActaSchema.Sql.ClaimFromPriority));
                     }
                     return Task.FromResult<object?>(onClaim(ct));
                 }
             ).Services().GetRequiredService<ExecutionOperations>();
     }
 
-    internal sealed class IdleWakeup : IWorkerWakeup
+    /// <summary>Wakes the loop at once each time it goes to sleep, calling <paramref name="onSleep"/> first when one is given.</summary>
+    internal sealed class IdleWakeup(Action? onSleep = null) : IWorkerWakeup
     {
         public ValueTask WakeAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, CancellationToken ct = default) =>
             ValueTask.CompletedTask;
 
-        public ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct) =>
-            ValueTask.FromResult(WorkerWakeupWaitStatus.TimedOut);
+        public ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct)
+        {
+            onSleep?.Invoke();
+            return ValueTask.FromResult(WorkerWakeupWaitStatus.TimedOut);
+        }
     }
 
     internal sealed class RecordingLogger : ILogger

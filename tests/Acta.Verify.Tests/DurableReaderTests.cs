@@ -49,6 +49,10 @@ public sealed class DurableReaderTests
                         result BLOB,
                         modified_at_utc INTEGER
                     );
+                    CREATE TABLE {provider.Table("checkpoints")} (job_id INTEGER, checkpoint_kind_code INTEGER, checkpoint_name TEXT);
+                    CREATE TABLE {provider.Table("events")} (event_code INTEGER);
+                    CREATE TABLE {provider.Table("alerts")} (alert_kind_code INTEGER, resolved_at_utc INTEGER);
+                    CREATE TABLE {provider.Table("locks")} (lock_kind_code INTEGER);
                     INSERT INTO {provider.Table("namespaces")} VALUES (1, 'verify');
                     INSERT INTO {provider.Table("definitions")} VALUES (1, 'sys.alerts'), (2, 'work');
                     -- System job at 500 and background root 400 (with its own child 401 and step) sit ABOVE workload
@@ -72,6 +76,13 @@ public sealed class DurableReaderTests
                     INSERT INTO {provider.Table("steps")} VALUES
                         (400, 'step-1', 100, NULL, 1000),
                         (10,  'step-1', 100, NULL, 2000);
+                    -- One of each handler write the totals count, beside rows they skip: a reserved variable name, a
+                    -- system job's variable, another event, an alert of another kind, a concurrency slot.
+                    INSERT INTO {provider.Table("checkpoints")} VALUES
+                        (10, 10, 'var-1'), (10, 10, 'sys.deadline'), (10, 40, 'sys.progress'), (500, 10, 'var-1');
+                    INSERT INTO {provider.Table("events")} VALUES (15), (15), (14);
+                    INSERT INTO {provider.Table("alerts")} VALUES (40, 1000), (40, NULL), (30, 1000);
+                    INSERT INTO {provider.Table("locks")} VALUES (10), (20);
                     """
                 );
             }
@@ -90,9 +101,9 @@ public sealed class DurableReaderTests
             // Unfinished workload roots excludes sys.alerts (500) and history-0 (400), leaving only root-1 (12).
             Assert.Equal(1L, await reader.UnfinishedRootsAsync(ct, excludeBackground: true));
 
-            // TreeTotals counts child 11 and step-1 on root 10 while excluding background child 401 and step on 400.
-            var (descendants, succeeded, steps) = await reader.TreeTotalsAsync(ct, excludeBackground: true);
-            Assert.Equal((1L, 0L, 1L), (descendants, succeeded, steps));
+            // TreeTotals counts child 11 and step-1 on root 10 while excluding background child 401 and step on 400, and
+            // one of each handler write.
+            Assert.Equal(new TreeTotals(1, 0, 1, 1, 1, 2, 1, 1, 1), await reader.TreeTotalsAsync(ct, excludeBackground: true));
 
             // LiveChildChecks catches executing child 11 under terminal root 10 and skips background child 401.
             var liveChecks = await reader.LiveChildChecksAsync([], ct, excludeBackground: true);

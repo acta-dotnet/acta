@@ -244,24 +244,7 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
 
     // A success with no result, the shape each fact varies.
     private static CompleteExecutionsValues Plain(ClaimedJob job) =>
-        new(
-            job.JobId,
-            job.ExecutionNumber,
-            true,
-            JobPayloadFormat.None.Id,
-            ReadOnlyMemory<byte>.Empty,
-            EventCode.JobExecutionSucceeded,
-            null,
-            null,
-            5,
-            job.WaitMs,
-            null,
-            3600
-        )
-        {
-            HasLane = job.LaneId is not null,
-            HasParent = job.ParentJobId is not null,
-        };
+        new(job, true, JobPayloadFormat.None.Id, ReadOnlyMemory<byte>.Empty, EventCode.JobExecutionSucceeded, null, null, 5, null, 3600);
 
     private async Task<Dictionary<long, CompleteExecutionsRow>> CompleteAsync(
         int workerId,

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -471,20 +472,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         InFlightJobState state = InFlightJobState.Claimed
     ) =>
         new(
-            new ClaimedJob(
-                JobId: jobId,
-                JobRef: JobRef.New(),
-                DefinitionId: 1,
-                TenantId: null,
-                ExecutionNumber: executionNumber,
-                CorrelationKey: null,
-                ConcurrencyKey: null,
-                InputFormatId: 0,
-                Input: ReadOnlyMemory<byte>.Empty,
-                NextRunAtUtc: null,
-                CreatedAtUtc: DateTime.UtcNow,
-                FailureCount: 0
-            ),
+            ClaimTestOps.Claimed(jobId: jobId, jobRef: JobRef.New(), executionNumber: executionNumber, createdAtUtc: DateTime.UtcNow),
             leaseRunway,
             CancellationToken.None
         )

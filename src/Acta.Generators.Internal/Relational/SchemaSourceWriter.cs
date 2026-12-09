@@ -162,10 +162,6 @@ internal static class SchemaSourceWriter
         {
             pkInits.Add("Identity = " + StringLiteral(e.PrimaryKeyIdentity));
         }
-        if (e.PrimaryKeyOptimizeForSequentialKey)
-        {
-            pkInits.Add("OptimizeForSequentialKey = true");
-        }
         if (pkInits.Count > 0)
         {
             sb.Append(" { ").Append(string.Join(", ", pkInits)).Append(" }");
@@ -217,12 +213,14 @@ internal static class SchemaSourceWriter
         sb.AppendLine($"                    IsPrimaryKey: {Bool(c.IsPrimaryKey)},");
         sb.AppendLine($"                    IsIdentity: {Bool(c.IsIdentity)},");
         sb.AppendLine($"                    IdentityCache: {c.IdentityCache.ToString(CultureInfo.InvariantCulture)},");
+        sb.AppendLine($"                    IdentityRanged: {Bool(c.IdentityRanged)},");
         sb.AppendLine($"                    IsConcurrencyToken: {Bool(c.IsConcurrencyToken)},");
         sb.AppendLine($"                    EnumTypeName: {StringLiteral(c.EnumTypeName)},");
         sb.AppendLine($"                    CodeKind: {StringLiteral(c.CodeKind)},");
         sb.AppendLine($"                    ClrPropertyName: {StringLiteral(c.ClrPropertyName)},");
         sb.AppendLine($"                    Generated: {StringLiteral(c.Generated)},");
-        sb.AppendLine($"                    CaseExact: {Bool(c.CaseExact)}),");
+        sb.AppendLine($"                    CaseExact: {Bool(c.CaseExact)},");
+        sb.AppendLine($"                    SqlServerWholeSeconds: {Bool(c.SqlServerWholeSeconds)}),");
         sb.AppendLine($"                \"p_{c.ColumnName}\");");
     }
 
@@ -237,17 +235,17 @@ internal static class SchemaSourceWriter
         sb.AppendLine($"                        Usage: {StringLiteral(ix.Usage)},");
         sb.Append($"                        IsUnique: {Bool(ix.IsUnique)})");
         var inits = new List<string>(3);
-        if (ix.OptimizeForSequentialKey)
-        {
-            inits.Add("OptimizeForSequentialKey = true");
-        }
-        if (ix.SqlServerFilter is not null)
-        {
-            inits.Add("SqlServerFilter = " + StringLiteral(ix.SqlServerFilter));
-        }
         if (ix.OmitWhenPrimaryKeyLeads)
         {
             inits.Add("OmitWhenPrimaryKeyLeads = true");
+        }
+        if (ix.SqlServerFillFactor > 0)
+        {
+            inits.Add("SqlServerFillFactor = " + ix.SqlServerFillFactor.ToString(CultureInfo.InvariantCulture));
+        }
+        if (ix.Dialects.Length > 0)
+        {
+            inits.Add("Dialects = new string[] { " + QuotedList(ix.Dialects) + " }");
         }
         if (inits.Count > 0)
         {

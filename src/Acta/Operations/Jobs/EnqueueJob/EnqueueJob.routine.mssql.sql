@@ -132,22 +132,11 @@ BEGIN
                     END;
             END;
 
-        -- Serialize every keyed writer on an exact key app-lock + UPDLOCK seek (no HOLDLOCK range locks,
-        -- so adjacent keys never block and caller-tx and Acta-owned writers share one lock protocol).
+        -- A keyed writer seeks its key under UPDLOCK with no range lock, so adjacent keys never block: a stored key,
+        -- committed or not, is found or waited for. Two writers inserting one new key at once is a rare race the unique
+        -- index settles; the CATCH below turns the loser's error into 51205, which is retried like a deadlock.
         IF @p_idempotency_key IS NOT NULL
             BEGIN
-                DECLARE @dedup_lock NVARCHAR(255) = CONCAT(
-                    N'{{schema}}.dedup:',
-                    CASE WHEN @p_parent_job_id IS NULL THEN CONCAT(N'n', @ns_id) ELSE CONCAT(N'p', @p_parent_job_id) END,
-                    N':',
-                    @p_idempotency_key
-                );
-                DECLARE @dedup_lock_result INT;
-                -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
-                EXEC @dedup_lock_result = sp_getapplock @dedup_lock, 'Exclusive', 'Transaction', -1;
-                IF @dedup_lock_result < 0
-                    THROW 51205, 'ACTA:DEDUP_LOCK:The idempotency key lock was not granted (deadlock victim or cancelled).', 1;
-
                 IF @p_parent_job_id IS NOT NULL
                     BEGIN
                         SELECT
@@ -287,8 +276,10 @@ BEGIN
 
         IF @existing_id IS NULL
             BEGIN
+                -- Drawn as the column's default draws it (docs/sql-internals.md, "Job and event ids"): SCOPE_IDENTITY sees no sequence.
+                SET @job_id = (@@SPID & 63) * CAST(100000000000000 AS BIGINT) + NEXT VALUE FOR {{schema}}.jobs_job_id_seq;
                 INSERT INTO {{schema}}.jobs (
-                    job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
+                    job_id, job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
                     idempotency_key, correlation_key,
                     namespace_id, definition_id, tenant_id,
                     input_format_id, input,
@@ -296,7 +287,7 @@ BEGIN
                     created_at_utc
                 )
                 VALUES (
-                    10 /* JobKindCode.Ordinary */, @p_job_ref, @lineage, @p_parent_job_id,
+                    @job_id, 10 /* JobKindCode.Ordinary */, @p_job_ref, @lineage, @p_parent_job_id,
                     @p_idempotency_key, COALESCE(@p_correlation_key, @parent_corr),
                     @ns_id, @def_id,
                     CASE
@@ -311,8 +302,6 @@ BEGIN
                     @p_concurrency_key, @def_event_recording,
                     @now
                 );
-
-                SET @job_id = SCOPE_IDENTITY();
             END;
 
         IF @job_id IS NOT NULL
@@ -375,6 +364,13 @@ BEGIN
     BEGIN CATCH
         IF @entry_trancount = 0 AND XACT_STATE() <> 0
             ROLLBACK TRANSACTION;
+        -- Another writer inserted the same new key first: retried like a deadlock, the call finds its job.
+        IF ERROR_NUMBER() IN (2601, 2627)
+            AND (
+                ERROR_MESSAGE() LIKE N'%''ux[_]jobs[_]idempotency[_]key[_]root''%'
+                OR ERROR_MESSAGE() LIKE N'%''ux[_]jobs[_]idempotency[_]key[_]child''%'
+            )
+            THROW 51205, 'ACTA:DEDUP_RACE:Another transaction stored the idempotency key first.', 1;
         THROW;
     END CATCH;
 END;

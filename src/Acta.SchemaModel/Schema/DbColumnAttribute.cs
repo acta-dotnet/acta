@@ -44,6 +44,18 @@ internal sealed class DbColumnAttribute : Attribute
     public int IdentityCache { get; init; }
 
     /// <summary>
+    /// On SQL Server the identity draws its values in session ranges (docs/sql-internals.md, "Job and event ids"). The
+    /// PostgreSQL family and SQLite keep one ascending identity.
+    /// </summary>
+    public bool IdentityRanged { get; init; }
+
+    /// <summary>
+    /// SQL Server keeps this <see cref="DbKind.UtcInstant"/> to the whole second, as <c>datetime2(0)</c>
+    /// (docs/sql-internals.md, "Job and event ids"). PostgreSQL and SQLite keep their full precision.
+    /// </summary>
+    public bool SqlServerWholeSeconds { get; init; }
+
+    /// <summary>
     /// Server-side default. <see cref="DbDefault.None"/> emits no DEFAULT clause (caller supplies the
     /// value at INSERT); any other value renders the provider-native DEFAULT clause (mapping table on
     /// <see cref="DbDefault"/>). The generator emits <c>ACTA0403</c> on

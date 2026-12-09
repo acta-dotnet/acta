@@ -1,3 +1,4 @@
+using Acta.Tests.Conformance.Testing;
 using Xunit;
 
 namespace Acta.Tests.Execution;
@@ -88,19 +89,5 @@ public class FailureCountSaturationTests
             Backoff = "0s",
         };
 
-    private static ClaimedJob Job(int failureCount) =>
-        new(
-            JobId: 1,
-            JobRef: default,
-            DefinitionId: 1,
-            TenantId: null,
-            ExecutionNumber: 1,
-            CorrelationKey: null,
-            ConcurrencyKey: null,
-            InputFormatId: 0,
-            Input: ReadOnlyMemory<byte>.Empty,
-            NextRunAtUtc: null,
-            CreatedAtUtc: default,
-            FailureCount: failureCount
-        );
+    private static ClaimedJob Job(int failureCount) => ClaimTestOps.Claimed(failureCount: failureCount);
 }

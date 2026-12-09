@@ -36,7 +36,7 @@ public sealed class StartJobStepRaceSpec : ActaRuntimeTestBase<ConformanceFixtur
             ct
         );
 
-        // The first start opens the step and holds it to commit. On SQL Server the second waits on the step's own lock
+        // The first start opens the step and holds it to commit. On SQL Server the second waits on the job's row
         // before it reads; on PostgreSQL it reads no row, and its insert waits on the first one's.
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var holder = await connection.BeginTransactionAsync(ct);
@@ -53,8 +53,7 @@ public sealed class StartJobStepRaceSpec : ActaRuntimeTestBase<ConformanceFixtur
         }
 
         var second = Services.GetRequiredService<ExecutionOperations>().StartJobStepAsync(job, StepName, atMostOnce: false, ct);
-        var kind = Db.Provider == DbProvider.SqlServer ? LockWait.ApplicationLock : LockWait.Row;
-        await LockWaitProbe.WaitAsync(Db, "start_job_step", kind, second, holder, ct);
+        await LockWaitProbe.WaitAsync(Db, "start_job_step", LockWait.Row, second, holder, ct);
         await holder.CommitAsync(ct);
 
         Assert.Equal(StartJobStepOutcomeCode.InvokeAgain, (await second).Outcome);

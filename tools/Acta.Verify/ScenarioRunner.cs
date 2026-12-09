@@ -596,7 +596,8 @@ public static class ScenarioRunner
                     StorageCases.PrepareBackgroundAsync(plan, scenario, state, jobs, resources, background, ct)
                 : null,
             background > 0 ? (state, population, ct) => StorageCases.CheckBackgroundAsync(state, scenario, population, ct) : null,
-            redis?.Configuration
+            redis?.Configuration,
+            scenario.PausesJobs
         );
     }
 }

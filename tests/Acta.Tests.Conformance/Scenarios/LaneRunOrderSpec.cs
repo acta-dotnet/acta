@@ -130,7 +130,8 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         var batch = (await Jobs.EnqueueJobsAsync([Step(lane, "b"), Step(other, "x"), Step(lane, "c")], ct)).Jobs;
 
-        // Batch order and id order agree inside one batch, so this pins the numbering, not a rule that reads ids.
+        // A batch numbers its lane members in batch order, whatever ids it drew, so this pins the numbering, not a rule
+        // that reads ids.
         long[] positions = [await PositionAsync(head, ct), await PositionAsync(batch[0], ct), await PositionAsync(batch[2], ct)];
         Assert.Equal([1L, 2L, 3L], positions);
         Assert.Equal(1L, await PositionAsync(batch[1], ct));

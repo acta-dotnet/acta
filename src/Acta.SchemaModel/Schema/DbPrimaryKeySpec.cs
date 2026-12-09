@@ -30,12 +30,6 @@ internal sealed class DbPrimaryKeySpec
     /// </summary>
     public string? Identity { get; init; }
 
-    /// <summary>
-    /// <c>true</c> when <see cref="DbPrimaryKeyAttribute.OptimizeForSequentialKey"/> opts the
-    /// clustered PK into SQL Server <c>OPTIMIZE_FOR_SEQUENTIAL_KEY = ON</c>; no-op elsewhere.
-    /// </summary>
-    public bool OptimizeForSequentialKey { get; init; }
-
     /// <summary>Whether <paramref name="effectiveColumns"/> begins with <paramref name="prefix"/> in column order.</summary>
     public static bool LeadsWith(IReadOnlyList<string> effectiveColumns, IReadOnlyList<string> prefix)
     {

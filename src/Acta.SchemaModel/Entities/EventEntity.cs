@@ -18,8 +18,7 @@ namespace Acta;
     Name = "pk_events",
     Columns = ["namespace_id", "created_at_utc", "event_id"],
     SqlServerColumns = ["worker_id", "namespace_id", "created_at_utc", "event_id"],
-    Identity = "event_id",
-    OptimizeForSequentialKey = true
+    Identity = "event_id"
 )]
 [DbIndex(
     Name = "ix_events_lineage_timeline",
@@ -27,28 +26,38 @@ namespace Acta;
     Filter = "lineage_root_job_id IS NOT NULL",
     Usage = "read_api"
 )]
+// The events the alert projector reads: failures, and the successes past a first attempt, so the success most attempts
+// end in enters no index, having no failure to resolve. SQL Server takes no OR in a filtered index
+// (DbIndexAttribute.Filter), so there the set splits in two halves that ListAlertableEvents merges in cursor order.
 [DbIndex(
     Name = "ix_events_alertable",
     Columns = ["namespace_id", "created_at_utc", "execution_number", "event_id"],
     Include = ["event_code"],
     Filter = "entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1))",
-    SqlServerFilter = "entity_code = 4 AND event_code IN (9, 10, 11, 13)",
-    OptimizeForSequentialKey = true,
+    Dialects = ["pg", "sqlite"],
     Usage = "alert_raise"
 )]
 [DbIndex(
-    Name = "ix_events_namespace_timeline",
-    Columns = ["namespace_id", "event_code", "created_at_utc", "event_id"],
-    OptimizeForSequentialKey = true,
-    Usage = "read_api"
+    Name = "ix_events_alertable_failures",
+    Columns = ["namespace_id", "created_at_utc", "execution_number", "event_id"],
+    Filter = "entity_code = 4 AND event_code IN (9, 10, 13)",
+    Dialects = ["mssql"],
+    Usage = "alert_raise"
 )]
+[DbIndex(
+    Name = "ix_events_alertable_successes",
+    Columns = ["namespace_id", "created_at_utc", "execution_number", "event_id"],
+    Filter = "entity_code = 4 AND event_code = 11 AND execution_number > 1",
+    Dialects = ["mssql"],
+    Usage = "alert_raise"
+)]
+[DbIndex(Name = "ix_events_namespace_timeline", Columns = ["namespace_id", "event_code", "created_at_utc", "event_id"], Usage = "read_api")]
 [DbIndex(Name = "ix_events_entity_timeline", Columns = ["entity_code", "entity_id", "created_at_utc", "event_id"], Usage = "read_api")]
 [DbIndex(
     Name = "ix_events_namespace_created",
     Columns = ["namespace_id", "created_at_utc", "event_id"],
     Descending = ["created_at_utc", "event_id"],
     OmitWhenPrimaryKeyLeads = true,
-    OptimizeForSequentialKey = true,
     Usage = "dashboard_grid"
 )]
 [DbIndex(

@@ -15,6 +15,8 @@
     "throughput-16-workers-one-namespace",
     "throughput-32-executors",
     "three-steps",
+    "ten-steps",
+    "hundred-steps",
     "retries",
     "cpu-work",
     "payload-256b",
@@ -32,7 +34,7 @@
     "hot-lane",
     "hot-concurrency-key",
     "soak",
-    "endurance-10m",
+    "endurance-1h",
     "competitive-parity",
     "overload-then-recover",
     "checkpoint-depths",
@@ -112,7 +114,7 @@
     "soak": {
       "seconds": 60
     },
-    "endurance-10m": {
+    "endurance-1h": {
       "seconds": 20
     },
     "competitive-parity": {

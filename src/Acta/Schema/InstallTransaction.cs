@@ -4,14 +4,16 @@ using System.Data.Common;
 namespace Acta;
 
 /// <summary>
-/// How an install's one transaction runs: the level it begins at, what the provider runs first inside it, whether it
-/// commits as a statement under <see cref="SchemaMigrations.CommandTimeoutSeconds"/> rather than through the driver, and
-/// whether DDL postconditions must be verified after commit (CockroachDB materializes deferred schema mutations at commit).
+/// How an install's one transaction runs: the level it begins at, what the provider runs first inside it, what it runs
+/// last when the install applied a migration (given the schema name), whether it commits as a statement under
+/// <see cref="SchemaMigrations.CommandTimeoutSeconds"/> rather than through the driver, and whether DDL postconditions
+/// must be verified after commit (CockroachDB materializes deferred schema mutations at commit).
 /// </summary>
 internal sealed class InstallTransaction
 {
     public readonly IsolationLevel Isolation;
     public readonly Func<DbTransaction, CancellationToken, Task>? PrepareAsync;
+    public readonly Func<string, CancellationToken, Task>? FinishAsync;
     public readonly bool CommitAsStatement;
     public readonly bool VerifyAfterCommit;
 
@@ -19,11 +21,13 @@ internal sealed class InstallTransaction
         IsolationLevel Isolation,
         Func<DbTransaction, CancellationToken, Task>? PrepareAsync,
         bool CommitAsStatement,
-        bool VerifyAfterCommit = false
+        bool VerifyAfterCommit = false,
+        Func<string, CancellationToken, Task>? FinishAsync = null
     )
     {
         this.Isolation = Isolation;
         this.PrepareAsync = PrepareAsync;
+        this.FinishAsync = FinishAsync;
         this.CommitAsStatement = CommitAsStatement;
         this.VerifyAfterCommit = VerifyAfterCommit;
     }

@@ -8,8 +8,8 @@ using NpgsqlTypes;
 namespace Acta.Postgres;
 
 /// <summary>
-/// PostgreSQL <see cref="ISqlDialect"/>: pooled <see cref="NpgsqlConnection"/> instances with default
-/// <c>Max Auto Prepare=64</c>, generic parameter coercion, and zero-LINQ routine binding.
+/// PostgreSQL <see cref="ISqlDialect"/>: pooled <see cref="NpgsqlConnection"/> instances with Acta's connection
+/// defaults (<see cref="ApplyConnectionDefaults"/>), generic parameter coercion, and zero-LINQ routine binding.
 /// </summary>
 internal sealed partial class PostgresDialect : ISqlDialect
 {
@@ -54,22 +54,33 @@ internal sealed partial class PostgresDialect : ISqlDialect
         new NpgsqlConnection(
             string.IsNullOrWhiteSpace(connectionString)
                 ? connectionString
-                : _effectiveConnectionStrings.GetOrAdd(connectionString, static cs => ApplyAutoPrepareDefault(cs))
+                : _effectiveConnectionStrings.GetOrAdd(connectionString, static cs => ApplyConnectionDefaults(cs))
         );
 
     /// <summary>
-    /// Enables statement auto-prepare by default so hot routines skip parse and describe overhead. Callers behind a
-    /// transaction pooler that disallows prepared statements keep control by passing <c>Max Auto Prepare=0</c>.
+    /// Acta's connection-string defaults, each kept when the string sets it: <c>Max Auto Prepare=64</c>, so hot
+    /// routines skip parse and describe (pass <c>Max Auto Prepare=0</c> behind a pooler without prepared statements),
+    /// and <c>No Reset On Close=true</c>, because Acta leaves no session state on its connections and the reset can
+    /// mask a committed command (docs/sql-internals.md, "Transaction and retry ownership").
     /// </summary>
-    internal static string ApplyAutoPrepareDefault(string connectionString)
+    internal static string ApplyConnectionDefaults(string connectionString)
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
-        if (builder.ShouldSerialize("Max Auto Prepare"))
+        var setsAutoPrepare = builder.ShouldSerialize("Max Auto Prepare");
+        var setsReset = builder.ShouldSerialize("No Reset On Close");
+        if (setsAutoPrepare && setsReset)
         {
             return connectionString;
         }
 
-        builder.MaxAutoPrepare = DefaultMaxAutoPrepare;
+        if (!setsAutoPrepare)
+        {
+            builder.MaxAutoPrepare = DefaultMaxAutoPrepare;
+        }
+        if (!setsReset)
+        {
+            builder.NoResetOnClose = true;
+        }
         return builder.ConnectionString;
     }
 

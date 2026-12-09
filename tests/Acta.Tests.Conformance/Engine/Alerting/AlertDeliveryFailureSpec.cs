@@ -587,48 +587,13 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
     // references its job, so the context is built on a job this spec seeds in its own namespace rather
     // than on a borrowed id: on a fresh shared schema the borrowed row need not exist yet, and on a
     // long-lived one a retention pass can have purged it.
-    private long? _slotJobId;
+    private ExecutionFence? _slotFence;
 
     // The stand-in slot stands executing its first attempt, so the projector's checkpoint writes pass the execution fence.
     private async Task<RuntimeJobContext> BuildAlertsCtxAsync(CancellationToken ct)
     {
-        if (_slotJobId is null)
-        {
-            _slotJobId = (await Seeder.SeedJobAsync(TestNamespaceId, ct: ct)).JobId;
-            await ExecutionFenceStaging.ExecutingAsync(Db, _slotJobId.Value, ct);
-        }
-
-        var slot = new ClaimedJob(
-            JobId: _slotJobId.Value,
-            JobRef: default,
-            DefinitionId: 0,
-            TenantId: null,
-            ExecutionNumber: 1,
-            CorrelationKey: null,
-            ConcurrencyKey: null,
-            InputFormatId: 0,
-            Input: ReadOnlyMemory<byte>.Empty,
-            NextRunAtUtc: null,
-            CreatedAtUtc: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            FailureCount: 0
-        );
-        return new RuntimeJobContext(
-            slot,
-            jobName: "sys.alerts",
-            namespaceName: TestNamespace,
-            namespaceId: TestNamespaceId,
-            leaseTtlSeconds: 180,
-            jobOperations: Services.GetRequiredService<JobsOperations>(),
-            signals: Services.GetRequiredService<SignalsOperations>(),
-            alerts: Services.GetRequiredService<AlertsOperations>(),
-            executionStore: Services.GetRequiredService<ExecutionOperations>(),
-            serializers: Services.GetRequiredService<IJobPayloadSerializerRegistry>(),
-            locks: Services.GetRequiredService<LocksOperations>(),
-            ct: ct,
-            firing: null,
-            deadlineAtUtc: null,
-            workerId: JobStateStaging.StagedWorkerId
-        );
+        _slotFence ??= await ExecutionFenceStaging.ExecutingAsync(Db, (await Seeder.SeedJobAsync(TestNamespaceId, ct: ct)).JobId, ct);
+        return AlertTestOps.BuildAlertsContext(Services, TestNamespace, TestNamespaceId, _slotFence.Value, ct);
     }
 
     // --- Inner types ---

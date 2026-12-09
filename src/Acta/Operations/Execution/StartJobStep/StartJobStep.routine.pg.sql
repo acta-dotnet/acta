@@ -86,8 +86,7 @@ BEGIN
             RETURN;
         END IF;
 
-        -- A concurrent first start inserted the step first: read it as a replay would, as SQL Server's step lock
-        -- queues this caller behind that insert.
+        -- A concurrent first start inserted the step first: read it as a replay would.
         SELECT
             a.step_status_code,
             a.version AS step_version,

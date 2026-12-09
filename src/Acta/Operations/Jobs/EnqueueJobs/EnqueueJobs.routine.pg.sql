@@ -81,11 +81,17 @@ DECLARE
     s_held_id BIGINT [];
     s_held_ref UUID [];
     v_root_ids BIGINT [];
+    -- A plain batch's distinct routes, resolved once: element i of every array is one route.
+    r_namespace_name VARCHAR [];
+    r_job_name VARCHAR [];
+    r_namespace_id INT4 [];
+    r_definition_id INT4 [];
+    r_event_recording_code SMALLINT [];
+    r_job_priority_code SMALLINT [];
 BEGIN
-
     batch_count := COALESCE(array_length(p_b_ordinal, 1), 0);
 
-    -- A plain batch (the binder marks one with only unkeyed, untagged, unlaned, tenantless root rows) validates
+    -- A plain batch (the binder marks one with only unkeyed, untagged, unlaned, tenantless root rows) resolves its
     -- distinct routes once and inserts jobs and jobs_state in one statement when no definition supplies a default lane.
     IF p_plain AND p_parent_execution_number IS NULL THEN
         SELECT
@@ -94,8 +100,15 @@ BEGIN
             COUNT(*) FILTER (WHERE ns.namespace_status_code = 10 /* NamespaceStatusCode.Active */),
             COUNT(*) FILTER (WHERE jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */),
             COUNT(*) FILTER (WHERE jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */),
-            COUNT(*) FILTER (WHERE jd.lane_name IS NOT NULL)
-        INTO route_count, resolved_count, ns_active_count, retired_count, tenant_req_count, laned_count
+            COUNT(*) FILTER (WHERE jd.lane_name IS NOT NULL),
+            array_agg(r.namespace_name),
+            array_agg(r.job_name),
+            array_agg(ns.namespace_id),
+            array_agg(jd.definition_id),
+            array_agg(jd.event_recording_code_effective),
+            array_agg(jd.job_priority_code_effective)
+        INTO route_count, resolved_count, ns_active_count, retired_count, tenant_req_count, laned_count,
+            r_namespace_name, r_job_name, r_namespace_id, r_definition_id, r_event_recording_code, r_job_priority_code
         FROM (
             SELECT DISTINCT b.namespace_name, b.job_name
             FROM unnest(p_b_namespace_name, p_b_job_name) AS b(namespace_name, job_name)
@@ -127,24 +140,7 @@ BEGIN
 
         IF laned_count = 0 THEN
             RETURN QUERY
-            WITH routes AS (
-                SELECT
-                    ns.namespace_name,
-                    jd.definition_name,
-                    ns.namespace_id,
-                    jd.definition_id,
-                    jd.event_recording_code_effective,
-                    jd.job_priority_code_effective
-                FROM (
-                    SELECT DISTINCT b.namespace_name, b.job_name
-                    FROM unnest(p_b_namespace_name, p_b_job_name) AS b(namespace_name, job_name)
-                ) d
-                INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = d.namespace_name
-                INNER JOIN {{schema}}.definitions jd
-                    ON jd.namespace_id = ns.namespace_id
-                    AND jd.definition_name = d.job_name
-            ),
-            batch AS (
+            WITH batch AS (
                 SELECT
                     b.ordinal,
                     b.job_ref,
@@ -154,8 +150,8 @@ BEGIN
                     b.input_format_id,
                     b.input,
                     b.concurrency_key,
-                    r.event_recording_code_effective AS event_recording_code,
-                    COALESCE(b.priority_override, r.job_priority_code_effective) AS job_priority_code,
+                    r.event_recording_code,
+                    COALESCE(b.priority_override, r.job_priority_code) AS job_priority_code,
                     COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc
                 FROM unnest(
                     p_b_ordinal, p_b_job_ref, p_b_namespace_name, p_b_job_name,
@@ -166,7 +162,10 @@ BEGIN
                     correlation_key, priority_override,
                     input_format_id, input, concurrency_key,
                     next_run_at_utc, delay_seconds)
-                INNER JOIN routes r ON r.namespace_name = b.namespace_name AND r.definition_name = b.job_name
+                INNER JOIN unnest(
+                    r_namespace_name, r_job_name, r_namespace_id, r_definition_id, r_event_recording_code, r_job_priority_code
+                ) AS r(namespace_name, job_name, namespace_id, definition_id, event_recording_code, job_priority_code)
+                    ON r.namespace_name = b.namespace_name AND r.job_name = b.job_name
                 ORDER BY b.ordinal
             ),
             inserted_jobs AS (
@@ -203,6 +202,12 @@ BEGIN
                 FROM batch b
                 RETURNING jobs.job_id, jobs.job_ref
             ),
+            -- Read twice below, so built once: each stored job beside its batch row.
+            landed AS (
+                SELECT i.job_id, b.ordinal, b.job_ref, b.namespace_id, b.job_priority_code, b.next_run_at_utc
+                FROM inserted_jobs i
+                INNER JOIN batch b ON b.job_ref = i.job_ref
+            ),
             state_insert AS (
                 INSERT INTO {{schema}}.jobs_state (
                     job_id,
@@ -218,31 +223,29 @@ BEGIN
                     modified_at_utc,
                     version)
                 SELECT
-                    i.job_id,
-                    b.namespace_id,
+                    l.job_id,
+                    l.namespace_id,
                     NULL,
                     NULL,
                     10 /* JobStatusCode.Ready */,
-                    b.job_priority_code,
-                    b.next_run_at_utc,
+                    l.job_priority_code,
+                    l.next_run_at_utc,
                     0,
                     0,
                     NULL,
                     now(),
                     0
-                FROM inserted_jobs i
-                INNER JOIN batch b ON b.job_ref = i.job_ref
-                ORDER BY i.job_id
+                FROM landed l
+                ORDER BY l.job_id
                 RETURNING 1
             )
             SELECT
-                b.ordinal,
-                i.job_id,
-                i.job_ref,
+                l.ordinal,
+                l.job_id,
+                l.job_ref,
                 1 /* EnqueueJobAction.Inserted */::INT4
-            FROM inserted_jobs i
-            INNER JOIN batch b ON b.job_ref = i.job_ref
-            ORDER BY b.ordinal;
+            FROM landed l
+            ORDER BY l.ordinal;
             RETURN;
         END IF;
     END IF;

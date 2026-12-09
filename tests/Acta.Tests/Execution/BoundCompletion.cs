@@ -18,7 +18,8 @@ internal sealed record BoundCompletion(
     DateTime? RescheduleResumeAtUtc,
     byte? HandlerStatusCode,
     JobStatusCode? FinalStatus,
-    int? FailureCount
+    int? FailureCount,
+    bool AlertsEnabled
 )
 {
     /// <summary>
@@ -56,7 +57,8 @@ internal sealed record BoundCompletion(
             Number(row, "reschedule_resume_at_utc") is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime : null,
             (byte?)Number(row, "handler_job_status_code"),
             (JobStatusCode?)Number(row, "final_job_status_code"),
-            (int?)Number(row, "failure_count")
+            (int?)Number(row, "failure_count"),
+            row.GetProperty("alerts_enabled").GetBoolean()
         );
 
     private static long? Number(JsonElement row, string name) =>

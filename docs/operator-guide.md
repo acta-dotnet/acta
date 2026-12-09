@@ -11,7 +11,7 @@ interval arithmetic (`DATEADD`), and on SQLite write `acta_` for `acta.`, since 
 schema is the prefix of each view's name in the database file. A SQLite view shows its `_utc` columns as ISO 8601 UTC text (`2026-11-08T09:30:00.123Z`),
 which sorts in time order and compares against `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')`; the ledger
 tables keep Unix epoch milliseconds. A stored instant holds microseconds on PostgreSQL and milliseconds on SQL
-Server and SQLite.
+Server and SQLite, except `retention_until_utc` on SQL Server, which holds whole seconds.
 
 The job's `jobs_state` row stores current state. Job events explain transitions. Use the CLI, API,
 dashboard, or a SQL query over the events timeline to find why.
@@ -579,14 +579,14 @@ In production a deploy step applies Acta's migrations, never application startup
 | --- | --- |
 | Development | `MigrateOnStartup = true`: startup creates the database if it is missing, then applies. |
 | Deploy step | `<app> jobs migrate`, or `{Provider}Migrations.ApplyAsync` from code. A server database must exist; SQLite creates the file. |
-| A DBA | The script for your provider: [`schema-pg.sql`](./reference/schema-pg.sql), [`schema-mssql.sql`](./reference/schema-mssql.sql), [`schema-sqlite.sql`](./reference/schema-sqlite.sql). |
+| A DBA | The script for your provider: [`schema-pg.sql`](./reference/schema-pg.sql) (PostgreSQL and YugabyteDB), [`schema-cockroach.sql`](./reference/schema-cockroach.sql), [`schema-mssql.sql`](./reference/schema-mssql.sql), [`schema-sqlite.sql`](./reference/schema-sqlite.sql). |
 
 `jobs migrate` runs your app with its own `Use{Provider}` options, so it migrates the connection string and schema the workers use, and then deploys the app's jobs ([Deploying jobs](#deploying-jobs)). It is a verb of the [built-in control CLI](#built-in-control-cli), so the host calls `j.AddCli()` inside `UseActa(...)`; without that call the same command line starts the workers. Hand it the deploy login through configuration and run it before the new build starts. The example assumes the app reads its connection string with `GetConnectionString("acta")`, as the [wiring shape](./developer-guide.md#wiring-shape) does:
 
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261207211814_init to schema acta
+applied M20261209162509_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -600,7 +600,7 @@ namespace billing: 1.6.1+b81d04e (Production)
 - A verb runs while your host starts, and the process exits when it is done. A hosted service registered before `UseActa` has started by then and is ended without a stop, and one registered after it never starts, so register Acta before any service that should not run for a verb.
 - A separate tool calls `await PostgresMigrations.ApplyAsync(connectionString, schema: "acta")`, or `SqlServerMigrations` or `SqliteMigrations`, which returns the names it applied. It applies the schema and deploys no job: `jobs deploy` does that.
 - From 1.0.0 a rollback is safe: an older build runs against the newer schema, and its `jobs migrate` changes nothing.
-- The provider's schema script re-creates every routine and view on each run, so re-running it is safe; run it with a client that stops at the first error (`psql -v ON_ERROR_STOP=1`, `ysqlsh -v ON_ERROR_STOP=1`, `cockroach sql --set=errexit=true`, `sqlcmd -b`, `sqlite3 -bail`). An older release's script stops before it changes a database a newer release upgraded. On YugabyteDB, completed DDL survives a failed script and a re-run finishes idempotently. On CockroachDB, prefer `jobs migrate` (which unlocks existing `schema_locked` Acta tables beforehand and restores `schema_locked = true` afterward, around one `SERIALIZABLE` transaction with `autocommit_before_ddl = off`); for a manual `schema-pg.sql` run, ensure the session has `autocommit_before_ddl = on` (the default) so re-runs stay idempotent over `schema_locked` tables, expect an auto-commit notice and a harmless `25P01` warning at `COMMIT`, and run only one installer at a time because the auto-commit releases the lock early.
+- The provider's schema script re-creates every routine and view on each run, so re-running it is safe; run it with a client that stops at the first error (`psql -v ON_ERROR_STOP=1`, `ysqlsh -v ON_ERROR_STOP=1`, `cockroach sql --set=errexit=true`, `sqlcmd -b`, `sqlite3 -bail`). An older release's script stops before it changes a database a newer release upgraded. On YugabyteDB, completed DDL survives a failed script and a re-run finishes idempotently. On CockroachDB, prefer `jobs migrate` (which unlocks existing `schema_locked` Acta tables beforehand and restores `schema_locked = true` afterward, around one `SERIALIZABLE` transaction with `autocommit_before_ddl = off`); for a manual run of `schema-cockroach.sql`, ensure the session has `autocommit_before_ddl = on` (the default) so re-runs stay idempotent over `schema_locked` tables, expect an auto-commit notice and a harmless `25P01` warning at `COMMIT`, and run only one installer at a time because the auto-commit releases the lock early.
 - On SQL Server, every install, the script included, refuses a system database and never changes the settings of a database that already exists. Only `MigrateOnStartup`, when it creates the database, turns `READ_COMMITTED_SNAPSHOT` on in it, as EF Core does. Acta runs with it on or off; turning it on yourself waits for every other session to leave the database, so do it in a maintenance window.
 - On PostgreSQL, SQL Server, and SQLite (and under `jobs migrate` on CockroachDB), a migration runs in one transaction under an exclusive schema lock: on a live system it briefly blocks the statements it collides with, and jobs wait rather than fail. On YugabyteDB and manual CockroachDB script runs, DDL commits per statement as noted above. On a multi-node YugabyteDB cluster, `jobs migrate` and `PostgresMigrations.ApplyAsync` wait for every reachable host listed in the connection string to observe the new catalog version before returning; if workers connect through a single load-balancer VIP instead of listing each node in `Host=...`, allow one master heartbeat (~1-2 s) after migration before routing traffic to other nodes.
 - Every start checks that the database has a history row for each migration the build ships, and fails naming the three ways above if not. Rows the build does not know are fine, so an older worker runs against a newer database. A hand-edited object is not detected.
@@ -793,6 +793,10 @@ PostgreSQL:
   when the connection string leaves `Max Auto Prepare` unset. Override the limit or disable it explicitly
   with `Max Auto Prepare=0` behind PgBouncer in transaction mode unless PgBouncer is 1.21 or later with
   `max_prepared_statements` set.
+- Acta also sets `No Reset On Close=true` when the connection string leaves it unset. Acta leaves no
+  session state on its connections, so the reset Npgsql would send before each reuse of a pooled connection
+  only costs time. Keep it on YugabyteDB, where that reset can fail while the command behind it still
+  commits.
 
 SQL Server:
 
@@ -801,8 +805,8 @@ SQL Server:
 - Consider `ALTER DATABASE ... SET AUTO_UPDATE_STATISTICS_ASYNC ON`. Acta's tables grow quickly, and
   a synchronous statistics refresh makes the query that triggered it wait
   (`WAIT_ON_SYNC_STATISTICS_REFRESH`); the asynchronous refresh lets it run on the old statistics.
-- `jobs` and `jobs_state` take row locks only (`ALLOW_PAGE_LOCKS = OFF`), so index maintenance
-  rebuilds their indexes: `ALTER INDEX ... REORGANIZE` refuses them, and `REBUILD` works.
+- `jobs`, `jobs_state`, and `lanes` take row locks only (`ALLOW_PAGE_LOCKS = OFF`), so index
+  maintenance rebuilds their indexes: `ALTER INDEX ... REORGANIZE` refuses them, and `REBUILD` works.
 
 ### Database clock and lease safety
 
@@ -1259,7 +1263,7 @@ from pausing the job itself.
 
 A permanent job whose schedules are all paused, exhausted, or removed by a deploy sits `Idle` with
 nothing due, and fires again by itself once a schedule offers a run. A per-occurrence schedule has no
-permanent job: its roots are ordinary jobs with the schedule as provenance, and `schedules_view` shows how many
+permanent job: its roots are jobs of kind `occurrence` with the schedule as provenance, and `schedules_view` shows how many
 are outstanding against `max_outstanding`. See
 [Scheduling and calendars](./scheduling.md).
 
@@ -1481,7 +1485,7 @@ With the default json format, `p_input` must be exactly one strict JSON value. T
 malformed row stores, fails its handler's deserialization, and reads back over HTTP as `application/octet-stream` with `X-Acta-Payload-Format: 1` (all payload reads stream raw bytes as `application/octet-stream` with `X-Acta-Payload-Format`).
 Postgres takes tags as the three arrays `p_tag_name`, `p_tag_value`, and `p_tag_value_search`.
 
-The routine stores what it is given, where the API canonicalizes first. Pass every name (namespace, job, tenant, lane, tag) as it is stored, which is lowercase, and every key as the API would take it: printable ASCII with no whitespace, within its column's width, since SQL Server cuts a longer value to the width without an error, and for an idempotency key not starting with `sys.`, which the engine's own keys use. A key with whitespace or a character outside printable ASCII is stored, deduplicates, runs, and reads back as stored, but the API cannot look it up or filter by it. A key that is empty or only spaces is refused: pass `NULL` for no key. A priority must be one of the bands 10, 50, 70, 90, and 100; any other is refused, since a job between two bands would never be claimed. `p_tag_value_search` is the tag's value trimmed and upper-cased, which is what the API's tag filters compare. On PostgreSQL the two small integers need a cast, as in `p_job_priority_code_override => 70::smallint`.
+The routine stores what it is given, where the API canonicalizes first. Pass every name (namespace, job, tenant, lane, tag) as it is stored, which is lowercase, and every key as the API would take it: no whitespace, control characters, bidi controls or unpaired surrogates, within the API's limit of 128 UTF-16 units (64 for a correlation key), since SQL Server cuts a longer value to its column's width without an error, and for an idempotency key not starting with `sys.`, which the engine's own keys use. On SQL Server pass a key as `nvarchar` (an `N'...'` literal): a `varchar` value takes the database's code page, which turns every character outside it into `?`. A key the API would refuse is stored, deduplicates, runs, and reads back as stored, but the API cannot look it up or filter by it. A key that is empty or only spaces is refused: pass `NULL` for no key. A priority must be one of the bands 10, 50, 70, 90, and 100; any other is refused, since a job between two bands would never be claimed. `p_tag_value_search` is the tag's value trimmed and upper-cased, which is what the API's tag filters compare. On PostgreSQL the two small integers need a cast, as in `p_job_priority_code_override => 70::smallint`.
 
 SQLite has no callable enqueue routine; enqueue through the application (`IJobs.EnqueueAsync`).
 
@@ -1829,13 +1833,13 @@ UPDATE acta_ledgers
 
 Names (namespace, job, schedule, signal, channel, lane, tenant, rate meter) are stored lowercase: Acta
 trims and lowercases them on input. Keys (idempotency,
-concurrency, lock, correlation) are stored as the caller gave them, case included, with surrounding whitespace trimmed. Names and keys are compared bytewise: on
-SQL Server their columns carry a binary collation (`Latin1_General_100_BIN2_UTF8`) whatever the database's collation is, and on PostgreSQL and SQLite equality
+concurrency, lock, alert deduplication, correlation) are stored as the caller gave them, in any script, case and form included, with surrounding whitespace trimmed. Names and keys are compared bytewise: on
+SQL Server their columns carry a binary collation (`Latin1_General_100_BIN2_UTF8`; names are `varchar`, keys `nvarchar`) whatever the database's collation is, and on PostgreSQL and SQLite equality
 is already exact. Display text (`display_name`, `alert_message`, `actor`) is stored verbatim and never compared.
 
 For raw SQL this means: compare a name with a lowercase literal, and supply lowercase when you insert a
 name out of band, since a mixed-case name never matches Acta's equality, uniqueness, or joins; compare a
-key with the exact casing the caller supplied.
+key with the exact text the caller supplied, as an `N'...'` literal on SQL Server, since a plain `'...'` literal takes the database's code page.
 
 ```sql
 -- finds the tenant regardless of how the caller originally cased the name

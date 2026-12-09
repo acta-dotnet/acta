@@ -60,15 +60,6 @@ BEGIN TRY
             GOTO Finish;
         END
 
-    -- The identity's own lock serializes its raisers to commit (docs/sql-internals.md, "Alert lock order"): a range
-    -- lock on an identity not yet stored would hold the gap its neighbours' raises fall in.
-    DECLARE @alert_lock NVARCHAR(255) = CONCAT(N'{{schema}}.alert:', @v_ns, N':', @p_deduplication_key);
-    DECLARE @alert_lock_result INT;
-    -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
-    EXEC @alert_lock_result = sp_getapplock @alert_lock, 'Exclusive', 'Transaction', -1;
-    IF @alert_lock_result < 0
-        THROW 51205, 'ACTA:ALERT_LOCK:The alert identity lock was not granted (deadlock victim or cancelled).', 1;
-
     DECLARE @updated TABLE (
         occurrence_count INT NOT NULL, last_projected_execution_number BIGINT NULL, alert_ref UNIQUEIDENTIFIER NOT NULL
     );
@@ -111,9 +102,9 @@ BEGIN TRY
 
     IF NOT EXISTS (SELECT 1 FROM @updated)
         BEGIN
-            -- No open row took it, or one is there and held a replayed event back. The insert opens a
-            -- fresh incident only when neither holds: no open row at all, AND - the ghost guard - no
-            -- row of this identity already marked at or past this event.
+            -- No open row took it. The insert opens a fresh incident unless a row of this identity is already marked at
+            -- or past this event (the ghost guard), as an open row that held a replay back is. An open row another raise
+            -- committed after the update looked fails the insert on ux_alerts_deduplication_key, and the retry joins it.
             INSERT INTO {{schema}}.alerts (
                 namespace_id, alert_ref, job_id, job_ref,
                 alert_severity_code, alert_kind_code, title, alert_message, channel_name,
@@ -137,7 +128,7 @@ BEGIN TRY
                 WHERE
                     g.namespace_id = @v_ns
                     AND g.deduplication_key = @p_deduplication_key
-                    AND (g.resolved_at_utc IS NULL OR g.last_projected_execution_number >= @p_source_execution_number)
+                    AND g.last_projected_execution_number >= @p_source_execution_number
             );
 
             IF NOT EXISTS (SELECT 1 FROM @updated)
@@ -169,5 +160,8 @@ END TRY
 BEGIN CATCH
     IF @entry_trancount = 0 AND XACT_STATE() <> 0
         ROLLBACK TRANSACTION;
+    -- Another raise opened this identity's incident first: retried like a deadlock, the call joins that incident.
+    IF ERROR_NUMBER() IN (2601, 2627) AND ERROR_MESSAGE() LIKE N'%''ux[_]alerts[_]deduplication[_]key''%'
+        THROW 51205, 'ACTA:ALERT_RACE:Another transaction opened the alert identity first.', 1;
     THROW;
 END CATCH;

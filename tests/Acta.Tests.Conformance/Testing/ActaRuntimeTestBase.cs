@@ -136,6 +136,23 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
     /// </summary>
     protected Task RunAnsweredHeartbeatAsync(CancellationToken ct) => UntilAnsweredAsync(Runtime.RunHeartbeatOnceAsync, ct);
 
+    /// <summary>
+    /// Overrides <paramref name="jobName"/>'s alert profile as an operator does, then runs an answered heartbeat: the
+    /// override reaches the completions through the worker's descriptor, which the beat overlays.
+    /// </summary>
+    protected async Task OverrideAlertProfileAsync(string jobName, AlertProfileCode profile, CancellationToken ct)
+    {
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, jobName, ct);
+        await Jobs.Definitions.UpdateOverridesAsync(
+            TestNamespace,
+            jobName,
+            definition!.Version,
+            new DefinitionPolicyOverrides(AlertProfile: profile),
+            ct: ct
+        );
+        await RunAnsweredHeartbeatAsync(ct);
+    }
+
     /// <summary>Repeats <paramref name="pass"/>, a heartbeat pass that reports whether the store answered, until one is.</summary>
     protected static async Task UntilAnsweredAsync(Func<CancellationToken, Task<bool>> pass, CancellationToken ct)
     {

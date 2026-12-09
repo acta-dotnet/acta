@@ -257,7 +257,15 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         );
         var schedule = (await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == definition).SingleOrDefaultAsync(ct))!;
         Assert.Null(schedule.JobId);
-        var root = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct, scheduleId: schedule.Id);
+        var root = await SeedAsync(
+            TestNamespaceId,
+            definition,
+            JobStatusCode.Suspended,
+            null,
+            ct,
+            kind: JobKindCode.Occurrence,
+            scheduleId: schedule.Id
+        );
         var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, root);
         await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, middle);
 

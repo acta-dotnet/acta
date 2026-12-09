@@ -23,6 +23,42 @@ internal sealed record CompleteExecutionsValues(
     int? RetentionSeconds
 )
 {
+    /// <summary>A completion of <paramref name="job"/>'s attempt, carrying the facts its claim read.</summary>
+    public CompleteExecutionsValues(
+        ClaimedJob job,
+        bool Succeeded,
+        byte ResultFormatId,
+        ReadOnlyMemory<byte> Result,
+        EventCode EventCode,
+        string? Reason,
+        string? EventMessage,
+        int? DurationMs,
+        int? FailureCount,
+        int? RetentionSeconds
+    )
+        : this(
+            job.JobId,
+            job.ExecutionNumber,
+            Succeeded,
+            ResultFormatId,
+            Result,
+            EventCode,
+            Reason,
+            EventMessage,
+            DurationMs,
+            job.WaitMs,
+            FailureCount,
+            RetentionSeconds
+        )
+    {
+        HasLane = job.LaneId is not null;
+        HasParent = job.ParentJobId is not null;
+        HasSchedule = job.Kind == JobKindCode.Occurrence;
+        DefinitionId = job.DefinitionId;
+        TenantId = job.TenantId;
+        EventRecording = job.EventRecording;
+    }
+
     public EventCode? RescheduleEventCode { get; init; }
 
     public int? RescheduleDelaySeconds { get; init; }
@@ -43,8 +79,23 @@ internal sealed record CompleteExecutionsValues(
     /// <summary>The job has a parent, as its claim read it; parent_job_id never changes.</summary>
     public bool HasParent { get; init; }
 
-    /// <summary>The job is a per-occurrence root charged to a schedule, as its claim read it; schedule_id never changes.</summary>
+    /// <summary>The job is a per-occurrence root charged to a schedule, as its claim read it; job_kind_code never changes.</summary>
     public bool HasSchedule { get; init; }
+
+    /// <summary>The job's definition, as its claim read it; definition_id never changes.</summary>
+    public int DefinitionId { get; init; }
+
+    /// <summary>The job's tenant, as its claim read it; tenant_id never changes.</summary>
+    public int? TenantId { get; init; }
+
+    /// <summary>The job's event recording, as its claim read it (<see cref="ClaimedJob"/>).</summary>
+    public EventRecordingCode EventRecording { get; init; }
+
+    /// <summary>
+    /// The job's definition raises alerts, as the worker's descriptor reads its effective alert profile: a success past
+    /// attempt 1 then writes the event that resolves the alert a failure opened.
+    /// </summary>
+    public bool AlertsEnabled { get; init; }
 
     /// <summary>A landing with no shape field, lane, parent, or schedule: the routine writes only its own row, result, and event.</summary>
     public bool IsPlain =>

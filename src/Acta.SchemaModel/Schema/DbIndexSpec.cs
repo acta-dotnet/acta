@@ -35,21 +35,15 @@ internal sealed class DbIndexSpec
         this.IsUnique = IsUnique;
     }
 
-    /// <summary>
-    /// <c>true</c> when <see cref="DbIndexAttribute.OptimizeForSequentialKey"/> opts the index into SQL Server
-    /// <c>OPTIMIZE_FOR_SEQUENTIAL_KEY = ON</c>; no-op elsewhere.
-    /// </summary>
-    public bool OptimizeForSequentialKey { get; init; }
-
-    /// <summary>
-    /// Optional SQL Server override for <see cref="Filter"/> when SQL Server's filtered-index grammar forbids a
-    /// construct such as <c>OR</c>; null uses <see cref="Filter"/> on every provider.
-    /// </summary>
-    public string? SqlServerFilter { get; init; }
+    /// <summary><see cref="DbIndexAttribute.Dialects"/>; null on every provider.</summary>
+    public IReadOnlyList<string>? Dialects { get; init; }
 
     /// <summary>
     /// <c>true</c> when <see cref="DbIndexAttribute.OmitWhenPrimaryKeyLeads"/> omits this index on dialects whose
     /// effective primary key already leads with <see cref="Columns"/>.
     /// </summary>
     public bool OmitWhenPrimaryKeyLeads { get; init; }
+
+    /// <summary><see cref="DbUniqueIndexAttribute.SqlServerFillFactor"/>; 0 keeps the server default.</summary>
+    public int SqlServerFillFactor { get; init; }
 }

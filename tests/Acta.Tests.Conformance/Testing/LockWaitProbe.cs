@@ -60,6 +60,7 @@ internal static class LockWaitProbe
         try
         {
             var deadline = DateTime.UtcNow + SpecWaits.Gate;
+            DbException? restarted = null;
             while (DateTime.UtcNow < deadline)
             {
                 if (operation.IsCompleted)
@@ -71,18 +72,27 @@ internal static class LockWaitProbe
                 }
 
                 long waiting = 0;
-                foreach (var connection in connections)
+                try
                 {
-                    waiting += await CountWaitersAsync(
-                        db.Provider,
-                        db.Schema,
-                        connection,
-                        sqlFragment,
-                        kind,
-                        blockerSession,
-                        blockerXid,
-                        ct
-                    );
+                    foreach (var connection in connections)
+                    {
+                        waiting += await CountWaitersAsync(
+                            db.Provider,
+                            db.Schema,
+                            connection,
+                            sqlFragment,
+                            kind,
+                            blockerSession,
+                            blockerXid,
+                            ct
+                        );
+                    }
+                }
+                // On YugabyteDB the DDL other specs run in parallel restarts a catalog read (40001); the next poll reads again.
+                catch (DbException ex) when (db.Dialect.IsTransientConflict(ex))
+                {
+                    restarted = ex;
+                    waiting = 0;
                 }
 
                 if (waiting >= sessions)
@@ -95,7 +105,8 @@ internal static class LockWaitProbe
 
             var detail = isYugabyte ? await DescribeYugabyteWaitAsync(connections, sqlFragment, blockerXid, operation, ct) : "";
             throw new TimeoutException(
-                $"Fewer than {sessions} sessions running '{sqlFragment}' waited on a {kind} lock within {SpecWaits.Gate.TotalSeconds:0} s.{detail}"
+                $"Fewer than {sessions} sessions running '{sqlFragment}' waited on a {kind} lock within {SpecWaits.Gate.TotalSeconds:0} s.{detail}",
+                restarted
             );
         }
         finally

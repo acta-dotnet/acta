@@ -1,3 +1,4 @@
+using Acta.Tests.Conformance.Testing;
 using Acta.Tests.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -169,21 +170,7 @@ public sealed class ResultCeilingTests
         Assert.Contains(detail, Assert.Single(log.Warnings), StringComparison.Ordinal);
     }
 
-    private static ClaimedJob Job() =>
-        new(
-            JobId: 42,
-            JobRef: JobRef.New(),
-            DefinitionId: 1,
-            TenantId: null,
-            ExecutionNumber: 1,
-            CorrelationKey: null,
-            ConcurrencyKey: null,
-            InputFormatId: 0,
-            Input: ReadOnlyMemory<byte>.Empty,
-            NextRunAtUtc: null,
-            CreatedAtUtc: DateTime.UtcNow,
-            FailureCount: 0
-        );
+    private static ClaimedJob Job() => ClaimTestOps.Claimed(jobId: 42, jobRef: JobRef.New(), createdAtUtc: DateTime.UtcNow);
 
     private static RuntimeJobContext Context(ClaimedJob job, ScriptedSession? session, ILogger log, int cap) =>
         new(

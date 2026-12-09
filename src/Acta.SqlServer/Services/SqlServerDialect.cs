@@ -16,8 +16,9 @@ internal sealed class SqlServerDialect : ISqlDialect
     public string DialectToken => "mssql";
 
     /// <summary>
-    /// 1205: deadlock victim. 51205: a routine's application lock (an idempotency key or a checkpoint) was refused,
-    /// which <c>sp_getapplock</c> reports by return code, deadlock victim included, instead of raising 1205.
+    /// 1205: deadlock victim. 51205: a routine's application lock was refused, which <c>sp_getapplock</c> reports by
+    /// return code, deadlock victim included, instead of raising 1205; or a write lost a new unique key to another
+    /// writer.
     /// 2801: an installed routine changed during concurrent bootstrap.
     /// </summary>
     public bool IsTransientConflict(Exception exception) => exception is SqlException { Number: 1205 or 51205 or 2801 };
@@ -120,7 +121,7 @@ internal sealed class SqlServerDialect : ISqlDialect
             SqlServerTableParameters.BuildCompleteExecutionsRecords(request.Completions),
             typeName: $"{schema}.complete_executions"
         );
-        AddParameter(sql, "@p_plain", SqlDbType.Bit, request.Completions.All(c => c.IsPlain));
+        AddParameter(sql, "@p_plain", SqlDbType.Bit, request.IsPlain);
     }
 
     public void BindEnqueueJobs(DbCommand command, IReadOnlyList<JobEnqueueValues> rows, IReadOnlyList<Guid> jobRefs, string schema)

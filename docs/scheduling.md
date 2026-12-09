@@ -140,7 +140,7 @@ once deployed: a changed mode fails the deploy, so a new mode takes a new job na
 - `Permanent` (the default): one permanent job per definition. Due schedules coalesce into one firing of
   it, the handler keeps its durable state across firings, and the permanent job's capacity is one outstanding
   firing.
-- `PerOccurrence`: each admitted occurrence is a fresh ordinary root job with the definition's default
+- `PerOccurrence`: each admitted occurrence is a fresh root job of kind `occurrence` with the definition's default
   input (serialized at the deploy and stored on the definition, so any host admits it), the schedule as
   its provenance (`jobs.schedule_id`), its own steps, children, retries, and retention, and an idempotency
   key of the schedule and the nominal instant, so an occurrence is never admitted twice. Three schedules
@@ -149,7 +149,7 @@ once deployed: a changed mode fails the deploy, so a new mode takes a new job na
 | Mode | What a firing runs | Best for |
 | --- | --- | --- |
 | `Permanent` (the default) | The one permanent job, `Idle` between firings; its steps, variables, and progress persist across firings, and the handler may reset them as its final action | Synchronization, reconciliation, incremental controllers, repeated maintenance |
-| `PerOccurrence` | A fresh ordinary root per occurrence, with its own state, retries, result, and retention | Work where each period or event is distinct: a billing run, an import, a notification |
+| `PerOccurrence` | A fresh root per occurrence (kind `occurrence`), with its own state, retries, result, and retention | Work where each period or event is distinct: a billing run, an import, a notification |
 
 ```csharp
 [Job("sync-orders", EventRecording = EventRecordingCode.Failures)]                // Permanent: one job, fired again and again

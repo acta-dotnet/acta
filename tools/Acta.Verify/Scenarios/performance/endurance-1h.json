@@ -1,0 +1,78 @@
+{
+  "title": "One-hour endurance, every durable write",
+  "question": "Does a one-hour workload that makes every durable write a handler can make keep a flat backlog, a bounded p99, and bounded database bloat and WAL/log growth?",
+  "runner": "rate-ladder",
+  "work": [
+    {},
+    {
+      "steps": 3
+    },
+    {
+      "work_ms": 5
+    },
+    {
+      "failures": 1
+    },
+    {
+      "variables": 3
+    },
+    {
+      "notes": 3
+    },
+    {
+      "progress": 3
+    },
+    {
+      "sleep_seconds": 1
+    },
+    {
+      "signal": "verify-signal",
+      "signal_timeout_seconds": 1
+    },
+    {
+      "children": 5
+    },
+    {
+      "call_children": 1
+    },
+    {
+      "map_children": 5
+    },
+    {
+      "lock": true
+    },
+    {
+      "alert": true
+    },
+    {
+      "reschedule_seconds": 1
+    },
+    {
+      "control": "pause"
+    },
+    {
+      "control": "fail"
+    },
+    {
+      "control": "cancel"
+    },
+    {
+      "steps": 2,
+      "variables": 2,
+      "control": "reset"
+    }
+  ],
+  "seconds": 3600,
+  "rates": {
+    "pg": [
+      700
+    ],
+    "mssql": [
+      350
+    ],
+    "sqlite": [
+      56
+    ]
+  },
+  "p99_ms": 5000
+}

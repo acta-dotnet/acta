@@ -245,14 +245,11 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
                 ct
             )
         ).Jobs;
-        var ids = outcomes.Select(o => o.JobId).Order().ToList();
+        var ids = outcomes.Select(o => o.JobId).ToList();
         await Db.ExecuteRawAsync(
-            "UPDATE {schema}.jobs_state SET job_status_code = @p_status WHERE namespace_id = @p_ns AND job_id >= @p_first AND job_id <= @p_last",
+            $"UPDATE {{schema}}.jobs_state SET job_status_code = @p_status WHERE job_id IN ({string.Join(", ", ids)})",
             ct,
-            ("@p_status", (byte)JobStatusCode.Failed),
-            ("@p_ns", Runtime.RegisteredNamespaceIds[TestNamespace]),
-            ("@p_first", ids[0]),
-            ("@p_last", ids[^1])
+            ("@p_status", (byte)JobStatusCode.Failed)
         );
         foreach (var id in ids)
         {

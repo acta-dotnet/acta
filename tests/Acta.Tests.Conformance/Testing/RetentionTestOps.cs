@@ -59,14 +59,12 @@ internal static class RetentionTestOps
     /// unrelated transaction's lock at the instant a one-shot purge runs.
     /// </item>
     /// <item>
-    /// A row aged to "expired now" is expired to the microsecond. <c>jobs_state.retention_until_utc</c> is
-    /// <c>datetime2(3)</c> and completion stamps it from <c>SYSUTCDATETIME()</c>, whose extra digits round
-    /// - up, most of the time - into the stored millisecond. A zero-retention job is therefore stamped up
-    /// to half a millisecond past its own completion, and a sweep that lands inside that window reads
-    /// <c>retention_until_utc &gt;= @now</c> and takes nothing.
+    /// SQL Server keeps a job's retention to the second and purges it from the second after (docs/sql-internals.md, "Job
+    /// and event ids"), so a zero-retention job is due there up to about a second and a half after it finishes. A spec
+    /// that sweeps right after a completion ages the job first (<see cref="AgeJobAsync"/>) rather than wait.
     /// </item>
     /// </list>
-    /// Both settle on the next pass, which is what production does, so specs assert the settled retention
+    /// Both settle on a later pass, which is what production does, so specs assert the settled retention
     /// outcome and the counts across the whole drain rather than what one pass happened to catch.
     /// Same shape as <see cref="RecoverySweep.ReclaimAtLeastOneAsync"/>, for the same reason.
     /// </remarks>

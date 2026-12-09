@@ -310,9 +310,11 @@ internal static class AlertTestOps
             .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatusCode.Ready, NextRunAtUtc = due }, ct);
     }
 
-    // A JobContext standing in for the sys.alerts slot: the projector reads ctx.NamespaceId / JobNamespace
-    // and stores the cursor variable as a checkpoints row keyed by the supplied (real) job's id, under its fence.
-    private static RuntimeJobContext BuildAlertsContext(
+    /// <summary>
+    /// A context standing in for the sys.alerts slot: the projector reads ctx.NamespaceId / JobNamespace and stores the
+    /// cursor variable as a checkpoints row keyed by <paramref name="owner"/>'s (real) job, under its fence.
+    /// </summary>
+    internal static RuntimeJobContext BuildAlertsContext(
         IServiceProvider services,
         string jobNamespace,
         int namespaceId,
@@ -320,20 +322,7 @@ internal static class AlertTestOps
         CancellationToken ct
     )
     {
-        var slot = new ClaimedJob(
-            JobId: owner.JobId,
-            JobRef: default,
-            DefinitionId: 1,
-            TenantId: null,
-            ExecutionNumber: owner.ExecutionNumber,
-            CorrelationKey: null,
-            ConcurrencyKey: null,
-            InputFormatId: 0,
-            Input: ReadOnlyMemory<byte>.Empty,
-            NextRunAtUtc: null,
-            CreatedAtUtc: default,
-            FailureCount: 0
-        );
+        var slot = ClaimTestOps.Claimed(jobId: owner.JobId, executionNumber: owner.ExecutionNumber);
 
         return new RuntimeJobContext(
             slot,

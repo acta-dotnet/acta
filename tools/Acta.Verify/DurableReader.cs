@@ -71,10 +71,10 @@ internal sealed class DurableReader(OwnedProvider provider)
         PagesAsync(true, excludeBackground, null, ct);
 
     /// <summary>
-    /// The descendants of the trial's non-system jobs, those that succeeded, and the workload's committed checkpoints,
-    /// in one round trip.
+    /// The descendants of the trial's non-system jobs, those that succeeded, their committed steps, and the rows their
+    /// handlers' writes left, in one round trip.
     /// </summary>
-    public async Task<(long Descendants, long Succeeded, long Steps)> TreeTotalsAsync(CancellationToken ct, bool excludeBackground = false)
+    public async Task<TreeTotals> TreeTotalsAsync(CancellationToken ct, bool excludeBackground = false)
     {
         await using var connection = await provider.OpenAsync(ct);
         await using var command = connection.CreateCommand();
@@ -82,6 +82,8 @@ internal sealed class DurableReader(OwnedProvider provider)
         var states = Table("jobs_state");
         var definitions = Table("definitions");
         var steps = Table("steps");
+        var checkpoints = Table("checkpoints");
+        var alerts = Table("alerts");
         var stepRootJoin = excludeBackground ? $"LEFT JOIN {jobs} sroot ON sroot.job_id = COALESCE(sj.lineage_root_job_id, sj.job_id)" : "";
         var stepBackgroundFilter = excludeBackground
             ? " AND (sroot.idempotency_key IS NULL OR sroot.idempotency_key NOT LIKE 'history-%')"
@@ -93,18 +95,23 @@ internal sealed class DurableReader(OwnedProvider provider)
         command.CommandText = $"""
             SELECT COUNT(*), COALESCE(SUM(CASE WHEN r.job_status_code = 100 /* JobStatusCode.Succeeded */ THEN 1 ELSE 0 END), 0),
                    (SELECT COUNT(*) FROM {steps} s JOIN {jobs} sj ON sj.job_id = s.job_id JOIN {definitions} sd ON sd.definition_id = sj.definition_id {stepRootJoin}
-                    WHERE sd.definition_name NOT LIKE 'sys.%' AND s.step_status_code = 100 /* StepStatusCode.Succeeded */
-                      AND (s.step_name LIKE 'step-%' OR s.step_name = 'effect'){stepBackgroundFilter})
+                    WHERE sd.definition_name NOT LIKE 'sys.%' AND s.step_status_code = 100 /* StepStatusCode.Succeeded */{stepBackgroundFilter}),
+                   (SELECT COUNT(*) FROM {checkpoints} c JOIN {jobs} cj ON cj.job_id = c.job_id JOIN {definitions} cd ON cd.definition_id = cj.definition_id
+                    WHERE cd.definition_name NOT LIKE 'sys.%' AND c.checkpoint_kind_code = 10 /* CheckpointKindCode.Variable */ AND c.checkpoint_name NOT LIKE 'sys.%'),
+                   (SELECT COUNT(*) FROM {checkpoints} c JOIN {jobs} cj ON cj.job_id = c.job_id JOIN {definitions} cd ON cd.definition_id = cj.definition_id
+                    WHERE cd.definition_name NOT LIKE 'sys.%' AND c.checkpoint_kind_code = 40 /* CheckpointKindCode.Progress */),
+                   (SELECT COUNT(*) FROM {Table("events")} e WHERE e.event_code = 15 /* EventCode.JobNoteRecorded */),
+                   (SELECT COUNT(*) FROM {alerts} a WHERE a.alert_kind_code = 40 /* AlertKindCode.Manual */ AND a.resolved_at_utc IS NOT NULL),
+                   (SELECT COUNT(*) FROM {alerts} a WHERE a.alert_kind_code = 40 /* AlertKindCode.Manual */ AND a.resolved_at_utc IS NULL),
+                   (SELECT COUNT(*) FROM {Table("locks")} l WHERE l.lock_kind_code = 10 /* LockKindCode.Lock */)
             FROM {jobs} j JOIN {definitions} d ON d.definition_id = j.definition_id LEFT JOIN {states} r ON r.job_id = j.job_id {childRootJoin}
             WHERE j.parent_job_id IS NOT NULL AND d.definition_name NOT LIKE 'sys.%'{childBackgroundFilter}
             """;
         await using var reader = await command.ExecuteReaderAsync(ct);
         await reader.ReadAsync(ct);
-        return (
-            Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
-            Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture),
-            Convert.ToInt64(reader.GetValue(2), CultureInfo.InvariantCulture)
-        );
+        return new(Count(0), Count(1), Count(2), Count(3), Count(4), Count(5), Count(6), Count(7), Count(8));
+
+        long Count(int ordinal) => Convert.ToInt64(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
     }
 
     private async IAsyncEnumerable<List<DurableRow>> PagesAsync(

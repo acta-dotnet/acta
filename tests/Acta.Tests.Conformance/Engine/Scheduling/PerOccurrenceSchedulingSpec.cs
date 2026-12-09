@@ -181,7 +181,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         await AdmitAtAsync(occurrence, ct);
 
         var root = Assert.Single(await RootsAsync(schedule.Id, ct));
-        Assert.Equal(JobKindCode.Ordinary, root.Kind);
+        Assert.Equal(JobKindCode.Occurrence, root.Kind);
         Assert.Equal(
             ScheduleAdmitter.OccurrenceKey(PerOccurrenceManifest.WaitingJobName, schedule.ScheduleName, occurrence),
             root.IdempotencyKey

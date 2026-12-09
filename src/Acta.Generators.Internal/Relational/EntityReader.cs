@@ -73,7 +73,6 @@ internal static class EntityReader
             PrimaryKeySqlServerColumns: pk.SqlServerColumns,
             PrimaryKeyManual: pk.Manual,
             PrimaryKeyIdentity: pk.Identity,
-            PrimaryKeyOptimizeForSequentialKey: pk.OptimizeForSequentialKey,
             Columns: columns.ToImmutable(),
             Indexes: indexes,
             Checks: checks,
@@ -93,23 +92,21 @@ internal static class EntityReader
         ImmutableArray<string> Columns,
         ImmutableArray<string> SqlServerColumns,
         bool Manual,
-        string? Identity,
-        bool OptimizeForSequentialKey
+        string? Identity
     );
 
     private static PrimaryKeyDecl ReadPrimaryKey(INamedTypeSymbol cls)
     {
         var pkAttr = cls.GetAttributes().FirstOrDefault(a => Match(a, DbPrimaryKeyAttr));
         return pkAttr is null
-            ? new PrimaryKeyDecl(false, "", [], [], false, null, false)
+            ? new PrimaryKeyDecl(false, "", [], [], false, null)
             : new PrimaryKeyDecl(
                 true,
                 ReadNamedArg(pkAttr, "Name") as string ?? "",
                 ReadArrayNamedArg(pkAttr, "Columns"),
                 ReadArrayNamedArg(pkAttr, "SqlServerColumns"),
                 ReadNamedArg(pkAttr, "Manual") is bool b && b,
-                ReadNamedArg(pkAttr, "Identity") as string,
-                ReadNamedArg(pkAttr, "OptimizeForSequentialKey") is bool osk && osk
+                ReadNamedArg(pkAttr, "Identity") as string
             );
     }
 
@@ -175,6 +172,8 @@ internal static class EntityReader
             IsPrimaryKey: isPk,
             IsIdentity: isIdentity,
             IdentityCache: ReadNamedArgInt(colAttr, "IdentityCache") ?? 0,
+            IdentityRanged: ReadNamedArg(colAttr, "IdentityRanged") is bool ranged && ranged,
+            SqlServerWholeSeconds: ReadNamedArg(colAttr, "SqlServerWholeSeconds") is bool wholeSeconds && wholeSeconds,
             IsConcurrencyToken: isVersion,
             EnumTypeName: kind.EnumTypeName,
             CodeKind: kind.CodeKind,
@@ -326,11 +325,11 @@ internal static class EntityReader
         var desc = ReadArrayNamedArg(a, "Descending");
         var include = ReadArrayNamedArg(a, "Include");
         var filt = ReadNamedArg(a, "Filter") as string;
-        var sqlServerFilt = ReadNamedArg(a, "SqlServerFilter") as string;
         var usage = ReadNamedArg(a, "Usage") as string ?? "";
-        var sequential = ReadNamedArg(a, "OptimizeForSequentialKey") is bool osk && osk;
         var omitWhenPkLeads = ReadNamedArg(a, "OmitWhenPrimaryKeyLeads") is bool owpl && owpl;
-        return new IndexInfo(name, cols, desc, include, filt, sqlServerFilt, usage, isUnique, sequential, omitWhenPkLeads);
+        var fillFactor = ReadNamedArgInt(a, "SqlServerFillFactor") ?? 0;
+        var dialects = ReadArrayNamedArg(a, "Dialects");
+        return new IndexInfo(name, cols, desc, include, filt, usage, isUnique, omitWhenPkLeads, fillFactor, dialects);
     }
 
     internal static object? ReadNamedArg(AttributeData a, string name)
@@ -458,6 +457,32 @@ internal static class EntityChecks
                 ColumnMapping,
                 propLoc,
                 $"[DbColumn] '{colName}' on '{cls.Name}' sets IdentityCache to {c.IdentityCache}; a cache counts at least one value"
+            );
+        }
+
+        if (c.IdentityRanged && !c.IsIdentity)
+        {
+            diagnostics.Add(
+                ColumnMapping,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' sets IdentityRanged but is not an identity column; no sequence would draw in ranges"
+            );
+        }
+        else if (c.IdentityRanged && kindName != "Int64")
+        {
+            diagnostics.Add(
+                ColumnMapping,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' sets IdentityRanged on DbKind.{kindName}; every range past the first starts above 10^14, so ranges need DbKind.Int64"
+            );
+        }
+
+        if (c.SqlServerWholeSeconds && kindName != "UtcInstant")
+        {
+            diagnostics.Add(
+                ColumnMapping,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' sets SqlServerWholeSeconds on DbKind.{kindName}; only a DbKind.UtcInstant has seconds to keep"
             );
         }
 

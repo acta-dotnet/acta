@@ -9,8 +9,8 @@ namespace Acta;
 /// The worker's one claim loop: it takes a permit for every free executor, claims that many rows straight to Executing,
 /// and hands each to the executors through the registry's <c>Claimed</c> channel, which holds every permit so the
 /// hand-off never blocks. An empty claim sleeps until the claim horizon, cut short by a wakeup. While claims come
-/// back full, each starts at the previous one's watermark instead of each band's head, and at least once a second
-/// from the head again (docs/sql-internals.md, "Claim watermark").
+/// back full, each starts at the previous one's watermark instead of each band's head, and from the head again at
+/// least once a second, or at once after an empty one whose horizon is due (docs/sql-internals.md, "Claim watermark").
 /// </summary>
 internal sealed class WorkerClaimer(
     ExecutionOperations execution,
@@ -35,9 +35,10 @@ internal sealed class WorkerClaimer(
     private readonly int _maxClaim = options.MaxConcurrentExecutors;
 
     // A row stamped due before a concurrent claim but committed after it lands behind that claim's watermark; the
-    // margin keeps such rows in reach, and the head claim interval bounds the rest.
-    private static readonly TimeSpan WatermarkMargin = TimeSpan.FromMilliseconds(100);
-    private static readonly TimeSpan HeadClaimInterval = TimeSpan.FromMilliseconds(150);
+    // margin keeps such rows in reach, and the next claim from the head reaches the rest.
+    private static readonly TimeSpan WatermarkMargin = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan MinHeadClaimInterval = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan MaxHeadClaimInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan DefaultPrefetchHandBackDwell = TimeSpan.FromSeconds(2);
     private static readonly long FastHandlerThresholdTicks = Stopwatch.Frequency * 50 / 1000;
 
@@ -58,8 +59,9 @@ internal sealed class WorkerClaimer(
             var prefetchArmed = 0;
             var targetPrefetch = 0;
             var prefetchCooldownUntil = 0L;
-            DateTime? claimFrom = null;
+            (DateTime FromUtc, JobPriorityCode Band)? claimFrom = null;
             var headClaimedAt = Stopwatch.GetTimestamp();
+            var headClaimInterval = MinHeadClaimInterval;
             if (_log.IsEnabled(LogLevel.Information))
             {
                 var detail =
@@ -93,6 +95,7 @@ internal sealed class WorkerClaimer(
                 var permits = 0;
                 var asked = 0;
                 var failed = false;
+                var fromWatermark = false;
                 ClaimJobsResponse? result = null;
                 try
                 {
@@ -141,22 +144,29 @@ internal sealed class WorkerClaimer(
                     asked = permits;
 
                     var claimedAt = Stopwatch.GetTimestamp();
-                    if (ClaimsFromHead(claimFrom, Stopwatch.GetElapsedTime(headClaimedAt, claimedAt)))
+                    var dropped = claimFrom;
+                    if (ClaimsFromHead(claimFrom?.FromUtc, Stopwatch.GetElapsedTime(headClaimedAt, claimedAt), headClaimInterval))
                     {
                         claimFrom = null;
                         headClaimedAt = claimedAt;
                     }
+                    fromWatermark = claimFrom is not null;
                     result = await execution.ClaimJobsAsync(
                         new ClaimOptions(
                             namespaceId,
                             workerId,
                             MaxBatch: permits,
                             ExcludedDefinitionIds: context.UnsupportedDefinitionIdsSnapshot,
-                            ClaimFromUtc: claimFrom
+                            ClaimFromUtc: claimFrom?.FromUtc,
+                            ClaimFromPriority: claimFrom?.Band
                         ),
                         options.Advanced.LeaseTtlSeconds,
                         hostCt
                     );
+                    if (claimFrom is null && dropped is { } watermark)
+                    {
+                        headClaimInterval = NextHeadClaimInterval(headClaimInterval, result.Jobs, watermark);
+                    }
                     claimFrom = NextClaimFrom(result.Jobs, permits);
                     var claimEnd = Stopwatch.GetTimestamp();
                     var runway = _leaseRunway - Stopwatch.GetElapsedTime(claimedAt, claimEnd);
@@ -217,6 +227,13 @@ internal sealed class WorkerClaimer(
                 if (result is { Jobs.Count: 0 })
                 {
                     metrics?.RecordClaim(ns, "nothing-claimed");
+                    // A claim from a watermark sought no band below its band and no row due before its instant, and
+                    // the horizon reads every band from its head: a horizon already due shows a row that claim did not
+                    // take, so the claim from the head follows at once instead of the idle wait.
+                    if (fromWatermark && result.Horizon is { NextReadyAtUtc: { } nextReady } horizon && nextReady <= horizon.DbNowUtc)
+                    {
+                        continue;
+                    }
                     while (prefetchArmed > 0 && registry.Permits.Wait(0, CancellationToken.None))
                     {
                         prefetchArmed--;
@@ -370,32 +387,65 @@ internal sealed class WorkerClaimer(
     }
 
     /// <summary>
-    /// Whether a claim seeks each band from its head: the claim before it left no watermark, or a head claim is due.
+    /// Whether a claim seeks each band from its head: the claim before it left no watermark, or
+    /// <paramref name="interval"/> has passed since the last claim from the head.
     /// </summary>
-    internal static bool ClaimsFromHead(DateTime? claimFrom, TimeSpan sinceHeadClaim) =>
-        claimFrom is null || sinceHeadClaim >= HeadClaimInterval;
+    internal static bool ClaimsFromHead(DateTime? claimFrom, TimeSpan sinceHeadClaim, TimeSpan interval) =>
+        claimFrom is null || sinceHeadClaim >= interval;
 
     /// <summary>
-    /// Where the next claim starts: a full claim's latest due instant less the margin. A short claim means the queue
-    /// is caught up, so the next claim seeks each band from its head and a late commit waits for nothing. A latest
-    /// instant within the margin of DateTime.MinValue starts at the head too: no instant lies a margin before it.
+    /// The interval before the next claim from the head, after one that dropped <paramref name="watermark"/>: the
+    /// shortest again when it took a row out of the watermark's reach, in a band below its band or due before its
+    /// instant, otherwise twice the last, up to the longest. Only such a row needs a claim from the head, and each one
+    /// walks every entry that the claims before it removed, so a backlog with no such row is drained with few.
     /// </summary>
-    internal static DateTime? NextClaimFrom(IReadOnlyList<ClaimedJob> claimed, int asked)
+    internal static TimeSpan NextHeadClaimInterval(
+        TimeSpan interval,
+        IReadOnlyList<ClaimedJob> claimed,
+        (DateTime FromUtc, JobPriorityCode Band) watermark
+    )
     {
-        if (claimed.Count < asked)
+        foreach (var job in claimed)
+        {
+            if (job.Priority < watermark.Band || job.NextRunAtUtc < watermark.FromUtc)
+            {
+                return MinHeadClaimInterval;
+            }
+        }
+        var doubled = interval + interval;
+        return doubled < MaxHeadClaimInterval ? doubled : MaxHeadClaimInterval;
+    }
+
+    /// <summary>
+    /// Where the next claim starts: a full claim's lowest band, and the latest due instant among its rows in that band
+    /// less the margin. The next claim seeks that band and the bands above it from that instant, and no band below,
+    /// which this claim never reached: a row there waits for a claim from the head, which takes each band's oldest
+    /// first. A short claim found nothing more due where it sought, so the next claim seeks each band from its head
+    /// and a late commit waits for nothing. A latest instant within the margin of DateTime.MinValue starts at the head too: no
+    /// instant lies a margin before it.
+    /// </summary>
+    internal static (DateTime FromUtc, JobPriorityCode Band)? NextClaimFrom(IReadOnlyList<ClaimedJob> claimed, int asked)
+    {
+        if (claimed.Count == 0 || claimed.Count < asked)
         {
             return null;
         }
 
+        var band = claimed[0].Priority;
         DateTime? latest = null;
         foreach (var job in claimed)
         {
-            if (job.NextRunAtUtc is { } due && (latest is null || due > latest))
+            if (job.Priority < band)
+            {
+                band = job.Priority;
+                latest = null;
+            }
+            if (job.Priority == band && job.NextRunAtUtc is { } due && (latest is null || due > latest))
             {
                 latest = due;
             }
         }
-        return latest?.Ticks >= WatermarkMargin.Ticks ? latest - WatermarkMargin : null;
+        return latest?.Ticks >= WatermarkMargin.Ticks ? (latest.Value - WatermarkMargin, band) : null;
     }
 
     /// <summary>

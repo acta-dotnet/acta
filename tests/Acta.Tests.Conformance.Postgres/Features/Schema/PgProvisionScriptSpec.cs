@@ -9,8 +9,8 @@ using Xunit;
 namespace Acta.Tests.Conformance.Postgres.Features.Schema;
 
 /// <summary>
-/// The published provisioning script (docs/reference/schema-pg.sql) must provision a working
-/// schema when run verbatim, because DBA-run provisioning under an elevated principal is exactly how
+/// The published provisioning script (docs/reference/schema-pg.sql, schema-cockroach.sql on CockroachDB) must provision
+/// a working schema when run verbatim, because DBA-run provisioning under an elevated principal is exactly how
 /// locked-down deployments consume it. Runs the committed file against a fresh schema name (using
 /// the header's own "replace the schema name throughout" instruction) and inspects the result.
 /// </summary>
@@ -28,7 +28,7 @@ public sealed partial class PgProvisionScriptSpec
         }
         var ct = TestContext.Current.CancellationToken;
         var schema = $"acta_provision_{Guid.NewGuid():N}"[..30];
-        var published = File.ReadAllText(Path.Combine(IntegrationConfig.FindRepoRoot(), "docs", "reference", "schema-pg.sql"));
+        var published = PublishedScript();
         var script = SchemaWord().Replace(published, schema);
 
         // The shared bootstrap owns creating the test database; a clean CI runner has none until it
@@ -145,8 +145,7 @@ public sealed partial class PgProvisionScriptSpec
         }
         var ct = TestContext.Current.CancellationToken;
         var schema = $"acta_provision_{Guid.NewGuid():N}"[..30];
-        var script = SchemaWord()
-            .Replace(File.ReadAllText(Path.Combine(IntegrationConfig.FindRepoRoot(), "docs", "reference", "schema-pg.sql")), schema);
+        var script = SchemaWord().Replace(PublishedScript(), schema);
         var fixture = new PgConformanceFixture();
         await ActaSharedDatabase.EnsureReadyAsync(fixture);
 
@@ -173,8 +172,7 @@ public sealed partial class PgProvisionScriptSpec
         }
         var ct = TestContext.Current.CancellationToken;
         var schema = $"acta_provision_{Guid.NewGuid():N}"[..30];
-        var script = SchemaWord()
-            .Replace(File.ReadAllText(Path.Combine(IntegrationConfig.FindRepoRoot(), "docs", "reference", "schema-pg.sql")), schema);
+        var script = SchemaWord().Replace(PublishedScript(), schema);
         const string Newer = "M99990101000000_newer";
         await ActaSharedDatabase.EnsureReadyAsync(new PgConformanceFixture());
 
@@ -252,6 +250,17 @@ public sealed partial class PgProvisionScriptSpec
                 await conn.OpenAsync(CancellationToken.None);
                 await PgConformanceFixture.ExecuteDdlAsync(conn, $"DROP SCHEMA IF EXISTS {schema} CASCADE;", CancellationToken.None);
             })
+        );
+
+    // CockroachDB runs its own copy, without the native PostgreSQL section.
+    private static string PublishedScript() =>
+        File.ReadAllText(
+            Path.Combine(
+                IntegrationConfig.FindRepoRoot(),
+                "docs",
+                "reference",
+                IntegrationConfig.PostgresServer == PgServer.CockroachDb ? "schema-cockroach.sql" : "schema-pg.sql"
+            )
         );
 
     // The whole-word lowercase schema name, exactly what the script header tells a DBA to replace.

@@ -100,6 +100,12 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(JobStatusCode.Cancelled, first.Status);
 
         var afterFirst = await ReadJobAsync(jobId, ct);
+        // A date no cancel stamps: SQL Server keeps the date to the second, so a re-cancel within it that wrote the
+        // column again would leave a stamped date unchanged.
+        var planted = afterFirst.RetentionUntilUtc!.Value.AddDays(-1);
+        await Db.From<JobStateEntity>()
+            .Where(r => r.Id == jobId)
+            .UpdateOnlyAsync(() => new JobStateEntity { RetentionUntilUtc = planted }, ct);
 
         var second = await Jobs.CancelAsync(JobLookup.ById(jobId), "cancel again", ct: ct);
         Assert.Equal(ControlAction.AlreadyInState, second.Action);
@@ -109,7 +115,7 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var afterSecond = await ReadJobAsync(jobId, ct);
         Assert.Equal(JobStatusCode.Cancelled, afterSecond.Status);
         Assert.Equal(afterFirst.Version, afterSecond.Version);
-        Assert.Equal(afterFirst.RetentionUntilUtc, afterSecond.RetentionUntilUtc);
+        Assert.Equal(planted, afterSecond.RetentionUntilUtc);
         Assert.Equal(1, await CountEventsAsync(jobId, EventCode.JobCancelled, ct));
     }
 

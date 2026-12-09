@@ -38,24 +38,24 @@ public sealed class ClaimedJobWaitTests
 
     private static ClaimJobsRow Row(DateTime? claimedAtUtc) =>
         new(
-            1,
-            2,
-            3,
-            null,
-            JobKindCode.Ordinary,
-            null,
-            null,
-            0,
-            null,
-            Due,
-            Due,
-            0,
-            default(JobRef),
-            null,
-            claimedAtUtc,
-            null,
-            null,
-            null,
-            null
+            JobId: 1,
+            JobRef: default(JobRef),
+            JobKindCode: JobKindCode.Ordinary,
+            DefinitionId: 2,
+            ParentJobId: null,
+            TenantId: null,
+            CorrelationKey: null,
+            ConcurrencyKey: null,
+            InputFormatId: 0,
+            Input: null,
+            EventRecordingCode: EventRecordingCode.Audit,
+            LaneId: null,
+            JobPriorityCode: JobPriorityCode.Normal,
+            NextRunAtUtc: Due,
+            ExecutionNumber: 3,
+            FailureCount: 0,
+            CreatedAtUtc: Due,
+            DbNowUtc: claimedAtUtc,
+            NextReadyAtUtc: null
         );
 }

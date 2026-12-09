@@ -28,24 +28,24 @@ WHERE
 
 SELECT
     j.job_id,
-    j.definition_id,
-    r.execution_number,
-    j.idempotency_key,
+    j.job_ref,
     j.job_kind_code,
+    j.definition_id,
+    j.parent_job_id,
+    j.tenant_id,
     j.correlation_key,
     j.concurrency_key,
     j.input_format_id,
     j.input,
-    r.next_run_at_utc,
-    j.created_at_utc,
-    r.failure_count,
-    j.job_ref,
-    j.tenant_id,
-    /* The claim instant, where the wait the execution records ends. */
-    {{now}} AS db_now,
+    j.event_recording_code,
     r.lane_id,
-    j.parent_job_id,
-    j.schedule_id
+    r.job_priority_code,
+    r.next_run_at_utc,
+    r.execution_number,
+    r.failure_count,
+    j.created_at_utc,
+    /* The claim instant, where the wait the execution records ends. */
+    {{now}} AS db_now
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id IN (SELECT job_id FROM temp._claimed_by_id);

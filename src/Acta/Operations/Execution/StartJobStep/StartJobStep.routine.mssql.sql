@@ -23,18 +23,8 @@ BEGIN
         DECLARE @state TINYINT;
         DECLARE @started BIGINT;
 
-        -- The step's own lock serializes starts of one step to commit (docs/sql-internals.md,
-        -- "Step, checkpoint and rate locks"); a range lock on a step not yet stored would hold the gap every running job's next step
-        -- falls in.
-        DECLARE @step_lock NVARCHAR(255) = CONCAT(N'{{schema}}.step:', @p_job_id, N':', @p_step_name);
-        DECLARE @step_lock_result INT;
-        -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
-        EXEC @step_lock_result = sp_getapplock @step_lock, 'Exclusive', 'Transaction', -1;
-        IF @step_lock_result < 0
-            THROW 51205, 'ACTA:STEP_LOCK:The step lock was not granted (deadlock victim or cancelled).', 1;
-
-        -- The step changes only while this attempt holds the job's row, update-locked to commit after the step lock
-        -- (docs/sql-internals.md, "Execution fence").
+        -- The step changes only while this attempt holds the job's row, update-locked to commit (docs/sql-internals.md,
+        -- "Execution fence"), which also serializes the starts of one step ("Step, checkpoint and rate locks").
         IF NOT EXISTS (
             SELECT 1
             FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)

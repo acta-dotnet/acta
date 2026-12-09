@@ -24,10 +24,10 @@ internal static class DocsCommand
         File.WriteAllText(codesPath, CodeFamilyEmitter.EmitCodes());
         Console.WriteLine($"  wrote {codesPath}");
 
-        foreach (var provider in ProviderCatalog.All)
+        foreach (var script in ProvisionScriptEmitter.Scripts)
         {
-            var schemaPath = ProvisionScriptEmitter.PathFor(repoRoot, provider.Token);
-            File.WriteAllText(schemaPath, ProvisionScriptEmitter.Emit(repoRoot, provider.Token));
+            var schemaPath = ProvisionScriptEmitter.PathFor(repoRoot, script);
+            File.WriteAllText(schemaPath, ProvisionScriptEmitter.Emit(repoRoot, script));
             Console.WriteLine($"  wrote {schemaPath}");
         }
 

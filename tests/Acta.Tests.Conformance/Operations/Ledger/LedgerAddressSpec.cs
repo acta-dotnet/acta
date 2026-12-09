@@ -85,7 +85,14 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
         var child = await EnqueueOnLedgerAsync("eu", ct);
         var foreign = new EnqueueJobResponse(child.JobId, new JobRef(child.JobRef.Value, "zz"), EnqueueJobAction.Inserted);
         var ctx = new RuntimeJobContext(
-            new ClaimedJob(parent.JobId, parent.JobRef, 0, null, 1, null, null, 1, Array.Empty<byte>(), null, DateTime.UtcNow, 0),
+            ClaimTestOps.Claimed(
+                jobId: parent.JobId,
+                jobRef: parent.JobRef,
+                definitionId: 0,
+                inputFormatId: 1,
+                input: Array.Empty<byte>(),
+                createdAtUtc: DateTime.UtcNow
+            ),
             jobName: DurableNamesFirstManifest.Job,
             namespaceName: "unused",
             namespaceId: 0,

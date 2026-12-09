@@ -492,6 +492,54 @@ public sealed class PolicyTests
     }
 
     [Fact]
+    public void A_control_no_handler_knows_fails_the_load()
+    {
+        var suite = ScenarioFiles.Suite("check") with
+        {
+            Overrides = new Dictionary<string, JsonObject>
+            {
+                ["endurance-1h"] = new() { ["work"] = new JsonArray(new JsonObject { ["control"] = "stop" }) },
+            },
+        };
+        Assert.Contains("the control stop", Assert.Throws<InvalidOperationException>(() => ScenarioFiles.All(suite)).Message);
+    }
+
+    [Fact]
+    public void Every_durable_write_shape_models_its_outcome_and_the_rows_it_leaves()
+    {
+        var plain = WorkloadModel.Root(new("root")).Result;
+        Assert.Equal(("Succeeded", "72", "", new TreeTotals(0, 0, 0, 3, 0, 0, 0, 0, 0)), Model(new("root", Variables: 3)));
+        Assert.Equal(("Succeeded", plain, "", new TreeTotals(0, 0, 0, 0, 0, 3, 0, 0, 0)), Model(new("root", Notes: 3)));
+        Assert.Equal(("Succeeded", plain, "", new TreeTotals(0, 0, 0, 0, 1, 0, 0, 0, 0)), Model(new("root", Progress: 3)));
+        Assert.Equal(("Succeeded", "7", "", new TreeTotals(1, 1, 1, 0, 0, 0, 0, 0, 0)), Model(new("root", CallChildren: 1)));
+        Assert.Equal(("Succeeded", "35", "", new TreeTotals(5, 5, 5, 0, 0, 0, 0, 0, 0)), Model(new("root", MapChildren: 5)));
+        Assert.Equal(("Succeeded", "13", "", default(TreeTotals)), Model(new("root", Lock: true)));
+        Assert.Equal(
+            ("Succeeded", "1", "alert-raise=void alert-resolve=1", new TreeTotals(0, 0, 2, 0, 0, 0, 1, 0, 0)),
+            Model(new("root", Alert: true))
+        );
+        Assert.Equal(("Succeeded", "expired", "", default(TreeTotals)), Model(new("root", Signal: "s", SignalTimeoutSeconds: 1)));
+        Assert.Equal(("Succeeded", plain, "", default(TreeTotals)), Model(new("root", RescheduleSeconds: 1)));
+        Assert.Equal(("Succeeded", plain, "", default(TreeTotals)), Model(new("root", Control: "pause")));
+        Assert.Equal(("Failed", null, "", default(TreeTotals)), Model(new("root", Control: "fail")));
+        Assert.Equal(("Cancelled", null, "", default(TreeTotals)), Model(new("root", Control: "cancel")));
+        // A reset clears the steps and variables written before it; the result still counts them.
+        Assert.Equal(("Succeeded", "60", "", default(TreeTotals)), Model(new("root", Steps: 2, Variables: 2, Control: "reset")));
+        Assert.Equal(
+            ["root", "root/call-0", "root/map/0", "root/map/1"],
+            WorkloadModel.Expected([new("root", CallChildren: 1, MapChildren: 2)]).Select(e => e.Key)
+        );
+
+        static (string Status, string? Result, string Steps, TreeTotals Totals) Model(WorkInput input) =>
+            (
+                WorkloadModel.Root(input).Status,
+                WorkloadModel.Root(input).Result,
+                string.Join(' ', WorkloadModel.Root(input).Steps!),
+                WorkloadModel.Totals(input)
+            );
+    }
+
+    [Fact]
     public void Namespace_replacement_cannot_hide_behind_matching_keys_and_totals()
     {
         var checks = OutcomeCheck.Reconcile(

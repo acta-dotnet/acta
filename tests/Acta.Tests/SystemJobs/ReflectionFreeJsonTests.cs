@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Acta.Tests.Conformance.Testing;
 using Acta.Tests.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -86,20 +87,7 @@ public sealed class ReflectionFreeJsonTests
 
     private static RuntimeJobContext SlotContext(IServiceProvider services, CancellationToken ct) =>
         new(
-            new ClaimedJob(
-                JobId: 1000,
-                JobRef: JobRef.New(),
-                DefinitionId: 1,
-                TenantId: null,
-                ExecutionNumber: 1,
-                CorrelationKey: null,
-                ConcurrencyKey: null,
-                InputFormatId: 0,
-                Input: ReadOnlyMemory<byte>.Empty,
-                NextRunAtUtc: null,
-                CreatedAtUtc: DateTime.UtcNow,
-                FailureCount: 0
-            ),
+            ClaimTestOps.Claimed(jobId: 1000, jobRef: JobRef.New(), createdAtUtc: DateTime.UtcNow),
             jobName: "sys.alerts",
             namespaceName: "test-ns",
             namespaceId: 1,

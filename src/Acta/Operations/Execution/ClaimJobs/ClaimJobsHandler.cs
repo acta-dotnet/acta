@@ -21,6 +21,7 @@ internal sealed class ClaimJobsHandler(IDbSession session)
                 cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds);
                 session.Dialect.BindExcludedDefinitionIds(cmd, options.ExcludedDefinitionIds);
                 cmd.Add(session.Dialect, ActaSchema.Sql.ClaimFromUtc, options.ClaimFromUtc);
+                cmd.Add(session.Dialect, ActaSchema.Sql.ClaimFromPriority, (byte?)options.ClaimFromPriority);
             },
             DbProjectionResolver.Resolve<ClaimJobsRow>(session.LedgerName),
             ct
@@ -62,65 +63,65 @@ internal sealed class ClaimJobsHandler(IDbSession session)
 internal sealed class ClaimJobsRow : IClaimColumns
 {
     public long? JobId { get; init; }
-    public int? DefinitionId { get; init; }
-    public long? ExecutionNumber { get; init; }
-    public string? IdempotencyKey { get; init; }
+    public JobRef? JobRef { get; init; }
     public JobKindCode? JobKindCode { get; init; }
+    public int? DefinitionId { get; init; }
+    public long? ParentJobId { get; init; }
+    public int? TenantId { get; init; }
     public string? CorrelationKey { get; init; }
     public string? ConcurrencyKey { get; init; }
     public byte? InputFormatId { get; init; }
     public byte[]? Input { get; init; }
+    public EventRecordingCode? EventRecordingCode { get; init; }
+    public long? LaneId { get; init; }
+    public JobPriorityCode? JobPriorityCode { get; init; }
     public DateTime? NextRunAtUtc { get; init; }
-    public DateTime? CreatedAtUtc { get; init; }
+    public long? ExecutionNumber { get; init; }
     public int? FailureCount { get; init; }
-    public JobRef? JobRef { get; init; }
-    public int? TenantId { get; init; }
+    public DateTime? CreatedAtUtc { get; init; }
     public DateTime? DbNowUtc { get; init; }
     public DateTime? NextReadyAtUtc { get; init; }
-    public long? LaneId { get; init; }
-    public long? ParentJobId { get; init; }
-    public int? ScheduleId { get; init; }
 
     public ClaimJobsRow(
         long? JobId,
-        int? DefinitionId,
-        long? ExecutionNumber,
-        string? IdempotencyKey,
+        JobRef? JobRef,
         JobKindCode? JobKindCode,
+        int? DefinitionId,
+        long? ParentJobId,
+        int? TenantId,
         string? CorrelationKey,
         string? ConcurrencyKey,
         byte? InputFormatId,
         byte[]? Input,
-        DateTime? NextRunAtUtc,
-        DateTime? CreatedAtUtc,
-        int? FailureCount,
-        JobRef? JobRef,
-        int? TenantId,
-        DateTime? DbNowUtc,
-        DateTime? NextReadyAtUtc,
+        EventRecordingCode? EventRecordingCode,
         long? LaneId,
-        long? ParentJobId,
-        int? ScheduleId
+        JobPriorityCode? JobPriorityCode,
+        DateTime? NextRunAtUtc,
+        long? ExecutionNumber,
+        int? FailureCount,
+        DateTime? CreatedAtUtc,
+        DateTime? DbNowUtc,
+        DateTime? NextReadyAtUtc
     )
     {
         this.JobId = JobId;
-        this.DefinitionId = DefinitionId;
-        this.ExecutionNumber = ExecutionNumber;
-        this.IdempotencyKey = IdempotencyKey;
+        this.JobRef = JobRef;
         this.JobKindCode = JobKindCode;
+        this.DefinitionId = DefinitionId;
+        this.ParentJobId = ParentJobId;
+        this.TenantId = TenantId;
         this.CorrelationKey = CorrelationKey;
         this.ConcurrencyKey = ConcurrencyKey;
         this.InputFormatId = InputFormatId;
         this.Input = Input;
+        this.EventRecordingCode = EventRecordingCode;
+        this.LaneId = LaneId;
+        this.JobPriorityCode = JobPriorityCode;
         this.NextRunAtUtc = NextRunAtUtc;
-        this.CreatedAtUtc = CreatedAtUtc;
+        this.ExecutionNumber = ExecutionNumber;
         this.FailureCount = FailureCount;
-        this.JobRef = JobRef;
-        this.TenantId = TenantId;
+        this.CreatedAtUtc = CreatedAtUtc;
         this.DbNowUtc = DbNowUtc;
         this.NextReadyAtUtc = NextReadyAtUtc;
-        this.LaneId = LaneId;
-        this.ParentJobId = ParentJobId;
-        this.ScheduleId = ScheduleId;
     }
 }

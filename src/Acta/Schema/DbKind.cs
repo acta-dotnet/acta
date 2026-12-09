@@ -16,7 +16,8 @@ internal enum DbKind
     Guid,
 
     /// <summary>
-    /// UTC instant; MSSQL <c>datetime2(3)</c>, PG <c>timestamptz</c>, SQLite <c>TEXT</c> (ISO 8601).
+    /// UTC instant; MSSQL <c>datetime2(3)</c>, or <c>datetime2(0)</c> for a column kept to the whole second, PG
+    /// <c>timestamptz</c>, SQLite <c>TEXT</c> (ISO 8601).
     /// </summary>
     UtcInstant,
 

@@ -10,7 +10,7 @@ CREATE TEMP TABLE IF NOT EXISTS _ces_done (
     definition_id INTEGER,
     tenant_id INTEGER,
     event_recording_code INTEGER,
-    alert_profile_code_effective INTEGER,
+    alerts_enabled INTEGER,
     prior_failure_count INTEGER,
     succeeded INTEGER,
     result_format_id INTEGER,
@@ -52,7 +52,7 @@ SELECT
     j.definition_id,
     j.tenant_id,
     j.event_recording_code,
-    jd.alert_profile_code_effective,
+    json_extract(c.value, '$.alerts_enabled') AS alerts_enabled,
     r.failure_count AS prior_failure_count,
     json_extract(c.value, '$.succeeded') AS succeeded,
     json_extract(c.value, '$.result_format_id') AS result_format_id,
@@ -93,7 +93,6 @@ SELECT
 FROM jsonb_each(@p_completions) c
 INNER JOIN {{schema}}.jobs_state r ON r.job_id = json_extract(c.value, '$.job_id')
 INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
-INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
 WHERE
     r.execution_number = json_extract(c.value, '$.execution_number')
     AND r.job_status_code = 50 /* JobStatusCode.Executing */
@@ -270,23 +269,28 @@ CREATE TEMP TABLE IF NOT EXISTS _ces_policy_paused (
 DELETE FROM temp._ces_policy_paused WHERE 1 = 1;
 
 INSERT INTO temp._ces_policy_paused
-SELECT js.schedule_id, js.schedule_name, MIN(j.job_id) AS job_id, j.namespace_id, j.definition_id, j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id), d.execution_number
-FROM temp._ces_done d
-INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
-INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-INNER JOIN {{schema}}.schedules js
-    ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
-    OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
-WHERE
-    (
-        (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.to_status = 40 /* JobStatusCode.Idle */ AND d.succeeded = 0)
-        OR (j.schedule_id IS NOT NULL AND d.to_status = 200 /* JobStatusCode.Failed */)
-    )
-    AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-    AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
-    AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-GROUP BY js.schedule_id;
+SELECT f.schedule_id, f.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id, f.lineage_root_job_id,
+    f.execution_number
+FROM (
+    SELECT js.schedule_id, js.schedule_name, j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
+        COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, d.execution_number,
+        ROW_NUMBER() OVER (PARTITION BY js.schedule_id ORDER BY j.created_at_utc, j.job_id) AS rn
+    FROM temp._ces_done d
+    INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
+    INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
+    INNER JOIN {{schema}}.schedules js
+        ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
+        OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
+    WHERE
+        (
+            (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.to_status = 40 /* JobStatusCode.Idle */ AND d.succeeded = 0)
+            OR (j.schedule_id IS NOT NULL AND d.to_status = 200 /* JobStatusCode.Failed */)
+        )
+        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+        AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+        AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+) f
+WHERE f.rn = 1;
 
 UPDATE {{schema}}.schedules
 SET
@@ -377,7 +381,7 @@ WHERE
         )
     )
     OR (
-        x.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
+        x.alerts_enabled = 1
         AND x.event_code = 11 /* EventCode.JobExecutionSucceeded */
         AND x.execution_number > 1
         AND x.final_job_status_code IS NULL

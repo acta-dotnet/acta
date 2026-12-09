@@ -18,18 +18,6 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
     /// </summary>
     internal const int CertifiedDriverMajor = 7;
 
-    /// <summary>
-    /// The first batch of every SQL Server install, the published script's included: it refuses a system database and
-    /// changes no database setting.
-    /// </summary>
-    internal const string InstallGuard = """
-        IF DB_NAME() IN (N'master', N'tempdb', N'model', N'msdb')
-        BEGIN
-            RAISERROR(N'Acta installs into a database of its own, never master, tempdb, model or msdb.', 16, 1);
-            SET NOEXEC ON;
-        END
-        """;
-
     internal const string DialectToken = "mssql";
 
     private const int OpenAttempts = 60;
@@ -126,7 +114,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
     }
 
     /// <summary>
-    /// The target-database step every SQL Server apply runs: open the database, run <see cref="InstallGuard"/>, apply. It opens
+    /// The target-database step every SQL Server apply runs: open the database, run <see cref="InstallSql.SqlServerGuard"/>, apply. It opens
     /// nothing but the target, so it never needs master. Behind <c>SqlServerMigrations.ApplyAsync</c> and <c>jobs migrate</c>.
     /// </summary>
     internal static async Task<IReadOnlyList<string>> ApplyToDatabaseAsync(string connectionString, string schema, CancellationToken ct)
@@ -142,7 +130,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
         await using (var guard = conn.CreateCommand())
         {
             guard.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
-            guard.CommandText = InstallGuard;
+            guard.CommandText = InstallSql.SqlServerGuard;
             await guard.ExecuteNonQueryAsync(ct);
         }
 

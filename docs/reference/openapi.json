@@ -12302,10 +12302,11 @@
         "enum": [
           "unspecified",
           "ordinary",
-          "permanent"
+          "permanent",
+          "occurrence"
         ],
         "type": "string",
-        "description": "What a job is: an ordinary job, or the one permanent job a scheduled definition fires through. The kind is set when the job is created and never changes.\n\nValues:\n- unspecified: Job kind not recognized by this build; the row was written by a newer Acta.\n- ordinary: A job enqueued by an application, an operator, or a parent job's handler, or created by a schedule for one occurrence; it ends in a final status.\n- permanent: The one reusable job of a scheduled definition: the deploy that writes the definition creates it, every firing of the definition's schedules runs through it, and it never ends by itself."
+        "description": "What a job is: an ordinary job, the one permanent job a scheduled definition fires through, or the root a schedule creates for one occurrence of a per-occurrence definition. The kind is set when the job is created and never changes.\n\nValues:\n- unspecified: Job kind not recognized by this build; the row was written by a newer Acta.\n- ordinary: A job enqueued by an application, an operator, or a parent job's handler; it ends in a final status.\n- permanent: The one reusable job of a scheduled definition: the deploy that writes the definition creates it, every firing of the definition's schedules runs through it, and it never ends by itself.\n- occurrence: The root job a schedule creates for one admitted occurrence of a per-occurrence definition: it records the schedule as its provenance and ends in a final status."
       },
       "JobPayloadBody": {
         "minProperties": 1,
@@ -15646,7 +15647,7 @@
           "per-occurrence"
         ],
         "type": "string",
-        "description": "How a schedule delivers a definition's work: one permanent job fired again and again, or a fresh root job per admitted occurrence. Immutable once the definition is registered.\n\nValues:\n- unspecified: Scheduled delivery not recognized by this build; the row was written by a newer Acta.\n- permanent: Default. The definition's schedules fire one permanent job again and again.\n- per-occurrence: Each admitted occurrence enqueues a fresh ordinary root job with its own state, retries, and retention."
+        "description": "How a schedule delivers a definition's work: one permanent job fired again and again, or a fresh root job per admitted occurrence. Immutable once the definition is registered.\n\nValues:\n- unspecified: Scheduled delivery not recognized by this build; the row was written by a newer Acta.\n- permanent: Default. The definition's schedules fire one permanent job again and again.\n- per-occurrence: Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention."
       },
       "ScheduleEvaluationStatusCode": {
         "examples": [

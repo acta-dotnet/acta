@@ -584,23 +584,29 @@ public static partial class Report
 
     private static double P99Target(RunPlan plan, Scenario scenario) => scenario.P99Ms ?? plan.Policy("measurement", "default_p99_ms");
 
-    /// <summary>What a measured trial says about its rate, with what ended a miss in plain words.</summary>
+    /// <summary>
+    /// What a measured trial says about its rate, with what ended a miss in plain words, and the deadlocks the database
+    /// detected meanwhile, when there were any.
+    /// </summary>
     private static string Outcome(RunPlan plan, Scenario scenario, CaseResult trial)
     {
+        var deadlocks = Value(trial, "deadlocks") is > 0 and var count ? $"; {Number(count)} deadlocks" : "";
         // An overload runs past its p99 target by design; its verdict is whether the backlog grew and then fell back.
         if (scenario.Runner == "overload")
         {
-            return trial.Status == "PASS" && trial.Reason is null
-                ? "pass: the backlog grew, then fell back"
-                : $"{Word(trial.Status).ToLowerInvariant()}: {trial.Reason}";
+            return (
+                    trial.Status == "PASS" && trial.Reason is null
+                        ? "pass: the backlog grew, then fell back"
+                        : $"{Word(trial.Status).ToLowerInvariant()}: {trial.Reason}"
+                ) + deadlocks;
         }
         var outcome = Verdicts.RateOutcome(trial);
         return outcome switch
-        {
-            "held" => "held",
-            "failed" => $"failed: {trial.Reason}",
-            _ => $"{outcome}: {Why(plan, scenario, trial)}",
-        };
+            {
+                "held" => "held",
+                "failed" => $"failed: {trial.Reason}",
+                _ => $"{outcome}: {Why(plan, scenario, trial)}",
+            } + deadlocks;
     }
 
     /// <summary>What ended a rate that did not hold, against the limit it crossed.</summary>

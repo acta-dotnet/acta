@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261207211814_init has no upgrade path: provision a new one.
+-- init migration other than M20261209162509_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261207211814_init')
+    WHERE name NOT IN ('M20261209162509_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261207211814_init =====
+-- ===== BEGIN M20261209162509_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -272,6 +272,7 @@ CREATE TABLE IF NOT EXISTS main.acta_jobs (
     event_recording_code integer NOT NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
     , CONSTRAINT ck_jobs_input_pair CHECK ((input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL))
+    , CONSTRAINT ck_jobs_occurrence_schedule CHECK ((job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL))
     , CONSTRAINT ck_jobs_input_format_id_byte CHECK (input_format_id BETWEEN 0 AND 255)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_parent ON acta_jobs (parent_job_id) WHERE parent_job_id IS NOT NULL;
@@ -330,7 +331,7 @@ CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_state_claim_ready ON acta_jobs_stat
 CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_state_retention ON acta_jobs_state (namespace_id, retention_until_utc, job_id) WHERE retention_until_utc IS NOT NULL;
 CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_state_worker_inflight ON acta_jobs_state (leased_by_worker_id, job_id) WHERE leased_by_worker_id IS NOT NULL AND job_status_code = 50;
 CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_state_lane ON acta_jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50);
-CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_state_failed ON acta_jobs_state (namespace_id, job_id DESC) WHERE job_status_code = 200;
+CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_state_failed ON acta_jobs_state (namespace_id, job_id) WHERE job_status_code = 200;
 CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_state_lane_member ON acta_jobs_state (lane_id) WHERE lane_id IS NOT NULL;
 
 -- ledgers
@@ -738,7 +739,7 @@ SELECT
     j.job_ref,
     ns.namespace_name,
     d.definition_name,
-    CASE j.job_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'ordinary' WHEN 20 THEN 'permanent' END AS job_kind,
+    CASE j.job_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'ordinary' WHEN 20 THEN 'permanent' WHEN 30 THEN 'occurrence' END AS job_kind,
     j.job_kind_code,
     CASE r.job_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'ready' WHEN 15 THEN 'blocked' WHEN 20 THEN 'suspended' WHEN 30 THEN 'paused' WHEN 40 THEN 'idle' WHEN 50 THEN 'executing' WHEN 100 THEN 'succeeded' WHEN 200 THEN 'failed' WHEN 220 THEN 'cancelled' END AS job_status,
     r.job_status_code,
@@ -909,10 +910,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261207211814_init', NULL)
+VALUES ('M20261209162509_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261207211814_init =====
+-- ===== END M20261209162509_init =====
 
 COMMIT;
 

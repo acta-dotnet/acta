@@ -10,8 +10,7 @@ internal static class CompletionTestOps
     /// <summary>A landing for <paramref name="claimed"/> with no result: Succeeded, or Failed when not <paramref name="succeeded"/>.</summary>
     public static CompleteExecutionsValues Landing(ClaimedJob claimed, bool succeeded = true) =>
         new(
-            claimed.JobId,
-            claimed.ExecutionNumber,
+            claimed,
             succeeded,
             JobPayloadFormat.None.Id,
             ReadOnlyMemory<byte>.Empty,
@@ -19,15 +18,9 @@ internal static class CompletionTestOps
             null,
             null,
             null,
-            claimed.WaitMs,
             null,
             null
-        )
-        {
-            HasLane = claimed.LaneId is not null,
-            HasParent = claimed.ParentJobId is not null,
-            HasSchedule = claimed.ScheduleId is not null,
-        };
+        );
 
     /// <summary>Writes <paramref name="row"/> alone as <paramref name="workerId"/> and answers its row.</summary>
     public static async Task<CompleteExecutionsRow> CompleteAsync(

@@ -70,20 +70,18 @@ public sealed class SqlServerTransactionOwnershipTests
     }
 
     [Fact(
-        DisplayName = "Acta-owned keyed enqueues serialize with caller-transaction dedup locks across single, plain batch, and laned batch paths"
+        DisplayName = "Acta-owned keyed enqueues wait for a caller transaction's uncommitted key and deduplicate across single, plain batch, and laned batch paths"
     )]
-    public async Task Owned_keyed_enqueues_serialize_with_caller_transaction_dedup_locks()
+    public async Task Owned_keyed_enqueues_wait_for_a_caller_transaction_key()
     {
         var ct = TestContext.Current.CancellationToken;
 
         await using var conn = new SqlConnection(ConnectionString());
         await conn.OpenAsync(ct);
-        var nsId = await GetNamespaceIdAsync(conn, TestNamespace, ct);
         var probe = await Fixture.EnsureBusinessProbeTableAsync(conn, Schema.SchemaName, ProbeTable);
 
-        // Deterministically hold the exact dedup app-lock in a caller transaction before inserting into jobs,
-        // simulating the window between a caller-tx lock/probe and its insert. Every Acta-owned keyed path
-        // (enqueue_job, enqueue_jobs plain, enqueue_jobs non-plain laned) must wait instead of racing ahead.
+        // A caller transaction holds the key's job uncommitted. Every Acta-owned keyed path (enqueue_job, enqueue_jobs
+        // plain, enqueue_jobs laned) must wait on that row and then find it, never insert a second job.
         var paths = new (string Name, Func<string, Task<(long JobId, JobRef JobRef, EnqueueJobAction Action)>> OwnedCall)[]
         {
             ("single", async key =>
@@ -112,19 +110,14 @@ public sealed class SqlServerTransactionOwnershipTests
         {
             var key = Unique($"txn-owned-{name}");
             var marker = Unique($"marker-{name}");
-            var resource = $"{Schema.SchemaName}.dedup:n{nsId}:{key}";
 
             await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
-            await AcquireDedupAppLockAsync(conn, tx, resource, ct);
             await InsertBusinessRowAsync(conn, tx, probe, marker, ct);
-
-            var ownedTask = ownedCall(key);
-            await Task.Delay(300, ct);
-            Assert.False(ownedTask.IsCompleted, $"Owned {name} keyed enqueue bypassed caller-tx dedup app-lock.");
-
-            // Re-entrant app-lock inside the same caller tx succeeds, inserts the job, and commits cleanly.
             var callerOutcome = await Jobs.EnqueueAsync(tx, Request(key), ct);
             Assert.Equal(EnqueueJobAction.Inserted, callerOutcome.Action);
+
+            var ownedTask = ownedCall(key);
+            await LockWaitProbe.WaitAsync(Db, "enqueue_job", LockWait.Row, ownedTask, tx, ct);
             Assert.Equal(1, await TrancountAsync(conn, tx, ct));
             await tx.CommitAsync(ct);
 
@@ -136,7 +129,9 @@ public sealed class SqlServerTransactionOwnershipTests
         }
     }
 
-    [Fact(DisplayName = "Concurrent caller-tx and Acta-owned keyed enqueues never fail with duplicate-key errors or deadlocks")]
+    [Fact(
+        DisplayName = "Concurrent caller-tx and Acta-owned keyed enqueues land one job; the loser of the key race gets a retryable error, never a duplicate key"
+    )]
     public async Task Concurrent_caller_tx_and_owned_keyed_enqueues_never_fail()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -153,14 +148,23 @@ public sealed class SqlServerTransactionOwnershipTests
             var callerTask = Task.Run(
                 async () =>
                 {
-                    await using var conn = new SqlConnection(ConnectionString());
-                    await conn.OpenAsync(ct);
-                    await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
-                    await InsertBusinessRowAsync(conn, tx, probe, marker, ct);
-                    await start.Task;
-                    var res = await Jobs.EnqueueAsync(tx, Request(key), ct);
-                    await tx.CommitAsync(ct);
-                    return (res.JobId, res.JobRef, res.Action);
+                    // Acta never retries a caller's transaction: one that stored the same new key a moment after the
+                    // owned enqueue fails with 51205, as a deadlock victim does, and its retry finds the job.
+                    while (true)
+                    {
+                        await using var conn = new SqlConnection(ConnectionString());
+                        await conn.OpenAsync(ct);
+                        await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
+                        await InsertBusinessRowAsync(conn, tx, probe, marker, ct);
+                        await start.Task;
+                        try
+                        {
+                            var res = await Jobs.EnqueueAsync(tx, Request(key), ct);
+                            await tx.CommitAsync(ct);
+                            return (res.JobId, res.JobRef, res.Action);
+                        }
+                        catch (SqlException ex) when (ex.Number is 51205 or 1205) { }
+                    }
                 },
                 ct
             );
@@ -169,14 +173,23 @@ public sealed class SqlServerTransactionOwnershipTests
                 async () =>
                 {
                     await start.Task;
-                    if (i % 2 == 0)
+                    // This suite runs without Acta's deadlock retry, which retries an owned call's 51205; the loop
+                    // stands in for it.
+                    while (true)
                     {
-                        var r = await Jobs.EnqueueAsync(Request(key), ct);
-                        return (r.JobId, r.JobRef, r.Action);
-                    }
+                        try
+                        {
+                            if (i % 2 == 0)
+                            {
+                                var r = await Jobs.EnqueueAsync(Request(key), ct);
+                                return (r.JobId, r.JobRef, r.Action);
+                            }
 
-                    var b = (await Jobs.EnqueueJobsAsync([Request(key), Request(Unique("race-companion"))], ct)).Jobs[0];
-                    return (b.JobId, b.JobRef, b.Action);
+                            var b = (await Jobs.EnqueueJobsAsync([Request(key), Request(Unique("race-companion"))], ct)).Jobs[0];
+                            return (b.JobId, b.JobRef, b.Action);
+                        }
+                        catch (SqlException ex) when (ex.Number == 51205) { }
+                    }
                 },
                 ct
             );
@@ -224,6 +237,45 @@ public sealed class SqlServerTransactionOwnershipTests
         }
     }
 
+    [Fact(
+        DisplayName = "A collision on the idempotency index raises the retryable 51205; one on another unique index stays a duplicate-key error"
+    )]
+    public async Task Only_an_idempotency_key_collision_raises_51205()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var conn = new SqlConnection(ConnectionString());
+        await conn.OpenAsync(ct);
+
+        // Called directly, enqueue_jobs skips the handler's same-batch key check, so two rows of one batch collide in
+        // the insert exactly as two writers storing one new key at once do.
+        var key = Unique("same-key");
+        var sameKey = await Assert.ThrowsAsync<SqlException>(() => EnqueueTwoAsync(conn, key, key, sameRef: false, ct));
+        Assert.Equal(51205, sameKey.Number);
+
+        var sameRef = await Assert.ThrowsAsync<SqlException>(() =>
+            EnqueueTwoAsync(conn, Unique("ref-a"), Unique("ref-b"), sameRef: true, ct)
+        );
+        Assert.Equal(2601, sameRef.Number);
+    }
+
+    private async Task EnqueueTwoAsync(SqlConnection conn, string firstKey, string secondKey, bool sameRef, CancellationToken ct)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            DECLARE @b {Schema.SchemaName}.enqueue_jobs, @t {Schema.SchemaName}.enqueue_tags, @ref UNIQUEIDENTIFIER = NEWID();
+            INSERT INTO @b (ordinal, job_ref, namespace_name, job_name, idempotency_key, input_format_id, tenant_override)
+            VALUES
+                (0, @ref, @ns, 'add-numbers', @k0, 0, 0),
+                (1, CASE WHEN @same_ref = 1 THEN @ref ELSE NEWID() END, @ns, 'add-numbers', @k1, 0, 0);
+            EXEC {Schema.SchemaName}.enqueue_jobs @p_batch = @b, @p_tags = @t, @p_has_tags = 0;
+            """;
+        cmd.Parameters.Add(new SqlParameter("@ns", TestNamespace));
+        cmd.Parameters.Add(new SqlParameter("@k0", firstKey));
+        cmd.Parameters.Add(new SqlParameter("@k1", secondKey));
+        cmd.Parameters.Add(new SqlParameter("@same_ref", sameRef));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     private static string ConnectionString() =>
         new SqlConnectionStringBuilder(IntegrationConfig.SqlServerConnectionString!) { TrustServerCertificate = true }.ConnectionString;
 
@@ -235,24 +287,6 @@ public sealed class SqlServerTransactionOwnershipTests
             IdempotencyKey: idempotencyKey,
             Lane: lane
         );
-
-    private async Task<int> GetNamespaceIdAsync(SqlConnection conn, string namespaceName, CancellationToken ct)
-    {
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT namespace_id FROM {Schema.SchemaName}.namespaces WHERE namespace_name = @ns";
-        cmd.Parameters.Add(new SqlParameter("@ns", namespaceName));
-        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
-    }
-
-    private static async Task AcquireDedupAppLockAsync(SqlConnection conn, SqlTransaction tx, string resource, CancellationToken ct)
-    {
-        await using var cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = "DECLARE @r INT; EXEC @r = sp_getapplock @res, 'Exclusive', 'Transaction', -1; SELECT @r;";
-        cmd.Parameters.Add(new SqlParameter("@res", resource));
-        var code = Convert.ToInt32(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
-        Assert.True(code >= 0, $"sp_getapplock failed with code {code}");
-    }
 
     private static async Task<int> TrancountAsync(SqlConnection conn, SqlTransaction? tx, CancellationToken ct)
     {

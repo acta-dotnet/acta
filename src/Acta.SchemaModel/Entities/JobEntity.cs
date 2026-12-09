@@ -8,8 +8,9 @@ namespace Acta;
 /// on <c>schedules_state</c>, so a firing adds no job row (a per-occurrence definition's root is the exception).
 /// </summary>
 [DbTable("jobs", DisableLockEscalation = true, DisablePageLocks = true)]
-[DbPrimaryKey(Name = "pk_jobs", Columns = ["job_id"], OptimizeForSequentialKey = true)]
-[DbUniqueIndex(Name = "ux_jobs_ref", Columns = ["job_ref"], Usage = "uniqueness")]
+[DbPrimaryKey(Name = "pk_jobs", Columns = ["job_id"])]
+// A job ref is a random GUID, so its inserts land all over ux_jobs_ref (docs/sql-internals.md, "Job and event ids").
+[DbUniqueIndex(Name = "ux_jobs_ref", Columns = ["job_ref"], SqlServerFillFactor = 80, Usage = "uniqueness")]
 [DbUniqueIndex(
     Name = "ux_jobs_idempotency_key_root",
     Columns = ["namespace_id", "idempotency_key"],
@@ -29,7 +30,6 @@ namespace Acta;
     Name = "ix_jobs_namespace_created",
     Columns = ["namespace_id", "created_at_utc", "job_id"],
     Descending = ["created_at_utc", "job_id"],
-    OptimizeForSequentialKey = true,
     Usage = "dashboard_grid"
 )]
 [DbIndex(
@@ -40,18 +40,22 @@ namespace Acta;
     Usage = "read_api"
 )]
 [DbCheck(Name = "ck_jobs_input_pair", Sql = "(input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL)")]
+[DbCheck(
+    Name = "ck_jobs_occurrence_schedule",
+    Sql = "(job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL)"
+)]
 internal sealed class JobEntity : IEntity<long>
 {
     // ---------- Identity ----------
 
     /// <summary>
-    /// Primary key and internal engine identity, used by every join, claim, event, and lock; the
-    /// public handle is <see cref="JobRef"/>. Provider-native IDENTITY: the database assigns the id
-    /// at INSERT, and <c>enqueue_jobs</c> correlates the <c>RETURNING</c>/<c>OUTPUT</c> rows back to
-    /// their input via the caller-supplied <see cref="JobRef"/> (insertion order is not guaranteed).
-    /// The id is unique, not dense, and not in write order across sessions.
+    /// Primary key and internal engine identity, used by every join, claim, event, and lock; the public handle is
+    /// <see cref="JobRef"/>. The database assigns the id at INSERT, in ranges on SQL Server
+    /// (docs/sql-internals.md, "Job and event ids"), and <c>enqueue_jobs</c> correlates the <c>RETURNING</c>/<c>OUTPUT</c> rows
+    /// back to their input via the caller-supplied <see cref="JobRef"/> (insertion order is not guaranteed). The id is
+    /// unique, not dense, and not in write order across sessions.
     /// </summary>
-    [DbColumn("job_id", DbKind.Int64, IdentityCache = 100)]
+    [DbColumn("job_id", DbKind.Int64, IdentityCache = 100, IdentityRanged = true)]
     public long Id { get; init; }
 
     /// <summary>
@@ -63,7 +67,8 @@ internal sealed class JobEntity : IEntity<long>
     public Guid JobRef { get; init; }
 
     /// <summary>
-    /// Ordinary, or the permanent job of a scheduled definition (<c>ux_jobs_slot</c> allows one per definition).
+    /// Ordinary, the permanent job of a scheduled definition (<c>ux_jobs_slot</c> allows one per definition), or the
+    /// root a schedule admitted for one occurrence (<c>ck_jobs_occurrence_schedule</c> ties it to <c>schedule_id</c>).
     /// Written at insert, never mutated: what the row is does not depend on the schedules it owns or on its key.
     /// </summary>
     [DbColumn("job_kind_code")]
@@ -86,8 +91,6 @@ internal sealed class JobEntity : IEntity<long>
     /// <summary>
     /// Identifies the lineage tree this Job belongs to. <c>NULL</c> for root jobs (the root is its own
     /// <see cref="Id"/>); children carry <c>parent.LineageRootJobId</c>. Set at INSERT, never mutated.
-    /// Event-emitting routines copy <c>lineage_root_job_id</c> directly (staying <c>NULL</c> on root job-subject
-    /// events so root events stay off the partial lineage index); lineage readers coalesce with <c>entity_id</c>.
     /// </summary>
     [DbColumn("lineage_root_job_id", DbKind.Int64)]
     public long? LineageRootJobId { get; init; }
@@ -108,8 +111,8 @@ internal sealed class JobEntity : IEntity<long>
     public int? TenantId { get; init; }
 
     /// <summary>
-    /// The schedule that admitted this root: provenance, never ownership, so no foreign key ties the two. NULL for an
-    /// ordinary enqueue and for a permanent job. Set at INSERT, never mutated.
+    /// The schedule that admitted this root: provenance, never ownership, so no foreign key ties the two. NULL on
+    /// every kind but occurrence (<c>ck_jobs_occurrence_schedule</c>). Set at INSERT, never mutated.
     /// </summary>
     [DbColumn("schedule_id", DbKind.Int32)]
     public int? ScheduleId { get; init; }

@@ -85,11 +85,6 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                         )
                         : await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, install, token);
 
-                if (server == PostgresServer.PostgreSql && result.Count > 0)
-                {
-                    await ApplyNativeStorageParametersAsync(conn, schema, token);
-                }
-
                 if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
                 {
                     // Read post-apply state on the exact node that applied DDL, with its own transient retry so a
@@ -240,13 +235,14 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     }
 
     internal static InstallTransaction CreateInstallTransaction(NpgsqlConnection connection, PostgresServer server) =>
-        // CockroachDB commits an open transaction before each schema change while autocommit_before_ddl is on, which ends
-        // the installer lock mid-install. With it off, a READ COMMITTED transaction answers DDL after any other statement
-        // with "0A000: to use multi-statement transactions involving a schema change under weak isolation levels, enable
-        // the autocommit_before_ddl setting" and turns SERIALIZABLE when DDL comes first, so the install runs SERIALIZABLE
-        // there. SET LOCAL ends with the transaction, so a pooled session never carries it on, No Reset On Close or not.
-        server == PostgresServer.CockroachDb
-            ? new(
+        server switch
+        {
+            // CockroachDB commits an open transaction before each schema change while autocommit_before_ddl is on, which ends
+            // the installer lock mid-install. With it off, a READ COMMITTED transaction answers DDL after any other statement
+            // with "0A000: to use multi-statement transactions involving a schema change under weak isolation levels, enable
+            // the autocommit_before_ddl setting" and turns SERIALIZABLE when DDL comes first, so the install runs SERIALIZABLE
+            // there. SET LOCAL ends with the transaction, so a pooled session never carries it on, No Reset On Close or not.
+            PostgresServer.CockroachDb => new(
                 IsolationLevel.Serializable,
                 async (transaction, token) =>
                 {
@@ -262,8 +258,15 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                 },
                 CommitAsStatement: true,
                 VerifyAfterCommit: true
-            )
-            : new(IsolationLevel.Unspecified, PrepareAsync: null, CommitAsStatement: true);
+            ),
+            PostgresServer.PostgreSql => new(
+                IsolationLevel.Unspecified,
+                PrepareAsync: null,
+                CommitAsStatement: true,
+                FinishAsync: (schema, token) => ApplyNativeSettingsAsync(connection, schema, token)
+            ),
+            _ => new(IsolationLevel.Unspecified, PrepareAsync: null, CommitAsStatement: true),
+        };
 
     /// <summary>The server that answers <paramref name="version"/> to <c>SELECT version()</c>.</summary>
     internal static PostgresServer ServerOf(string version) =>
@@ -366,6 +369,19 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
         await using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
         cmd.CommandText = sql;
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Native PostgreSQL's storage parameters and routine settings, inside the install's transaction (Npgsql runs a
+    /// command in the connection's open transaction): they commit with the migrations, under the installer lock.
+    /// </summary>
+    private static async Task ApplyNativeSettingsAsync(NpgsqlConnection conn, string schema, CancellationToken ct)
+    {
+        await ApplyNativeStorageParametersAsync(conn, schema, ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
+        cmd.CommandText = InstallSql.PostgresRoutineSettings(schema);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 

@@ -31,6 +31,8 @@ BEGIN
             job_id BIGINT NOT NULL PRIMARY KEY,
             execution_number BIGINT NOT NULL,
             job_status_code TINYINT NOT NULL,
+            -- A plain landing's namespace, which its event takes in place of a jobs read.
+            namespace_id INT NULL,
             lane_id BIGINT NULL,
             parent_job_id BIGINT NULL,
             parent_released BIT NOT NULL DEFAULT 0,
@@ -60,8 +62,8 @@ BEGIN
                     modified_at_utc = @now,
                     version = r.version + 1
                 OUTPUT
-                    INSERTED.job_id, INSERTED.execution_number, INSERTED.job_status_code, NULL, NULL, DELETED.failure_count
-                INTO @done (job_id, execution_number, job_status_code, lane_id, parent_job_id, prior_failure_count)
+                    INSERTED.job_id, INSERTED.execution_number, INSERTED.job_status_code, INSERTED.namespace_id, DELETED.failure_count
+                INTO @done (job_id, execution_number, job_status_code, namespace_id, prior_failure_count)
                 FROM @p_batch c
                 INNER JOIN {{schema}}.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON r.job_id = c.job_id
                 WHERE
@@ -69,6 +71,47 @@ BEGIN
                     AND r.job_status_code = 50 /* JobStatusCode.Executing */
                     AND r.leased_by_worker_id = @p_leased_by_worker_id
                 OPTION (FORCE ORDER, LOOP JOIN);
+
+                /* The attempt's own event, gated as the full path's below, takes the job's definition, tenant and recording from
+                   the claim, so it reads no jobs row; a plain job is a root, its own lineage root. A batch of first attempts that
+                   succeeded under the failures recording, none after counted failures, has none due and skips it. */
+                IF EXISTS (
+                    SELECT 1
+                    FROM @done d
+                    INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                    WHERE
+                        c.event_recording_code = 20 /* EventRecordingCode.Audit */
+                        OR c.event_code = 13 /* EventCode.JobFailed */
+                        OR d.execution_number > 1
+                        OR d.prior_failure_count > 0
+                )
+                    INSERT INTO {{schema}}.events (
+                        event_code, created_at_utc, namespace_id,
+                        entity_code, entity_id,
+                        definition_id, tenant_id, lineage_root_job_id,
+                        worker_id, execution_number, duration_ms, wait_ms,
+                        event_message, details_format_id, details
+                    )
+                    SELECT
+                        c.event_code, @now, d.namespace_id,
+                        4 /* EntityCode.Job */, d.job_id,
+                        c.definition_id, c.tenant_id, d.job_id,
+                        @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
+                        c.event_message,
+                        CASE WHEN c.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
+                        CAST('{"reason":"' + c.reason + '"}' AS VARBINARY(MAX))
+                    FROM @done d
+                    INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                    WHERE
+                        c.event_recording_code = 20 /* EventRecordingCode.Audit */
+                        OR (
+                            c.event_recording_code = 10 /* EventRecordingCode.Failures */
+                            AND (
+                                c.event_code = 13 /* EventCode.JobFailed */
+                                OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
+                            )
+                        )
+                        OR (c.alerts_enabled = 1 AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1);
             END
         ELSE
             BEGIN
@@ -270,71 +313,67 @@ BEGIN
                     INNER JOIN {{schema}}.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON r.job_id = d.job_id
                     WHERE c.final_job_status_code IS NOT NULL;
                 END
-            END
 
-        /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
-           success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-           fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
-        INSERT INTO {{schema}}.events (
-            event_code, created_at_utc, namespace_id,
-            entity_code, entity_id,
-            definition_id, tenant_id, lineage_root_job_id,
-            worker_id, execution_number, duration_ms, wait_ms,
-            event_message, details_format_id, details
-        )
-        SELECT
-            c.event_code, @now, j.namespace_id,
-            4 /* EntityCode.Job */, d.job_id,
-            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
-            @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
-            -- A yield carries no sentence: the job's event below says what the job did.
-            CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
-            CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
-            CAST(x.details AS VARBINARY(MAX))
-        FROM @done d
-        INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
-        INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
-        INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
-        CROSS APPLY (
-            SELECT CASE
-                WHEN c.event_code = 9 /* EventCode.JobExecutionFailed */
-                    THEN ',"to":"' + CASE d.job_status_code
-                        WHEN 10 /* JobStatusCode.Ready */ THEN 'ready'
-                        WHEN 20 /* JobStatusCode.Suspended */ THEN 'suspended'
-                        WHEN 30 /* JobStatusCode.Paused */ THEN 'paused'
-                        WHEN 40 /* JobStatusCode.Idle */ THEN 'idle'
-                    END + '"'
-                WHEN c.event_code = 12 /* EventCode.JobExecutionYielded */
-                    THEN ',"outcome":"' + CASE
-                        WHEN c.reschedule_event_code = 26 /* EventCode.JobSuspended */ THEN 'suspended'
-                        WHEN c.reschedule_event_code = 24 /* EventCode.JobSlept */ THEN 'slept'
-                        WHEN c.reschedule_event_code IS NOT NULL THEN 'rescheduled'
-                        WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 'paused'
-                        ELSE 'cancelled'
-                    END + '"'
-            END AS head
-        ) h
-        CROSS APPLY (
-            SELECT NULLIF(CONCAT('{', STUFF(CONCAT(h.head, ',"reason":"' + c.reason + '"'), 1, 1, ''), '}'), '{}') AS details
-        ) x
-        WHERE
-            j.event_recording_code = 20 /* EventRecordingCode.Audit */
-            OR (
-                j.event_recording_code = 10 /* EventRecordingCode.Failures */
-                AND (
-                    c.event_code IN (9 /* EventCode.JobExecutionFailed */, 13 /* EventCode.JobFailed */)
-                    OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
-                )
+            /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
+               success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
+               fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
+            INSERT INTO {{schema}}.events (
+                event_code, created_at_utc, namespace_id,
+                entity_code, entity_id,
+                definition_id, tenant_id, lineage_root_job_id,
+                worker_id, execution_number, duration_ms, wait_ms,
+                event_message, details_format_id, details
             )
-            OR (
-                jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
-                AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */
-                AND d.execution_number > 1
-                AND c.final_job_status_code IS NULL
-            );
+            SELECT
+                c.event_code, @now, j.namespace_id,
+                4 /* EntityCode.Job */, d.job_id,
+                j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
+                @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
+                -- A yield carries no sentence: the job's event below says what the job did.
+                CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
+                CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
+                CAST(x.details AS VARBINARY(MAX))
+            FROM @done d
+            INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+            INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
+            CROSS APPLY (
+                SELECT CASE
+                    WHEN c.event_code = 9 /* EventCode.JobExecutionFailed */
+                        THEN ',"to":"' + CASE d.job_status_code
+                            WHEN 10 /* JobStatusCode.Ready */ THEN 'ready'
+                            WHEN 20 /* JobStatusCode.Suspended */ THEN 'suspended'
+                            WHEN 30 /* JobStatusCode.Paused */ THEN 'paused'
+                            WHEN 40 /* JobStatusCode.Idle */ THEN 'idle'
+                        END + '"'
+                    WHEN c.event_code = 12 /* EventCode.JobExecutionYielded */
+                        THEN ',"outcome":"' + CASE
+                            WHEN c.reschedule_event_code = 26 /* EventCode.JobSuspended */ THEN 'suspended'
+                            WHEN c.reschedule_event_code = 24 /* EventCode.JobSlept */ THEN 'slept'
+                            WHEN c.reschedule_event_code IS NOT NULL THEN 'rescheduled'
+                            WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 'paused'
+                            ELSE 'cancelled'
+                        END + '"'
+                END AS head
+            ) h
+            CROSS APPLY (
+                SELECT NULLIF(CONCAT('{', STUFF(CONCAT(h.head, ',"reason":"' + c.reason + '"'), 1, 1, ''), '}'), '{}') AS details
+            ) x
+            WHERE
+                j.event_recording_code = 20 /* EventRecordingCode.Audit */
+                OR (
+                    j.event_recording_code = 10 /* EventRecordingCode.Failures */
+                    AND (
+                        c.event_code IN (9 /* EventCode.JobExecutionFailed */, 13 /* EventCode.JobFailed */)
+                        OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
+                    )
+                )
+                OR (
+                    c.alerts_enabled = 1
+                    AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */
+                    AND d.execution_number > 1
+                    AND c.final_job_status_code IS NULL
+                );
 
-        IF @p_plain = 0
-            BEGIN
             /* At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler. */
             IF @shapes = 1
                 INSERT INTO {{schema}}.events (
@@ -657,7 +696,7 @@ BEGIN
                     FROM (
                         SELECT
                             j.job_id, j.schedule_id,
-                            ROW_NUMBER() OVER (PARTITION BY j.schedule_id ORDER BY j.job_id) AS rn
+                            ROW_NUMBER() OVER (PARTITION BY j.schedule_id ORDER BY j.created_at_utc, j.job_id) AS rn
                         FROM @done d
                         INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
                         INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
@@ -820,17 +859,16 @@ BEGIN
                     THEN 2 /* CompleteExecutionsAction.NotOwner */
                 ELSE 3 /* CompleteExecutionsAction.AlreadyTerminal */
             END AS action,
-            CASE WHEN d.job_id IS NOT NULL AND @p_plain = 1 THEN d.job_status_code ELSE r.job_status_code END AS final_job_status_code,
-            CASE WHEN d.job_id IS NOT NULL AND @p_plain = 1 THEN CAST(NULL AS DATETIME2(3)) ELSE r.next_run_at_utc END AS final_next_run_at_utc,
+            r.job_status_code AS final_job_status_code,
+            r.next_run_at_utc AS final_next_run_at_utc,
             @now AS db_now,
             CAST(COALESCE(d.parent_released, 0) AS TINYINT) AS parent_released,
             CAST(COALESCE(d.lane_promoted, 0) AS TINYINT) AS lane_promoted
         FROM @p_batch c
         LEFT JOIN @done d ON d.job_id = c.job_id AND d.execution_number = c.execution_number
-        LEFT JOIN {{schema}}.jobs_state r WITH (FORCESEEK)
-            ON
-                (d.job_id IS NULL OR @p_plain = 0)
-                AND r.job_id = c.job_id;
+        LEFT JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
+        -- A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes.
+        WHERE @p_plain = 0 OR d.job_id IS NULL;
 
         IF @entry_trancount = 0
             COMMIT TRANSACTION;

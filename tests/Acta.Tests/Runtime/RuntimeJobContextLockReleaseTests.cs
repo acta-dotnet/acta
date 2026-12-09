@@ -1,3 +1,4 @@
+using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -23,20 +24,7 @@ public sealed class RuntimeJobContextLockReleaseTests
 
     private static RuntimeJobContext CreateContext(LocksOperations locks, ILogger logger) =>
         new(
-            new ClaimedJob(
-                JobId: 42,
-                JobRef: JobRef.New(),
-                DefinitionId: 1,
-                TenantId: null,
-                ExecutionNumber: 1,
-                CorrelationKey: null,
-                ConcurrencyKey: "customer-1",
-                InputFormatId: 0,
-                Input: ReadOnlyMemory<byte>.Empty,
-                NextRunAtUtc: null,
-                CreatedAtUtc: DateTime.UtcNow,
-                FailureCount: 0
-            ),
+            ClaimTestOps.Claimed(jobId: 42, jobRef: JobRef.New(), concurrencyKey: "customer-1", createdAtUtc: DateTime.UtcNow),
             jobName: "job",
             namespaceName: "test",
             namespaceId: 1,

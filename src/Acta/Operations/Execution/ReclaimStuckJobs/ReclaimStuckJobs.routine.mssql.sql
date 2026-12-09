@@ -418,8 +418,9 @@ BEGIN
         FROM (
             SELECT
                 r.job_id, r.schedule_id,
-                ROW_NUMBER() OVER (PARTITION BY r.schedule_id ORDER BY r.job_id) AS rn
+                ROW_NUMBER() OVER (PARTITION BY r.schedule_id ORDER BY j.created_at_utc, r.job_id) AS rn
             FROM @reclaimed r
+            INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = r.job_id
             INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
             WHERE
                 r.to_status_code = 200 /* JobStatusCode.Failed */

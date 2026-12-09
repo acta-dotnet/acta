@@ -79,22 +79,23 @@ IF @action = 1 /* ControlAction.Applied */
 
                 IF @slot_id IS NULL
                     BEGIN
+                        -- Drawn as the column's default draws it (docs/sql-internals.md, "Job and event ids"): SCOPE_IDENTITY sees no sequence.
+                        SET @slot_id = (@@SPID & 63) * CAST(100000000000000 AS BIGINT) + NEXT VALUE FOR {{schema}}.jobs_job_id_seq;
                         INSERT INTO {{schema}}.jobs (
-                            job_kind_code, job_ref, lineage_root_job_id, parent_job_id, correlation_key,
+                            job_id, job_kind_code, job_ref, lineage_root_job_id, parent_job_id, correlation_key,
                             namespace_id, definition_id,
                             input_format_id, input,
                             concurrency_key, event_recording_code,
                             created_at_utc
                         )
                         SELECT
-                            20 /* JobKindCode.Permanent */, @p_slot_job_ref, NULL, NULL, NULL,
+                            @slot_id, 20 /* JobKindCode.Permanent */, @p_slot_job_ref, NULL, NULL, NULL,
                             @p_namespace_id, jd.definition_id,
                             jd.default_input_format_id, jd.default_input,
                             NULL, jd.event_recording_code_effective,
                             @now
                         FROM {{schema}}.definitions jd WITH (FORCESEEK)
                         WHERE jd.definition_id = @p_definition_id;
-                        SET @slot_id = CAST(SCOPE_IDENTITY() AS BIGINT);
 
                         INSERT INTO {{schema}}.jobs_state (
                             job_id, namespace_id, job_status_code, job_priority_code, next_run_at_utc,

@@ -317,21 +317,26 @@ WHERE
 DROP TABLE IF EXISTS temp._reclaim_policy_paused;
 
 CREATE TEMP TABLE _reclaim_policy_paused AS
-SELECT js.schedule_id, js.schedule_name, MIN(j.job_id) AS job_id, j.namespace_id, j.definition_id, j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, r.execution_number
-FROM temp._reclaim_jobs rj
-INNER JOIN {{schema}}.jobs j ON j.job_id = rj.job_id
-INNER JOIN {{schema}}.jobs_state r ON r.job_id = rj.job_id
-INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-INNER JOIN {{schema}}.schedules js
-    ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
-    OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
-WHERE
-    (rj.to_status = 40 /* JobStatusCode.Idle */ OR (rj.to_status = 200 /* JobStatusCode.Failed */ AND j.schedule_id IS NOT NULL))
-    AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-    AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
-    AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-GROUP BY js.schedule_id;
+SELECT f.schedule_id, f.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id, f.lineage_root_job_id,
+    f.execution_number
+FROM (
+    SELECT js.schedule_id, js.schedule_name, j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
+        COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, r.execution_number,
+        ROW_NUMBER() OVER (PARTITION BY js.schedule_id ORDER BY j.created_at_utc, j.job_id) AS rn
+    FROM temp._reclaim_jobs rj
+    INNER JOIN {{schema}}.jobs j ON j.job_id = rj.job_id
+    INNER JOIN {{schema}}.jobs_state r ON r.job_id = rj.job_id
+    INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
+    INNER JOIN {{schema}}.schedules js
+        ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
+        OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
+    WHERE
+        (rj.to_status = 40 /* JobStatusCode.Idle */ OR (rj.to_status = 200 /* JobStatusCode.Failed */ AND j.schedule_id IS NOT NULL))
+        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+        AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+        AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+) f
+WHERE f.rn = 1;
 
 UPDATE {{schema}}.schedules
 SET

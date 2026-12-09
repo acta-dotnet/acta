@@ -14,6 +14,13 @@ internal sealed class DbUniqueIndexAttribute : Attribute
     public string? Filter { get; init; }
 
     /// <summary>
+    /// SQL Server <c>FILLFACTOR</c>, for a key that inserts land all over, such as a random GUID: the room an index
+    /// rebuild leaves on each leaf page, so the inserts after a rebuild do not split nearly every page
+    /// (docs/sql-internals.md, "Job and event ids"). 0 keeps the server default; other providers ignore it.
+    /// </summary>
+    public int SqlServerFillFactor { get; init; }
+
+    /// <summary>
     /// Why the index exists: the access pattern it serves, rendered into the data-model docs.
     /// Vocabulary: claim_hot_path, claim_horizon, read_api, dashboard, dashboard_grid, maintenance,
     /// uniqueness, lock_reclaim, scheduler, checkpoint_timer, heartbeat, child_fanout, alert_raise, lane.

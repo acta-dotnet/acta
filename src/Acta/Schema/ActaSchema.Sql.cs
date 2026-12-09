@@ -13,6 +13,8 @@ internal static partial class ActaSchema
 
         public static readonly DbValueSpec<DateTime?> ClaimFromUtc = new("p_claim_from_utc", DbKind.UtcInstant);
 
+        public static readonly DbValueSpec<byte?> ClaimFromPriority = new("p_claim_from_priority", DbKind.Byte);
+
         /// <summary>
         /// Worker start: whether a namespace with a recorded deployment admits only the versions that deployed there.
         /// False for <c>jobs debug</c>, which runs a stored job from any build.

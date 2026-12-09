@@ -85,9 +85,15 @@ public sealed class SqlServerIntegrationSchema : IIntegrationSchema
         }
 
         // Ensure the database exists with the migrations applied, behind the test DDL gate.
-        await TestDdl.RunAsync(() =>
-            SqlServerSchemaMigrator.EnsureDatabaseAndApplyAsync(connectionString, IntegrationConfig.TestSchemaName, CancellationToken.None)
-        );
+        await TestDdl.RunAsync(async () =>
+        {
+            await SqlServerSchemaMigrator.EnsureDatabaseAndApplyAsync(
+                connectionString,
+                IntegrationConfig.TestSchemaName,
+                CancellationToken.None
+            );
+            await SqlServerConformanceFixture.CountDownIdsAsync(connectionString, IntegrationConfig.TestSchemaName, CancellationToken.None);
+        });
 
         await using (var conn = new SqlConnection(connectionString))
         {

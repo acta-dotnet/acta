@@ -259,12 +259,35 @@ public sealed class EvidenceTests
             CompetitiveParityCase.ExpectedPhases(parity, "pg")
         );
 
-        var endurance = release.Scenario("endurance-10m");
-        Assert.Equal(600, endurance.Seconds);
+        var endurance = release.Scenario("endurance-1h");
+        Assert.Equal(3600, endurance.Seconds);
         Assert.Equal([700], endurance.Rates["pg"]);
         Assert.Equal([350], endurance.Rates["mssql"]);
         Assert.Equal([56], endurance.Rates["sqlite"]);
-        Assert.Equal(20, Protocol.Plan("check", Protocol.AllProviders, 1729).Scenario("endurance-10m").Seconds);
+        Assert.Equal(20, Protocol.Plan("check", Protocol.AllProviders, 1729).Scenario("endurance-1h").Seconds);
+        Assert.All(
+            new (string Write, Func<WorkShape, bool> Makes)[]
+            {
+                ("step", w => w.Steps > 0),
+                ("retry", w => w.Failures > 0),
+                ("variable", w => w.Variables > 0),
+                ("note", w => w.Notes > 0),
+                ("progress", w => w.Progress > 0),
+                ("timer", w => w.SleepSeconds > 0),
+                ("signal wait", w => w.Signal is not null && w.SignalTimeoutSeconds > 0),
+                ("child group", w => w.Children > 0),
+                ("child call", w => w.CallChildren > 0),
+                ("map", w => w.MapChildren > 0),
+                ("lock", w => w.Lock),
+                ("alert", w => w.Alert),
+                ("reschedule", w => w.RescheduleSeconds > 0),
+                ("pause", w => w.Control == "pause"),
+                ("fail", w => w.Control == "fail"),
+                ("cancel", w => w.Control == "cancel"),
+                ("reset", w => w.Control == "reset"),
+            },
+            kind => Assert.True(endurance.Work.Any(kind.Makes), $"endurance-1h makes no {kind.Write} write.")
+        );
 
         var hotKey = release.Scenario("hot-concurrency-key");
         Assert.Equal([1], hotKey.Rates["pg"]);

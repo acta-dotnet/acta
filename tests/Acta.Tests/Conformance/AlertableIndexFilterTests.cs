@@ -6,9 +6,9 @@ using Xunit;
 namespace Acta.Tests.Conformance;
 
 /// <summary>
-/// Alertable events are read from <c>ix_events_alertable</c>, a filtered index, and SQLite takes a filtered index only
-/// for a query that repeats the filter term for term with its IN list in the same order. Each provider's read restates
-/// the filter as the index declares it.
+/// Alertable events are read from filtered indexes: one on PostgreSQL and SQLite, two on SQL Server, whose filtered
+/// indexes take no OR. SQLite takes a filtered index only for a query that repeats the filter term for term with its IN
+/// list in the same order. Each provider's read restates the filters of its own indexes as they declare them.
 /// </summary>
 public sealed partial class AlertableIndexFilterTests
 {
@@ -16,15 +16,20 @@ public sealed partial class AlertableIndexFilterTests
     [InlineData("pg")]
     [InlineData("mssql")]
     [InlineData("sqlite")]
-    public void The_alertable_events_read_restates_the_alertable_index_filter(string dialect)
+    public void The_alertable_events_read_restates_its_alertable_index_filters(string dialect)
     {
-        var index = typeof(EventEntity).GetCustomAttributes<DbIndexAttribute>().Single(i => i.Name == "ix_events_alertable");
-        var filter = dialect == "mssql" ? (index.SqlServerFilter ?? index.Filter) : index.Filter;
         var sql = ProviderSqlResources.Read(dialect, "ListAlertableEvents");
-
         var read = Whitespace().Replace(Alias().Replace(Comment().Replace(sql, ""), ""), " ");
+        var indexes = typeof(EventEntity)
+            .GetCustomAttributes<DbIndexAttribute>()
+            .Where(i => i.Name.StartsWith("ix_events_alertable", StringComparison.Ordinal) && i.Dialects?.Contains(dialect) != false)
+            .ToList();
 
-        Assert.Contains(filter!, read, StringComparison.Ordinal);
+        Assert.NotEmpty(indexes);
+        foreach (var index in indexes)
+        {
+            Assert.Contains(index.Filter!, read, StringComparison.Ordinal);
+        }
     }
 
     [GeneratedRegex(@"\s*/\*.*?\*/|--[^\n]*")]

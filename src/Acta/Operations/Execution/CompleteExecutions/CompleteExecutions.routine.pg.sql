@@ -20,6 +20,10 @@ CREATE OR REPLACE FUNCTION {{schema}}.complete_executions(
     p_final_job_status_codes SMALLINT[],
     p_job_next_run_at_utc TIMESTAMPTZ[],
     p_has_schedule BOOLEAN[],
+    p_definition_ids INT4[],
+    p_tenant_ids INT4[],
+    p_event_recording_codes SMALLINT[],
+    p_alerts_enabled BOOLEAN[],
     p_plain BOOLEAN,
     p_schedule_lock_key INT4
 )
@@ -49,30 +53,37 @@ DECLARE
     v_locked_schedules INT4[];
 BEGIN
     -- A plain batch (the binder marks one with no shape, lane, or parent) lands, stores, audits, and answers in one
-    -- statement, so it pays for one plan and one executor start rather than one per step.
+    -- statement, so it pays for one plan and one executor start rather than one per step. Its event takes the job's
+    -- definition, tenant and recording from the claim, so it reads no jobs row; a plain job is a root, its own lineage root.
     IF p_plain THEN
         RETURN QUERY
         WITH completions AS (
             SELECT *
             FROM unnest(
                 p_job_ids, p_execution_numbers, p_succeeded, p_result_format_ids, p_results,
-                p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms, p_failure_counts, p_retention_seconds
+                p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms, p_failure_counts, p_retention_seconds,
+                p_definition_ids, p_tenant_ids, p_event_recording_codes, p_alerts_enabled
             ) AS c (
                 job_id, execution_number, succeeded, result_format_id, result,
-                event_code, reason, event_message, duration_ms, wait_ms, failure_count, retention_seconds
+                event_code, reason, event_message, duration_ms, wait_ms, failure_count, retention_seconds,
+                definition_id, tenant_id, event_recording_code, alerts_enabled
             )
         ),
         eligible AS (
             SELECT r.job_id, r.execution_number, r.failure_count AS prior_failure_count
-            FROM {{schema}}.jobs_state r
-            INNER JOIN completions c ON c.job_id = r.job_id AND c.execution_number = r.execution_number
-            -- The rows lock by pk_jobs_state probes: "=" would imply ix_jobs_state_worker_inflight's filter and let a generic plan
-            -- walk the worker's range of it, dead entries included (docs/sql-internals.md, "Locking reads seek").
-            WHERE
-                r.job_status_code = 50 /* JobStatusCode.Executing */
-                AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
-            ORDER BY r.job_id
-            FOR UPDATE OF r
+            FROM (SELECT c.job_id, c.execution_number FROM completions c ORDER BY c.job_id) c
+            -- One pk_jobs_state probe per completion, in job id order, though CockroachDB may drop a subquery's order
+            -- (docs/sql-internals.md, "Locking reads seek").
+            CROSS JOIN LATERAL (
+                SELECT r.job_id, r.execution_number, r.failure_count
+                FROM {{schema}}.jobs_state r
+                WHERE
+                    r.job_id = c.job_id
+                    AND r.execution_number = c.execution_number
+                    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                    AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
+                FOR UPDATE OF r
+            ) r
         ),
         done AS (
             UPDATE {{schema}}.jobs_state r
@@ -89,12 +100,11 @@ BEGIN
                 version = r.version + 1
             FROM eligible e
             INNER JOIN completions c ON c.job_id = e.job_id AND c.execution_number = e.execution_number
-            INNER JOIN {{schema}}.jobs j ON j.job_id = e.job_id
             WHERE r.job_id = e.job_id
             RETURNING
-                r.job_id, r.execution_number, r.job_status_code, e.prior_failure_count,
-                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
-                j.definition_id, j.tenant_id, j.event_recording_code
+                r.job_id, r.execution_number, r.namespace_id, e.prior_failure_count,
+                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms,
+                c.definition_id, c.tenant_id, c.event_recording_code, c.alerts_enabled
         ),
         -- The attempt's own event under the recording gates and the alert overlay, as in the full path below; a plain
         -- landing is never a recurring fire, so the overlay's success test is the attempt number alone.
@@ -109,7 +119,7 @@ BEGIN
             SELECT
                 d.event_code, now(), d.namespace_id,
                 4 /* EntityCode.Job */, d.job_id,
-                d.definition_id, d.tenant_id, d.lineage_root_job_id,
+                d.definition_id, d.tenant_id, d.job_id,
                 p_leased_by_worker_id, d.execution_number, d.duration_ms, d.wait_ms,
                 d.event_message,
                 CASE WHEN d.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
@@ -121,25 +131,15 @@ BEGIN
                     d.event_recording_code = 10 /* EventRecordingCode.Failures */
                     AND (d.event_code = 13 /* EventCode.JobFailed */ OR (d.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0))
                 )
-                OR (
-                    d.event_code = 11 /* EventCode.JobExecutionSucceeded */
-                    AND d.execution_number > 1
-                    AND EXISTS (
-                        SELECT 1
-                        FROM {{schema}}.definitions jd
-                        WHERE jd.definition_id = d.definition_id
-                          AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
-                    )
-                )
+                OR (d.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1 AND d.alerts_enabled)
             RETURNING 1
         )
-        -- jobs_state reads as it stood before the update, so a row this call completed takes its state from done
-        -- without probing jobs_state again.
+        -- The answer lists only the completions that did not land, which CompleteExecutionsHandler completes with the
+        -- landed ones; jobs_state reads as it stood before the update, which left these rows as they were.
         SELECT
             c.job_id,
             c.execution_number,
             CAST(CASE
-                WHEN d.execution_number = c.execution_number THEN 1 /* CompleteExecutionsAction.Completed */
                 WHEN
                     r.job_status_code IS NULL
                     OR r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
@@ -147,14 +147,22 @@ BEGIN
                 WHEN r.leased_by_worker_id IS DISTINCT FROM p_leased_by_worker_id THEN 2 /* CompleteExecutionsAction.NotOwner */
                 ELSE 3 /* CompleteExecutionsAction.AlreadyTerminal */
             END AS SMALLINT),
-            COALESCE(d.job_status_code, r.job_status_code),
-            CASE WHEN d.job_id IS NULL THEN r.next_run_at_utc END,
+            r.job_status_code,
+            r.next_run_at_utc,
             now(),
             CAST(0 AS SMALLINT),
             CAST(0 AS SMALLINT)
         FROM completions c
-        LEFT JOIN done d ON d.job_id = c.job_id
-        LEFT JOIN {{schema}}.jobs_state r ON d.job_id IS NULL AND r.job_id = c.job_id;
+        LEFT JOIN done d ON d.job_id = c.job_id AND d.execution_number = c.execution_number
+        -- A probe for each completion that did not land: naming done holds it above that join, and OFFSET 0 keeps the
+        -- planner from turning it into a join.
+        LEFT JOIN LATERAL (
+            SELECT r.job_status_code, r.leased_by_worker_id, r.next_run_at_utc
+            FROM {{schema}}.jobs_state r
+            WHERE d.job_id IS NULL AND r.job_id = c.job_id
+            OFFSET 0
+        ) r ON true
+        WHERE d.job_id IS NULL;
         RETURN;
     END IF;
 
@@ -228,7 +236,7 @@ BEGIN
             handler_job_status_code, final_job_status_code, job_next_run_at_utc
         )
     ),
-    -- The jobs_state rows lock in job_id order by pk_jobs_state probes, the worker test written as in the plain path.
+    -- One pk_jobs_state probe per completion, in job id order, as in the plain path.
     eligible AS (
         SELECT
             r.job_id,
@@ -239,8 +247,17 @@ BEGIN
             -- A wait with no checkpoint has nothing to wait on, so it lands Ready as one whose raise won the race does.
             COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatusCode.Set */) AS sig_state,
             s.due_at_utc AS sig_due
-        FROM {{schema}}.jobs_state r
-        INNER JOIN completions c ON c.job_id = r.job_id AND c.execution_number = r.execution_number
+        FROM (SELECT c.job_id, c.execution_number, c.wait_signal_name FROM completions c ORDER BY c.job_id) c
+        CROSS JOIN LATERAL (
+            SELECT r.job_id, r.execution_number, r.failure_count, r.lane_id
+            FROM {{schema}}.jobs_state r
+            WHERE
+                r.job_id = c.job_id
+                AND r.execution_number = c.execution_number
+                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
+            FOR UPDATE OF r
+        ) r
         INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
         LEFT JOIN {{schema}}.checkpoints s
             ON
@@ -248,11 +265,6 @@ BEGIN
                 AND s.job_id = r.job_id
                 AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
                 AND s.checkpoint_name = c.wait_signal_name
-        WHERE
-            r.job_status_code = 50 /* JobStatusCode.Executing */
-            AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
-        ORDER BY r.job_id
-        FOR UPDATE OF r
     ),
     done AS (
         UPDATE {{schema}}.jobs_state r
@@ -333,10 +345,10 @@ BEGIN
         convert_to(x.details, 'UTF8')
     FROM unnest(
         p_job_ids, p_execution_numbers, p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms,
-        p_reschedule_event_codes, p_handler_job_status_codes, p_final_job_status_codes
+        p_reschedule_event_codes, p_handler_job_status_codes, p_final_job_status_codes, p_alerts_enabled
     ) AS c (
         job_id, execution_number, event_code, reason, event_message, duration_ms, wait_ms,
-        reschedule_event_code, handler_job_status_code, final_job_status_code
+        reschedule_event_code, handler_job_status_code, final_job_status_code, alerts_enabled
     )
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
     INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
@@ -377,12 +389,7 @@ BEGIN
                 c.event_code = 11 /* EventCode.JobExecutionSucceeded */
                 AND c.execution_number > 1
                 AND c.final_job_status_code IS NULL
-                AND EXISTS (
-                    SELECT 1
-                    FROM {{schema}}.definitions jd
-                    WHERE jd.definition_id = j.definition_id
-                      AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
-                )
+                AND c.alerts_enabled
             )
         );
 
@@ -741,7 +748,7 @@ BEGIN
                         j.schedule_id, r.execution_number,
                         row_number() OVER (
                             PARTITION BY j.schedule_id, CASE WHEN j.schedule_id IS NULL THEN j.job_id END
-                            ORDER BY j.job_id
+                            ORDER BY j.created_at_utc, j.job_id
                         ) AS rn
                     FROM {{schema}}.jobs j
                     INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
@@ -876,6 +883,12 @@ BEGIN
         CAST(CASE WHEN c.job_id = ANY (v_released) THEN 1 ELSE 0 END AS SMALLINT),
         CAST(CASE WHEN c.job_id = ANY (v_done) AND r.lane_id = ANY (v_promoted) THEN 1 ELSE 0 END AS SMALLINT)
     FROM unnest(p_job_ids, p_execution_numbers) AS c (job_id, execution_number)
-    LEFT JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id;
+    -- A probe per completion, as in the plain path; OFFSET 0 keeps the planner from turning it into a join.
+    LEFT JOIN LATERAL (
+        SELECT r.execution_number, r.job_status_code, r.leased_by_worker_id, r.next_run_at_utc, r.lane_id
+        FROM {{schema}}.jobs_state r
+        WHERE r.job_id = c.job_id
+        OFFSET 0
+    ) r ON true;
 END;
 $$;

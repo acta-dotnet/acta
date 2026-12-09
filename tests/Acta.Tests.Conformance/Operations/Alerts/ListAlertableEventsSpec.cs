@@ -106,7 +106,8 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         var t1 = Ms(10);
         var third = await StageFailureAsync(t1, ct, executionNumber: 3);
         var firstA = await StageFailureAsync(t1, ct, executionNumber: 1);
-        var second = await StageFailureAsync(t1, ct, executionNumber: 2);
+        // A retry's success, so a page holds both kinds of alertable event, which SQL Server reads from two indexes.
+        var second = await StageAsync(EventCode.JobExecutionSucceeded, null, t1, ct, executionNumber: 2);
         var firstB = await StageFailureAsync(t1, ct, executionNumber: 1);
         var late = await StageFailureAsync(Ms(20), ct);
 

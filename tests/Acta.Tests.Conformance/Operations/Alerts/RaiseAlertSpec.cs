@@ -407,19 +407,12 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     private async Task<RuntimeJobContext> BuildContextAsync(CancellationToken ct)
     {
         await ExecutionFenceStaging.ExecutingAsync(Db, JobIdValue, ct, executionNumber: ExecNo);
-        var job = new ClaimedJob(
-            JobId: JobIdValue,
-            JobRef: new JobRef(JobRefValue),
-            DefinitionId: DefId,
-            TenantId: null,
-            ExecutionNumber: ExecNo,
-            CorrelationKey: "corr-ctx",
-            ConcurrencyKey: null,
-            InputFormatId: 0,
-            Input: ReadOnlyMemory<byte>.Empty,
-            NextRunAtUtc: null,
-            CreatedAtUtc: default,
-            FailureCount: 0
+        var job = ClaimTestOps.Claimed(
+            jobId: JobIdValue,
+            jobRef: new JobRef(JobRefValue),
+            definitionId: DefId,
+            correlationKey: "corr-ctx",
+            executionNumber: ExecNo
         );
 
         return new RuntimeJobContext(

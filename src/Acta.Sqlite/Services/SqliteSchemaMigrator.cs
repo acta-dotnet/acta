@@ -30,21 +30,6 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
 
     internal const string DialectToken = "sqlite";
 
-    /// <summary>
-    /// One when the file holds the tables every release candidate before the prefix left unprefixed, by name alone, and no
-    /// history under this schema's prefix: a migrations table of that name may be the application's own, so its columns are
-    /// never read. The published script refuses on the same probe.
-    /// </summary>
-    internal const string EarlierCandidateProbe = """
-        SELECT
-            (
-                SELECT COUNT(*)
-                FROM main.sqlite_master
-                WHERE type = 'table' AND name IN ('checkpoints', 'jobs', 'migrations', 'namespaces')
-            ) = 4
-            AND NOT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = '{{schema}}_migrations')
-        """;
-
     internal static readonly Assembly ProviderAssembly = typeof(SqliteSchemaMigrator).Assembly;
 
     protected override Assembly DriverAssembly => typeof(SqliteConnection).Assembly;
@@ -88,11 +73,11 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
         }
     }
 
-    /// <summary>Stops before anything is written when <see cref="EarlierCandidateProbe"/> finds an earlier candidate's tables.</summary>
+    /// <summary>Stops before anything is written when <see cref="InstallSql.SqliteEarlierCandidateProbe"/> finds an earlier candidate's tables.</summary>
     private static async Task RefuseEarlierCandidateAsync(SqliteConnection connection, string schema, CancellationToken ct)
     {
         await using var probe = connection.CreateCommand();
-        probe.CommandText = SchemaQualifier.Render(EarlierCandidateProbe, DialectToken, schema);
+        probe.CommandText = SchemaQualifier.Render(InstallSql.SqliteEarlierCandidateProbe, DialectToken, schema);
         if (Convert.ToInt64(await probe.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) != 0)
         {
             throw EarlierCandidate(schema);

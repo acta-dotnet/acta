@@ -18,10 +18,17 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
 
     private readonly int _maxInlinePayloadBytes = options.Value.Advanced.MaxInlinePayloadBytes;
 
-    private readonly EnqueueJobBatcher<EnqueueJobPending> _batcher = new(
-        static (job, ct) => job.Alone.WriteAsync(job.Request, job.Row, job.JobRef, transaction: null, parentFence: null, ct),
+    private readonly EnqueueJobBatcher<EnqueueJobPending> _batcher = new(WriteAloneAsync, WriteTogetherAsync, MaxWritersFor(session));
+
+    /// <summary>
+    /// Keyed jobs share writes apart from unkeyed ones: a keyed write waits on a key another transaction holds, which
+    /// never holds back an unkeyed caller, and unkeyed batches keep their plain path.
+    /// </summary>
+    private readonly EnqueueJobBatcher<EnqueueJobPending> _keyedBatcher = new(
+        WriteAloneAsync,
         WriteTogetherAsync,
-        session is NoLedgerSession ? 6 : DefaultMaxWritersFor(session.Provider)
+        MaxWritersFor(session),
+        static job => DeduplicationScope(job.Row)
     );
 
     /// <summary>
@@ -31,6 +38,8 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
         row.IdempotencyKey is not { } key ? null
         : row.ParentJobId is { } parentId ? (string.Empty, parentId, key)
         : (row.NamespaceName, 0L, key);
+
+    private static int MaxWritersFor(IDbSession session) => session is NoLedgerSession ? 6 : DefaultMaxWritersFor(session.Provider);
 
     /// <summary>Provider-tuned concurrent write cap before single enqueues coalesce into batches.</summary>
     internal static int DefaultMaxWritersFor(DbProvider provider) =>
@@ -48,18 +57,23 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
         (request, var row) = JobEnqueue.Prepare(request, nameof(request), _maxInlinePayloadBytes);
         var jobRef = command.JobRef ?? JobRef.New().Value;
 
-        return command.Batch is { } batch && Batchable(row)
-            ? await _batcher.EnqueueAsync(new EnqueueJobPending(request, row, jobRef, this, batch), ct)
+        return command.Batch is { } batch && BatcherFor(row) is { } batcher
+            ? await batcher.EnqueueAsync(new EnqueueJobPending(request, row, jobRef, this, batch), ct)
             : await WriteAsync(request, row, jobRef, command.Transaction, command.ParentFence, ct);
     }
 
     /// <summary>
-    /// Whether the job may share a coalesced write. Keyed enqueues always bypass the batcher (and its bounded writer
-    /// slots) so an open caller transaction holding an idempotency key can never stall unrelated unkeyed callers; an
-    /// ambient transaction is refused on its caller's own call.
+    /// The batcher the job may share writes through, the keyed one for a keyed job. None for a large input, or under an
+    /// ambient transaction (refused on its caller's own call).
     /// </summary>
-    internal static bool Batchable(JobEnqueueValues row) =>
-        row.IdempotencyKey is null && row.Input.Data.Length <= MaxBatchedInputBytes && System.Transactions.Transaction.Current is null;
+    private EnqueueJobBatcher<EnqueueJobPending>? BatcherFor(JobEnqueueValues row) =>
+        row.Input.Data.Length > MaxBatchedInputBytes || System.Transactions.Transaction.Current is not null ? null
+        : row.IdempotencyKey is null ? _batcher
+        : _keyedBatcher;
+
+    /// <summary>Writes one job a batcher holds by itself, outside any caller transaction.</summary>
+    private static Task<EnqueueJobResponse> WriteAloneAsync(EnqueueJobPending job, CancellationToken ct) =>
+        job.Alone.WriteAsync(job.Request, job.Row, job.JobRef, transaction: null, parentFence: null, ct);
 
     private async Task<EnqueueJobResponse> WriteAsync(
         EnqueueJobRequest request,
@@ -88,7 +102,8 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
     }
 
     /// <summary>
-    /// Writes already-prepared unkeyed jobs as one batch call, skipping redundant validation and dedup checks.
+    /// Writes already-prepared jobs, no two with one key, as one batch call, skipping redundant validation and dedup
+    /// checks.
     /// </summary>
     private static async Task<IReadOnlyList<EnqueueJobResponse>> WriteTogetherAsync(IReadOnlyList<EnqueueJobPending> jobs)
     {

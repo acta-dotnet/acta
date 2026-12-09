@@ -46,6 +46,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 - Use a modern sans-serif stack led by Inter or Geist, with system fallbacks (`Segoe UI Variable Text` on Windows 11), set at weight 400 for body copy and 500 for headings and metric values.
 - A theme may ask for the reading serif (`Sitka Text` on Windows, `Iowan Old Style` or `Charter` on macOS, then `Cambria`), which sets all but code and identifiers. A serif theme's figures are lining and tabular throughout, since a serif's old-style zero reads as the letter o; a rule that asks for tabular figures asks for lining ones too, so none is written for the serif.
 - Reserve monospaced typography for identifiers, expressions, code, and payloads.
+- Show a key inside `<bdi>`: a key can hold right-to-left text, which must not reorder the text around it.
 - Use tabular numbers where values are compared.
 - Keep the Acta mark aligned optically with the wordmark's capital height.
 - The dashboard's wordmark closes on a dot in the accent colour, drawn as a shape on the baseline. Set as a full stop, a dot that small loses its colour to a screen's text smoothing.

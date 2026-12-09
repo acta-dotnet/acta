@@ -36,10 +36,4 @@ internal sealed class DbPrimaryKeyAttribute : Attribute
     /// AUTOINCREMENT requires the rowid alias to be the primary key.
     /// </summary>
     public string? Identity { get; init; }
-
-    /// <summary>
-    /// Opts the clustered PK into SQL Server <c>OPTIMIZE_FOR_SEQUENTIAL_KEY = ON</c>; reserve for
-    /// high-insert tables with monotonically increasing keys. No-op on providers without the hint.
-    /// </summary>
-    public bool OptimizeForSequentialKey { get; init; }
 }

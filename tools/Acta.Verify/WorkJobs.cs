@@ -28,7 +28,16 @@ public sealed record WorkInput(
     bool AtMostOnce = false,
     bool Witness = false,
     int SignalTimeoutSeconds = 0,
-    string? AfterChildrenSignal = null
+    string? AfterChildrenSignal = null,
+    int Variables = 0,
+    int Notes = 0,
+    int Progress = 0,
+    int CallChildren = 0,
+    int MapChildren = 0,
+    bool Lock = false,
+    bool Alert = false,
+    int RescheduleSeconds = 0,
+    string? Control = null
 );
 
 public sealed class WorkHandler(EffectClient effects)
@@ -61,6 +70,15 @@ public sealed class WorkHandler(EffectClient effects)
         if (input.Poison || ctx.ExecutionNumber <= input.Failures)
         {
             throw new InvalidOperationException("Declared deterministic workload failure.");
+        }
+        // Each holds the job once: the next execution, after the trial's resume or the rescheduled instant, runs on.
+        if (ctx.ExecutionNumber == 1 && input.Control == "pause")
+        {
+            await ctx.PauseAsync("Verify pauses the job once; the trial resumes it.");
+        }
+        if (ctx.ExecutionNumber == 1 && input.RescheduleSeconds > 0)
+        {
+            await ctx.RescheduleAsync(TimeSpan.FromSeconds(input.RescheduleSeconds));
         }
         if (input.SleepSeconds > 0)
         {
@@ -157,6 +175,59 @@ public sealed class WorkHandler(EffectClient effects)
                 }
             }
         }
+        for (var c = 0; c < input.CallChildren; c++)
+        {
+            var called = await ctx.CallChildAsync($"call-{c}", VerifyJobs.Work(new WorkInput($"{input.Key}/call-{c}", Steps: 1)));
+            sum += long.Parse(called.ValueOrThrow(), CultureInfo.InvariantCulture);
+        }
+        if (input.MapChildren > 0)
+        {
+            var mapped = await ctx.MapAsync(
+                "map",
+                Enumerable.Range(0, input.MapChildren),
+                i => i,
+                i => VerifyJobs.Work(new WorkInput($"{input.Key}/map/{i}", Steps: 1))
+            );
+            foreach (var item in mapped.Items)
+            {
+                sum += long.Parse(item.Outcome.ValueOrThrow(), CultureInfo.InvariantCulture);
+            }
+        }
+        if (input.Variables > 0)
+        {
+            for (var v = 1; v <= input.Variables; v++)
+            {
+                await ctx.SetVariableAsync($"var-{v}", v * 11L);
+            }
+            // Every read goes to the database, so the sum shows what landed: an absent var-0 is stored, the rest read
+            // back, and the last deleted.
+            sum += await ctx.GetOrSetVariableAsync("var-0", () => 5L);
+            for (var v = 1; v <= input.Variables; v++)
+            {
+                sum += await ctx.GetVariableAsync<long>($"var-{v}");
+            }
+            sum += await ctx.DeleteVariableAsync($"var-{input.Variables}") ? 1 : 0;
+        }
+        for (var n = 1; n <= input.Notes; n++)
+        {
+            await ctx.NoteAsync($"note-{n}");
+        }
+        for (var p = 1; p <= input.Progress; p++)
+        {
+            await ctx.SetProgressAsync((long)p);
+        }
+        if (input.Lock)
+        {
+            sum += await ctx.RunWithLockAsync($"lock-{input.Key}", () => Task.FromResult(13L));
+        }
+        if (input.Alert)
+        {
+            await ctx.RunStepAsync("alert-raise", async step =>
+            {
+                await ctx.AlertAsync("Verify alert", input.Key, deduplicationKey: input.Key);
+            });
+            sum += await ctx.RunStepAsync("alert-resolve", async step => await ctx.ResolveAlertAsync(input.Key) ? 1L : 0L);
+        }
         var bytes = Encoding.UTF8.GetBytes(input.Payload ?? input.Key);
         if (input.AfterChildrenSignal is not null)
         {
@@ -170,7 +241,26 @@ public sealed class WorkHandler(EffectClient effects)
         {
             await ctx.NoteAsync("end " + input.Key);
         }
-        return input.Steps > 0 || input.Children > 0
+        switch (input.Control)
+        {
+            case "fail":
+                await ctx.FailAsync("Verify ends the job Failed by design.");
+                break;
+            case "cancel":
+                await ctx.CancelAsync("Verify ends the job Cancelled by design.");
+                break;
+            case "reset":
+                await ctx.ResetStateAsync();
+                break;
+        }
+        return
+            input.Steps > 0
+            || input.Children > 0
+            || input.Variables > 0
+            || input.CallChildren > 0
+            || input.MapChildren > 0
+            || input.Lock
+            || input.Alert
             ? sum.ToString(CultureInfo.InvariantCulture)
             : Convert.ToHexStringLower(SHA256.HashData(bytes));
     }

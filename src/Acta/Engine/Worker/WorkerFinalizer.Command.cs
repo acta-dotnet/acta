@@ -64,8 +64,7 @@ internal sealed partial class WorkerFinalizer
     // bounce belongs: nothing failed.
     private CompleteExecutionsValues HandBack(ClaimedJob job, ExecutionCompletion completion) =>
         new(
-            job.JobId,
-            job.ExecutionNumber,
+            job,
             Succeeded: false,
             0,
             ReadOnlyMemory<byte>.Empty,
@@ -73,16 +72,12 @@ internal sealed partial class WorkerFinalizer
             Reason: null,
             completion.ReasonMessage.Truncate(ActaTextLimits.EventMessage),
             DurationMs: 0,
-            job.WaitMs,
             FailureCount: null,
             RetentionSeconds: null
         )
         {
             RescheduleEventCode = EventCode.JobRescheduled,
             RescheduleDelaySeconds = completion.RescheduleDelaySeconds ?? _handBackDelaySeconds,
-            HasLane = job.LaneId is not null,
-            HasParent = job.ParentJobId is not null,
-            HasSchedule = job.ScheduleId is not null,
         };
 
     // The handler-status shape, so the job's lane hands on and its parent's latch is raised; a slot lands through its
@@ -92,8 +87,7 @@ internal sealed partial class WorkerFinalizer
     private static CompleteExecutionsValues Retire(ClaimedJob job, ExecutionCompletion completion, int retentionSeconds)
     {
         var command = new CompleteExecutionsValues(
-            job.JobId,
-            job.ExecutionNumber,
+            job,
             Succeeded: false,
             0,
             ReadOnlyMemory<byte>.Empty,
@@ -101,15 +95,9 @@ internal sealed partial class WorkerFinalizer
             completion.Reason,
             completion.ReasonMessage,
             completion.DurationMs,
-            job.WaitMs,
             FailureCount: null,
             retentionSeconds
-        )
-        {
-            HasLane = job.LaneId is not null,
-            HasParent = job.ParentJobId is not null,
-            HasSchedule = job.ScheduleId is not null,
-        };
+        );
         return job.Kind == JobKindCode.Permanent
             ? command with
             {
@@ -138,8 +126,7 @@ internal sealed partial class WorkerFinalizer
         // object for the common path.
         var oneShotSuccess = !slot && s.Outcome == CompletionKind.Succeeded && s.HandlerStatusCode is null;
         var command = new CompleteExecutionsValues(
-            job.JobId,
-            job.ExecutionNumber,
+            job,
             s.Outcome == CompletionKind.Succeeded,
             oneShotSuccess ? s.ResultFormatId : (byte)0,
             oneShotSuccess ? s.Result : ReadOnlyMemory<byte>.Empty,
@@ -147,14 +134,11 @@ internal sealed partial class WorkerFinalizer
             s.Reason,
             s.ReasonMessage,
             s.DurationMs,
-            job.WaitMs,
             FailureCount: oneShotSuccess ? 0 : null,
             RetentionSeconds: descriptor.JobRetentionSeconds
         )
         {
-            HasLane = job.LaneId is not null,
-            HasParent = job.ParentJobId is not null,
-            HasSchedule = job.ScheduleId is not null,
+            AlertsEnabled = AlertsJob.IsEnabled(descriptor.AlertProfile),
         };
 
         if (oneShotSuccess)
@@ -388,7 +372,7 @@ internal sealed partial class WorkerFinalizer
 
         // It settled a firing (a slot back to Idle or stopped, a per-occurrence root finished) and so made the schedules
         // waiting on it due: this host's schedule admitter takes them now instead of at its safety poll.
-        var scheduled = job.Kind == JobKindCode.Permanent || job.ScheduleId is not null;
+        var scheduled = job.Kind is JobKindCode.Permanent or JobKindCode.Occurrence;
         if (scheduled && (terminal || complete.FinalJobStatusCode == (byte)JobStatusCode.Idle))
         {
             await wakeupPublisher.WakeAsync(_admissionChannel, WorkerWakeupReason.WorkAvailable, ct);

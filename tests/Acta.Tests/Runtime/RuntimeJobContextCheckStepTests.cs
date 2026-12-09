@@ -1,3 +1,4 @@
+using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -28,20 +29,7 @@ public sealed class RuntimeJobContextCheckStepTests
             }
         );
         var ctx = new RuntimeJobContext(
-            new ClaimedJob(
-                JobId: 42,
-                JobRef: JobRef.New(),
-                DefinitionId: 1,
-                TenantId: null,
-                ExecutionNumber: 1,
-                CorrelationKey: null,
-                ConcurrencyKey: null,
-                InputFormatId: 0,
-                Input: ReadOnlyMemory<byte>.Empty,
-                NextRunAtUtc: null,
-                CreatedAtUtc: DateTime.UtcNow,
-                FailureCount: 0
-            ),
+            ClaimTestOps.Claimed(jobId: 42, jobRef: JobRef.New(), createdAtUtc: DateTime.UtcNow),
             jobName: "step-host",
             namespaceName: "test",
             namespaceId: 1,

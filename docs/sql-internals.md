@@ -87,7 +87,7 @@ failure `40001`, YugabyteDB's `XX000` commit-restart refusal (`Commit of transac
 where the server rejects the commit without applying it), and PostgreSQL's `0A000` stale auto-prepared plan error
 (`RevalidateCachedQuery`: `cached plan must not change result type`, raised before executing a `RETURNS TABLE` function
 whose column list a rolling migration widened; Npgsql evicts the stale statement automatically, so the retry prepares
-fresh); SQL Server deadlock victim `1205`, a refused application lock `51205`, and `2801` (an
+fresh); SQL Server deadlock victim `1205`, `51205` (a refused application lock, or a write that lost a new unique key to another writer), and `2801` (an
 installed routine changed under a concurrent bootstrap); and SQLite busy/locked conflicts after cleanup. Failed attempts release their
 resources before another attempt opens. Binding, mapping, and disposal failures are not database-abort
 evidence and never trigger replay. Connection failures or uncertain commit outcomes are not automatically
@@ -95,6 +95,15 @@ replayed. SQLite's session-owned commit and final teardown remain outside the re
 CockroachDB or split YugabyteDB statement batch's block is inside it, as the server's commit of a batch's implicit transaction
 is: a conflict there aborted the batch, which then runs again. A caller-owned transaction still gets one attempt, so a
 serialization failure (`40001`) inside it surfaces to the caller.
+
+Npgsql resets a pooled connection by sending `SET SESSION AUTHORIZATION DEFAULT;RESET ALL;CLOSE ALL;UNLISTEN *;SELECT
+pg_advisory_unlock_all();DISCARD SEQUENCES;DISCARD TEMP` (`DISCARD ALL` when it holds no prepared statements) ahead of
+the connection's next command. An error in that reset reaches the caller as the command's own, while the command behind
+it still runs and commits. YugabyteDB answers the seven-statement form with `40001` after a read restart, because it
+cannot retry a multi-statement query itself, so a retry would run a committed operation again. Acta's PostgreSQL
+connections therefore default to `No Reset On Close=true`. Acta leaves no session state on them, since its settings and
+advisory locks end with their transaction, and the reset's `DISCARD SEQUENCES` would also drop each session's cached
+job ids.
 
 On CockroachDB, `DbSession` verifies effective `transaction_isolation = 'read committed'` once on its first opened
 connection (and PostgreSQL migration and startup preflight check the same), refusing `SERIALIZABLE` because CockroachDB
@@ -223,10 +232,10 @@ child table, but it locks only the batch's own keys.
   `reserve_rate` moving a meter's expiry. It now stages without holding locks. Its delete locks each
   row by clustered key with `READPAST`, skipping one a writer holds, and re-checks the expiry, and on a meter its start
   state too, since a start can be taken between the stage and the delete.
-- An unlaned batch runs the plain inserts: no identity ordering, no lane probe. A laned batch orders
-  its `jobs` insert by ordinal and marks each idle lane's head before the `jobs_state` insert, reading
-  `ix_jobs_state_lane` once per lane through `WITH (FORCESEEK)`, so that insert reads table variables
-  alone.
+- Every batch inserts its `jobs` rows by one `MERGE ... ON 1 = 0`, whose `OUTPUT` pairs each row's ordinal with its
+  id, so a lane's positions follow ordinals and no batch orders its ids. An unlaned batch runs no lane probe. A laned
+  batch marks each idle lane's head before the `jobs_state` insert, reading `ix_jobs_state_lane` once per lane through
+  `WITH (FORCESEEK)`, so that insert reads table variables alone.
 - Every lookup of a lane's unfinished members, its head or whether any of them runs, carries `WITH (INDEX
   (ix_jobs_state_lane), FORCESEEK)`. The lane id is a variable and the lookup wants one row, so unhinted the
   optimizer can walk `pk_jobs_state` from the oldest job until it meets the lane, a cost that grows with
@@ -303,6 +312,23 @@ autoanalyze last took. No index serves `IS NOT DISTINCT FROM` and it implies no 
 primary key is the only index the planner can use. The worker id is never NULL and
 `ck_jobs_state_inflight_leased` gives every Executing row a worker, so the rows matched are the same.
 
+On native PostgreSQL, `claim_jobs` and `complete_executions` also carry two settings, which hold only while they
+run: `plan_cache_mode = force_generic_plan` and `enable_seqscan = off`. Under the default mode the plan cache kept
+choosing custom plans for `claim_jobs`, so it planned its statements afresh on every call; a generic plan is built once
+a session instead. `claim_jobs` is a SQL function, and those joined the plan cache in PostgreSQL 18: on 16 and 17 it
+plans every call whatever the mode. Statistics taken while a table was small choose a sequential scan, which a generic
+plan keeps for the session, so the second setting prices scans out. Both paths of `complete_executions` lock their
+batch with one `pk_jobs_state` probe per completion, in job id order, and read the row each answer reports the same
+way: written as joins, both let a generic plan hash the whole table instead.
+
+The shared migrations hold no `DO` block, and CockroachDB rejects a function setting. So on native PostgreSQL the
+migrator sets both, last inside the transaction of each install that applies a migration, and `schema-pg.sql` ends
+with the same block. A migration that replaces a routine clears its settings, so the install that ran it sets them
+again before it commits. YugabyteDB keeps its planner's defaults, since its plans were not measured. CockroachDB runs
+`schema-cockroach.sql`, which lacks the native section: its PL/pgSQL runs no DDL. For the same reason that script
+guards no earlier definition inside a `DO` block: it leaves a view's or routine's earlier definitions out and creates
+the object at its last one, which holds while nothing in the schema refers to a view or routine.
+
 ### Reads with read-committed snapshot off
 
 Acta runs with `READ_COMMITTED_SNAPSHOT` on or off. With it off, a plain read takes shared locks and
@@ -331,7 +357,7 @@ A skipped row is one an application has not committed, which read-committed snap
 Acta itself is changing at that instant: a page or count can briefly miss it, in both modes.
 `READPAST` passes row locks only, so a statement that locks a whole page or table still holds these
 reads until it commits. That is why `jobs` and `jobs_state` take row locks only (`ALLOW_PAGE_LOCKS = OFF`):
-every new job lands on their last pages, which every writer changes, and a locking read that scanned
+every new job lands on pages concurrent writers change, and a locking read that scanned
 them with page locks queued behind those writers and they behind it, in convoys and deadlocks. The
 reads in rule 2 that scan a table whole name `ROWLOCK` for the same reason: the namespaces list, the
 calendar dependents list with its total, the calendar list's count of a shared calendar's dependents, a
@@ -345,40 +371,48 @@ child into the tree; it holds no lock while it waits. Without the option a state
 snapshot either: Explain can read a step and a checkpoint from either side of a transaction that
 changes both.
 
-### Deduplication lock
+### Deduplication race
 
-On SQL Server an enqueue serializes on its idempotency key through an application lock, not a range
-lock. `enqueue_job` and `enqueue_jobs` take `sp_getapplock`, exclusive and owned by the transaction, on
-`<schema>.dedup:n<namespace id>:<key>` for a root job or `<schema>.dedup:p<parent id>:<key>` for a
-child, and only then probe the deduplication index under `UPDLOCK`. An application lock binds only
-the code that asks for it, so every statement that inserts a keyed job takes it: the two enqueue
-routines. A permanent slot has no key, so `RegisterSchedules` takes none.
+On SQL Server `enqueue_job` and `enqueue_jobs` probe the deduplication index for each idempotency key
+under `UPDLOCK`, with no range lock, and insert the keys they did not find. A stored key, committed or
+not, is found or waited for, as PostgreSQL's `INSERT ... ON CONFLICT` waits for it.
 
 - A probe under `HOLDLOCK` for a key not yet stored locks the gap the key falls in. A key newer than every
   stored key shares the last gap with every other new key, so enqueues of different keys in a namespace
-  waited for each other's commit, a caller's whole transaction included. The application lock waits
-  only for the same key, which is what PostgreSQL's `INSERT ... ON CONFLICT` waits for.
-- The lock is taken after the batch's lanes and before any job row. A batch takes its keys in name
-  order, so two batches sharing keys never deadlock on them.
-- `sp_getapplock` reports a deadlock by return code rather than error 1205, so each of them raises
-  51205 on any refusal, and the dialect retries it as it retries 1205.
+  would wait for each other's commit, a caller's whole transaction included.
+- Two writers that probe one new key before either stores it both insert it. The unique index keeps
+  one: the other waits for its commit and fails with 2601 or 2627, which each routine's `CATCH` raises
+  as 51205. The dialect retries 51205 as it retries 1205, and the retry finds the stored key. An
+  enqueue in a caller's transaction surfaces the error, as it does a deadlock.
+- Batches that share keys can take them in different orders, so two of them can deadlock on those keys;
+  the deadlock is retried.
+
+### Keyed enqueue batches
+
+Single keyed enqueues share writes when every keyed writer is busy, through a batcher of their own. A key
+another open transaction holds keeps its whole batch waiting until that transaction ends, and keyed
+enqueues queue behind the writers it holds. A wait past the provider's `CommandTimeout` fails the whole
+batch, and every caller in it gets the timeout. Unkeyed enqueues never share a write with a keyed one,
+and their batches keep the plain path. A waiting batch keeps the lanes it has locked, so any enqueue into
+one of those lanes waits with it.
 
 ### Step, checkpoint and rate locks
 
 A job's steps and checkpoints are the same case on SQL Server: running jobs are the newest, so each
 job's first step or checkpoint falls in the last gap of `pk_steps` or `pk_checkpoints`, and a
-probe under `HOLDLOCK` made every executor's write wait for every other's. Each statement that may
-insert one takes `sp_getapplock`, exclusive and owned by the transaction, on the row's own name and then
-reads it under `UPDLOCK`; a refusal raises 51205:
+probe under `HOLDLOCK` made every executor's write wait for every other's.
 
-- `start_job_step` locks `<schema>.step:<job id>:<name>`.
-- `access_job_checkpoint` (Set and GetOrSet), `wait_job_signal`, `raise_job_signal`, and `ParkOutboxSignal` lock
-  `<schema>.checkpoint:<job id>:<kind>:<name>`.
+`start_job_step`, `access_job_checkpoint` (variables and progress), and `arm_or_consume_job_sleep_timer` take no
+lock of their own: each writes only while it holds the job's `jobs_state` row ("Execution fence"), and every other
+writer of a step, a variable, or progress locks that row first. Signals and child latches are written by paths that
+do not hold the job, a raise among them, so each statement that may insert one takes `sp_getapplock`, exclusive and
+owned by the transaction, on the row's own name and then reads it under `UPDLOCK`; a refusal raises 51205:
+
+- `wait_job_signal`, `raise_job_signal`, and `ParkOutboxSignal` lock `<schema>.checkpoint:<job id>:<kind>:<name>`.
 - `RestartJob` locks the same name for the parent's latch of the job it restarts, before the job's row.
 - `complete_executions` locks the same name for each awaited checkpoint, under both wait kinds, and for each parent latch a child in the batch may raise. It takes them all in one name-ordered pass, after the lanes and before any checkpoint or `jobs_state` row, so no path holds a checkpoint row while it waits for a checkpoint lock.
 - `reserve_rate` locks `<schema>.rate:<namespace id>:<rate name>`, so the calls on one meter serialize without a range lock on a meter not yet stored, whose gap the neighbouring meters fall in. A 63-character schema, the namespace id, and a 128-character rate name fit the 255 characters of the resource whole.
 
-The sleep timer needs none: `arm_or_consume_job_sleep_timer` locks the job's `jobs_state` row first.
 `ClearJobSignal` inserts nothing but takes a raise's order, the checkpoint first and then the job's `jobs_state`
 row: the checkpoint's lock on SQL Server, the checkpoint row on PostgreSQL.
 
@@ -433,16 +467,16 @@ out its last one as any other worker's would.
 - PostgreSQL locks the row `FOR SHARE`, and `FOR UPDATE` in `arm_or_consume_job_sleep_timer`, whose job-level mutex it
   already was. SQL Server locks it `UPDLOCK, ROWLOCK` by primary key, a lock on the existing key and never a range.
   SQLite checks it in the first statement of its one writer transaction.
-- On SQL Server the lock comes after the checkpoint or step lock above and before the checkpoint or step row. On PostgreSQL
+- On SQL Server the lock comes after a signal's or latch's checkpoint lock above and before the checkpoint or step row. On PostgreSQL
   `wait_job_signal` locks a stored checkpoint row and then the job row, and the job row before it inserts an absent checkpoint: the
   orders `raise_job_signal` and a child's landing take. The variable, progress, and step writes lock the job row first, as
   `ResetJobState`, `RestartJob`, and retention's job sweep do before they delete such rows, and no other
   path writes them. A child's enqueue locks its parent's `jobs_state` row after the lanes and before the parent's `jobs` row.
 - A timed-out child's cancel reads the awaiting job's row without a lock, after it locks the cancelled job's lane and
-  rows. Locking that ancestor deadlocks in either order: a completion batch locks parents by id, ancestor first, and a
-  child's landing locks itself first. The read is enough. Reviving a cancelled node takes its rows after the
-  awaiting attempt lost the job, so the read that follows the cancel's own lock sees the loss. What stays open is the
-  instant between that read and the commit.
+  rows. Locking that ancestor deadlocks in either order: a completion batch locks parents in id order, which can put
+  the ancestor first, and a child's landing locks itself first. The read is enough. Reviving a cancelled node takes
+  its rows after the awaiting attempt lost the job, so the read that follows the cancel's own lock sees the loss. What
+  stays open is the instant between that read and the commit.
 - Fenced: `access_job_checkpoint` Set, GetOrSet, and Delete (variables, progress, a group wait's deadline),
   `arm_or_consume_job_sleep_timer`, `wait_job_signal` (signals and child latches), `start_job_step`, `complete_job_step`,
   `RecordJobNote`, `ResetJobState`, `RaiseAlert` and `ResolveAlert` (a handler's manual alerts), `AcquireLock` (a
@@ -503,17 +537,28 @@ can still see the row. A seek from the head walks every such entry before it rea
 claims in a busy namespace spent their time walking, and on PostgreSQL one long transaction anywhere in
 the database let the walk grow until it ended.
 
-Each worker therefore starts its claim at a watermark, `p_claim_from_utc`, which bounds each band's seek
-from below:
+Each worker therefore starts its claim at a watermark: a band, `p_claim_from_priority`, and an instant,
+`p_claim_from_utc`. The claim seeks that band and the bands above it from the instant, and no band below:
 
-- A claim that comes back full sets the next claim's watermark to its latest due instant less 100 ms.
-- A claim that comes back short means the queue is caught up, so the next claim seeks from the head.
-- At least once a second a claim seeks from the head anyway.
+- A claim that comes back full sets the next claim's watermark to its lowest band and the latest due instant among
+  its rows in that band, less 10 ms. It never reached the bands below.
+- A claim that comes back short found nothing more due where it sought, so the next claim seeks every band from the
+  head. After an empty claim from a watermark it follows at once, without the idle wait, when that claim's horizon
+  shows a row due: the horizon reads every band from its head, and the claim left the bands below unsought.
+- While claims come back full, a claim seeks from the head anyway once an interval has passed since the last one
+  that did. The interval starts at 150 ms, doubles after each claim from the head that took no row out of the
+  reach of the watermark it dropped, up to 1 s, and returns to 150 ms after one that took such a row.
 
-A row due before the watermark waits for the next claim from the head: a row a claim skipped under
-`READPAST` or `SKIP LOCKED`, or one whose enqueue stamped its due instant before a claim and committed
-after it. The margin keeps a commit up to 100 ms late within reach. SQLite frees a removed entry at
-once, so there the watermark only keeps the claim alike.
+A row out of the watermark's reach waits for the next claim from the head: a row in a band below its band, a row a
+claim skipped under `READPAST` or `SKIP LOCKED`, or one whose enqueue stamped its due instant before a claim and
+committed after it. A claim from the head takes each band's oldest unlocked rows first, so such a row runs no later
+than the first claim from the head that reaches its band and finds it unlocked; while higher bands fill every claim,
+a lower band waits, as priority means. The margin keeps a commit up to 10 ms late within reach. A wider one would
+only spare a later commit that wait, while each claim behind a full one walks again the entries that the claims
+before it removed within the margin. A claim from the head walks every entry the claims before it removed, so a
+worker draining a backlog with nothing out of its watermark's reach claims from the head about once a second, while
+rows that do fall out of reach keep their wait at 150 ms. SQLite frees a removed entry at once, so there the
+watermark only keeps the claim alike.
 
 ### Alert lock order
 
@@ -540,10 +585,10 @@ finds the job gone is refused, so no alert outlives its job.
   On PostgreSQL and SQLite, their equality on `job_id` seeks it directly. Before that index,
   each SQL Server path scanned `pk_alerts` under update locks, and scans for different jobs deadlocked.
 - On SQL Server a row that has a deduplication identity is locked through its
-  `ix_alerts_deduplication_key_identity` key before the row itself. `raise_alert` takes `sp_getapplock`,
-  exclusive and owned by the transaction, on `<schema>.alert:<namespace id>:<key>` after the job row, then
-  seeks that index under `UPDLOCK`, pinned by name, and its reads of the identity seek the same index; a
-  refusal raises 51205. Under `HOLDLOCK` the seek range-locked the identity's next key, so raises of
+  `ix_alerts_deduplication_key_identity` key before the row itself. `raise_alert` seeks that index under
+  `UPDLOCK` after the job row, pinned by name, and its reads of the identity seek the same index. Two raises
+  that open one identity's incident at once race on `ux_alerts_deduplication_key`, as two enqueues of one
+  new key race on theirs ("Deduplication race"). Under `HOLDLOCK` the seek range-locked the identity's next key, so raises of
   neighbouring identities waited on each other, and a read left unpinned held an `ix_alerts_delivery_due`
   key while it waited for a row retention had deleted. Every retention delete that deletes alerts locks
   identity rows through the same index before deleting them.
@@ -745,21 +790,54 @@ PostgreSQL-compatible server takes the same lock.
 
 ### Job and event ids
 
-On PostgreSQL, CockroachDB and YugabyteDB, `jobs.job_id` and `events.event_id` are identities with `CACHE 100`. An
-uncached sequence costs a distributed server a write of its own for every id, and these two hand out an id for every
-job and every event.
+On SQL Server a job id is drawn in one of 64 ranges: the writing session's range above a number from the sequence
+`{schema}.jobs_job_id_seq`.
+
+```sql
+(@@SPID & 63) * 100000000000000 + NEXT VALUE FOR {schema}.jobs_job_id_seq
+```
+
+- One ascending key puts every insert on the last page of `pk_jobs` and of `pk_jobs_state`, where the sessions queue
+  for the page latch, and that queue, not the log, caps the server's enqueues. Ranges spread the sessions over up to 64
+  pages, and a session's own ids ascend, so the rows of one batch land on adjacent pages.
+- `ix_jobs_state_retention`, keyed by namespace, `retention_until_utc` and job id, would queue the same way: a landing
+  stamps the date from the clock, so each would take the index's newest page. SQL Server keeps that date to the whole
+  second (`datetime2(0)`), so a second's landings sort by job id and spread over the id ranges. The purge takes its
+  cutoff down to the second it falls in and keeps a job until its rounded date is before that second, so a pass takes a
+  job up to about a second and a half later than an exact cutoff would, never earlier. Rounding down also keeps the
+  alert floor exact: a cutoff rounded up could take a zero-retention job whose last event the alert projector has not
+  read yet.
+- `ux_jobs_ref` is keyed by the job's ref, a random GUID, so its inserts land all over the index and need no ranges.
+  On SQL Server it keeps `FILLFACTOR = 80`, which takes effect when the index is rebuilt: an index rebuilt full splits
+  nearly every leaf page under the inserts that follow, about seven times the splits of one rebuilt at 80, with a
+  fifth more log. Index maintenance that rebuilds with the index's own fill factor keeps the room.
+- The sequence stops at 10^14 - 1, so no range reaches the next and an id is unique. The largest id stays below 2^53,
+  where a JSON number stays exact.
+- The column default draws the id. `enqueue_job` and `UpsertSchedule`'s permanent slot draw it first and insert it,
+  since `SCOPE_IDENTITY()` sees no sequence. The schema's `UPDATE` grant covers the sequence.
+- The sequence caches 1000 values, one block every session draws from. A refill writes the block's end under a latch,
+  and at 256 sessions a block of 100 queued them there, at a fifth of the throughput of 1000. A larger block costs only
+  a gap after an unclean shutdown.
+
+On PostgreSQL, CockroachDB and YugabyteDB, `jobs.job_id` and `events.event_id` are identities with `CACHE 100`; ranges
+measured no faster there. An uncached sequence costs a distributed server a write of its own for every id, and these
+two hand out an id for every job and every event.
 
 - A PostgreSQL or YugabyteDB session reserves 100 ids at its first draw and hands them out before it reserves more;
   CockroachDB reserves them for the node (`PER NODE CACHE 100`). When Npgsql opens a pooled connection again, its reset
   discards the ids the session reserved and did not use.
-- An id is therefore unique, but not dense and not in write order across sessions: a session can write a lower id
-  after another session wrote a higher one. No rule reads either order. A lane runs its members by position ("Lane lock
-  order"), and the alert projector reads a namespace's events by stamp, then execution number, then id.
 - `enqueue_jobs` draws a batch's ids with `nextval` on the identity's own sequence, `{schema}.jobs_job_id_seq`, so
-  the cache holds there too. The routine's grant names the same implicit sequence.
-- The other identities, `alerts`, `lanes` and the catalog tables, keep the server's default: one id at a time on
-  PostgreSQL and CockroachDB, and YugabyteDB's `ysql_sequence_cache_minval`. SQL Server's identity already reserves ids
-  for the whole server, and SQLite's `AUTOINCREMENT` reserves none.
+  the cache holds there too, and hands them out in the batch's order. The routine's grant names the same implicit
+  sequence.
+
+On every server an id is unique, but not dense and not in write order across sessions: a session can write a lower id
+after another session wrote a higher one. No rule reads either order. A lane runs its members by position ("Lane lock
+order"), and the alert projector reads a namespace's events by stamp, then execution number, then id.
+
+SQLite keeps an ascending `AUTOINCREMENT` for jobs: its one writer shares no page with another. The other identities,
+`alerts`, `lanes` and the catalog tables, keep the server's default: one id at a time on PostgreSQL and CockroachDB,
+`ysql_sequence_cache_minval` on YugabyteDB. SQL Server's identities, `events` included, reserve ids for the whole
+server.
 
 ## Provisioning, compatibility, and SQL access
 

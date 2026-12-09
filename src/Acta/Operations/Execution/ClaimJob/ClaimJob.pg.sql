@@ -26,29 +26,28 @@ updated AS (
     JOIN {{schema}}.jobs j ON j.job_id = c.job_id
     WHERE r.job_id = c.job_id
     RETURNING
-        r.job_id, j.definition_id, j.tenant_id,
-        r.execution_number, j.idempotency_key, j.job_kind_code, j.correlation_key, j.concurrency_key,
-        j.input_format_id, j.input, r.next_run_at_utc, j.created_at_utc,
-        r.failure_count, j.job_ref, r.lane_id, j.parent_job_id, j.schedule_id
+        r.job_id, j.job_ref, j.job_kind_code, j.definition_id, j.parent_job_id, j.tenant_id,
+        j.correlation_key, j.concurrency_key, j.input_format_id, j.input, j.event_recording_code,
+        r.lane_id, r.job_priority_code, r.next_run_at_utc, r.execution_number, r.failure_count, j.created_at_utc
 )
 SELECT
     u.job_id,
-    u.definition_id,
-    u.execution_number,
-    u.idempotency_key,
+    u.job_ref,
     u.job_kind_code,
+    u.definition_id,
+    u.parent_job_id,
+    u.tenant_id,
     u.correlation_key,
     u.concurrency_key,
     u.input_format_id,
     u.input,
-    u.next_run_at_utc,
-    u.created_at_utc,
-    u.failure_count,
-    u.job_ref,
-    u.tenant_id,
-    /* The claim instant, where the wait the execution records ends. */
-    now() AS db_now,
+    u.event_recording_code,
     u.lane_id,
-    u.parent_job_id,
-    u.schedule_id
+    u.job_priority_code,
+    u.next_run_at_utc,
+    u.execution_number,
+    u.failure_count,
+    u.created_at_utc,
+    /* The claim instant, where the wait the execution records ends. */
+    now() AS db_now
 FROM updated u;

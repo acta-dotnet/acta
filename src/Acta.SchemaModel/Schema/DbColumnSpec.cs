@@ -19,12 +19,14 @@ internal sealed class DbColumnSpec
     public readonly bool IsPrimaryKey;
     public readonly bool IsIdentity;
     public readonly int IdentityCache;
+    public readonly bool IdentityRanged;
     public readonly bool IsConcurrencyToken;
     public readonly string? EnumTypeName;
     public readonly string? CodeKind;
     public readonly string ClrPropertyName;
     public readonly string? Generated;
     public readonly bool CaseExact;
+    public readonly bool SqlServerWholeSeconds;
 
     public DbColumnSpec(
         string Name,
@@ -36,12 +38,14 @@ internal sealed class DbColumnSpec
         bool IsPrimaryKey = false,
         bool IsIdentity = false,
         int IdentityCache = 0,
+        bool IdentityRanged = false,
         bool IsConcurrencyToken = false,
         string? EnumTypeName = null,
         string? CodeKind = null,
         string ClrPropertyName = "",
         string? Generated = null,
-        bool CaseExact = false
+        bool CaseExact = false,
+        bool SqlServerWholeSeconds = false
     )
     {
         this.Name = Name;
@@ -53,12 +57,14 @@ internal sealed class DbColumnSpec
         this.IsPrimaryKey = IsPrimaryKey;
         this.IsIdentity = IsIdentity;
         this.IdentityCache = IdentityCache;
+        this.IdentityRanged = IdentityRanged;
         this.IsConcurrencyToken = IsConcurrencyToken;
         this.EnumTypeName = EnumTypeName;
         this.CodeKind = CodeKind;
         this.ClrPropertyName = ClrPropertyName;
         this.Generated = Generated;
         this.CaseExact = CaseExact;
+        this.SqlServerWholeSeconds = SqlServerWholeSeconds;
     }
 
     /// <summary>

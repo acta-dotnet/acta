@@ -6,13 +6,14 @@ BEGIN TRY
     IF @entry_trancount = 0
         BEGIN TRANSACTION;
 
-    DECLARE @next_retention_utc DATETIME2(3) = NULL;
+    DECLARE @next_retention_utc DATETIME2(0) = NULL;
     DECLARE @next_job_id BIGINT = 0;
-    -- The index keys are DATETIME2(3), and a forced seek on them compiles only against values of that type. Every test
-    -- of the cutoff below reads this one rounded value, so a job and the jobs it keeps are judged at one instant.
-    DECLARE @cutoff_utc DATETIME2(3) = @p_cutoff_utc;
-    DECLARE @after_utc DATETIME2(3) = @p_after_retention_utc;
-    DECLARE @candidates TABLE (job_id BIGINT NOT NULL PRIMARY KEY, retention_until_utc DATETIME2(3) NOT NULL);
+    -- The index keys are whole seconds, DATETIME2(0), and a forced seek on them compiles only against values of that
+    -- type. Every test of the cutoff below reads this one value, the second the cutoff falls in (half a second earlier,
+    -- rounded), so a job and the jobs it keeps are judged at one instant (docs/sql-internals.md, "Job and event ids").
+    DECLARE @cutoff_utc DATETIME2(0) = DATEADD(MILLISECOND, -500, @p_cutoff_utc);
+    DECLARE @after_utc DATETIME2(0) = @p_after_retention_utc;
+    DECLARE @candidates TABLE (job_id BIGINT NOT NULL PRIMARY KEY, retention_until_utc DATETIME2(0) NOT NULL);
     DECLARE @candidate_links TABLE (job_id BIGINT NOT NULL PRIMARY KEY, parent_job_id BIGINT NULL, lineage_root_job_id BIGINT NULL);
     DECLARE @job_del TABLE (job_id BIGINT NOT NULL);
     DECLARE @alert_del TABLE (alert_id BIGINT NOT NULL PRIMARY KEY, deduplication_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL);

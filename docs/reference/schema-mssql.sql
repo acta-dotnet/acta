@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261207211814_init has no upgrade path: provision a new one.
+-- init migration other than M20261209162509_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -54,13 +54,13 @@ IF OBJECT_ID(N'acta.migrations', N'U') IS NULL
         name VARCHAR(256) NOT NULL,
         applied_at_utc DATETIME2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
         content_hash CHAR(64) NULL,
-        CONSTRAINT pk_migrations PRIMARY KEY (name)
+        CONSTRAINT pk_migrations PRIMARY KEY (name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     );
 GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261207211814_init')
+    WHERE name NOT IN ('M20261209162509_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261207211814_init =====
+-- ===== BEGIN M20261209162509_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -101,17 +101,17 @@ CREATE TABLE acta.alerts (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_alerts PRIMARY KEY (alert_id)
+    , CONSTRAINT pk_alerts PRIMARY KEY (alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
     , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
 );
-CREATE INDEX ix_alerts_deduplication_key_identity ON acta.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL;
-CREATE INDEX ix_alerts_delivery_due ON acta.alerts (namespace_id, delivery_status_code, retry_after_utc, alert_id);
-CREATE INDEX ix_alerts_namespace_created ON acta.alerts (namespace_id, created_at_utc DESC, alert_id DESC);
-CREATE INDEX ix_alerts_namespace_unresolved ON acta.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WHERE resolved_at_utc IS NULL;
-CREATE INDEX ix_alerts_job ON acta.alerts (job_id, alert_id) WHERE job_id IS NOT NULL;
-CREATE UNIQUE INDEX ux_alerts_ref ON acta.alerts (alert_ref);
-CREATE UNIQUE INDEX ux_alerts_deduplication_key ON acta.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL;
+CREATE INDEX ix_alerts_deduplication_key_identity ON acta.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_delivery_due ON acta.alerts (namespace_id, delivery_status_code, retry_after_utc, alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_namespace_created ON acta.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_namespace_unresolved ON acta.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WHERE resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_job ON acta.alerts (job_id, alert_id) WHERE job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE UNIQUE INDEX ux_alerts_ref ON acta.alerts (alert_ref) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE UNIQUE INDEX ux_alerts_deduplication_key ON acta.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -130,11 +130,12 @@ CREATE TABLE acta.checkpoints (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_checkpoints PRIMARY KEY (job_id, checkpoint_kind_code, checkpoint_name)
+    , CONSTRAINT pk_checkpoints PRIMARY KEY (job_id, checkpoint_kind_code, checkpoint_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_checkpoints_value_pair CHECK ((value_format_id = 0 AND value IS NULL) OR (value_format_id <> 0 AND value IS NOT NULL))
     , CONSTRAINT ck_checkpoints_kind_shape CHECK ((checkpoint_kind_code NOT IN (10, 40) OR (checkpoint_status_code IS NULL AND due_at_utc IS NULL)) AND (checkpoint_kind_code NOT IN (20, 30, 50, 60) OR checkpoint_status_code IS NOT NULL) AND (checkpoint_kind_code <> 30 OR due_at_utc IS NOT NULL))
 );
-CREATE INDEX ix_checkpoints_pending_latches ON acta.checkpoints (job_id, checkpoint_name) WHERE checkpoint_kind_code = 50 AND checkpoint_status_code = 10;
+ALTER TABLE acta.checkpoints SET (LOCK_ESCALATION = DISABLE);
+CREATE INDEX ix_checkpoints_pending_latches ON acta.checkpoints (job_id, checkpoint_name) WHERE checkpoint_kind_code = 50 AND checkpoint_status_code = 10 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -211,7 +212,7 @@ CREATE TABLE acta.definitions (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_definitions PRIMARY KEY (definition_id)
+    , CONSTRAINT pk_definitions PRIMARY KEY (definition_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
     , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds > 0)
@@ -221,7 +222,7 @@ CREATE TABLE acta.definitions (
     , CONSTRAINT ck_definitions_retention CHECK (retention_seconds >= 0)
     , CONSTRAINT ck_definitions_retention_override CHECK (retention_seconds_override IS NULL OR retention_seconds_override >= 0)
 );
-CREATE UNIQUE INDEX ux_definitions_namespace_name ON acta.definitions (namespace_id, definition_name);
+CREATE UNIQUE INDEX ux_definitions_namespace_name ON acta.definitions (namespace_id, definition_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -232,7 +233,7 @@ CREATE TABLE acta.deployments (
     namespace_id int NOT NULL,
     deployment_version varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
-    , CONSTRAINT pk_deployments PRIMARY KEY (namespace_id, deployment_version)
+    , CONSTRAINT pk_deployments PRIMARY KEY (namespace_id, deployment_version) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
 );
 END
 GO
@@ -262,20 +263,24 @@ CREATE TABLE acta.events (
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
 ) WITH (DATA_COMPRESSION = ROW);
 ALTER TABLE acta.events SET (LOCK_ESCALATION = DISABLE);
-CREATE INDEX ix_events_lineage_timeline ON acta.events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL WITH (DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_alertable ON acta.events (namespace_id, created_at_utc, execution_number, event_id) INCLUDE (event_code) WHERE entity_code = 4 AND event_code IN (9, 10, 11, 13) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_lineage_timeline ON acta.events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_alertable_failures ON acta.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code IN (9, 10, 13) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_alertable_successes ON acta.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code = 11 AND execution_number > 1 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
 CREATE INDEX ix_events_namespace_timeline ON acta.events (namespace_id, event_code, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_entity_timeline ON acta.events (entity_code, entity_id, created_at_utc, event_id) WITH (DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_entity_timeline ON acta.events (entity_code, entity_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
 CREATE INDEX ix_events_namespace_created ON acta.events (namespace_id, created_at_utc DESC, event_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_duration ON acta.events (namespace_id, definition_id, created_at_utc) INCLUDE (event_code, duration_ms, wait_ms) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL WITH (DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_duration ON acta.events (namespace_id, definition_id, created_at_utc) INCLUDE (event_code, duration_ms, wait_ms) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
 END
 GO
 
 -- jobs
+IF OBJECT_ID(N'acta.jobs_job_id_seq', N'SO') IS NULL
+    CREATE SEQUENCE acta.jobs_job_id_seq AS bigint START WITH 1 MINVALUE 1 MAXVALUE 99999999999999 CACHE 1000;
+GO
 IF OBJECT_ID(N'acta.jobs', N'U') IS NULL
 BEGIN
 CREATE TABLE acta.jobs (
-    job_id bigint IDENTITY(1,1) NOT NULL,
+    job_id bigint DEFAULT ((@@SPID & 63) * CAST(100000000000000 AS bigint) + NEXT VALUE FOR acta.jobs_job_id_seq) NOT NULL,
     job_ref uniqueidentifier NOT NULL,
     job_kind_code tinyint NOT NULL,
     namespace_id int NOT NULL,
@@ -293,15 +298,16 @@ CREATE TABLE acta.jobs (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_jobs PRIMARY KEY (job_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF)
     , CONSTRAINT ck_jobs_input_pair CHECK ((input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL))
+    , CONSTRAINT ck_jobs_occurrence_schedule CHECK ((job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL))
 );
 ALTER TABLE acta.jobs SET (LOCK_ESCALATION = DISABLE);
-CREATE INDEX ix_jobs_parent ON acta.jobs (parent_job_id) WHERE parent_job_id IS NOT NULL WITH (ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_jobs_parent ON acta.jobs (parent_job_id) WHERE parent_job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_namespace_created ON acta.jobs (namespace_id, created_at_utc DESC, job_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
-CREATE INDEX ix_jobs_correlation_key ON acta.jobs (correlation_key, created_at_utc DESC, job_id DESC) WHERE correlation_key IS NOT NULL WITH (ALLOW_PAGE_LOCKS = OFF);
-CREATE UNIQUE INDEX ux_jobs_ref ON acta.jobs (job_ref) WITH (ALLOW_PAGE_LOCKS = OFF);
-CREATE UNIQUE INDEX ux_jobs_idempotency_key_root ON acta.jobs (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL WITH (ALLOW_PAGE_LOCKS = OFF);
-CREATE UNIQUE INDEX ux_jobs_idempotency_key_child ON acta.jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL WITH (ALLOW_PAGE_LOCKS = OFF);
-CREATE UNIQUE INDEX ux_jobs_slot ON acta.jobs (definition_id) WHERE job_kind_code = 20 WITH (ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_jobs_correlation_key ON acta.jobs (correlation_key, created_at_utc DESC, job_id DESC) WHERE correlation_key IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE UNIQUE INDEX ux_jobs_ref ON acta.jobs (job_ref) WITH (FILLFACTOR = 80, OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE UNIQUE INDEX ux_jobs_idempotency_key_root ON acta.jobs (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE UNIQUE INDEX ux_jobs_idempotency_key_child ON acta.jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE UNIQUE INDEX ux_jobs_slot ON acta.jobs (definition_id) WHERE job_kind_code = 20 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 END
 GO
 
@@ -314,11 +320,11 @@ CREATE TABLE acta.lanes (
     lane_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     last_position bigint DEFAULT 0 NOT NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
-    , CONSTRAINT pk_lanes PRIMARY KEY (lane_id) WITH (ALLOW_PAGE_LOCKS = OFF)
+    , CONSTRAINT pk_lanes PRIMARY KEY (lane_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF)
     , CONSTRAINT ck_lanes_last_position CHECK (last_position >= 0)
 );
-CREATE INDEX ix_lanes_namespace ON acta.lanes (namespace_id, lane_id) WITH (ALLOW_PAGE_LOCKS = OFF);
-CREATE UNIQUE INDEX ux_lanes_namespace_name ON acta.lanes (namespace_id, lane_name) WITH (ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_lanes_namespace ON acta.lanes (namespace_id, lane_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE UNIQUE INDEX ux_lanes_namespace_name ON acta.lanes (namespace_id, lane_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 END
 GO
 
@@ -337,7 +343,7 @@ CREATE TABLE acta.jobs_state (
     failure_count int NOT NULL,
     leased_by_worker_id int NULL,
     lease_expires_at_utc datetime2(3) NULL,
-    retention_until_utc datetime2(3) NULL,
+    retention_until_utc datetime2(0) NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     result_format_id tinyint DEFAULT 0 NOT NULL,
     result varbinary(max) NULL,
@@ -359,9 +365,9 @@ ALTER TABLE acta.jobs_state SET (LOCK_ESCALATION = DISABLE);
 CREATE INDEX ix_jobs_state_claim_ready ON acta.jobs_state (namespace_id, job_priority_code DESC, next_run_at_utc, job_id, job_status_code) WHERE job_status_code IN (10, 20) AND next_run_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_retention ON acta.jobs_state (namespace_id, retention_until_utc, job_id) WHERE retention_until_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_worker_inflight ON acta.jobs_state (leased_by_worker_id, job_id) WHERE leased_by_worker_id IS NOT NULL AND job_status_code = 50 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
-CREATE INDEX ix_jobs_state_lane ON acta.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50) WITH (ALLOW_PAGE_LOCKS = OFF);
-CREATE INDEX ix_jobs_state_failed ON acta.jobs_state (namespace_id, job_id DESC) WHERE job_status_code = 200 WITH (ALLOW_PAGE_LOCKS = OFF);
-CREATE INDEX ix_jobs_state_lane_member ON acta.jobs_state (lane_id) WHERE lane_id IS NOT NULL WITH (ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_jobs_state_lane ON acta.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_jobs_state_failed ON acta.jobs_state (namespace_id, job_id) WHERE job_status_code = 200 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_jobs_state_lane_member ON acta.jobs_state (lane_id) WHERE lane_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 END
 GO
 
@@ -374,7 +380,7 @@ CREATE TABLE acta.ledgers (
     display_name nvarchar(128) NULL,
     description nvarchar(512) NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
-    , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id)
+    , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_ledgers_single CHECK (ledger_id = 1)
 );
 END
@@ -392,11 +398,11 @@ CREATE TABLE acta.locks (
     expires_at_utc datetime2(3) NOT NULL,
     hold_token uniqueidentifier NOT NULL,
     next_start_at_utc datetime2(3) NULL
-    , CONSTRAINT pk_locks PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot)
+    , CONSTRAINT pk_locks PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_locks_slot CHECK (slot >= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0))
     , CONSTRAINT ck_locks_next_start CHECK ((lock_kind_code <> 30 OR next_start_at_utc IS NOT NULL) AND (lock_kind_code NOT IN (10, 20, 40) OR next_start_at_utc IS NULL))
 );
-CREATE INDEX ix_locks_reclaim_expired ON acta.locks (expires_at_utc);
+CREATE INDEX ix_locks_reclaim_expired ON acta.locks (expires_at_utc) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -414,9 +420,9 @@ CREATE TABLE acta.namespaces (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_namespaces PRIMARY KEY (namespace_id)
+    , CONSTRAINT pk_namespaces PRIMARY KEY (namespace_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
 );
-CREATE UNIQUE INDEX ux_namespaces_name ON acta.namespaces (namespace_name);
+CREATE UNIQUE INDEX ux_namespaces_name ON acta.namespaces (namespace_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -446,12 +452,12 @@ CREATE TABLE acta.calendars (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     published_at_utc datetime2(3) NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
-    , CONSTRAINT pk_calendars PRIMARY KEY (calendar_id)
+    , CONSTRAINT pk_calendars PRIMARY KEY (calendar_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_calendars_version CHECK (version > 0)
     , CONSTRAINT fk_calendars_namespaces FOREIGN KEY (namespace_id) REFERENCES acta.namespaces (namespace_id)
 );
-CREATE UNIQUE INDEX ux_calendars_namespace_name_version ON acta.calendars (namespace_id, calendar_name, version);
-CREATE UNIQUE INDEX ux_calendars_current ON acta.calendars (namespace_id, calendar_name) WHERE calendar_status_code = 20;
+CREATE UNIQUE INDEX ux_calendars_namespace_name_version ON acta.calendars (namespace_id, calendar_name, version) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE UNIQUE INDEX ux_calendars_current ON acta.calendars (namespace_id, calendar_name) WHERE calendar_status_code = 20 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -467,11 +473,11 @@ CREATE TABLE acta.schedules_state (
     outstanding_count int DEFAULT 0 NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id)
+    , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
 );
-CREATE INDEX ix_schedules_state_namespace_next ON acta.schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL;
-CREATE INDEX ix_schedules_state_due ON acta.schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL;
+CREATE INDEX ix_schedules_state_namespace_next ON acta.schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_schedules_state_due ON acta.schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -490,11 +496,12 @@ CREATE TABLE acta.steps (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_steps PRIMARY KEY (job_id, step_name)
+    , CONSTRAINT pk_steps PRIMARY KEY (job_id, step_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_steps_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_steps_result_succeeded CHECK (result_format_id = 0 OR step_status_code = 100)
     , CONSTRAINT ck_steps_recorded_execution CHECK (step_status_code <> 10 OR recorded_execution_number IS NULL)
 );
+ALTER TABLE acta.steps SET (LOCK_ESCALATION = DISABLE);
 END
 GO
 
@@ -507,7 +514,7 @@ CREATE TABLE acta.tags (
     tag_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     tag_value nvarchar(128) NULL,
     tag_value_search nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL
-    , CONSTRAINT pk_tags PRIMARY KEY (entity_code, entity_id, tag_name)
+    , CONSTRAINT pk_tags PRIMARY KEY (entity_code, entity_id, tag_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_tags_entity_id CHECK (entity_id > 0)
     , CONSTRAINT ck_tags_value_search CHECK ((tag_value IS NULL AND tag_value_search IS NULL) OR (tag_value IS NOT NULL AND tag_value_search IS NOT NULL))
 );
@@ -526,9 +533,9 @@ CREATE TABLE acta.tenants (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_tenants PRIMARY KEY (tenant_id)
+    , CONSTRAINT pk_tenants PRIMARY KEY (tenant_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
 );
-CREATE UNIQUE INDEX ux_tenants_name ON acta.tenants (tenant_name);
+CREATE UNIQUE INDEX ux_tenants_name ON acta.tenants (tenant_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -565,7 +572,7 @@ CREATE TABLE acta.schedules (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_schedules PRIMARY KEY (schedule_id)
+    , CONSTRAINT pk_schedules PRIMARY KEY (schedule_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_schedules_paused_pair CHECK (schedule_status_code = 30 OR paused_until_utc IS NULL)
     , CONSTRAINT ck_schedules_max_outstanding CHECK (max_outstanding >= 1)
     , CONSTRAINT ck_schedules_expire_pair CHECK ((expire_after_seconds IS NULL AND expire_action_code IS NULL) OR (expire_after_seconds IS NOT NULL AND expire_action_code IS NOT NULL))
@@ -576,9 +583,9 @@ CREATE TABLE acta.schedules (
     , CONSTRAINT fk_schedules_definitions FOREIGN KEY (definition_id) REFERENCES acta.definitions (definition_id)
     , CONSTRAINT fk_schedules_tenants FOREIGN KEY (tenant_id) REFERENCES acta.tenants (tenant_id)
 );
-CREATE INDEX ix_schedules_job ON acta.schedules (job_id, schedule_id) WHERE job_id IS NOT NULL;
-CREATE INDEX ix_schedules_tenant ON acta.schedules (namespace_id, tenant_id, schedule_id) WHERE tenant_id IS NOT NULL;
-CREATE UNIQUE INDEX ux_schedules_definition_name ON acta.schedules (definition_id, schedule_name);
+CREATE INDEX ix_schedules_job ON acta.schedules (job_id, schedule_id) WHERE job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_schedules_tenant ON acta.schedules (namespace_id, tenant_id, schedule_id) WHERE tenant_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE UNIQUE INDEX ux_schedules_definition_name ON acta.schedules (definition_id, schedule_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -601,14 +608,14 @@ CREATE TABLE acta.workers (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_workers PRIMARY KEY (worker_id)
+    , CONSTRAINT pk_workers PRIMARY KEY (worker_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_workers_max_concurrent_executors CHECK (max_concurrent_executors > 0)
     , CONSTRAINT fk_workers_namespaces FOREIGN KEY (namespace_id) REFERENCES acta.namespaces (namespace_id)
 );
-CREATE INDEX ix_workers_namespace_status_last_seen ON acta.workers (namespace_id, worker_status_code, last_seen_at_utc);
-CREATE INDEX ix_workers_status_last_seen ON acta.workers (worker_status_code, last_seen_at_utc);
-CREATE INDEX ix_workers_namespace_last_seen ON acta.workers (namespace_id, last_seen_at_utc DESC, worker_id DESC);
-CREATE UNIQUE INDEX ux_workers_ref ON acta.workers (worker_ref);
+CREATE INDEX ix_workers_namespace_status_last_seen ON acta.workers (namespace_id, worker_status_code, last_seen_at_utc) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_workers_status_last_seen ON acta.workers (worker_status_code, last_seen_at_utc) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_workers_namespace_last_seen ON acta.workers (namespace_id, last_seen_at_utc DESC, worker_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE UNIQUE INDEX ux_workers_ref ON acta.workers (worker_ref) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -673,6 +680,10 @@ EXEC(N'CREATE TYPE acta.complete_executions AS TABLE (
     handler_job_status_code  TINYINT        NULL,
     final_job_status_code    TINYINT        NULL,
     job_next_run_at_utc      DATETIME2(3)   NULL,
+    definition_id            INT            NOT NULL,
+    tenant_id                INT            NULL,
+    event_recording_code     TINYINT        NOT NULL,
+    alerts_enabled           BIT            NOT NULL,
     PRIMARY KEY (job_id, execution_number)
 );');
 GO
@@ -780,20 +791,9 @@ BEGIN
             AND (@p_value_format_id = 0 /* JobPayloadFormat.None */ OR @p_value IS NULL)
             THROW 50002, 'Variable payload must use a non-zero format id and non-NULL value.', 1;
 
-        -- The checkpoint's own lock serializes the writers of one checkpoint to commit (docs/sql-internals.md,
-        -- "Step, checkpoint and rate locks"); every statement that may insert a checkpoint takes it under the same name.
-        IF @p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */)
-            BEGIN
-                DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'acta.checkpoint:', @p_job_id, N':', @p_checkpoint_kind_code, N':', @p_checkpoint_name);
-                DECLARE @checkpoint_lock_result INT;
-                -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
-                EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
-                IF @checkpoint_lock_result < 0
-                    THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
-            END
-
-        -- A write lands only while this attempt holds the job's row, update-locked to commit after the checkpoint lock
-        -- (docs/sql-internals.md, "Execution fence"). Reads take no lock.
+        -- A write lands only while this attempt holds the job's row, update-locked to commit (docs/sql-internals.md,
+        -- "Execution fence"), which also serializes the writers of one checkpoint ("Step, checkpoint and rate locks").
+        -- Reads take no lock.
         IF @p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */, 50 /* AccessJobCheckpointAction.Delete */)
             BEGIN
                 IF NOT EXISTS (
@@ -1081,7 +1081,8 @@ CREATE OR ALTER PROCEDURE acta.claim_jobs
     @p_claim_limit INT,
     @p_lease_ttl_seconds INT,
     @p_excluded_definition_ids NVARCHAR(MAX) = NULL,
-    @p_claim_from_utc DATETIME2(3) = NULL
+    @p_claim_from_utc DATETIME2(3) = NULL,
+    @p_claim_from_priority TINYINT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -1099,6 +1100,10 @@ BEGIN
            not yet due. Rounding is monotonic, so the same-precision comparison never can. */
         DECLARE @due_now DATETIME2(3) = @now;
         DECLARE @claim_from DATETIME2(3) = ISNULL(@p_claim_from_utc, CAST('0001-01-01' AS DATETIME2(3)));
+        /* The watermark's band: the claim before this one never reached a band below it (docs/sql-internals.md,
+           "Claim watermark"); NULL seeks every band. Each branch tests it against variables alone, a startup filter,
+           so a band below it never seeks. */
+        DECLARE @lowest_band TINYINT = ISNULL(@p_claim_from_priority, 0);
 
         /* Rolling-deploy exclusion: the definitions this worker already bounced for want of a handler,
            passed as JSON array text. Expanded once here so neither the claim nor the horizon pays for
@@ -1133,6 +1138,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_realtime
+                    AND @band_realtime >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -1155,6 +1161,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_critical
+                    AND @band_critical >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -1177,6 +1184,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_high
+                    AND @band_high >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -1199,6 +1207,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_normal
+                    AND @band_normal >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -1221,6 +1230,7 @@ BEGIN
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_bulk
+                    AND @band_bulk >= @lowest_band
                     AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
@@ -1243,10 +1253,11 @@ BEGIN
         -- Hold only the updated scalar state columns in tempdb; stream jobs.input directly from jobs below.
         DECLARE @updated TABLE (
             job_id BIGINT NOT NULL PRIMARY KEY,
-            execution_number BIGINT NOT NULL,
+            lane_id BIGINT NULL,
+            job_priority_code TINYINT NOT NULL,
             next_run_at_utc DATETIME2(3) NULL,
-            failure_count INT NOT NULL,
-            lane_id BIGINT NULL
+            execution_number BIGINT NOT NULL,
+            failure_count INT NOT NULL
         );
         DECLARE @claimed_count INT = 0;
 
@@ -1264,11 +1275,12 @@ BEGIN
                     version = r.version + 1
                 OUTPUT
                     INSERTED.job_id,
-                    INSERTED.execution_number,
+                    INSERTED.lane_id,
+                    INSERTED.job_priority_code,
                     INSERTED.next_run_at_utc,
-                    INSERTED.failure_count,
-                    INSERTED.lane_id
-                INTO @updated (job_id, execution_number, next_run_at_utc, failure_count, lane_id)
+                    INSERTED.execution_number,
+                    INSERTED.failure_count
+                INTO @updated (job_id, lane_id, job_priority_code, next_run_at_utc, execution_number, failure_count)
                 -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state.
                 -- READPAST skips any candidate a concurrent verb holds instead of inverting lock order.
                 FROM @candidates c
@@ -1282,25 +1294,25 @@ BEGIN
             BEGIN
                 SELECT
                     u.job_id,
-                    j.definition_id,
-                    u.execution_number,
-                    j.idempotency_key,
+                    j.job_ref,
                     j.job_kind_code,
+                    j.definition_id,
+                    j.parent_job_id,
+                    j.tenant_id,
                     j.correlation_key,
                     j.concurrency_key,
                     j.input_format_id,
                     j.input,
+                    j.event_recording_code,
+                    u.lane_id,
+                    u.job_priority_code,
                     u.next_run_at_utc,
-                    j.created_at_utc,
+                    u.execution_number,
                     u.failure_count,
-                    j.job_ref,
-                    j.tenant_id,
+                    j.created_at_utc,
                     /* The claim instant, where the wait the execution records ends. */
                     @now AS db_now,
-                    CAST(NULL AS DATETIME2(3)) AS next_ready_at_utc,
-                    u.lane_id,
-                    j.parent_job_id,
-                    j.schedule_id
+                    CAST(NULL AS DATETIME2(3)) AS next_ready_at_utc
                 FROM @updated u
                 INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = u.job_id
                 ORDER BY u.job_id
@@ -1310,19 +1322,22 @@ BEGIN
             BEGIN
                 SELECT
                     CAST(NULL AS BIGINT) AS job_id,
-                    CAST(NULL AS INT) AS definition_id,
-                    CAST(NULL AS BIGINT) AS execution_number,
-                    CAST(NULL AS VARCHAR(128)) AS idempotency_key,
+                    CAST(NULL AS UNIQUEIDENTIFIER) AS job_ref,
                     CAST(NULL AS TINYINT) AS job_kind_code,
+                    CAST(NULL AS INT) AS definition_id,
+                    CAST(NULL AS BIGINT) AS parent_job_id,
+                    CAST(NULL AS INT) AS tenant_id,
                     CAST(NULL AS VARCHAR(64)) AS correlation_key,
                     CAST(NULL AS VARCHAR(128)) AS concurrency_key,
                     CAST(NULL AS TINYINT) AS input_format_id,
                     CAST(NULL AS VARBINARY(MAX)) AS input,
+                    CAST(NULL AS TINYINT) AS event_recording_code,
+                    CAST(NULL AS BIGINT) AS lane_id,
+                    CAST(NULL AS TINYINT) AS job_priority_code,
                     CAST(NULL AS DATETIME2(3)) AS next_run_at_utc,
-                    CAST(NULL AS DATETIME2(3)) AS created_at_utc,
+                    CAST(NULL AS BIGINT) AS execution_number,
                     CAST(NULL AS INT) AS failure_count,
-                    CAST(NULL AS UNIQUEIDENTIFIER) AS job_ref,
-                    CAST(NULL AS INT) AS tenant_id,
+                    CAST(NULL AS DATETIME2(3)) AS created_at_utc,
                     @now AS db_now,
                     /* The earliest head across the bands: each band's first index row is its earliest instant. A row
                        another transaction holds is skipped, so an application's open enqueue never holds up an idle claim. */
@@ -1354,10 +1369,7 @@ BEGIN
                                 )
                             ORDER BY r.next_run_at_utc ASC
                         ) head
-                    ) AS next_ready_at_utc,
-                    CAST(NULL AS BIGINT) AS lane_id,
-                    CAST(NULL AS BIGINT) AS parent_job_id,
-                    CAST(NULL AS INT) AS schedule_id;
+                    ) AS next_ready_at_utc;
             END;
 
         IF @entry_trancount = 0
@@ -1404,6 +1416,8 @@ BEGIN
             job_id BIGINT NOT NULL PRIMARY KEY,
             execution_number BIGINT NOT NULL,
             job_status_code TINYINT NOT NULL,
+            -- A plain landing's namespace, which its event takes in place of a jobs read.
+            namespace_id INT NULL,
             lane_id BIGINT NULL,
             parent_job_id BIGINT NULL,
             parent_released BIT NOT NULL DEFAULT 0,
@@ -1433,8 +1447,8 @@ BEGIN
                     modified_at_utc = @now,
                     version = r.version + 1
                 OUTPUT
-                    INSERTED.job_id, INSERTED.execution_number, INSERTED.job_status_code, NULL, NULL, DELETED.failure_count
-                INTO @done (job_id, execution_number, job_status_code, lane_id, parent_job_id, prior_failure_count)
+                    INSERTED.job_id, INSERTED.execution_number, INSERTED.job_status_code, INSERTED.namespace_id, DELETED.failure_count
+                INTO @done (job_id, execution_number, job_status_code, namespace_id, prior_failure_count)
                 FROM @p_batch c
                 INNER JOIN acta.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON r.job_id = c.job_id
                 WHERE
@@ -1442,6 +1456,47 @@ BEGIN
                     AND r.job_status_code = 50 /* JobStatusCode.Executing */
                     AND r.leased_by_worker_id = @p_leased_by_worker_id
                 OPTION (FORCE ORDER, LOOP JOIN);
+
+                /* The attempt's own event, gated as the full path's below, takes the job's definition, tenant and recording from
+                   the claim, so it reads no jobs row; a plain job is a root, its own lineage root. A batch of first attempts that
+                   succeeded under the failures recording, none after counted failures, has none due and skips it. */
+                IF EXISTS (
+                    SELECT 1
+                    FROM @done d
+                    INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                    WHERE
+                        c.event_recording_code = 20 /* EventRecordingCode.Audit */
+                        OR c.event_code = 13 /* EventCode.JobFailed */
+                        OR d.execution_number > 1
+                        OR d.prior_failure_count > 0
+                )
+                    INSERT INTO acta.events (
+                        event_code, created_at_utc, namespace_id,
+                        entity_code, entity_id,
+                        definition_id, tenant_id, lineage_root_job_id,
+                        worker_id, execution_number, duration_ms, wait_ms,
+                        event_message, details_format_id, details
+                    )
+                    SELECT
+                        c.event_code, @now, d.namespace_id,
+                        4 /* EntityCode.Job */, d.job_id,
+                        c.definition_id, c.tenant_id, d.job_id,
+                        @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
+                        c.event_message,
+                        CASE WHEN c.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
+                        CAST('{"reason":"' + c.reason + '"}' AS VARBINARY(MAX))
+                    FROM @done d
+                    INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                    WHERE
+                        c.event_recording_code = 20 /* EventRecordingCode.Audit */
+                        OR (
+                            c.event_recording_code = 10 /* EventRecordingCode.Failures */
+                            AND (
+                                c.event_code = 13 /* EventCode.JobFailed */
+                                OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
+                            )
+                        )
+                        OR (c.alerts_enabled = 1 AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1);
             END
         ELSE
             BEGIN
@@ -1643,71 +1698,67 @@ BEGIN
                     INNER JOIN acta.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON r.job_id = d.job_id
                     WHERE c.final_job_status_code IS NOT NULL;
                 END
-            END
 
-        /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
-           success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-           fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
-        INSERT INTO acta.events (
-            event_code, created_at_utc, namespace_id,
-            entity_code, entity_id,
-            definition_id, tenant_id, lineage_root_job_id,
-            worker_id, execution_number, duration_ms, wait_ms,
-            event_message, details_format_id, details
-        )
-        SELECT
-            c.event_code, @now, j.namespace_id,
-            4 /* EntityCode.Job */, d.job_id,
-            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
-            @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
-            -- A yield carries no sentence: the job's event below says what the job did.
-            CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
-            CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
-            CAST(x.details AS VARBINARY(MAX))
-        FROM @done d
-        INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
-        INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
-        INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
-        CROSS APPLY (
-            SELECT CASE
-                WHEN c.event_code = 9 /* EventCode.JobExecutionFailed */
-                    THEN ',"to":"' + CASE d.job_status_code
-                        WHEN 10 /* JobStatusCode.Ready */ THEN 'ready'
-                        WHEN 20 /* JobStatusCode.Suspended */ THEN 'suspended'
-                        WHEN 30 /* JobStatusCode.Paused */ THEN 'paused'
-                        WHEN 40 /* JobStatusCode.Idle */ THEN 'idle'
-                    END + '"'
-                WHEN c.event_code = 12 /* EventCode.JobExecutionYielded */
-                    THEN ',"outcome":"' + CASE
-                        WHEN c.reschedule_event_code = 26 /* EventCode.JobSuspended */ THEN 'suspended'
-                        WHEN c.reschedule_event_code = 24 /* EventCode.JobSlept */ THEN 'slept'
-                        WHEN c.reschedule_event_code IS NOT NULL THEN 'rescheduled'
-                        WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 'paused'
-                        ELSE 'cancelled'
-                    END + '"'
-            END AS head
-        ) h
-        CROSS APPLY (
-            SELECT NULLIF(CONCAT('{', STUFF(CONCAT(h.head, ',"reason":"' + c.reason + '"'), 1, 1, ''), '}'), '{}') AS details
-        ) x
-        WHERE
-            j.event_recording_code = 20 /* EventRecordingCode.Audit */
-            OR (
-                j.event_recording_code = 10 /* EventRecordingCode.Failures */
-                AND (
-                    c.event_code IN (9 /* EventCode.JobExecutionFailed */, 13 /* EventCode.JobFailed */)
-                    OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
-                )
+            /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
+               success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
+               fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
+            INSERT INTO acta.events (
+                event_code, created_at_utc, namespace_id,
+                entity_code, entity_id,
+                definition_id, tenant_id, lineage_root_job_id,
+                worker_id, execution_number, duration_ms, wait_ms,
+                event_message, details_format_id, details
             )
-            OR (
-                jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
-                AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */
-                AND d.execution_number > 1
-                AND c.final_job_status_code IS NULL
-            );
+            SELECT
+                c.event_code, @now, j.namespace_id,
+                4 /* EntityCode.Job */, d.job_id,
+                j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
+                @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
+                -- A yield carries no sentence: the job's event below says what the job did.
+                CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
+                CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
+                CAST(x.details AS VARBINARY(MAX))
+            FROM @done d
+            INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+            INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
+            CROSS APPLY (
+                SELECT CASE
+                    WHEN c.event_code = 9 /* EventCode.JobExecutionFailed */
+                        THEN ',"to":"' + CASE d.job_status_code
+                            WHEN 10 /* JobStatusCode.Ready */ THEN 'ready'
+                            WHEN 20 /* JobStatusCode.Suspended */ THEN 'suspended'
+                            WHEN 30 /* JobStatusCode.Paused */ THEN 'paused'
+                            WHEN 40 /* JobStatusCode.Idle */ THEN 'idle'
+                        END + '"'
+                    WHEN c.event_code = 12 /* EventCode.JobExecutionYielded */
+                        THEN ',"outcome":"' + CASE
+                            WHEN c.reschedule_event_code = 26 /* EventCode.JobSuspended */ THEN 'suspended'
+                            WHEN c.reschedule_event_code = 24 /* EventCode.JobSlept */ THEN 'slept'
+                            WHEN c.reschedule_event_code IS NOT NULL THEN 'rescheduled'
+                            WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 'paused'
+                            ELSE 'cancelled'
+                        END + '"'
+                END AS head
+            ) h
+            CROSS APPLY (
+                SELECT NULLIF(CONCAT('{', STUFF(CONCAT(h.head, ',"reason":"' + c.reason + '"'), 1, 1, ''), '}'), '{}') AS details
+            ) x
+            WHERE
+                j.event_recording_code = 20 /* EventRecordingCode.Audit */
+                OR (
+                    j.event_recording_code = 10 /* EventRecordingCode.Failures */
+                    AND (
+                        c.event_code IN (9 /* EventCode.JobExecutionFailed */, 13 /* EventCode.JobFailed */)
+                        OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
+                    )
+                )
+                OR (
+                    c.alerts_enabled = 1
+                    AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */
+                    AND d.execution_number > 1
+                    AND c.final_job_status_code IS NULL
+                );
 
-        IF @p_plain = 0
-            BEGIN
             /* At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler. */
             IF @shapes = 1
                 INSERT INTO acta.events (
@@ -2030,7 +2081,7 @@ BEGIN
                     FROM (
                         SELECT
                             j.job_id, j.schedule_id,
-                            ROW_NUMBER() OVER (PARTITION BY j.schedule_id ORDER BY j.job_id) AS rn
+                            ROW_NUMBER() OVER (PARTITION BY j.schedule_id ORDER BY j.created_at_utc, j.job_id) AS rn
                         FROM @done d
                         INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
                         INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
@@ -2193,17 +2244,16 @@ BEGIN
                     THEN 2 /* CompleteExecutionsAction.NotOwner */
                 ELSE 3 /* CompleteExecutionsAction.AlreadyTerminal */
             END AS action,
-            CASE WHEN d.job_id IS NOT NULL AND @p_plain = 1 THEN d.job_status_code ELSE r.job_status_code END AS final_job_status_code,
-            CASE WHEN d.job_id IS NOT NULL AND @p_plain = 1 THEN CAST(NULL AS DATETIME2(3)) ELSE r.next_run_at_utc END AS final_next_run_at_utc,
+            r.job_status_code AS final_job_status_code,
+            r.next_run_at_utc AS final_next_run_at_utc,
             @now AS db_now,
             CAST(COALESCE(d.parent_released, 0) AS TINYINT) AS parent_released,
             CAST(COALESCE(d.lane_promoted, 0) AS TINYINT) AS lane_promoted
         FROM @p_batch c
         LEFT JOIN @done d ON d.job_id = c.job_id AND d.execution_number = c.execution_number
-        LEFT JOIN acta.jobs_state r WITH (FORCESEEK)
-            ON
-                (d.job_id IS NULL OR @p_plain = 0)
-                AND r.job_id = c.job_id;
+        LEFT JOIN acta.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
+        -- A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes.
+        WHERE @p_plain = 0 OR d.job_id IS NULL;
 
         IF @entry_trancount = 0
             COMMIT TRANSACTION;
@@ -2418,22 +2468,11 @@ BEGIN
                     END;
             END;
 
-        -- Serialize every keyed writer on an exact key app-lock + UPDLOCK seek (no HOLDLOCK range locks,
-        -- so adjacent keys never block and caller-tx and Acta-owned writers share one lock protocol).
+        -- A keyed writer seeks its key under UPDLOCK with no range lock, so adjacent keys never block: a stored key,
+        -- committed or not, is found or waited for. Two writers inserting one new key at once is a rare race the unique
+        -- index settles; the CATCH below turns the loser's error into 51205, which is retried like a deadlock.
         IF @p_idempotency_key IS NOT NULL
             BEGIN
-                DECLARE @dedup_lock NVARCHAR(255) = CONCAT(
-                    N'acta.dedup:',
-                    CASE WHEN @p_parent_job_id IS NULL THEN CONCAT(N'n', @ns_id) ELSE CONCAT(N'p', @p_parent_job_id) END,
-                    N':',
-                    @p_idempotency_key
-                );
-                DECLARE @dedup_lock_result INT;
-                -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
-                EXEC @dedup_lock_result = sp_getapplock @dedup_lock, 'Exclusive', 'Transaction', -1;
-                IF @dedup_lock_result < 0
-                    THROW 51205, 'ACTA:DEDUP_LOCK:The idempotency key lock was not granted (deadlock victim or cancelled).', 1;
-
                 IF @p_parent_job_id IS NOT NULL
                     BEGIN
                         SELECT
@@ -2573,8 +2612,10 @@ BEGIN
 
         IF @existing_id IS NULL
             BEGIN
+                -- Drawn as the column's default draws it (docs/sql-internals.md, "Job and event ids"): SCOPE_IDENTITY sees no sequence.
+                SET @job_id = (@@SPID & 63) * CAST(100000000000000 AS BIGINT) + NEXT VALUE FOR acta.jobs_job_id_seq;
                 INSERT INTO acta.jobs (
-                    job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
+                    job_id, job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
                     idempotency_key, correlation_key,
                     namespace_id, definition_id, tenant_id,
                     input_format_id, input,
@@ -2582,7 +2623,7 @@ BEGIN
                     created_at_utc
                 )
                 VALUES (
-                    10 /* JobKindCode.Ordinary */, @p_job_ref, @lineage, @p_parent_job_id,
+                    @job_id, 10 /* JobKindCode.Ordinary */, @p_job_ref, @lineage, @p_parent_job_id,
                     @p_idempotency_key, COALESCE(@p_correlation_key, @parent_corr),
                     @ns_id, @def_id,
                     CASE
@@ -2597,8 +2638,6 @@ BEGIN
                     @p_concurrency_key, @def_event_recording,
                     @now
                 );
-
-                SET @job_id = SCOPE_IDENTITY();
             END;
 
         IF @job_id IS NOT NULL
@@ -2661,12 +2700,19 @@ BEGIN
     BEGIN CATCH
         IF @entry_trancount = 0 AND XACT_STATE() <> 0
             ROLLBACK TRANSACTION;
+        -- Another writer inserted the same new key first: retried like a deadlock, the call finds its job.
+        IF ERROR_NUMBER() IN (2601, 2627)
+            AND (
+                ERROR_MESSAGE() LIKE N'%''ux[_]jobs[_]idempotency[_]key[_]root''%'
+                OR ERROR_MESSAGE() LIKE N'%''ux[_]jobs[_]idempotency[_]key[_]child''%'
+            )
+            THROW 51205, 'ACTA:DEDUP_RACE:Another transaction stored the idempotency key first.', 1;
         THROW;
     END CATCH;
 END;
 GO
 
--- Lock order: the batch's lanes in id order, dedup locks in key order, the parent's jobs_state row (when fenced),
+-- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced),
 -- then parent jobs rows (docs/sql-internals.md, "Lane lock order" and "Execution fence").
 CREATE OR ALTER PROCEDURE acta.enqueue_jobs
     @p_batch acta.enqueue_jobs READONLY,
@@ -2774,9 +2820,6 @@ BEGIN
             job_ref UNIQUEIDENTIFIER NOT NULL
         );
 
-        DECLARE @dedup_locks TABLE (name NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY);
-        DECLARE @dedup_lock NVARCHAR(255), @dedup_lock_result INT;
-
         IF @plain = 1
             BEGIN
                 -- Plain batch: no parents, no tenants, no lanes. Skip @resolved, @lanes, @parents, and tenant lookups.
@@ -2835,23 +2878,8 @@ BEGIN
                     END
                 ELSE
                     BEGIN
-                        -- Keyed plain batch: exact key-only app-locks in name order + UPDLOCK seek (no range locks,
-                        -- uniform across Acta-owned and caller transactions), then O(N) MERGE ... OUTPUT.
-                        INSERT INTO @dedup_locks (name)
-                        SELECT DISTINCT CONCAT(N'acta.dedup:n', rt.ns_id, N':', b.idempotency_key)
-                        FROM @p_batch b
-                        INNER JOIN @routes rt ON rt.namespace_name = b.namespace_name AND rt.job_name = b.job_name
-                        WHERE b.idempotency_key IS NOT NULL;
-
-                        SET @dedup_lock = (SELECT MIN(name) FROM @dedup_locks);
-                        WHILE @dedup_lock IS NOT NULL
-                            BEGIN
-                                EXEC @dedup_lock_result = sp_getapplock @dedup_lock, 'Exclusive', 'Transaction', -1;
-                                IF @dedup_lock_result < 0
-                                    THROW 51205, 'ACTA:DEDUP_LOCK:The idempotency key lock was not granted (deadlock victim or cancelled).', 1;
-                                SET @dedup_lock = (SELECT MIN(name) FROM @dedup_locks WHERE name > @dedup_lock);
-                            END;
-
+                        -- Keyed plain batch: an UPDLOCK seek finds the stored keys (no range locks), then O(N)
+                        -- MERGE ... OUTPUT inserts the rest, as enqueue_job does for one key.
                         INSERT INTO @existing (ordinal, job_id, job_ref)
                         SELECT b.ordinal, j.job_id, j.job_ref
                         FROM @p_batch b
@@ -3100,31 +3128,9 @@ BEGIN
                             e.ns_id = r.ns_id
                             AND e.lane_name = r.lane;
 
-                -- Every keyed writer takes exact key-only app-locks in name order + UPDLOCK seeks (no HOLDLOCK
-                -- range locks, uniform across Acta-owned and caller transactions).
+                -- Every keyed writer seeks its keys under UPDLOCK (no range locks), as enqueue_job does for one key.
                 IF @has_keys = 1
                     BEGIN
-                        INSERT INTO @dedup_locks (name)
-                        SELECT DISTINCT
-                            CONCAT(
-                                N'acta.dedup:',
-                                CASE WHEN b.parent_job_id IS NULL THEN CONCAT(N'n', r.ns_id) ELSE CONCAT(N'p', b.parent_job_id) END,
-                                N':',
-                                b.idempotency_key
-                            )
-                        FROM @p_batch b
-                        INNER JOIN @resolved r ON r.ordinal = b.ordinal
-                        WHERE b.idempotency_key IS NOT NULL;
-
-                        SET @dedup_lock = (SELECT MIN(name) FROM @dedup_locks);
-                        WHILE @dedup_lock IS NOT NULL
-                            BEGIN
-                                EXEC @dedup_lock_result = sp_getapplock @dedup_lock, 'Exclusive', 'Transaction', -1;
-                                IF @dedup_lock_result < 0
-                                    THROW 51205, 'ACTA:DEDUP_LOCK:The idempotency key lock was not granted (deadlock victim or cancelled).', 1;
-                                SET @dedup_lock = (SELECT MIN(name) FROM @dedup_locks WHERE name > @dedup_lock);
-                            END;
-
                         INSERT INTO @existing (ordinal, job_id, job_ref)
                         SELECT b.ordinal, j.job_id, j.job_ref
                         FROM @p_batch b
@@ -3152,7 +3158,7 @@ BEGIN
                 IF @p_parent_execution_number IS NOT NULL
                     BEGIN
                         -- A child batch its parent's handler starts lands only while that attempt holds the parent's row,
-                        -- update-locked after lanes and dedup locks and before the parent's jobs row (docs/sql-internals.md,
+                        -- update-locked after lanes and before the parent's jobs row (docs/sql-internals.md,
                         -- "Job lock order" and "Execution fence").
                         DECLARE
                             @fence_parent_id BIGINT = NULL,
@@ -3359,105 +3365,52 @@ BEGIN
                         THROW 50010, @ancestor_msg, 1;
                     END;
 
-                IF @laned = 0
-                    BEGIN
-                        MERGE INTO acta.jobs AS tgt
-                        USING (
-                            SELECT
-                                b.ordinal,
-                                b.job_ref,
-                                p.lineage_root_job_id,
-                                b.parent_job_id,
-                                b.idempotency_key,
-                                COALESCE(b.correlation_key, p.correlation_key) AS correlation_key,
-                                r.ns_id,
-                                r.def_id,
-                                CASE
-                                    WHEN r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
-                                    ELSE COALESCE(r.tenant_id, p.tenant_id)
-                                END AS tenant_id,
-                                b.input_format_id,
-                                b.input,
-                                b.concurrency_key,
-                                r.def_event_recording
-                            FROM @p_batch b
-                            INNER JOIN @resolved r ON r.ordinal = b.ordinal
-                            LEFT JOIN @parents p ON p.ordinal = b.ordinal
-                            WHERE
-                                @has_keys = 0
-                                OR NOT EXISTS (SELECT 1 FROM @existing e WHERE e.ordinal = b.ordinal)
-                        ) AS src
-                        ON 1 = 0
-                        WHEN NOT MATCHED THEN
-                            INSERT (
-                                job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
-                                idempotency_key, correlation_key,
-                                namespace_id, definition_id, tenant_id,
-                                input_format_id, input,
-                                concurrency_key, event_recording_code,
-                                created_at_utc
-                            )
-                            VALUES (
-                                10 /* JobKindCode.Ordinary */, src.job_ref, src.lineage_root_job_id, src.parent_job_id,
-                                src.idempotency_key, src.correlation_key,
-                                src.ns_id, src.def_id, src.tenant_id,
-                                src.input_format_id, src.input,
-                                src.concurrency_key, src.def_event_recording,
-                                @now
-                            )
-                        OUTPUT src.ordinal, INSERTED.job_id, INSERTED.job_ref
-                        INTO @inserted (ordinal, job_id, job_ref);
-                    END
-                ELSE
-                    BEGIN
-                        DECLARE @map TABLE (
-                            job_ref UNIQUEIDENTIFIER PRIMARY KEY,
-                            job_id BIGINT NOT NULL
-                        );
-
-                        INSERT INTO acta.jobs (
-                            job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
-                            idempotency_key, correlation_key,
-                            namespace_id, definition_id, tenant_id,
-                            input_format_id, input,
-                            concurrency_key, event_recording_code,
-                            created_at_utc
-                        )
-                        OUTPUT INSERTED.job_ref, INSERTED.job_id INTO @map (job_ref, job_id)
-                        SELECT
-                            10 /* JobKindCode.Ordinary */,
-                            b.job_ref,
-                            p.lineage_root_job_id,
-                            b.parent_job_id,
-                            b.idempotency_key,
-                            COALESCE(b.correlation_key, p.correlation_key),
-                            r.ns_id,
-                            r.def_id,
-                            CASE
-                                WHEN r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
-                                ELSE COALESCE(r.tenant_id, p.tenant_id)
-                            END,
-                            b.input_format_id,
-                            b.input,
-                            b.concurrency_key,
-                            r.def_event_recording,
-                            @now
-                        FROM @p_batch b
-                        INNER JOIN @resolved r ON r.ordinal = b.ordinal
-                        LEFT JOIN @parents p ON p.ordinal = b.ordinal
-                        WHERE
-                            @has_keys = 0
-                            OR NOT EXISTS (SELECT 1 FROM @existing e WHERE e.ordinal = b.ordinal)
-                        -- Identity values follow this order, so job-id order equals the caller's batch order.
-                        ORDER BY b.ordinal;
-
-                        -- Drive from @p_batch into @map's PK so the ref-to-ordinal join stays O(N log N).
-                        INSERT INTO @inserted (ordinal, job_id, job_ref)
-                        SELECT b.ordinal, m.job_id, m.job_ref
-                        FROM @p_batch b
-                        INNER JOIN @map m ON m.job_ref = b.job_ref
-                        OPTION (FORCE ORDER, LOOP JOIN);
-                    END;
+                MERGE INTO acta.jobs AS tgt
+                USING (
+                    SELECT
+                        b.ordinal,
+                        b.job_ref,
+                        p.lineage_root_job_id,
+                        b.parent_job_id,
+                        b.idempotency_key,
+                        COALESCE(b.correlation_key, p.correlation_key) AS correlation_key,
+                        r.ns_id,
+                        r.def_id,
+                        CASE
+                            WHEN r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+                            ELSE COALESCE(r.tenant_id, p.tenant_id)
+                        END AS tenant_id,
+                        b.input_format_id,
+                        b.input,
+                        b.concurrency_key,
+                        r.def_event_recording
+                    FROM @p_batch b
+                    INNER JOIN @resolved r ON r.ordinal = b.ordinal
+                    LEFT JOIN @parents p ON p.ordinal = b.ordinal
+                    WHERE
+                        @has_keys = 0
+                        OR NOT EXISTS (SELECT 1 FROM @existing e WHERE e.ordinal = b.ordinal)
+                ) AS src
+                ON 1 = 0
+                WHEN NOT MATCHED THEN
+                    INSERT (
+                        job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
+                        idempotency_key, correlation_key,
+                        namespace_id, definition_id, tenant_id,
+                        input_format_id, input,
+                        concurrency_key, event_recording_code,
+                        created_at_utc
+                    )
+                    VALUES (
+                        10 /* JobKindCode.Ordinary */, src.job_ref, src.lineage_root_job_id, src.parent_job_id,
+                        src.idempotency_key, src.correlation_key,
+                        src.ns_id, src.def_id, src.tenant_id,
+                        src.input_format_id, src.input,
+                        src.concurrency_key, src.def_event_recording,
+                        @now
+                    )
+                OUTPUT src.ordinal, INSERTED.job_id, INSERTED.job_ref
+                INTO @inserted (ordinal, job_id, job_ref);
 
                 IF @laned = 0
                     INSERT INTO acta.jobs_state (
@@ -3593,6 +3546,13 @@ BEGIN
     BEGIN CATCH
         IF @entry_trancount = 0 AND XACT_STATE() <> 0
             ROLLBACK TRANSACTION;
+        -- Another writer inserted the same new key first: retried like a deadlock, the call finds its job.
+        IF ERROR_NUMBER() IN (2601, 2627)
+            AND (
+                ERROR_MESSAGE() LIKE N'%''ux[_]jobs[_]idempotency[_]key[_]root''%'
+                OR ERROR_MESSAGE() LIKE N'%''ux[_]jobs[_]idempotency[_]key[_]child''%'
+            )
+            THROW 51205, 'ACTA:DEDUP_RACE:Another transaction stored the idempotency key first.', 1;
         THROW;
     END CATCH;
 END;
@@ -4464,8 +4424,9 @@ BEGIN
         FROM (
             SELECT
                 r.job_id, r.schedule_id,
-                ROW_NUMBER() OVER (PARTITION BY r.schedule_id ORDER BY r.job_id) AS rn
+                ROW_NUMBER() OVER (PARTITION BY r.schedule_id ORDER BY j.created_at_utc, r.job_id) AS rn
             FROM @reclaimed r
+            INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = r.job_id
             INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
             WHERE
                 r.to_status_code = 200 /* JobStatusCode.Failed */
@@ -4871,18 +4832,8 @@ BEGIN
         DECLARE @state TINYINT;
         DECLARE @started BIGINT;
 
-        -- The step's own lock serializes starts of one step to commit (docs/sql-internals.md,
-        -- "Step, checkpoint and rate locks"); a range lock on a step not yet stored would hold the gap every running job's next step
-        -- falls in.
-        DECLARE @step_lock NVARCHAR(255) = CONCAT(N'acta.step:', @p_job_id, N':', @p_step_name);
-        DECLARE @step_lock_result INT;
-        -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
-        EXEC @step_lock_result = sp_getapplock @step_lock, 'Exclusive', 'Transaction', -1;
-        IF @step_lock_result < 0
-            THROW 51205, 'ACTA:STEP_LOCK:The step lock was not granted (deadlock victim or cancelled).', 1;
-
-        -- The step changes only while this attempt holds the job's row, update-locked to commit after the step lock
-        -- (docs/sql-internals.md, "Execution fence").
+        -- The step changes only while this attempt holds the job's row, update-locked to commit (docs/sql-internals.md,
+        -- "Execution fence"), which also serializes the starts of one step ("Step, checkpoint and rate locks").
         IF NOT EXISTS (
             SELECT 1
             FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
@@ -5411,7 +5362,7 @@ SELECT
     j.job_ref,
     ns.namespace_name,
     d.definition_name,
-    CASE j.job_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'ordinary' WHEN 20 THEN 'permanent' END AS job_kind,
+    CASE j.job_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'ordinary' WHEN 20 THEN 'permanent' WHEN 30 THEN 'occurrence' END AS job_kind,
     j.job_kind_code,
     CASE r.job_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'ready' WHEN 15 THEN 'blocked' WHEN 20 THEN 'suspended' WHEN 30 THEN 'paused' WHEN 40 THEN 'idle' WHEN 50 THEN 'executing' WHEN 100 THEN 'succeeded' WHEN 200 THEN 'failed' WHEN 220 THEN 'cancelled' END AS job_status,
     r.job_status_code,
@@ -5599,11 +5550,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261207211814_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261209162509_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261207211814_init', NULL);
+VALUES ('M20261209162509_init', NULL);
 GO
--- ===== END M20261207211814_init =====
+-- ===== END M20261209162509_init =====
 GO
 COMMIT TRANSACTION;
 GO

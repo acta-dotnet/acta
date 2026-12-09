@@ -451,7 +451,7 @@ BEGIN
                     j.schedule_id, r.execution_number,
                     row_number() OVER (
                         PARTITION BY j.schedule_id, CASE WHEN j.schedule_id IS NULL THEN j.job_id END
-                        ORDER BY j.job_id
+                        ORDER BY j.created_at_utc, j.job_id
                     ) AS rn
                 FROM {{schema}}.jobs j
                 INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id

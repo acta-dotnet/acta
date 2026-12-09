@@ -124,7 +124,7 @@ INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id, tenant_id,
     input_format_id, input, event_recording_code, created_at_utc)
 SELECT
-    10 /* JobKindCode.Ordinary */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id, js.tenant_id,
+    30 /* JobKindCode.Occurrence */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id, js.tenant_id,
     COALESCE(js.input_format_id, jd.default_input_format_id),
     CASE WHEN js.input_format_id IS NOT NULL THEN js.input ELSE jd.default_input END,
     jd.event_recording_code_effective, now()

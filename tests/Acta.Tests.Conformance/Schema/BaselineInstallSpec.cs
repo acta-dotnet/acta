@@ -219,12 +219,16 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
     }
 
     /// <summary>
-    /// Recognizes whether a modelled index is expected on the active provider: indexes flagged
-    /// <see cref="DbIndexSpec.OmitWhenPrimaryKeyLeads"/> are omitted when the provider's effective primary key already
-    /// leads with the index's columns.
+    /// Recognizes whether a modelled index is expected on the active provider: an index names its
+    /// <see cref="DbIndexSpec.Dialects"/>, and one flagged <see cref="DbIndexSpec.OmitWhenPrimaryKeyLeads"/> is omitted
+    /// when the provider's effective primary key already leads with the index's columns.
     /// </summary>
     private bool IsExpectedIndex(DbEntitySpec entity, DbIndexSpec ix)
     {
+        if (ix.Dialects is { } dialects && !dialects.Contains(Fixture.DialectToken))
+        {
+            return false;
+        }
         if (!ix.OmitWhenPrimaryKeyLeads)
         {
             return true;

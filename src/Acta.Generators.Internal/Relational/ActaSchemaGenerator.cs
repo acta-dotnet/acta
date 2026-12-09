@@ -159,7 +159,6 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
         EquatableArray<string> PrimaryKeySqlServerColumns,
         bool PrimaryKeyManual,
         string? PrimaryKeyIdentity,
-        bool PrimaryKeyOptimizeForSequentialKey,
         EquatableArray<ColumnInfo> Columns,
         EquatableArray<IndexInfo> Indexes,
         EquatableArray<CheckInfo> Checks,
@@ -182,12 +181,14 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
         bool IsPrimaryKey,
         bool IsIdentity,
         int IdentityCache,
+        bool IdentityRanged,
         bool IsConcurrencyToken,
         string? EnumTypeName,
         string? CodeKind,
         string? Generated,
         string? DecoderFqn,
-        bool CaseExact
+        bool CaseExact,
+        bool SqlServerWholeSeconds
     );
 
     internal readonly record struct IndexInfo(
@@ -196,11 +197,11 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
         EquatableArray<string> Descending,
         EquatableArray<string> Include,
         string? Filter,
-        string? SqlServerFilter,
         string Usage,
         bool IsUnique,
-        bool OptimizeForSequentialKey,
-        bool OmitWhenPrimaryKeyLeads
+        bool OmitWhenPrimaryKeyLeads,
+        int SqlServerFillFactor,
+        EquatableArray<string> Dialects
     );
 
     internal readonly record struct CheckInfo(string Name, string Sql);

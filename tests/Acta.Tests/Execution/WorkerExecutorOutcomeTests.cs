@@ -8,7 +8,8 @@ namespace Acta.Tests.Execution;
 /// Pins which outcome an attempt lands when something other than the handler's return decides it: a control verb
 /// called inside a step body, a step failed before this attempt, and a service that throws while the attempt's
 /// scope is disposed after the outcome is decided; and that the handler's failure line says what lands, or that recovery
-/// reclaims the job when the worker stops before the write.
+/// reclaims the job when the worker stops before the write; and that the write carries the alert profile the worker
+/// holds as it lands.
 /// </summary>
 public sealed class WorkerExecutorOutcomeTests
 {
@@ -331,5 +332,22 @@ public sealed class WorkerExecutorOutcomeTests
         Assert.Equal(RunOnceStatus.Completed, outcome);
         Assert.True(harness.Completion.Succeeded);
         Assert.Contains(harness.Log, entry => entry.Message.Contains("disposing the attempt's services threw", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_completion_carries_the_alert_profile_the_worker_holds_as_it_lands()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        var outcome = await harness.RunAsync(
+            (_, _) =>
+            {
+                harness.OverlayAlertProfile(AlertProfileCode.None);
+                return Task.CompletedTask;
+            }
+        );
+
+        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.False(harness.Completion.AlertsEnabled);
     }
 }

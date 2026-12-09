@@ -37,7 +37,34 @@ public sealed partial class SqlServerConformanceFixture
         });
 
     public Task ApplyMigrationsAsync(string connectionString, string schemaName, CancellationToken ct) =>
-        TestDdl.RunAsync(() => SqlServerMigrations.ApplyAsync(connectionString, schemaName, ct));
+        TestDdl.RunAsync(async () =>
+        {
+            await SqlServerMigrations.ApplyAsync(connectionString, schemaName, ct);
+            await CountDownIdsAsync(connectionString, schemaName, ct);
+        });
+
+    /// <summary>
+    /// With <see cref="IntegrationConfig.SqlServerIdsCountDown"/>, the <c>jobs</c> ids of a schema the fixture installs count
+    /// down from the top of their sequence in each id range, so a rule that reads id order as write order fails. The other
+    /// tables keep their identities, which cannot count down once created. A schema that counts down already is left as it
+    /// is: a second restart would hand out its ids again.
+    /// </summary>
+    internal static async Task CountDownIdsAsync(string connectionString, string schemaName, CancellationToken ct)
+    {
+        if (!IntegrationConfig.SqlServerIdsCountDown)
+        {
+            return;
+        }
+
+        await using var conn = new SqlConnection(connectionString);
+        await conn.OpenAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            IF (SELECT CAST(increment AS BIGINT) FROM sys.sequences WHERE object_id = OBJECT_ID(N'{schemaName}.jobs_job_id_seq')) > 0
+                ALTER SEQUENCE {schemaName}.jobs_job_id_seq INCREMENT BY -1 MINVALUE 1 RESTART WITH 99999999999999;
+            """;
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
 
     public async ValueTask<IMigrationHistoryProbe> CreateHistoryProbeAsync(IReadOnlyList<string>? history) =>
         await TestDdl.RunAsync(() => CreateHistoryProbeCoreAsync(history));

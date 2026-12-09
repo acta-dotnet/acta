@@ -737,6 +737,8 @@
   - An excluded definition is skipped while the rest of the namespace claims in priority order, and an empty set claims it again
   - An empty claim's horizon skips excluded rows: a supported row bounds it, and an all-excluded namespace reports none
   - A claim from an instant skips rows due before it, and a claim from the head takes them
+  - A claim from an instant seeks only its band and the bands above it, and a claim from the head takes the rest
+  - Claims that each start where the one before left the worker take a band's older row first
   - A claim from the head takes a row due before 1970
   - The loop drains the whole backlog to Succeeded
 
@@ -1047,6 +1049,7 @@
   - A deduplicated transactional outcome is provisional so rollback leaves no durable row
   - An enqueue of a key an open transaction holds waits for its commit and returns that job
   - An enqueue of another key never waits on an open transaction, even when its key sorts next
+  - A key an open transaction holds stalls the writes that wait on it, while other keys and unkeyed enqueues land
   - A null transaction throws ArgumentNullException before any work
   - A detached transaction is rejected with the shared committed-rolled-back-or-disposed message and a disposed one also fails
   - A transaction bound to a foreign provider connection is rejected as a provider mismatch

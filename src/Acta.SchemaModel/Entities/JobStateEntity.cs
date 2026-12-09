@@ -6,10 +6,10 @@ namespace Acta;
 /// token; the lease (<see cref="LeasedByWorkerId"/>, <see cref="LeaseExpiresAtUtc"/>) lives here too, so a claim is
 /// one update and a heartbeat extends the lease without bumping the version. The creation instant is on the jobs row.
 /// No foreign key ties it to its job: enqueue writes both rows in one transaction and retention deletes both, and a
-/// key's check on each enqueue read the new job row on the last page every concurrent enqueue was writing.
+/// key's check on each enqueue read the new job row on a page concurrent enqueues were writing.
 /// </summary>
 [DbTable("jobs_state", DisableLockEscalation = true, DisablePageLocks = true, AggressiveAutovacuum = true)]
-[DbPrimaryKey(Name = "pk_jobs_state", Columns = ["job_id"], Manual = true, OptimizeForSequentialKey = true)]
+[DbPrimaryKey(Name = "pk_jobs_state", Columns = ["job_id"], Manual = true)]
 [DbForeignKey(
     Name = "fk_jobs_state_lanes",
     Target = typeof(LaneEntity),
@@ -32,18 +32,16 @@ namespace Acta;
     Columns = ["namespace_id", "job_priority_code", "next_run_at_utc", "job_id", "job_status_code"],
     Descending = ["job_priority_code"],
     Filter = "job_status_code IN (10, 20) AND next_run_at_utc IS NOT NULL",
-    OptimizeForSequentialKey = true,
     Usage = "claim_hot_path"
 )]
 // A namespace's finished jobs in the order they expire: PurgeExpiredJobs seeks the expired ones from the old end. A row
 // enters when a job lands Succeeded, Failed, or Cancelled, which stamps the date, and leaves when a restart clears it
-// or the job is deleted. A landing stamps the date from the clock, so the jobs a namespace keeps for one length
-// all insert at one end of the key, and on SQL Server the key is optimized for sequential inserts.
+// or the job is deleted. A landing stamps the date from the clock, so the jobs a namespace keeps for one length all
+// insert at one end of the key (docs/sql-internals.md, "Job and event ids").
 [DbIndex(
     Name = "ix_jobs_state_retention",
     Columns = ["namespace_id", "retention_until_utc", "job_id"],
     Filter = "retention_until_utc IS NOT NULL",
-    OptimizeForSequentialKey = true,
     Usage = "maintenance"
 )]
 // job_status_code stays in the filter but out of the key, which is all the heartbeat needs.
@@ -51,7 +49,6 @@ namespace Acta;
     Name = "ix_jobs_state_worker_inflight",
     Columns = ["leased_by_worker_id", "job_id"],
     Filter = "leased_by_worker_id IS NOT NULL AND job_status_code = 50",
-    OptimizeForSequentialKey = true,
     Usage = "heartbeat"
 )]
 // A lane's unfinished members, in position order: enqueue asks whether the lane has one, and a settle
@@ -64,15 +61,9 @@ namespace Acta;
     Filter = "lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50)",
     Usage = "lane"
 )]
-// A namespace's failed jobs, newest first: the overview's count and its Failed list read only failed rows, never the
-// namespace's history. A row enters only when a job fails terminally, so the success path never writes it.
-[DbIndex(
-    Name = "ix_jobs_state_failed",
-    Columns = ["namespace_id", "job_id"],
-    Descending = ["job_id"],
-    Filter = "job_status_code = 200",
-    Usage = "dashboard"
-)]
+// A namespace's failed jobs: the overview's count and its Failed list read only failed rows, never the namespace's
+// history. A row enters only when a job fails terminally, so the success path never writes it.
+[DbIndex(Name = "ix_jobs_state_failed", Columns = ["namespace_id", "job_id"], Filter = "job_status_code = 200", Usage = "dashboard")]
 // Every member of a lane, finished or not: retention asks whether any jobs_state row still references a lane
 // before deleting it, and the fk_jobs_state_lanes check on that delete seeks it too. lane_id never
 // changes, so only a laned insert or purge writes it.
@@ -198,7 +189,7 @@ internal sealed class JobStateEntity : IEntity<long>
     /// <summary>
     /// When <c>sys.retention</c> deletes the owning job and this row.
     /// </summary>
-    [DbColumn("retention_until_utc", DbKind.UtcInstant)]
+    [DbColumn("retention_until_utc", DbKind.UtcInstant, SqlServerWholeSeconds = true)]
     public DateTime? RetentionUntilUtc { get; set; }
 
     /// <summary>When the row was last updated. Set server-side on every mutation.</summary>

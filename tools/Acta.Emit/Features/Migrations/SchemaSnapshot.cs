@@ -20,7 +20,7 @@ internal sealed record SchemaSnapshot(
         var entities = model
             .Entities.Select(e => new EntitySnapshot(
                 e.TableName,
-                $"{e.PrimaryKey.Name}({string.Join(",", e.PrimaryKey.Columns)})|manual={e.PrimaryKey.Manual}|seq={e.PrimaryKey.OptimizeForSequentialKey}"
+                $"{e.PrimaryKey.Name}({string.Join(",", e.PrimaryKey.Columns)})|manual={e.PrimaryKey.Manual}"
                     + (e.PrimaryKey.SqlServerColumns is { Count: > 0 } mssqlCols ? $"|mssqlCols={string.Join(",", mssqlCols)}" : "")
                     + (e.PrimaryKey.Identity is { } identity ? $"|identity={identity}" : ""),
                 e.Columns.Select(c => new ColumnSnapshot(c.Name, ColumnSignature(c))).ToList(),
@@ -59,19 +59,22 @@ internal sealed record SchemaSnapshot(
     // Coded identity is IsCoded and the stable CodeKind, never EnumTypeName, so a CLR enum rename is not drift;
     // member ids are not schema, since no column constrains its code values. The literal 0|0 holds the places of a
     // column's precision and scale, which the model no longer has, so the committed signatures stay unchanged; inc= is
-    // empty for an index without included columns. An identity cache is signed only where one is set.
+    // empty for an index without included columns. An identity cache, identity ranges and whole seconds are signed only
+    // where set.
     private static string ColumnSignature(ColumnModel c) =>
         $"{c.Kind}|{c.Size}|0|0|{c.IsNullable}|{c.Default}|{c.Generated}|coded={c.IsCoded}|codeKind={c.CodeKind}|caseExact={c.CaseExact}"
-        + (c.IdentityCache > 0 ? $"|identityCache={c.IdentityCache}" : "");
+        + (c.IdentityCache > 0 ? $"|identityCache={c.IdentityCache}" : "")
+        + (c.IdentityRanged ? "|identityRanged" : "")
+        + (c.SqlServerWholeSeconds ? "|sqlServerWholeSeconds" : "");
 
     private static string IndexSignature(DbIndexSpec i) =>
         $"{(i.IsUnique ? "U" : "I")}|cols={string.Join(",", i.Columns)}"
         + $"|inc={(i.Include is null ? "" : string.Join(",", i.Include))}"
         + $"|desc={(i.Descending is null ? "" : string.Join(",", i.Descending))}"
         + $"|filter={i.Filter}"
-        + (i.SqlServerFilter is { } ssf ? $"|mssqlFilter={ssf}" : "")
         + (i.OmitWhenPrimaryKeyLeads ? "|omitWhenPkLeads=True" : "")
-        + $"|seq={i.OptimizeForSequentialKey}";
+        + (i.SqlServerFillFactor > 0 ? $"|mssqlFillFactor={i.SqlServerFillFactor}" : "")
+        + (i.Dialects is null ? "" : $"|dialects={string.Join(",", i.Dialects)}");
 
     // Signed by the target table, as the DDL references it, so renaming a table model is not a schema change.
     private static string ForeignKeySignature(DbForeignKeySpec f) =>

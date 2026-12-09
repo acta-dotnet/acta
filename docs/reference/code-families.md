@@ -5,7 +5,7 @@
 > Generated reference for Acta code families and the payload-format registry.
 > Every persisted code is documented here exactly once; the data-model reference [`data-model.md`](./data-model.md) links into this file from every code-bearing column.
 
-This release: **34 families**, **201 values**.
+This release: **34 families**, **202 values**.
 
 > Numeric IDs are stable family-local persistence identifiers. Enum members carry programmatic meaning; textual codes carry operator-facing meaning.
 > Numeric grouping is a readability convention, not a runtime schema. Canonical failure states use `200`.
@@ -263,8 +263,9 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
 | `Unspecified` | 0 | `unspecified` | Job kind not recognized by this build; the row was written by a newer Acta. | Active |
-| `Ordinary` | 10 | `ordinary` | A job enqueued by an application, an operator, or a parent job's handler, or created by a schedule for one occurrence; it ends in a final status. | Active |
+| `Ordinary` | 10 | `ordinary` | A job enqueued by an application, an operator, or a parent job's handler; it ends in a final status. | Active |
 | `Permanent` | 20 | `permanent` | The one reusable job of a scheduled definition: the deploy that writes the definition creates it, every firing of the definition's schedules runs through it, and it never ends by itself. | Active |
+| `Occurrence` | 30 | `occurrence` | The root job a schedule creates for one admitted occurrence of a per-occurrence definition: it records the schedule as its provenance and ends in a final status. | Active |
 
 ### `JobPayloadFormat` · `payload-format` <a id="code-family-jobpayloadformat"></a>
 
@@ -405,7 +406,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 |---|---:|---|---|---|
 | `Unspecified` | 0 | `unspecified` | Scheduled delivery not recognized by this build; the row was written by a newer Acta. | Active |
 | `Permanent` | 10 | `permanent` | Default. The definition's schedules fire one permanent job again and again. | Active |
-| `PerOccurrence` | 20 | `per-occurrence` | Each admitted occurrence enqueues a fresh ordinary root job with its own state, retries, and retention. | Active |
+| `PerOccurrence` | 20 | `per-occurrence` | Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention. | Active |
 
 ### `StepStatusCode` · `step-status` <a id="code-family-stepstatuscode"></a>
 

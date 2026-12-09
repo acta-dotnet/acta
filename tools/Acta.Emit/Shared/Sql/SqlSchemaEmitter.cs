@@ -90,6 +90,15 @@ internal static class SqlSchemaEmitter
 
         // Headed by the table, as the DDL names it, so renaming a table model leaves the migration unchanged.
         sb.AppendLine(CultureInfo.InvariantCulture, $"-- {e.TableName}");
+
+        // An identity drawn in ranges takes its numbers from a sequence of its own, which the column's default names.
+        var ranged = e.Columns.FirstOrDefault(c => c.IsIdentity && c.IdentityRanged);
+        if (ranged is not null && dialect.RenderRangeSequence(e.TableName, ranged) is { } sequence)
+        {
+            sb.AppendLine(sequence);
+            AppendTerminator(sb, dialect);
+        }
+
         if (dialect.TableGuardBegin(e.TableName) is { } guardBegin)
         {
             sb.AppendLine(guardBegin);
@@ -110,7 +119,7 @@ internal static class SqlSchemaEmitter
         {
             sb.AppendLine(
                 CultureInfo.InvariantCulture,
-                $"    , CONSTRAINT {e.PrimaryKey.Name} PRIMARY KEY ({string.Join(", ", dialect.PrimaryKeyColumns(e.PrimaryKey))}){dialect.PrimaryKeyTrailingOptions(e.PrimaryKey, e.DisablePageLocks)}"
+                $"    , CONSTRAINT {e.PrimaryKey.Name} PRIMARY KEY ({string.Join(", ", dialect.PrimaryKeyColumns(e.PrimaryKey))}){dialect.PrimaryKeyTrailingOptions(e.DisablePageLocks)}"
             );
         }
 
@@ -138,6 +147,7 @@ internal static class SqlSchemaEmitter
         }
 
         sb.AppendLine(CultureInfo.InvariantCulture, $"){dialect.TableTrailingOptions(e)};");
+
         if (e.DisableLockEscalation && dialect.TableLockEscalation(e.TableName, disabled: true) is { } escalation)
         {
             sb.AppendLine(escalation);
@@ -191,7 +201,7 @@ internal static class SqlSchemaEmitter
         var cols = string.Join(", ", idx.Columns.Select(c => idx.Descending?.Contains(c) == true ? $"{c} DESC" : c));
         var include =
             idx.Include is { Count: > 0 } && dialect.SupportsIncludedColumns ? $" INCLUDE ({string.Join(", ", idx.Include)})" : "";
-        var filter = dialect.IndexFilter(idx) is { } predicate ? $" WHERE {predicate}" : "";
+        var filter = idx.Filter is { } predicate ? $" WHERE {predicate}" : "";
         return $"{dialect.CreateIndexClause(idx.IsUnique)} {dialect.IndexNameAndTable(idx.Name, e.TableName)} ({cols}){include}{filter}"
             + $"{dialect.IndexTrailingOptions(e, idx)};";
     }

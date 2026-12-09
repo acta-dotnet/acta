@@ -1,0 +1,40 @@
+{
+  "title": "Ten persisted steps",
+  "question": "How many jobs per second that each commit ten durable steps does Acta run and durably complete with a flat backlog and p99 under 5 s?",
+  "runner": "rate-ladder",
+  "work": [
+    {
+      "steps": 10
+    }
+  ],
+  "rates": {
+    "pg": [
+      500,
+      1000,
+      1500,
+      2000,
+      3000,
+      4000,
+      5000,
+      6000
+    ],
+    "mssql": [
+      500,
+      1000,
+      1500,
+      2000,
+      3000,
+      4000,
+      5000,
+      6000
+    ],
+    "sqlite": [
+      4,
+      8,
+      12,
+      16,
+      24
+    ]
+  },
+  "p99_ms": 5000
+}

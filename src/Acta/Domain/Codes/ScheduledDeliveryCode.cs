@@ -17,7 +17,13 @@ public enum ScheduledDeliveryCode : byte
     [Code("permanent", "Default. The definition's schedules fire one permanent job again and again.")]
     Permanent = 10,
 
-    /// <summary>A fresh ordinary root job per admitted occurrence, with its own state, retries, and retention.</summary>
-    [Code("per-occurrence", "Each admitted occurrence enqueues a fresh ordinary root job with its own state, retries, and retention.")]
+    /// <summary>
+    /// A fresh root job of kind <see cref="JobKindCode.Occurrence"/> per admitted occurrence, with its own state,
+    /// retries, and retention.
+    /// </summary>
+    [Code(
+        "per-occurrence",
+        "Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention."
+    )]
     PerOccurrence = 20,
 }

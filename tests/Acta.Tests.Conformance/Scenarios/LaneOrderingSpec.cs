@@ -136,7 +136,6 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
             )
         ).Jobs;
 
-        Assert.Equal(outcomes.Select(o => o.JobId).Order(), outcomes.Select(o => o.JobId));
         Assert.Equal(JobStatusCode.Ready, await StatusAsync(outcomes[0], ct));
         Assert.Equal(JobStatusCode.Ready, await StatusAsync(outcomes[1], ct));
         Assert.Equal(JobStatusCode.Blocked, await StatusAsync(outcomes[2], ct));

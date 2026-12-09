@@ -88,7 +88,7 @@ internal sealed class SqliteDdlDialect : SqlDdlDialect
     public override string TableTrailingOptions(EntityModel e) =>
         e.TableName is "tags" or "locks" or "deployments" ? " WITHOUT ROWID, STRICT" : " STRICT";
 
-    public override string PrimaryKeyTrailingOptions(DbPrimaryKeySpec pk, bool disablePageLocks) => "";
+    public override string PrimaryKeyTrailingOptions(bool disablePageLocks) => "";
 
     public override void EmitProviderColumnChecks(StringBuilder sb, EntityModel e)
     {

@@ -51,7 +51,8 @@ internal sealed record LoadSpec(
     double OverloadRate = 0,
     Func<IJobs, OwnedProvider, ResourceSampler, CancellationToken, Task<int>>? PrepareBackground = null,
     Func<OwnedProvider, int, CancellationToken, Task<Check[]>>? CheckBackground = null,
-    string? RedisWakeup = null
+    string? RedisWakeup = null,
+    bool PausesJobs = false
 );
 
 /// <summary>
@@ -188,6 +189,7 @@ internal static class LoadTrial
         // A cohort checkpoints after its enqueue instead.
         var checkpointed = !cohort && await state.CheckpointAsync(ct);
         var clock = await reader.ClockAsync(ct);
+        var deadlocksBefore = await DeadlockCounter.ReadAsync(state, ct);
         var streamStart = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 10;
         var start = streamStart + spec.WarmupSeconds * Stopwatch.Frequency;
         var end = spec.WindowSeconds == 0 ? long.MaxValue : start + spec.WindowSeconds * Stopwatch.Frequency;
@@ -198,6 +200,7 @@ internal static class LoadTrial
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var calls = Enumerable.Range(0, spec.Calls).Select(_ => (Admission: new LatencyHistogram(), Lag: new LatencyHistogram())).ToArray();
         var liveChecks = new ConcurrentQueue<Check>();
+        var resumes = new ConcurrentQueue<Task>();
         var queryLatency = new LatencyHistogram();
         List<DrainSample> drainSamples = [];
         long[] systemJobIds = [];
@@ -279,7 +282,7 @@ internal static class LoadTrial
                 dispatcher?.Join();
                 try
                 {
-                    await Task.WhenAll(callTasks.Append(observer));
+                    await Task.WhenAll(callTasks.Append(observer).Concat(resumes));
                 }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             }
@@ -304,14 +307,12 @@ internal static class LoadTrial
         var buckets = new long[Math.Max(1, (drainEnded - streamStart) / BucketTicks + 2)];
         List<Check> failures = [];
         var failureCount = 0;
+        TreeTotals expected = default;
         long windowCompleted = 0,
             completedRoots = 0,
             unresolved = 0,
             firstCompletion = long.MaxValue,
-            lastCompletion = long.MinValue,
-            expectedDescendants = 0,
-            expectedSucceededDescendants = 0,
-            expectedSteps = 0;
+            lastCompletion = long.MinValue;
         await foreach (var page in reader.RootPagesAsync(ct, excludeBackground))
         {
             var works = new WorkInput?[page.Count];
@@ -331,12 +332,7 @@ internal static class LoadTrial
                 }
                 seen[i] = true;
                 idempotent[i] = work.EffectMode == "idempotent";
-                var (descendants, succeeded, steps) = WorkloadModel.Totals(work);
-                (expectedDescendants, expectedSucceededDescendants, expectedSteps) = (
-                    expectedDescendants + descendants,
-                    expectedSucceededDescendants + succeeded,
-                    expectedSteps + steps
-                );
+                expected += WorkloadModel.Totals(work);
                 if (outcome[i] is Acknowledged or Recovered && ids[i] != row.JobId)
                 {
                     Fail("acknowledged-identity", row.Key, "The acknowledged job id does not identify this arrival's root.");
@@ -396,18 +392,10 @@ internal static class LoadTrial
                 refused++;
             }
         }
-        var (actualDescendants, actualSucceeded, actualSteps) = await totals;
-        if (
-            unresolved == 0
-            && refused == 0
-            && (actualDescendants, actualSucceeded, actualSteps) != (expectedDescendants, expectedSucceededDescendants, expectedSteps)
-        )
+        var actual = await totals;
+        if (unresolved == 0 && refused == 0 && actual != expected)
         {
-            Fail(
-                "tree-totals",
-                "trial",
-                $"The top-level jobs imply {expectedDescendants} descendants ({expectedSucceededDescendants} succeeded) and {expectedSteps} checkpoints; the trial holds {actualDescendants} ({actualSucceeded}) and {actualSteps}."
-            );
+            Fail("tree-totals", "trial", $"The top-level jobs imply {expected}; the trial holds {actual}.");
         }
         foreach (var check in liveChecks)
         {
@@ -521,6 +509,9 @@ internal static class LoadTrial
                 metrics[name] = metric;
             }
         }
+        metrics["deadlocks"] = await DeadlockCounter.ReadAsync(state, ct) - deadlocksBefore is { } deadlocks
+            ? new(deadlocks, "deadlocks", Reason: "Deadlocks the database server detected from the stream's start to the trial's end.")
+            : Metric.Missing("deadlocks", $"Verify reads no deadlock counter on {state.Provider}.");
         metrics["setup_seconds"] = new(
             Seconds(streamStart - trialStarted - backgroundTicks),
             "seconds",
@@ -557,7 +548,7 @@ internal static class LoadTrial
                         "tree-totals",
                         "trial",
                         true,
-                        $"The top-level jobs imply {expectedDescendants} descendants and {expectedSteps} checkpoints, and the trial holds them."
+                        $"The top-level jobs imply {expected.Descendants} descendants, {expected.Steps} steps and the rows their handlers' writes leave, and the trial holds them."
                     ),
                 ];
         bundle.Write($"histories/{tag}-checks.json", checks, VerifyJson.Default.CheckArray);
@@ -800,6 +791,36 @@ internal static class LoadTrial
                         outcome[first + k] = Ambiguous;
                     }
                 }
+                for (var k = 0; spec.PausesJobs && k < size; k++)
+                {
+                    if (spec.Work(first + k).Control == "pause")
+                    {
+                        resumes.Enqueue(ResumeWhenPausedAsync(first + k));
+                    }
+                }
+            }
+        }
+
+        // The trial is the operator a paused job waits for. Until the handler has paused the job its resume is rejected,
+        // so it asks again, a little later each time.
+        async Task ResumeWhenPausedAsync(int i)
+        {
+            for (var delayMs = 50; ; delayMs = Math.Min(2 * delayMs, 1000))
+            {
+                await Task.Delay(delayMs, stop.Token);
+                var job = outcome[i] == Acknowledged ? JobLookup.ById(ids[i]) : JobLookup.ByIdempotencyKey(Namespace(i), Key(i));
+                try
+                {
+                    if (
+                        (await jobs.ResumeAsync(job, "Verify resumes the job its handler paused.", ct: stop.Token)).Action
+                        == ControlAction.Applied
+                    )
+                    {
+                        return;
+                    }
+                }
+                // An arrival whose reply was lost may have left no job, and a loaded database can refuse a call: ask again.
+                catch (Exception ex) when (ex is not OperationCanceledException) { }
             }
         }
 

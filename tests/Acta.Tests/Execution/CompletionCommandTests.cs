@@ -1,3 +1,4 @@
+using Acta.Tests.Conformance.Testing;
 using Xunit;
 
 namespace Acta.Tests.Execution;
@@ -28,12 +29,7 @@ public sealed class CompletionCommandTests
         {
             JobRetentionSeconds = 123,
         };
-        var job = new ClaimedJob(1, default, 1, null, 2, null, null, 0, ReadOnlyMemory<byte>.Empty, null, default, 0)
-        {
-            LaneId = 7,
-            ParentJobId = 8,
-            WaitMs = 11,
-        };
+        var job = ClaimTestOps.Claimed(parentJobId: 8, laneId: 7, executionNumber: 2, waitMs: 11);
         var completion = new ExecutionCompletion(CompletionKind.Succeeded)
         {
             ResultFormatId = 3,
@@ -121,10 +117,7 @@ public sealed class CompletionCommandTests
             null!,
             null
         );
-        var job = new ClaimedJob(1, default, 1, null, 2, null, null, 0, ReadOnlyMemory<byte>.Empty, null, default, 0)
-        {
-            Kind = JobKindCode.Permanent,
-        };
+        var job = ClaimTestOps.Claimed(kind: JobKindCode.Permanent, executionNumber: 2);
         var completion = ExecutionCompletion.Terminal(CompletionKind.Failed, reason, "no", JobStatusCode.Failed);
 
         var slot = WorkerFinalizer.BuildCommand(descriptor, job, completion, default);
@@ -159,7 +152,7 @@ public sealed class CompletionCommandTests
             null!,
             null
         );
-        var job = new ClaimedJob(1, default, 1, null, 2, null, null, 0, ReadOnlyMemory<byte>.Empty, null, default, 0);
+        var job = ClaimTestOps.Claimed(executionNumber: 2);
 
         Assert.Null(
             WorkerFinalizer.BuildCommand(descriptor, job, new ExecutionCompletion(CompletionKind.Succeeded), default).RetentionSeconds

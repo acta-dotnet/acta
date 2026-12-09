@@ -27,8 +27,8 @@ internal static class CheckCommand
         [
             (Path.Combine(repoRoot, "docs", "reference", "data-model.md"), DataModelEmitter.EmitDataModelReference(model)),
             (Path.Combine(repoRoot, "docs", "reference", "code-families.md"), CodeFamilyEmitter.EmitCodes()),
-            .. ProviderCatalog.All.Select(p =>
-                (ProvisionScriptEmitter.PathFor(repoRoot, p.Token), ProvisionScriptEmitter.Emit(repoRoot, p.Token))
+            .. ProvisionScriptEmitter.Scripts.Select(s =>
+                (ProvisionScriptEmitter.PathFor(repoRoot, s), ProvisionScriptEmitter.Emit(repoRoot, s))
             ),
         ];
         foreach (var (path, expected) in artifacts)

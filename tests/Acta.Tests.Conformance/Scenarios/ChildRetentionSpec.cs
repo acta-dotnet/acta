@@ -157,8 +157,8 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
     }
 
     /// <summary>
-    /// A root, its child, and that child's child, all finished; each level is started under a parent that is still Ready,
-    /// and purge-now keeps each of them no time once it finishes.
+    /// A root, its child, and that child's child, all finished and a minute past their retention; each level is started
+    /// under a parent that is still Ready.
     /// </summary>
     private async Task<(EnqueueJobResponse Root, EnqueueJobResponse Middle, EnqueueJobResponse Leaf)> FinishedThreeLevelTreeAsync(
         CancellationToken ct
@@ -176,6 +176,7 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
         foreach (var job in (EnqueueJobResponse[])[leaf, middle, root])
         {
             Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+            await ExpireAsync(job.JobId, ct);
         }
 
         return (root, middle, leaf);
@@ -199,6 +200,8 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
     private async Task SweepPastAJobWithNoParentAsync(CancellationToken ct)
     {
         var control = await EnqueueAndRunAsync("purge-now", new PurgeProbe("control"), ct);
+        // Thirty seconds past its retention: due at once, and still after the fact's own jobs, which expire a minute back.
+        await ExpireAsync(control.JobId, ct, secondsAgo: 30);
         await RetentionTestOps.PurgeUntilAsync(
             Services,
             NamespaceId,
@@ -241,10 +244,13 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
     private async Task<List<long>> ChildIdsAsync(long parentId, CancellationToken ct) =>
         (await Db.From<JobEntity>().Where(j => j.ParentJobId == parentId).ToListAsync(ct)).Select(j => j.Id).ToList();
 
-    private Task ExpireAsync(long jobId, CancellationToken ct) =>
-        Db.From<JobStateEntity>()
+    private Task ExpireAsync(long jobId, CancellationToken ct, int secondsAgo = 60)
+    {
+        var until = DateTime.UtcNow.AddSeconds(-secondsAgo);
+        return Db.From<JobStateEntity>()
             .Where(r => r.Id == jobId)
-            .UpdateOnlyAsync(() => new JobStateEntity { RetentionUntilUtc = DateTime.UtcNow.AddMinutes(-1) }, ct);
+            .UpdateOnlyAsync(() => new JobStateEntity { RetentionUntilUtc = until }, ct);
+    }
 
     private Task SweepAsync(CancellationToken ct) => RetentionTestOps.PurgeAsync(Services, NamespaceId, 365, 100, 5, ct);
 }

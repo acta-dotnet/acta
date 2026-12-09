@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Threading.Channels;
 using Acta.Tests.Runtime;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Acta.Tests.Jobs;
@@ -304,21 +305,15 @@ public sealed class EnqueueJobBatcherTests
         Assert.Equal(EnqueueJobHandler.DeduplicationScope(childA), EnqueueJobHandler.DeduplicationScope(childB));
     }
 
-    [Fact]
-    public async Task Keyed_enqueues_bypass_batcher_and_writer_slots_while_unkeyed_enqueues_coalesce()
+    [Fact(DisplayName = "Keyed enqueues share writes through their own batcher, so a busy unkeyed writer never holds one up")]
+    public async Task Keyed_enqueues_share_writes_apart_from_unkeyed_ones()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (_, unkeyedRow) = JobEnqueue.Prepare(new EnqueueJobRequest("ns", "job"), "r", 64 * 1024);
-        var (_, keyedRow) = JobEnqueue.Prepare(new EnqueueJobRequest("ns", "job") { IdempotencyKey = "k1" }, "r", 64 * 1024);
-        Assert.True(EnqueueJobHandler.Batchable(unkeyedRow));
-        Assert.False(EnqueueJobHandler.Batchable(keyedRow));
 
-        // Hold the sole batcher writer slot (Sqlite maxWriters = 1) on an unkeyed write; a keyed enqueue must bypass
-        // both coalescing and the occupied batcher slot and land immediately via EnqueueJob.
+        // Hold the unkeyed batcher's sole writer (SQLite's bound is one) on an unkeyed write; a keyed enqueue takes the
+        // keyed batcher's own writer and lands at once.
         var unkeyedStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseUnkeyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var keyedCalls = 0;
-        var batchCalls = 0;
         var nextId = 0L;
 
         var session = new ScriptedSession(
@@ -326,67 +321,91 @@ public sealed class EnqueueJobBatcherTests
             {
                 if (call.Stem == "EnqueueJob")
                 {
-                    var key = call.Parameters["p_idempotency_key"] as string;
-                    if (key is not null)
+                    if (!Keyed(call))
                     {
-                        Interlocked.Increment(ref keyedCalls);
-                        return new EnqueueJobRow(0, Interlocked.Increment(ref nextId), JobRef.New(), EnqueueJobAction.Inserted);
+                        unkeyedStarted.TrySetResult();
+                        await releaseUnkeyed.Task;
                     }
-
-                    unkeyedStarted.TrySetResult();
-                    await releaseUnkeyed.Task;
                     return new EnqueueJobRow(0, Interlocked.Increment(ref nextId), JobRef.New(), EnqueueJobAction.Inserted);
                 }
 
-                if (call.Stem == "EnqueueJobs")
-                {
-                    Interlocked.Increment(ref batchCalls);
-                    var count = JsonDocument.Parse((string)call.Parameters["p_rows"]!).RootElement.GetArrayLength();
-                    var rows = new EnqueueJobsRow[count];
-                    for (var i = 0; i < count; i++)
-                    {
-                        rows[i] = new EnqueueJobsRow(i, Interlocked.Increment(ref nextId), JobRef.New(), EnqueueJobAction.Inserted);
-                    }
-                    return rows;
-                }
-
-                throw new NotSupportedException(call.Stem);
+                return Enumerable
+                    .Range(0, RowCount(call))
+                    .Select(i => new EnqueueJobsRow(i, Interlocked.Increment(ref nextId), JobRef.New(), EnqueueJobAction.Inserted))
+                    .ToArray();
             }
         );
 
-        var options = Microsoft.Extensions.Options.Options.Create(new JobsOptions());
-        var wakeup = new WorkerWakeupPublisher(new InProcessWakeup());
-        var enqueueJob = new EnqueueJobHandler(session, wakeup, options);
-        var enqueueJobs = new EnqueueJobsHandler(enqueueJob, session, wakeup, options);
+        var (enqueueJob, enqueueJobs) = Handlers(session);
 
         var blocker = enqueueJob.HandleAsync(new EnqueueJobCommand(new EnqueueJobRequest("ns", "job"), Batch: enqueueJobs), ct);
-        await unkeyedStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await Within(unkeyedStarted.Task);
 
         // Two unkeyed followers queue behind the busy writer so they coalesce into one batch when it frees.
         var follower1 = enqueueJob.HandleAsync(new EnqueueJobCommand(new EnqueueJobRequest("ns", "job"), Batch: enqueueJobs), ct);
         var follower2 = enqueueJob.HandleAsync(new EnqueueJobCommand(new EnqueueJobRequest("ns", "job"), Batch: enqueueJobs), ct);
 
-        // Keyed enqueue completes immediately even while the batcher's only writer slot is occupied.
-        var keyed = await enqueueJob
-            .HandleAsync(new EnqueueJobCommand(new EnqueueJobRequest("ns", "job") { IdempotencyKey = "k-bypass" }, Batch: enqueueJobs), ct)
-            .WaitAsync(TimeSpan.FromSeconds(10), ct);
-        Assert.Equal(EnqueueJobAction.Inserted, keyed.Action);
-        Assert.Equal(1, Volatile.Read(ref keyedCalls));
+        // The keyed enqueue completes while the unkeyed batcher's only writer is occupied.
+        var keyed = enqueueJob.HandleAsync(
+            new EnqueueJobCommand(new EnqueueJobRequest("ns", "job") { IdempotencyKey = "k-own" }, Batch: enqueueJobs),
+            ct
+        );
+        Assert.Equal(EnqueueJobAction.Inserted, (await Within(keyed)).Action);
+        var calls = CallsOf(session);
+        Assert.Single(calls, call => call.Stem == "EnqueueJob" && Keyed(call));
+        Assert.Single(calls, call => call.Stem == "EnqueueJob" && !Keyed(call));
         Assert.False(blocker.IsCompleted);
 
         releaseUnkeyed.TrySetResult();
-        await Task.WhenAll(blocker, follower1, follower2).WaitAsync(TimeSpan.FromSeconds(10), ct);
-        Assert.Equal(1, Volatile.Read(ref batchCalls));
+        await Within(Task.WhenAll(blocker, follower1, follower2));
+        Assert.Single(CallsOf(session), call => call.Stem == "EnqueueJobs");
+    }
+
+    [Fact(DisplayName = "Keyed enqueues that find the keyed writer busy coalesce into one batch")]
+    public async Task Keyed_enqueues_behind_a_busy_writer_coalesce_into_one_batch()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new ScriptedSession(
+            async (call, _) =>
+            {
+                if (call.Stem == "EnqueueJob")
+                {
+                    firstStarted.TrySetResult();
+                    await releaseFirst.Task;
+                    return new EnqueueJobRow(0, 1, JobRef.New(), EnqueueJobAction.Inserted);
+                }
+
+                return Enumerable
+                    .Range(0, RowCount(call))
+                    .Select(i => new EnqueueJobsRow(i, 10 + i, JobRef.New(), EnqueueJobAction.Inserted))
+                    .ToArray();
+            }
+        );
+        var (enqueueJob, enqueueJobs) = Handlers(session);
+        Task<EnqueueJobResponse> Enqueue(string key) =>
+            enqueueJob.HandleAsync(
+                new EnqueueJobCommand(new EnqueueJobRequest("ns", "job") { IdempotencyKey = key }, Batch: enqueueJobs),
+                ct
+            );
+
+        // SQLite's bound is one keyed writer: the first job takes it, and the two behind it wait for it.
+        var first = Enqueue("k0");
+        await Within(firstStarted.Task);
+        var waiting = new[] { Enqueue("k1"), Enqueue("k2") };
+        releaseFirst.TrySetResult();
+
+        await Within(Task.WhenAll([first, .. waiting]));
+        var batch = Assert.Single(CallsOf(session), call => call.Stem == "EnqueueJobs");
+        Assert.Equal(2, RowCount(batch));
     }
 
     [Fact]
     public async Task EnqueueJobsHandler_reports_jobs_index_in_item_validation_errors()
     {
         var session = new ScriptedSession(_ => throw new NotSupportedException());
-        var options = Microsoft.Extensions.Options.Options.Create(new JobsOptions());
-        var wakeup = new WorkerWakeupPublisher(new InProcessWakeup());
-        var enqueueJob = new EnqueueJobHandler(session, wakeup, options);
-        var enqueueJobs = new EnqueueJobsHandler(enqueueJob, session, wakeup, options);
+        var (enqueueJob, enqueueJobs) = Handlers(session);
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
             enqueueJobs.HandleAsync(
@@ -467,6 +486,29 @@ public sealed class EnqueueJobBatcherTests
 
     /// <summary>The task, bounded so that a job nothing writes fails its test.</summary>
     private static Task<T> Within<T>(Task<T> task) => task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+    /// <inheritdoc cref="Within{T}(Task{T})"/>
+    private static Task Within(Task task) => task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+    /// <summary>The two enqueue handlers over <paramref name="session"/>, from the graph the host builds.</summary>
+    private static (EnqueueJobHandler EnqueueJob, EnqueueJobsHandler EnqueueJobs) Handlers(ScriptedSession session)
+    {
+        var services = session.Services();
+        return (services.GetRequiredService<EnqueueJobHandler>(), services.GetRequiredService<EnqueueJobsHandler>());
+    }
+
+    /// <summary>The calls the session has recorded so far, read under its lock.</summary>
+    private static BoundCall[] CallsOf(ScriptedSession session)
+    {
+        lock (session.Calls)
+        {
+            return [.. session.Calls];
+        }
+    }
+
+    private static bool Keyed(BoundCall call) => call.Parameters["p_idempotency_key"] is string;
+
+    private static int RowCount(BoundCall call) => JsonDocument.Parse((string)call.Parameters["p_rows"]!).RootElement.GetArrayLength();
 
     /// <summary>A write of one job, with the token it was given, that the test ends.</summary>
     private sealed record WriteAlone(int Job, TaskCompletionSource<EnqueueJobResponse> Done, CancellationToken Token)
