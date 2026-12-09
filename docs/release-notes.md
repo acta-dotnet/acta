@@ -74,6 +74,7 @@ Acta 1.0.0 freezes the data model, persisted codes, stored names, serialized pay
   - Wired the end-to-end `schema-upgrade` additive migration scenario across PostgreSQL, SQL Server, and SQLite in `Acta.Verify`, added `Acta.Emit` delta existence guards, enforced `Acta.Generators.Internal` non-leakage in `tests/PackageSmoke/run.ps1`, and added the standalone `competitive-parity` 40-slot profile, the one-hour `endurance-1h`, whose jobs make every durable write a handler can make, the `ten-steps` and `hundred-steps` checkpoint-heavy ladders, storage-footprint telemetry, per-trial deadlock counts, and the `ab` benchmark suite.
 
 ### Evidence
+- On SQL Server, the alert delivery pass reads only the alerts that are due: those waiting for a first send or a retry, and those whose reminder instant has come. It read the index entry of every alert the namespace holds, once a minute, so the pass grew with the alerts kept inside retention.
 
 Verified across all shipped packages (`Acta`, `Acta.Postgres`, `Acta.SqlServer`, `Acta.Sqlite`, `Acta.AspNetCore`, `Acta.Dashboard`, `Acta.EntityFrameworkCore`, `Acta.Redis`, `Acta.Testing`), Native AOT publish (`Anvil` and `acta-verify`), NuGet pack-and-consume (`tests/PackageSmoke/run.ps1`, including Central Package Management and zero `Acta.Generators.Internal` leakage), runnable `learn/` how-tos and testing suites, live three-database `schema-upgrade` certification, and full conformance suites across PostgreSQL, SQL Server, and SQLite (zero warnings, zero errors, zero deadlocks, zero `Acta.Emit` drift).
 

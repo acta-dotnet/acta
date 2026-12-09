@@ -294,6 +294,10 @@ filter so the hint always compiles:
   family's schedules start from the namespace's definitions. A draft's name check seeks the sys namespace's family. A
   shared family's schedules span every namespace, which no index reaches: its publication and archive hold the sys
   schedule lock every deploy takes shared, and its plan read skips a row another transaction holds.
+- A handler's resolve by key finds its open incident through `ux_alerts_deduplication_key`
+  (`GetAlertRefByDeduplicationKey`). The read takes no lock of its own, but a plan compiled while `alerts` was small
+  scanned `pk_alerts`: with `READ_COMMITTED_SNAPSHOT` off it waited on every namespace's held rows, and with it on it
+  read every alert the table retains on each call.
 - A forced seek compiles only when every call has a seek predicate, so a read whose namespace filter is optional seeks
   through a join from the namespace and compiles per call (`ListDefinitions`), or reads one range of namespace ids,
   the named one or every one (`ListCalendars`). A list of values on the leading column names that column alone.

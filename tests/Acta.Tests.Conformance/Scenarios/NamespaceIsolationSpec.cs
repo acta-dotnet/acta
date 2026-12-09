@@ -399,6 +399,14 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         );
         var alerts = Services.GetRequiredService<IJobs>().Alerts;
         await other.Check("read an alert", async t => Assert.NotNull(await alerts.GetAsync(alert, t)));
+        await other.Check("find the open alert a deduplication key names", async t =>
+            Assert.Equal(
+                alert,
+                await Services
+                    .GetRequiredService<AlertsOperations>()
+                    .GetAlertRefByDeduplicationKeyAsync(NamespaceId, AlertKey(completed.JobId), t)
+            )
+        );
         await other.Check("list the namespace's alerts", t =>
             alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, IncludeTotal: true), t)
         );
@@ -474,13 +482,15 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             "isolation spec",
             "log",
             AlertDeliveryStatusCode.Pending,
-            "isolation-" + jobId.ToString(CultureInfo.InvariantCulture),
+            AlertKey(jobId),
             ct
         );
         return (await services.GetRequiredService<IJobs>().Alerts.ListAsync(new ListAlertsQuery(jobNamespace, JobLookup.ById(jobId)), ct))
             .Items[0]
             .AlertRef;
     }
+
+    private static string AlertKey(long jobId) => "isolation-" + jobId.ToString(CultureInfo.InvariantCulture);
 
     private static async Task TagAsync(IServiceProvider services, string jobNamespace, EnqueueJobResponse job, CancellationToken ct)
     {
