@@ -291,10 +291,30 @@ internal sealed class WorkerRuntimeInitializer(
     /// The version this process deploys and runs as: <see cref="JobsOptions.DeploymentVersion"/>, else the entry
     /// assembly's informational version, else <c>unknown</c>.
     /// </summary>
-    internal static string DeploymentVersionOf(JobsOptions options) =>
-        options.DeploymentVersion
-        ?? Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-        ?? "unknown";
+    internal static string DeploymentVersionOf(JobsOptions options)
+    {
+        var version = options.DeploymentVersion
+            ?? Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? "unknown";
+
+        // The version is compared as text and stored in ASCII columns of this length, where SQL Server would cut a longer
+        // one and keep "?" for a character outside its code page: two builds could then pass as one.
+        if (
+            version.Length is 0 or > ActaTextLimits.DeploymentVersion
+            || version.AsSpan().ContainsAnyExceptInRange((char)0x20, (char)0x7E)
+            || version[0] == ' '
+            || version[^1] == ' '
+        )
+        {
+            throw new InvalidOperationException(
+                $"The deployment version '{version}' cannot be stored: it must be 1 to {ActaTextLimits.DeploymentVersion} printable "
+                    + "ASCII characters with no space at either end. It is JobsOptions.DeploymentVersion, or the entry assembly's "
+                    + "informational version when that is unset; set JobsOptions.DeploymentVersion to a build tag or a git SHA."
+            );
+        }
+
+        return version;
+    }
 
     /// <summary>
     /// Worker-init clock-skew guard: measure the host-vs-DB clock offset (real GetUtcNow + the

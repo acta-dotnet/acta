@@ -155,6 +155,17 @@ public sealed class BackoffTests
         Assert.Throws<ArgumentOutOfRangeException>(() => BackoffSchedule.ComputeDelaySeconds(1, Backoff.Parse(expression)));
     }
 
+    // An override and a hand-authored descriptor pass this gate instead of the build, so it holds the same ceiling.
+    [Theory]
+    [InlineData("PT2147483647S", true)]
+    [InlineData("PT2147483647.0000001S", false)]
+    [InlineData("1m..24856d x2 ~10%", false)]
+    public void The_definition_backoff_gate_holds_the_generator_seconds_ceiling(string expression, bool accepted)
+    {
+        Assert.Equal(accepted, Acta.Generators.BackoffExpressionValidator.TryParseBackoff(expression, out _));
+        Assert.Equal(accepted, JobDefinitionRegistration.IsBackoff(expression));
+    }
+
     [Fact]
     public void WithJitter_sets_the_fraction()
     {

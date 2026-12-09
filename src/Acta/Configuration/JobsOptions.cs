@@ -59,7 +59,8 @@ public sealed class JobsOptions
     /// <summary>
     /// Per-process; must differ across a rolling deploy (it identifies the build). Opaque deployment
     /// version (git SHA, build tag) written to <c>workers.deployment_version</c>. When <c>null</c>,
-    /// the runtime derives it from the entry assembly's informational version.
+    /// the runtime derives it from the entry assembly's informational version. Either way it is 1 to 128 printable ASCII
+    /// characters with no space at either end, or the app refuses to deploy and to start a worker.
     /// </summary>
     public string? DeploymentVersion { get; set; }
 

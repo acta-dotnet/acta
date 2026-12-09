@@ -86,10 +86,14 @@ public sealed class DefinitionRegistrationValidationTests
             )
         );
 
-    [Fact]
-    public async Task An_execution_timeout_past_the_CancelAfter_ceiling_fails_registration()
+    // Below one second the worker would arm no timeout at all; past the ceiling CancelAfter would throw after the claim.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(JobDefinitionRegistration.MaxExecutionTimeoutSeconds + 1)]
+    public async Task An_execution_timeout_outside_one_second_to_the_CancelAfter_ceiling_fails_registration(int seconds)
     {
-        var descriptor = Descriptor("slow") with { ExecutionTimeoutSeconds = JobDefinitionRegistration.MaxExecutionTimeoutSeconds + 1 };
+        var descriptor = Descriptor("slow") with { ExecutionTimeoutSeconds = seconds };
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => RegisterAsync(descriptor));
 

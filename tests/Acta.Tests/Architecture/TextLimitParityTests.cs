@@ -49,6 +49,10 @@ public sealed class TextLimitParityTests
         Assert.Equal(ActaSchema.Definition.RunbookUrlOverride.Size, TextLimits.RunbookUrl);
         Assert.Equal(ActaSchema.Definition.InputTypeName.Size, ActaTextLimits.DefinitionTypeName);
         Assert.Equal(ActaSchema.Definition.ResultTypeName.Size, ActaTextLimits.DefinitionTypeName);
+        Assert.Equal(ActaSchema.Definition.CreatedDeploymentVersion.Size, ActaTextLimits.DeploymentVersion);
+        Assert.Equal(ActaSchema.Deployment.DeploymentVersion.Size, ActaTextLimits.DeploymentVersion);
+        Assert.Equal(ActaSchema.Namespace.DeploymentVersion.Size, ActaTextLimits.DeploymentVersion);
+        Assert.Equal(ActaSchema.Worker.DeploymentVersion.Size, ActaTextLimits.DeploymentVersion);
         Assert.Equal(ActaSchema.Schedule.PauseMessage.Size, ActaTextLimits.SchedulePauseMessage);
     }
 }

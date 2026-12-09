@@ -161,7 +161,8 @@ internal sealed partial class WorkerFinalizer(
     /// <summary>
     /// Writes the completions in one call, lands each answer, and removes every entry. A batch still failing after
     /// <see cref="BatchTries"/> tries is written row by row, each row landed and removed as soon as it commits; with
-    /// <paramref name="apart"/>, a row still failing alone after as many tries repeats apart from the caller.
+    /// <paramref name="apart"/>, a row still failing alone after as many tries repeats apart from the caller. A job whose
+    /// plan throws is logged and not written: its row stays Executing, and recovery reclaims it after its lease expires.
     /// </summary>
     private async Task<RunOnceStatus[]> FinalizeAsync(List<InFlightJob> entries, bool apart, CancellationToken hostCt)
     {
@@ -175,7 +176,22 @@ internal sealed partial class WorkerFinalizer(
             var writes = new List<PlannedWrite>(entries.Count);
             for (var i = 0; i < entries.Count; i++)
             {
-                writes.Add(Plan(entries[i]));
+                // A job whose plan throws is left to recovery alone, as a batch of one is, and the rest are written.
+                try
+                {
+                    writes.Add(Plan(entries[i]));
+                }
+                catch (Exception ex)
+                {
+                    if (_log.IsEnabled(LogLevel.Error))
+                    {
+                        ActaLog.FinalizerFaulted(_log, ex, $"the completion of job {entries[i].Claim.JobRef}");
+                    }
+                }
+            }
+            if (writes.Count == 0)
+            {
+                return [];
             }
 
             CompleteExecutionsResponse? answer = null;
@@ -388,7 +404,8 @@ internal sealed partial class WorkerFinalizer(
 
         if (planned.Row.RescheduleDelaySeconds is { } delaySeconds)
         {
-            var detail = $"{attempt}, {thrown.GetType().Name}: {thrown.Message}";
+            // The message as the attempt read it: an exception can format its message from what the attempt has disposed.
+            var detail = $"{attempt}, {thrown.GetType().Name}: {entry.Completion.ReasonMessage}";
             ActaLog.HandlerThrewRetrying(_log, descriptor.JobName, jobRef, detail, delaySeconds * 1000L);
             ActaLog.HandlerThrewRetryingStack(_log, thrown, descriptor.JobName, jobRef, attempt);
             return;

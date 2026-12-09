@@ -428,6 +428,70 @@ public sealed class WorkerFinalizerTests
         );
     }
 
+    [Theory(DisplayName = "A job whose plan throws is left to recovery alone, and the rest of its batch is written")]
+    [InlineData(new long[] { 2, 1, 3 })]
+    [InlineData(new long[] { 1, 2, 3 })]
+    [InlineData(new long[] { 1, 3, 2 })]
+    public async Task A_job_whose_plan_throws_does_not_take_its_batch_with_it(long[] handedOver)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var session = new ScriptedSession(call => Landed(JobIds(call)));
+        var log = new RecordingLogger();
+        var (finalizer, registry) = Finalizer(session, log);
+        foreach (var jobId in handedOver)
+        {
+            // Job 2 fails with a retry left under a backoff that parses and whose delay cannot be computed.
+            Complete(
+                registry,
+                jobId,
+                failed: jobId == 2,
+                descriptor: jobId == 2 ? Descriptor with { MaxAttempts = 3, Backoff = "1m..24856d" } : null
+            );
+        }
+        registry.Completed.Writer.Complete();
+
+        await finalizer.RunLoopAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        Assert.Equal(handedOver.Where(jobId => jobId != 2), JobIds(Assert.Single(session.Calls)));
+        Assert.Equal(0, registry.Count());
+        Assert.StartsWith(
+            "WorkerRuntime: finalizer faulted on (the completion of job job_",
+            Assert.Single(log.Lines),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact(DisplayName = "A retry's warning carries the message the attempt read, so an exception that cannot format it again still lands")]
+    public async Task A_retry_s_warning_carries_the_message_the_attempt_read()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var session = new ScriptedSession(call => Landed(JobIds(call)));
+        var log = new RecordingLogger();
+        var (finalizer, registry) = Finalizer(session, log);
+        Complete(registry, 1);
+        Complete(
+            registry,
+            2,
+            failed: true,
+            descriptor: Descriptor with
+            {
+                MaxAttempts = 3,
+                Backoff = "0s",
+            },
+            thrown: new MessageReadTooLate()
+        );
+        registry.Completed.Writer.Complete();
+
+        await finalizer.RunLoopAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        Assert.Equal([1L, 2L], JobIds(Assert.Single(session.Calls)));
+        Assert.EndsWith(
+            "threw on attempt (1 of 3, MessageReadTooLate: 503 from the carrier); the job retries in 0ms.",
+            Assert.Single(log.Lines, line => line.Contains("the job retries in", StringComparison.Ordinal)),
+            StringComparison.Ordinal
+        );
+    }
+
     private const int Cap = WorkerFinalizer.MaxBatchBytes;
 
     // Each case's results, in bytes, in the order the executors hand them over, and the batches written, "|" between calls.
@@ -898,15 +962,22 @@ public sealed class WorkerFinalizerTests
     }
 
     // Hands the finalizer job's completion, as its executor does once the attempt ends.
-    private static void Complete(InFlightJobRegistry registry, long jobId, bool failed = false)
+    private static void Complete(
+        InFlightJobRegistry registry,
+        long jobId,
+        bool failed = false,
+        JobDescriptor? descriptor = null,
+        Exception? thrown = null
+    )
     {
         var entry = WorkerHeartbeatLeaseRunwayTests.Entry(jobId, state: InFlightJobState.Finalizing);
-        entry.Descriptor = Descriptor;
+        entry.Descriptor = descriptor ?? Descriptor;
         entry.Completion = failed
             ? new ExecutionCompletion(CompletionKind.Failed)
             {
                 Reason = EventReason.UnhandledException,
-                HandlerException = new InvalidOperationException("503 from the carrier"),
+                ReasonMessage = "503 from the carrier",
+                HandlerException = thrown ?? new InvalidOperationException("503 from the carrier"),
             }
             : new ExecutionCompletion(CompletionKind.Succeeded);
         registry.TryAdd(entry);
@@ -962,6 +1033,12 @@ public sealed class WorkerFinalizerTests
 
         public ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct) =>
             throw new NotSupportedException();
+    }
+
+    // Its message is formatted from what the attempt has disposed by the time the finalizer logs.
+    private sealed class MessageReadTooLate : Exception
+    {
+        public override string Message => throw new ObjectDisposedException("the attempt's services");
     }
 
     private sealed class RecordingLogger : ILogger

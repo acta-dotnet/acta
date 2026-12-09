@@ -63,8 +63,14 @@ internal static class JobDefinitionRegistration
     /// </summary>
     public const int MaxRateNameLength = 128;
 
-    /// <summary>A parseable backoff expression that fits its column.</summary>
-    public static bool IsBackoff(string value) => Backoff.TryParse(value, out _) && value.Length <= ActaTextLimits.DefinitionBackoff;
+    /// <summary>
+    /// A parseable backoff expression that fits its column, with a delay a retry can compute: at most <c>INT</c> whole
+    /// seconds, the generator's ceiling for a declared one.
+    /// </summary>
+    public static bool IsBackoff(string value) =>
+        Backoff.TryParse(value, out var backoff)
+        && backoff.MaxDelay <= TimeSpan.FromSeconds(int.MaxValue)
+        && value.Length <= ActaTextLimits.DefinitionBackoff;
 
     /// <summary>A runbook URL that fits its ASCII column whole: printable ASCII, never truncated.</summary>
     public static bool IsRunbookUrl(string value) => IsPrintableAscii(value, TextLimits.RunbookUrl);
@@ -186,10 +192,10 @@ internal static class JobDefinitionRegistration
         }
 
         var executionTimeout = descriptor.ExecutionTimeoutSeconds ?? DefaultExecutionTimeoutSeconds;
-        if (executionTimeout > MaxExecutionTimeoutSeconds)
+        if (executionTimeout is < 1 or > MaxExecutionTimeoutSeconds)
         {
             throw Invalid(
-                $"declares an ExecutionTimeout of {executionTimeout} seconds: the ceiling is {MaxExecutionTimeoutSeconds} seconds."
+                $"declares an ExecutionTimeout of {executionTimeout} seconds: it must be between 1 and {MaxExecutionTimeoutSeconds} seconds."
             );
         }
         var contract = ContractOf(descriptor);
