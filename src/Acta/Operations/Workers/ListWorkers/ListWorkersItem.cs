@@ -37,7 +37,7 @@ public sealed class ListWorkersItem
     /// <summary>The worker's operating-system process id, when it reported one.</summary>
     public int? ProcessId { get; init; }
 
-    /// <summary>How many jobs the worker runs at once.</summary>
+    /// <summary>The most jobs the worker runs at once.</summary>
     public int MaxConcurrentExecutors { get; init; }
 
     /// <summary>When the worker last sent a heartbeat, in UTC.</summary>

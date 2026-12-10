@@ -33,7 +33,7 @@ public static class LocalDatabase
         // Quiet framework logs to Warning so the demo's own output stands out.
         jobs.Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
 
-        // Cap executors so a burst doesn't exhaust a dev box's connection slots; production sizes to its database.
+        // Cap executors so a burst doesn't exhaust a dev box's connection slots; production leaves the number unset.
         jobs.ConfigureOptions(o => o.MaxConcurrentExecutors = 4);
 
         if (IsSqlite(provider))

@@ -13,13 +13,14 @@ internal sealed class InFlightJobRegistry
     private readonly ConcurrentDictionary<(long JobId, long ExecutionNumber), InFlightJob> _entries = new();
     private int _count;
     private long _handlerEmaTicks = -1;
+    private long _handlersFinished;
 
     public InFlightJobRegistry(JobsOptions options)
     {
         var executors = options.MaxConcurrentExecutors;
         MaxPrefetch = Math.Clamp(options.Advanced.PrefetchSlots, 0, Math.Min(executors, 64));
         var totalPermits = executors + MaxPrefetch;
-        Permits = new SemaphoreSlim(executors, totalPermits);
+        Permits = new SemaphoreSlim(options.InitialConcurrentExecutors, totalPermits);
         Claimed = Channel.CreateBounded<InFlightJob>(new BoundedChannelOptions(totalPermits) { SingleWriter = true, SingleReader = false });
         // Room for a full batch and the executors behind it, so a batch can grow while the finalizers write.
         Completed = Channel.CreateBounded<InFlightJob>(
@@ -36,6 +37,9 @@ internal sealed class InFlightJobRegistry
     /// </summary>
     public long HandlerEmaTicks => Volatile.Read(ref _handlerEmaTicks);
 
+    /// <summary>Handlers that have run to their end on this worker, whatever their outcome.</summary>
+    public long HandlersFinished => Interlocked.Read(ref _handlersFinished);
+
     /// <summary>Records one completed handler's elapsed <see cref="System.Diagnostics.Stopwatch"/> ticks.</summary>
     public void RecordHandlerDuration(long elapsedTicks)
     {
@@ -43,11 +47,13 @@ internal sealed class InFlightJobRegistry
         var prev = Volatile.Read(ref _handlerEmaTicks);
         var next = prev < 0 ? sample : prev + ((sample - prev) >> 3);
         Volatile.Write(ref _handlerEmaTicks, next);
+        Interlocked.Increment(ref _handlersFinished);
     }
 
     /// <summary>
     /// One per entry from its claim until its executor lets it go, so claiming never outruns the executors: a claim
-    /// takes a row only for a free executor.
+    /// takes a row only for a free executor. A worker left at its default executors starts with fewer permits than its
+    /// most, and the claimer adds and removes them as it changes the executors in use.
     /// </summary>
     public SemaphoreSlim Permits { get; }
 

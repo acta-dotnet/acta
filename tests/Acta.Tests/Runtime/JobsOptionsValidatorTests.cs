@@ -262,6 +262,16 @@ public sealed class JobsOptionsValidatorTests
     }
 
     [Fact]
+    public void A_worker_given_no_number_starts_below_its_most_and_one_given_a_number_starts_at_it()
+    {
+        var unset = new JobsOptions();
+        var set = new JobsOptions { MaxConcurrentExecutors = 200 };
+
+        Assert.True(unset.InitialConcurrentExecutors < unset.MaxConcurrentExecutors);
+        Assert.Equal(200, set.InitialConcurrentExecutors);
+    }
+
+    [Fact]
     public void Advanced_section_binds_from_configuration()
     {
         var options = new JobsOptions();
@@ -282,6 +292,7 @@ public sealed class JobsOptionsValidatorTests
         config.Bind(options);
 
         Assert.Equal(16, options.MaxConcurrentExecutors);
+        Assert.Equal(16, options.InitialConcurrentExecutors);
         Assert.Equal(TimeSpan.FromSeconds(10), options.Advanced.HeartbeatInterval);
         Assert.Equal(TimeSpan.FromSeconds(40), options.Advanced.LeaseTtl);
         Assert.Equal(TimeSpan.FromSeconds(70), options.Advanced.WorkerDeadAfter);

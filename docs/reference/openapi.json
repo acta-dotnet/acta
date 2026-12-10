@@ -12267,7 +12267,7 @@
           },
           "maxConcurrentExecutors": {
             "type": "integer",
-            "description": "How many jobs the worker runs at once.",
+            "description": "The most jobs the worker runs at once.",
             "format": "int32"
           },
           "lastSeenAtUtc": {
@@ -14394,7 +14394,7 @@
           },
           "maxConcurrentExecutors": {
             "type": "integer",
-            "description": "How many jobs the worker runs at once.",
+            "description": "The most jobs the worker runs at once.",
             "format": "int32"
           },
           "lastSeenAtUtc": {

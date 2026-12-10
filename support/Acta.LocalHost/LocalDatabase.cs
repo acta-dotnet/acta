@@ -22,14 +22,17 @@ public static class LocalDatabase
     /// embedded default so a freshly cloned sample runs with no server or connection string).
     /// <paramref name="schema"/> overrides configuration key <c>Acta:Schema</c>, which otherwise falls
     /// back to the provider's default <c>acta</c> schema; <paramref name="applyMigrations"/> runs the DDL
-    /// on startup (the lab passes false on spawned workers so only one process migrates).
+    /// on startup (the lab passes false on spawned workers so only one process migrates);
+    /// <paramref name="capExecutors"/> holds each worker to four executors (the lab passes false so its workers
+    /// run the product's default).
     /// </summary>
     public static IActaBuilder UseLocalDatabase(
         this IActaBuilder jobs,
         IConfiguration configuration,
         string? schema = null,
         string? provider = null,
-        bool applyMigrations = true
+        bool applyMigrations = true,
+        bool capExecutors = true
     )
     {
         provider = string.IsNullOrWhiteSpace(provider) ? ResolveProvider(configuration) : provider;
@@ -39,8 +42,11 @@ public static class LocalDatabase
         // Quiet framework logs to Warning so each program's own output stands out.
         jobs.Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
 
-        // Cap executors so a burst doesn't exhaust a dev box's connection slots; production sizes to its database.
-        jobs.ConfigureOptions(o => o.MaxConcurrentExecutors = 4);
+        // Cap executors so a burst doesn't exhaust a dev box's connection slots; production leaves the number unset.
+        if (capExecutors)
+        {
+            jobs.ConfigureOptions(o => o.MaxConcurrentExecutors = 4);
+        }
 
         if (IsSqlite(provider))
         {

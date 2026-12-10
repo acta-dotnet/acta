@@ -106,7 +106,7 @@ function renderRunReadout() {
     `<div><span class="rk">Workload</span><b>${config.label}</b></div>` +
     `<div><span class="rk">Jobs</span><b>${number(el("sel-load").value)}</b></div>` +
     `<div><span class="rk">Processes</span><b>${number(el("sel-workers").value)}</b></div>` +
-    `<div><span class="rk">Executors</span><b>${currentState ? `${currentState.executorsPerWorker} per worker` : "…"}</b></div>`;
+    `<div><span class="rk">Executors</span><b>${currentState ? `up to ${currentState.executorsPerWorker} per worker` : "…"}</b></div>`;
 }
 
 function buildRunSpec() {

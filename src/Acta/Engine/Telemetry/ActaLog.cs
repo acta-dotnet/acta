@@ -99,6 +99,9 @@ internal static partial class ActaLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Acta worker started in namespace ({ActaNamespace}) ({ActaDetail}).")]
     public static partial void WorkerStarted(ILogger log, string actaNamespace, string actaDetail);
 
+    [LoggerMessage(Message = "Acta worker in namespace ({ActaNamespace}) changed its executors ({ActaDetail}).")]
+    public static partial void WorkerExecutorsChanged(ILogger log, LogLevel level, string actaNamespace, string actaDetail);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Acta: enqueue-only process; no workers registered.")]
     public static partial void EnqueueOnlyProcess(ILogger log);
 

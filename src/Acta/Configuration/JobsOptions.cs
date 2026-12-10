@@ -19,12 +19,27 @@ public sealed class JobsOptions
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(90);
 
     /// <summary>
-    /// Maximum number of concurrent in-flight executions per worker. Each <c>AddWorker(...)</c> in a process is its own
-    /// worker with this many executors, so a process running two workers runs up to twice as many. Default
-    /// <c>clamp(ProcessorCount * 4, 8, 64)</c>: IO-bound oversubscription with a small-container floor
-    /// and an ADO.NET-pool-friendly ceiling. Fixed at startup; not autoscaled.
+    /// The most handlers one worker runs at once. Each <c>AddWorker(...)</c> in a process is its own worker with this
+    /// many executors, so a process running two workers runs up to twice as many. A worker given a number runs that
+    /// many from its start. Left unset, the most is <c>clamp(ProcessorCount * 16, 32, 256)</c> and the worker starts
+    /// with <c>clamp(ProcessorCount * 4, 8, 64)</c>: it doubles its executors while every claim comes back full and
+    /// the doubling finishes a fifth more handlers a second, and returns to the start when it runs out of work.
     /// </summary>
-    public int MaxConcurrentExecutors { get; set; } = Math.Clamp(Environment.ProcessorCount * 4, 8, 64);
+    public int MaxConcurrentExecutors
+    {
+        get;
+        set
+        {
+            field = value;
+            InitialConcurrentExecutors = value;
+        }
+    } = Math.Clamp(Environment.ProcessorCount * 16, 32, 256);
+
+    /// <summary>
+    /// The executors a worker starts with. Setting <see cref="MaxConcurrentExecutors"/> sets this too, which is how a
+    /// worker given a number keeps it; a test that wants the two apart sets this one second.
+    /// </summary>
+    internal int InitialConcurrentExecutors { get; set; } = Math.Clamp(Environment.ProcessorCount * 4, 8, 64);
 
     private string? _environmentName = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
         ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")

@@ -514,10 +514,13 @@ for production deployments, not for an evaluation.
 - Set `JobsOptions.DeploymentVersion` (in `ConfigureOptions`) to a build id or git SHA, or let it default to the entry assembly's informational version. Builds must differ in it to be told apart: an app that is `1.0.0` on every build is one version to Acta.
 - Keep `Advanced.HeartbeatInterval` identical across replicas of a namespace; the lease and dead-worker windows
   derive from it.
-- Size total handler concurrency as `processes * workers per process * MaxConcurrentExecutors` (one
-  worker per `AddWorker(...)`), then validate against database capacity and downstream systems.
-- On CockroachDB and YugabyteDB, set `MaxConcurrentExecutors` from what the cluster sustains. Its default follows
-  the host's processors (four per processor, at most 64), and every handler write goes through the cluster's
+- Leave `MaxConcurrentExecutors` unset unless [Worker count and executor count](#worker-count-and-executor-count)
+  names your case: a worker left unset finds its own executor count. The most handlers a namespace runs at once is
+  `processes * workers per process * MaxConcurrentExecutors` (one worker per `AddWorker(...)`); hold a downstream
+  system's limit with the job's `ConcurrencyLimit` or `RateLimit`, which count across every worker.
+- On CockroachDB and YugabyteDB, set `MaxConcurrentExecutors` from what the cluster sustains. A worker left unset
+  follows the host's processors (it starts with four executors per processor, at most 64, and may reach four times
+  that), and every handler write goes through the cluster's
   consensus, so handlers beyond the cluster's write capacity queue inside the database until their commands time
   out. The fences and retries keep that correct, and it is slow: in the rc.16 release run, eight workers at 64
   executors ran 512 handlers against one YugabyteDB node that sustained about 75 jobs a second, and handler writes
@@ -757,19 +760,37 @@ at 24 and 32. Size a namespace by its work (peak jobs per second times average h
 divided by executors per worker) plus a spare for a crash or a deploy, and when it needs more than 16
 workers, split its work across a second namespace, which has a claim head of its own.
 
-`MaxConcurrentExecutors` is per worker, and every `AddWorker(...)` in a process is its own worker: a process
-running two workers at 32 executors has up to 64 executions in flight. If you run 6 replicas of a
-namespace with 16 executors each, the namespace can have up to 96 handlers in flight before downstream
-throttles or job-level limits apply.
+Leave `MaxConcurrentExecutors` unset. A worker left unset starts with four executors per processor, from 8 to 64,
+and may reach four times that, from 32 to 256:
 
-Tune together:
+- After a window in which every claim came back full, it doubles its executors. A window is two seconds, or two
+  handler runs when that is longer.
+- It keeps a doubling that finished a fifth more handlers a second. One that did not is taken back at the next
+  window, because the limit is elsewhere: the database, the connection pool, or the processors. The next doubling
+  then waits five windows, and twice as many after each one taken back in a row.
+- When a claim finds nothing and fewer than half its starting executors are busy, it returns to the start.
+- Each change logs one line, `changed its executors`, with the count before, the count after and the reason: a
+  doubling or a return to the start at Debug, a doubling taken back at Information.
 
-- `MaxConcurrentExecutors`: handler concurrency per worker, and the most rows one claim takes.
-- Database connection pool size.
-- Downstream rate limits and idempotency guarantees.
+The count is per worker, and every `AddWorker(...)` in a process is its own worker: two workers in a process each
+find their own count, and six replicas of a namespace run up to six times one worker's most before job-level limits
+apply.
 
-Raise concurrency in steps and watch database CPU, lock waits, connection pool pressure, job
-latency, failure rate, and downstream saturation.
+A worker given `MaxConcurrentExecutors` runs that many executors from its start and keeps them. Give one a number
+in these cases:
+
+- **One job at a time**: `MaxConcurrentExecutors = 1` on the namespace's only worker is the developer guide's
+  [best-effort serial dispatch](./developer-guide.md#ordering-and-exclusion).
+- **CockroachDB and YugabyteDB**: set it from what the cluster sustains ([Production checklist](#production-checklist)).
+- **Handlers that run for minutes**: the rule judges by handlers that finish, so each doubling then takes two
+  handler runs.
+
+A downstream system's limit belongs on the job: `[Job(ConcurrencyLimit = N)]` and `RateLimit` count across every
+worker of the namespace, where a worker's number multiplies with each replica. The connection pool bounds a worker
+too: a doubling the pool cannot serve finishes no more handlers and is taken back, so raise the pool's maximum where
+a worker should go higher.
+
+Watch database CPU, lock waits, connection pool pressure, job latency, failure rate, and downstream saturation.
 
 ### Database server settings
 
@@ -892,7 +913,7 @@ startup.
 
 ### Logs
 
-- Acta logs failures, misconfigurations and rare events, never a line per successful job. Its one Debug line is the stack trace of the exception a retried attempt threw.
+- Acta logs failures, misconfigurations and rare events, never a line per successful job. At Debug it logs the stack trace of the exception a retried attempt threw, and a worker's routine change of executors ([Worker count and executor count](#worker-count-and-executor-count)).
 - Every field Acta adds to a line starts with `Acta`, so none clashes with your own fields. Every line of an attempt, your handler's included, carries `ActaJobId`, `ActaJobRef` (the ref the dashboard and the API show), `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, `ActaCorrelationKey` when the job has one, and `ActaLedger`, the ledger's name, when the ledger has one. A line about a job names it by its ref in the message (`job (job_...)`), so a ref taken from a line opens the job in the dashboard, the API and `jobs info`. On a named ledger `ActaJobRef` and `ActaAlertRef` hold the address, so their value changes when the ledger is named; `ActaJobId` does not.
 - With no Slack channel, alerts arrive as `Acta alert` lines carrying `ActaAlertRef`, `ActaJobRef`, and `ActaAlertKind`, so log-based alert rules can route on them.
 - An outage downstream of your handlers logs one Warning per failed attempt. While the job retries, the Warning names the exception's type and message, `threw on attempt (2 of 5, TimeoutException: The operation has timed out.); the job retries in 30000ms.`, and the stack trace follows at Debug; the attempt that ends the job warns with its stack trace. To quiet a storm without losing Acta's own errors, raise the category:
