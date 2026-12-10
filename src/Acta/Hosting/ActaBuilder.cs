@@ -330,11 +330,7 @@ internal sealed class WorkerBuilder : IWorkerBuilder
             );
         }
 
-        // Same inference rule as [Schedule]: single token starting with a digit or 'P'/'p' is an interval; else cron.
-        var kind =
-            !trimmed.Contains(' ', StringComparison.Ordinal) && (trimmed[0] is 'P' or 'p' || char.IsDigit(trimmed[0]))
-                ? ScheduleExpressionKindCode.Interval
-                : ScheduleExpressionKindCode.Cron;
+        var kind = NextOccurrenceCalculator.InferKind(trimmed);
 
         if (kind == ScheduleExpressionKindCode.Interval)
         {

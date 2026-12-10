@@ -123,10 +123,15 @@ internal sealed class QueryReader(HttpRequest request)
         : bool.TryParse(text, out var value) ? value
         : Malformed<bool>(name, "boolean");
 
+    // ISO-8601 and nothing else: a date, or a date and a time with an optional Z or offset, read as UTC when it names
+    // no zone. A general parse reads 11.12.2026 as 12 November and answers another day's rows with no refusal.
+    private static readonly string[] InstantFormats = ["yyyy-MM-dd", "yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
+
     public DateTime? DateTime(string name) =>
         Text(name) is not { } text ? null
-        : System.DateTime.TryParse(
+        : System.DateTime.TryParseExact(
             text,
+            InstantFormats,
             CultureInfo.InvariantCulture,
             DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
             out var value

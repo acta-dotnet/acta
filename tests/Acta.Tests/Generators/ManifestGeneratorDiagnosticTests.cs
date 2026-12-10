@@ -2085,6 +2085,7 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("0 0 * * 1#2")]
     [InlineData("0 0 ? * 1")]
     [InlineData("@daily")]
+    [InlineData("0\\t8\\t*\\t*\\t*")]
     [InlineData("PT5M")]
     [InlineData("P1D")]
     [InlineData("P30D")]
@@ -2093,6 +2094,7 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("10s")]
     [InlineData("1s")]
     [InlineData("1.5h")]
+    [InlineData("1.13s")]
     public void Valid_schedule_expressions_produce_no_diagnostics(string expression)
     {
         var result = RunGenerator(

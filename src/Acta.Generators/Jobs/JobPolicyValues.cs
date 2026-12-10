@@ -324,7 +324,14 @@ internal static class BackoffExpressionValidator
             i++;
         }
 
-        if (i == 0 || i == s.Length || s[0] == '.' || s[i - 1] == '.' || !TryNumber(s.Substring(0, i), out var number))
+        // Decimal, as the runtime's DurationSyntax.ParseHuman: 1.13s is 1,130 ms exactly, where a double falls short.
+        if (
+            i == 0
+            || i == s.Length
+            || s[0] == '.'
+            || s[i - 1] == '.'
+            || !decimal.TryParse(s.Substring(0, i), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
+        )
         {
             error = new Error(ErrorKind.Invalid);
             return false;
@@ -335,19 +342,19 @@ internal static class BackoffExpressionValidator
             switch (s.Substring(i))
             {
                 case "ms":
-                    span = TimeSpan.FromMilliseconds(number);
+                    span = new TimeSpan((long)(number * TimeSpan.TicksPerMillisecond));
                     return true;
                 case "s":
-                    span = TimeSpan.FromSeconds(number);
+                    span = new TimeSpan((long)(number * TimeSpan.TicksPerSecond));
                     return true;
                 case "m":
-                    span = TimeSpan.FromMinutes(number);
+                    span = new TimeSpan((long)(number * TimeSpan.TicksPerMinute));
                     return true;
                 case "h":
-                    span = TimeSpan.FromHours(number);
+                    span = new TimeSpan((long)(number * TimeSpan.TicksPerHour));
                     return true;
                 case "d":
-                    span = TimeSpan.FromDays(number);
+                    span = new TimeSpan((long)(number * TimeSpan.TicksPerDay));
                     return true;
                 case var unit:
                     error = new Error(IsCalendarOrUpperUnit(unit) ? ErrorKind.InvalidUnit : ErrorKind.Invalid, unit);

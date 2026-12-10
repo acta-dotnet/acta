@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Acta.Testing;
 using Acta.Tests.AspNetCore.Fakes;
@@ -195,6 +196,14 @@ public sealed class CliScheduleTests
             { [.. Upsert, "--expire-after", "soon"], ExpireAfterRule },
             { [.. Upsert, "--start", "soon"], "Flag '--start' requires an ISO-8601 UTC timestamp (e.g. '2027-01-01T00:00:00Z')." },
             { [.. Upsert, "--end", "later"], "Flag '--end' requires an ISO-8601 UTC timestamp (e.g. '2028-01-01T00:00:00Z')." },
+            // A date an operator's own culture writes: read loosely, 11.12.2026 is 12 November.
+            { [.. Upsert, "--start", "11.12.2026"], "Flag '--start' requires an ISO-8601 UTC timestamp (e.g. '2027-01-01T00:00:00Z')." },
+            { [.. Upsert, "--start", "12/11/2026"], "Flag '--start' requires an ISO-8601 UTC timestamp (e.g. '2027-01-01T00:00:00Z')." },
+            { [.. Upsert, "--end", "Jan 1 2028"], "Flag '--end' requires an ISO-8601 UTC timestamp (e.g. '2028-01-01T00:00:00Z')." },
+            {
+                [.. Upsert, "--end", "2028-01-01 00:00:00"],
+                "Flag '--end' requires an ISO-8601 UTC timestamp (e.g. '2028-01-01T00:00:00Z')."
+            },
         };
 
     private const string ExpireAfterRule =
@@ -245,6 +254,21 @@ public sealed class CliScheduleTests
         Assert.Equal(TimeSpan.FromMinutes(10), upsert.Schedule.ExpireAfter);
         // A timestamp with no offset is read as UTC, whatever zone the operator's machine is in.
         Assert.Equal(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero), upsert.Schedule.StartAtUtc);
+    }
+
+    [Theory]
+    [InlineData("2027-03-01", "2027-03-01T00:00:00.0000000+00:00")]
+    [InlineData("2027-03-01T08:30", "2027-03-01T08:30:00.0000000+00:00")]
+    [InlineData("2027-03-01T08:30:15Z", "2027-03-01T08:30:15.0000000+00:00")]
+    [InlineData("2027-03-01T08:30:15.25Z", "2027-03-01T08:30:15.2500000+00:00")]
+    [InlineData("2027-03-01T08:30:15+02:00", "2027-03-01T06:30:15.0000000+00:00")]
+    [InlineData("2027-03-01T08:30-05:00", "2027-03-01T13:30:00.0000000+00:00")]
+    public void A_start_or_end_is_an_iso_8601_date_or_timestamp_read_as_utc(string written, string instant)
+    {
+        Assert.True(CliCommandParser.TryParse([.. Upsert, "--start", written, "--end", written], out var command, out var error), error);
+
+        Assert.Equal(instant, command.Schedule!.StartAtUtc?.ToString("O", CultureInfo.InvariantCulture));
+        Assert.Equal(instant, command.Schedule.EndBeforeUtc?.ToString("O", CultureInfo.InvariantCulture));
     }
 
     [Fact]

@@ -331,10 +331,7 @@ internal sealed class UpsertScheduleHandler(
                 throw new ArgumentException("Expression must contain ASCII characters only.", nameof(request));
             }
 
-            expressionKind =
-                expression.IndexOf(' ', StringComparison.Ordinal) < 0 && (expression[0] is 'P' or 'p' || char.IsDigit(expression[0]))
-                    ? ScheduleExpressionKindCode.Interval
-                    : ScheduleExpressionKindCode.Cron;
+            expressionKind = NextOccurrenceCalculator.InferKind(expression);
 
             if (expressionKind == ScheduleExpressionKindCode.Interval)
             {

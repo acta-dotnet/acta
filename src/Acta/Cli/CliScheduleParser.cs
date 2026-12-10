@@ -459,9 +459,14 @@ internal static class CliScheduleParser
         }
     }
 
+    // ISO-8601 and nothing else: a date, or a date and a time with an optional Z or offset, read as UTC when it names
+    // no zone. A general parse reads 11.12.2026 as 12 November and starts the schedule a month early.
+    private static readonly string[] InstantFormats = ["yyyy-MM-dd", "yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
+
     private static bool TryParseUtcInstant(string raw, out DateTimeOffset instant) =>
-        DateTimeOffset.TryParse(
+        DateTimeOffset.TryParseExact(
             raw.Trim(),
+            InstantFormats,
             CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
             out instant

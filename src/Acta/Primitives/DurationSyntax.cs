@@ -24,20 +24,22 @@ internal static class DurationSyntax
             throw new FormatException($"'{text}' is not a valid duration.");
         }
 
-        var number = double.Parse(s[..i], CultureInfo.InvariantCulture);
         try
         {
-            return s[i..] switch
+            // Decimal, not double: 1.13s is 1,130 ms exactly, where a double's product falls a tick short of it.
+            var number = decimal.Parse(s[..i], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+            var ticksPerUnit = s[i..] switch
             {
-                "ms" => TimeSpan.FromMilliseconds(number),
-                "s" => TimeSpan.FromSeconds(number),
-                "m" => TimeSpan.FromMinutes(number),
-                "h" => TimeSpan.FromHours(number),
-                "d" => TimeSpan.FromDays(number),
+                "ms" => TimeSpan.TicksPerMillisecond,
+                "s" => TimeSpan.TicksPerSecond,
+                "m" => TimeSpan.TicksPerMinute,
+                "h" => TimeSpan.TicksPerHour,
+                "d" => TimeSpan.TicksPerDay,
                 var unit => throw new FormatException(
                     $"Unit '{unit}' is not valid. Use '1m' for minutes. (Acta durations have no calendar units.)"
                 ),
             };
+            return new TimeSpan((long)(number * ticksPerUnit));
         }
         catch (OverflowException)
         {

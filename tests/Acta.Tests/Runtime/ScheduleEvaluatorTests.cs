@@ -737,6 +737,30 @@ public class ScheduleEvaluatorTests
         }
     }
 
+    [Theory]
+    [InlineData("5m", ScheduleExpressionKindCode.Interval)]
+    [InlineData("PT5M", ScheduleExpressionKindCode.Interval)]
+    [InlineData("p1d", ScheduleExpressionKindCode.Interval)]
+    [InlineData("0 7 * * *", ScheduleExpressionKindCode.Cron)]
+    [InlineData("0\t7\t*\t*\t*", ScheduleExpressionKindCode.Cron)]
+    [InlineData("0 7\t* * *", ScheduleExpressionKindCode.Cron)]
+    [InlineData("@daily", ScheduleExpressionKindCode.Cron)]
+    public void One_token_starting_with_a_digit_or_p_is_an_interval_and_fields_part_at_any_whitespace(
+        string expression,
+        ScheduleExpressionKindCode kind
+    )
+    {
+        Assert.Equal(kind, NextOccurrenceCalculator.InferKind(expression));
+        if (kind == ScheduleExpressionKindCode.Cron)
+        {
+            var asked = new DateTime(2027, 3, 1, 12, 0, 0, DateTimeKind.Utc);
+            Assert.Equal(
+                NextOccurrenceCalculator.ParseCron(expression == "@daily" ? "@daily" : "0 7 * * *").GetNextOccurrence(asked),
+                NextOccurrenceCalculator.ParseCron(expression).GetNextOccurrence(asked)
+            );
+        }
+    }
+
     [Fact]
     public void An_interval_finer_than_a_millisecond_is_rejected()
     {

@@ -20,6 +20,16 @@ internal static class NextOccurrenceCalculator
     private const int MaxWindowHops = 10_000;
 
     /// <summary>
+    /// Whether a trimmed, non-empty <paramref name="expression"/> is an interval or a cron: one token starting with a
+    /// digit (<c>5m</c>) or <c>P</c>/<c>p</c> (<c>PT5M</c>) is an interval, and anything else is a cron. A token ends at
+    /// any whitespace, as a cron's fields do: a cron written with tabs is still a cron.
+    /// </summary>
+    internal static ScheduleExpressionKindCode InferKind(string expression) =>
+        !expression.Any(char.IsWhiteSpace) && (expression[0] is 'P' or 'p' || char.IsDigit(expression[0]))
+            ? ScheduleExpressionKindCode.Interval
+            : ScheduleExpressionKindCode.Cron;
+
+    /// <summary>
     /// Parses an interval expression to a <see cref="TimeSpan"/>: the human duration syntax (<c>5m</c>,
     /// <c>10s</c>) or ISO 8601 in days and smaller (<c>PT5M</c>, <c>P1D</c>). A <c>P</c>/<c>p</c> prefix routes to
     /// <see cref="XmlConvert.ToTimeSpan"/>; everything else is the human form. An interval is one fixed length, so a

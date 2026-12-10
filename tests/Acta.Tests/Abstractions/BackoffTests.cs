@@ -1,3 +1,4 @@
+using System.Globalization;
 using Xunit;
 
 namespace Acta.Tests.Abstractions;
@@ -118,6 +119,22 @@ public sealed class BackoffTests
     {
         Assert.Equal(TimeSpan.FromDays(90), DurationSyntax.ParseHuman("90d"));
         Assert.Equal(TimeSpan.Zero, DurationSyntax.ParseHuman("0d"));
+    }
+
+    [Fact]
+    public void A_decimal_duration_is_the_exact_number_of_its_unit()
+    {
+        // Every whole millisecond up to ten seconds, written in seconds: a double's product falls a tick short of some.
+        for (var ms = 0; ms <= 10_000; ms++)
+        {
+            var written = (ms / 1000m).ToString(CultureInfo.InvariantCulture) + "s";
+            Assert.Equal(TimeSpan.FromMilliseconds(ms), DurationSyntax.ParseHuman(written));
+        }
+
+        Assert.Equal(TimeSpan.FromMilliseconds(1130), NextOccurrenceCalculator.ParseInterval("1.13s"));
+        Assert.Equal(TimeSpan.FromSeconds(66), DurationSyntax.ParseHuman("1.1m"));
+        Assert.Equal(TimeSpan.FromMinutes(90), DurationSyntax.ParseHuman("1.5h"));
+        Assert.Equal(new TimeSpan(5_000), DurationSyntax.ParseHuman("0.5ms"));
     }
 
     [Fact]

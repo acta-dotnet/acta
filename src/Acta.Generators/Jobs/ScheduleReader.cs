@@ -155,12 +155,13 @@ internal static class ScheduleReader
 
     /// <summary>
     /// A single-token expression starting with a digit (human form, e.g. `5m`) or `P`/`p` (ISO 8601, e.g.
-    /// `PT5M`/`P1D`) is an interval; a space-separated or macro expression (e.g. `0 5 * * *`, `@daily`) is cron.
+    /// `PT5M`/`P1D`) is an interval; an expression of several fields or a macro (e.g. `0 5 * * *`, `@daily`) is cron.
+    /// Fields part at any whitespace, as the runtime's <c>NextOccurrenceCalculator.InferKind</c> reads them.
     /// </summary>
     internal static string InferExpressionKindName(string expression)
     {
         var e = expression.Trim();
-        return e.Length > 0 && e.IndexOf(' ') < 0 && (e[0] is 'P' or 'p' || char.IsDigit(e[0])) ? "Interval" : "Cron";
+        return e.Length > 0 && !e.Any(char.IsWhiteSpace) && (e[0] is 'P' or 'p' || char.IsDigit(e[0])) ? "Interval" : "Cron";
     }
 
     /// <summary>
