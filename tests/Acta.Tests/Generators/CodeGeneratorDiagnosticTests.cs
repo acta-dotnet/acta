@@ -25,7 +25,7 @@ public class CodeGeneratorDiagnosticTests
         var compilation = CSharpCompilation.Create(
             "Acta.Tests",
             [CSharpSyntaxTree.ParseText(source)],
-            referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
+            referencePaths.Select(p => TestReferences.FromFile(p)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 
@@ -471,7 +471,7 @@ public class CodeGeneratorDiagnosticTests
             )
             {
                 typeof(JobAttribute).Assembly.Location,
-            }.Select(p => MetadataReference.CreateFromFile(p)),
+            }.Select(p => TestReferences.FromFile(p)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 

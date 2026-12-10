@@ -54,6 +54,23 @@ public sealed class JobContextWaitTimeoutTests
     }
 
     [Fact]
+    public async Task A_signal_wait_bounded_by_an_instant_reports_the_signal_or_the_timeout()
+    {
+        var until = new DateTimeOffset(2026, 8, 21, 14, 0, 0, TimeSpan.FromHours(2));
+        var signalled = new RecordingJobContext();
+        var expired = new FixedDeadlineContext();
+
+        Assert.True((await signalled.WaitSignalAsync("go", until)).Received);
+        var presence = await signalled.WaitSignalAsync<string>("go", until);
+        Assert.True(presence.Received);
+        Assert.False(presence.HasValue);
+        Assert.True((await expired.WaitSignalAsync("go", until)).TimedOut);
+        Assert.True((await expired.WaitSignalAsync<string>("go", until)).TimedOut);
+        // The store is handed the instant itself, in UTC.
+        Assert.Equal(["until:go@2026-08-21T12:00:00.0000000Z", "until:go@2026-08-21T12:00:00.0000000Z"], expired.Events);
+    }
+
+    [Fact]
     public async Task A_bounded_child_wait_validates_its_arguments_before_any_store_call()
     {
         var ctx = new RecordingJobContext();

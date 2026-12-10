@@ -186,6 +186,23 @@ public sealed class CalendarDefinitionTests
     }
 
     [Fact]
+    public void A_business_day_source_counts_quarters_from_january_april_july_and_october()
+    {
+        var first = Occurrence("""{"kind":"business-day","timeZone":"UTC","select":"first","period":"quarter","time":"09:00"}""");
+        var last = Occurrence("""{"kind":"business-day","timeZone":"UTC","select":"last","period":"quarter","time":"16:00"}""");
+
+        // Asked from inside a quarter, the first business day is the next quarter's and the last is this quarter's own.
+        Assert.Equal(Utc(4, 1, 9), NextAfter(first, Utc(2, 10, 0)));
+        Assert.Equal(Utc(7, 1, 9), NextAfter(first, Utc(5, 20, 0)));
+        Assert.Equal(Utc(10, 1, 9), NextAfter(first, Utc(9, 30, 0)));
+        // 2028 opens on a Saturday.
+        Assert.Equal(Utc(1, 3, 9, year: 2028), NextAfter(first, Utc(11, 15, 0)));
+        Assert.Equal(Utc(3, 31, 16), NextAfter(last, Utc(2, 10, 0)));
+        Assert.Equal(Utc(6, 30, 16), NextAfter(last, Utc(5, 20, 0)));
+        Assert.Equal(Utc(12, 31, 16), NextAfter(last, Utc(12, 1, 0)));
+    }
+
+    [Fact]
     public void At_opening_fires_at_each_window_start_and_a_union_merges_sources()
     {
         var openings = Occurrence($$"""{"kind":"at-opening","availability":{{OfficeHours}}}""");
@@ -327,6 +344,28 @@ public sealed class CalendarDefinitionTests
     )]
     [InlineData("""{"kind":"subtraction","from":{"kind":"union","of":[]},"minus":5}""", "$.from.of: list at least one operand.")]
     [InlineData("""[1,2]""", "$: a definition is an object with a kind.")]
+    [InlineData("""{"kind":5}""", "$.kind: a definition names its kind.")]
+    [InlineData(
+        """{"kind":"lunar"}""",
+        "$.kind: 'lunar' is not an availability kind; use one of weekly-availability, union, intersection, subtraction"
+    )]
+    [InlineData("""{"kind":"weekly-availability","weekly":[5]}""", "$.weekly[0]: a weekly rule is an object with days and windows.")]
+    [InlineData(
+        """{"kind":"weekly-availability","weekly":[{"days":["Monday"],"windows":[["09:00","10:00"]]}],"excludedRanges":[5]}""",
+        "$.excludedRanges[0]: an excluded range is {from, to} as dates or {fromUtc, toUtc} as instants."
+    )]
+    [InlineData(
+        """{"kind":"weekly-availability","weekly":[{"days":["Monday"],"windows":[["09:00","10:00"]]}],"excludedRanges":[{"fromUtc":"2027-01-05T10:00:00Z","toUtc":"2027-01-05T10:00:00Z"}]}""",
+        "$.excludedRanges[0]: toUtc must be after fromUtc."
+    )]
+    [InlineData(
+        """{"kind":"weekly-availability","weekly":[{"days":["Monday"],"windows":[["09:00","10:00"]]}],"excludedRanges":[{"from":"2027-08-02","to":"2027-08-01"}]}""",
+        "$.excludedRanges[0]: to must not be before from."
+    )]
+    [InlineData(
+        """{"kind":"union","of":[{"kind":"weekly-availability","weekly":[{"days":["Monday"],"windows":[["09:00","10:00"]]}]},{"kind":"weekly-availability","weekly":[{"days":["Monday"],"windows":[["09:00","10:00"]]}],"colour":"blue"}]}""",
+        "$.of[1].colour: not a property"
+    )]
     [InlineData(
         """{"kind":"union","timeZone":"UTC","of":[{"kind":"weekly-availability","weekly":[{"days":["Monday"],"windows":[["09:00","10:00"]]}]}]}""",
         "$.timeZone: not a property of this kind."
@@ -561,6 +600,7 @@ public sealed class CalendarDefinitionTests
     [InlineData("month", 24, null, 23)]
     [InlineData("month", 11, "\"Sunday\",\"Monday\"", 10)]
     [InlineData("month", 10, "\"Monday\",\"Thursday\"", 9)]
+    [InlineData("month", 16, "\"Saturday\",\"Sunday\",\"Monday\"", 15)]
     [InlineData("quarter", 15, "\"Monday\"", 14)]
     [InlineData("quarter", 28, "\"Monday\",\"Tuesday\"", 27)]
     public void An_unreachable_business_day_nth_is_refused(string period, int nth, string? days, int max)
@@ -578,6 +618,8 @@ public sealed class CalendarDefinitionTests
     [InlineData("month", 23, null)]
     [InlineData("month", 10, "\"Sunday\",\"Monday\"")]
     [InlineData("month", 9, "\"Monday\",\"Thursday\"")]
+    // A 31-day month that opens on a Saturday holds five of each of its first three weekdays.
+    [InlineData("month", 15, "\"Saturday\",\"Sunday\",\"Monday\"")]
     [InlineData("quarter", 14, "\"Monday\"")]
     [InlineData("quarter", 27, "\"Monday\",\"Tuesday\"")]
     [InlineData("year", 31, "\"Monday\"")]

@@ -128,7 +128,10 @@ public sealed class WorkerExecutorRateAdmissionTests
             fastest = sinceCancel < fastest ? sinceCancel : fastest;
             Assert.False(harness.HandlerRan);
             Assert.Single(harness.RateRequests);
-            Assert.NotEqual(CompletionKind.Succeeded, harness.Completion.Outcome);
+            Assert.Equal(
+                (EventReason.AttemptAborted, "Attempt aborted: the lease or a held lock could no longer be guaranteed."),
+                (harness.Completion.Reason, harness.Completion.EventMessage)
+            );
             Assert.Equal(1, harness.SlotReleases);
         }
 
@@ -155,6 +158,7 @@ public sealed class WorkerExecutorRateAdmissionTests
         Assert.Single(harness.RateRequests);
         Assert.Empty(harness.Submitted);
         Assert.Equal(1, harness.SlotReleases);
+        Assert.Equal(0, harness.Held);
     }
 
     [Fact]
@@ -186,6 +190,7 @@ public sealed class WorkerExecutorRateAdmissionTests
         Assert.False(harness.HandlerRan);
         Assert.Equal(CompletionKind.Cancelled, harness.Completion.Outcome);
         Assert.Equal(EventReason.DeadlineExceeded, harness.Completion.Reason);
+        Assert.Equal("Job passed its deadline before execution started.", harness.Completion.EventMessage);
         Assert.Equal(1, harness.SlotReleases);
     }
 

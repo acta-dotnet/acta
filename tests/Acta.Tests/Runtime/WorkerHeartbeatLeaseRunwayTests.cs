@@ -279,6 +279,19 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     }
 
     [Fact]
+    public void A_hold_renewed_after_its_runway_cancels_the_attempt()
+    {
+        // The renewal committed, then its answer took longer than the hold lasts: the hold may have lapsed already.
+        using var entry = Held(Entry(1, leaseRunway: ClaimRunway));
+        var hold = new LockToken(LockKindCode.Lock, "orders.late", 0, Guid.NewGuid());
+        entry.TrackLock(hold, ClaimRunway);
+
+        entry.ConfirmLocks([hold], TimeSpan.FromSeconds(-1));
+
+        Assert.True(entry.AttemptToken.IsCancellationRequested);
+    }
+
+    [Fact]
     public void A_hold_answered_late_brings_the_deadline_forward_and_its_release_moves_it_back()
     {
         using var entry = Held(Entry(1, leaseRunway: ClaimRunway));
@@ -423,34 +436,39 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     {
         var ct = TestContext.Current.CancellationToken;
         using var unblock = new ManualResetEventSlim(initialState: false);
+        var throwerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var blockerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var siblingCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var throwing = Entry(20, leaseRunway: TimeSpan.FromSeconds(30), state: InFlightJobState.Executing);
         using var blocking = Entry(21, leaseRunway: TimeSpan.FromSeconds(30), state: InFlightJobState.Executing);
         using var sibling = Entry(22, leaseRunway: TimeSpan.FromSeconds(30), state: InFlightJobState.Executing);
+        await using var r1 = throwing.AttemptToken.Register(() =>
+        {
+            throwerEntered.TrySetResult();
+            throw new InvalidOperationException("callback boom");
+        });
+        await using var r2 = blocking.AttemptToken.Register(() =>
+        {
+            blockerEntered.TrySetResult();
+            unblock.Wait(TimeSpan.FromSeconds(10));
+        });
+        await using var r3 = sibling.AttemptToken.Register(siblingCancelled.SetResult);
 
         try
         {
-            await using var r1 = throwing.AttemptToken.Register(static () => throw new InvalidOperationException("callback boom"));
-            await using var r2 = blocking.AttemptToken.Register(() =>
-            {
-                blockerEntered.TrySetResult();
-                unblock.Wait(TimeSpan.FromSeconds(10));
-            });
-            await using var r3 = sibling.AttemptToken.Register(siblingCancelled.SetResult);
-
             var due = TimeSpan.FromMilliseconds(120);
             throwing.ArmTimeout(due);
             blocking.ArmTimeout(due);
             sibling.ArmTimeout(due);
 
-            await Task.WhenAll(blockerEntered.Task, siblingCancelled.Task).WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await Task.WhenAll(throwerEntered.Task, blockerEntered.Task, siblingCancelled.Task).WaitAsync(HangGuard, ct);
             Assert.True(throwing.TimedOut);
             Assert.True(blocking.TimedOut);
             Assert.True(sibling.TimedOut);
         }
         finally
         {
+            // A registration's disposal waits for its running callback, so the blocker is released before any is disposed.
             unblock.Set();
         }
     }

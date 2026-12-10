@@ -27,6 +27,8 @@ public sealed class MigrationHistoryPreflightTests
         // An older worker against a newer database is a supported deployment shape, not drift: the
         // preflight requires what this build ships and ignores everything past it.
         Verify("M20260101000000_init", "M20260102000000_add_flags", "M20260103000000_added_later");
+        // One as long as a baseline's name is still not a baseline: only the _init ending makes one.
+        Verify("M20260101000000_init", "M20260102000000_add_flags", "M20260103000000_more");
     }
 
     [Fact]
@@ -54,6 +56,24 @@ public sealed class MigrationHistoryPreflightTests
         Assert.Contains("M20260102000000_add_flags", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("M20260101000000_init", exception.Message, StringComparison.Ordinal);
         Assert.Contains("docs/reference/schema-sqlite.sql", exception.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "This database is missing migration M20260102000000_add_flags, which this build of Acta ships and requires. Apply it before",
+            exception.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void Several_missing_migrations_are_listed_in_shipped_order()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Verify());
+
+        Assert.StartsWith(
+            "This database is missing migrations M20260101000000_init, M20260102000000_add_flags, which this build of Acta ships and "
+                + "requires. Apply them before",
+            exception.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Theory]
@@ -75,6 +95,8 @@ public sealed class MigrationHistoryPreflightTests
             Assert.DoesNotContain("<app>", message, StringComparison.Ordinal);
             Assert.Contains(applyCall, message, StringComparison.Ordinal);
             Assert.Contains($"docs/reference/schema-{dialectToken}.sql", message, StringComparison.Ordinal);
+            // Only the PostgreSQL provider also serves CockroachDB, which has a script of its own.
+            Assert.Equal(dialectToken == "pg", message.Contains(" (schema-cockroach.sql on CockroachDB)", StringComparison.Ordinal));
         }
     }
 

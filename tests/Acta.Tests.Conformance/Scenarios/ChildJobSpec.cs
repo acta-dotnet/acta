@@ -226,6 +226,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
             Assert.Equal(JobStatusCode.Cancelled, descendant.Status);
             var descendantCancelEvent = await ReadLatestEventAsync(descendantId, EventCode.JobCancelled, ct);
             Assert.Equal(EventReason.ParentCancelled, EventDetail(descendantCancelEvent, "reason"));
+            Assert.Equal("Ancestor job cancelled.", descendantCancelEvent.EventMessage);
             Assert.Equal(1, await CountEventsAsync(descendantId, EventCode.JobCancelled, ct));
         }
 
@@ -249,6 +250,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(JobStatusCode.Cancelled, child.Status);
         var childCancelEvent = await ReadLatestEventAsync(child.Id, EventCode.JobCancelled, ct);
         Assert.Equal(EventReason.ParentCancelled, EventDetail(childCancelEvent, "reason"));
+        Assert.Equal("Ancestor job cancelled.", childCancelEvent.EventMessage);
     }
 
     [Fact(DisplayName = "Parent completion never cascades, and a child that lands afterwards records its outcome on the finished parent")]

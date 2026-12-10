@@ -3,9 +3,9 @@ using Acta;
 namespace TestJobs;
 
 /// <summary>
-/// Handlers exercising <c>MaxInlinePayloadBytes</c> inside a running handler: an oversize variable write must throw
-/// <c>PayloadTooLargeException</c>, since the handler sends it, while a result past the cap is stored, since its body has
-/// already run.
+/// Handlers exercising <c>MaxInlinePayloadBytes</c> inside a running handler: an oversize write of a variable, progress,
+/// or a note's detail must throw <c>PayloadTooLargeException</c>, since the handler sends it, while a result past the cap is
+/// stored, since its body has already run.
 /// </summary>
 public static class PayloadProbes
 {
@@ -21,18 +21,31 @@ public static class PayloadProbes
             }
         });
 
-    /// <summary>Returns "caught" when an oversize variable write was rejected with the expected exception.</summary>
-    [Job("oversize-variable-probe")]
-    public static async Task<string> SetOversizeVariable(JobContext ctx, CancellationToken ct)
+    /// <summary>
+    /// Makes the write its input names with a value past the cap and returns the entry point the refusal names, or
+    /// "stored" when nothing refused it.
+    /// </summary>
+    [Job("oversize-write-probe")]
+    public static async Task<string> MakeOversizeWrite(OversizeWriteInput input, JobContext ctx, CancellationToken ct)
     {
         try
         {
-            await ctx.SetVariableAsync("big", BigValue());
-            return "not-caught";
+            await (
+                input.Write switch
+                {
+                    "variable" => ctx.SetVariableAsync("big", BigValue()),
+                    "variable-payload" => ctx.SetVariableAsync("big", JobPayload.Json(BigValue())),
+                    "variable-factory" => ctx.GetOrSetVariableAsync("big", BigValue),
+                    "progress" => ctx.SetProgressAsync(BigValue()),
+                    "note" => ctx.NoteAsync("A note whose detail is past the cap.", BigValue()),
+                    _ => throw new ArgumentOutOfRangeException(nameof(input), input.Write, "Not a write this probe makes."),
+                }
+            );
+            return "stored";
         }
-        catch (PayloadTooLargeException)
+        catch (PayloadTooLargeException refused)
         {
-            return "caught";
+            return refused.EntryPoint;
         }
     }
 
@@ -51,5 +64,7 @@ public static class PayloadProbes
 }
 
 public sealed record OversizeResultInput(int Length);
+
+public sealed record OversizeWriteInput(string Write);
 
 public sealed record OldThenFailingInput(int Ignored);

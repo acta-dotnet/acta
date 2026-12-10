@@ -39,7 +39,7 @@ public sealed class DurableNameGeneratorTests
             .Split(Path.PathSeparator)
             .Append(typeof(JobContext).Assembly.Location)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(path => MetadataReference.CreateFromFile(path)),
+            .Select(path => TestReferences.FromFile(path)),
     ];
 
     [Fact]

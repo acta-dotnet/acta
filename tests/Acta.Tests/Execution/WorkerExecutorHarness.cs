@@ -57,6 +57,9 @@ internal sealed class WorkerExecutorHarness(
     // The entry RunAsync runs, linked from the worker token as the claimer links it.
     private InFlightJob? _entry;
 
+    // The registry RunAsync's entry is held in, as the claimer holds every claim.
+    private InFlightJobRegistry? _registry;
+
     // The worker state the executor and finalizer read, held here so a fact can retire the definition mid-attempt.
     private readonly WorkerContext _context = new(new WorkerRegistration("harness", null, null, new("default", []), []));
     private readonly ScriptedExecutionStore _store = new(stepOutcome, completionAction, unmatchedRowStatus, replayedStepResult);
@@ -97,6 +100,9 @@ internal sealed class WorkerExecutorHarness(
 
     /// <summary>The single completion, for the pins that expect exactly one.</summary>
     public BoundCompletion Completion => Assert.Single(Submitted);
+
+    /// <summary>How many entries the worker holds once <see cref="RunAsync"/> has ended.</summary>
+    public int Held => _registry!.Count();
 
     /// <summary>The ref of the job the last run claimed.</summary>
     public JobRef JobRef => _entry!.Claim.JobRef;
@@ -141,21 +147,22 @@ internal sealed class WorkerExecutorHarness(
             : cancelWorkerDuringRateWait ? _workerCts.Cancel
             : null;
 
-        return await Executor(
-                Descriptor(
-                    jobName,
-                    handler,
-                    maxAttempts,
-                    backoff,
-                    concurrencyLimit,
-                    rateLimit,
-                    rateName,
-                    deadlineAtUtc,
-                    inputDeserializationThrows
-                ),
-                out _
-            )
-            .RunInlineAsync(_entry, _workerCts.Token);
+        var executor = Executor(
+            Descriptor(
+                jobName,
+                handler,
+                maxAttempts,
+                backoff,
+                concurrencyLimit,
+                rateLimit,
+                rateName,
+                deadlineAtUtc,
+                inputDeserializationThrows
+            ),
+            out _registry
+        );
+        _registry.TryAdd(_entry);
+        return await executor.RunInlineAsync(_entry, _workerCts.Token);
 
         void CancelAttempt()
         {

@@ -168,6 +168,8 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         Clock.AdvanceTo(occurrence);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
+        // The pass that finds the schedule failing is the one that records it.
+        Assert.Single(await FailedEventsAsync(slotId, ct));
         // The retry a minute on meets the same error, on a slot that has become busy, and adds nothing: a failing
         // schedule is not parked as waiting for the slot.
         await ChaosSpecHelpers.SetReadyAsync(Db, slotId, ct);
@@ -178,11 +180,7 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
         var schedule = await ScheduleAsync(slotId, ct);
         Assert.Equal(ScheduleEvaluationStatusCode.Failing, schedule.EvaluationStatus);
         Assert.Equal(retry.AddMinutes(1), schedule.NextEvaluationAtUtc);
-        var failed = Assert.Single(
-            await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == slotId && e.EventCode == EventCode.ScheduleEvaluationFailed)
-                .ToListAsync(ct)
-        );
+        var failed = Assert.Single(await FailedEventsAsync(slotId, ct));
         Assert.Contains("Nowhere/Unknown", failed.EventMessage);
         Assert.Equal($"{{\"schedule\":\"{ScheduleName}\"}}", System.Text.Encoding.UTF8.GetString(failed.Details!));
     }
@@ -225,6 +223,11 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.NotNull(schedule.NextOccurrenceAtUtc);
         return schedule.NextOccurrenceAtUtc!.Value;
     }
+
+    private async Task<IReadOnlyList<EventEntity>> FailedEventsAsync(long slotId, CancellationToken ct) =>
+        await Db.From<EventEntity>()
+            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == slotId && e.EventCode == EventCode.ScheduleEvaluationFailed)
+            .ToListAsync(ct);
 
     private async Task<FiringEnvelope> EnvelopeAsync(long slotId, CancellationToken ct)
     {

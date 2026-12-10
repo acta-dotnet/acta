@@ -155,6 +155,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         var published = await PublishAsync(Days, CalendarRoleCode.Occurrence, Instants(10, 11), ct);
 
         Assert.Equal(2, published.Version);
+        Assert.Null(published.Reason);
         Assert.Contains(
             $"{TestNamespace}/{PublishCalendarManifest.DaysJobName}/{PublishCalendarManifest.ScheduleName}",
             published.RetimedSchedules
@@ -166,6 +167,24 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(Start.AddMinutes(10), after.NextEvaluationAtUtc);
         var retimed = Assert.Single(await EventsAsync(slotId, EventCode.ScheduleRetimed, ct));
         Assert.Equal(("1", "2"), (EventDetail(retimed, "fromVersion"), EventDetail(retimed, "toVersion")));
+        Assert.Equal(
+            (PublishCalendarManifest.ScheduleName, PublishCalendarManifest.DaysCalendar),
+            (EventDetail(retimed, "schedule"), EventDetail(retimed, "calendar"))
+        );
+        // The publication's own event says what moved: the family, both versions, the overdue decision, and how many schedules.
+        var publication = Assert.Single(await PublishedAsync(PublishCalendarManifest.DaysCalendar, ct), e =>
+            EventDetail(e, "version") == "2"
+        );
+        Assert.Equal(
+            (PublishCalendarManifest.DaysCalendar, "2", "1", "refuse", "1"),
+            (
+                EventDetail(publication, "calendar"),
+                EventDetail(publication, "version"),
+                EventDetail(publication, "fromVersion"),
+                EventDetail(publication, "overdue"),
+                EventDetail(publication, "affected")
+            )
+        );
         var versions = (await Calendars.ListVersionsAsync(new ListCalendarVersionsQuery(Days), ct)).Items;
         Assert.Equal([2, 1], versions.Select(v => v.Version));
         Assert.Equal([CalendarStatusCode.Published, CalendarStatusCode.Superseded], versions.Select(v => v.Status));
@@ -249,6 +268,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(Iso(Start.AddMinutes(1)), EventDetail(skipped, "from"));
         Assert.Equal(Iso(Start.AddMinutes(2)), EventDetail(skipped, "through"));
         Assert.Equal("retimed", EventDetail(skipped, "reason"));
+        Assert.Equal(PublishCalendarManifest.ScheduleName, EventDetail(skipped, "schedule"));
     }
 
     [Fact(
@@ -340,11 +360,21 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         var superseded = await Calendars.PublishAsync(Days, 1, ct: ct);
 
         Assert.Equal(ControlAction.VersionConflict, stale.Action);
-        Assert.Contains("not 0", stale.Reason);
+        Assert.Equal("The current published version is 1, not 0.", stale.Reason);
         Assert.Equal(ControlAction.NotFound, missing.Action);
         Assert.Equal(ControlAction.Applied, published.Action);
         Assert.Equal(ControlAction.Rejected, superseded.Action);
         Assert.Contains("is superseded", superseded.Reason, StringComparison.Ordinal);
+
+        // A family with only a draft has no current version, which the caller names as 0.
+        var fresh = new CalendarLookup(TestNamespace, "spec.catalog-fresh");
+        Assert.Equal(
+            ControlAction.Applied,
+            (await Calendars.SaveDraftAsync(fresh, CalendarRoleCode.Occurrence, Instants(30), ct: ct)).Action
+        );
+        var unpublished = await Calendars.PublishAsync(fresh, 1, expectedCurrentVersion: 4, ct: ct);
+        Assert.Equal(ControlAction.VersionConflict, unpublished.Action);
+        Assert.Equal("The family has no published version; expect 0.", unpublished.Reason);
     }
 
     [Fact(
@@ -543,7 +573,11 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
     }
 
     // How many calendar.published events the family's versions hold.
-    private async Task<int> CountPublishedAsync(string calendarName, CancellationToken ct)
+    private async Task<int> CountPublishedAsync(string calendarName, CancellationToken ct) =>
+        (await PublishedAsync(calendarName, ct)).Count;
+
+    // The calendar.published events the family's versions hold.
+    private async Task<IReadOnlyList<EventEntity>> PublishedAsync(string calendarName, CancellationToken ct)
     {
         var nsId = Runtime.RegisteredNamespaceIds[TestNamespace];
         var ids = (await Db.From<CalendarEntity>().Where(c => c.NamespaceId == nsId && c.CalendarName == calendarName).ToListAsync(ct))
@@ -551,7 +585,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
             .ToList();
         return await Db.From<EventEntity>()
             .Where(e => e.EntityCode == EntityCode.Calendar && e.EventCode == EventCode.CalendarPublished && ids.Contains(e.EntityId))
-            .CountAsync(ct);
+            .ToListAsync(ct);
     }
 
     // The bound schedules' versions and cursors, and how many events their jobs and the namespace's calendars hold.

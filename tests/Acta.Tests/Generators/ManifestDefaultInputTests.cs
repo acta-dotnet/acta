@@ -239,7 +239,7 @@ public sealed class ManifestDefaultInputTests
         var externalCompilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
             "ExternalContractsAssembly",
             [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(externalSource, cancellationToken: ct)],
-            referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
+            referencePaths.Select(p => TestReferences.FromFile(p)),
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
         using var pe = new MemoryStream();
@@ -266,7 +266,7 @@ public sealed class ManifestDefaultInputTests
                     cancellationToken: ct
                 ),
             ],
-            referencePaths.Select(p => MetadataReference.CreateFromFile(p)).Append(MetadataReference.CreateFromStream(pe)),
+            referencePaths.Select(p => TestReferences.FromFile(p)).Append(MetadataReference.CreateFromStream(pe)),
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 

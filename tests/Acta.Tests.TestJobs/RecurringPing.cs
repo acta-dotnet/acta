@@ -23,6 +23,10 @@ public static class RecurringPingHandler
     // value (drives the recurring handler-control spec: a deliberate cancel stops the whole slot).
     public static readonly ConcurrentDictionary<string, int> CancelOnSequence = new(StringComparer.Ordinal);
 
+    // namespace -> the handler calls ctx.PauseAsync on the fire whose 1-based sequence equals this value (drives the
+    // recurring handler-control spec: a deliberate pause holds the slot with its firing outstanding).
+    public static readonly ConcurrentDictionary<string, int> PauseOnSequence = new(StringComparer.Ordinal);
+
     // namespace -> runs once inside the next fire, while the slot is Executing (drives the retire-mid-fire spec).
     public static readonly ConcurrentDictionary<string, Func<Task>> DuringNextFire = new(StringComparer.Ordinal);
 
@@ -31,6 +35,7 @@ public static class RecurringPingHandler
         Triggers[jobNamespace] = [];
         FailWhileSequenceAtMost.TryRemove(jobNamespace, out _);
         CancelOnSequence.TryRemove(jobNamespace, out _);
+        PauseOnSequence.TryRemove(jobNamespace, out _);
         DuringNextFire.TryRemove(jobNamespace, out _);
     }
 
@@ -62,6 +67,11 @@ public static class RecurringPingHandler
         if (CancelOnSequence.TryGetValue(ctx.JobNamespace, out var cancelAt) && sequence == cancelAt)
         {
             await ctx.CancelAsync($"recurring slot stopped by handler on sequence {sequence}");
+        }
+
+        if (PauseOnSequence.TryGetValue(ctx.JobNamespace, out var pauseAt) && sequence == pauseAt)
+        {
+            await ctx.PauseAsync($"recurring slot held by handler on sequence {sequence}");
         }
 
         return new RecurringPingResult(sequence);

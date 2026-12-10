@@ -347,9 +347,7 @@ public sealed class DbProjectionGeneratorTests
                     cancellationToken: TestContext.Current.CancellationToken
                 ),
             ],
-            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-                .Split(Path.PathSeparator)
-                .Select(p => MetadataReference.CreateFromFile(p)),
+            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => TestReferences.FromFile(p)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
         );
 
@@ -364,7 +362,7 @@ public sealed class DbProjectionGeneratorTests
         var compilation = CSharpCompilation.Create(
             "DbProjectionGeneratorTests",
             [CSharpSyntaxTree.ParseText(Stubs, parseOptions), CSharpSyntaxTree.ParseText(projectionSource, parseOptions)],
-            referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
+            referencePaths.Select(p => TestReferences.FromFile(p)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
         );
 

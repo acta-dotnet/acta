@@ -139,6 +139,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
         Assert.False(harness.HandlerRan);
         Assert.Equal(CompletionKind.Rescheduled, completion.Outcome);
         Assert.Null(completion.Reason);
+        Assert.Equal("Admission failed on a provider error; the attempt re-armed instead of running.", completion.EventMessage);
         Assert.Equal(new JobsOptions().ConcurrencyKeyBounceDelaySeconds, completion.RescheduleDelaySeconds);
         Assert.Null(completion.FailureCount);
         Assert.Equal(0, harness.SlotReleases);

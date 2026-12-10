@@ -156,6 +156,17 @@ public sealed class WorkerCatalogValidationTests
     }
 
     [Fact]
+    public void A_hand_built_schedule_that_expires_after_no_time_fails_startup()
+    {
+        var expiring = Hourly("year-end", "push") with { ExpireAfterSeconds = 0, ExpireAction = ScheduleExpireActionCode.Continue };
+        var built = Descriptor("year-end", typeof(HandlerA)) with { Schedules = [expiring] };
+
+        var ex = Assert.Throws<InvalidOperationException>(() => CatalogRegistrar.ValidateScheduleDeclarations([built]));
+
+        Assert.Contains("ExpireAfterSeconds 0, which must be positive", ex.Message);
+    }
+
+    [Fact]
     public void A_hand_built_schedule_without_an_expiry_needs_no_expire_action()
     {
         var built = Descriptor("year-end", typeof(HandlerA)) with { Schedules = [Hourly("year-end", "push")] };

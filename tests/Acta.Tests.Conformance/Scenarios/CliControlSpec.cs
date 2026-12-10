@@ -18,7 +18,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     Area = "Control",
     Contract = "CLI verbs apply the matching IJobs control or read with banded exit codes and debug claims only the targeted job for an in-process run."
 )]
-[Deploys("add-numbers", "lane-step")]
+[Deploys("add-numbers", "lane-step", "flaky-recover", "job-throw-not-implemented")]
 public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<CliControlSpec>>
 {
     // A fact holds the job's state row until the debug verb has skipped it, which would stall any spec that scans jobs_state.
@@ -232,6 +232,54 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(1, exit);
         Assert.Contains("was not claimable", output.ToString());
         Assert.Equal(1, Volatile.Read(ref reads));
+        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+    }
+
+    [Fact(DisplayName = "Debug exits one when the attempt fails, for a retry or for good, and zero when the retry succeeds")]
+    public async Task Debug_exits_one_when_the_attempt_fails()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        FlakyRecoverProbe.Reset(TestNamespace);
+        var flaky = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "flaky-recover"), ct);
+        var failing = CreateRunner(out var failingOutput);
+
+        // The first attempt throws with retries left: the job is re-armed, and the failure it counted is the exit code.
+        Assert.Equal(1, await failing.RunAsync(Parse($"debug {flaky.JobRef}"), ct));
+        Assert.Contains($"job: {flaky.JobRef}", failingOutput.ToString());
+        Assert.Contains("run: rearmed", failingOutput.ToString());
+        Assert.Equal(1, (await Jobs.GetAsync(JobLookup.ByRef(flaky.JobRef), ct))!.FailureCount);
+
+        // The retry succeeds. The failure the job already carried is not this attempt's.
+        var retrying = CreateRunner(out var retryingOutput);
+        Assert.Equal(0, await retrying.RunAsync(Parse($"debug {flaky.JobRef}"), ct));
+        Assert.Contains("run: completed", retryingOutput.ToString());
+
+        // An exception that is never retried fails the job for good and counts no failure.
+        var stub = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-throw-not-implemented"), ct);
+        var forGood = CreateRunner(out _);
+        Assert.Equal(1, await forGood.RunAsync(Parse($"debug {stub.JobRef}"), ct));
+        Assert.Equal(JobStatusCode.Failed, (await Jobs.GetStatusAsync(stub, ct))?.Status);
+    }
+
+    [Fact(DisplayName = "Debug refuses a job whose namespace this process runs no worker for, and leaves it Ready")]
+    public async Task Debug_refuses_a_namespace_with_no_worker_here()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await EnqueueJobAsync(Unique("cli-debug-no-worker"), ct);
+        var output = new StringWriter();
+        var runner = new CliCommandRunner(
+            Jobs,
+            [],
+            [TestNamespace],
+            output,
+            output,
+            clock: Services.GetRequiredService<IClockOperations>()
+        );
+
+        var exit = await runner.RunAsync(Parse($"debug {enqueued.JobRef}"), ct);
+
+        Assert.Equal(1, exit);
+        Assert.Equal($"no worker for namespace '{TestNamespace}' is registered in this process.", output.ToString().TrimEnd());
         Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 

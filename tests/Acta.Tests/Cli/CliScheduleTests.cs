@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Acta.Testing;
+using Acta.Tests.AspNetCore.Fakes;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using TestJobs;
@@ -80,7 +81,7 @@ public sealed class CliScheduleTests
     }
 
     [Fact]
-    public void List_get_and_remove_parse_cleanly_and_reject_invalid_forms()
+    public void List_get_and_remove_parse_cleanly()
     {
         Assert.True(
             CliCommandParser.TryParse(
@@ -130,31 +131,120 @@ public sealed class CliScheduleTests
         Assert.False(remCmd.IsRead);
         Assert.Equal("Offboarded", remCmd.Reason);
         Assert.Equal("ops", remCmd.Actor);
+    }
 
-        // Invalid forms
-        Assert.False(CliCommandParser.TryParse(["schedule"], out _, out _));
-        Assert.False(CliCommandParser.TryParse(["schedule", "unknown"], out _, out _));
-        Assert.False(CliCommandParser.TryParse(["schedule", "get", "only-two/parts"], out _, out _));
-        Assert.False(CliCommandParser.TryParse(["schedule", "upsert", "a/b/c"], out _, out _));
-        Assert.False(CliCommandParser.TryParse(["schedule", "upsert", "a/b/c", "--expression", "5m", "--calendar", "cal"], out _, out _));
-        Assert.False(CliCommandParser.TryParse(["schedule", "upsert", "a/b/c", "--expression", "5m", "--misfire", "nope"], out _, out _));
-        Assert.False(
-            CliCommandParser.TryParse(["schedule", "upsert", "a/b/c", "--expression", "5m", "--max-outstanding", "0"], out _, out _)
+    private const string OnlyList = " is only valid for 'jobs schedule list'.";
+    private const string OnlyUpsert = " is only valid for 'jobs schedule upsert'.";
+
+    private static readonly string[] Upsert = ["schedule", "upsert", "a/b/c", "--expression", "5m"];
+    private static readonly string[] Get = ["schedule", "get", "a/b/c"];
+
+    // A flag out of place, or a value it cannot take, is refused with the sentence that names it, never skipped.
+    public static TheoryData<string[], string> Refused =>
+        new()
+        {
+            { ["schedule"], "Verb 'schedule' requires a subcommand: list, get, upsert, or remove." },
+            { ["schedule", "unknown"], "Unknown schedule subcommand 'unknown'. Expected: list, get, upsert, or remove." },
+            { ["schedule", "get"], "'jobs schedule get' requires a schedule path '<ns>/<job>/<name>'." },
+            {
+                ["schedule", "get", "only-two/parts"],
+                "'only-two/parts' is not a valid schedule path. Expected '<namespace>/<job>/<schedule>'."
+            },
+            { ["schedule", "get", "a/ /c"], "'a/ /c' is not a valid schedule path. Expected '<namespace>/<job>/<schedule>'." },
+            { [.. Get, "extra"], "Unexpected argument 'extra'." },
+            { [.. Get, "--bogus"], "Unknown flag '--bogus'." },
+            { ["schedule", "list", "stray"], "Unexpected argument 'stray'. 'jobs schedule list' takes flags only." },
+            { ["schedule", "list", "--ns"], "Flag '--ns' requires a value." },
+            { [.. Upsert, "--actor"], "Flag '--actor' requires a value." },
+            { [.. Get, "--all"], "Flag '--all'" + OnlyList },
+            { [.. Get, "--ns", "x"], "Flag '--ns'" + OnlyList },
+            { [.. Get, "--job", "x"], "Flag '--job'" + OnlyList },
+            { [.. Get, "--origin", "dynamic"], "Flag '--origin'" + OnlyList },
+            { [.. Get, "--take", "5"], "Flag '--take'" + OnlyList },
+            { [.. Get, "--after", "x"], "Flag '--after'" + OnlyList },
+            { [.. Get, "--tenant", "x"], "Flag '--tenant' is only valid for 'jobs schedule list' and 'jobs schedule upsert'." },
+            { [.. Get, "--reason", "x"], "Flag '--reason' is not valid for 'jobs schedule get'." },
+            { ["schedule", "list", "--actor", "x"], "Flag '--actor' is not valid for 'jobs schedule list'." },
+            { [.. Upsert, "--actor", " "], "Flag '--actor' requires a name." },
+            { [.. Get, "--expression", "5m"], "Flag '--expression'" + OnlyUpsert },
+            { [.. Get, "--calendar", "x"], "Flag '--calendar'" + OnlyUpsert },
+            { [.. Get, "--tz", "UTC"], "Flag '--tz'" + OnlyUpsert },
+            { [.. Get, "--misfire", "skip"], "Flag '--misfire'" + OnlyUpsert },
+            { [.. Get, "--max-outstanding", "2"], "Flag '--max-outstanding'" + OnlyUpsert },
+            { [.. Get, "--full", "skip"], "Flag '--full'" + OnlyUpsert },
+            { [.. Get, "--expire-after", "10m"], "Flag '--expire-after'" + OnlyUpsert },
+            { [.. Get, "--expire-action", "pause"], "Flag '--expire-action'" + OnlyUpsert },
+            { [.. Get, "--availability", "x"], "Flag '--availability'" + OnlyUpsert },
+            { [.. Get, "--start", "2027-01-01T00:00:00Z"], "Flag '--start'" + OnlyUpsert },
+            { [.. Get, "--end", "2027-01-01T00:00:00Z"], "Flag '--end'" + OnlyUpsert },
+            { [.. Get, "--input", "{}"], "Flag '--input'" + OnlyUpsert },
+            { [.. Get, "--description", "x"], "Flag '--description'" + OnlyUpsert },
+            { ["schedule", "list", "--origin", "bogus"], "Flag '--origin' requires 'declared' or 'dynamic'." },
+            { ["schedule", "list", "--origin", "unspecified"], "Flag '--origin' requires 'declared' or 'dynamic'." },
+            { ["schedule", "list", "--take", "0"], "Flag '--take' requires a positive integer." },
+            { ["schedule", "list", "--take", "many"], "Flag '--take' requires a positive integer." },
+            { ["schedule", "upsert", "a/b/c"], "'jobs schedule upsert' requires exactly one of '--expression' or '--calendar'." },
+            { [.. Upsert, "--calendar", "cal"], "'jobs schedule upsert' requires exactly one of '--expression' or '--calendar'." },
+            { [.. Upsert, "--misfire", "nope"], "Flag '--misfire' requires skip, catch-up-once, catch-up-latest, or catch-up-all." },
+            { [.. Upsert, "--misfire", "unspecified"], "Flag '--misfire' requires skip, catch-up-once, catch-up-latest, or catch-up-all." },
+            { [.. Upsert, "--max-outstanding", "0"], "Flag '--max-outstanding' requires an integer >= 1." },
+            { [.. Upsert, "--full", "unspecified"], "Flag '--full' requires 'wait' or 'skip'." },
+            { [.. Upsert, "--expire-action", "unspecified"], "Flag '--expire-action' requires 'continue' or 'pause'." },
+            { [.. Upsert, "--expire-after", "1500ms"], ExpireAfterRule },
+            { [.. Upsert, "--expire-after", "0"], ExpireAfterRule },
+            { [.. Upsert, "--expire-after", "soon"], ExpireAfterRule },
+            { [.. Upsert, "--start", "soon"], "Flag '--start' requires an ISO-8601 UTC timestamp (e.g. '2027-01-01T00:00:00Z')." },
+            { [.. Upsert, "--end", "later"], "Flag '--end' requires an ISO-8601 UTC timestamp (e.g. '2028-01-01T00:00:00Z')." },
+        };
+
+    private const string ExpireAfterRule =
+        "Flag '--expire-after' requires a positive whole-second duration (e.g. '10m', 'PT10M', or '600').";
+
+    [Theory]
+    [MemberData(nameof(Refused))]
+    public void A_refused_schedule_command_names_its_mistake(string[] args, string expected)
+    {
+        Assert.False(CliCommandParser.TryParse(args, out _, out var error));
+        Assert.Equal(expected, error);
+    }
+
+    [Fact]
+    public void A_bare_command_parses_with_its_defaults_and_a_flag_takes_the_value_after_it()
+    {
+        Assert.True(CliCommandParser.TryParse(["schedule", "list"], out var bare, out var bareError), bareError);
+        Assert.False(bare.Schedule!.All);
+        Assert.False(bare.Json);
+        Assert.Null(bare.Take);
+
+        Assert.True(CliCommandParser.TryParse(["schedule", "list", "--after", "cursor-1"], out var paged, out var pagedError), pagedError);
+        Assert.Equal("cursor-1", paged.Cursor);
+
+        Assert.True(
+            CliCommandParser.TryParse(
+                [
+                    "schedule",
+                    "upsert",
+                    "a/b/c",
+                    "--calendar",
+                    "cal",
+                    "--max-outstanding",
+                    "1",
+                    "--expire-after",
+                    "600",
+                    "--start",
+                    "2027-01-01T00:00:00",
+                ],
+                out var upsert,
+                out var upsertError
+            ),
+            upsertError
         );
-        Assert.False(
-            CliCommandParser.TryParse(["schedule", "upsert", "a/b/c", "--expression", "5m", "--expire-after", "1500ms"], out _, out _)
-        );
-        Assert.False(CliCommandParser.TryParse(["schedule", "list", "--origin", "bogus"], out _, out _));
-        Assert.False(CliCommandParser.TryParse(["schedule", "list", "--origin", "unspecified"], out _, out _));
-        Assert.False(
-            CliCommandParser.TryParse(["schedule", "upsert", "a/b/c", "--expression", "5m", "--misfire", "unspecified"], out _, out _)
-        );
-        Assert.False(
-            CliCommandParser.TryParse(["schedule", "upsert", "a/b/c", "--expression", "5m", "--full", "unspecified"], out _, out _)
-        );
-        Assert.False(
-            CliCommandParser.TryParse(["schedule", "upsert", "a/b/c", "--expression", "5m", "--expire-action", "unspecified"], out _, out _)
-        );
+        Assert.Equal("cal", upsert.Schedule!.Calendar);
+        Assert.Null(upsert.Schedule.Expression);
+        Assert.Equal(1, upsert.Schedule.MaxOutstanding);
+        Assert.Equal(TimeSpan.FromMinutes(10), upsert.Schedule.ExpireAfter);
+        // A timestamp with no offset is read as UTC, whatever zone the operator's machine is in.
+        Assert.Equal(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero), upsert.Schedule.StartAtUtc);
     }
 
     [Fact]
@@ -288,6 +378,65 @@ public sealed class CliScheduleTests
                 File.Delete(dbPath);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("nightly", 0)]
+    [InlineData("missing", 2)]
+    [InlineData("rejected", 1)]
+    public async Task An_upsert_exits_by_what_the_store_answered(string schedule, int exit)
+    {
+        var ran = await ExecAsync(
+            new FakeJobs(),
+            ["schedule", "upsert", $"billing/digest/{schedule}", "--expression", "0 9 * * *"],
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(exit, ran.ExitCode);
+    }
+
+    [Fact]
+    public async Task A_schedule_command_acts_as_the_named_operator_and_as_the_os_user_when_none_is_named()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobs = new FakeJobs();
+        var actors = new List<string?>();
+        jobs.Schedules.Remove = (_, _, actor, _) =>
+        {
+            actors.Add(actor);
+            return Task.FromResult(new RemoveScheduleResponse(ControlAction.Applied, 2));
+        };
+        jobs.Schedules.Upsert = (_, _, actor, _) =>
+        {
+            actors.Add(actor);
+            return Task.FromResult(new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatusCode.Active, null, null, 1));
+        };
+
+        await ExecAsync(jobs, ["schedule", "remove", "billing/digest/nightly", "--actor", "dana"], ct);
+        await ExecAsync(jobs, ["schedule", "remove", "billing/digest/nightly"], ct);
+        await ExecAsync(jobs, ["schedule", "upsert", "billing/digest/nightly", "--expression", "5m", "--actor", "dana"], ct);
+        await ExecAsync(jobs, ["schedule", "upsert", "billing/digest/nightly", "--expression", "5m"], ct);
+
+        var osUser = JobControlActor.Operator(Environment.UserName);
+        Assert.Equal(["dana", osUser, "dana", osUser], actors);
+    }
+
+    [Fact]
+    public async Task A_schedule_list_reads_live_schedules_and_every_schedule_with_all()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobs = new FakeJobs();
+        var liveOnly = new List<bool?>();
+        jobs.Schedules.List = (query, _) =>
+        {
+            liveOnly.Add(query.LiveOnly);
+            return Task.FromResult(new ListSchedulesResponse([], null, false, 50, null));
+        };
+
+        await ExecAsync(jobs, ["schedule", "list"], ct);
+        await ExecAsync(jobs, ["schedule", "list", "--all"], ct);
+
+        Assert.Equal([true, false], liveOnly);
     }
 
     private static async Task<(int ExitCode, string Out, string Err)> ExecAsync(IJobs jobs, string[] args, CancellationToken ct)

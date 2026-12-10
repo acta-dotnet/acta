@@ -224,9 +224,13 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         await EnqueueAsync([AddNumbersRow()], ct);
 
         var page = await Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Parent: JobRef.New(), IncludeTotal: true), ct);
+        var uncounted = await Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Parent: JobRef.New()), ct);
 
         Assert.Empty(page.Items);
         Assert.Equal(0L, page.TotalCount);
+        Assert.False(page.HasMore);
+        Assert.Null(page.NextCursor);
+        Assert.Null(uncounted.TotalCount);
     }
 
     [Fact(DisplayName = "TenantId filter returns exactly the jobs for that tenant and excludes all other tenants' jobs")]

@@ -62,7 +62,7 @@ public sealed class TutorialListingTests
                 Frameworks.Contains(Path.GetDirectoryName(path))
                 || Path.GetFileNameWithoutExtension(path) is "Acta" or "Acta.Sqlite" or "Acta.AspNetCore" or "Acta.Dashboard"
             )
-            .Select(path => MetadataReference.CreateFromFile(path)),
+            .Select(path => TestReferences.FromFile(path)),
     ];
 
     /// <summary>Every generator in the assembly the Acta package ships as its analyzer, all run in one pass as a build runs them.</summary>

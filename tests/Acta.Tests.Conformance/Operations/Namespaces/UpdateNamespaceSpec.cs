@@ -86,5 +86,8 @@ public sealed class UpdateNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
         await Assert.ThrowsAsync<ArgumentException>(async () =>
             await Jobs.Namespaces.UpdateAsync(TestNamespace, 0, new string('x', TextLimits.NamespaceOwnerTeam + 1), null, null, ct)
         );
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await Jobs.Namespaces.UpdateAsync(TestNamespace, 0, null, new string('x', TextLimits.NamespaceDescription + 1), null, ct)
+        );
     }
 }

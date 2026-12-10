@@ -32,7 +32,7 @@ public sealed partial class JobContractGeneratorTests
         var compilation = CSharpCompilation.Create(
             "Shop.Contracts",
             [CSharpSyntaxTree.ParseText(source, path: "Contracts.cs")],
-            referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
+            referencePaths.Select(p => TestReferences.FromFile(p)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithSpecificDiagnosticOptions(
                 new Dictionary<string, ReportDiagnostic> { ["CS1701"] = ReportDiagnostic.Suppress, ["CS1702"] = ReportDiagnostic.Suppress }
             )

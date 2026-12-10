@@ -108,6 +108,18 @@ public sealed class OutboxRelayBuilderTests
     }
 
     [Fact]
+    public void A_quarantine_threshold_of_one_is_the_lowest_taken()
+    {
+        var relay = Register(w => w.AddOutboxRelay("orders", s =>
+            {
+                s.QuarantineThreshold = 1;
+                s.UsePostgres("Host=db");
+            }));
+
+        Assert.Equal(1, relay!.QuarantineThreshold);
+    }
+
+    [Fact]
     public void A_missing_source_connection_string_throws()
     {
         Assert.Throws<ArgumentException>(() => Register(w => w.AddOutboxRelay("orders", s => s.UsePostgres(""))));

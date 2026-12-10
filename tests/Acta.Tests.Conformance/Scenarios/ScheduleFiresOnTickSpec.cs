@@ -217,6 +217,34 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(EventReason.HandlerCancelled, cancelEvent.Reason);
     }
 
+    [Fact(DisplayName = "A handler's pause holds the slot with its firing outstanding, and a resume runs that firing again")]
+    public async Task Handler_pause_holds_the_slot_until_a_resume()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        RecurringPingHandler.Reset(TestNamespace);
+        var slotId = await SlotIdAsync(ct);
+
+        RecurringPingHandler.PauseOnSequence[TestNamespace] = 1;
+        await FireOnceAsync(slotId, ct);
+
+        // A deliberate handler pause holds the whole slot: it keeps a next run, which marks it held, and its firing stays
+        // outstanding, so admission does not take it for Idle.
+        var held = await ReadJobAsync(slotId, ct);
+        Assert.Equal(JobStatusCode.Paused, held.Status);
+        Assert.NotNull(held.NextRunAtUtc);
+        Assert.Equal(CheckpointStatusCode.Pending, (await FiringAsync(slotId, ct)).Status);
+
+        Assert.Equal(ControlAction.Applied, (await Jobs.ResumeAsync(JobLookup.ById(slotId), ct: ct)).Action);
+
+        // The resume makes the held firing due, and its second attempt settles it.
+        var resumed = await ReadJobAsync(slotId, ct);
+        Assert.Equal(JobStatusCode.Ready, resumed.Status);
+        Assert.NotNull(resumed.NextRunAtUtc);
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(CheckpointStatusCode.Succeeded, (await FiringAsync(slotId, ct)).Status);
+    }
+
     private Task<long> SlotIdAsync(CancellationToken ct) => ScheduleTestOps.SlotIdAsync(Db, TestNamespace, JobName, ct);
 
     private async Task<DateTime> ScheduleCursorAsync(long slotId, CancellationToken ct)

@@ -411,7 +411,7 @@ public sealed class DefinitionRegistrationValidationTests
                     $"[assembly: System.Reflection.AssemblyVersion(\"{version}\")] namespace Shop {{ public sealed class Line {{ }} }}"
                 ),
             ],
-            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+            [TestReferences.FromFile(typeof(object).Assembly.Location)],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
         using var image = new MemoryStream();

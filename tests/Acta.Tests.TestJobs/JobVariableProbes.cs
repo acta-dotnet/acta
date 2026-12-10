@@ -36,6 +36,7 @@ public sealed record VariableValidationResult(
     bool NonePayloadRejected,
     bool UnregisteredPayloadRejected,
     bool JsonNullPayloadRejected,
+    bool JsonNullProgressRejected,
     int EmptyBytesLength,
     bool NullSetRemoved,
     bool JsonNullSetRemoved,
@@ -170,6 +171,8 @@ public static class JobVariableProbes
         var jsonNullPayloadRejected = await ThrowsAsync<ArgumentException>(() =>
             ctx.SetVariableAsync("payload.json-null", JobPayload.CopyBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes("null")))
         );
+        // Progress is a value: one whose JSON is null is refused, where a variable's would remove it.
+        var jsonNullProgressRejected = await ThrowsAsync<ArgumentException>(() => ctx.SetProgressAsync(new JsonNullValue(1)));
         // Null stores nothing: setting null, or a value whose JSON is null, over a value removes the variable, and setting
         // null where there is none stores none.
         await ctx.SetVariableAsync("null.value", "present");
@@ -194,6 +197,7 @@ public static class JobVariableProbes
             nonePayloadRejected,
             unregisteredPayloadRejected,
             jsonNullPayloadRejected,
+            jsonNullProgressRejected,
             emptyBytes.Length,
             nullSetRemoved,
             jsonNullSetRemoved,

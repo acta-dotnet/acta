@@ -216,4 +216,45 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         Assert.Null(await queries.Alerts.GetAsync(AlertRef.New(), ct));
     }
+
+    [Fact(DisplayName = "Alerts raised at one instant page every alert once")]
+    public async Task Alerts_at_one_instant_page_every_alert_once()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var alerts = Services.GetRequiredService<IJobs>().Alerts;
+        foreach (var title in new[] { "first", "second", "third" })
+        {
+            await AlertTestOps.RaiseAsync(
+                Services,
+                TestNamespace,
+                null,
+                AlertSeverityCode.Error,
+                AlertKindCode.Manual,
+                title,
+                "list-spec message",
+                "default",
+                AlertDeliveryStatusCode.Pending,
+                null,
+                ct
+            );
+        }
+        var whole = await alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, PageSize: 10), ct);
+        var ids = whole.Items.Select(static a => a.AlertId).ToList();
+        // One instant for all three, so only the id tells a page's last row from the next.
+        var instant = whole.Items[0].CreatedAtUtc;
+        await Db.From<AlertEntity>().Where(a => ids.Contains(a.Id)).UpdateOnlyAsync(() => new AlertEntity { CreatedAtUtc = instant }, ct);
+
+        var seen = new List<long>();
+        string? cursor = null;
+        do
+        {
+            var page = await alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, PageSize: 1, Cursor: cursor), ct);
+            seen.AddRange(page.Items.Select(static a => a.AlertId));
+            cursor = page.NextCursor;
+            Assert.True(seen.Count < 50, "pagination did not terminate");
+        } while (cursor is not null);
+
+        Assert.Equal(3, ids.Count);
+        Assert.Equal(ids.OrderDescending(), seen);
+    }
 }

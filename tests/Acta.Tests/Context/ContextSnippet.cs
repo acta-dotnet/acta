@@ -36,7 +36,7 @@ internal static class ContextSnippet
             .Split(Path.PathSeparator)
             .Append(typeof(JobContext).Assembly.Location)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(path => MetadataReference.CreateFromFile(path));
+            .Select(path => TestReferences.FromFile(path));
         var tree = CSharpSyntaxTree.ParseText(source);
         var compilation = CSharpCompilation.Create(
             "ShapeTests",

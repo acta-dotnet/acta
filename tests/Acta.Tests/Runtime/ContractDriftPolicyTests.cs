@@ -64,6 +64,24 @@ public class ContractDriftPolicyTests
         Assert.Equal(expected, Assert.Single(logger.Details));
     }
 
+    // A stored payload carries its format's id and a reader knows the format by name, so either one changing is a change.
+    [Theory]
+    [InlineData((byte)2, "json")]
+    [InlineData((byte)1, "json-v2")]
+    public void A_format_whose_id_or_name_alone_changed_is_a_change(byte formatId, string formatName)
+    {
+        var stored = new DefinitionContract("ShipOrder", "Receipt", 1, "json", 1, "json");
+
+        Assert.Equal(
+            $"input format json -> {formatName}",
+            ContractDriftPolicy.Changes(stored, stored with { InputFormatId = formatId, InputFormatName = formatName })
+        );
+        Assert.Equal(
+            $"result format json -> {formatName}",
+            ContractDriftPolicy.Changes(stored, stored with { ResultFormatId = formatId, ResultFormatName = formatName })
+        );
+    }
+
     // A name warning lists the removed names only: an added name or a changed guard repeats no work.
     [Fact]
     public void A_name_warning_lists_the_removed_names()

@@ -149,6 +149,22 @@ public sealed class IdempotencyKeyTests
         Assert.Equal("send-order:order-123:bucket:1s:-1", key);
     }
 
+    // The floor steps down only inside a bucket before the epoch: a bucket's own start, and any instant after the
+    // epoch, keep the ordinal the division gives.
+    [Theory]
+    [InlineData(-10_000_000L, "-1")]
+    [InlineData(-20_000_000L, "-2")]
+    [InlineData(12_000_000_001L, "1200")]
+    public void A_bucket_start_before_the_epoch_and_an_instant_after_it_are_not_stepped_down(long ticksFromEpoch, string ordinal)
+    {
+        var instant = DateTimeOffset.UnixEpoch.AddTicks(ticksFromEpoch);
+
+        Assert.Equal(
+            $"send-order:order-123:bucket:1s:{ordinal}",
+            IdempotencyKey.PerTimeBucket("send-order", "order-123", instant, TimeSpan.FromSeconds(1))
+        );
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
@@ -166,6 +182,8 @@ public sealed class IdempotencyKeyTests
             { TimeSpan.FromMinutes(60), "1h" },
             { TimeSpan.FromHours(24), "1d" },
             { TimeSpan.FromTicks(10_000), "1ms" },
+            { TimeSpan.FromSeconds(90), "90s" },
+            { TimeSpan.FromTicks(7), "7ticks" },
         };
 
     [Theory]

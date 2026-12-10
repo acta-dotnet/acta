@@ -324,6 +324,18 @@ public sealed class CodeScheduleRegistrationTests
     }
 
     [Fact]
+    public void A_blank_schedule_description_is_stored_as_none()
+    {
+        var worker = BuildWorker(w =>
+        {
+            w.AddSchedule("code-schedule-dto", "blank", "5m", o => o.Description = " ");
+            w.AddSchedule("code-schedule-dto", "said", "5m", o => o.Description = "Morning batch");
+        });
+
+        Assert.Equal([null, "Morning batch"], worker.Schedules!.Select(s => s.Description));
+    }
+
+    [Fact]
     public void Builder_rejects_invalid_names_expressions_and_options_eagerly()
     {
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("sys.retention", "nightly", "0 0 * * *")));
@@ -338,6 +350,8 @@ public sealed class CodeScheduleRegistrationTests
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "month", "P1M")));
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "sub-ms", "PT1.0001S")));
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddCalendarSchedule("code-schedule-dto", "cal", "sys.bad")));
+        Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddCalendarSchedule("sys.retention", "cal", "billing-days")));
+        Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddCalendarSchedule("code-schedule-dto", "sys.cal", "billing-days")));
         Assert.Throws<ArgumentException>(() =>
             BuildWorker(w => w.AddSchedule("code-schedule-dto", "tz", "0 0 * * *", o => o.TimeZoneId = "Caf\u00e9"))
         );

@@ -77,6 +77,9 @@ public class JobExplainerTests
         DateTime? dueAtUtc = null
     ) => new(kind, name, state, dueAtUtc);
 
+    private static void AssertMoves(ExplainJobResponse x, params (string Kind, string Description)[] expected) =>
+        Assert.Equal(expected, x.NextActions.Select(a => (a.Kind, a.Description)));
+
     [Fact]
     public void An_explanation_keeps_the_newest_steps_and_flags_the_rest()
     {
@@ -109,10 +112,8 @@ public class JobExplainerTests
         Assert.NotNull(x.ActiveWait);
         Assert.Equal(CheckpointKindCode.Signal, x.ActiveWait!.Kind);
         Assert.Equal("fraud-review", x.ActiveWait.Name);
-        Assert.Contains("waiting for signal \"fraud-review\"", x.Headline);
-        Assert.DoesNotContain("times out", x.Headline, StringComparison.Ordinal);
-        Assert.Contains(x.NextActions, a => a.Kind == "raise-signal" && a.Description.Contains("fraud-review"));
-        Assert.Contains(x.NextActions, a => a.Kind == "cancel");
+        Assert.Equal("Suspended, waiting for signal \"fraud-review\".", x.Headline);
+        AssertMoves(x, ("raise-signal", "raise signal \"fraud-review\""), ("cancel", "cancel the job"));
         Assert.Null(x.Lease);
     }
 
@@ -129,8 +130,10 @@ public class JobExplainerTests
         // An absolute instant, not "in 30m": an operator diaries against the deadline, and the phrase
         // has to stay true after the explanation is pasted somewhere.
         Assert.Equal(Now.AddMinutes(30), x.ActiveWait!.DueAtUtc);
-        Assert.Contains("waiting for signal \"fraud-review\"", x.Headline);
-        Assert.Contains($"times out at {Now.AddMinutes(30):yyyy-MM-dd HH:mm:ss.fff}Z", x.Headline, StringComparison.Ordinal);
+        Assert.Equal(
+            $"Suspended, waiting for signal \"fraud-review\"; times out at {Now.AddMinutes(30):yyyy-MM-dd HH:mm:ss.fff}Z.",
+            x.Headline
+        );
         Assert.Contains(x.NextActions, a => a.Kind == "raise-signal");
     }
 
@@ -164,19 +167,32 @@ public class JobExplainerTests
         Assert.Equal(CheckpointKindCode.Child, x.ActiveWait!.Kind);
         Assert.Equal(UnnamedLatch, x.ActiveWait.Name);
         // The ref is what an operator can look up; the slot's spelling is framework bookkeeping.
-        Assert.Contains($"waiting for child {UnnamedRef}", x.Headline, StringComparison.Ordinal);
-        Assert.Contains("waits until the child completes", x.Headline, StringComparison.Ordinal);
-        Assert.DoesNotContain("times out", x.Headline, StringComparison.Ordinal);
-        // The sys.child latch is framework-owned and RaiseSignalAsync rejects the name, so proposing a
-        // raise would send an operator at a verb that cannot work.
-        Assert.DoesNotContain(x.NextActions, a => a.Kind == "raise-signal");
-        // A purged child's latch still names it, so the advice looks it up by the ref the CLI takes.
-        Assert.Contains(x.NextActions, a =>
-            a.Kind == "inspect-timeline"
-            && a.Description.Contains($"child {UnnamedRef}")
-            && a.Description.Contains($"'jobs explain {UnnamedRef}'")
+        Assert.Equal($"Suspended, waiting for child {UnnamedRef}; no timeout, so it waits until the child completes.", x.Headline);
+        // No raise-signal: the sys.child latch is framework-owned and RaiseSignalAsync rejects the name, so proposing a
+        // raise would send an operator at a verb that cannot work. A purged child's latch still names it, so the
+        // advice looks it up by the ref the CLI takes.
+        AssertMoves(
+            x,
+            ("none", $"no action needed - it resumes when child {UnnamedRef} reaches a terminal status"),
+            ("inspect-timeline", $"inspect child {UnnamedRef} with 'jobs explain {UnnamedRef}'"),
+            ("cancel", "cancel the job if the wait is no longer needed")
         );
-        Assert.Contains(x.NextActions, a => a.Kind == "cancel");
+    }
+
+    [Fact]
+    public void A_child_latch_that_names_no_ref_is_shown_verbatim_and_explained_without_one()
+    {
+        var data = Data(
+            Header(JobStatusCode.Suspended),
+            checkpoints: [Checkpoint(CheckpointKindCode.Child, "approval", CheckpointStatusCode.Pending)]
+        );
+
+        var x = ExplainJobHandler.Explain(data, Now);
+
+        Assert.Equal("Suspended, waiting for child \"approval\"; no timeout, so it waits until the child completes.", x.Headline);
+        Assert.Contains(x.NextActions, a =>
+            a.Kind == "inspect-timeline" && a.Description == "inspect child \"approval\" with 'jobs explain'"
+        );
     }
 
     [Fact]
@@ -208,9 +224,12 @@ public class JobExplainerTests
 
         Assert.Equal(CheckpointKindCode.Timer, x.ActiveWait!.Kind);
         Assert.Equal(Now.AddMinutes(30), x.ActiveWait.DueAtUtc);
-        Assert.Contains("durable sleep \"acta.sleep\"", x.Headline);
-        Assert.Contains("due in 30m", x.Headline);
-        Assert.DoesNotContain(x.NextActions, a => a.Kind == "raise-signal");
+        Assert.Equal("Suspended on durable sleep \"acta.sleep\", due in 30m.", x.Headline);
+        AssertMoves(
+            x,
+            ("none", "no action needed - it resumes when the timer is due"),
+            ("cancel", "cancel the job if the wait is no longer needed")
+        );
     }
 
     [Fact]
@@ -219,7 +238,12 @@ public class JobExplainerTests
         // A durable sleep re-arms the job Ready at its timer's due instant, so the status alone looks like a schedule.
         var data = Data(
             Header(JobStatusCode.Ready, nextRunAtUtc: Now.AddMinutes(30)),
-            checkpoints: [Checkpoint(CheckpointKindCode.Timer, "cool-down", CheckpointStatusCode.Pending, Now.AddMinutes(30))]
+            checkpoints:
+            [
+                // An earlier sleep the job already woke from.
+                Checkpoint(CheckpointKindCode.Timer, "warm-up", CheckpointStatusCode.Succeeded, Now.AddMinutes(-5)),
+                Checkpoint(CheckpointKindCode.Timer, "cool-down", CheckpointStatusCode.Pending, Now.AddMinutes(30)),
+            ]
         );
 
         var x = ExplainJobHandler.Explain(data, Now);
@@ -235,9 +259,8 @@ public class JobExplainerTests
         var x = ExplainJobHandler.Explain(Data(Header(JobStatusCode.Suspended)), Now);
 
         Assert.Null(x.ActiveWait);
-        Assert.Contains("no pending signal, child, or timer checkpoint", x.Headline);
-        Assert.Contains(x.NextActions, a => a.Kind == "inspect-timeline");
-        Assert.Contains(x.NextActions, a => a.Kind == "cancel");
+        Assert.Equal("Suspended, but no pending signal, child, or timer checkpoint was found.", x.Headline);
+        AssertMoves(x, ("inspect-timeline", "inspect the timeline with 'jobs events'"), ("cancel", "cancel the job"));
     }
 
     [Fact]
@@ -261,10 +284,22 @@ public class JobExplainerTests
         Assert.Equal(17, x.Lease.WorkerId);
         Assert.Equal("payments-v42", x.Lease.WorkerVersion);
         // The version is the build the worker runs, not its name: every worker of a deploy shares it.
-        Assert.Contains($"Executing on worker {LeaseWorkerRef} (version payments-v42).", x.Headline);
-        Assert.Contains("Lease expires in 2m", x.Headline);
+        Assert.Equal($"Executing on worker {LeaseWorkerRef} (version payments-v42). Lease expires in 2m.", x.Headline);
         Assert.Equal(LeaseWorkerRef, x.Lease.WorkerRef);
-        Assert.Contains(x.NextActions, a => a.Kind == "none");
+        AssertMoves(x, ("none", "no action needed unless the job exceeds its expected runtime"));
+    }
+
+    [Fact]
+    public void A_lease_with_no_expiry_and_no_version_names_only_the_worker()
+    {
+        var x = ExplainJobHandler.Explain(Data(Header(JobStatusCode.Executing, leasedByWorkerId: 17, workerDeploymentVersion: "")), Now);
+
+        Assert.Equal($"Executing on worker {LeaseWorkerRef}.", x.Headline);
+        Assert.Null(x.Lease!.WorkerVersion);
+        Assert.Equal(
+            "The lease is valid; if its worker has stopped, recovery reclaims the job on its first pass after the lease lapses.",
+            x.Lease.RecoveryExpectation
+        );
     }
 
     [Fact]
@@ -302,7 +337,13 @@ public class JobExplainerTests
         var recovered = Data(Header(JobStatusCode.Succeeded, orphanedExecutions: 1, failedExecutions: 2));
 
         Assert.Equal("Succeeded after 1 lost lease and 2 failed attempts.", ExplainJobHandler.Explain(recovered, Now).Headline);
-        Assert.Equal("Succeeded.", ExplainJobHandler.Explain(Data(Header(JobStatusCode.Succeeded)), Now).Headline);
+        Assert.Equal(
+            "Succeeded after 2 lost leases and 1 failed attempt.",
+            ExplainJobHandler.Explain(Data(Header(JobStatusCode.Succeeded, orphanedExecutions: 2, failedExecutions: 1)), Now).Headline
+        );
+        var clean = ExplainJobHandler.Explain(Data(Header(JobStatusCode.Succeeded)), Now);
+        Assert.Equal("Succeeded.", clean.Headline);
+        AssertMoves(clean, ("inspect-timeline", "inspect the event timeline if needed"));
     }
 
     [Theory]
@@ -314,8 +355,11 @@ public class JobExplainerTests
 
         var recovery = ExplainJobHandler.Explain(data, Now, sqlite).Lease!.RecoveryExpectation;
 
-        Assert.StartsWith($"The lease is valid until {Now.AddMinutes(2):yyyy-MM-dd HH:mm:ss.fff}Z;", recovery, StringComparison.Ordinal);
-        Assert.Equal(sqlite, recovery.Contains("at once when a host starts on this machine", StringComparison.Ordinal));
+        var restart = sqlite ? ", or at once when a host starts on this machine after that worker's process ended" : "";
+        Assert.Equal(
+            $"The lease is valid until {Now.AddMinutes(2):yyyy-MM-dd HH:mm:ss.fff}Z; if its worker has stopped, recovery reclaims the job on its first pass after that{restart}.",
+            recovery
+        );
     }
 
     [Fact]
@@ -337,11 +381,22 @@ public class JobExplainerTests
         var x = ExplainJobHandler.Explain(data, Now);
 
         Assert.True(x.Lease!.Expired);
-        Assert.Contains("lease expired 2m ago; its worker was last seen 4m ago", x.Headline);
+        Assert.Equal("Executing, but its lease expired 2m ago; its worker was last seen 4m ago.", x.Headline);
         Assert.Contains("Ready", x.Lease.RecoveryExpectation);
-        Assert.Contains(x.NextActions, a => a.Kind == "wait-recovery");
-        Assert.DoesNotContain(x.NextActions, a => a.Kind == "restart");
+        AssertMoves(
+            x,
+            ("wait-recovery", "wait for crash recovery to reclaim the job on its next pass"),
+            ("cancel", "cancel the job if it should not continue")
+        );
         Assert.False(x.Lease.WorkerDead);
+    }
+
+    [Fact]
+    public void An_expired_lease_whose_worker_was_never_seen_reports_only_the_lapse()
+    {
+        var data = Data(Header(JobStatusCode.Executing, leasedByWorkerId: 17, leaseExpiresAtUtc: Now.AddMinutes(-2)));
+
+        Assert.Equal("Executing, but its lease expired 2m ago.", ExplainJobHandler.Explain(data, Now).Headline);
     }
 
     [Fact]
@@ -396,8 +451,11 @@ public class JobExplainerTests
 
         Assert.Equal("boom in handler", x.Reason);
         Assert.Equal("Failed.", x.Headline);
-        Assert.Contains(x.NextActions, a => a.Kind == "inspect-timeline");
-        Assert.Contains(x.NextActions, a => a.Kind == "restart" && a.Description.Contains("underlying cause"));
+        AssertMoves(
+            x,
+            ("inspect-timeline", "inspect the timeline with 'jobs events'"),
+            ("restart", "restart the job only after the underlying cause is fixed")
+        );
     }
 
     // The failure count is what MaxAttempts is compared with, and it reaches the budget only when the retries ran out. A
@@ -415,18 +473,42 @@ public class JobExplainerTests
         Assert.Equal("Failed after 1 attempt.", single.Headline);
         Assert.Equal("Failed.", notRetried.Headline);
         Assert.Equal("Failed after 3 attempts.", lowered.Headline);
+        // A recurring job's count is its firing's, so a slot at its budget says nothing of attempts.
+        Assert.Equal(
+            "Failed.",
+            ExplainJobHandler
+                .Explain(Data(Header(JobStatusCode.Failed, JobKindCode.Permanent, failureCount: 3, maxAttempts: 3)), Now)
+                .Headline
+        );
     }
 
     [Fact]
     public void Ready_in_the_future_is_scheduled_and_ready_now_waits_for_a_worker()
     {
         var scheduled = ExplainJobHandler.Explain(Data(Header(JobStatusCode.Ready, nextRunAtUtc: Now.AddMinutes(5))), Now);
-        Assert.Contains("scheduled to run in 5m", scheduled.Headline);
-        Assert.Contains(scheduled.NextActions, a => a.Description.Contains("next run time"));
+        Assert.Equal("Ready, scheduled to run in 5m.", scheduled.Headline);
+        AssertMoves(scheduled, ("none", "no action needed - the job becomes claimable when its next run time arrives"));
 
         var idle = ExplainJobHandler.Explain(Data(Header(JobStatusCode.Ready, nextRunAtUtc: Now.AddMinutes(-1))), Now);
         Assert.Equal("Ready and eligible for claim.", idle.Headline);
-        Assert.Contains(idle.NextActions, a => a.Description.Contains("namespace \"payments\""));
+        AssertMoves(idle, ("none", "ensure at least one live worker is running for namespace \"payments\""));
+    }
+
+    [Theory]
+    [InlineData(59, "59s")]
+    [InlineData(60, "1m")]
+    [InlineData(3599, "59m")]
+    [InlineData(3600, "1h")]
+    [InlineData(9000, "2h 30m")]
+    [InlineData(86_399, "23h 59m")]
+    [InlineData(86_400, "1d")]
+    [InlineData(90_000, "1d 1h")]
+    [InlineData(172_800, "2d")]
+    public void A_duration_reads_in_its_two_largest_units(int seconds, string expected)
+    {
+        var x = ExplainJobHandler.Explain(Data(Header(JobStatusCode.Ready, nextRunAtUtc: Now.AddSeconds(seconds))), Now);
+
+        Assert.Equal($"Ready, scheduled to run in {expected}.", x.Headline);
     }
 
     [Fact]
@@ -455,8 +537,8 @@ public class JobExplainerTests
     public void Paused_offers_resume()
     {
         var x = ExplainJobHandler.Explain(Data(Header(JobStatusCode.Paused, nextRunAtUtc: Now)), Now);
-        Assert.Contains("Paused", x.Headline);
-        Assert.Contains(x.NextActions, a => a.Kind == "resume");
+        Assert.Equal("Paused; it will not run until it is resumed.", x.Headline);
+        AssertMoves(x, ("resume", "resume the job"), ("cancel", "cancel the job"));
     }
 
     [Fact]
@@ -484,8 +566,12 @@ public class JobExplainerTests
     public void Idle_points_at_the_schedules()
     {
         var x = ExplainJobHandler.Explain(Data(Header(JobStatusCode.Idle)), Now);
-        Assert.Contains("schedules", x.Headline);
-        Assert.DoesNotContain(x.NextActions, a => a.Kind == "resume");
+        Assert.Equal("Idle between firings; its schedules decide the next one.", x.Headline);
+        AssertMoves(
+            x,
+            ("none", "no action needed - the next due schedule admits a firing"),
+            ("cancel", "cancel the job to stop its schedules firing it")
+        );
     }
 
     [Fact]
@@ -495,13 +581,12 @@ public class JobExplainerTests
             Data(Header(JobStatusCode.Idle, JobKindCode.Permanent, definitionStatus: DefinitionStatusCode.Retired)),
             Now
         );
-        Assert.Contains("retired", x.Headline);
-        Assert.Contains("deploy", x.Headline);
-        Assert.Contains(x.NextActions, a => a.Kind == "none" && a.Description.Contains("resumes its schedules"));
+        Assert.Equal("Idle, and its definition is retired: nothing fires it until a deploy declares the definition again.", x.Headline);
+        AssertMoves(x, ("none", "no action needed - that deploy resumes its schedules from then"));
     }
 
     [Fact]
-    public void Steps_render_succeeded_pending_and_failed_phrases()
+    public void Steps_render_a_phrase_per_status()
     {
         var data = Data(
             Header(JobStatusCode.Suspended),
@@ -510,17 +595,23 @@ public class JobExplainerTests
                 new ExplainJobStepRow("reserve-stock", StepStatusCode.Succeeded, FailureMessage: null),
                 new ExplainJobStepRow("charge-card", StepStatusCode.Pending, FailureMessage: null),
                 new ExplainJobStepRow("ship", StepStatusCode.Failed, FailureMessage: "carrier down"),
+                new ExplainJobStepRow("notify", StepStatusCode.Failed, FailureMessage: null),
+                new ExplainJobStepRow("refund", StepStatusCode.Interrupted, FailureMessage: null),
             ]
         );
 
         var x = ExplainJobHandler.Explain(data, Now);
 
-        Assert.Equal(3, x.Steps.Count);
-        Assert.Contains("succeeded and will not rerun", x.Steps[0].Explanation);
-        Assert.Contains("has started and has no recorded success", x.Steps[1].Explanation);
-        Assert.Contains(
-            "runs at most once: no retry reruns it, but a restart does, so reconcile before restarting: carrier down",
-            x.Steps[2].Explanation
+        const string Failed = "failed and runs at most once: no retry reruns it, but a restart does, so reconcile before restarting";
+        Assert.Equal(
+            [
+                "succeeded and will not rerun",
+                "has started and has no recorded success",
+                $"{Failed}: carrier down",
+                Failed,
+                "was interrupted before its outcome was recorded; it may have run 0 or 1 times - reconcile externally",
+            ],
+            x.Steps.Select(s => s.Explanation)
         );
     }
 
@@ -543,7 +634,11 @@ public class JobExplainerTests
         var x = ExplainJobHandler.Explain(Data(Header(JobStatusCode.Cancelled)), Now);
 
         Assert.Equal("Cancelled.", x.Headline);
-        Assert.Contains(x.NextActions, a => a.Kind == "restart" && a.Description.Contains("cancellation should be reversed"));
+        AssertMoves(
+            x,
+            ("inspect-timeline", "inspect the timeline with 'jobs events'"),
+            ("restart", "restart the job only if the cancellation should be reversed")
+        );
     }
 
     [Fact]

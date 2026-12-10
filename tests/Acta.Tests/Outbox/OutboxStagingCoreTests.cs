@@ -154,6 +154,7 @@ public sealed class OutboxStagingCoreTests
     [InlineData("""{"tags":[{"value":"no-name"}]}""")]
     [InlineData("""{"tags":[{"name":null,"value":"x"}]}""")]
     [InlineData("""{"tags":[{"name":"","value":"x"}]}""")]
+    [InlineData("""{"tags":[{"name":"env","value":"prod"},{"value":"no-name"}]}""")]
     public void A_tag_entry_without_a_name_is_a_contract_error(string meta)
     {
         var ex = Assert.Throws<OutboxContractException>(() => OutboxMetaReader.Parse(meta));

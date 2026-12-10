@@ -84,11 +84,12 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         var row1 = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.Equal(AlertDeliveryStatusCode.Retrying, row1.DeliveryStatusCode);
         Assert.Equal(1, row1.RetryCount);
+        // The retry curve starts at thirty seconds, a tenth of it jitter either way.
         Assert.NotNull(row1.RetryAfterUtc);
-        Assert.True(row1.RetryAfterUtc > Clock.Now, "retry_after_utc must be in the future relative to when delivery ran");
+        Assert.InRange(row1.RetryAfterUtc.Value - Clock.Now, TimeSpan.FromSeconds(27), TimeSpan.FromMinutes(1));
 
         // Advance past the backoff window then run a second pass → retry_count=2.
-        Clock.AdvanceTo(row1.RetryAfterUtc!.Value.AddSeconds(1));
+        Clock.AdvanceTo(row1.RetryAfterUtc.Value.AddSeconds(1));
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var row2 = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));

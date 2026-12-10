@@ -78,9 +78,16 @@ public sealed class GetJobLineageMapSpec : ActaRuntimeTestBase<ConformanceFixtur
         await EnqueueAsync(root, ct);
 
         var data = await Services.GetRequiredService<GetJobLineageMapHandler>().ReadAsync(root, 2, ct);
+        var cut = await Jobs.GetLineageMapAsync(JobLookup.ById(root), new GetJobLineageMapOptions(ChildLimit: 2), ct);
+        var whole = await Jobs.GetLineageMapAsync(JobLookup.ById(root), new GetJobLineageMapOptions(ChildLimit: 3), ct);
 
         Assert.NotNull(data);
         Assert.Equal(2, data!.Children.Count);
+        // The map shows as many children as it was asked for and says so only when it left some out.
+        Assert.Equal(2, cut!.Children.Count);
+        Assert.True(cut.ChildrenHasMore);
+        Assert.Equal(3, whole!.Children.Count);
+        Assert.False(whole.ChildrenHasMore);
     }
 
     [Fact(DisplayName = "Past the ancestor and step limits the read keeps the nearest ancestors and the newest steps")]

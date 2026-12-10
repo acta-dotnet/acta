@@ -21,7 +21,7 @@ namespace Acta.Tests.Conformance.Engine.Alerting;
     Area = "Alerts",
     Contract = "AlertsJob emits one ThresholdReached alert when occurrence_count hits the threshold, and the count restarts at 1 in the incident that opens after a resolution."
 )]
-[Deploys("recurring-ping", "retry-probe")]
+[Deploys("recurring-ping", "retry-probe", "sys-critical-probe")]
 public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<AlertThresholdReachedSpec>>
 {
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
@@ -218,6 +218,21 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
             deduplicationKey,
             ct
         );
+
+    [Fact(DisplayName = "A system job's escalation is Critical, where an application job's is Error")]
+    public async Task A_system_profile_escalates_at_critical()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        SysCriticalProbe.Reset(TestNamespace);
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "sys-critical-probe", JobPayload.None), ct);
+
+        // A threshold of one, so the first failure, which leaves the job a retry, is the crossing one.
+        await RunUntilAttemptsAsync(job, () => SysCriticalProbe.Attempts(TestNamespace), 1, ct);
+        await RunAlertsWithThresholdAsync(job.JobId, alertFailureThreshold: 1, ct);
+
+        var threshold = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKindCode.ThresholdReached);
+        Assert.Equal(AlertSeverityCode.Critical, threshold.SeverityCode);
+    }
 
     private async Task RunUntilAttemptsAsync(EnqueueJobResponse job, Func<int> attempts, int target, CancellationToken ct)
     {

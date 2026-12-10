@@ -33,6 +33,8 @@ public sealed class EnqueueJobRejectionTaxonomySpec : ActaRuntimeTestBase<Confor
         await Jobs.As("op").Namespaces.SuspendAsync(TestNamespace, null, ct);
         var ex = await Assert.ThrowsAsync<EnqueueRejectedException>(async () => await Jobs.EnqueueAsync(Request(), ct));
         Assert.Equal(EnqueueRejectionReason.NamespaceSuspended, ex.Reason);
+        // The routine's sentence alone, with no provider wrapping around it.
+        Assert.Equal("Enqueue rejected: one or more rows reference a suspended namespace.", ex.Message);
     }
 
     [Fact(DisplayName = "Enqueue with a suspended tenant throws TenantSuspended")]

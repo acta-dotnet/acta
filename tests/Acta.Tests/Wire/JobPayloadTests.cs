@@ -149,6 +149,74 @@ public class JobPayloadTests
         Assert.Equal(text, JsonJobPayloadSerializer.Default.Deserialize<string>(JobPayload.Json(text)));
     }
 
+    private enum ShipmentState
+    {
+        Pending,
+        InTransit,
+    }
+
+    private sealed record Shipment(DayOfWeek PickupDay, ShipmentState State);
+
+    // A stored input holds an enum by its name in camel case. A number, and a property name in another case, still read.
+    [Fact]
+    public void Json_writes_an_enum_as_its_camel_case_name_and_reads_a_name_or_a_number()
+    {
+        var shipment = new Shipment(DayOfWeek.Monday, ShipmentState.InTransit);
+        var payload = JobPayload.Json(shipment);
+
+        Assert.Equal("""{"pickupDay":"monday","state":"inTransit"}""", Encoding.UTF8.GetString(payload.Data.Span));
+        Assert.Equal(shipment, JsonJobPayloadSerializer.Default.Deserialize<Shipment>(payload));
+        Assert.Equal(shipment, Read("""{"pickupDay":1,"state":1}"""));
+        Assert.Equal(shipment, Read("""{"PickupDay":"monday","STATE":"inTransit"}"""));
+
+        static Shipment Read(string json) =>
+            JsonJobPayloadSerializer.Default.Deserialize<Shipment>(
+                JobPayload.FromBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes(json))
+            );
+    }
+
+    // Ids from 128 up are an application's own formats, and each keeps the name it was stored under.
+    [Fact]
+    public void A_stored_input_format_keeps_its_name_from_the_first_custom_id() =>
+        Assert.Equal("msgpack", new GetDefinitionInputTemplateRow("Acme.Order", 128, "msgpack", null).InputFormat.Name);
+
+    [Fact]
+    public void A_format_is_none_built_in_or_custom_by_its_id()
+    {
+        Assert.Equal((true, false, false, "none"), Kind(default));
+        Assert.Equal((false, true, false, "json"), Kind(JobPayloadFormat.Json));
+        Assert.Equal((false, true, false, "bytes"), Kind(JobPayloadFormat.Bytes));
+        Assert.Equal((false, false, true, "msgpack"), Kind(JobPayloadFormat.Custom(128, "msgpack")));
+        Assert.Equal((false, false, true, "avro"), Kind(JobPayloadFormat.Custom(255, "avro")));
+
+        static (bool, bool, bool, string) Kind(JobPayloadFormat format) => (format.IsNone, format.IsBuiltIn, format.IsCustom, format.Name);
+    }
+
+    [Fact]
+    public void A_payload_of_no_format_holds_no_bytes()
+    {
+        Assert.Throws<ArgumentException>(() => JobPayload.FromBytes(JobPayloadFormat.None, [1]));
+        Assert.True(JobPayload.FromBytes(JobPayloadFormat.None, []).Data.IsEmpty);
+    }
+
+    [Fact]
+    public void The_bytes_serializer_carries_an_array_or_a_memory_and_names_any_other_type()
+    {
+        var serializer = BytesJobPayloadSerializer.Default;
+        byte[] bytes = [1, 2, 3];
+
+        Assert.Equal(bytes, serializer.Deserialize<byte[]>(serializer.Serialize(bytes)));
+        Assert.Equal(bytes, serializer.Deserialize<ReadOnlyMemory<byte>>(serializer.Serialize<ReadOnlyMemory<byte>>(bytes)).ToArray());
+        Assert.Equal(
+            "BytesJobPayloadSerializer cannot serialize System.String. Expected byte[] or ReadOnlyMemory<byte>.",
+            Assert.Throws<InvalidOperationException>(() => serializer.Serialize("text")).Message
+        );
+        Assert.Equal(
+            "BytesJobPayloadSerializer cannot deserialize into System.String. Expected byte[] or ReadOnlyMemory<byte>.",
+            Assert.Throws<InvalidOperationException>(() => serializer.Deserialize<string>(JobPayload.Bytes(bytes))).Message
+        );
+    }
+
     [Fact]
     public void BinaryFormats_CarryNulAndInvalidUtf8()
     {

@@ -17,7 +17,7 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
     Area = "Reads",
     Contract = "GetOverview returns non-negative health counters for the requested namespace and a globally-scoped result that is a superset of any namespace-scoped result."
 )]
-[Deploys("add-numbers", "job-wait-signal", "job-wait-signal-timeout")]
+[Deploys("add-numbers", "job-wait-signal", "job-wait-signal-timeout", "recurring-ping")]
 public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<GetOverviewSpec>>
 {
     [Fact(
@@ -87,7 +87,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
     /// <summary>
     /// Drives deterministic, isolated state in this test's fresh namespace (RunSystemJobs = false,
-    /// so no system jobs and no schedules) and pins all overview counters to exact values.
+    /// so no system jobs, and the one deployed schedule parked a day out) and pins all overview counters to exact values.
     /// <para>
     /// <list type="bullet">
     ///   <item>ReadyCount / ExecutingCount / FailedCount · driven via enqueue + claim + CompleteExecutions.</item>
@@ -275,5 +275,33 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         Assert.Equal(1, ovAged.DeadWorkerCount);
         Assert.Equal(2, ovAged.UnresolvedAlertCount);
         Assert.Equal(1, ovAged.UnresolvedCriticalAlertCount);
+    }
+
+    [Fact(DisplayName = "A schedule past due is counted due soon and its lateness is the schedule lag")]
+    public async Task A_schedule_past_due_is_due_soon_and_its_lateness_is_the_lag()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var slot = await ScheduleTestOps.SlotIdAsync(Db, Runtime.RegisteredNamespaceIds[TestNamespace], "recurring-ping", ct);
+        var scheduleId = (await Db.From<ScheduleEntity>().Where(s => s.JobId == slot).ToListAsync(ct)).Single().Id;
+        // Two hours of window and a cursor an hour away or a day away, so no slow run moves a cursor across an edge.
+        var query = new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 7200);
+        var now = await Services.GetRequiredService<IActaClock>().GetUtcNowAsync(ct);
+
+        var far = await OverviewAtAsync(now.AddDays(1));
+        var soon = await OverviewAtAsync(now.AddHours(1));
+        var late = await OverviewAtAsync(now.AddSeconds(-90));
+
+        Assert.Equal((0, null), (far.DueSoonScheduleCount, far.ScheduleLagSeconds));
+        Assert.Equal((1, null), (soon.DueSoonScheduleCount, soon.ScheduleLagSeconds));
+        Assert.Equal(1, late.DueSoonScheduleCount);
+        Assert.InRange(late.ScheduleLagSeconds!.Value, 90, 3600);
+
+        async Task<GetOverviewResponse> OverviewAtAsync(DateTime next)
+        {
+            await Db.From<ScheduleStateEntity>()
+                .Where(s => s.Id == scheduleId)
+                .UpdateOnlyAsync(() => new ScheduleStateEntity { NextOccurrenceAtUtc = next, NextEvaluationAtUtc = next }, ct);
+            return await Jobs.Ledger.GetOverviewAsync(query, ct);
+        }
     }
 }

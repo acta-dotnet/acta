@@ -34,6 +34,18 @@ public class StoredRefTextTests
     }
 
     [Fact]
+    public void A_group_failure_lists_each_child_with_how_it_ended()
+    {
+        var late = new JobRef(Guid.CreateVersion7(), "eu");
+        var group = new ChildGroupException([
+            JobOutcome.Landed(7, Addressed, JobStatusCode.Failed),
+            JobOutcome.Expired(8, late, JobStatusCode.Cancelled),
+        ]);
+
+        Assert.Equal($"2 child job(s) did not succeed: {Addressed.Bare}:Failed, {late.Bare}:TimedOut.", group.Message);
+    }
+
+    [Fact]
     public void A_wait_exception_prints_the_bare_ref_and_keeps_the_address()
     {
         var failed = new JobFailedException(7, Addressed, JobStatusCode.Failed);

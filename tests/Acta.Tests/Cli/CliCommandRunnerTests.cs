@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Acta.Tests.AspNetCore.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -250,9 +252,43 @@ public sealed class CliCommandRunnerTests
 
         var (_, _, _, named) = await RunArgsAsync([.. control, "--actor", "ops-alice"]);
         var (_, _, _, unnamed) = await RunArgsAsync(control);
+        var (_, json, _, _) = await RunArgsAsync([.. control, "--json"]);
 
         Assert.Equal("ops-alice", Assert.Single(named.Actors));
         Assert.Equal(Environment.UserName, Assert.Single(unnamed.Actors));
+        // A script reading the answer tells the commands apart by the verb the operator typed.
+        Assert.Equal(verbAndName[0], JsonDocument.Parse(json).RootElement.GetProperty("verb").GetString());
+    }
+
+    [Fact]
+    public async Task Status_prints_the_job_and_its_status()
+    {
+        var (exit, text, _, _) = await RunArgsAsync("status", NothingJobs.KnownIdempotencyKey, "--ns", "shop");
+        var (_, json, _, _) = await RunArgsAsync("status", NothingJobs.KnownIdempotencyKey, "--ns", "shop", "--json");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("status: ready", text, StringComparison.Ordinal);
+        Assert.Equal("ready", JsonDocument.Parse(json).RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Explain_prints_a_found_job_s_explanation_and_a_job_nobody_holds_is_not_found()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobs = new FakeJobs();
+        var (output, expected) = (new StringWriter(), new StringWriter());
+        var runner = new CliCommandRunner(jobs, [], ["billing"], output, new StringWriter());
+        Assert.True(CliCommandParser.TryParse(["explain", FakeJobs.FoundJobRef.ToString()], out var found, out var error), error);
+        Assert.True(CliCommandParser.TryParse(["explain", FakeJobs.MissingJobRef.ToString()], out var missing, out error), error);
+        Assert.True(CliCommandParser.TryParse(["status", FakeJobs.MissingJobRef.ToString()], out var status, out error), error);
+
+        var exit = await runner.RunAsync(found, ct);
+
+        CliOutput.WriteExplanation(expected, (await ((IJobs)jobs).ExplainAsync(JobLookup.ByRef(FakeJobs.FoundJobRef), ct))!, json: false);
+        Assert.Equal((0, expected.ToString()), (exit, output.ToString()));
+        Assert.NotEmpty(output.ToString());
+        Assert.Equal(2, await runner.RunAsync(missing, ct));
+        Assert.Equal(2, await runner.RunAsync(status, ct));
     }
 
     // Parsed from the operator's own spelling, against a host that registers two namespaces.

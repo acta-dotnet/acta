@@ -173,6 +173,7 @@
   - Below-threshold drive emits no ThresholdReached alert
   - A fresh incident escalates again: the projector emits a second ThresholdReached after a resolution
   - The count climbs only inside one incident: after a resolution the same key starts a new row at 1
+  - A system job's escalation is Critical, where an application job's is Error
 
 ### The alerts projector classifies failures off events and resolves on success
 - **Contract:** The sys.alerts projector classifies finished events into first-failure and final-failure alerts, resolves them on success, and advances its cursor.
@@ -846,6 +847,8 @@
   - Debug on a finished laned job restarted behind a live member reports it Blocked and stops
   - Debug retries a transient row-lock skip while the job stays Ready and due
   - Debug stops at once without retrying when a Ready job is not yet due
+  - Debug exits one when the attempt fails, for a retry or for good, and zero when the retry succeeds
+  - Debug refuses a job whose namespace this process runs no worker for, and leaves it Ready
   - Events verb prints the job timeline after a run
 
 ### Cancel Pause Resume Restart apply legal transitions and audit
@@ -1843,6 +1846,7 @@
   - A requeue replayed after a crash before its evidence records one event for its planned rows only
   - A discard that crashed before its evidence is never replaced by a newer one, so its deletion keeps its event
   - A stale command no pass has planned is replaced by a newer one
+  - A parked value that holds no command is consumed unapplied and leaves its trail
   - A pass that read the command before another pass planned it never touches the source
 
 ### A stale relay pass never consumes a command parked after the one it read
@@ -1881,6 +1885,11 @@
   - Rows of a transaction that commits second relay after a younger transaction's rows that committed first
   - A rolled-back producer's row never relays and holds nothing behind it
   - An open producer on one lane holds no other lane
+
+### The quarantine incident is open exactly while rows are quarantined
+- **Contract:** A relay pass keeps the namespace's one quarantine incident open while its source holds quarantined rows and resolves it once none remain.
+- **Guarantees:**
+  - A pass opens the incident on finding quarantined rows, later passes leave it open, and an emptied quarantine resolves it
 
 ### A staged delay counts from the relay's ingest
 - **Contract:** A staged DelaySeconds is resolved on the ledger's clock when the relay enqueues the job, not from when the row was staged.
@@ -1953,7 +1962,7 @@
 - **Guarantees:**
   - Oversize enqueue input throws PayloadTooLargeException
   - Oversize signal value throws PayloadTooLargeException
-  - Oversize handler variable write throws PayloadTooLargeException
+  - An oversize write inside a handler throws PayloadTooLargeException, which names the write
   - A handler result past the cap is stored whole, the job succeeds on its first attempt, and a warning names it
   - A step result past the cap is stored whole, the step and its job succeed, and a warning names the step
   - A step result past the cap is replayed whole on the next execution, its body not run again
@@ -2086,6 +2095,7 @@
   - An unknown namespace returns all-zero counters and a null OldestReadyAgeSeconds
   - Backlog counts a Suspended wait only once it has actually expired
   - Driven state pins all overview counters to exact values in an isolated namespace
+  - A schedule past due is counted due soon and its lateness is the schedule lag
 
 ### GetWorker returns one worker by id and null for an unknown id
 - **Contract:** GetWorker returns the durable worker projection matching the supplied id, stale as ListWorkers judges it, and null when no row matches.
@@ -2168,6 +2178,7 @@
   - ListAlerts returns the keyset page and the filter-wide total from one command
   - An acknowledged alert row carries acknowledged_at_utc, an open one carries null
   - GetAsync point-reads one alert in the list projection shape and answers null for a missing id
+  - Alerts raised at one instant page every alert once
 
 ### ListDefinitions filter-matrix selects exactly matching rows per dimension
 - **Contract:** ListDefinitions filters partition the definition rows to exactly the matching ids and exclude all non-matching ids for each filter dimension.
@@ -2200,6 +2211,7 @@
 - **Guarantees:**
   - A job timeline pages newest first with only that job's events and a job-scoped TotalCount matching the walk
   - ListJobEvents returns the keyset page and the job-scoped total from one command
+  - A timeline whose events share one instant pages every event once
 
 ### An event names its subject by the subject's public identity
 - **Contract:** An event lists its subject by its public identity: a job's, worker's or alert's ref, another subject's name or namespace path, and null once its row is gone.
@@ -2768,6 +2780,7 @@
   - An in-budget failure re-arms the firing Ready, and its later success returns the slot to Idle with the count reset
   - A firing that spends its budget returns the slot to Idle, never Failed, and the next firing starts a fresh budget
   - Handler cancel terminates the whole slot to Cancelled and settles the firing
+  - A handler's pause holds the slot with its firing outstanding, and a resume runs that firing again
 
 ### A firing envelope names the execution that settled it, or none
 - **Contract:** A slot's completion settles its firing under the completing execution, and a reschedule, a trigger or a cancel writes the envelope with no execution.
@@ -3001,8 +3014,11 @@
   - UpsertSchedule rejects unregistered tenants without auto-creating tenant rows
   - Idempotent re-upsert returns AlreadyInState without bumping version, emitting events, or invalidating plans
   - Re-deploying a retired definition revives and retimes its dynamic schedules without losing config or pause
+  - Re-deploying a retired definition revives a dynamic schedule that runs on a calendar
   - Deploying a Permanent definition with only dynamic schedules refreshes its Idle slot without altering dynamic rows
   - Reassigning a tenant-parked dynamic schedule to an Active tenant or null without retiming restores its due cursor
+  - An interval schedule keeps its anchor when it is upserted again, unchanged or with a new interval
+  - A dynamic schedule's start and end bounds are stored, and its first occurrence waits for the start
 
 ### Typed ISchedules upsert executes with serialized input and tenant
 - **Contract:** Typed ISchedules upsert and remove route by input type, serialize payloads, and deliver input and tenant to the worker.

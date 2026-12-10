@@ -19,8 +19,15 @@ public sealed class WorkerHeartbeatRecoveryChainTests
         var services = new ScriptedSession(call =>
             call.Stem switch
             {
-                // Every beat takes the namespace's recovery pass.
-                "ExtendWorkerLeases" => new ExtendWorkerLeasesRow(null, null, null, Renewed: false, null, RecoveryClaimed: true),
+                // Every beat that asks for the namespace's recovery pass takes it, as the loop's beats all do.
+                "ExtendWorkerLeases" => new ExtendWorkerLeasesRow(
+                    null,
+                    null,
+                    null,
+                    Renewed: false,
+                    null,
+                    RecoveryClaimed: call.Parameters["p_recovery_interval_seconds"] is int
+                ),
                 "MarkDeadWorkers" => 0,
                 "ReclaimStuckJobs" => Reclaim(),
                 "ListStaleJobChildLatches" => Array.Empty<ListStaleJobChildLatchesItem>(),

@@ -93,5 +93,8 @@ public sealed class UpdateTenantSpec : ActaStorageTestBase<ConformanceFixture>
         await Assert.ThrowsAsync<ArgumentException>(async () =>
             await service.UpdateAsync(key, 0, new string('x', TextLimits.TenantDisplayName + 1), null, null, ct)
         );
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await service.UpdateAsync(key, 0, null, new string('x', TextLimits.TenantDescription + 1), null, ct)
+        );
     }
 }

@@ -67,6 +67,28 @@ public sealed class WorkerExecutorOutcomeTests
     }
 
     [Fact]
+    public void A_swallowed_call_is_named_as_the_handler_made_it_with_the_catch_that_lets_it_through()
+    {
+        (JobControlException Control, string Described)[] calls =
+        [
+            (new SuspendSignal("nap", DateTime.UnixEpoch, null), "a sleep"),
+            (new SignalSuspendSignal("approved"), "the wait for signal 'approved'"),
+            (new HandlerFailException("gave up"), "FailAsync"),
+            (new HandlerCancelException("gave up"), "CancelAsync"),
+            (new HandlerPauseException("gave up"), "PauseAsync"),
+        ];
+
+        foreach (var (control, described) in calls)
+        {
+            Assert.Equal(
+                $"The handler went on after {described} ended the attempt by throwing a JobControlException. Let it through: "
+                    + "catch (Exception ex) when (ex is not JobControlException).",
+                new SwallowedControlException(control).Message
+            );
+        }
+    }
+
+    [Fact]
     public async Task A_replayed_step_result_its_type_cannot_read_fails_the_job_at_once_naming_the_step()
     {
         var harness = new WorkerExecutorHarness(replayedStepResult: "\"not a number\""u8.ToArray());
@@ -268,6 +290,7 @@ public sealed class WorkerExecutorOutcomeTests
 
         Assert.Equal(RunOnceStatus.Completed, outcome);
         Assert.Equal(EventReason.DeadlineExceeded, harness.Completion.Reason);
+        Assert.Equal("Next retry would exceed the job deadline.", harness.Completion.EventMessage);
         var line = Assert.Single(harness.Log, entry => entry.Message.StartsWith("Handler for job", StringComparison.Ordinal));
         Assert.Equal(
             $"Handler for job (harness-job) ({harness.JobRef}) threw, and the job does not retry (a retry would pass the job's deadline, so the job is cancelled).",

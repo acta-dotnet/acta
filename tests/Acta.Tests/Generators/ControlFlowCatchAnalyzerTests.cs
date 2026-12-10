@@ -145,7 +145,7 @@ public sealed class ControlFlowCatchAnalyzerTests
             .Split(Path.PathSeparator)
             .Append(typeof(JobContext).Assembly.Location)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(path => MetadataReference.CreateFromFile(path));
+            .Select(path => TestReferences.FromFile(path));
         var compilation = CSharpCompilation.Create(
             "AnalyzerTests",
             [CSharpSyntaxTree.ParseText(source)],

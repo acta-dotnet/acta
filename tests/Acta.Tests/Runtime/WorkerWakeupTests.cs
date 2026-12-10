@@ -237,6 +237,41 @@ public sealed class WorkerWakeupTests
     }
 
     [Fact]
+    public async Task A_finished_job_reaches_its_pending_waiter_through_the_publisher()
+    {
+        // The finalizer's wake, by job id, which formats no channel name.
+        var wakeup = new InProcessWakeup();
+        var wait = wakeup.WaitAsync(WorkerWakeupChannel.JobCompletion(42), WaitGenerously, None).AsTask();
+
+        await new WorkerWakeupPublisher(wakeup).WakeJobCompletionAsync(42, TestContext.Current.CancellationToken);
+
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await wait.WaitAsync(WaitGenerously, None));
+    }
+
+    [Fact]
+    public async Task A_jobs_entry_leaves_with_its_last_waiter_while_another_job_is_waited_on()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var wakeup = new InProcessWakeup();
+        var atOnce = TimeSpan.FromMilliseconds(1);
+
+        // A waiter on another job keeps job wakes looked up, so the wake below looks for job 42's entry.
+        var other = wakeup.WaitAsync(WorkerWakeupChannel.JobCompletion(7), WaitGenerously, None).AsTask();
+        var leaving = await Task.WhenAll(
+            wakeup.WaitAsync(WorkerWakeupChannel.JobCompletion(42), atOnce, None).AsTask(),
+            wakeup.WaitAsync(WorkerWakeupChannel.JobCompletion(42), atOnce, None).AsTask()
+        );
+        Assert.All(leaving, status => Assert.Equal(WorkerWakeupWaitStatus.TimedOut, status));
+
+        // An entry that outlived both waiters would latch this wake and hand it to the next one.
+        await wakeup.WakeAsync(WorkerWakeupChannel.JobCompletion(42), WorkerWakeupReason.JobFinished, ct);
+
+        Assert.Equal(WorkerWakeupWaitStatus.TimedOut, await wakeup.WaitAsync(WorkerWakeupChannel.JobCompletion(42), atOnce, None));
+        await wakeup.WakeAsync(WorkerWakeupChannel.JobCompletion(7), WorkerWakeupReason.JobFinished, ct);
+        Assert.Equal(WorkerWakeupWaitStatus.Signaled, await other.WaitAsync(WaitGenerously, None));
+    }
+
+    [Fact]
     public async Task Job_completion_wake_without_a_waiter_does_not_latch()
     {
         var wakeup = new InProcessWakeup();
@@ -570,6 +605,39 @@ public sealed class WorkerWakeupTests
     // ActaMetricsTests.Collect but disposable so an awaited act can run inside the capture window.
     // Scoped to THIS test's meter instance - parallel test classes share instrument names and tags,
     // so a name-filtered listener would cross-capture their measurements.
+    private static readonly string?[] UnreadableChannelNames =
+    [
+        null,
+        "",
+        "ns:",
+        "job:",
+        "job:0",
+        "job:-4",
+        "job:x",
+        "billing",
+        "xns:billing",
+        "ns",
+    ];
+
+    // The name is what a transport carries: each channel reads back from its own, and a transport drops any other text.
+    [Fact]
+    public void A_channel_reads_back_from_its_name_and_no_other_text_is_a_channel()
+    {
+        WorkerWakeupChannel[] channels =
+        [
+            WorkerWakeupChannel.AllWorkerNamespaces,
+            WorkerWakeupChannel.WorkerNamespace("billing"),
+            WorkerWakeupChannel.JobCompletion(42),
+        ];
+
+        Assert.All(channels, channel =>
+        {
+            Assert.True(WorkerWakeupChannel.TryParse(channel.Name, out var parsed));
+            Assert.Equal(channel, parsed);
+        });
+        Assert.All(UnreadableChannelNames, name => Assert.False(WorkerWakeupChannel.TryParse(name, out _)));
+    }
+
     private static MeterListener CreateListener(
         ActaMetrics metrics,
         string instrumentName,

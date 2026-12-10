@@ -148,6 +148,19 @@ public sealed class MapAsyncTests
 
         Assert.False(resized.Succeeded);
         Assert.Equal(2, Assert.Single(resized.Failed).Key);
-        Assert.Throws<ChildGroupException>(resized.ThrowIfAnyFailed);
+        var escalated = Assert.Throws<ChildGroupException>(resized.ThrowIfAnyFailed);
+        Assert.Equal(resized.Failed.Select(f => f.Outcome), escalated.Failed);
+    }
+
+    [Fact]
+    public async Task Map_with_every_child_succeeded_escalates_nothing()
+    {
+        var ctx = new RecordingJobContext();
+
+        var resized = await ctx.MapAsync("resize-images", ThreeImages, img => img.Id, img => new ResizeInput(img.Id));
+
+        resized.ThrowIfAnyFailed();
+        Assert.True(resized.Succeeded);
+        Assert.Empty(resized.Failed);
     }
 }

@@ -373,6 +373,7 @@ public sealed class WorkerClaimerTests
             Assert.Equal(InFlightJobState.Finalizing, entry.State);
             Assert.Equal(CompletionKind.Rescheduled, entry.Completion?.Outcome);
             Assert.Equal(0, entry.Completion?.RescheduleDelaySeconds);
+            Assert.Equal("Prefetch dwell exceeded; returned to Ready.", entry.Completion?.ReasonMessage);
         });
         Assert.Equal(0, registry.Claimed.Reader.Count);
         Assert.Equal(0, registry.Permits.CurrentCount);

@@ -19,9 +19,10 @@ public sealed class ListNamespacesSpec : ActaRuntimeTestBase<ConformanceFixture,
 {
     protected override bool RunAsWorker => true;
 
-    // The name is this run's own, so filtering on it reaches the row in a database holding earlier runs.
+    // The name is this run's own, so filtering on it reaches the row in a database holding earlier runs. The filter is
+    // the name's middle: NameContains matches anywhere in a name, not only from its start or to its end.
     private async Task<ListNamespacesItem> FindAsync(string name, CancellationToken ct) =>
-        (await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: name), ct)).Items.Single(r => r.JobNamespace == name);
+        (await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: name[1..^1]), ct)).Items.Single(r => r.JobNamespace == name);
 
     [Fact(DisplayName = "The admin row carries the namespace id, status, owner team, description, and version")]
     public async Task Row_carries_status_fields_and_version()

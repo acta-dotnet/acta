@@ -108,4 +108,46 @@ public sealed class ListEventsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             Assert.True(ordered, "combined page rows are not in created_at DESC, id DESC order");
         }
     }
+
+    [Fact(DisplayName = "A timeline whose events share one instant pages every event once")]
+    public async Task A_timeline_of_events_at_one_instant_pages_every_event_once()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var queries = Services.GetRequiredService<IJobs>();
+        var payload = Services
+            .GetRequiredService<IJobPayloadSerializerRegistry>()
+            .Resolve(JobPayloadFormat.Json.Id)
+            .Serialize(new AddNumbers(1, 2));
+        var job = (
+            await EnqueueTestOps.EnqueueJobsAsync(
+                Services,
+                [new JobEnqueueValues(NamespaceName: TestNamespace, JobName: "add-numbers", Input: payload)],
+                ct
+            )
+        ).Jobs[0];
+        // Each control verb records an event, so the timeline has several.
+        var operating = queries.As("op");
+        foreach (var _ in new[] { 1, 2 })
+        {
+            Assert.Equal(ControlAction.Applied, (await operating.PauseAsync(job.JobRef, "why", ct: ct)).Action);
+            Assert.Equal(ControlAction.Applied, (await operating.ResumeAsync(job.JobRef, "why", ct: ct)).Action);
+        }
+        // Every event of the namespace lands on one instant, so only the id tells a page's last row from the next.
+        await AlertTestOps.AgeEventsPastHorizonAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], ct);
+
+        var seen = new List<ListEventsItem>();
+        string? cursor = null;
+        do
+        {
+            var page = await queries.Ledger.ListEventsAsync(new ListEventsQuery(Job: job.JobRef, PageSize: 1, Cursor: cursor), ct);
+            seen.AddRange(page.Items);
+            cursor = page.NextCursor;
+            Assert.True(seen.Count < 50, "pagination did not terminate");
+        } while (cursor is not null);
+
+        var whole = await queries.Ledger.ListEventsAsync(new ListEventsQuery(Job: job.JobRef, PageSize: 50), ct);
+        Assert.True(whole.Items.Count >= 4, $"the job has {whole.Items.Count} events");
+        Assert.Single(whole.Items.Select(static e => e.CreatedAtUtc).Distinct());
+        Assert.Equal(whole.Items.Select(static e => e.EventId), seen.Select(static e => e.EventId));
+    }
 }

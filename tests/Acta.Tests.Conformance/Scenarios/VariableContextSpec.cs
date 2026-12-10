@@ -165,6 +165,7 @@ public sealed class VariableContextSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.True(result.NonePayloadRejected);
         Assert.True(result.UnregisteredPayloadRejected);
         Assert.True(result.JsonNullPayloadRejected);
+        Assert.True(result.JsonNullProgressRejected);
         Assert.Equal(0, result.EmptyBytesLength);
         Assert.True(result.NullSetRemoved);
         Assert.True(result.JsonNullSetRemoved);

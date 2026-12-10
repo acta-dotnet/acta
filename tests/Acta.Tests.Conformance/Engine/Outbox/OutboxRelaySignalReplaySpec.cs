@@ -30,7 +30,8 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
         await Fixture.SeedOutboxRowAsync(SourceTable, first);
         await Fixture.SeedOutboxRowAsync(SourceTable, second);
         var slotJobId = await SeedSlotJobAsync(ct);
-        Assert.Equal(1, await ParkAsync(slotJobId, OutboxSignalNames.Requeue, "every quarantined row", null, ct));
+        // No reason given, so the evidence is the applied rows alone.
+        Assert.Equal(1, await ParkAsync(slotJobId, OutboxSignalNames.Requeue, "", null, ct));
 
         // The crashing pass plans and requeues, then dies before the statement that records and consumes.
         var crashing = ActivatorUtilities.CreateInstance<OutboxOperations>(
@@ -51,7 +52,7 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
         Assert.Null(await signals.GetOutboxSignalAsync(slotJobId, OutboxSignalNames.Requeue, ct));
         Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, later.JobRef)).StatusCode);
         var evidence = Assert.Single(await SlotEventsAsync(slotJobId, ct));
-        Assert.Contains("2 row(s)", evidence.EventMessage, StringComparison.Ordinal);
+        Assert.StartsWith("2 row(s): [", evidence.EventMessage, StringComparison.Ordinal);
         Assert.Contains(new JobRef(first.JobRef).ToString(), evidence.EventMessage, StringComparison.Ordinal);
         Assert.Contains(new JobRef(second.JobRef).ToString(), evidence.EventMessage, StringComparison.Ordinal);
     }
@@ -83,7 +84,7 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
 
         Assert.Equal((0, 1), await new OutboxSignalApplier(SourceStore, signals).ApplyAsync(slotJobId, ct));
         var evidence = Assert.Single(await SlotEventsAsync(slotJobId, ct));
-        Assert.Contains(new JobRef(first.JobRef).ToString(), evidence.EventMessage, StringComparison.Ordinal);
+        Assert.Equal($"first row - 1 row(s): [{new JobRef(first.JobRef)}]", evidence.EventMessage);
         Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, second.JobRef)).StatusCode);
     }
 
@@ -100,6 +101,27 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
         Assert.Equal((byte)ControlAction.Applied, newer.Action);
         var pending = (await signals.GetOutboxSignalAsync(slotJobId, OutboxSignalNames.Discard, ct))!.Signal.Value;
         Assert.Equal("second", JsonSerializer.Deserialize(pending, OutboxSignalJsonContext.Default.OutboxSignalPayload)!.ReasonMessage);
+    }
+
+    [Fact(DisplayName = "A parked value that holds no command is consumed unapplied and leaves its trail")]
+    public async Task Value_holding_no_command_is_consumed_unapplied()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var signals = Services.GetRequiredService<OutboxOperations>();
+        var row = EchoRow(Unique("no-command"), status: 90, failureCount: 5);
+        await Fixture.SeedOutboxRowAsync(SourceTable, row);
+        var slotJobId = await SeedSlotJobAsync(ct);
+        // JSON null: every provider stores it, and it reads as no command.
+        var parked = await Services
+            .GetRequiredService<ParkOutboxSignalHandler>()
+            .AdmitAsync(slotJobId, OutboxSignalNames.Requeue, "null"u8.ToArray(), DateTime.UtcNow.AddHours(1), ct);
+        Assert.Equal((byte)ControlAction.Applied, parked.Action);
+
+        Assert.Equal((0, 0), await new OutboxSignalApplier(SourceStore, signals).ApplyAsync(slotJobId, ct));
+
+        Assert.Null(await signals.GetOutboxSignalAsync(slotJobId, OutboxSignalNames.Requeue, ct));
+        Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, row.JobRef)).StatusCode);
+        Assert.Equal("Malformed operator command discarded unapplied.", Assert.Single(await SlotEventsAsync(slotJobId, ct)).EventMessage);
     }
 
     [Fact(DisplayName = "A pass that read the command before another pass planned it never touches the source")]

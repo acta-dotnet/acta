@@ -90,6 +90,10 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
         var failed = Assert.Single(events, e => e.EventCode == EventCode.JobExecutionFailed);
         Assert.Equal(EventReason.AttemptAborted, failed.Reason);
         Assert.Equal(JobStatusCode.Ready.Code, failed.To);
+
+        // The worker aborted the attempt, the job did not fail, so the projector raises nothing for it.
+        await AlertTestOps.RunAlertsJobAsync(Services, TestNamespace, NamespaceId, enqueued.JobId, options: null, drain: null, ct);
+        Assert.Empty(await ReadAlertsAsync(NamespaceId, ct));
     }
 
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];

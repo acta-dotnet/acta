@@ -1,3 +1,5 @@
+using Acta.Tests.Runtime;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Acta.Tests.Jobs;
@@ -66,6 +68,34 @@ public sealed class BatchDeduplicationScopeTests
         JobEnqueueValues[] rows = [Root("billing", "invoice-7"), Child(42, "invoice-7")];
 
         EnqueueJobsHandler.ValidateIdempotencyKeyUniqueness(rows);
+    }
+
+    // "root:ab" + "c" and "root:a" + "bc" spell the same text unless something keeps the scope and the key apart.
+    [Fact]
+    public void A_key_that_continues_another_scopes_name_is_no_duplicate()
+    {
+        EnqueueJobsHandler.ValidateIdempotencyKeyUniqueness([Root("ab", "c"), Root("a", "bc")]);
+        EnqueueJobsHandler.ValidateIdempotencyKeyUniqueness([Child(4, "2x"), Child(42, "x")]);
+    }
+
+    [Fact]
+    public async Task A_batch_is_refused_only_past_the_payload_limit_and_before_any_write()
+    {
+        var megabyte = JobPayload.FromBytes(JobPayloadFormat.Bytes, new byte[1024 * 1024]);
+        var jobs = ScriptedSession.Unreachable.GetRequiredService<IJobs>();
+        EnqueueJobRequest[] over = [.. Enumerable.Repeat(new EnqueueJobRequest("billing", "job", megabyte), 65)];
+        var ct = TestContext.Current.CancellationToken;
+
+        // At the limit the batch goes on to its write, which this session refuses.
+        await Assert.ThrowsAsync<NotSupportedException>(() => jobs.EnqueueJobsAsync(over[..64], ct));
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => jobs.EnqueueJobsAsync(over, ct));
+
+        Assert.StartsWith(
+            $"Enqueue batch carries {65 * 1024 * 1024} payload bytes, over the {EnqueueJobsHandler.MaxPayloadBytes}-byte limit. "
+                + "Split the batch caller-side and retry.",
+            refused.Message,
+            StringComparison.Ordinal
+        );
     }
 
     /// <summary>The row a caller's root request becomes on the enqueue path, as the batch check receives it.</summary>

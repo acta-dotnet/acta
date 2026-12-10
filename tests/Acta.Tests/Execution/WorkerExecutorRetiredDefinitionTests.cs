@@ -75,6 +75,7 @@ public sealed class WorkerExecutorRetiredDefinitionTests
     {
         Assert.Equal((byte)JobStatusCode.Cancelled, completion.HandlerStatusCode);
         Assert.Equal(EventReason.DefinitionRetired, completion.Reason);
+        Assert.Equal("The job's definition is retired, so the job does not run again.", completion.EventMessage);
         Assert.Null(completion.RescheduleEventCode);
         Assert.Null(completion.FailureCount);
     }

@@ -30,7 +30,7 @@ public class FailureCountSaturationTests
         var failed = new ExecutionCompletion(CompletionKind.Failed) { Reason = EventReason.UnhandledException };
         var slot = Job(failureCount) with { Kind = JobKindCode.Permanent };
 
-        var retry = WorkerFinalizer.PlanRetry(failed, WorkerFinalizer.PlanFailureRetry(Descriptor(1), slot));
+        var retry = WorkerFinalizer.PlanFailureRetry(Descriptor(1), slot);
         var command = WorkerFinalizer.BuildCommand(Descriptor(1), slot, failed, retry);
 
         Assert.Equal(JobStatusCode.Idle, command.FinalStatus);

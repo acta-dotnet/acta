@@ -31,6 +31,12 @@ public sealed class ChildNameProtocolTests
     [InlineData("Has Space", "resize/fe7f156e28538fbf935369e5a734262e")]
     [InlineData("Zürich 7", "resize/a2f1598367bddea4d15d5fd360c811dd")]
     [InlineData("berlin", "resize/berlin")]
+    [InlineData("east-berlin", "resize/east-berlin")]
+    // A name part neither starts nor ends with a hyphen, nor holds two in a row, and is never empty.
+    [InlineData("-lead", "resize/54e05a0bef38bd81404e5a27c05c9124")]
+    [InlineData("trail-", "resize/79258a883d3c417b0162b9dc0dc75cc4")]
+    [InlineData("a--b", "resize/90827a2e56361a8fd77208d8b32b17de")]
+    [InlineData("", "resize/e3b0c44298fc1c149afbf4c8996fb924")]
     public async Task A_map_child_is_named_by_its_group_and_its_key_or_the_keys_hash(string key, string expected)
     {
         var ctx = new RecordingJobContext();
@@ -38,6 +44,18 @@ public sealed class ChildNameProtocolTests
         await ctx.MapAsync("resize", new[] { key }, k => k, _ => new { });
 
         Assert.Equal(expected, Assert.Single(ctx.Started).Name);
+    }
+
+    [Fact]
+    public async Task A_readable_key_is_kept_while_the_whole_name_fits()
+    {
+        var ctx = new RecordingJobContext();
+        var fits = new string('k', NameSyntax.ExtendedMaxLength - "resize/".Length);
+
+        await ctx.MapAsync("resize", new[] { fits, fits + "k" }, k => k, _ => new { });
+
+        Assert.Equal("resize/" + fits, ctx.Started[0].Name);
+        Assert.Equal("resize/".Length + 32, ctx.Started[1].Name.Length);
     }
 
     [Fact]

@@ -64,6 +64,17 @@ public sealed class OutboxRelayTests
     }
 
     [Fact]
+    public void An_id_sample_lists_ten_ids_and_marks_the_rest()
+    {
+        Guid[] ids = [.. Enumerable.Range(0, 11).Select(_ => Guid.NewGuid())];
+        var ten = string.Join(", ", ids.Take(10).Select(id => new JobRef(id)));
+
+        Assert.Equal(ten, OutboxRelay.FormatSample(ids[..10]));
+        Assert.Equal(ten + ", ...", OutboxRelay.FormatSample(ids));
+        Assert.Equal("", OutboxRelay.FormatSample([]));
+    }
+
+    [Fact]
     public async Task Duplicate_handoffs_coalesce_to_the_earliest_representative_and_delete_the_group()
     {
         var early = Row("k1", id: Guid.NewGuid());
@@ -260,6 +271,26 @@ public sealed class OutboxRelayTests
         Assert.Equal([row.JobRef], quarantined);
         Assert.Contains(row.JobRef, store.Quarantined);
         Assert.Empty(target.Batches);
+    }
+
+    [Fact]
+    public async Task A_payload_past_the_targets_cap_quarantines_its_row_and_one_at_the_cap_delivers()
+    {
+        // A JSON string of exactly the byte length asked for.
+        static byte[] Payload(int bytes) => System.Text.Encoding.UTF8.GetBytes('"' + new string('x', bytes - 2) + '"');
+        var cap = Options().MaxInlinePayloadBytes;
+        var over = Row("k1", data: Payload(cap + 1));
+        var atCap = Row("k2", data: Payload(cap));
+        var store = new FakeStore(over, atCap);
+        var target = new FakeSubmission();
+        var svc = new OutboxRelay(store.Source(), target.Jobs());
+
+        await svc.RunTickAsync(Options(), TestContext.Current.CancellationToken);
+
+        // The target would refuse it on every try, so the row spends no retries on the way to quarantine.
+        Assert.Equal([over.JobRef], store.Quarantined);
+        Assert.Equal([atCap.JobRef], store.Deleted);
+        Assert.Empty(store.Rescheduled);
     }
 
     [Fact]

@@ -10,6 +10,12 @@ public class CliOutputTests
     private static readonly WorkerRef ExplainWorkerRef = new(new Guid("019826f0-0000-7000-8000-000000000011"));
     private static readonly JobRef SampleJobRef = new(new Guid("019826f0-0000-7000-8000-000000000042"));
 
+    /// <summary>The lines a writer printed, blank ones kept.</summary>
+    private static string[] Lines(StringWriter w) => w.ToString().TrimEnd().Split(Environment.NewLine);
+
+    /// <summary>An expected JSON text written over several lines, joined into the one line the writers print.</summary>
+    private static string OneLine(string json) => string.Concat(json.Split('\n').Select(line => line.Trim()));
+
     [Fact]
     public void Control_plain_writes_key_value_lines()
     {
@@ -21,10 +27,7 @@ public class CliOutputTests
             new PauseJobResponse(123, ControlAction.Applied, JobStatusCode.Paused, 4),
             json: false
         );
-        var text = w.ToString();
-        Assert.Contains($"job: {SampleJobRef}", text);
-        Assert.Contains("action: applied", text);
-        Assert.Contains("status: paused", text);
+        Assert.Equal([$"job: {SampleJobRef}", "action: applied", "status: paused"], Lines(w));
     }
 
     // One casing for a code on every line a human reads, the wire form the --json output and the API write.
@@ -57,71 +60,45 @@ public class CliOutputTests
             new PauseJobResponse(123, ControlAction.Applied, JobStatusCode.Paused, 4),
             json: true
         );
-        var text = w.ToString();
-        Assert.Contains($"\"jobRef\":\"{SampleJobRef}\"", text);
-        Assert.DoesNotContain("\"jobId\"", text);
-        Assert.Contains("\"action\":\"applied\"", text);
-        Assert.Contains("\"status\":\"paused\"", text);
+        Assert.Equal($$"""{"verb":"pause","jobRef":"{{SampleJobRef}}","action":"applied","status":"paused"}""", w.ToString().Trim());
     }
 
     [Fact]
     public void Snapshot_plain_writes_identity_and_status()
     {
         var w = new StringWriter();
-        var s = new GetJobResponse(
-            JobId: 7,
-            JobRef: SampleJobRef,
-            Kind: JobKindCode.Ordinary,
-            LineageRootJobId: null,
-            LineageRootJobRef: null,
-            ParentJobId: null,
-            ParentJobRef: null,
-            IdempotencyKey: null,
-            CorrelationKey: null,
-            JobNamespace: "shop",
-            JobName: "send-email",
-            DefinitionId: 11,
-            TenantId: null,
-            TenantName: null,
-            Status: JobStatusCode.Ready,
-            Priority: JobPriorityCode.Normal,
-            Lane: null,
-            BlockedBehindJobId: null,
-            BlockedBehindJobRef: null,
-            ExecutionNumber: 0,
-            FailureCount: 0,
-            InputFormatId: 0,
-            InputByteLength: null,
-            ResultFormatId: 0,
-            ResultByteLength: null,
-            NextRunAtUtc: null,
-            LeasedByWorkerId: null,
-            LeaseExpiresAtUtc: null,
-            ConcurrencyKey: null,
-            RetentionUntilUtc: null,
-            CreatedAtUtc: new DateTime(2026, 6, 11, 8, 0, 0, DateTimeKind.Utc),
-            ModifiedAtUtc: new DateTime(2026, 6, 11, 8, 0, 0, DateTimeKind.Utc),
-            LeasedByWorkerRef: null,
-            Version: 3
-        );
+        var s = Snapshot(JobStatusCode.Ready, tenantId: null);
         CliOutput.WriteSnapshot(w, s, json: false);
-        var text = w.ToString();
-        Assert.Contains($"job: {SampleJobRef}", text);
-        Assert.DoesNotContain("job: 7", text);
-        Assert.Contains("namespace: shop", text);
-        Assert.Contains("name: send-email", text);
-        Assert.Contains("status: ready", text);
+        Assert.Equal(
+            [
+                $"job: {s.JobRef}",
+                "namespace: shop",
+                "name: send-email",
+                "tenant: (none)",
+                "idempotency-key: (none)",
+                "status: ready",
+                "created-utc: 2026-06-11T08:00:00Z",
+                "failure-count: 0",
+            ],
+            Lines(w)
+        );
     }
 
     [Fact]
     public void Snapshot_json_names_the_job_and_its_instant_as_every_surface_does()
     {
         var w = new StringWriter();
-        CliOutput.WriteSnapshot(w, Snapshot(JobStatusCode.Ready, tenantId: null), json: true);
-        var text = w.ToString();
-        Assert.Contains("\"jobNamespace\":\"shop\"", text);
-        Assert.Contains("\"jobName\":\"send-email\"", text);
-        Assert.Contains("\"createdAtUtc\":\"2026-06-11T08:00:00Z\"", text);
+        var s = Snapshot(JobStatusCode.Ready, tenantId: null);
+        CliOutput.WriteSnapshot(w, s, json: true);
+        Assert.Equal(
+            OneLine(
+                $$"""
+                {"jobRef":"{{s.JobRef}}","jobNamespace":"shop","jobName":"send-email","tenantName":null,"idempotencyKey":null,
+                "status":"ready","createdAtUtc":"2026-06-11T08:00:00Z","failureCount":0}
+                """
+            ),
+            w.ToString().Trim()
+        );
     }
 
     [Fact]
@@ -234,13 +211,31 @@ public class CliOutputTests
     [Fact]
     public void Control_null_status_prints_none_and_json_null()
     {
+        var notFound = new CancelJobResponse(0, ControlAction.NotFound, null, null);
         var plain = new StringWriter();
-        CliOutput.WriteControl(plain, "cancel", SampleJobRef, new CancelJobResponse(0, ControlAction.NotFound, null, null), json: false);
-        Assert.Contains("status: (none)", plain.ToString());
+        CliOutput.WriteControl(plain, "cancel", SampleJobRef, notFound, json: false);
+        Assert.Equal([$"job: {SampleJobRef}", "action: not-found", "status: (none)"], Lines(plain));
 
         var json = new StringWriter();
-        CliOutput.WriteControl(json, "cancel", SampleJobRef, new CancelJobResponse(0, ControlAction.NotFound, null, null), json: true);
-        Assert.Contains("\"status\":null", json.ToString());
+        CliOutput.WriteControl(json, "cancel", SampleJobRef, notFound, json: true);
+        Assert.Equal($$"""{"verb":"cancel","jobRef":"{{SampleJobRef}}","action":"not-found","status":null}""", json.ToString().Trim());
+    }
+
+    // Only the signal verbs answer with a reason, so only their output carries one.
+    [Fact]
+    public void Control_prints_why_a_signal_was_refused()
+    {
+        var refused = new RaiseJobSignalResponse(123, ControlAction.Rejected, JobStatusCode.Succeeded, "job-finished");
+        var plain = new StringWriter();
+        CliOutput.WriteControl(plain, "signal", SampleJobRef, refused, json: false);
+        Assert.Equal([$"job: {SampleJobRef}", "action: rejected", "status: succeeded", "reason: job-finished"], Lines(plain));
+
+        var json = new StringWriter();
+        CliOutput.WriteControl(json, "signal", SampleJobRef, refused, json: true);
+        Assert.Equal(
+            $$"""{"verb":"signal","jobRef":"{{SampleJobRef}}","action":"rejected","status":"succeeded","reason":"job-finished"}""",
+            json.ToString().Trim()
+        );
     }
 
     private static ListEventsItem Event(
@@ -248,7 +243,8 @@ public class CliOutputTests
         string? message = null,
         string? details = null,
         string? actor = null,
-        DateTime? createdAtUtc = null
+        DateTime? createdAtUtc = null,
+        bool fromAWorker = true
     ) =>
         new(
             EventId: 1,
@@ -265,9 +261,9 @@ public class CliOutputTests
             DefinitionId: null,
             TenantId: null,
             TenantName: null,
-            WorkerId: 3,
-            WorkerRef: WorkerRef.New(),
-            ExecutionNumber: 1,
+            WorkerId: fromAWorker ? 3 : null,
+            WorkerRef: fromAWorker ? WorkerRef.New() : null,
+            ExecutionNumber: fromAWorker ? 1 : null,
             DurationMs: null,
             WaitMs: null,
             Message: message,
@@ -279,11 +275,9 @@ public class CliOutputTests
     public void Events_plain_writes_one_line_per_event_with_message_actor_and_details()
     {
         var w = new StringWriter();
+        var failed = Event(EventCode.JobFailed, "boom in handler", """{"reason":"unhandled-exception"}""");
         var page = new ListEventsResponse(
-            [
-                Event(EventCode.JobResumed, actor: "Jože Kovač"),
-                Event(EventCode.JobFailed, "boom in handler", """{"reason":"unhandled-exception"}"""),
-            ],
+            [Event(EventCode.JobResumed, actor: "Jože Kovač", fromAWorker: false), failed],
             NextCursor: null,
             HasMore: false,
             PageSize: 50,
@@ -291,14 +285,19 @@ public class CliOutputTests
         );
 
         CliOutput.WriteEvents(w, SampleJobRef, page, json: false);
-        var text = w.ToString();
 
-        Assert.Contains($"Events for job {SampleJobRef}", text);
-        Assert.Contains("job.resumed", text);
-        Assert.Contains("job.failed", text);
-        Assert.Contains("""details: {"reason":"unhandled-exception"}""", text);
-        Assert.Contains("message: boom in handler", text);
-        Assert.Contains("actor: Jože Kovač", text);
+        Assert.Equal(
+            [
+                $"Events for job {SampleJobRef} (newest first)",
+                "",
+                "2026-06-21T12:30:01Z  job.resumed",
+                "  actor: Jože Kovač",
+                $"2026-06-21T12:30:01Z  job.failed  worker {failed.WorkerRef}  exec 1",
+                "  message: boom in handler",
+                """  details: {"reason":"unhandled-exception"}""",
+            ],
+            Lines(w)
+        );
     }
 
     [Fact]
@@ -307,15 +306,16 @@ public class CliOutputTests
         var w = new StringWriter();
         var page = new ListEventsResponse([], NextCursor: null, HasMore: false, PageSize: 50, TotalCount: null);
         CliOutput.WriteEvents(w, SampleJobRef, page, json: false);
-        Assert.Contains("(no events)", w.ToString());
+        Assert.Equal([$"Events for job {SampleJobRef} (newest first)", "", "(no events)"], Lines(w));
     }
 
     [Fact]
     public void Events_json_writes_event_array_and_next_cursor()
     {
         var w = new StringWriter();
+        var failed = Event(EventCode.JobFailed, "boom", """{"reason":"unhandled-exception"}""");
         var page = new ListEventsResponse(
-            [Event(EventCode.JobFailed, "boom", """{"reason":"unhandled-exception"}""")],
+            [failed, Event(EventCode.JobResumed, actor: "ops-jane", fromAWorker: false)],
             NextCursor: "next-cur",
             HasMore: true,
             PageSize: 50,
@@ -323,60 +323,41 @@ public class CliOutputTests
         );
 
         CliOutput.WriteEvents(w, SampleJobRef, page, json: true);
-        var text = w.ToString();
 
-        Assert.Contains($"\"jobRef\":\"{SampleJobRef}\"", text);
-        Assert.Contains("\"createdAtUtc\":\"2026-06-21T12:30:01Z\"", text);
-        Assert.Contains("\"eventCode\":\"job.failed\"", text);
-        Assert.Contains("\"message\":\"boom\"", text);
-        Assert.Contains("\"actor\":null", text);
-        Assert.Contains("\"detailsText\":", text);
-        Assert.Contains("unhandled-exception", text);
-        Assert.Contains("\"nextCursor\":\"next-cur\"", text);
+        Assert.Equal(
+            OneLine(
+                $$"""
+                {"jobRef":"{{SampleJobRef}}","events":[
+                {"createdAtUtc":"2026-06-21T12:30:01Z","eventCode":"job.failed","message":"boom","actor":null,
+                "detailsText":"{\"reason\":\"unhandled-exception\"}","workerRef":"{{failed.WorkerRef}}","executionNumber":1},
+                {"createdAtUtc":"2026-06-21T12:30:01Z","eventCode":"job.resumed","message":null,"actor":"ops-jane","detailsText":null}],
+                "nextCursor":"next-cur"}
+                """
+            ),
+            w.ToString().Trim()
+        );
     }
 
     [Fact]
-    public void Snapshot_failed_hints_at_events_command()
+    public void Snapshot_failed_hints_at_the_explain_and_events_commands()
     {
         var w = new StringWriter();
-        var s = new GetJobResponse(
-            JobId: 7,
-            JobRef: JobRef.New(),
-            Kind: JobKindCode.Ordinary,
-            LineageRootJobId: null,
-            LineageRootJobRef: null,
-            ParentJobId: null,
-            ParentJobRef: null,
-            IdempotencyKey: null,
-            CorrelationKey: null,
-            JobNamespace: "shop",
-            JobName: "send-email",
-            DefinitionId: 11,
-            TenantId: null,
-            TenantName: null,
-            Status: JobStatusCode.Failed,
-            Priority: JobPriorityCode.Normal,
-            Lane: null,
-            BlockedBehindJobId: null,
-            BlockedBehindJobRef: null,
-            ExecutionNumber: 1,
-            FailureCount: 3,
-            InputFormatId: 0,
-            InputByteLength: null,
-            ResultFormatId: 0,
-            ResultByteLength: null,
-            NextRunAtUtc: null,
-            LeasedByWorkerId: null,
-            LeaseExpiresAtUtc: null,
-            ConcurrencyKey: null,
-            RetentionUntilUtc: null,
-            CreatedAtUtc: new DateTime(2026, 6, 11, 8, 0, 0, DateTimeKind.Utc),
-            ModifiedAtUtc: new DateTime(2026, 6, 11, 8, 0, 0, DateTimeKind.Utc),
-            LeasedByWorkerRef: null,
-            Version: 3
+        CliOutput.WriteSnapshot(w, SentinelSnapshot(), json: false);
+        Assert.Equal(
+            [
+                $"job: {SampleJobRef}",
+                "namespace: shop",
+                "name: send-email",
+                "tenant: acme-eu",
+                "idempotency-key: invoice-7",
+                "status: failed",
+                "created-utc: 2026-06-11T08:00:00Z",
+                "failure-count: 3",
+                $"explain: run 'jobs explain {SampleJobRef}' for a plain-English account and next action",
+                $"events: run 'jobs events {SampleJobRef}' for the timeline and failure reason",
+            ],
+            Lines(w)
         );
-        CliOutput.WriteSnapshot(w, s, json: false);
-        Assert.Contains("events: run 'jobs events", w.ToString());
     }
 
     private static ExplainJobResponse Explanation(
@@ -409,18 +390,34 @@ public class CliOutputTests
     {
         var w = new StringWriter();
         CliOutput.WriteExplanation(w, Explanation(), json: false);
-        var text = w.ToString();
 
-        Assert.Contains("payments/checkout", text);
-        Assert.Contains("Suspended, waiting for signal \"fraud-review\".", text);
-        Assert.Contains("Last activity:", text);
-        Assert.Contains($"- Last executed on worker {ExplainWorkerRef} (version payments-v42).", text);
-        Assert.Contains("Durable work:", text);
-        Assert.Contains("- Step \"reserve-stock\" succeeded and will not rerun.", text);
-        Assert.Contains("- Older steps are not shown.", text);
-        Assert.Contains("Next actions:", text);
-        Assert.Contains("- Raise signal \"fraud-review\".", text);
-        Assert.Contains("- Cancel the job.", text);
+        Assert.Equal(
+            [
+                $"{SampleJobRef}  payments/checkout",
+                "Suspended, waiting for signal \"fraud-review\".",
+                "",
+                "Last activity:",
+                $"- Last executed on worker {ExplainWorkerRef} (version payments-v42).",
+                "",
+                "Durable work:",
+                "- Step \"reserve-stock\" succeeded and will not rerun.",
+                "- Older steps are not shown.",
+                "",
+                "Next actions:",
+                "- Raise signal \"fraud-review\".",
+                "- Cancel the job.",
+            ],
+            Lines(w)
+        );
+    }
+
+    [Fact]
+    public void Explanation_plain_ends_with_its_last_section_when_there_is_no_next_action()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteExplanation(w, Explanation(nextActions: []), json: false);
+
+        Assert.Equal("- Older steps are not shown.", Lines(w)[^1]);
     }
 
     [Fact]
@@ -458,16 +455,67 @@ public class CliOutputTests
         );
 
         CliOutput.WriteExplanation(w, explanation, json: false);
-        var text = w.ToString();
 
-        Assert.Contains($"Reason:{Environment.NewLine}- worker shutdown{Environment.NewLine}", text);
-        Assert.Contains("Worker:", text);
-        Assert.Contains($"- Worker {ExplainWorkerRef} (version payments-v42), lease expired at 2026-07-04T11:58:00Z.", text);
-        Assert.Contains("- Last heartbeat at 2026-07-04T11:56:00Z.", text);
-        Assert.Contains("- Worker is marked Dead.", text);
-        Assert.Contains("Next actions:", text);
-        Assert.Contains("- Wait for crash recovery to reclaim the job on its next pass.", text);
-        Assert.Contains("- Cancel the job if it should not continue.", text);
+        Assert.Equal(
+            [
+                $"{explanation.JobRef}  payments/checkout",
+                "Executing, but its lease expired 2m ago.",
+                "",
+                "Reason:",
+                "- worker shutdown",
+                "",
+                "Worker:",
+                $"- Worker {ExplainWorkerRef} (version payments-v42), lease expired at 2026-07-04T11:58:00Z.",
+                "- Last heartbeat at 2026-07-04T11:56:00Z.",
+                "- Worker is marked Dead.",
+                "- Recovery should return it to Ready on its next pass.",
+                "",
+                "Next actions:",
+                "- Wait for crash recovery to reclaim the job on its next pass.",
+                "- Cancel the job if it should not continue.",
+            ],
+            Lines(w)
+        );
+    }
+
+    // A lease can outlive its holder's row; the worker lines then say so and give no heartbeat.
+    [Fact]
+    public void Explanation_plain_says_a_lease_holder_is_no_longer_registered()
+    {
+        var w = new StringWriter();
+        var lease = new ExplainJobLease(
+            WorkerId: SentinelWorkerId,
+            WorkerVersion: null,
+            ExpiresAtUtc: new DateTime(2026, 7, 4, 11, 58, 0, DateTimeKind.Utc),
+            Expired: true,
+            WorkerLastSeenAtUtc: null,
+            WorkerDead: false,
+            RecoveryExpectation: "Recovery should return it to Ready on its next pass.",
+            WorkerRef: null
+        );
+
+        CliOutput.WriteExplanation(w, SentinelExplanation(lease: lease), json: false);
+
+        Assert.Equal(
+            [
+                $"{SampleJobRef}  payments/checkout",
+                "Executing, but its lease expired 2m ago.",
+                "",
+                "Reason:",
+                "- worker shutdown",
+                "",
+                "Worker:",
+                "- Worker is no longer registered, lease expired at 2026-07-04T11:58:00Z.",
+                "- Recovery should return it to Ready on its next pass.",
+                "",
+                "Durable work:",
+                "- Step \"reserve-stock\" succeeded and will not rerun.",
+                "",
+                "Next action:",
+                "- Cancel the job.",
+            ],
+            Lines(w)
+        );
     }
 
     // The reason is the handler's exception message or a reason code; the CLI prints it as it was written.
@@ -504,14 +552,20 @@ public class CliOutputTests
         );
 
         CliOutput.WriteExplanation(w, explanation, json: false);
-        var text = w.ToString();
 
-        Assert.Contains("emails/send-follow-up", text);
-        Assert.Contains("Suspended on durable sleep \"cool-down\", due in 12m.", text);
-        Assert.Contains("Durable work:", text);
-        Assert.Contains("- The job holds no executor while waiting.", text);
-        Assert.Contains("Next action:", text);
-        Assert.Contains("- No action needed - it resumes when the timer is due.", text);
+        Assert.Equal(
+            [
+                $"{explanation.JobRef}  emails/send-follow-up",
+                "Suspended on durable sleep \"cool-down\", due in 12m.",
+                "",
+                "Durable work:",
+                "- The job holds no executor while waiting.",
+                "",
+                "Next action:",
+                "- No action needed - it resumes when the timer is due.",
+            ],
+            Lines(w)
+        );
     }
 
     [Fact]
@@ -519,19 +573,22 @@ public class CliOutputTests
     {
         var w = new StringWriter();
         CliOutput.WriteExplanation(w, Explanation(), json: true);
-        var text = w.ToString();
 
-        Assert.Contains($"\"jobRef\":\"{SampleJobRef}\"", text);
-        Assert.DoesNotContain("\"jobId\"", text);
-        Assert.Contains("\"jobNamespace\":\"payments\"", text);
-        Assert.Contains("\"jobName\":\"checkout\"", text);
-        Assert.Contains("\"status\":\"suspended\"", text);
-        Assert.Contains("\"headline\":", text);
-        Assert.Contains("\"activeWait\":", text);
-        Assert.Contains("\"kind\":\"signal\"", text);
-        Assert.Contains("\"stepsHasMore\":true", text);
-        Assert.Contains("\"nextActions\":", text);
-        Assert.Contains("\"kind\":\"raise-signal\"", text);
+        Assert.Equal(
+            OneLine(
+                $$"""
+                {"jobRef":"{{SampleJobRef}}","jobNamespace":"payments","jobName":"checkout","status":"suspended",
+                "statusMeaning":"{{JobStatusCode.Suspended.Description}}",
+                "headline":"Suspended, waiting for signal \"fraud-review\".",
+                "activeWait":{"kind":"signal","name":"fraud-review","dueAtUtc":null},"lease":null,
+                "steps":[{"name":"reserve-stock","status":"succeeded","explanation":"succeeded and will not rerun"}],"stepsHasMore":true,
+                "lastExecutedBy":"{{ExplainWorkerRef}} (version payments-v42)","reason":null,
+                "nextActions":[{"kind":"raise-signal","description":"raise signal \"fraud-review\""},
+                {"kind":"cancel","description":"cancel the job"}]}
+                """
+            ),
+            w.ToString().Trim()
+        );
     }
 
     [Fact]
@@ -555,9 +612,16 @@ public class CliOutputTests
         CliOutput.WriteExplanation(w, SentinelExplanation(lease: lease), json: true);
 
         using var parsed = JsonDocument.Parse(w.ToString());
-        var written = parsed.RootElement.GetProperty("lease");
-        Assert.Equal("1.0.0", written.GetProperty("workerVersion").GetString());
-        Assert.False(written.TryGetProperty("workerName", out _));
+        Assert.Equal(JsonValueKind.Null, parsed.RootElement.GetProperty("activeWait").ValueKind);
+        Assert.Equal(
+            OneLine(
+                $$"""
+                {"workerRef":"{{SentinelWorkerRef}}","workerVersion":"1.0.0","expiresAtUtc":null,"expired":false,
+                "workerLastSeenAtUtc":null,"workerDead":false,"recoveryExpectation":"The lease is valid."}
+                """
+            ),
+            parsed.RootElement.GetProperty("lease").GetRawText()
+        );
     }
 
     // --json is read by scripts and terminals, never embedded in a page, so it escapes only what JSON itself requires.
@@ -586,14 +650,53 @@ public class CliOutputTests
     {
         var w = new StringWriter();
         CliOutput.WriteUsage(w, ["shop", "billing"]);
-        var text = w.ToString();
-        Assert.Contains("pause", text);
-        Assert.Contains("debug", text);
-        Assert.Contains("events", text);
-        Assert.Contains("migrate", text);
-        Assert.Contains("shop", text);
-        Assert.Contains("billing", text);
-        Assert.Contains("Exit codes: 0 applied/found, 1 rejected/failed, 2 not found, 64 usage error, 130 cancelled (Ctrl-C).", text);
+        Assert.Equal(
+            [
+                "Usage: <app> jobs <verb> <job> [options]",
+                "       <app> jobs schedule <list|get|upsert|remove> [args] [options]",
+                "       <app> jobs migrate [--force] [--json]",
+                "       <app> jobs deploy [--dry-run] [--force] [--json]",
+                "",
+                "Verbs:",
+                "  info     <job-ref|idempotency-key|id:n>          print the job row",
+                "  status   <job-ref|idempotency-key|id:n>          print the current status",
+                "  result   <job-ref|idempotency-key|id:n>          print the latest result payload",
+                "  cancel   <job-ref|idempotency-key>               cancel the job (cascades to children)",
+                "  pause    <job-ref|idempotency-key>               pause a job before it runs",
+                "  resume   <job-ref|idempotency-key>               resume a paused job at its next run time, or now if past or suspended",
+                "  restart  <job-ref|idempotency-key>               reset any non-executing job to ready",
+                "  signal   <job-ref|idempotency-key> <name>        raise a signal (add --value for a payload)",
+                "  clear-signal <job-ref|idempotency-key> <name>    clear a finished job's signal before a restart",
+                "  debug    <job-ref|idempotency-key>               run only this one job in-process (this worker runs nothing else)",
+                "  events   <job-ref|idempotency-key|id:n>          print the job's audit timeline newest first",
+                "  explain  <job-ref|idempotency-key|id:n>          explain the job's state in plain English + next action",
+                "  schedule list [--ns] [--job] [--origin] [--tenant] [--all] list recurring schedules",
+                "  schedule get <ns>/<job>/<name>                   print one schedule's details, origin, tenant, and input",
+                "  schedule upsert <ns>/<job>/<name> --expression|--calendar  create or update a runtime dynamic schedule",
+                "  schedule remove <ns>/<job>/<name> [--reason]     hard-delete a runtime dynamic schedule",
+                "  migrate                                          apply the Acta migrations this database lacks, then deploy",
+                "  deploy                                           write this build's job definitions and schedules, then exit",
+                "",
+                "Options:",
+                "  --reason <msg>   reason message for cancel/pause/resume/restart",
+                "  --value <json>   JSON payload for signal (omit for a presence-only signal)",
+                "  --actor <name>   actor a control records on its event (default: the operating system's user name)",
+                "  --take <n>       events page size (default 50, max 100)",
+                "  --after <cursor> events continuation cursor from a previous page",
+                "  --ns <ns>        namespace for idempotency-key lookups (required with several registered)",
+                "  --break          debug: raise the debugger and stop at the job's handler entry",
+                "  --dry-run        deploy: run the deploy and roll it back, writing nothing; exits as the deploy would",
+                "  --force          deploy/migrate: deploy a build that deployed earlier and is no longer current, or contract drift that ContractDriftMode Fail refuses",
+                "  --json           print the result as JSON",
+                "",
+                "A job_... target is a job ref or its address, id:<n> the internal job id (reads only),",
+                "and any other target, a bare integer included, an idempotency key (see --ns).",
+                "",
+                "Registered namespaces: shop, billing",
+                "Exit codes: 0 applied/found, 1 rejected/failed, 2 not found, 64 usage error, 130 cancelled (Ctrl-C).",
+            ],
+            Lines(w)
+        );
     }
 
     [Fact]
@@ -966,13 +1069,27 @@ public class CliOutputTests
     {
         var plain = new StringWriter();
         CliOutput.WriteDebugRun(plain, SampleJobRef, "Completed", JobStatusCode.Succeeded, json: false);
-        Assert.Contains("run: completed", plain.ToString());
-        Assert.Contains("status: succeeded", plain.ToString());
+        Assert.Equal([$"job: {SampleJobRef}", "run: completed", "status: succeeded"], Lines(plain));
+
+        var gone = new StringWriter();
+        CliOutput.WriteDebugRun(gone, SampleJobRef, "Rearmed", null, json: false);
+        Assert.Equal([$"job: {SampleJobRef}", "run: rearmed", "status: (none)"], Lines(gone));
 
         var json = new StringWriter();
         CliOutput.WriteDebugRun(json, SampleJobRef, "Rearmed", null, json: true);
-        Assert.Contains("\"run\":\"rearmed\"", json.ToString());
-        Assert.Contains("\"status\":null", json.ToString());
+        Assert.Equal($$"""{"jobRef":"{{SampleJobRef}}","run":"rearmed","status":null}""", json.ToString().Trim());
+    }
+
+    [Fact]
+    public void Status_writes_the_ref_and_the_status()
+    {
+        var plain = new StringWriter();
+        CliOutput.WriteStatus(plain, SampleJobRef, JobStatusCode.Executing, json: false);
+        Assert.Equal([$"job: {SampleJobRef}", "status: executing"], Lines(plain));
+
+        var json = new StringWriter();
+        CliOutput.WriteStatus(json, SampleJobRef, JobStatusCode.Executing, json: true);
+        Assert.Equal($$"""{"jobRef":"{{SampleJobRef}}","status":"executing"}""", json.ToString().Trim());
     }
 
     // Every internal id a CLI fixture can carry is a distinctive sentinel, so a writer that prints
@@ -1050,115 +1167,332 @@ public class CliOutputTests
         }
     }
 
+    private static readonly DateTime ScheduleInstant = new(2026, 6, 12, 9, 0, 0, DateTimeKind.Utc);
+    private static readonly ScheduleLookup SentinelSchedule = new("billing", "send-digest", "acme-daily");
+
+    /// <summary>
+    /// One schedule row in its two shapes: a tenant's, with an input and a next occurrence, or a bounded one, which has
+    /// none of the three.
+    /// </summary>
+    private static ListSchedulesItem SentinelScheduleItem(bool bounded = false) =>
+        new(
+            ScheduleId: SentinelWorkerId,
+            JobId: SentinelJobId,
+            DefinitionId: SentinelDefinitionId,
+            JobNamespace: "billing",
+            JobName: "send-digest",
+            ScheduleName: bounded ? "june-window" : "acme-daily",
+            ExpressionKind: ScheduleExpressionKindCode.Cron,
+            Expression: "0 9 * * *",
+            TimeZoneId: "UTC",
+            MisfireStrategy: MisfireStrategyCode.Skip,
+            NextOccurrenceAtUtc: bounded ? null : ScheduleInstant,
+            NextEvaluationAtUtc: ScheduleInstant,
+            EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
+            Status: ScheduleStatusCode.Active,
+            PausedUntilUtc: null,
+            CreatedAtUtc: ScheduleInstant,
+            ModifiedAtUtc: ScheduleInstant,
+            Version: 2,
+            JobRef: SampleJobRef,
+            MaxOutstanding: 1,
+            OutstandingCount: 0,
+            FullBehavior: ScheduleFullBehaviorCode.Wait,
+            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            ExpireAfterSeconds: null,
+            ExpireAction: null,
+            AvailabilityCalendarName: null,
+            StartAtUtc: null,
+            EndBeforeUtc: null,
+            Origin: ScheduleOriginCode.Dynamic,
+            TenantName: bounded ? null : SentinelTenantName,
+            HasInput: !bounded
+        );
+
+    /// <summary>
+    /// The same two shapes in full: the bounded one also names an availability calendar and a window that has closed.
+    /// </summary>
+    private static GetScheduleResponse SentinelScheduleDetail(bool bounded = false) =>
+        new(
+            ScheduleId: SentinelWorkerId,
+            JobId: SentinelJobId,
+            DefinitionId: SentinelDefinitionId,
+            JobNamespace: "billing",
+            JobName: "send-digest",
+            ScheduleName: bounded ? "june-window" : "acme-daily",
+            ExpressionKind: ScheduleExpressionKindCode.Cron,
+            Expression: "0 9 * * *",
+            TimeZoneId: "UTC",
+            MisfireStrategy: MisfireStrategyCode.Skip,
+            NextOccurrenceAtUtc: bounded ? null : ScheduleInstant,
+            NextEvaluationAtUtc: ScheduleInstant,
+            EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
+            Status: ScheduleStatusCode.Active,
+            PausedUntilUtc: null,
+            CreatedAtUtc: ScheduleInstant,
+            ModifiedAtUtc: ScheduleInstant,
+            Version: 2,
+            JobRef: SampleJobRef,
+            MaxOutstanding: 1,
+            OutstandingCount: 0,
+            FullBehavior: ScheduleFullBehaviorCode.Wait,
+            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            ExpireAfterSeconds: null,
+            ExpireAction: null,
+            AvailabilityCalendarName: bounded ? "office-hours" : null,
+            StartAtUtc: bounded ? new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc) : null,
+            EndBeforeUtc: bounded ? new DateTime(2026, 6, 10, 0, 0, 0, DateTimeKind.Utc) : null,
+            Origin: ScheduleOriginCode.Dynamic,
+            TenantName: bounded ? null : SentinelTenantName,
+            InputFormat: bounded ? null : "json",
+            InputText: bounded ? null : "{\"tag\":\"vip\"}"
+        );
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Schedule_writers_never_leak_internal_ids(bool json)
     {
-        var at = new DateTime(2026, 6, 12, 9, 0, 0, DateTimeKind.Utc);
-        var lookup = new ScheduleLookup("billing", "send-digest", "acme-daily");
-
         var listWriter = new StringWriter();
-        CliOutput.WriteScheduleList(
-            listWriter,
-            new ListSchedulesResponse(
-                [
-                    new ListSchedulesItem(
-                        ScheduleId: SentinelWorkerId,
-                        JobId: SentinelJobId,
-                        DefinitionId: SentinelDefinitionId,
-                        JobNamespace: "billing",
-                        JobName: "send-digest",
-                        ScheduleName: "acme-daily",
-                        ExpressionKind: ScheduleExpressionKindCode.Cron,
-                        Expression: "0 9 * * *",
-                        TimeZoneId: "UTC",
-                        MisfireStrategy: MisfireStrategyCode.Skip,
-                        NextOccurrenceAtUtc: at,
-                        NextEvaluationAtUtc: at,
-                        EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
-                        Status: ScheduleStatusCode.Active,
-                        PausedUntilUtc: null,
-                        CreatedAtUtc: at,
-                        ModifiedAtUtc: at,
-                        Version: 2,
-                        JobRef: SampleJobRef,
-                        MaxOutstanding: 1,
-                        OutstandingCount: 0,
-                        FullBehavior: ScheduleFullBehaviorCode.Wait,
-                        ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
-                        ExpireAfterSeconds: null,
-                        ExpireAction: null,
-                        AvailabilityCalendarName: null,
-                        StartAtUtc: null,
-                        EndBeforeUtc: null,
-                        Origin: ScheduleOriginCode.Dynamic,
-                        TenantName: SentinelTenantName,
-                        HasInput: true
-                    ),
-                ],
-                null,
-                false,
-                50,
-                null
-            ),
-            json
-        );
+        CliOutput.WriteScheduleList(listWriter, new ListSchedulesResponse([SentinelScheduleItem()], null, false, 50, null), json);
         AssertRefsOnly(listWriter.ToString(), "acme-daily", SentinelTenantName);
 
         var detailWriter = new StringWriter();
-        CliOutput.WriteScheduleDetail(
-            detailWriter,
-            new GetScheduleResponse(
-                ScheduleId: SentinelWorkerId,
-                JobId: SentinelJobId,
-                DefinitionId: SentinelDefinitionId,
-                JobNamespace: "billing",
-                JobName: "send-digest",
-                ScheduleName: "acme-daily",
-                ExpressionKind: ScheduleExpressionKindCode.Cron,
-                Expression: "0 9 * * *",
-                TimeZoneId: "UTC",
-                MisfireStrategy: MisfireStrategyCode.Skip,
-                NextOccurrenceAtUtc: at,
-                NextEvaluationAtUtc: at,
-                EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
-                Status: ScheduleStatusCode.Active,
-                PausedUntilUtc: null,
-                CreatedAtUtc: at,
-                ModifiedAtUtc: at,
-                Version: 2,
-                JobRef: SampleJobRef,
-                MaxOutstanding: 1,
-                OutstandingCount: 0,
-                FullBehavior: ScheduleFullBehaviorCode.Wait,
-                ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
-                ExpireAfterSeconds: null,
-                ExpireAction: null,
-                AvailabilityCalendarName: null,
-                StartAtUtc: null,
-                EndBeforeUtc: null,
-                Origin: ScheduleOriginCode.Dynamic,
-                TenantName: SentinelTenantName,
-                InputFormat: "json",
-                InputText: "{\"tag\":\"vip\"}"
-            ),
-            json
-        );
+        CliOutput.WriteScheduleDetail(detailWriter, SentinelScheduleDetail(), json);
         AssertRefsOnly(detailWriter.ToString(), "acme-daily", SentinelTenantName);
 
         var upsertWriter = new StringWriter();
         CliOutput.WriteScheduleUpsert(
             upsertWriter,
-            lookup,
-            new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatusCode.Active, null, at, 1),
+            SentinelSchedule,
+            new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatusCode.Active, null, ScheduleInstant, 1),
             json
         );
         AssertRefsOnly(upsertWriter.ToString(), "billing/send-digest/acme-daily");
 
         var removeWriter = new StringWriter();
-        CliOutput.WriteScheduleRemove(removeWriter, lookup, new RemoveScheduleResponse(ControlAction.Applied, 1), json);
+        CliOutput.WriteScheduleRemove(removeWriter, SentinelSchedule, new RemoveScheduleResponse(ControlAction.Applied, 1), json);
         AssertRefsOnly(removeWriter.ToString(), "billing/send-digest/acme-daily");
+    }
+
+    [Fact]
+    public void Schedule_list_plain_writes_a_line_per_schedule_and_the_next_cursor()
+    {
+        var w = new StringWriter();
+        var page = new ListSchedulesResponse([SentinelScheduleItem(), SentinelScheduleItem(bounded: true)], SentinelCursor, true, 50, null);
+
+        CliOutput.WriteScheduleList(w, page, json: false);
+
+        Assert.Equal(
+            [
+                "billing/send-digest/acme-daily  [dynamic] active  cron:0 9 * * * (UTC) tenant=acme-eu input=yes  next=2026-06-12T09:00:00Z",
+                "billing/send-digest/june-window  [dynamic] active  cron:0 9 * * * (UTC)  next=(none)",
+                "next-cursor: cursor-token",
+            ],
+            Lines(w)
+        );
+    }
+
+    [Fact]
+    public void Schedule_list_json_writes_each_schedule_and_the_paging()
+    {
+        var w = new StringWriter();
+        var page = new ListSchedulesResponse([SentinelScheduleItem(), SentinelScheduleItem(bounded: true)], SentinelCursor, true, 50, null);
+
+        CliOutput.WriteScheduleList(w, page, json: true);
+
+        Assert.Equal(
+            OneLine(
+                """
+                {"items":[
+                {"jobNamespace":"billing","jobName":"send-digest","scheduleName":"acme-daily","origin":"dynamic","status":"active",
+                "scheduledDelivery":"per-occurrence","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
+                "tenantName":"acme-eu","hasInput":true,"nextOccurrenceAtUtc":"2026-06-12T09:00:00Z","version":2},
+                {"jobNamespace":"billing","jobName":"send-digest","scheduleName":"june-window","origin":"dynamic","status":"active",
+                "scheduledDelivery":"per-occurrence","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
+                "tenantName":null,"hasInput":false,"nextOccurrenceAtUtc":null,"version":2}],
+                "hasMore":true,"nextCursor":"cursor-token"}
+                """
+            ),
+            w.ToString().Trim()
+        );
+    }
+
+    [Fact]
+    public void Schedule_list_says_so_when_there_are_no_schedules()
+    {
+        var empty = new ListSchedulesResponse([], null, false, 50, null);
+        var plain = new StringWriter();
+        CliOutput.WriteScheduleList(plain, empty, json: false);
+        Assert.Equal(["(no schedules)"], Lines(plain));
+
+        var json = new StringWriter();
+        CliOutput.WriteScheduleList(json, empty, json: true);
+        Assert.Equal("""{"items":[],"hasMore":false,"nextCursor":null}""", json.ToString().Trim());
+    }
+
+    [Fact]
+    public void Schedule_detail_plain_writes_a_line_for_what_is_set_and_none_for_the_rest()
+    {
+        var tenants = new StringWriter();
+        CliOutput.WriteScheduleDetail(tenants, SentinelScheduleDetail(), json: false);
+        Assert.Equal(
+            [
+                "schedule: billing/send-digest/acme-daily",
+                "origin: dynamic",
+                "status: active",
+                "delivery: per-occurrence",
+                "expression: cron 0 9 * * * (UTC)",
+                "misfire: skip",
+                "capacity: 0/1 (wait)",
+                "tenant: acme-eu",
+                "input-format: json",
+                """input: {"tag":"vip"}""",
+                "next-utc: 2026-06-12T09:00:00Z",
+                "version: 2",
+            ],
+            Lines(tenants)
+        );
+
+        var bounded = new StringWriter();
+        CliOutput.WriteScheduleDetail(bounded, SentinelScheduleDetail(bounded: true), json: false);
+        Assert.Equal(
+            [
+                "schedule: billing/send-digest/june-window",
+                "origin: dynamic",
+                "status: active",
+                "delivery: per-occurrence",
+                "expression: cron 0 9 * * * (UTC)",
+                "misfire: skip",
+                "capacity: 0/1 (wait)",
+                "tenant: (none)",
+                "input-format: (none)",
+                "availability: office-hours",
+                "start-utc: 2026-06-01T00:00:00Z",
+                "end-utc: 2026-06-10T00:00:00Z",
+                "next-utc: (none)",
+                "version: 2",
+            ],
+            Lines(bounded)
+        );
+    }
+
+    [Fact]
+    public void Schedule_detail_json_writes_every_field_and_null_for_what_is_not_set()
+    {
+        var tenants = new StringWriter();
+        CliOutput.WriteScheduleDetail(tenants, SentinelScheduleDetail(), json: true);
+        Assert.Equal(
+            OneLine(
+                """
+                {"jobNamespace":"billing","jobName":"send-digest","scheduleName":"acme-daily","origin":"dynamic","status":"active",
+                "scheduledDelivery":"per-occurrence","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
+                "misfireStrategy":"skip","maxOutstanding":1,"outstandingCount":0,"fullBehavior":"wait",
+                "availabilityCalendarName":null,"tenantName":"acme-eu","inputFormat":"json","inputText":"{\"tag\":\"vip\"}",
+                "nextOccurrenceAtUtc":"2026-06-12T09:00:00Z","startAtUtc":null,"endBeforeUtc":null,"version":2}
+                """
+            ),
+            tenants.ToString().Trim()
+        );
+
+        var bounded = new StringWriter();
+        CliOutput.WriteScheduleDetail(bounded, SentinelScheduleDetail(bounded: true), json: true);
+        Assert.Equal(
+            OneLine(
+                """
+                {"jobNamespace":"billing","jobName":"send-digest","scheduleName":"june-window","origin":"dynamic","status":"active",
+                "scheduledDelivery":"per-occurrence","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
+                "misfireStrategy":"skip","maxOutstanding":1,"outstandingCount":0,"fullBehavior":"wait",
+                "availabilityCalendarName":"office-hours","tenantName":null,"inputFormat":null,"inputText":null,
+                "nextOccurrenceAtUtc":null,"startAtUtc":"2026-06-01T00:00:00Z","endBeforeUtc":"2026-06-10T00:00:00Z","version":2}
+                """
+            ),
+            bounded.ToString().Trim()
+        );
+    }
+
+    [Fact]
+    public void Schedule_upsert_writes_the_result_and_why_it_was_refused()
+    {
+        var applied = new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatusCode.Active, null, ScheduleInstant, 1);
+        var refused = new UpsertScheduleResponse(
+            ControlAction.Rejected,
+            false,
+            null,
+            null,
+            null,
+            null,
+            "Tenant 'acme-eu' is suspended or does not exist."
+        );
+
+        var plain = new StringWriter();
+        CliOutput.WriteScheduleUpsert(plain, SentinelSchedule, applied, json: false);
+        CliOutput.WriteScheduleUpsert(plain, SentinelSchedule, refused, json: false);
+        Assert.Equal(
+            [
+                "schedule: billing/send-digest/acme-daily",
+                "action: applied",
+                "created: true",
+                "status: active",
+                "next-utc: 2026-06-12T09:00:00Z",
+                "version: 1",
+                "schedule: billing/send-digest/acme-daily",
+                "action: rejected",
+                "created: false",
+                "status: (none)",
+                "next-utc: (none)",
+                "reason: Tenant 'acme-eu' is suspended or does not exist.",
+            ],
+            Lines(plain)
+        );
+
+        var json = new StringWriter();
+        CliOutput.WriteScheduleUpsert(json, SentinelSchedule, applied, json: true);
+        CliOutput.WriteScheduleUpsert(json, SentinelSchedule, refused, json: true);
+        Assert.Equal(
+            [
+                """{"schedule":"billing/send-digest/acme-daily","action":"applied","created":true,"status":"active","nextOccurrenceAtUtc":"2026-06-12T09:00:00Z","version":1}""",
+                """{"schedule":"billing/send-digest/acme-daily","action":"rejected","created":false,"status":null,"nextOccurrenceAtUtc":null,"version":null,"reason":"Tenant 'acme-eu' is suspended or does not exist."}""",
+            ],
+            Lines(json)
+        );
+    }
+
+    [Fact]
+    public void Schedule_remove_writes_the_result_and_why_it_was_refused()
+    {
+        var applied = new RemoveScheduleResponse(ControlAction.Applied, 1);
+        var refused = new RemoveScheduleResponse(
+            ControlAction.Rejected,
+            null,
+            "The schedule is declared in code and cannot be removed at runtime."
+        );
+
+        var plain = new StringWriter();
+        CliOutput.WriteScheduleRemove(plain, SentinelSchedule, applied, json: false);
+        CliOutput.WriteScheduleRemove(plain, SentinelSchedule, refused, json: false);
+        Assert.Equal(
+            [
+                "schedule: billing/send-digest/acme-daily",
+                "action: applied",
+                "version: 1",
+                "schedule: billing/send-digest/acme-daily",
+                "action: rejected",
+                "reason: The schedule is declared in code and cannot be removed at runtime.",
+            ],
+            Lines(plain)
+        );
+
+        var json = new StringWriter();
+        CliOutput.WriteScheduleRemove(json, SentinelSchedule, applied, json: true);
+        CliOutput.WriteScheduleRemove(json, SentinelSchedule, refused, json: true);
+        Assert.Equal(
+            [
+                """{"schedule":"billing/send-digest/acme-daily","action":"applied","version":1}""",
+                """{"schedule":"billing/send-digest/acme-daily","action":"rejected","version":null,"reason":"The schedule is declared in code and cannot be removed at runtime."}""",
+            ],
+            Lines(json)
+        );
     }
 
     [Theory]
@@ -1224,7 +1558,8 @@ public class CliOutputTests
     {
         var w = new StringWriter();
         CliOutput.WriteEvents(w, SampleJobRef, SentinelEventPage(), json: false);
-        AssertRefsOnly(w.ToString(), $"jobs events {SampleJobRef} --after {SentinelCursor}");
+        AssertRefsOnly(w.ToString());
+        Assert.Equal(["", $"more events available; next page: jobs events {SampleJobRef} --after {SentinelCursor}"], Lines(w)[^2..]);
     }
 
     [Theory]

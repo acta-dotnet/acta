@@ -99,9 +99,13 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
             new ListAlertsQuery(JobNamespace: TestNamespace, Job: JobRef.New(), IncludeTotal: true),
             ct
         );
+        var uncounted = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, Job: JobRef.New()), ct);
 
         Assert.Empty(page.Items);
         Assert.Equal(0L, page.TotalCount);
+        Assert.False(page.HasMore);
+        Assert.Null(page.NextCursor);
+        Assert.Null(uncounted.TotalCount);
     }
 
     [Fact(DisplayName = "DeliveryStatus filter partitions alerts by status and the total matches the filtered count")]

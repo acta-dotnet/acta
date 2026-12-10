@@ -101,35 +101,69 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             .SingleOrDefaultAsync(ct);
         Assert.Equal("maintenance", storedConfig!.PauseMessage);
         Assert.Equal(0, await CountDefinitionEventsAsync(defId, EventCode.ScheduleRetimed, ct));
+        var upserts = await Db.From<EventEntity>()
+            .Where(e => e.NamespaceId == TestNamespaceId && e.DefinitionId == defId && e.EventCode == EventCode.ScheduleUpserted)
+            .ToListAsync(ct);
+        // One event for the create and one for the update, in whichever order their ids fell.
+        Assert.Equal(["false", "true"], upserts.Select(e => EventDetail(e, "created")).Order());
 
         // Resume, park in WaitingForCapacity, then bump MaxOutstanding without changing timing -> wakes immediately.
         Assert.Equal(ControlAction.Applied, (await Schedules.ResumeAsync(lookup, ct: ct)).Action);
         var farFuture = FloorSeconds((await NowAsync(ct)).AddHours(12));
-        Assert.Equal(
-            1,
-            await Db.ExecuteRawAsync(
-                "UPDATE {schema}.schedules_state SET evaluation_status_code = 20, next_evaluation_at_utc = @p_eval WHERE schedule_id = @p_id",
-                ct,
-                ("@p_eval", farFuture),
-                ("@p_id", storedConfig.Id)
-            )
+        var capacity = new UpsertScheduleRequest(
+            Expression: "0 * * * *",
+            TimeZoneId: "UTC",
+            MisfireStrategy: MisfireStrategyCode.CatchUpLatest,
+            MaxOutstanding: 4
         );
+        // Each setting that decides what a full schedule does wakes it by itself.
+        UpsertScheduleRequest[] wakers =
+        [
+            capacity,
+            capacity with
+            {
+                FullBehavior = ScheduleFullBehaviorCode.Skip,
+            },
+            capacity with
+            {
+                FullBehavior = ScheduleFullBehaviorCode.Skip,
+                ExpireAfter = TimeSpan.FromSeconds(90),
+                ExpireAction = ScheduleExpireActionCode.Continue,
+            },
+            capacity with
+            {
+                FullBehavior = ScheduleFullBehaviorCode.Skip,
+                ExpireAfter = TimeSpan.FromSeconds(120),
+                ExpireAction = ScheduleExpireActionCode.Continue,
+            },
+            capacity with
+            {
+                FullBehavior = ScheduleFullBehaviorCode.Skip,
+                ExpireAfter = TimeSpan.FromSeconds(120),
+                ExpireAction = ScheduleExpireActionCode.Pause,
+            },
+        ];
+        foreach (var waker in wakers)
+        {
+            Assert.Equal(
+                1,
+                await Db.ExecuteRawAsync(
+                    "UPDATE {schema}.schedules_state SET evaluation_status_code = 20, next_evaluation_at_utc = @p_eval WHERE schedule_id = @p_id",
+                    ct,
+                    ("@p_eval", farFuture),
+                    ("@p_id", storedConfig.Id)
+                )
+            );
 
-        var woken = await Schedules.UpsertAsync(
-            lookup,
-            new UpsertScheduleRequest(
-                Expression: "0 * * * *",
-                TimeZoneId: "UTC",
-                MisfireStrategy: MisfireStrategyCode.CatchUpLatest,
-                MaxOutstanding: 4
-            ),
-            ct
-        );
-        Assert.Equal(ControlAction.Applied, woken.Action);
-        var stateAfterWake = await Db.From<ScheduleStateEntity>().Where(s => s.Id == storedConfig.Id).SingleOrDefaultAsync(ct);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, stateAfterWake!.EvaluationStatus);
-        Assert.NotNull(stateAfterWake.NextEvaluationAtUtc);
-        Assert.True(stateAfterWake.NextEvaluationAtUtc < farFuture);
+            Assert.Equal(ControlAction.Applied, (await Schedules.UpsertAsync(lookup, waker, ct)).Action);
+            var stateAfterWake = await Db.From<ScheduleStateEntity>().Where(s => s.Id == storedConfig.Id).SingleOrDefaultAsync(ct);
+            Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, stateAfterWake!.EvaluationStatus);
+            Assert.NotNull(stateAfterWake.NextEvaluationAtUtc);
+            Assert.True(stateAfterWake.NextEvaluationAtUtc < farFuture);
+        }
+        var expiring = await Db.From<ScheduleEntity>().Where(s => s.Id == storedConfig.Id).SingleOrDefaultAsync(ct);
+        Assert.Equal(120, expiring!.ExpireAfterSeconds);
+        Assert.Equal(ScheduleExpireActionCode.Pause, expiring.ExpireAction);
 
         // Changing expression retimes the schedule and emits ScheduleRetimed + ScheduleUpserted.
         var retimed = await Schedules.UpsertAsync(
@@ -644,26 +678,21 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var lookup = new ScheduleLookup(TestNamespace, jobName, "slot-dyn");
 
         // Reject per-schedule tenant, per-schedule input, and MaxOutstanding != 1.
-        Assert.Equal(
-            ControlAction.Rejected,
-            (await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: "acme"), ct)).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: "acme"), ct),
+            "Permanent schedules cannot carry a per-schedule tenant."
         );
-        Assert.Equal(
-            ControlAction.Rejected,
-            (
-                await Schedules.UpsertAsync(
-                    lookup,
-                    new UpsertScheduleRequest(
-                        Expression: "*/5 * * * *",
-                        Input: JobPayload.FromBytes(JobPayloadFormat.Json, defaultPayload)
-                    ),
-                    ct
-                )
-            ).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                lookup,
+                new UpsertScheduleRequest(Expression: "*/5 * * * *", Input: JobPayload.FromBytes(JobPayloadFormat.Json, defaultPayload)),
+                ct
+            ),
+            "Permanent schedules cannot carry a per-schedule input."
         );
-        Assert.Equal(
-            ControlAction.Rejected,
-            (await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", MaxOutstanding: 2), ct)).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", MaxOutstanding: 2), ct),
+            "Permanent schedules require MaxOutstanding = 1."
         );
 
         // Creating a valid Permanent dynamic schedule creates the Idle slot on demand.
@@ -682,15 +711,13 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         // Permanent definition with deadline or missing default input is rejected.
         var deadlineJob = Unique("dyn-perm-dl");
         await RegisterDefAsync(deadlineJob, ScheduledDeliveryCode.Permanent, deadlineSeconds: 60, ct: ct);
-        Assert.Equal(
-            ControlAction.Rejected,
-            (
-                await Schedules.UpsertAsync(
-                    new ScheduleLookup(TestNamespace, deadlineJob, "s1"),
-                    new UpsertScheduleRequest(Expression: "*/5 * * * *"),
-                    ct
-                )
-            ).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, deadlineJob, "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *"),
+                ct
+            ),
+            "Permanent schedules cannot be added to a definition with a deadline."
         );
 
         var noDefaultJob = Unique("dyn-perm-nodef");
@@ -701,15 +728,13 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             defaultInput: null,
             ct: ct
         );
-        Assert.Equal(
-            ControlAction.Rejected,
-            (
-                await Schedules.UpsertAsync(
-                    new ScheduleLookup(TestNamespace, noDefaultJob, "s1"),
-                    new UpsertScheduleRequest(Expression: "*/5 * * * *"),
-                    ct
-                )
-            ).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, noDefaultJob, "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *"),
+                ct
+            ),
+            $"Job '{noDefaultJob}' takes an input and declares no default input, so a Permanent schedule cannot be created."
         );
 
         // Permanent definition with TenantRequirement = Required is rejected (permanent slots carry no tenant).
@@ -720,15 +745,13 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             tenantRequirement: TenantRequirementCode.Required,
             ct: ct
         );
-        Assert.Equal(
-            ControlAction.Rejected,
-            (
-                await Schedules.UpsertAsync(
-                    new ScheduleLookup(TestNamespace, reqTenantPermJob, "s1"),
-                    new UpsertScheduleRequest(Expression: "*/5 * * * *"),
-                    ct
-                )
-            ).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, reqTenantPermJob, "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *"),
+                ct
+            ),
+            $"Job '{reqTenantPermJob}' requires a tenant, which cannot be paired with Permanent scheduled delivery."
         );
     }
 
@@ -825,6 +848,16 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             Schedules.UpsertAsync(new ScheduleLookup(TestNamespace, "job", "s1"), new UpsertScheduleRequest(Expression: "500ms"), ct)
         );
         await Assert.ThrowsAsync<ArgumentException>(() =>
+            Schedules.UpsertAsync(new ScheduleLookup(TestNamespace, "job", "s1"), new UpsertScheduleRequest(Expression: "5x"), ct)
+        );
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, "job", "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: "sys.tenant"),
+                ct
+            )
+        );
+        await Assert.ThrowsAsync<ArgumentException>(() =>
             Schedules.UpsertAsync(
                 new ScheduleLookup(TestNamespace, "job", "s1"),
                 new UpsertScheduleRequest(Expression: "*/5 * * * *", TimeZoneId: "../etc/passwd"),
@@ -877,56 +910,67 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             )
         );
 
-        // Missing definition returns NotFound.
-        Assert.Equal(
-            ControlAction.NotFound,
-            (
-                await Schedules.UpsertAsync(
-                    new ScheduleLookup(TestNamespace, Unique("missing"), "s1"),
-                    new UpsertScheduleRequest(Expression: "*/5 * * * *"),
+        // An expiry is a positive whole number of seconds with a defined action.
+        (TimeSpan After, ScheduleExpireActionCode Action)[] badExpiries =
+        [
+            (TimeSpan.Zero, ScheduleExpireActionCode.Continue),
+            (TimeSpan.FromSeconds(-1), ScheduleExpireActionCode.Continue),
+            (TimeSpan.FromMilliseconds(1500), ScheduleExpireActionCode.Continue),
+            (TimeSpan.FromSeconds(int.MaxValue + 1L), ScheduleExpireActionCode.Continue),
+            (TimeSpan.FromMinutes(1), ScheduleExpireActionCode.Unspecified),
+        ];
+        foreach (var (after, action) in badExpiries)
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                Schedules.UpsertAsync(
+                    new ScheduleLookup(TestNamespace, "job", "s1"),
+                    new UpsertScheduleRequest(Expression: "*/5 * * * *", ExpireAfter: after, ExpireAction: action),
                     ct
                 )
-            ).Action
+            );
+        }
+
+        // Missing definition returns NotFound.
+        var missing = await Schedules.UpsertAsync(
+            new ScheduleLookup(TestNamespace, Unique("missing"), "s1"),
+            new UpsertScheduleRequest(Expression: "*/5 * * * *"),
+            ct
         );
+        Assert.Equal(ControlAction.NotFound, missing.Action);
+        Assert.False(missing.Created);
 
         // Tenant Required / Forbidden and input-required without default input.
         var reqJob = Unique("t-req");
         await RegisterDefAsync(reqJob, ScheduledDeliveryCode.PerOccurrence, tenantRequirement: TenantRequirementCode.Required, ct: ct);
-        Assert.Equal(
-            ControlAction.Rejected,
-            (
-                await Schedules.UpsertAsync(
-                    new ScheduleLookup(TestNamespace, reqJob, "s1"),
-                    new UpsertScheduleRequest(Expression: "*/5 * * * *"),
-                    ct
-                )
-            ).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, reqJob, "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *"),
+                ct
+            ),
+            $"Job '{reqJob}' requires a tenant."
         );
 
         var forbJob = Unique("t-forb");
         await RegisterDefAsync(forbJob, ScheduledDeliveryCode.PerOccurrence, tenantRequirement: TenantRequirementCode.Forbidden, ct: ct);
-        Assert.Equal(
-            ControlAction.Rejected,
-            (
-                await Schedules.UpsertAsync(
-                    new ScheduleLookup(TestNamespace, forbJob, "s1"),
-                    new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: "acme"),
-                    ct
-                )
-            ).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, forbJob, "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: "acme"),
+                ct
+            ),
+            $"Job '{forbJob}' forbids a tenant."
         );
 
         var lanedJob = Unique("laned");
         await RegisterDefAsync(lanedJob, ScheduledDeliveryCode.PerOccurrence, lane: "serial", ct: ct);
-        Assert.Equal(
-            ControlAction.Rejected,
-            (
-                await Schedules.UpsertAsync(
-                    new ScheduleLookup(TestNamespace, lanedJob, "s1"),
-                    new UpsertScheduleRequest(Expression: "*/5 * * * *"),
-                    ct
-                )
-            ).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, lanedJob, "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *"),
+                ct
+            ),
+            $"Job '{lanedJob}' declares a lane; laned definitions cannot have recurring schedules."
         );
 
         var needsInput = Unique("needs-in");
@@ -937,16 +981,55 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             defaultInput: null,
             ct: ct
         );
-        Assert.Equal(
-            ControlAction.Rejected,
-            (
-                await Schedules.UpsertAsync(
-                    new ScheduleLookup(TestNamespace, needsInput, "s1"),
-                    new UpsertScheduleRequest(Expression: "*/5 * * * *"),
-                    ct
-                )
-            ).Action
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, needsInput, "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *"),
+                ct
+            ),
+            $"Job '{needsInput}' requires an input because its definition declares no default input."
         );
+
+        // A per-schedule input is the definition's format, and a job that takes none accepts only none.
+        var plainJob = Unique("dyn-no-input");
+        var plainId = await RegisterDefAsync(plainJob, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var jsonJob = Unique("dyn-json-input");
+        await RegisterDefAsync(
+            jsonJob,
+            ScheduledDeliveryCode.PerOccurrence,
+            inputFormat: JobPayloadFormat.Json,
+            defaultInput: """{"v":0}"""u8.ToArray(),
+            ct: ct
+        );
+        var json = JobPayload.FromBytes(JobPayloadFormat.Json, """{"k":"v"}"""u8.ToArray());
+
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, plainJob, "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *", Input: json),
+                ct
+            ),
+            $"Job '{plainJob}' takes no input."
+        );
+        AssertRejected(
+            await Schedules.UpsertAsync(
+                new ScheduleLookup(TestNamespace, jsonJob, "s1"),
+                new UpsertScheduleRequest(Expression: "*/5 * * * *", Input: JobPayload.FromBytes(JobPayloadFormat.Bytes, [1, 2, 3])),
+                ct
+            ),
+            $"Job '{jsonJob}' expects input format {JobPayloadFormat.Json.Id}, not {JobPayloadFormat.Bytes.Id}."
+        );
+
+        var none = await Schedules.UpsertAsync(
+            new ScheduleLookup(TestNamespace, plainJob, "s1"),
+            new UpsertScheduleRequest(Expression: "*/5 * * * *", Input: JobPayload.None),
+            ct
+        );
+        Assert.Equal(ControlAction.Applied, none.Action);
+        var storedNone = await Db.From<ScheduleEntity>()
+            .Where(s => s.DefinitionId == plainId && s.ScheduleName == "s1")
+            .SingleOrDefaultAsync(ct);
+        Assert.Null(storedNone!.Input);
 
         // Retired definition returns NotFound.
         var retiredJob = Unique("retiring");
@@ -972,15 +1055,13 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(ControlAction.Applied, (await Namespaces.SuspendAsync(TestNamespace, ct: ct)).Action);
         try
         {
-            Assert.Equal(
-                ControlAction.Rejected,
-                (
-                    await Schedules.UpsertAsync(
-                        new ScheduleLookup(TestNamespace, activeJob, "s1"),
-                        new UpsertScheduleRequest(Expression: "*/5 * * * *"),
-                        ct
-                    )
-                ).Action
+            AssertRejected(
+                await Schedules.UpsertAsync(
+                    new ScheduleLookup(TestNamespace, activeJob, "s1"),
+                    new UpsertScheduleRequest(Expression: "*/5 * * * *"),
+                    ct
+                ),
+                $"Namespace '{TestNamespace}' is suspended."
             );
         }
         finally
@@ -1170,6 +1251,39 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(["dyn-active", "dyn-paused"], retimedEvents.Select(e => EventDetail(e, "schedule")!).Order().ToArray());
     }
 
+    [Fact(DisplayName = "Re-deploying a retired definition revives a dynamic schedule that runs on a calendar")]
+    public async Task Retire_and_redeploy_revives_a_calendar_schedule()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobName = Unique("dyn-cal-revive");
+        await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var calendar = new CalendarLookup(TestNamespace, Unique("revive-cal"));
+        var draft = await Calendars.SaveDraftAsync(
+            calendar,
+            CalendarRoleCode.Occurrence,
+            """{"kind":"daily-local-time","timeZone":"UTC","times":["09:00"]}""",
+            ct: ct
+        );
+        Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(calendar, draft.Version!.Value, ct: ct)).Action);
+        var lookup = new ScheduleLookup(TestNamespace, jobName, "on-calendar");
+        Assert.Equal(
+            ControlAction.Applied,
+            (await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Calendar: calendar.CalendarName), ct)).Action
+        );
+        Assert.Equal(
+            ControlAction.Applied,
+            (await Jobs.Definitions.RetireAsync(TestNamespace, jobName, expectedVersion: 0, ct: ct)).Action
+        );
+
+        // The deploy declares no calendar, so the one the retired schedule names is read for its revival alone.
+        await DeployViaRegistrarAsync([MakeDef(jobName, ScheduledDeliveryCode.PerOccurrence)], "2.0.0", ct);
+
+        var revived = await Schedules.GetAsync(lookup, ct);
+        Assert.NotNull(revived);
+        Assert.Equal(ScheduleStatusCode.Active, revived.Status);
+        Assert.NotNull(revived.NextOccurrenceAtUtc);
+    }
+
     [Fact(
         DisplayName = "Deploying a Permanent definition with only dynamic schedules refreshes its Idle slot without altering dynamic rows"
     )]
@@ -1262,6 +1376,64 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.NotNull(restoredAgain!.NextEvaluationAtUtc);
         Assert.Equal(restoredAgain.NextOccurrenceAtUtc, restoredAgain.NextEvaluationAtUtc);
     }
+
+    [Fact(DisplayName = "An interval schedule keeps its anchor when it is upserted again, unchanged or with a new interval")]
+    public async Task An_interval_schedule_keeps_its_anchor_across_upserts()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobName = Unique("dyn-anchor");
+        var defId = await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var lookup = new ScheduleLookup(TestNamespace, jobName, "every-five");
+
+        Assert.Equal(ControlAction.Applied, (await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "5m"), ct)).Action);
+        var anchor = (await ReadScheduleAsync(defId, "every-five", ct)).IntervalAnchorAtUtc;
+        Assert.NotNull(anchor);
+
+        // The same request again is no change: the anchor it would stamp is the one already stored.
+        Assert.Equal(
+            ControlAction.AlreadyInState,
+            (await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "5m"), ct)).Action
+        );
+        Assert.Equal(0, await CountDefinitionEventsAsync(defId, EventCode.ScheduleRetimed, ct));
+
+        // A new interval retimes on the same anchor, so the cadence keeps its phase.
+        var widened = await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "10m"), ct);
+        Assert.Equal(ControlAction.Applied, widened.Action);
+        Assert.Equal(anchor, (await ReadScheduleAsync(defId, "every-five", ct)).IntervalAnchorAtUtc);
+        Assert.Equal(1, await CountDefinitionEventsAsync(defId, EventCode.ScheduleRetimed, ct));
+        Assert.Equal(0, (widened.NextOccurrenceAtUtc!.Value - anchor.Value).Ticks % TimeSpan.FromMinutes(10).Ticks);
+    }
+
+    [Fact(DisplayName = "A dynamic schedule's start and end bounds are stored, and its first occurrence waits for the start")]
+    public async Task A_bounded_dynamic_schedule_stores_its_bounds_and_starts_at_its_start()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobName = Unique("dyn-bounded");
+        var defId = await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var start = FloorSeconds(await NowAsync(ct)).AddDays(2);
+        var end = start.AddDays(1);
+
+        var created = await Schedules.UpsertAsync(
+            new ScheduleLookup(TestNamespace, jobName, "window"),
+            new UpsertScheduleRequest(Expression: "*/5 * * * *", StartAtUtc: start, EndBeforeUtc: end),
+            ct
+        );
+
+        Assert.Equal(ControlAction.Applied, created.Action);
+        var stored = await ReadScheduleAsync(defId, "window", ct);
+        Assert.Equal(start, stored.StartAtUtc);
+        Assert.Equal(end, stored.EndBeforeUtc);
+        Assert.InRange(created.NextOccurrenceAtUtc!.Value, start, start.AddMinutes(5));
+    }
+
+    private static void AssertRejected(UpsertScheduleResponse response, string reason)
+    {
+        Assert.Equal(ControlAction.Rejected, response.Action);
+        Assert.Equal(reason, response.Reason);
+    }
+
+    private async Task<ScheduleEntity> ReadScheduleAsync(int defId, string scheduleName, CancellationToken ct) =>
+        (await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == defId && s.ScheduleName == scheduleName).SingleOrDefaultAsync(ct))!;
 
     private async Task DeployViaRegistrarAsync(IReadOnlyList<JobDescriptor> defs, string version, CancellationToken ct)
     {

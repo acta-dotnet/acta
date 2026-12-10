@@ -32,6 +32,7 @@ public class JobLineageMapperTests
         Assert.Same(ancestors[1], map.Ancestors[0]);
         Assert.Same(ancestors[^1], map.Ancestors[^1]);
         Assert.False(GetJobLineageMapHandler.Map(new GetJobLineageMapRows(Focus(), [], steps[1..], [], []), 10).StepsHasMore);
+        Assert.False(GetJobLineageMapHandler.Map(new GetJobLineageMapRows(Focus(), ancestors[1..], [], [], []), 10).AncestorsHasMore);
     }
 
     [Fact]
@@ -79,6 +80,23 @@ public class JobLineageMapperTests
 
         Assert.Equal(CheckpointKindCode.Signal, map.ActiveWait!.Kind);
         Assert.Equal(Now.AddMinutes(30), map.ActiveWait.DueAtUtc);
+    }
+
+    [Fact]
+    public void A_pending_timer_is_the_active_wait_until_it_fires_and_a_child_latch_outranks_it()
+    {
+        var timer = Checkpoint(CheckpointKindCode.Timer, "nap", Now.AddMinutes(30));
+        var fired = new GetJobLineageMapCheckpointRow(CheckpointKindCode.Timer, "nap", CheckpointStatusCode.Set, Now);
+
+        var wait = Map(timer).ActiveWait;
+
+        Assert.Equal((CheckpointKindCode.Timer, "nap", Now.AddMinutes(30)), (wait!.Kind, wait.Name, wait.DueAtUtc));
+        Assert.Null(Map(fired).ActiveWait);
+        Assert.Null(Map(Checkpoint(CheckpointKindCode.Variable, "charge", due: null)).ActiveWait);
+        Assert.Equal(
+            CheckpointKindCode.Child,
+            Map(timer, Checkpoint(CheckpointKindCode.Child, "sys.child.019826f0000070008000000000000042", due: null)).ActiveWait!.Kind
+        );
     }
 
     [Fact]

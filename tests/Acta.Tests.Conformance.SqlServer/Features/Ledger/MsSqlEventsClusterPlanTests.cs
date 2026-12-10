@@ -34,21 +34,24 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         // 1. Verify live physical metadata on events: clustered key, NCI key/direction, sequential key, ROW compression, lock escalation.
         await AssertPhysicalMetadataAsync(conn, schema, ct);
 
-        // Seed 600 events across 4 workers and 2 namespaces so statistics prefer index seeks over scans.
+        // The schema outlives a run, so the table is emptied first. The namespace read holds one event in fifty of a table
+        // large enough that scanning it costs more than seeking, as in a ledger with history.
         await using (var seed = conn.CreateCommand())
         {
             seed.CommandText = $"""
+                DELETE FROM {schema}.events;
+
                 WITH nums AS (
-                    SELECT 1 AS n
-                    UNION ALL
-                    SELECT n + 1 FROM nums WHERE n < 600
+                    SELECT TOP (4000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n
+                    FROM sys.all_columns a
+                    CROSS JOIN sys.all_columns b
                 )
                 INSERT INTO {schema}.events (
                     namespace_id, worker_id, created_at_utc, entity_code, entity_id,
                     event_code, definition_id, execution_number, duration_ms, wait_ms
                 )
                 SELECT
-                    CASE WHEN n % 2 = 0 THEN @ns ELSE 1 END,
+                    CASE WHEN n % 50 = 0 THEN @ns ELSE 1 END,
                     (n % 4) + 1,
                     DATEADD(SECOND, n, CAST('2026-01-01T00:00:00' AS DATETIME2(3))),
                     4,
@@ -58,8 +61,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
                     1,
                     5,
                     1
-                FROM nums
-                OPTION (MAXRECURSION 600);
+                FROM nums;
 
                 UPDATE STATISTICS {schema}.events WITH FULLSCAN;
                 """;

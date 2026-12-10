@@ -15,7 +15,7 @@ namespace Acta.Tests.Conformance.Operations.Definitions;
     Area = "Reads",
     Contract = "ListDefinitions pages the catalog ordered namespace then name then id and reads the page plus an opt-in filter-wide count in one command."
 )]
-[Deploys("add-numbers")]
+[Deploys("add-numbers", "recurring-ping", "job-wait-signal")]
 public sealed class ListDefinitionsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ListDefinitionsSpec>>
 {
     [Fact(DisplayName = "Walking NextCursor visits every definition exactly once in ascending order and TotalCount matches the walk")]
@@ -39,7 +39,8 @@ public sealed class ListDefinitionsSpec : ActaRuntimeTestBase<ConformanceFixture
             Assert.True(pages < 200, "pagination did not terminate");
         } while (cursor is not null);
 
-        Assert.NotEmpty(seen);
+        // Three definitions and a page of one, so the walk crosses a page boundary inside one namespace.
+        Assert.True(seen.Count >= 3, $"the walk saw {seen.Count} definitions");
         Assert.Equal(seen.Count, seen.Select(static i => i.DefinitionId).Distinct().Count());
 
         // Collation-agnostic ordering check. The keyset walk must return the same rows in the same

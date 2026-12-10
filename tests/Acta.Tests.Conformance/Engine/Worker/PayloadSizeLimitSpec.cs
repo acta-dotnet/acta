@@ -20,7 +20,7 @@ namespace Acta.Tests.Conformance.Engine.Worker;
     Area = "Payloads",
     Contract = "Caller writes past the cap throw PayloadTooLargeException, and a handler's or a step's result past it is stored whole with a warning."
 )]
-[Deploys("add-numbers", "job-step-oversize-result", "job-step-oversize-result-replay", "oversize-result-probe", "oversize-variable-probe")]
+[Deploys("add-numbers", "job-step-oversize-result", "job-step-oversize-result-replay", "oversize-result-probe", "oversize-write-probe")]
 public sealed class PayloadSizeLimitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<PayloadSizeLimitSpec>>
 {
     private const int Cap = 1024;
@@ -55,16 +55,24 @@ public sealed class PayloadSizeLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
         );
     }
 
-    [Fact(DisplayName = "Oversize handler variable write throws PayloadTooLargeException")]
-    public async Task Oversize_variable_write_in_handler_throws()
+    [Theory(DisplayName = "An oversize write inside a handler throws PayloadTooLargeException, which names the write")]
+    [InlineData("variable", "variable 'big'")]
+    [InlineData("variable-payload", "variable 'big'")]
+    [InlineData("variable-factory", "variable 'big'")]
+    [InlineData("progress", "progress")]
+    [InlineData("note", "note detail")]
+    public async Task Oversize_write_in_handler_throws(string write, string entryPoint)
     {
         var ct = TestContext.Current.CancellationToken;
-        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "oversize-variable-probe", JobPayload.None), ct);
+        var enqueued = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, "oversize-write-probe", JobPayload.Json(new OversizeWriteInput(write))),
+            ct
+        );
 
         await Runtime.RunOnceAsync(enqueued, ct);
 
         Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status);
-        Assert.Equal("caught", await Jobs.GetResultAsync<string>(enqueued, ct));
+        Assert.Equal(entryPoint, await Jobs.GetResultAsync<string>(enqueued, ct));
     }
 
     [Fact(DisplayName = "A handler result past the cap is stored whole, the job succeeds on its first attempt, and a warning names it")]

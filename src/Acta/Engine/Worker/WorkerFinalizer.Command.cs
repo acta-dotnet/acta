@@ -15,15 +15,6 @@ internal sealed partial class WorkerFinalizer
     internal static int NextFailureCount(int failureCount) => failureCount >= FailureCountCeiling ? FailureCountCeiling : failureCount + 1;
 
     /// <summary>
-    /// The retry plan of <paramref name="completion"/>: <paramref name="failureRetry"/> for a retryable failure, and no
-    /// retry for anything else. Shared by the deadline reschedule guard and the re-arm shape.
-    /// </summary>
-    internal static (int Attempted, int DelaySeconds, bool InBudget) PlanRetry(
-        ExecutionCompletion completion,
-        (int Attempted, int DelaySeconds, bool InBudget) failureRetry
-    ) => completion.Outcome == CompletionKind.Failed && IsRetryable(completion.Reason) ? failureRetry : (0, 0, false);
-
-    /// <summary>
     /// The retry a retryable failure of <paramref name="job"/>'s attempt earns: the failure count it charges, its backoff,
     /// and whether the budget has room. MaxAttempts is the budget of a one-shot job and of a slot's firing alike:
     /// admission zeroes the slot's count, so each firing spends its own.

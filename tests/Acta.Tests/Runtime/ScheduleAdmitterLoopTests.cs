@@ -122,8 +122,48 @@ public sealed class ScheduleAdmitterLoopTests
         Assert.Empty(script.Steps);
     }
 
+    [Fact]
+    public async Task A_pass_wakes_the_namespaces_workers_only_when_it_admitted()
+    {
+        using var admitted = new Script(
+            horizons: [Now, null],
+            dueLists:
+            [
+                [Due()],
+                [],
+            ],
+            applied: true
+        );
+        using var skipped = new Script(
+            horizons: [Now, null],
+            dueLists:
+            [
+                [Due() with { OutstandingCount = 1, FullBehavior = ScheduleFullBehaviorCode.Skip }],
+                [],
+            ],
+            applied: true
+        );
+        using var lost = new Script(
+            horizons: [Now],
+            dueLists:
+            [
+                [Due()],
+            ],
+            applied: false
+        );
+
+        await admitted.RunAsync(new JobsOptions());
+        await skipped.RunAsync(new JobsOptions());
+        await lost.RunAsync(new JobsOptions());
+
+        // An admitted firing is work a sleeping worker would otherwise find only at its next poll.
+        Assert.Equal([(WorkerWakeupChannel.WorkerNamespace(Namespace), WorkerWakeupReason.WorkAvailable)], admitted.Wakes);
+        Assert.Empty(skipped.Wakes);
+        Assert.Empty(lost.Wakes);
+    }
+
     // A per-occurrence schedule one second overdue, which a pass admits under CatchUpAll.
-    private static DueSchedule Due() =>
+    internal static DueSchedule Due() =>
         new(
             ScheduleId: 7,
             NamespaceId: 1,
@@ -172,6 +212,8 @@ public sealed class ScheduleAdmitterLoopTests
 
         public List<TimeSpan> Waits { get; } = [];
 
+        public List<(WorkerWakeupChannel Channel, WorkerWakeupReason Reason)> Wakes { get; } = [];
+
         public Task RunAsync(JobsOptions options) =>
             Admitter(options).RunAsync(Namespace, _stop.Token).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
@@ -218,8 +260,11 @@ public sealed class ScheduleAdmitterLoopTests
 
         public ValueTask<DateTime> GetUtcNowAsync(CancellationToken ct) => ValueTask.FromResult(Now);
 
-        public ValueTask WakeAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, CancellationToken ct = default) =>
-            ValueTask.CompletedTask;
+        public ValueTask WakeAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, CancellationToken ct = default)
+        {
+            Wakes.Add((channel, reason));
+            return ValueTask.CompletedTask;
+        }
 
         public ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct)
         {

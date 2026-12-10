@@ -437,10 +437,13 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         );
         Assert.Empty(byJob.Items);
         Assert.Equal(0L, byJob.TotalCount);
+        // An empty page ends the walk: a caller looping on HasMore must not be sent round again.
+        Assert.False(byJob.HasMore);
+        Assert.Null(byJob.NextCursor);
 
-        Assert.Empty(
-            (await queries.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: JobRef.New(), JobNamespace: TestNamespace), ct)).Items
-        );
+        var byRoot = await queries.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: JobRef.New(), JobNamespace: TestNamespace), ct);
+        Assert.Empty(byRoot.Items);
+        Assert.Null(byRoot.TotalCount);
         Assert.Empty(
             (await queries.Ledger.ListEventsAsync(new ListEventsQuery(Worker: WorkerRef.New(), JobNamespace: TestNamespace), ct)).Items
         );

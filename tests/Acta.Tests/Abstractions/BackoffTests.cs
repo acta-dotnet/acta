@@ -106,6 +106,8 @@ public sealed class BackoffTests
     [Theory]
     [InlineData("P1M")]
     [InlineData("1M")]
+    [InlineData("P1D")]
+    [InlineData("P1DT1H")]
     public void Duration_parser_rejects_calendar_units(string expression)
     {
         Assert.Throws<FormatException>(() => DurationSyntax.ParseDuration(expression));
@@ -166,6 +168,16 @@ public sealed class BackoffTests
         Assert.Equal(accepted, JobDefinitionRegistration.IsBackoff(expression));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("8h..1m")]
+    [InlineData("1m x0.5")]
+    public void TryParse_answers_false_for_no_text_and_for_an_expression_out_of_range(string? expression)
+    {
+        Assert.False(Backoff.TryParse(expression, out var backoff));
+        Assert.Equal(default, backoff);
+    }
+
     [Fact]
     public void WithJitter_sets_the_fraction()
     {
@@ -195,6 +207,12 @@ public sealed class BackoffTests
             BackoffSchedule.ComputeDelaySeconds(1, Backoff.Parse(written).WithJitter(0))
         );
     }
+
+    [Theory]
+    [InlineData(2_500_000, "250ms ~10%")]
+    [InlineData(0, "0s ~10%")]
+    public void A_delay_of_whole_milliseconds_or_none_is_written_as_it_is(long ticks, string written) =>
+        Assert.Equal(written, Backoff.Fixed(TimeSpan.FromTicks(ticks)).ToString());
 
     [Fact]
     public void A_fraction_of_a_second_rounds_up_on_a_delay_too_long_for_a_double_to_hold_it()

@@ -32,7 +32,7 @@ public static class ActaSharedDatabase
         {
             // Only a registration that succeeded is kept, so the next test tries again.
             s_ledger = s_ledger is { IsCompletedSuccessfully: true } ? s_ledger : RegisterLedgerAsync(fixture, schema.SchemaName);
-            await s_ledger;
+            await s_ledger.WaitAsync(SpecWaits.Gate);
         }
         finally
         {

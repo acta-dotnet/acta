@@ -107,7 +107,7 @@ public class SchemaGeneratorDiagnosticTests
         var compilation = CSharpCompilation.Create(
             "SchemaGeneratorDiagnosticTests",
             [CSharpSyntaxTree.ParseText(Stubs + entitySource)],
-            referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
+            referencePaths.Select(p => TestReferences.FromFile(p)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 
@@ -765,9 +765,7 @@ public class SchemaGeneratorDiagnosticTests
                     cancellationToken: TestContext.Current.CancellationToken
                 ),
             ],
-            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-                .Split(Path.PathSeparator)
-                .Select(p => MetadataReference.CreateFromFile(p)),
+            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => TestReferences.FromFile(p)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 

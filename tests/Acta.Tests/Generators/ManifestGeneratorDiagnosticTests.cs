@@ -54,7 +54,7 @@ public class ManifestGeneratorDiagnosticTests
             assemblyName,
             // A path, so a location the generator stores as a LocationInfo reports as a location in the source.
             [CSharpSyntaxTree.ParseText(source, path: "Source.cs"), CSharpSyntaxTree.ParseText(declaration)],
-            referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
+            referencePaths.Select(p => TestReferences.FromFile(p)),
             // The two warnings every SDK build turns off: a reference built against an older framework assembly
             // unifies with the newer one in hand, as Acta's does when these tests run on a later runtime.
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithSpecificDiagnosticOptions(

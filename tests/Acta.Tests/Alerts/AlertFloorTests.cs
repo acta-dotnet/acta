@@ -46,6 +46,7 @@ public sealed class AlertFloorTests
     [Theory]
     [InlineData("staged")]
     [InlineData("channel 'x;executionNumber=99;' is not a name")]
+    [InlineData("x;executionNumber=99;reason=again")]
     public void A_skip_record_without_an_execution_number_reads_execution_zero(string detail)
     {
         var record =

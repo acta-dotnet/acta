@@ -341,6 +341,38 @@ public class ScheduleEvaluatorTests
         Assert.Null(d.Admit);
     }
 
+    // A schedule stores its fingerprint, and a build that computes another for an unchanged declaration retimes the
+    // schedule at its next deploy, so each value is pinned against a hash of the declaration's text computed outside the code.
+    [Fact]
+    public void A_fingerprint_is_the_hash_of_the_declaration_with_each_set_bound_marked()
+    {
+        var cron = new ScheduleTiming("0 9 * * *", ScheduleExpressionKindCode.Cron, "Europe/Ljubljana", null);
+        var start = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var end = new DateTime(2028, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        Assert.Equal("C3555E02C9858FC7A8AF1FF3E1A18BB4BE9CA7A6B0269299219E7E70BD3167CC", TimingFingerprint.Compute(cron));
+        Assert.Equal(
+            "8B60D158EEDA43B8C2C8DBF186D761ABDB8E46DA0FDCED6CD84B96C9E7FB80ED",
+            TimingFingerprint.Compute(cron with { StartAtUtc = start })
+        );
+        Assert.Equal(
+            "4133273D7CB21C85B99D4297B18B1267F3F469FC93728020F167819855CAC1B4",
+            TimingFingerprint.Compute(cron with { EndBeforeUtc = end })
+        );
+        Assert.Equal(
+            "3DB2A93CC847E10A0FA07C64B000145D667F37CBF48DAB41929D6EA5F9DDA60C",
+            TimingFingerprint.Compute(cron with { StartAtUtc = start, EndBeforeUtc = end })
+        );
+        Assert.Equal(
+            "F3CB59FB80A761EB5B80AD894B13C77416BA0154E5C8CBCDB15DD4E04A8A1779",
+            TimingFingerprint.Compute(new ScheduleTiming("5m", ScheduleExpressionKindCode.Interval, null, start))
+        );
+        Assert.Equal(
+            "073F4EB604513FF7565164DEC01A666ADE57E3C689D9E94312A0885060357192",
+            TimingFingerprint.Compute(cron with { TimeZoneId = " ", AvailabilityCalendarName = "office" })
+        );
+    }
+
     [Fact]
     public void The_fingerprint_follows_the_expression_the_zone_the_anchor_and_the_bounds_and_nothing_else()
     {
