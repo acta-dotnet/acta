@@ -210,7 +210,7 @@ public sealed class PersistedCodeContractTests
         LockKindCode.Turn=40|turn
         """;
 
-    private const string ExpectedDescriptionHash = "6509BEBA80AFA7AE9B0513F1AC595F3B3504CAD739D16A9AB08510256039EA62";
+    private const string ExpectedDescriptionHash = "81F7CC969F8D6F9FABB2A0F921721950C507F9ED504AC25A92F912F57717CC33";
 
     [Fact]
     public void Frozen_contract_covers_every_family_and_value()

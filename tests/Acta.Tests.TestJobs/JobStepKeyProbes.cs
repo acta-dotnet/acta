@@ -11,7 +11,7 @@ namespace TestJobs;
 public sealed record StepKeyPlan(bool ThrowOnce = false, bool FailForGood = false, bool ResetFirst = false, bool ResetThenAgain = false);
 
 /// <summary>
-/// Step-key probe handlers. Every body and check records the <see cref="StepContext.IdempotencyKey"/> it was handed, in
+/// Step-key probe handlers. Every body records the <see cref="StepContext.IdempotencyKey"/> it was handed, in
 /// order per job id, so a spec compares the key of one pass with the next and with the key the step list reads back. A
 /// body also records two discriminated keys. A spec can hold the job's first body after it records its key, to lose the
 /// attempt before the step is recorded.
@@ -22,8 +22,6 @@ public static class JobStepKeyProbes
     public const string PeriodStep = "charge-2026-11";
 
     public static readonly ConcurrentDictionary<long, ConcurrentQueue<string>> BodyKeys = new();
-
-    public static readonly ConcurrentDictionary<long, ConcurrentQueue<string>> CheckKeys = new();
 
     /// <summary>The keys a body made for its capture and its refund, per job id, in order.</summary>
     public static readonly ConcurrentDictionary<long, ConcurrentQueue<(string Capture, string Refund)>> DiscriminatedKeys = new();
@@ -86,23 +84,6 @@ public static class JobStepKeyProbes
                 throw new NotSupportedException("The provider refused the charge's reply.");
             }
         });
-
-    // A charge with a check: the first body applies its effect and throws, so the retry asks the check, which finds it.
-    [Job("job-step-key-check", MaxAttempts = 3, Backoff = "0s")]
-    public static Task<string> StepKeyCheck(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepWithCheckAsync(
-            "charge",
-            async step =>
-            {
-                await RecordBodyAsync(ctx, step, ct);
-                throw new TimeoutException("The reply was lost after the charge applied.");
-            },
-            step =>
-            {
-                CheckKeys.GetOrAdd(ctx.JobId, static _ => new()).Enqueue(step.IdempotencyKey);
-                return Task.FromResult<string?>("receipt");
-            }
-        );
 
     // An at-most-once charge whose body always fails, which fails the step and the job for good.
     [Job("job-step-key-at-most-once")]

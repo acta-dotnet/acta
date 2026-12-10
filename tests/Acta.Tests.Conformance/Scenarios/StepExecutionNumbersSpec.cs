@@ -18,7 +18,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     Area = "Steps",
     Contract = "A step keeps the execution that inserted it and names the one that ended it, none while Pending, and a removed row starts again under the new execution."
 )]
-[Deploys("add-numbers", "job-check-step", "job-step-basic", "job-step-fail", "job-step-unserializable-result")]
+[Deploys("add-numbers", "job-step-basic", "job-step-fail", "job-step-key", "job-step-unserializable-result")]
 public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<StepExecutionNumbersSpec>>
 {
     private const string StepName = "charge";
@@ -68,25 +68,21 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal((execution, (long?)execution), (step.StartedExecutionNumber, step.RecordedExecutionNumber));
     }
 
-    [Fact(DisplayName = "A check that finds a started step's effect records it under the execution that asked")]
-    public async Task Check_finds_the_step_done()
+    [Fact(DisplayName = "A step whose body threw is run again by the retry, which records it under the execution that started it")]
+    public async Task Retry_records_a_started_step()
     {
         var ct = TestContext.Current.CancellationToken;
-        var enqueued = await Jobs.EnqueueAsync(
-            new EnqueueJobRequest(TestNamespace, "job-check-step", JobPayload.Json(new CheckStepFault(BodyThrows: true))),
-            ct
-        );
+        var enqueued = await EnqueueChargeAsync(new StepKeyPlan(ThrowOnce: true), ct);
 
-        // The body has its effect and throws, so the attempt fails with the step started and unrecorded.
+        // The body throws, so the attempt fails with the step started and unrecorded.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
         var started = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         Assert.Equal((started, (long?)null), await NumbersAsync(enqueued.JobId, "charge", ct));
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var recorded = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         Assert.True(recorded > started, "the retry ran under a later execution");
-        Assert.Equal(1, JobCheckStepProbes.CheckInvocations[enqueued.JobId]);
         var step = Assert.Single((await Jobs.ListStepsAsync(new ListJobStepsQuery(enqueued), ct)).Items);
         Assert.Equal(StepStatusCode.Succeeded, step.Status);
         Assert.Equal((started, (long?)recorded), (step.StartedExecutionNumber, step.RecordedExecutionNumber));
@@ -162,15 +158,12 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
     public async Task Restart_keeps_a_started_step()
     {
         var ct = TestContext.Current.CancellationToken;
-        var enqueued = await Jobs.EnqueueAsync(
-            new EnqueueJobRequest(TestNamespace, "job-check-step", JobPayload.Json(new CheckStepFault(BodyFailsForGood: true))),
-            ct
-        );
+        var enqueued = await EnqueueChargeAsync(new StepKeyPlan(FailForGood: true), ct);
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         var started = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, "provider answered", ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var recorded = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         Assert.True(recorded > started, "the restarted job ran under a later execution");
@@ -181,23 +174,22 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
     public async Task Reset_then_the_step_in_a_later_execution()
     {
         var ct = TestContext.Current.CancellationToken;
-        var enqueued = await Jobs.EnqueueAsync(
-            new EnqueueJobRequest(TestNamespace, "job-check-step", JobPayload.Json(new CheckStepFault(BodyThrows: true, ResetFirst: true))),
-            ct
-        );
+        var enqueued = await EnqueueChargeAsync(new StepKeyPlan(ThrowOnce: true, ResetFirst: true), ct);
 
         // Each attempt resets before the step: the first leaves the step started when its body throws.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
         var first = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         Assert.Equal((first, (long?)null), await NumbersAsync(enqueued.JobId, "charge", ct));
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var second = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         Assert.True(second > first, "the retry ran under a later execution");
         Assert.Equal((second, (long?)second), await NumbersAsync(enqueued.JobId, "charge", ct));
-        Assert.False(JobCheckStepProbes.CheckInvocations.ContainsKey(enqueued.JobId));
     }
+
+    private Task<JobHandle> EnqueueChargeAsync(StepKeyPlan plan, CancellationToken ct) =>
+        Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-key", JobPayload.Json(plan)), ct);
 
     private async Task<long> EnqueueStagedJobAsync(CancellationToken ct) =>
         (await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))), ct)).JobId;

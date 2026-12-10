@@ -3,9 +3,8 @@ using Xunit;
 namespace Acta.Tests.Context;
 
 /// <summary>
-/// Every call that can suspend the job is refused inside an at-most-once or check step body, at the call and before it
-/// writes anything: the resume would replay the body, or ask the check and skip the rest of it. Outside one, the same
-/// calls run.
+/// Every call that can suspend the job is refused inside an at-most-once step body, at the call and before it writes
+/// anything: the resume would replay the body. Outside one, the same calls run.
 /// </summary>
 public sealed class AtMostOnceSuspensionTests
 {
@@ -65,82 +64,5 @@ public sealed class AtMostOnceSuspensionTests
         await ctx.WaitSignalAsync("approval");
         await ctx.RunStepAsync("approve", step => ctx.WaitSignalAsync("approval"));
         Assert.Equal(["wait:approval", "wait:approval"], ctx.Events);
-    }
-
-    public static TheoryData<string, string> CallsInEachCheckForm
-    {
-        get
-        {
-            var data = new TheoryData<string, string>();
-            foreach (var call in SuspendingCalls.Keys)
-            {
-                foreach (var form in CheckForms.Keys)
-                {
-                    data.Add(call, form);
-                }
-            }
-            return data;
-        }
-    }
-
-    // The three forms of RunStepWithCheckAsync around the same body, with a check that finds nothing.
-    private static readonly Dictionary<string, Func<JobContext, Func<StepContext, Task>, Task>> CheckForms = new()
-    {
-        ["reference"] = (ctx, body) =>
-            ctx.RunStepWithCheckAsync(
-                "charge",
-                async step =>
-                {
-                    await body(step);
-                    return "ch_1";
-                },
-                step => Task.FromResult<string?>(null)
-            ),
-        ["value"] = (ctx, body) =>
-            ctx.RunStepWithCheckAsync(
-                "charge",
-                async step =>
-                {
-                    await body(step);
-                    return 1;
-                },
-                step => Task.FromResult<int?>(null)
-            ),
-        ["no result"] = (ctx, body) => ctx.RunStepWithCheckAsync("charge", body, step => Task.FromResult(false)),
-    };
-
-    // The refusal is a StepFailedException, which no retry runs again: a retry would ask the check, find the body's
-    // effect, and skip the rest of the body.
-    [Theory]
-    [MemberData(nameof(CallsInEachCheckForm))]
-    public async Task A_suspending_call_inside_a_check_step_body_fails_the_step_for_good_before_it_writes(string call, string form)
-    {
-        var ctx = new RecordingJobContext();
-
-        var refused = await Assert.ThrowsAsync<StepFailedException>(() => CheckForms[form](ctx, step => SuspendingCalls[call](ctx)));
-
-        Assert.Equal("charge", refused.StepName);
-        Assert.Contains("inside a check step's body is refused", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("Move the wait between steps.", refused.Message, StringComparison.Ordinal);
-        Assert.Empty(ctx.Events);
-    }
-
-    [Fact]
-    public async Task The_mark_ends_with_the_check_step()
-    {
-        var ctx = new RecordingJobContext();
-
-        Assert.Equal(
-            "ch_1",
-            await ctx.RunStepWithCheckAsync("charge", step => Task.FromResult("ch_1"), step => Task.FromResult<string?>(null))
-        );
-        Assert.Equal(3, await ctx.RunStepWithCheckAsync("count", step => Task.FromResult(3), step => Task.FromResult<int?>(null)));
-        await ctx.RunStepWithCheckAsync("refund", step => Task.CompletedTask, step => Task.FromResult(false));
-
-        // A wait after a check step runs, and so does one inside an ordinary step.
-        await ctx.WaitSignalAsync("approval");
-        await ctx.RunStepAsync("approve", step => ctx.WaitSignalAsync("approval"));
-        Assert.Equal(["wait:approval", "wait:approval"], ctx.Events);
-        Assert.Equal([true, true, true, false], ctx.Steps.Select(step => step.Checked));
     }
 }

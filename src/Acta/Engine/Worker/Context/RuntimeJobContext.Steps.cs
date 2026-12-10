@@ -151,13 +151,7 @@ internal sealed partial class RuntimeJobContext
         }
     }
 
-    private protected override Task RunStepCoreAsync(
-        string name,
-        Func<StepContext, Task> body,
-        bool atMostOnce,
-        Func<StepContext, Task<bool>>? check,
-        CancellationToken ct
-    ) =>
+    private protected override Task RunStepCoreAsync(string name, Func<StepContext, Task> body, bool atMostOnce, CancellationToken ct) =>
         RunStepImplAsync<bool>(
             name,
             [DebuggerDisableUserUnhandledExceptions]
@@ -168,7 +162,6 @@ internal sealed partial class RuntimeJobContext
             },
             storeResult: false,
             atMostOnce,
-            check is null ? null : async step => (await check(step), false),
             ct
         );
 
@@ -176,15 +169,14 @@ internal sealed partial class RuntimeJobContext
         string name,
         Func<StepContext, Task<TResult>> body,
         bool atMostOnce,
-        Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
-    ) => RunStepImplAsync(name, body, storeResult: true, atMostOnce, check, ct);
+    ) => RunStepImplAsync(name, body, storeResult: true, atMostOnce, ct);
 
     /// <summary>
-    /// Durable step orchestration: start (invoke, replay, failed, or interrupted), ask the check of a step started before,
-    /// run the body unless the check found its effect, record the success. An ordinary body's failure, or a check's,
-    /// propagates and fails the attempt, so the job's retry runs it again; an at-most-once body's failure is recorded
-    /// terminal first, unless its outcome is unknown. A debugger stops on the failure once, where the attempt ends.
+    /// Durable step orchestration: start (invoke, replay, failed, or interrupted), run the body, record the success. An
+    /// ordinary body's failure propagates and fails the attempt, so the job's retry runs it again; an at-most-once body's
+    /// failure is recorded terminal first, unless its outcome is unknown. A debugger stops on the failure once, where the
+    /// attempt ends.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
     private async Task<TResult> RunStepImplAsync<TResult>(
@@ -192,7 +184,6 @@ internal sealed partial class RuntimeJobContext
         Func<StepContext, Task<TResult>> body,
         bool storeResult,
         bool atMostOnce,
-        Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     )
     {
@@ -234,16 +225,9 @@ internal sealed partial class RuntimeJobContext
         // The stored started number, so a step an earlier execution began keeps the key it was begun under.
         var step = new StepContext(name, JobRef, start.StartedExecutionNumber);
         TResult value;
-        (bool Found, TResult Value) found = default;
         try
         {
-            // Only a step started before can have had its effect without a record, so only then is the outside world asked.
-            if (check is not null && start.Outcome == StartJobStepOutcomeCode.InvokeAgain)
-            {
-                found = await check(step);
-            }
-
-            value = found.Found ? found.Value : await body(step);
+            value = await body(step);
         }
         catch (JobControlException control) when (atMostOnce && control is not (HandlerFailException or HandlerCancelException))
         {
@@ -251,13 +235,6 @@ internal sealed partial class RuntimeJobContext
             // find the step started and interrupt it, so it is refused here. Fail and cancel end the job and pass
             // through.
             throw await RecordFailureAsync(name, start.Version, AtMostOnceSuspensionRefused($"A {control.GetType().Name}", name), ct);
-        }
-        catch (JobControlException control) when (check is not null && control is not (HandlerFailException or HandlerCancelException))
-        {
-            // The same carried wait in a check step: its resume would ask the check, which can find the body's effect and
-            // skip the rest of the body. The refusal fails the job at once, the step left as it is.
-            RecordStep("failed");
-            throw CheckStepSuspensionRefused($"A {control.GetType().Name}", name);
         }
         catch (Exception ex)
             when (ex is not (JobControlException or ExecutionFencedException)
@@ -284,9 +261,9 @@ internal sealed partial class RuntimeJobContext
             throw await RecordFailureAsync(name, start.Version, ex, ct);
         }
 
-        // The body has run, or the check found its effect, and a null result, or one whose JSON is null, stores none. A result
-        // that cannot be recorded fails the step for good rather than the attempt, whose retry would run the body again. The
-        // step is left started, so an at-most-once body is not run by a restart either.
+        // The body has run, and a null result, or one whose JSON is null, stores none. A result that cannot be recorded fails
+        // the step for good rather than the attempt, whose retry would run the body again. The step is left started, so an
+        // at-most-once body is not run by a restart either.
         JobPayload payload;
         try
         {
@@ -337,19 +314,13 @@ internal sealed partial class RuntimeJobContext
             throw new StepOwnershipLostException(name);
         }
 
-        RecordStep(found.Found ? "found" : "succeeded");
+        RecordStep("succeeded");
         return value;
 
         StepFailedException Unrecorded(string why, Exception? cause)
         {
             RecordStep("failed");
-            return new StepFailedException(
-                name,
-                found.Found
-                    ? $"its check found its effect, and the value found was not recorded: {why}"
-                    : $"its body ran, and its result was not recorded: {why}",
-                cause
-            );
+            return new StepFailedException(name, $"its body ran, and its result was not recorded: {why}", cause);
         }
     }
 

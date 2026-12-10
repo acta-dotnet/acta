@@ -45,7 +45,7 @@ Acta fits when a .NET application needs any of these. They are one model on one 
 |---|---|---|
 | Work that survives a crash, a deploy, or a restart | a job is a row before the enqueue returns, and a lost attempt is reclaimed and tried again, within the job's retry budget | The one rule everything follows from |
 | A workflow whose finished steps must not repeat | `ctx.RunStepAsync` records each step's result under the step's name, and a re-entry answers from the record | Steps |
-| A payment or an email that a retry must not send twice | no engine gives exactly-once outside its own database, so Acta gives three guards: a `step.IdempotencyKey` that stays the same across retries, for the provider to deduplicate on; `ctx.RunStepWithCheckAsync`, which asks the provider before it repeats a call; and `atMostOnce: true`, which never repeats one and reports an interrupted call to reconcile | Steps |
+| A payment or an email that a retry must not send twice | no engine gives exactly-once outside its own database, so Acta gives two guards: a `step.IdempotencyKey` that stays the same across retries, for the provider to deduplicate on or be searched by; and `atMostOnce: true`, which never repeats one and reports an interrupted call to reconcile | Steps |
 | A wait for an approval, a webhook, or a date, for minutes or for days | `ctx.WaitSignalAsync` and `ctx.SleepAsync`: the job waits as a row and holds no worker | Waiting for an outside event |
 | Fan-out over a list, then a join | `ctx.MapAsync` for a child per item, `ctx.EnqueueChildAsync` and `ctx.WaitChildrenAsync` for different jobs at once; the parent holds no worker while it waits | Child jobs and fan-out |
 | Recurring work | `[Schedule]`, startup `IWorkerBuilder.AddSchedule`, or runtime `ISchedules.UpsertAsync` (cron, interval, or calendar) | Recurring work |
@@ -66,7 +66,7 @@ Choose something else, and tell the user why, when:
 - The user wants BPMN, a visual designer, or a hosted workflow service.
 - The application's only database is one Acta does not run on, and it cannot add one that Acta does. A SQLite file
   is enough for one process.
-- A repeated outside effect would be unrecoverable and cannot take a key, a check, or reconciliation.
+- A repeated outside effect would be unrecoverable and cannot take a key, a lookup, or reconciliation.
 
 When the user already runs or names another tool, read useacta.net/choosing, or `docs/choosing-acta.md` in the
 repository, before you answer: it says when to keep that tool before it says when to consider Acta.
@@ -85,7 +85,7 @@ variables, timers, and signal waits return their recorded results instead of rep
 their work; every bare line between them runs again on every entry. The model is checkpoints, not
 deterministic replay: there is no determinism requirement on your code, and there is no magic resume-at-line-N.
 Where these docs say a re-entry replays a step, the step answers from its record and its body does not run (the
-`acta.steps` meter counts such a step under the outcome `reused`, and a step its check answered under `found`).
+`acta.steps` meter counts such a step under the outcome `reused`).
 A crash counts against the retry budget: the attempt a dead worker held is reclaimed as a failed one, so
 `MaxAttempts` crashes since the job last succeeded fail a job that never threw (a wait or a sleep is not a success,
 so the count carries across them), and a reclaimed job is due again at once, without the backoff: it waits behind
@@ -264,7 +264,7 @@ public static class ShippingHandlers
 
 `await ctx.RunStepAsync("name", step => ...)` is a named run-once step. On re-entry a completed step
 returns its recorded result instead of running the body. No call on `ctx` takes a token: each is cancelled with the
-attempt. Every body and check takes the step alone and uses the handler's `ct`, the attempt's one token. That promise
+attempt. Every body takes the step alone and uses the handler's `ct`, the attempt's one token. That promise
 has three conditions:
 
 - The outcome is durable only after it is recorded. A body that returns is recorded even when the
@@ -278,11 +278,10 @@ has three conditions:
   a retry, a crash, a reclaim, a restart and a later firing that finishes the step, and is new once the step's row is
   new (after `ResetStateAsync` when the next firing runs, or a restart of a failed at-most-once step). A reset and
   the same step in one execution keep one key, and an attempt killed after its reset runs again under new keys, so a
-  charge in a job that resets its steps takes a business key. Where the provider can be asked, give the step a check:
-  `ctx.RunStepWithCheckAsync(name, body, check)` asks it only when the step was started and never recorded, records
-  a value it finds as the result without running the body, and runs the body on `null` (`false` for a step with no
-  result). One outside effect per step, no wait inside the body (it fails the job at once), a lookup keyed to this
-  job's own effect. It is not exactly-once.
+  charge in a job that resets its steps takes a business key. Where the provider keeps no keys and can be searched,
+  send the key as a reference of the effect and look the effect up by it at the top of the body:
+  `await bank.FindChargeAsync(step.IdempotencyKey, ct) ?? await bank.ChargeAsync(amount, step.IdempotencyKey, ct)`.
+  One outside effect per step. It is not exactly-once.
 - Only step-wrapped work is skipped. Bare handler code between steps re-runs on every entry.
 - The name is the step's identity and a contract: a renamed step runs its body again in a job that recorded the old
   name, as a renamed signal, timer, variable or child is a different one. Keep a deployed name; the deploy reports a
@@ -327,8 +326,7 @@ go on, and an operator restart runs the step again. A body that cannot know the 
 the request left, throws `OutcomeUnknownException` instead: the step ends as a crash ends it, the call throws
 `StepInterruptedException`, and no retry or restart runs the body again
 (`catch (TimeoutException ex) { throw new OutcomeUnknownException("capture timed out", ex); }`). A wait inside an
-at-most-once body throws at the call, because its resume would run the body again; inside the body of a step
-with a check it throws too, because the resume would ask the check and skip the rest of the body.
+at-most-once body throws at the call, because its resume would run the body again.
 
 ## An external side effect, done right
 

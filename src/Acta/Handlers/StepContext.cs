@@ -5,7 +5,7 @@ using System.Text;
 namespace Acta;
 
 /// <summary>
-/// The step a body or a check runs for: its name, and an idempotency key for the step's outside effect. The key holds
+/// The step a body runs for: its name, and an idempotency key for the step's outside effect. The key holds
 /// for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing that finishes
 /// the step. It is new when the row is new in a later execution: after <c>ResetStateAsync</c>, or after a failed
 /// at-most-once step is restarted. A reset has two limits. A reset followed by the same step in one execution keeps the

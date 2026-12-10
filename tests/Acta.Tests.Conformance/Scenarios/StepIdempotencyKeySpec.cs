@@ -6,8 +6,8 @@ using Xunit;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// Conformance for the step's idempotency key: a body and its check are handed one key for as long as the step's row
-/// stands, so every pass through a started step sends the provider the key the first pass sent, and a row that is new in
+/// Conformance for the step's idempotency key: a body is handed one key for as long as the step's row stands,
+/// so every pass through a started step sends the provider the key the first pass sent, and a row that is new in
 /// a later execution carries a new key. The step list reads back the key the last pass was handed. Two limits under
 /// <c>ResetStateAsync</c> are pinned as they are: a reset and the same step in one execution keep one key, and an attempt
 /// killed after its reset runs again under a new key.
@@ -18,7 +18,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     Area = "Steps",
     Contract = "A step keeps one idempotency key across a retry, a crash, a reclaim, a restart and a later firing, and a row new in a later execution has a new one."
 )]
-[Deploys("job-step-key", "job-step-key-at-most-once", "job-step-key-check", "job-step-key-period", "job-step-key-reset")]
+[Deploys("job-step-key", "job-step-key-at-most-once", "job-step-key-period", "job-step-key-reset")]
 public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<StepIdempotencyKeySpec>>
 {
     [Fact(DisplayName = "A body that failed after its effect is retried under the key it was first handed")]
@@ -150,20 +150,6 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         var (first, again) = Two(JobStepKeyProbes.BodyKeys[enqueued.JobId]);
         Assert.NotEqual(first, again);
         Assert.Equal(again, await ReadKeyAsync(enqueued.JobId, "charge", ct));
-    }
-
-    [Fact(DisplayName = "A check is handed the key its body was handed")]
-    public async Task The_check_is_handed_its_body_key()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-key-check", JobPayload.None), ct);
-
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
-
-        var body = Assert.Single(JobStepKeyProbes.BodyKeys[enqueued.JobId]);
-        Assert.Equal(body, Assert.Single(JobStepKeyProbes.CheckKeys[enqueued.JobId]));
-        Assert.Equal(body, await ReadKeyAsync(enqueued.JobId, "charge", ct));
     }
 
     // The documented limit: the row the reset removed is started again by the same execution, so the key is the same.

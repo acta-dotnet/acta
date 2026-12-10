@@ -1336,7 +1336,6 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task ResetStateAsync()
     System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false)
     System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false)
-    System.Threading.Tasks.Task RunStepWithCheckAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<System.Boolean>> check)
     System.Threading.Tasks.Task RunWithLockAsync(System.String key, System.Func<System.Threading.Tasks.Task> action, System.Nullable<System.TimeSpan> timeout = null)
     System.Threading.Tasks.Task SetProgressAsync<T>(T value)
     System.Threading.Tasks.Task SetVariableAsync(System.String name, Acta.JobPayload payload)
@@ -1385,8 +1384,6 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.JobLookup child) where TResult : notnull
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false)
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false)
-    System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<System.Nullable<TResult>>> check) where TResult : struct
-    System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult?>> check) where TResult : class?
     System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)
 record struct Acta.JobContract
     .ctor(System.String JobNamespace, System.String JobName, Acta.JobPayloadFormat InputFormat)

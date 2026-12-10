@@ -54,7 +54,7 @@ public abstract partial class JobContext
     /// <summary>
     /// The attempt's one cancellation token, the handler's <c>ct</c>; cancels on an external cancel, host shutdown,
     /// descriptor <c>ExecutionTimeout</c>, a lost lease or lock hold, or a write refused because another execution holds the
-    /// job. Every call on this context is cancelled with it and none takes a token; a step body, a check, a lock action and
+    /// job. Every call on this context is cancelled with it and none takes a token; a step body, a lock action and
     /// a variable factory use it too.
     /// </summary>
     public abstract CancellationToken CancellationToken { get; }

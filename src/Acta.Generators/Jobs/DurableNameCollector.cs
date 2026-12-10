@@ -33,7 +33,7 @@ internal static class DurableNameCollector
     public static string? Kind(string method) =>
         method switch
         {
-            "RunStepAsync" or "RunStepWithCheckAsync" => "step",
+            "RunStepAsync" => "step",
             "WaitSignalAsync" => "signal",
             "SleepAsync" or "SleepUntilAsync" => "timer",
             "SetVariableAsync"
@@ -84,7 +84,7 @@ internal static class DurableNameCollector
                     var atMostOnce = call.Arguments.FirstOrDefault(argument => argument.Parameter?.Name == "atMostOnce")?.Value;
                     foreach (var argument in NameArguments(call, jobContext))
                     {
-                        Record(call.TargetMethod.Name, argument.Parameter!.Name, argument.Value, Guard(call.TargetMethod.Name, atMostOnce));
+                        Record(call.TargetMethod.Name, argument.Parameter!.Name, argument.Value, Guard(atMostOnce));
                     }
 
                     // A local function's body is part of the method that declares it, and is read with it. An extension
@@ -174,8 +174,8 @@ internal static class DurableNameCollector
                 .ToArray();
             var atMostOnce = Array.FindIndex(parameters, bound => bound.Contains("atMostOnce"));
             var guard =
-                atMostOnce < 0 ? Guard(method, null)
-                : parameters[atMostOnce].Length == 1 ? Guard(method, Value(unbound, arguments[atMostOnce]))
+                atMostOnce < 0 ? Guard(null)
+                : parameters[atMostOnce].Length == 1 ? Guard(Value(unbound, arguments[atMostOnce]))
                 : "unknown";
             for (var i = 0; i < arguments.Count; i++)
             {
@@ -304,12 +304,11 @@ internal static class DurableNameCollector
     }
 
     /// <summary>
-    /// The guard of a step <paramref name="method"/> given its <c>atMostOnce</c> argument: empty for an ordinary one, and
-    /// unknown when the argument is not a constant.
+    /// The guard of a step given its <c>atMostOnce</c> argument: empty for an ordinary one, and unknown when the argument
+    /// is not a constant.
     /// </summary>
-    private static string Guard(string method, IOperation? atMostOnce) =>
-        method == "RunStepWithCheckAsync" ? "check"
-        : atMostOnce is null ? ""
+    private static string Guard(IOperation? atMostOnce) =>
+        atMostOnce is null ? ""
         : atMostOnce.ConstantValue is { HasValue: true, Value: bool constant } ? (constant ? "at-most-once" : "")
         : "unknown";
 

@@ -48,7 +48,7 @@ public sealed class DurableNameGeneratorTests
         var text = NamesOf(
             """
             await ctx.RunStepAsync("charge-card", step => Task.CompletedTask, atMostOnce: true);
-            await ctx.RunStepWithCheckAsync("ship", step => Task.CompletedTask, step => Task.FromResult(false));
+            await ctx.RunStepAsync("ship", step => Task.CompletedTask);
             await ctx.WaitSignalAsync("approved");
             await ctx.SleepAsync("cool-down", TimeSpan.FromMinutes(1));
             await ctx.SetVariableAsync("stage", 1);
@@ -63,7 +63,7 @@ public sealed class DurableNameGeneratorTests
                 + "{\"kind\":\"child\",\"name\":\"orders/{}\"},"
                 + "{\"kind\":\"signal\",\"name\":\"approved\"},"
                 + "{\"guard\":\"at-most-once\",\"kind\":\"step\",\"name\":\"charge-card\"},"
-                + "{\"guard\":\"check\",\"kind\":\"step\",\"name\":\"ship\"},"
+                + "{\"kind\":\"step\",\"name\":\"ship\"},"
                 + "{\"kind\":\"timer\",\"name\":\"cool-down\"},"
                 + "{\"kind\":\"variable\",\"name\":\"stage\"}"
                 + "],\"unknown\":[]}",
@@ -242,11 +242,6 @@ public sealed class DurableNameGeneratorTests
     [InlineData(
         "await ctx.RunStepAsync(\"pay\", NotGenerated.Body, atMostOnce: true);",
         "{\"guard\":\"at-most-once\",\"kind\":\"step\",\"name\":\"pay\"}",
-        ""
-    )]
-    [InlineData(
-        "await ctx.RunStepWithCheckAsync(\"ship\", NotGenerated.Body, NotGenerated.Check);",
-        "{\"guard\":\"check\",\"kind\":\"step\",\"name\":\"ship\"}",
         ""
     )]
     public void A_context_call_that_does_not_bind_is_read_from_its_candidates(string body, string entry, string unknown) =>

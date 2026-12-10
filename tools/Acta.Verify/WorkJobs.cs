@@ -100,18 +100,17 @@ public sealed class WorkHandler(EffectClient effects)
         long sum = 0;
         if (input.EffectMode is not null)
         {
-            Func<StepContext, Task> effect = async step =>
-            {
-                await effects.CallAsync("effect", input.Key, null, input.EffectMode == "idempotent", input.WorkMs, ct);
-                if (input.Boundary == "effect" && ctx.ExecutionNumber == 1)
+            await ctx.RunStepAsync(
+                "effect",
+                async () =>
                 {
-                    await effects.CallAsync("barrier", input.Key, "effect", false, 0, ct);
-                }
-            };
-            await (
-                input.EffectMode == "checked"
-                    ? ctx.RunStepWithCheckAsync("effect", effect, step => effects.AppliedAsync(input.Key, ct))
-                    : ctx.RunStepAsync("effect", effect, atMostOnce: input.AtMostOnce)
+                    await effects.CallAsync("effect", input.Key, null, input.EffectMode == "idempotent", input.WorkMs, ct);
+                    if (input.Boundary == "effect" && ctx.ExecutionNumber == 1)
+                    {
+                        await effects.CallAsync("barrier", input.Key, "effect", false, 0, ct);
+                    }
+                },
+                atMostOnce: input.AtMostOnce
             );
             if (input.Boundary == "completion" && ctx.ExecutionNumber == 1)
             {

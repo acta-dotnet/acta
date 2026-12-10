@@ -15,9 +15,6 @@ public sealed class EffectClient : IDisposable
         _client.DefaultRequestHeaders.Add("X-Verify-Token", token ?? "");
     }
 
-    /// <summary>Whether the sink holds an application of <paramref name="key"/>. The sink records the question and changes nothing.</summary>
-    public async Task<bool> AppliedAsync(string key, CancellationToken ct) => await CallAsync("applied", key, null, false, 0, ct) == "true";
-
     public async Task<string> CallAsync(string path, string key, string? boundary, bool idempotent, int delay, CancellationToken ct)
     {
         if (_endpoint is null)
