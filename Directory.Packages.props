@@ -17,22 +17,22 @@
   <!-- Hosting + DI/Options surface. Acta depends on DI/Options abstractions to define
        UseActa(IServiceCollection); consumers bring the full Hosting. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
   </ItemGroup>
   <!-- DB clients used by the provider migration runners + parameter binders. -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.2" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
-    <PackageVersion Include="Npgsql" Version="10.0.3" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageVersion Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
   <!-- EF Core for Acta.EntityFrameworkCore, its tests, and its how-to. Held at the lowest EF Core 10 on purpose: a
        shipped pin is the floor every application inherits. The providers serve the tests and the how-to only. -->
@@ -50,15 +50,15 @@
        purpose: the committed contract is generated and drift-checked by a test, so the shipped
        Acta.AspNetCore package carries no OpenAPI dependency for hosts that do not want one. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!-- Test-only: validates definitions against the published calendar schema, to hold the schema to the compiler. -->
     <PackageVersion Include="JsonSchema.Net" Version="9.6.0" />
   </ItemGroup>
   <!-- Testing: xunit v3. Held at 3.2.2: xunit 4 runs only on Microsoft.Testing.Platform, and moving the
        suites, the runsettings, and CI onto it is a change of its own. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.1" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <!-- Attributes-only facade for shared spec libraries that aren't themselves test runners.
          Avoids the Microsoft.Testing.Platform.MSBuild transitive that emits

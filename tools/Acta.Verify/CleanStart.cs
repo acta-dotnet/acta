@@ -136,7 +136,7 @@ public static class CleanStart
                     null,
                     ct
                 );
-                foreach (var process in JsonDocument.Parse(json).RootElement.EnumerateArray())
+                foreach (var process in JsonElement.Parse(json).EnumerateArray())
                 {
                     if (process.GetProperty("CommandLine").GetString() is { } line)
                     {

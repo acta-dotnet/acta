@@ -300,7 +300,7 @@ internal static class SqlServerTableParameters
 
     internal static IEnumerable<SqlDataRecord>? BuildScheduleUpsertRecords(IReadOnlyList<DefinitionSchedules> definitions)
     {
-        return !definitions.Any(definition => definition.Schedules.Any()) ? null : Stream(definitions);
+        return !definitions.Any(definition => definition.Schedules.Count > 0) ? null : Stream(definitions);
 
         static IEnumerable<SqlDataRecord> Stream(IReadOnlyList<DefinitionSchedules> definitions)
         {

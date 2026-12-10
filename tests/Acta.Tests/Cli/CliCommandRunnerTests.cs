@@ -257,7 +257,7 @@ public sealed class CliCommandRunnerTests
         Assert.Equal("ops-alice", Assert.Single(named.Actors));
         Assert.Equal(Environment.UserName, Assert.Single(unnamed.Actors));
         // A script reading the answer tells the commands apart by the verb the operator typed.
-        Assert.Equal(verbAndName[0], JsonDocument.Parse(json).RootElement.GetProperty("verb").GetString());
+        Assert.Equal(verbAndName[0], JsonElement.Parse(json).GetProperty("verb").GetString());
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public sealed class CliCommandRunnerTests
 
         Assert.Equal(0, exit);
         Assert.Contains("status: ready", text, StringComparison.Ordinal);
-        Assert.Equal("ready", JsonDocument.Parse(json).RootElement.GetProperty("status").GetString());
+        Assert.Equal("ready", JsonElement.Parse(json).GetProperty("status").GetString());
     }
 
     [Fact]

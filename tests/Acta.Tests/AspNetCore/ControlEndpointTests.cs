@@ -1068,11 +1068,11 @@ public sealed class ControlEndpointTests
         var matched = await client.SendAsync(PostEnqueue(body), ct);
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var jobRef = JsonDocument.Parse(await created.Content.ReadAsStringAsync(ct)).RootElement.GetProperty("jobRef").GetString();
+        var jobRef = JsonElement.Parse(await created.Content.ReadAsStringAsync(ct)).GetProperty("jobRef").GetString();
         Assert.Equal($"/acta/api/v1/jobs/{jobRef}", created.Headers.Location?.ToString());
 
         Assert.Equal(HttpStatusCode.OK, matched.StatusCode);
-        var second = JsonDocument.Parse(await matched.Content.ReadAsStringAsync(ct)).RootElement;
+        var second = JsonElement.Parse(await matched.Content.ReadAsStringAsync(ct));
         Assert.Equal(jobRef, second.GetProperty("jobRef").GetString());
         Assert.Equal("deduplicated", second.GetProperty("action").GetString());
     }
@@ -1103,7 +1103,7 @@ public sealed class ControlEndpointTests
         Assert.Equal(JobPayloadFormat.Bytes.Id, enqueued.Input.Format.Id);
         Assert.Equal(bytes, enqueued.Input.Data.ToArray());
 
-        var jobRef = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct)).RootElement.GetProperty("jobRef").GetString();
+        var jobRef = JsonElement.Parse(await response.Content.ReadAsStringAsync(ct)).GetProperty("jobRef").GetString();
         var read = await client.GetAsync($"/acta/api/v1/jobs/{jobRef}/input", ct);
         Assert.Equal("2", Assert.Single(read.Headers.GetValues("X-Acta-Payload-Format")));
         Assert.Equal(bytes, await read.Content.ReadAsByteArrayAsync(ct));

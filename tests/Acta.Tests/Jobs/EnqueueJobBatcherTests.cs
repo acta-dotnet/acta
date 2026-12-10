@@ -508,7 +508,7 @@ public sealed class EnqueueJobBatcherTests
 
     private static bool Keyed(BoundCall call) => call.Parameters["p_idempotency_key"] is string;
 
-    private static int RowCount(BoundCall call) => JsonDocument.Parse((string)call.Parameters["p_rows"]!).RootElement.GetArrayLength();
+    private static int RowCount(BoundCall call) => JsonElement.Parse((string)call.Parameters["p_rows"]!).GetArrayLength();
 
     /// <summary>A write of one job, with the token it was given, that the test ends.</summary>
     private sealed record WriteAlone(int Job, TaskCompletionSource<EnqueueJobResponse> Done, CancellationToken Token)

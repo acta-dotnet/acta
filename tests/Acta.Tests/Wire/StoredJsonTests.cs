@@ -69,7 +69,7 @@ public sealed partial class StoredJsonTests
     [Fact]
     public void An_application_serializers_depth_limit_holds_whatever_its_indentation()
     {
-        var nested = JsonDocument.Parse("[[1]]").RootElement;
+        var nested = JsonElement.Parse("[[1]]");
         var shallow = new JsonSerializerOptions { MaxDepth = 1, TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
         var indented = new JsonSerializerOptions(shallow) { WriteIndented = true };
 

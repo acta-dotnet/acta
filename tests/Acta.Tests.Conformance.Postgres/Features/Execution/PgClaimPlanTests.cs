@@ -35,7 +35,7 @@ public sealed class PgClaimPlanTests : ClaimSkewTestBase
             var json = e.Notice.MessageText.IndexOf('{', StringComparison.Ordinal);
             if (json >= 0)
             {
-                plans.Add(JsonDocument.Parse(e.Notice.MessageText[json..]).RootElement.Clone());
+                plans.Add(JsonElement.Parse(e.Notice.MessageText[json..]));
             }
         };
         await using var tx = await conn.BeginTransactionAsync(ct);
