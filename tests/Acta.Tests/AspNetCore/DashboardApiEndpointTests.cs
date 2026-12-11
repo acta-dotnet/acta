@@ -148,16 +148,14 @@ public sealed class DashboardApiEndpointTests
     /// A well-formed ref that names no row is a 404, the same answer the other ref-valued query
     /// filters (/jobs parentJobRef, /alerts jobRef) give; the read never runs.
     /// </summary>
-    [Theory]
-    [InlineData("jobRef")]
-    [InlineData("lineageRootJobRef")]
-    public async Task Events_endpoint_maps_a_job_ref_that_names_no_row_to_404(string parameter)
+    [Fact]
+    public async Task Events_endpoint_maps_a_job_ref_that_names_no_row_to_404()
     {
         var fakes = new FakeOperations();
         var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
         await using var _ = app;
 
-        var response = await client.GetAsync($"/acta/api/v1/events?{parameter}={JobRef.New()}", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync($"/acta/api/v1/events?jobRef={JobRef.New()}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Null(fakes.Ledger.LastEventsQuery);

@@ -238,11 +238,6 @@ public class BaselineCodeChecksTests
             StringComparison.Ordinal
         );
         Assert.Contains(
-            "CREATE INDEX ix_events_lineage_timeline ON acta.events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);",
-            SqlServerBaseline,
-            StringComparison.Ordinal
-        );
-        Assert.Contains(
             "CREATE INDEX ix_events_entity_timeline ON acta.events (entity_code, entity_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);",
             SqlServerBaseline,
             StringComparison.Ordinal

@@ -33,7 +33,7 @@ internal static partial class OpenApiExamples
     private static readonly string[] VersionMembers = ["expectedVersion", "expectedLatestVersion", "expectedCurrentVersion"];
 
     /// <summary>The query filters that name a job or a worker, which answer 404 for one that does not exist.</summary>
-    private static readonly string[] RefFilters = ["jobRef", "parentJobRef", "lineageRootJobRef", "workerRef"];
+    private static readonly string[] RefFilters = ["jobRef", "parentJobRef", "workerRef"];
 
     /// <summary>
     /// For every route below <paramref name="apiRoot"/> and each error status it documents with a body, what the host
@@ -264,7 +264,7 @@ internal static partial class OpenApiExamples
     private static string? Missing(string key) =>
         key switch
         {
-            "jobRef" or "parentJobRef" or "lineageRootJobRef" => FakeJobs.MissingJobRef.ToString(),
+            "jobRef" or "parentJobRef" => FakeJobs.MissingJobRef.ToString(),
             "alertRef" => new AlertRef(Guid.Empty).ToString(),
             "workerRef" => new WorkerRef(Guid.Empty).ToString(),
             "version" => null,

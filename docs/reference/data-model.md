@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **269 columns**, **46 indexes**, **44 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **269 columns**, **45 indexes**, **44 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -299,7 +299,7 @@ The append-only event history: what happened to an entity, named by `EventCode` 
 | `event_code`<a id="column-acta-events--event-code"></a> | `Byte` | · | no | · | [`EventCode`](./code-families.md#code-family-eventcode) (`event`) | What happened; decodes via the `event` family in code-families.md. Closed taxonomy. |
 | `definition_id`<a id="column-acta-events--definition-id"></a> | `Int32` | · | yes | · | · | The job's definition on job-subject events and the subject itself on definition events; supports analytics that group by job type without joining `jobs`, which retention deletes. |
 | `tenant_id`<a id="column-acta-events--tenant-id"></a> | `Int32` | · | yes | · | · | Tenant of the job on job-subject events, copied from `jobs.tenant_id` at emission; null when the job has none, and on tenant events, whose subject carries it. |
-| `lineage_root_job_id`<a id="column-acta-events--lineage-root-job-id"></a> | `Int64` | · | yes | · | · | Root of the job's lineage tree on every job-subject event (the job's own id for root jobs, `jobs.lineage_root_job_id` for child jobs) and on alert events; powers whole-lineage timelines via `ix_events_lineage_timeline`. |
+| `lineage_root_job_id`<a id="column-acta-events--lineage-root-job-id"></a> | `Int64` | · | yes | · | · | Root of the job's lineage tree on every job-subject event (the job's own id for root jobs, `jobs.lineage_root_job_id` for child jobs) and on alert events; the events list and `events_view` answer it with each event. No index leads with it. |
 | `execution_number`<a id="column-acta-events--execution-number"></a> | `Int64` | · | yes | · | · | The attempt an attempt fact or note belongs to, copied from `jobs_state.execution_number`. |
 | `duration_ms`<a id="column-acta-events--duration-ms"></a> | `Int32` | · | yes | · | · | Wall-clock duration of a succeeded, failed, or yielded attempt in milliseconds, measured in code from start to finish; null otherwise, and on an orphaned attempt, which has no measured end. Registration caps the execution timeout and the worker clamps the measurement, so a duration always fits this int column. |
 | `wait_ms`<a id="column-acta-events--wait-ms"></a> | `Int32` | · | yes | · | · | How long the attempt waited to be claimed, in milliseconds: the claim instant minus the instant the attempt came due, both on the database clock. The attempt's completion writes it beside `DurationMs`, never negative and capped at this int column's range; null otherwise, and on an orphaned attempt, since no row keeps the instant its claim read. |
@@ -312,7 +312,6 @@ The append-only event history: what happened to an entity, named by `EventCode` 
 
 | Name | Columns | Uniqueness | Filter | Usage |
 |---|---|---|---|---|
-| `ix_events_lineage_timeline` | `lineage_root_job_id`, `created_at_utc`, `event_id` | not unique | `lineage_root_job_id IS NOT NULL` | `read_api` |
 | `ix_events_alertable` (PostgreSQL, SQLite) | `namespace_id`, `created_at_utc`, `execution_number`, `event_id` INCLUDE (`event_code`) | not unique | `entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1))` | `alert_raise` |
 | `ix_events_alertable_failures` (SQL Server) | `namespace_id`, `created_at_utc`, `execution_number`, `event_id` | not unique | `entity_code = 4 AND event_code IN (9, 10, 13)` | `alert_raise` |
 | `ix_events_alertable_successes` (SQL Server) | `namespace_id`, `created_at_utc`, `execution_number`, `event_id` | not unique | `entity_code = 4 AND event_code = 11 AND execution_number > 1` | `alert_raise` |

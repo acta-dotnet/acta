@@ -143,12 +143,6 @@ SELECT job_id, job_status, leased_by_worker_id, leased_by_worker_host_name, leas
   FROM acta.jobs_view
  WHERE job_status = 'executing';
 
--- The whole timeline for a job tree (parents + children share lineage_root_job_id).
-SELECT created_at_utc, entity_id, event, execution_number, duration_ms, wait_ms, event_message, actor, details_text
-  FROM acta.events_view
- WHERE lineage_root_job_id = :root_job_id
- ORDER BY created_at_utc, event_id;
-
 -- Children of a parent.
 SELECT job_id, job_ref, idempotency_key, job_status
   FROM acta.jobs_view
@@ -589,7 +583,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261212130022_init to schema acta
+applied M20261212151302_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention

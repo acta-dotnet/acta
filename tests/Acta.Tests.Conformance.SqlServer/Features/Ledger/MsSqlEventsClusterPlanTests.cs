@@ -183,7 +183,6 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         await using var cmd = new SqlCommand(sql, conn, tx);
         cmd.Parameters.Add("@p_take", SqlDbType.Int).Value = 50;
         cmd.Parameters.Add("@p_job_id", SqlDbType.BigInt).Value = DBNull.Value;
-        cmd.Parameters.Add("@p_lineage_root_job_id", SqlDbType.BigInt).Value = DBNull.Value;
         cmd.Parameters.Add("@p_namespace_name", SqlDbType.VarChar, 128).Value = namespaceName;
         cmd.Parameters.Add("@p_event_code", SqlDbType.TinyInt).Value = DBNull.Value;
         cmd.Parameters.Add("@p_entity_code", SqlDbType.TinyInt).Value = DBNull.Value;

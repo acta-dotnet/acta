@@ -8420,14 +8420,6 @@
             }
           },
           {
-            "name": "lineageRootJobRef",
-            "in": "query",
-            "description": "Only events in this lineage root's tree. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "$ref": "#/components/parameters/EventCode"
           },
           {
@@ -8492,7 +8484,7 @@
           {
             "name": "includeTotal",
             "in": "query",
-            "description": "Also compute the row count; accepted only together with jobRef, with lineageRootJobRef, or with entity and entityId.",
+            "description": "Also compute the row count; accepted only together with jobRef, or with entity and entityId.",
             "schema": {
               "type": "boolean"
             }

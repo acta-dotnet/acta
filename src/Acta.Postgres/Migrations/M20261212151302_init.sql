@@ -172,7 +172,6 @@ CREATE TABLE IF NOT EXISTS {{schema}}.events (
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
     , CONSTRAINT ck_events_details_format_id_byte CHECK (details_format_id BETWEEN 0 AND 255)
 );
-CREATE INDEX IF NOT EXISTS ix_events_lineage_timeline ON {{schema}}.events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_events_alertable ON {{schema}}.events (namespace_id, created_at_utc, execution_number, event_id) INCLUDE (event_code) WHERE entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1));
 CREATE INDEX IF NOT EXISTS ix_events_namespace_timeline ON {{schema}}.events (namespace_id, event_code, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS ix_events_entity_timeline ON {{schema}}.events (entity_code, entity_id, created_at_utc, event_id);
@@ -5189,5 +5188,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261212130022_init', {{content_hash}})
+VALUES ('M20261212151302_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

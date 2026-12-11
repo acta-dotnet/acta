@@ -96,7 +96,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Equal(ControlAction.Applied, (await Jobs.As("op-1").Alerts.AcknowledgeAsync(alertRef, "seen", ct)).Action);
 
         var listed = await SingleEventAsync(
-            new ListEventsQuery(LineageRoot: enqueued.JobRef, EventCode: EventCode.AlertAcknowledged),
+            new ListEventsQuery(JobNamespace: TestNamespace, EventCode: EventCode.AlertAcknowledged),
             EntityCode.Alert,
             ct
         );

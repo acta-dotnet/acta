@@ -20,12 +20,6 @@ namespace Acta;
     SqlServerColumns = ["worker_id", "namespace_id", "created_at_utc", "event_id"],
     Identity = "event_id"
 )]
-[DbIndex(
-    Name = "ix_events_lineage_timeline",
-    Columns = ["lineage_root_job_id", "created_at_utc", "event_id"],
-    Filter = "lineage_root_job_id IS NOT NULL",
-    Usage = "read_api"
-)]
 // The events the alert projector reads: failures, and the successes past a first attempt, so the success most attempts
 // end in enters no index, having no failure to resolve. SQL Server takes no OR in a filtered index
 // (DbIndexAttribute.Filter), so there the set splits in two halves that ListAlertableEvents merges in cursor order.
@@ -135,8 +129,8 @@ internal sealed class EventEntity : IEntity<long>
 
     /// <summary>
     /// Root of the job's lineage tree on every job-subject event (the job's own id for root jobs,
-    /// <c>jobs.lineage_root_job_id</c> for child jobs) and on alert events; powers whole-lineage timelines via
-    /// <c>ix_events_lineage_timeline</c>.
+    /// <c>jobs.lineage_root_job_id</c> for child jobs) and on alert events; the events list and <c>events_view</c>
+    /// answer it with each event. No index leads with it.
     /// </summary>
     [DbColumn("lineage_root_job_id", DbKind.Int64)]
     public long? LineageRootJobId { get; init; }

@@ -140,28 +140,7 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
             Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
         }
 
-        // 5. Lineage queries on ListEvents and events_view must seek ix_events_lineage_timeline directly (no BitmapOr / Seq Scan).
-        var lineagePlanJson = await ExplainListEventsAsync(conn, listSql, TestNamespace, lineageRootJobId: jobId, take: 20, ct: ct);
-        using (var lineageDoc = JsonDocument.Parse(lineagePlanJson))
-        {
-            var nodes = Nodes(lineageDoc.RootElement[0].GetProperty("Plan")).ToList();
-            Assert.Contains(nodes, n => Text(n, "Index Name") == "ix_events_lineage_timeline");
-            Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
-            Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "BitmapOr");
-        }
-
-        await using (var viewExplain = conn.CreateCommand())
-        {
-            viewExplain.CommandText =
-                $"EXPLAIN (FORMAT JSON) SELECT event_id FROM {schema}.events_view WHERE lineage_root_job_id = {jobId}";
-            var viewPlanJson = (string)(await viewExplain.ExecuteScalarAsync(ct))!;
-            using var viewDoc = JsonDocument.Parse(viewPlanJson);
-            var nodes = Nodes(viewDoc.RootElement[0].GetProperty("Plan")).ToList();
-            Assert.Contains(nodes, n => Text(n, "Index Name") == "ix_events_lineage_timeline");
-            Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
-        }
-
-        // 6. PurgeExpiredEvents (CTE staging + DELETE) must walk pk_events forward and delete by pk_events.
+        // 5. PurgeExpiredEvents (CTE staging + DELETE) must walk pk_events forward and delete by pk_events.
         var purgeSql = ProviderSqlResources.Catalog("pg", schema).Load("PurgeExpiredEvents").Trim().TrimEnd(';');
         var purgePlanJson = await ExplainPurgeEventsAsync(conn, purgeSql, TestNamespaceId, ct);
         using (var purgeDoc = JsonDocument.Parse(purgePlanJson))
@@ -183,7 +162,6 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
         EventCode? eventCode = null,
         EntityCode? entity = null,
         long? entityId = null,
-        long? lineageRootJobId = null,
         int take = 50,
         CancellationToken ct = default
     )
@@ -204,9 +182,6 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
                         : "NULL::smallint",
                     "@p_entity_id" => entityId is { } eid
                         ? $"{eid.ToString(System.Globalization.CultureInfo.InvariantCulture)}::bigint"
-                        : "NULL::bigint",
-                    "@p_lineage_root_job_id" => lineageRootJobId is { } lrid
-                        ? $"{lrid.ToString(System.Globalization.CultureInfo.InvariantCulture)}::bigint"
                         : "NULL::bigint",
                     "@p_job_id" or "@p_cursor_id" => "NULL::bigint",
                     "@p_definition_id" or "@p_tenant_id" => "NULL::int4",

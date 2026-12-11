@@ -17,11 +17,9 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
         {
             throw new InvalidQueryException("EntityId on ListEvents requires Entity; an id names a row only within its kind.");
         }
-        if (query.IncludeTotal && query.Job is null && query.LineageRoot is null && query.EntityId is null)
+        if (query.IncludeTotal && query.Job is null && query.EntityId is null)
         {
-            throw new InvalidQueryException(
-                "IncludeTotal on ListEvents requires Job, LineageRoot or EntityId; a global event count is unbounded work."
-            );
+            throw new InvalidQueryException("IncludeTotal on ListEvents requires Job or EntityId; a global event count is unbounded work.");
         }
 
         QueryValidation.ValidatePositiveId((long?)query.TenantId, nameof(query.TenantId));
@@ -30,14 +28,9 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
         // A job or worker that is not there has no events: answered before the cursor is read. Every filter is resolved,
         // not only the first that finds nothing, so a ref addressed to another ledger is refused wherever it sits.
         long? jobId = null;
-        long? lineageRootJobId = null;
         GetWorkerResponse? resolvedWorker = null;
         if (
             (query.Job is { } job && (jobId = (await getJobId.HandleAsync(new GetJobIdQuery(job), ct))?.JobId) is null)
-            | (
-                query.LineageRoot is { } root
-                && (lineageRootJobId = (await getJobId.HandleAsync(new GetJobIdQuery(root), ct))?.JobId) is null
-            )
             | (query.Worker is { } worker && (resolvedWorker = await getWorker.HandleAsync(new GetWorkerQuery(worker), ct)) is null)
         )
         {
@@ -59,7 +52,6 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
             query.PageSize,
             [
                 ("job", jobId?.ToString(CultureInfo.InvariantCulture)),
-                ("root", lineageRootJobId?.ToString(CultureInfo.InvariantCulture)),
                 ("ns", jobNamespace),
                 ("event", ((byte?)query.EventCode)?.ToString(CultureInfo.InvariantCulture)),
                 ("kind", ((byte?)query.Entity)?.ToString(CultureInfo.InvariantCulture)),
@@ -101,7 +93,6 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
             cmd =>
             {
                 cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
-                cmd.Add(session.Dialect, ActaSchema.Event.LineageRootJobId, lineageRootJobId);
                 cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, sqlNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Event.EventCode, query.EventCode);
                 cmd.Add(session.Dialect, ActaSchema.Event.EntityCode, sqlEntity);

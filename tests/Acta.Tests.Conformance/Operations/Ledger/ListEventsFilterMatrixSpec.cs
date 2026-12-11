@@ -74,8 +74,8 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         Assert.Empty(j2Page.Items.Select(e => e.EventId).Intersect(j1Events));
     }
 
-    [Fact(DisplayName = "LineageRoot filter returns all lineage events and excludes unrelated jobs")]
-    public async Task LineageRoot_filter_returns_exact_lineage_events()
+    [Fact(DisplayName = "Every event of a job tree carries the tree's root, the root job's own events included")]
+    public async Task Events_of_a_tree_carry_its_root()
     {
         var ct = TestContext.Current.CancellationToken;
         var queries = Services.GetRequiredService<IJobs>();
@@ -101,26 +101,21 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         Assert.NotEmpty(childEvents);
         Assert.NotEmpty(unrelatedEvents);
 
-        // Root job events store events.lineage_root_job_id = rootId directly, just as child job events do, so
-        // ListEvents and events_view both filter whole-lineage timelines with a single sargable equality predicate.
+        // A root job's events store its own id, as a child's events store the root's, so one equality on
+        // lineage_root_job_id names a whole tree's events.
         var storedRootEvents = await Db.From<EventEntity>()
             .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == rootId)
             .ToListAsync(ct);
         Assert.NotEmpty(storedRootEvents);
         Assert.All(storedRootEvents, e => Assert.Equal(rootId, e.LineageRootJobId));
 
-        var lineagePage = await queries.Ledger.ListEventsAsync(
-            new ListEventsQuery(LineageRoot: roots[0].JobRef, JobNamespace: TestNamespace, PageSize: 100, IncludeTotal: true),
-            ct
-        );
-        var lineageIds = lineagePage.Items.Select(e => e.EventId).ToHashSet();
+        foreach (var job in new[] { roots[0].JobRef, children[0].JobRef })
+        {
+            var page = await queries.Ledger.ListEventsAsync(new ListEventsQuery(Job: job, PageSize: 100), ct);
+            Assert.All(page.Items, item => Assert.Equal(roots[0].JobRef, item.LineageRootJobRef));
+        }
 
-        Assert.Equal([.. rootEvents.Union(childEvents)], lineageIds);
-        // One tree is bounded, so its events can be counted.
-        Assert.Equal(lineageIds.Count, lineagePage.TotalCount);
-        Assert.All(lineagePage.Items, item => Assert.Equal(roots[0].JobRef, item.LineageRootJobRef));
-
-        // Published events_view exposes lineage_root_job_id directly so WHERE lineage_root_job_id = :root matches both root and child events.
+        // The published events_view carries the column, so a read by it finds the root's events and the child's.
         var viewLineageIds = new HashSet<long>();
         await using (var conn = await Db.OpenConnectionAsync(ct))
         await using (var cmd = conn.CreateCommand())
@@ -132,15 +127,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
                 viewLineageIds.Add(reader.GetInt64(0));
             }
         }
-        Assert.Equal(lineageIds, viewLineageIds);
-
-        // A child job is not a lineage root, so filtering by its ref returns no rows.
-        var childAsRoot = await queries.Ledger.ListEventsAsync(
-            new ListEventsQuery(LineageRoot: children[0].JobRef, JobNamespace: TestNamespace, PageSize: 100, IncludeTotal: true),
-            ct
-        );
-        Assert.Empty(childAsRoot.Items);
-        Assert.Equal(0, childAsRoot.TotalCount);
+        Assert.Equal([.. rootEvents.Union(childEvents)], viewLineageIds);
     }
 
     [Fact(DisplayName = "JobNamespace filter scopes events to exactly one namespace")]
@@ -420,9 +407,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         Assert.Equal(all.Select(e => e.EventId).ToHashSet(), [.. fromSet.Union(toSet)]);
     }
 
-    [Fact(
-        DisplayName = "A Job, LineageRoot, or Worker filter that names nothing returns an empty page, with a zero total for a Job filter"
-    )]
+    [Fact(DisplayName = "A Job or Worker filter that names nothing returns an empty page, with a zero total for a Job filter")]
     public async Task Job_and_worker_filters_naming_nothing_return_an_empty_page()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -441,9 +426,6 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         Assert.False(byJob.HasMore);
         Assert.Null(byJob.NextCursor);
 
-        var byRoot = await queries.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: JobRef.New(), JobNamespace: TestNamespace), ct);
-        Assert.Empty(byRoot.Items);
-        Assert.Null(byRoot.TotalCount);
         Assert.Empty(
             (await queries.Ledger.ListEventsAsync(new ListEventsQuery(Worker: WorkerRef.New(), JobNamespace: TestNamespace), ct)).Items
         );

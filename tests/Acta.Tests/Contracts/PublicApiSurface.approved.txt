@@ -1897,12 +1897,11 @@ sealed class Acta.ListEventsItem
     System.String? Subject { get;init; }
     System.String? TenantName { get;init; }
 sealed record Acta.ListEventsQuery
-    .ctor(System.Nullable<Acta.JobLookup> Job = null, System.Nullable<Acta.JobLookup> LineageRoot = null, System.String? JobNamespace = null, System.Nullable<Acta.EventCode> EventCode = null, System.Nullable<Acta.EntityCode> Entity = null, System.Nullable<System.Int64> EntityId = null, System.Nullable<System.Int32> DefinitionId = null, System.Nullable<System.Int32> TenantId = null, System.String? TenantName = null, System.Nullable<Acta.WorkerRef> Worker = null, System.Nullable<System.DateTime> CreatedFromUtc = null, System.Nullable<System.DateTime> CreatedToUtc = null, System.Nullable<System.Int32> PageSize = null, System.String? Cursor = null, System.Boolean IncludeTotal = false)
+    .ctor(System.Nullable<Acta.JobLookup> Job = null, System.String? JobNamespace = null, System.Nullable<Acta.EventCode> EventCode = null, System.Nullable<Acta.EntityCode> Entity = null, System.Nullable<System.Int64> EntityId = null, System.Nullable<System.Int32> DefinitionId = null, System.Nullable<System.Int32> TenantId = null, System.String? TenantName = null, System.Nullable<Acta.WorkerRef> Worker = null, System.Nullable<System.DateTime> CreatedFromUtc = null, System.Nullable<System.DateTime> CreatedToUtc = null, System.Nullable<System.Int32> PageSize = null, System.String? Cursor = null, System.Boolean IncludeTotal = false)
     System.Boolean IncludeTotal { get;init; }
     System.Nullable<Acta.EntityCode> Entity { get;init; }
     System.Nullable<Acta.EventCode> EventCode { get;init; }
     System.Nullable<Acta.JobLookup> Job { get;init; }
-    System.Nullable<Acta.JobLookup> LineageRoot { get;init; }
     System.Nullable<Acta.WorkerRef> Worker { get;init; }
     System.Nullable<System.DateTime> CreatedFromUtc { get;init; }
     System.Nullable<System.DateTime> CreatedToUtc { get;init; }

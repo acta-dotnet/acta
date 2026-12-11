@@ -2197,7 +2197,7 @@
 - **Contract:** ListJobEvents filters partition the event rows to exactly the matching ids and exclude all non-matching ids for each filter dimension.
 - **Guarantees:**
   - Job filter returns only that job's events and excludes all other jobs' events
-  - LineageRoot filter returns all lineage events and excludes unrelated jobs
+  - Every event of a job tree carries the tree's root, the root job's own events included
   - JobNamespace filter scopes events to exactly one namespace
   - EventCode filter returns only events of that code and excludes all other codes
   - DefinitionId filter partitions events and applies uniformly to the row count
@@ -2205,7 +2205,7 @@
   - The subject filters select exactly one subject's events, and a kind alone selects that kind
   - An operator verb's event carries the operator's message and the principal as its actor
   - CreatedFromUtc and CreatedToUtc split the timeline at a boundary instant
-  - A Job, LineageRoot, or Worker filter that names nothing returns an empty page, with a zero total for a Job filter
+  - A Job or Worker filter that names nothing returns an empty page, with a zero total for a Job filter
 
 ### ListJobEvents pages a job timeline newest first and scopes totals to a job
 - **Contract:** ListJobEvents pages a job timeline newest first by cursor and reads the page plus an opt-in job-scoped count in one command.

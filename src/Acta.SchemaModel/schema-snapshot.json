@@ -714,10 +714,6 @@
           "Signature": "I|cols=entity_code,entity_id,created_at_utc,event_id|inc=|desc=|filter="
         },
         {
-          "Name": "ix_events_lineage_timeline",
-          "Signature": "I|cols=lineage_root_job_id,created_at_utc,event_id|inc=|desc=|filter=lineage_root_job_id IS NOT NULL"
-        },
-        {
           "Name": "ix_events_namespace_created",
           "Signature": "I|cols=namespace_id,created_at_utc,event_id|inc=|desc=created_at_utc,event_id|filter=|omitWhenPkLeads=True"
         },

@@ -192,7 +192,6 @@ CREATE TABLE {{schema}}.events (
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
 ) WITH (DATA_COMPRESSION = ROW);
 ALTER TABLE {{schema}}.events SET (LOCK_ESCALATION = DISABLE);
-CREATE INDEX ix_events_lineage_timeline ON {{schema}}.events (lineage_root_job_id, created_at_utc, event_id) WHERE lineage_root_job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
 CREATE INDEX ix_events_alertable_failures ON {{schema}}.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code IN (9, 10, 13) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
 CREATE INDEX ix_events_alertable_successes ON {{schema}}.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code = 11 AND execution_number > 1 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
 CREATE INDEX ix_events_namespace_timeline ON {{schema}}.events (namespace_id, event_code, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
@@ -5500,7 +5499,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261212130022_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261212151302_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261212130022_init', {{content_hash}});
+VALUES ('M20261212151302_init', {{content_hash}});
 GO

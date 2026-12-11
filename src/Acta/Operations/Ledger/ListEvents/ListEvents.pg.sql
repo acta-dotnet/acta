@@ -36,7 +36,6 @@ LEFT JOIN {{schema}}.alerts al ON e.entity_code = 1 /* EntityCode.Alert */ AND a
 LEFT JOIN {{schema}}.calendars cal ON e.entity_code = 2 /* EntityCode.Calendar */ AND cal.calendar_id = e.entity_id
 WHERE
     (@p_job_id IS NULL OR (e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = @p_job_id))
-    AND (@p_lineage_root_job_id IS NULL OR e.lineage_root_job_id = @p_lineage_root_job_id)
     AND (
         @p_namespace_name IS NULL
         OR e.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -63,7 +62,6 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
         ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
     WHERE
         (@p_job_id IS NULL OR (e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = @p_job_id))
-        AND (@p_lineage_root_job_id IS NULL OR e.lineage_root_job_id = @p_lineage_root_job_id)
         AND (
             @p_namespace_name IS NULL
             OR e.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)

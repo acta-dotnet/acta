@@ -92,7 +92,6 @@ internal static class LedgerEndpoints
                             Cursor: query.Text("cursor")
                         ),
                         Job: query.Job("jobRef"),
-                        Lineage: query.Job("lineageRootJobRef"),
                         Worker: query.Worker("workerRef")
                     ),
                 static async (call, bound) =>
@@ -100,7 +99,6 @@ internal static class LedgerEndpoints
                         bound.Query with
                         {
                             Job = await call.JobIdAsync(bound.Job),
-                            LineageRoot = await call.JobIdAsync(bound.Lineage),
                             // A worker has no lookup by id, so the list reads the ref again after this read answers the 404.
                             Worker =
                                 bound.Worker is { } worker && await call.Jobs.Workers.GetAsync(worker, call.Ct) is null
@@ -112,11 +110,6 @@ internal static class LedgerEndpoints
                 [
                     new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Only events recorded in this namespace."),
                     new QueryParameterDoc("jobRef", QueryParameterKind.String, "Only events for this job ref." + RouteKeys.Addressed),
-                    new QueryParameterDoc(
-                        "lineageRootJobRef",
-                        QueryParameterKind.String,
-                        "Only events in this lineage root's tree." + RouteKeys.Addressed
-                    ),
                     .. QueryParameterDocExtensions.EventCode,
                     new QueryParameterDoc(
                         "entity",
@@ -141,7 +134,7 @@ internal static class LedgerEndpoints
                     new QueryParameterDoc(
                         "includeTotal",
                         QueryParameterKind.Bool,
-                        "Also compute the row count; accepted only together with jobRef, with lineageRootJobRef, or with entity and entityId."
+                        "Also compute the row count; accepted only together with jobRef, or with entity and entityId."
                     ),
                 ]
             )
