@@ -421,19 +421,32 @@ BEGIN
         ELSE
             SELECT COUNT(*) INTO parent_locked
             FROM (
-                SELECT j.job_id
+                SELECT DISTINCT b.parent_job_id
+                FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
+                WHERE b.parent_job_id IS NOT NULL
+                ORDER BY b.parent_job_id DESC
+            ) p
+            CROSS JOIN LATERAL (
+                SELECT 1
                 FROM {{schema}}.jobs j
-                WHERE j.job_id IN (
-                    SELECT DISTINCT b.parent_job_id FROM unnest(p_b_parent_job_id) AS b(parent_job_id) WHERE b.parent_job_id IS NOT NULL
-                )
-                ORDER BY j.job_id DESC
-                FOR UPDATE
+                WHERE j.job_id = p.parent_job_id
+                FOR UPDATE OF j
             ) locked_rows;
 
             SELECT COUNT(*) INTO parent_live
             FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
-            INNER JOIN {{schema}}.jobs pj ON pj.job_id = b.parent_job_id
-            INNER JOIN {{schema}}.jobs_state pr ON pr.job_id = pj.job_id
+            CROSS JOIN LATERAL (
+                SELECT pj.job_id
+                FROM {{schema}}.jobs pj
+                WHERE pj.job_id = b.parent_job_id
+                OFFSET 0
+            ) pj
+            CROSS JOIN LATERAL (
+                SELECT pr.job_status_code
+                FROM {{schema}}.jobs_state pr
+                WHERE pr.job_id = pj.job_id
+                OFFSET 0
+            ) pr
             WHERE pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
 
             IF parent_count IS DISTINCT FROM parent_live THEN
@@ -624,16 +637,31 @@ BEGIN
             WITH RECURSIVE ancestors AS (
                 SELECT e.lane_id, a.job_id, a.parent_job_id
                 FROM unnest(s_lane_id, s_parent_job_id) AS e(lane_id, parent_job_id)
-                INNER JOIN {{schema}}.jobs a ON a.job_id = e.parent_job_id
+                CROSS JOIN LATERAL (
+                    SELECT a.job_id, a.parent_job_id
+                    FROM {{schema}}.jobs a
+                    WHERE a.job_id = e.parent_job_id
+                    OFFSET 0
+                ) a
                 WHERE e.lane_id IS NOT NULL
                 UNION ALL
                 SELECT c.lane_id, a.job_id, a.parent_job_id
-                FROM {{schema}}.jobs a
-                INNER JOIN ancestors c ON a.job_id = c.parent_job_id
+                FROM ancestors c
+                CROSS JOIN LATERAL (
+                    SELECT a.job_id, a.parent_job_id
+                    FROM {{schema}}.jobs a
+                    WHERE a.job_id = c.parent_job_id
+                    OFFSET 0
+                ) a
             )
             SELECT 1
             FROM ancestors c
-            INNER JOIN {{schema}}.jobs_state ar ON ar.job_id = c.job_id
+            CROSS JOIN LATERAL (
+                SELECT ar.lane_id, ar.job_status_code
+                FROM {{schema}}.jobs_state ar
+                WHERE ar.job_id = c.job_id
+                OFFSET 0
+            ) ar
             WHERE
                 ar.lane_id = c.lane_id
                 AND ar.job_status_code IN (

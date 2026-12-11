@@ -321,9 +321,18 @@ run: `plan_cache_mode = force_generic_plan` and `enable_seqscan = off`. Under th
 choosing custom plans for `claim_jobs`, so it planned its statements afresh on every call; a generic plan is built once
 a session instead. `claim_jobs` is a SQL function, and those joined the plan cache in PostgreSQL 18: on 16 and 17 it
 plans every call whatever the mode. Statistics taken while a table was small choose a sequential scan, which a generic
-plan keeps for the session, so the second setting prices scans out. Both paths of `complete_executions` lock their
-batch with one `pk_jobs_state` probe per completion, in job id order, and read the row each answer reports the same
-way: written as joins, both let a generic plan hash the whole table instead.
+plan keeps for the session, so the second setting prices scans out.
+
+A generic plan is built on a session's first call and kept until autoanalyze next changes a table's statistics, and on
+a new database that first call finds the tables empty. So `complete_executions` reads `jobs`, `jobs_state` and
+`checkpoints` only by key, one probe per batch row in a `LATERAL` subquery that `OFFSET 0` or its row lock keeps the
+planner from turning into a join: both paths lock their batch with one `pk_jobs_state` probe per completion, in job id
+order, and every later read of the three tables, the row each answer reports included, is written the same way.
+Written as joins, a plan built while the tables were empty starts from the table instead of the batch: it hashes all of
+`jobs_state`, or walks every child latch in `checkpoints`, once per batch, until the next autoanalyze. The target of an
+`UPDATE` cannot be written that way; each is joined by its key to rows the statement already holds. `enqueue_jobs`
+locks and reads a batch's parents the same way, and both enqueue routines walk a laned child's ancestors by one probe
+a level. A read keyed by one parameter is left a plain join: both of its sides are single-row lookups.
 
 The shared migrations hold no `DO` block, and CockroachDB rejects a function setting. So on native PostgreSQL the
 migrator sets both, last inside the transaction of each install that applies a migration, and `schema-pg.sql` ends

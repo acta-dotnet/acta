@@ -1081,7 +1081,12 @@ BEGIN
             FROM (
                 SELECT DISTINCT r.namespace_id
                 FROM unnest(p_job_ids, p_final_job_status_codes, p_has_schedule) AS c (job_id, final_job_status_code, has_schedule)
-                INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id
+                CROSS JOIN LATERAL (
+                    SELECT r.namespace_id
+                    FROM {{schema}}.jobs_state r
+                    WHERE r.job_id = c.job_id
+                    OFFSET 0
+                ) r
                 WHERE c.final_job_status_code IS NOT NULL OR c.has_schedule
                 ORDER BY r.namespace_id
             ) n
@@ -1091,6 +1096,7 @@ BEGIN
     /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
        awaited signal checkpoints, own jobs_state rows, parent latches and parent jobs_state rows, and then schedules_state
        and schedules, each in key order (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
+    -- Each read of jobs, jobs_state and checkpoints below is a key probe (same policy, "Locking reads seek").
     -- CockroachDB keeps one routine snapshot unless the holder writes the row it locked; PostgreSQL and YugabyteDB
     -- read each statement afresh, so a plain FOR UPDATE holds the lane without leaving a dead tuple.
     IF current_setting('crdb_version', true) IS NOT NULL THEN
@@ -1108,10 +1114,20 @@ BEGIN
     ELSE
         SELECT count(*) INTO v_locked_count
         FROM (
-            SELECT l.lane_id
+            SELECT DISTINCT r.lane_id
+            FROM unnest(p_job_ids) AS c (job_id)
+            CROSS JOIN LATERAL (
+                SELECT r.lane_id
+                FROM {{schema}}.jobs_state r
+                WHERE r.job_id = c.job_id AND r.lane_id IS NOT NULL
+                OFFSET 0
+            ) r
+            ORDER BY r.lane_id
+        ) k
+        CROSS JOIN LATERAL (
+            SELECT 1
             FROM {{schema}}.lanes l
-            WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids) AND r.lane_id IS NOT NULL)
-            ORDER BY l.lane_id
+            WHERE l.lane_id = k.lane_id
             FOR UPDATE OF l
         ) locked_rows;
     END IF;
@@ -1120,12 +1136,18 @@ BEGIN
     IF cardinality(array_remove(p_wait_signal_names, NULL)) > 0 THEN
         SELECT count(*) INTO v_locked_count
         FROM (
+            SELECT w.job_id, w.wait_signal_name
+            FROM unnest(p_job_ids, p_wait_signal_names) AS w (job_id, wait_signal_name)
+            WHERE w.wait_signal_name IS NOT NULL
+            ORDER BY w.job_id
+        ) w
+        CROSS JOIN LATERAL (
             SELECT 1
             FROM {{schema}}.checkpoints s
-            INNER JOIN unnest(p_job_ids, p_wait_signal_names) AS w (job_id, wait_signal_name)
-                ON s.job_id = w.job_id AND s.checkpoint_name = w.wait_signal_name
-            WHERE s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-            ORDER BY s.job_id
+            WHERE
+                s.job_id = w.job_id
+                AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
+                AND s.checkpoint_name = w.wait_signal_name
             FOR UPDATE OF s
         ) locked_rows;
     END IF;
@@ -1164,13 +1186,22 @@ BEGIN
                 AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
             FOR UPDATE OF r
         ) r
-        INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
-        LEFT JOIN {{schema}}.checkpoints s
-            ON
+        CROSS JOIN LATERAL (
+            SELECT j.parent_job_id
+            FROM {{schema}}.jobs j
+            WHERE j.job_id = r.job_id
+            OFFSET 0
+        ) j
+        LEFT JOIN LATERAL (
+            SELECT s.checkpoint_status_code, s.due_at_utc
+            FROM {{schema}}.checkpoints s
+            WHERE
                 c.wait_signal_name IS NOT NULL
                 AND s.job_id = r.job_id
                 AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
                 AND s.checkpoint_name = c.wait_signal_name
+            OFFSET 0
+        ) s ON true
     ),
     done AS (
         UPDATE {{schema}}.jobs_state r
@@ -1256,8 +1287,18 @@ BEGIN
         job_id, execution_number, event_code, reason, event_message, duration_ms, wait_ms,
         reschedule_event_code, handler_job_status_code, final_job_status_code, alerts_enabled
     )
-    INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
-    INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
+    CROSS JOIN LATERAL (
+        SELECT r.job_id, r.execution_number, r.job_status_code
+        FROM {{schema}}.jobs_state r
+        WHERE r.job_id = c.job_id AND r.execution_number = c.execution_number
+        OFFSET 0
+    ) r
+    CROSS JOIN LATERAL (
+        SELECT j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, j.event_recording_code
+        FROM {{schema}}.jobs j
+        WHERE j.job_id = c.job_id
+        OFFSET 0
+    ) j
     CROSS JOIN LATERAL (
         SELECT CASE
             WHEN c.event_code = 9 /* EventCode.JobExecutionFailed */
@@ -1323,8 +1364,18 @@ BEGIN
             p_job_ids, p_execution_numbers, p_reasons, p_event_messages,
             p_reschedule_event_codes, p_wait_signal_names, p_handler_job_status_codes, p_final_job_status_codes
         ) AS c (job_id, execution_number, reason, event_message, reschedule_event_code, wait_signal_name, handler_job_status_code, final_job_status_code)
-        INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
-        INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
+        CROSS JOIN LATERAL (
+            SELECT r.job_id, r.execution_number, r.job_status_code
+            FROM {{schema}}.jobs_state r
+            WHERE r.job_id = c.job_id AND r.execution_number = c.execution_number
+            OFFSET 0
+        ) r
+        CROSS JOIN LATERAL (
+            SELECT j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, j.event_recording_code
+            FROM {{schema}}.jobs j
+            WHERE j.job_id = c.job_id
+            OFFSET 0
+        ) j
         CROSS JOIN LATERAL (
             VALUES
             (
@@ -1361,21 +1412,42 @@ BEGIN
     IF v_children IS NOT NULL THEN
         SELECT count(*) INTO v_locked_count
         FROM (
+            SELECT j.parent_job_id, 'sys.child.' || replace(j.job_ref::text, '-', '') AS checkpoint_name
+            FROM unnest(v_children) AS c (job_id)
+            CROSS JOIN LATERAL (
+                SELECT j.parent_job_id, j.job_ref
+                FROM {{schema}}.jobs j
+                WHERE j.job_id = c.job_id
+                OFFSET 0
+            ) j
+            ORDER BY 1, 2
+        ) k
+        CROSS JOIN LATERAL (
             SELECT 1
             FROM {{schema}}.checkpoints s
-            INNER JOIN {{schema}}.jobs j
-                ON s.job_id = j.parent_job_id AND s.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
-            WHERE j.job_id = ANY (v_children) AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-            ORDER BY s.job_id, s.checkpoint_name
+            WHERE
+                s.job_id = k.parent_job_id
+                AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+                AND s.checkpoint_name = k.checkpoint_name
             FOR UPDATE OF s
         ) locked_rows;
 
         SELECT count(*) INTO v_locked_count
         FROM (
+            SELECT DISTINCT j.parent_job_id
+            FROM unnest(v_children) AS c (job_id)
+            CROSS JOIN LATERAL (
+                SELECT j.parent_job_id
+                FROM {{schema}}.jobs j
+                WHERE j.job_id = c.job_id
+                OFFSET 0
+            ) j
+            ORDER BY j.parent_job_id
+        ) p
+        CROSS JOIN LATERAL (
             SELECT 1
             FROM {{schema}}.jobs_state pr
-            WHERE pr.job_id IN (SELECT j.parent_job_id FROM {{schema}}.jobs j WHERE j.job_id = ANY (v_children))
-            ORDER BY pr.job_id
+            WHERE pr.job_id = p.parent_job_id
             FOR UPDATE OF pr
         ) locked_rows;
 
@@ -1412,15 +1484,39 @@ BEGIN
                 pj.event_recording_code
             FROM unnest(p_job_ids, p_execution_numbers, p_reasons, p_event_messages)
                 AS c (job_id, execution_number, reason, event_message)
-            INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
-            INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
-            INNER JOIN {{schema}}.jobs_state pr ON pr.job_id = j.parent_job_id
-            INNER JOIN {{schema}}.jobs pj ON pj.job_id = j.parent_job_id
-            LEFT JOIN {{schema}}.checkpoints l
-                ON
+            CROSS JOIN LATERAL (
+                SELECT r.job_id, r.execution_number, r.job_status_code
+                FROM {{schema}}.jobs_state r
+                WHERE r.job_id = c.job_id AND r.execution_number = c.execution_number
+                OFFSET 0
+            ) r
+            CROSS JOIN LATERAL (
+                SELECT j.parent_job_id, j.job_ref, j.idempotency_key
+                FROM {{schema}}.jobs j
+                WHERE j.job_id = c.job_id
+                OFFSET 0
+            ) j
+            CROSS JOIN LATERAL (
+                SELECT pr.job_status_code, pr.execution_number
+                FROM {{schema}}.jobs_state pr
+                WHERE pr.job_id = j.parent_job_id
+                OFFSET 0
+            ) pr
+            CROSS JOIN LATERAL (
+                SELECT pj.job_id, pj.namespace_id, pj.lineage_root_job_id, pj.definition_id, pj.tenant_id, pj.event_recording_code
+                FROM {{schema}}.jobs pj
+                WHERE pj.job_id = j.parent_job_id
+                OFFSET 0
+            ) pj
+            LEFT JOIN LATERAL (
+                SELECT l.checkpoint_status_code
+                FROM {{schema}}.checkpoints l
+                WHERE
                     l.job_id = j.parent_job_id
                     AND l.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
                     AND l.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
+                OFFSET 0
+            ) l ON true
             WHERE
                 c.job_id = ANY (v_children)
                 AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
@@ -1558,9 +1654,19 @@ BEGIN
                 jd.definition_status_code
             FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
                 AS c (job_id, execution_number, succeeded, final_job_status_code)
-            INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
+            CROSS JOIN LATERAL (
+                SELECT j.job_kind_code, j.schedule_id, j.definition_id
+                FROM {{schema}}.jobs j
+                WHERE j.job_id = c.job_id
+                OFFSET 0
+            ) j
             INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-            INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
+            CROSS JOIN LATERAL (
+                SELECT r.job_status_code
+                FROM {{schema}}.jobs_state r
+                WHERE r.job_id = c.job_id AND r.execution_number = c.execution_number
+                OFFSET 0
+            ) r
             WHERE c.job_id = ANY (v_done)
         ),
         settled AS (
@@ -1626,11 +1732,16 @@ BEGIN
                     FROM unnest(v_settled_schedules) AS x (schedule_id)
                     UNION
                     SELECT js.schedule_id
-                    FROM {{schema}}.schedules js
-                    INNER JOIN {{schema}}.jobs j
+                    FROM unnest(v_pause_jobs) AS x (job_id)
+                    CROSS JOIN LATERAL (
+                        SELECT j.job_id, j.schedule_id
+                        FROM {{schema}}.jobs j
+                        WHERE j.job_id = x.job_id
+                        OFFSET 0
+                    ) j
+                    INNER JOIN {{schema}}.schedules js
                         ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
                         OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
-                    WHERE j.job_id = ANY (v_pause_jobs)
                 )
                 ORDER BY st.schedule_id
                 FOR UPDATE OF st
@@ -1656,9 +1767,19 @@ BEGIN
                             PARTITION BY j.schedule_id, CASE WHEN j.schedule_id IS NULL THEN j.job_id END
                             ORDER BY j.created_at_utc, j.job_id
                         ) AS rn
-                    FROM {{schema}}.jobs j
-                    INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-                    WHERE j.job_id = ANY (v_pause_jobs)
+                    FROM unnest(v_pause_jobs) AS x (job_id)
+                    CROSS JOIN LATERAL (
+                        SELECT j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, j.schedule_id, j.created_at_utc
+                        FROM {{schema}}.jobs j
+                        WHERE j.job_id = x.job_id
+                        OFFSET 0
+                    ) j
+                    CROSS JOIN LATERAL (
+                        SELECT r.execution_number
+                        FROM {{schema}}.jobs_state r
+                        WHERE r.job_id = j.job_id
+                        OFFSET 0
+                    ) r
                 ) f
                 WHERE
                     ((f.schedule_id IS NOT NULL AND js.schedule_id = f.schedule_id) OR (f.schedule_id IS NULL AND js.job_id = f.job_id))
@@ -1744,12 +1865,17 @@ BEGIN
                 version = m.version + 1
             FROM (
                 SELECT DISTINCT r.lane_id
-                FROM {{schema}}.jobs_state r
-                WHERE
-                    r.job_id = ANY (v_laned)
-                    AND r.job_status_code IN (
-                        30 /* JobStatusCode.Paused */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
-                    )
+                FROM unnest(v_laned) AS x (job_id)
+                CROSS JOIN LATERAL (
+                    SELECT r.lane_id
+                    FROM {{schema}}.jobs_state r
+                    WHERE
+                        r.job_id = x.job_id
+                        AND r.job_status_code IN (
+                            30 /* JobStatusCode.Paused */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                        )
+                    OFFSET 0
+                ) r
             ) settled
             CROSS JOIN LATERAL (
                 SELECT h.job_id, h.job_status_code
@@ -2061,12 +2187,22 @@ BEGIN
                 WHERE a.job_id = p_parent_job_id
                 UNION ALL
                 SELECT a.job_id, a.parent_job_id
-                FROM {{schema}}.jobs a
-                INNER JOIN ancestors c ON a.job_id = c.parent_job_id
+                FROM ancestors c
+                CROSS JOIN LATERAL (
+                    SELECT a.job_id, a.parent_job_id
+                    FROM {{schema}}.jobs a
+                    WHERE a.job_id = c.parent_job_id
+                    OFFSET 0
+                ) a
             )
             SELECT 1
             FROM ancestors c
-            INNER JOIN {{schema}}.jobs_state ar ON ar.job_id = c.job_id
+            CROSS JOIN LATERAL (
+                SELECT ar.lane_id, ar.job_status_code
+                FROM {{schema}}.jobs_state ar
+                WHERE ar.job_id = c.job_id
+                OFFSET 0
+            ) ar
             WHERE
                 ar.lane_id = v_lane_id
                 AND ar.job_status_code IN (
@@ -2666,19 +2802,32 @@ BEGIN
         ELSE
             SELECT COUNT(*) INTO parent_locked
             FROM (
-                SELECT j.job_id
+                SELECT DISTINCT b.parent_job_id
+                FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
+                WHERE b.parent_job_id IS NOT NULL
+                ORDER BY b.parent_job_id DESC
+            ) p
+            CROSS JOIN LATERAL (
+                SELECT 1
                 FROM {{schema}}.jobs j
-                WHERE j.job_id IN (
-                    SELECT DISTINCT b.parent_job_id FROM unnest(p_b_parent_job_id) AS b(parent_job_id) WHERE b.parent_job_id IS NOT NULL
-                )
-                ORDER BY j.job_id DESC
-                FOR UPDATE
+                WHERE j.job_id = p.parent_job_id
+                FOR UPDATE OF j
             ) locked_rows;
 
             SELECT COUNT(*) INTO parent_live
             FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
-            INNER JOIN {{schema}}.jobs pj ON pj.job_id = b.parent_job_id
-            INNER JOIN {{schema}}.jobs_state pr ON pr.job_id = pj.job_id
+            CROSS JOIN LATERAL (
+                SELECT pj.job_id
+                FROM {{schema}}.jobs pj
+                WHERE pj.job_id = b.parent_job_id
+                OFFSET 0
+            ) pj
+            CROSS JOIN LATERAL (
+                SELECT pr.job_status_code
+                FROM {{schema}}.jobs_state pr
+                WHERE pr.job_id = pj.job_id
+                OFFSET 0
+            ) pr
             WHERE pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
 
             IF parent_count IS DISTINCT FROM parent_live THEN
@@ -2869,16 +3018,31 @@ BEGIN
             WITH RECURSIVE ancestors AS (
                 SELECT e.lane_id, a.job_id, a.parent_job_id
                 FROM unnest(s_lane_id, s_parent_job_id) AS e(lane_id, parent_job_id)
-                INNER JOIN {{schema}}.jobs a ON a.job_id = e.parent_job_id
+                CROSS JOIN LATERAL (
+                    SELECT a.job_id, a.parent_job_id
+                    FROM {{schema}}.jobs a
+                    WHERE a.job_id = e.parent_job_id
+                    OFFSET 0
+                ) a
                 WHERE e.lane_id IS NOT NULL
                 UNION ALL
                 SELECT c.lane_id, a.job_id, a.parent_job_id
-                FROM {{schema}}.jobs a
-                INNER JOIN ancestors c ON a.job_id = c.parent_job_id
+                FROM ancestors c
+                CROSS JOIN LATERAL (
+                    SELECT a.job_id, a.parent_job_id
+                    FROM {{schema}}.jobs a
+                    WHERE a.job_id = c.parent_job_id
+                    OFFSET 0
+                ) a
             )
             SELECT 1
             FROM ancestors c
-            INNER JOIN {{schema}}.jobs_state ar ON ar.job_id = c.job_id
+            CROSS JOIN LATERAL (
+                SELECT ar.lane_id, ar.job_status_code
+                FROM {{schema}}.jobs_state ar
+                WHERE ar.job_id = c.job_id
+                OFFSET 0
+            ) ar
             WHERE
                 ar.lane_id = c.lane_id
                 AND ar.job_status_code IN (
@@ -5039,5 +5203,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261211071515_init', {{content_hash}})
+VALUES ('M20261212105331_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

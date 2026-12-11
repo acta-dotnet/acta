@@ -202,12 +202,22 @@ BEGIN
                 WHERE a.job_id = p_parent_job_id
                 UNION ALL
                 SELECT a.job_id, a.parent_job_id
-                FROM {{schema}}.jobs a
-                INNER JOIN ancestors c ON a.job_id = c.parent_job_id
+                FROM ancestors c
+                CROSS JOIN LATERAL (
+                    SELECT a.job_id, a.parent_job_id
+                    FROM {{schema}}.jobs a
+                    WHERE a.job_id = c.parent_job_id
+                    OFFSET 0
+                ) a
             )
             SELECT 1
             FROM ancestors c
-            INNER JOIN {{schema}}.jobs_state ar ON ar.job_id = c.job_id
+            CROSS JOIN LATERAL (
+                SELECT ar.lane_id, ar.job_status_code
+                FROM {{schema}}.jobs_state ar
+                WHERE ar.job_id = c.job_id
+                OFFSET 0
+            ) ar
             WHERE
                 ar.lane_id = v_lane_id
                 AND ar.job_status_code IN (
