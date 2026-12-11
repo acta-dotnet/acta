@@ -928,7 +928,7 @@ alert settings, or lease/heartbeat relationships fail fast.
 | Option | Default | Scope | Notes |
 | --- | --- | --- | --- |
 | `MaxConcurrentExecutors` | `clamp(ProcessorCount * 16, 32, 256)` | per worker | The most handlers a worker runs at once; each `AddWorker(...)` in a process is its own worker with this many. Leave it unset: a worker then starts with `clamp(ProcessorCount * 4, 8, 64)` executors, doubles them while every claim comes back full and the doubling finishes a fifth more handlers a second, and returns to the start when it runs out of work. A worker given a number runs that many executors from its start and keeps them; the operator guide names the cases that need one: [Worker count and executor count](operator-guide.md#worker-count-and-executor-count). A claim takes one row for every free executor. |
-| `Advanced.SafetyPollInterval` | 1 second | per process | Idle polling ceiling when no wakeup is received. Must be at least 1 second. |
+| `Advanced.SafetyPollInterval` | 1 second | per process | Idle polling ceiling when no wakeup is received. Must be at least 100 ms; under 1 second every idle worker polls that much more often. |
 | `Advanced.HeartbeatInterval` | 45 seconds | coordination invariant | Worker heartbeat cadence, and the only timing value you set. Must be 6 hours or less. |
 | `Advanced.LeaseTtl` | 180 (derived) | read-only | `HeartbeatInterval` x4. Lease window refreshed while handlers run. |
 | `Advanced.WorkerDeadAfter` | 315 s (derived) | read-only | `HeartbeatInterval` x7. No-heartbeat window before crash recovery marks a worker Dead. |

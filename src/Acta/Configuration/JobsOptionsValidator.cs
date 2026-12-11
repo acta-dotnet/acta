@@ -51,8 +51,8 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         var adv = options.Advanced;
         Fail(
             failures,
-            adv.SafetyPollInterval < TimeSpan.FromSeconds(1),
-            "JobsOptions.Advanced.SafetyPollInterval must be >= 1s: it is the idle claim loop's DB-traffic bound."
+            adv.SafetyPollInterval < TimeSpan.FromMilliseconds(100),
+            "JobsOptions.Advanced.SafetyPollInterval must be >= 100ms: it is the idle claim loop's DB-traffic bound."
         );
         Fail(
             failures,

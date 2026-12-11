@@ -65,9 +65,8 @@ internal sealed class ScheduleAdmitter(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                // A failed pass backs off a full safety interval: hammering a down database would log errors many times a second.
                 ActaLog.AdmissionPassFailed(_log, ex, namespaceName);
-                sleep = options.Advanced.SafetyPollInterval;
+                sleep = options.Advanced.FailedPollBackoff;
             }
             catch (OperationCanceledException)
             {

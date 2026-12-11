@@ -152,6 +152,29 @@ public sealed class JobsOptionsValidatorTests
     }
 
     [Fact]
+    public void SafetyPollInterval_goes_down_to_100_ms_and_no_lower()
+    {
+        Assert.True(Validate(o => o.Advanced.SafetyPollInterval = TimeSpan.FromMilliseconds(100)).Succeeded);
+
+        var result = Validate(o => o.Advanced.SafetyPollInterval = TimeSpan.FromMilliseconds(99));
+        Assert.True(result.Failed);
+        Assert.Contains("SafetyPollInterval must be >= 100ms", result.FailureMessage);
+    }
+
+    [Fact]
+    public void A_failed_poll_backs_off_the_safety_poll_and_at_least_a_second()
+    {
+        var options = new JobsOptions();
+        Assert.Equal(TimeSpan.FromSeconds(1), options.Advanced.FailedPollBackoff);
+
+        options.Advanced.SafetyPollInterval = TimeSpan.FromMilliseconds(100);
+        Assert.Equal(TimeSpan.FromSeconds(1), options.Advanced.FailedPollBackoff);
+
+        options.Advanced.SafetyPollInterval = TimeSpan.FromSeconds(5);
+        Assert.Equal(TimeSpan.FromSeconds(5), options.Advanced.FailedPollBackoff);
+    }
+
+    [Fact]
     public void SafetyPollInterval_above_one_hour_fails()
     {
         // A likely ms-vs-s unit mistake: an hour-plus idle poll means lost-wake work sits undiscovered.

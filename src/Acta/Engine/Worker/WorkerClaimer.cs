@@ -235,9 +235,8 @@ internal sealed class WorkerClaimer(
                 {
                     targetPrefetch = 0;
                     failed = true;
-                    // A failed claim backs off a full safety interval, not the anti-spin floor, which is for deadline
-                    // races: hammering a down database at the floor would log errors many times a second.
-                    ActaLog.ClaimIterationFailed(_log, ex, (long)options.Advanced.SafetyPollInterval.TotalMilliseconds);
+                    // A failed claim backs off longer than the anti-spin floor, which is for deadline races.
+                    ActaLog.ClaimIterationFailed(_log, ex, (long)options.Advanced.FailedPollBackoff.TotalMilliseconds);
                 }
                 finally
                 {
@@ -255,7 +254,7 @@ internal sealed class WorkerClaimer(
 
                 if (failed)
                 {
-                    await Task.Delay(options.Advanced.SafetyPollInterval, stop.Token);
+                    await Task.Delay(options.Advanced.FailedPollBackoff, stop.Token);
                     continue;
                 }
 

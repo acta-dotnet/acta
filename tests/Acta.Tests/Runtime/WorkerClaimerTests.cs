@@ -966,7 +966,13 @@ public sealed class WorkerClaimerTests
         var options = new JobsOptions
         {
             MaxConcurrentExecutors = executors,
-            Advanced = { SafetyPollInterval = safetyPoll, PrefetchSlots = prefetchSlots },
+            Advanced =
+            {
+                SafetyPollInterval = safetyPoll,
+                PrefetchSlots = prefetchSlots,
+                // No second-long pause after a failed claim: these tests run on the real clock.
+                MinFailedPollBackoff = TimeSpan.Zero,
+            },
         };
         if (initialExecutors is { } initial)
         {

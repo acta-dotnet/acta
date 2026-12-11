@@ -116,7 +116,7 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "WorkerRuntime: admission pass failed for namespace ({ActaNamespace}); retrying after the safety poll."
+        Message = "WorkerRuntime: admission pass failed for namespace ({ActaNamespace}); retrying after the safety poll, at least a second."
     )]
     public static partial void AdmissionPassFailed(ILogger log, Exception exception, string actaNamespace);
 

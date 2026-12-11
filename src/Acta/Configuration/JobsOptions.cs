@@ -218,9 +218,18 @@ public sealed class JobsAdvancedOptions
     /// is wakeup-driven through <see cref="IWorkerWakeup"/>; this interval is the correctness floor
     /// that bounds discovery of work made Ready by a process this one shares no wakeup transport with,
     /// and of any lost signal. Default 1s; raise it to trade recovery latency for fewer idle DB
-    /// round-trips.
+    /// round-trips. At least 100ms: under 1s every idle worker polls that much more often.
     /// </summary>
     public TimeSpan SafetyPollInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Lower clamp on <see cref="FailedPollBackoff"/>, so a database that is down is not asked, and its error not
+    /// logged, many times a second. Fixed at 1s: engine tuning with no operator-legible meaning.
+    /// </summary>
+    internal TimeSpan MinFailedPollBackoff { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>The pause after a claim or an admission pass failed: the safety poll, clamped from below.</summary>
+    internal TimeSpan FailedPollBackoff => SafetyPollInterval < MinFailedPollBackoff ? MinFailedPollBackoff : SafetyPollInterval;
 
     /// <summary>
     /// When <c>true</c> (default), each worker namespace auto-registers <c>sys.alerts</c> and <c>sys.retention</c>
