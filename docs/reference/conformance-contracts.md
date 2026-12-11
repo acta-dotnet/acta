@@ -1245,6 +1245,7 @@
 - **Guarantees:**
   - Successes with different results and an exhausted failure land the same rows written alone as written together
   - A child sets its latch on the parent and a lane head hands the lane on, in the same batch
+  - Two batches that each land a child of a job the other completes both land, with no deadlock
   - A row another worker leases is NotOwner, a terminal row AlreadyTerminal, and neither is touched
   - A reclaimed attempt's late completion stores no result, and the attempt that replaced it stores its own
   - At the failures level a failed attempt is recorded, and a success only when it recovers from counted failures
@@ -3214,6 +3215,7 @@
   - A wait that waited for a raise continues with the raised signal, armed before or not
   - A suspending landing that waited for a raise of its signal lands the job Ready
   - A child landing that waited for its parent while the parent's wait on it expired leaves the latch Expired
+  - A child that lands while its parent arms the wait on it and suspends releases the parent, with no deadlock
   - A Set checkpoint of another kind does not satisfy a wait of the same name
 
 ## Steps

@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261212105331_init has no upgrade path: provision a new one.
+-- init migration other than M20261212130022_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261212105331_init')
+    WHERE name NOT IN ('M20261212130022_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261212105331_init =====
+-- ===== BEGIN M20261212130022_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -1604,6 +1604,27 @@ BEGIN
                             AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
                             AND s.checkpoint_name = CAST(c.wait_signal_name COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128))
                     OPTION (FORCE ORDER, LOOP JOIN);
+
+                /* A batch with a child takes its rows and the parents of those that can land in one job id order: in two ordered
+                   passes, two batches that each hold a row the other needs as a parent deadlock. A row that waits or re-arms
+                   cannot land terminal, so its parent stays out of the locks. */
+                IF @children = 1
+                    BEGIN
+                        DECLARE @state_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
+                        INSERT INTO @state_locks (job_id)
+                        SELECT x.job_id
+                        FROM @rows x
+                        UNION
+                        SELECT x.parent_job_id
+                        FROM @rows x
+                        INNER JOIN @p_batch c ON c.job_id = x.job_id AND c.execution_number = x.execution_number
+                        WHERE x.parent_job_id IS NOT NULL AND c.wait_signal_name IS NULL AND c.reschedule_event_code IS NULL;
+
+                        SELECT @locked = COUNT(*)
+                        FROM @state_locks x
+                        INNER JOIN acta.jobs_state r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = x.job_id
+                        OPTION (FORCE ORDER, LOOP JOIN);
+                    END
 
                 /* Locks each row by its clustered key in job_id order. A row that re-arms, waits, is held, or fires stays Executing and
                    leased here and takes its status, and a fire its result (ck_jobs_state_result_idle), with its next run below: it enters
@@ -5550,11 +5571,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261212105331_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261212130022_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261212105331_init', NULL);
+VALUES ('M20261212130022_init', NULL);
 GO
--- ===== END M20261212105331_init =====
+-- ===== END M20261212130022_init =====
 GO
 COMMIT TRANSACTION;
 GO

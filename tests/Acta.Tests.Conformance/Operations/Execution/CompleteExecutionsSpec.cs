@@ -98,6 +98,41 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(CheckpointStatusCode.Set, latch?.Status);
     }
 
+    [Fact(DisplayName = "Two batches that each land a child of a job the other completes both land, with no deadlock")]
+    public async Task Batches_that_cross_parents_do_not_deadlock()
+    {
+        Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite runs one writer at a time, so two batches never hold rows together.");
+        var ct = TestContext.Current.CancellationToken;
+        var workerId = await WorkerIdAsync(ct);
+        var first = await ExecutingAsync(AddNumbers(), workerId, ct);
+        var second = await ExecutingAsync(AddNumbers(), workerId, ct);
+        var firstChild = await ExecutingAsync(AddNumbers() with { ParentJobId = first.JobId }, workerId, ct);
+        var secondChild = await ExecutingAsync(AddNumbers() with { ParentJobId = second.JobId }, workerId, ct);
+
+        // The held row queues the batch that completes it ahead of the batch that needs it as a parent. A batch that
+        // locked its own rows and then its parents would take the row and wait for one the other batch already holds.
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var holder = await RowLockGate.HoldAsync(Db, connection, "jobs_state", "job_id", first.JobId, ct);
+        var owning = CompleteAsync(workerId, [Plain(first), Plain(secondChild)], ct);
+        await LockWaitProbe.WaitAsync(Db, "complete_executions", LockWait.Row, owning, holder, ct);
+        var crossing = CompleteAsync(workerId, [Plain(second), Plain(firstChild)], ct);
+        await LockWaitProbe.WaitAsync(Db, "complete_executions", LockWait.Row, sessions: 2, crossing, ct);
+        await holder.CommitAsync(ct);
+
+        var answers = (await owning).Concat(await crossing).ToDictionary();
+        Assert.All([first, second, firstChild, secondChild], job =>
+            Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatusCode.Succeeded), Answer(answers, job))
+        );
+        foreach (var (parent, child) in new[] { (first, firstChild), (second, secondChild) })
+        {
+            var latchName = RaiseChildLatch.Name(child.JobRef.Value);
+            var latch = await Db.From<CheckpointEntity>()
+                .Where(c => c.JobId == parent.JobId && c.CheckpointName == latchName)
+                .SingleOrDefaultAsync(ct);
+            Assert.Equal(CheckpointStatusCode.Set, latch?.Status);
+        }
+    }
+
     [Fact(DisplayName = "A row another worker leases is NotOwner, a terminal row AlreadyTerminal, and neither is touched")]
     public async Task Foreign_and_terminal_rows_are_answered_and_left_alone()
     {

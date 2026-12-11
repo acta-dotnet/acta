@@ -28,6 +28,7 @@
     "parked-work-skew",
     "future-priority-skew",
     "ten-children",
+    "ten-children-2-workers",
     "io-work",
     "mixed-work",
     "throughput-one-executor",

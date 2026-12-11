@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261212105331_init has no upgrade path: provision a new one.
+-- init migration other than M20261212130022_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL) or
 -- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB). On CockroachDB, run schema-cockroach.sql instead.
@@ -50,14 +50,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261212105331_init')
+        WHERE name NOT IN ('M20261212130022_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261212105331_init =====
+-- ===== BEGIN M20261212130022_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -1009,6 +1009,8 @@ DECLARE
     v_locked_count BIGINT;
     v_done BIGINT[];
     v_children BIGINT[];
+    v_parents BIGINT[];
+    v_parent_locks BIGINT[];
     v_laned BIGINT[];
     v_released BIGINT[];
     v_promoted BIGINT[];
@@ -1154,8 +1156,8 @@ BEGIN
     END IF;
 
     /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
-       awaited signal checkpoints, own jobs_state rows, parent latches and parent jobs_state rows, and then schedules_state
-       and schedules, each in key order (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
+       own and parent jobs_state rows in one pass, the checkpoints own rows await, parent latches, and then
+       schedules_state and schedules, each in key order (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
     -- Each read of jobs, jobs_state and checkpoints below is a key probe (same policy, "Locking reads seek").
     -- CockroachDB keeps one routine snapshot unless the holder writes the row it locked; PostgreSQL and YugabyteDB
     -- read each statement afresh, so a plain FOR UPDATE holds the lane without leaving a dead tuple.
@@ -1192,23 +1194,38 @@ BEGIN
         ) locked_rows;
     END IF;
 
-    -- The awaited checkpoint is the only place a wait's deadline lives; the lock lets a raise that won the race land the job Ready.
-    IF cardinality(array_remove(p_wait_signal_names, NULL)) > 0 THEN
+    -- One read without a lock gives each row's parent. A row that waits or re-arms cannot land terminal, so its
+    -- parent stays out of the locks.
+    SELECT
+        array_agg(j.parent_job_id ORDER BY c.ord),
+        array_agg(j.parent_job_id) FILTER (
+            WHERE j.parent_job_id IS NOT NULL AND c.wait_signal_name IS NULL AND c.reschedule_event_code IS NULL
+        )
+    INTO v_parents, v_parent_locks
+    FROM unnest(p_job_ids, p_wait_signal_names, p_reschedule_event_codes) WITH ORDINALITY AS c (
+        job_id, wait_signal_name, reschedule_event_code, ord
+    )
+    LEFT JOIN LATERAL (
+        SELECT j.parent_job_id
+        FROM acta.jobs j
+        WHERE j.job_id = c.job_id
+        OFFSET 0
+    ) j ON true;
+
+    -- A batch with a child that can land takes its rows and those parents in one job id order: in two ordered
+    -- passes, two batches that each hold a row the other needs as a parent deadlock.
+    IF v_parent_locks IS NOT NULL THEN
         SELECT count(*) INTO v_locked_count
         FROM (
-            SELECT w.job_id, w.wait_signal_name
-            FROM unnest(p_job_ids, p_wait_signal_names) AS w (job_id, wait_signal_name)
-            WHERE w.wait_signal_name IS NOT NULL
-            ORDER BY w.job_id
-        ) w
+            SELECT DISTINCT x.job_id
+            FROM unnest(p_job_ids || v_parent_locks) AS x (job_id)
+            ORDER BY x.job_id
+        ) k
         CROSS JOIN LATERAL (
             SELECT 1
-            FROM acta.checkpoints s
-            WHERE
-                s.job_id = w.job_id
-                AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-                AND s.checkpoint_name = w.wait_signal_name
-            FOR UPDATE OF s
+            FROM acta.jobs_state r
+            WHERE r.job_id = k.job_id
+            FOR UPDATE OF r
         ) locked_rows;
     END IF;
 
@@ -1217,11 +1234,11 @@ BEGIN
         FROM unnest(
             p_job_ids, p_execution_numbers, p_succeeded, p_result_format_ids, p_results, p_failure_counts, p_retention_seconds,
             p_reschedule_event_codes, p_reschedule_delay_seconds, p_reschedule_resume_at_utc, p_wait_signal_names,
-            p_handler_job_status_codes, p_final_job_status_codes, p_job_next_run_at_utc
+            p_handler_job_status_codes, p_final_job_status_codes, p_job_next_run_at_utc, v_parents
         ) AS c (
             job_id, execution_number, succeeded, result_format_id, result, failure_count, retention_seconds,
             reschedule_event_code, reschedule_delay_seconds, reschedule_resume_at_utc, wait_signal_name,
-            handler_job_status_code, final_job_status_code, job_next_run_at_utc
+            handler_job_status_code, final_job_status_code, job_next_run_at_utc, parent_job_id
         )
     ),
     -- One pk_jobs_state probe per completion, in job id order, as in the plain path.
@@ -1231,11 +1248,11 @@ BEGIN
             r.execution_number,
             r.failure_count AS prior_failure_count,
             r.lane_id,
-            j.parent_job_id,
+            c.parent_job_id,
             -- A wait with no checkpoint has nothing to wait on, so it lands Ready as one whose raise won the race does.
             COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatusCode.Set */) AS sig_state,
             s.due_at_utc AS sig_due
-        FROM (SELECT c.job_id, c.execution_number, c.wait_signal_name FROM completions c ORDER BY c.job_id) c
+        FROM (SELECT c.job_id, c.execution_number, c.wait_signal_name, c.parent_job_id FROM completions c ORDER BY c.job_id) c
         CROSS JOIN LATERAL (
             SELECT r.job_id, r.execution_number, r.failure_count, r.lane_id
             FROM acta.jobs_state r
@@ -1246,12 +1263,8 @@ BEGIN
                 AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
             FOR UPDATE OF r
         ) r
-        CROSS JOIN LATERAL (
-            SELECT j.parent_job_id
-            FROM acta.jobs j
-            WHERE j.job_id = r.job_id
-            OFFSET 0
-        ) j
+        -- The awaited checkpoint is the only place a wait's deadline lives; the lock lets a raise that won the race land
+        -- the job Ready.
         LEFT JOIN LATERAL (
             SELECT s.checkpoint_status_code, s.due_at_utc
             FROM acta.checkpoints s
@@ -1260,7 +1273,7 @@ BEGIN
                 AND s.job_id = r.job_id
                 AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
                 AND s.checkpoint_name = c.wait_signal_name
-            OFFSET 0
+            FOR UPDATE OF s
         ) s ON true
     ),
     done AS (
@@ -1309,7 +1322,7 @@ BEGIN
     )
     SELECT
         array_agg(d.job_id),
-        -- Only a child that landed terminal touches its parent, so only its parent is locked.
+        -- Only a child that landed terminal touches its parent, whose row the batch holds.
         array_agg(d.job_id) FILTER (
             WHERE
                 d.parent_job_id IS NOT NULL
@@ -1490,25 +1503,6 @@ BEGIN
                 AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
                 AND s.checkpoint_name = k.checkpoint_name
             FOR UPDATE OF s
-        ) locked_rows;
-
-        SELECT count(*) INTO v_locked_count
-        FROM (
-            SELECT DISTINCT j.parent_job_id
-            FROM unnest(v_children) AS c (job_id)
-            CROSS JOIN LATERAL (
-                SELECT j.parent_job_id
-                FROM acta.jobs j
-                WHERE j.job_id = c.job_id
-                OFFSET 0
-            ) j
-            ORDER BY j.parent_job_id
-        ) p
-        CROSS JOIN LATERAL (
-            SELECT 1
-            FROM acta.jobs_state pr
-            WHERE pr.job_id = p.parent_job_id
-            FOR UPDATE OF pr
         ) locked_rows;
 
         /* No revival: an Expired latch already resolved the parent's wait TimedOut under this same checkpoint lock, so a
@@ -3524,14 +3518,7 @@ DECLARE
     v_details BYTEA;
 BEGIN
 
-    SELECT js.checkpoint_status_code INTO v_existing
-    FROM acta.checkpoints js
-    WHERE
-        js.job_id = p_job_id
-        AND js.checkpoint_kind_code = p_checkpoint_kind_code
-        AND js.checkpoint_name = p_checkpoint_name
-    FOR UPDATE;
-
+    -- The job's row comes before its checkpoint in every path (docs/sql-internals.md, "Step, checkpoint and rate locks").
     SELECT
         r.job_status_code,
         j.namespace_id,
@@ -3577,7 +3564,6 @@ BEGIN
         RETURN;
     END IF;
 
-    -- Read again under the job's lock: a wait that expired while this call waited for it inserted its Expired row then.
     SELECT js.checkpoint_status_code, js.value_format_id, js.value INTO v_existing, v_fmt, v_val
     FROM acta.checkpoints js
     WHERE
@@ -4732,15 +4718,9 @@ BEGIN
        positive, so a wait armed with one suspends once before it can expire. */
     v_arm_state := CASE WHEN v_arm_due <= v_now THEN 150 /* CheckpointStatusCode.Expired */ ELSE 10 /* CheckpointStatusCode.Pending */ END;
 
-    SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
-    INTO v_state, v_fmt, v_val, v_due
-    FROM acta.checkpoints js
-    WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name
-    FOR UPDATE;
-
-    /* The wait changes the checkpoint only while this attempt holds the job's row, share-locked to commit after a stored
-       checkpoint's row lock and before an absent one's insert, the order raise_job_signal and a child's landing take them in
-       (docs/sql-internals.md, "Execution fence"). */
+    /* The wait changes the checkpoint only while this attempt holds the job's row, share-locked to commit before the
+       checkpoint's row, the order raise_job_signal and a child's landing take them in (docs/sql-internals.md,
+       "Execution fence"). */
     SELECT 1 INTO v_executing
     FROM acta.jobs_state r
     WHERE
@@ -4754,6 +4734,12 @@ BEGIN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:wait_job_signal: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
+
+    SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
+    INTO v_state, v_fmt, v_val, v_due
+    FROM acta.checkpoints js
+    WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name
+    FOR UPDATE;
 
     IF v_state IS NULL THEN
         INSERT INTO acta.checkpoints (
@@ -5263,10 +5249,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261212105331_init', NULL)
+VALUES ('M20261212130022_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261212105331_init =====
+-- ===== END M20261212130022_init =====
 
 -- ===== native PostgreSQL storage tuning (fillfactor and autovacuum) =====
 DO $$

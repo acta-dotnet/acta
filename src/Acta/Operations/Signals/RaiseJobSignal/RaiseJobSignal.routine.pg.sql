@@ -33,14 +33,7 @@ DECLARE
     v_details BYTEA;
 BEGIN
 
-    SELECT js.checkpoint_status_code INTO v_existing
-    FROM {{schema}}.checkpoints js
-    WHERE
-        js.job_id = p_job_id
-        AND js.checkpoint_kind_code = p_checkpoint_kind_code
-        AND js.checkpoint_name = p_checkpoint_name
-    FOR UPDATE;
-
+    -- The job's row comes before its checkpoint in every path (docs/sql-internals.md, "Step, checkpoint and rate locks").
     SELECT
         r.job_status_code,
         j.namespace_id,
@@ -86,7 +79,6 @@ BEGIN
         RETURN;
     END IF;
 
-    -- Read again under the job's lock: a wait that expired while this call waited for it inserted its Expired row then.
     SELECT js.checkpoint_status_code, js.value_format_id, js.value INTO v_existing, v_fmt, v_val
     FROM {{schema}}.checkpoints js
     WHERE

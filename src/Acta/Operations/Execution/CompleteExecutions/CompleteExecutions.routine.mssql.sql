@@ -220,6 +220,27 @@ BEGIN
                             AND s.checkpoint_name = CAST(c.wait_signal_name COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128))
                     OPTION (FORCE ORDER, LOOP JOIN);
 
+                /* A batch with a child takes its rows and the parents of those that can land in one job id order: in two ordered
+                   passes, two batches that each hold a row the other needs as a parent deadlock. A row that waits or re-arms
+                   cannot land terminal, so its parent stays out of the locks. */
+                IF @children = 1
+                    BEGIN
+                        DECLARE @state_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
+                        INSERT INTO @state_locks (job_id)
+                        SELECT x.job_id
+                        FROM @rows x
+                        UNION
+                        SELECT x.parent_job_id
+                        FROM @rows x
+                        INNER JOIN @p_batch c ON c.job_id = x.job_id AND c.execution_number = x.execution_number
+                        WHERE x.parent_job_id IS NOT NULL AND c.wait_signal_name IS NULL AND c.reschedule_event_code IS NULL;
+
+                        SELECT @locked = COUNT(*)
+                        FROM @state_locks x
+                        INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = x.job_id
+                        OPTION (FORCE ORDER, LOOP JOIN);
+                    END
+
                 /* Locks each row by its clustered key in job_id order. A row that re-arms, waits, is held, or fires stays Executing and
                    leased here and takes its status, and a fire its result (ck_jobs_state_result_idle), with its next run below: it enters
                    ix_jobs_state_claim_ready once, and a consumed timer never meets ck_jobs_state_ready_due. A terminal landing clears its next run here. */

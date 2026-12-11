@@ -182,8 +182,8 @@ public sealed class WaitJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture, 
     public async Task A_raise_queued_behind_an_expiring_wait_does_not_revive_it()
     {
         // SQL Server's raise takes the checkpoint's own lock before it reads, and SQLite runs one writer at a time; on
-        // PostgreSQL the raise reads an absent checkpoint, then waits for the job row the expiring wait holds.
-        Assert.SkipUnless(Db.Provider == DbProvider.Postgres, "Only PostgreSQL reads the checkpoint before the job lock.");
+        // PostgreSQL the raise waits for the job row the expiring wait holds, and reads the checkpoint under it.
+        Assert.SkipUnless(Db.Provider == DbProvider.Postgres, "Only PostgreSQL's raise waits on the job row.");
         var ct = TestContext.Current.CancellationToken;
         var jobId = await EnqueueAsync(ct);
 
@@ -249,26 +249,9 @@ public sealed class WaitJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture, 
         await using var raise = await connection.BeginTransactionAsync(ct);
         await RaiseHeldAsync(raise, jobId, ct);
 
-        // The staged attempt's landing as the worker writes it after the wait suspended the handler.
-        var suspended = new CompleteExecutionsValues(
-            jobId,
-            1,
-            true,
-            JobPayloadFormat.None.Id,
-            ReadOnlyMemory<byte>.Empty,
-            EventCode.JobExecutionYielded,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-        )
-        {
-            RescheduleEventCode = EventCode.JobSuspended,
-            WaitSignalName = "go",
-        };
-        var landing = Services.GetRequiredService<ExecutionOperations>().CompleteAsync(JobStateStaging.StagedWorkerId, suspended, ct);
+        var landing = Services
+            .GetRequiredService<ExecutionOperations>()
+            .CompleteAsync(JobStateStaging.StagedWorkerId, SuspendedOn(jobId, "go"), ct);
         await LockWaitProbe.WaitAsync(Db, "complete_executions", CheckpointLockWait, landing, raise, ct);
         await raise.CommitAsync(ct);
 
@@ -307,6 +290,51 @@ public sealed class WaitJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(CheckpointStatusCode.Expired, (await ReadCheckpointAsync(parentId, CheckpointKindCode.Child, latch, ct)).Status);
     }
 
+    [Fact(DisplayName = "A child that lands while its parent arms the wait on it and suspends releases the parent, with no deadlock")]
+    public async Task A_landing_and_the_suspension_that_waits_on_it_do_not_deadlock()
+    {
+        // A share lock on the parent's row stops the landing and the suspension and lets the wait through, which only
+        // PostgreSQL's fence allows: the landing finds no latch, the wait then stores it, and the suspension reads it.
+        Assert.SkipUnless(
+            Db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer == PgServer.PostgreSql,
+            "Only PostgreSQL lets a wait pass a landing queued on the parent's row."
+        );
+        var ct = TestContext.Current.CancellationToken;
+        var parentId = await EnqueueAsync(ct);
+        var child = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None, ParentJobId: parentId),
+            ct
+        );
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var worker = await ChaosSpecHelpers.WorkerIdAsync(Db, ns, ct);
+        var execution = Services.GetRequiredService<ExecutionOperations>();
+        var claimed = Assert.Single(await execution.ClaimJobAsync(ns, worker, ClaimedAttempt.LeaseTtlSeconds, child, ct));
+        var latch = RaiseChildLatch.Name(child.JobRef.Value);
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var holder = await connection.BeginTransactionAsync(ct);
+        await using (var share = connection.CreateCommand())
+        {
+            share.Transaction = holder;
+            share.CommandText = $"SELECT job_id FROM {Db.Qualify("jobs_state")} WHERE job_id = {parentId} FOR SHARE";
+            Assert.NotNull(await share.ExecuteScalarAsync(ct));
+        }
+
+        var completions = Db.Qualify("complete_executions");
+        var landing = execution.CompleteAsync(worker, CompletionTestOps.Landing(claimed), ct);
+        await LockWaitProbe.WaitAsync(Db, completions, LockWait.Row, landing, holder, ct);
+        var wait = await Signals.WaitJobSignalAsync(Staged(parentId), CheckpointKindCode.Child, latch, null, dueAtUtc: null, ct);
+        Assert.Equal(WaitJobSignalOutcomeCode.SuspendPending, wait.Outcome);
+        var suspension = execution.CompleteAsync(JobStateStaging.StagedWorkerId, SuspendedOn(parentId, latch), ct);
+        await LockWaitProbe.WaitAsync(Db, completions, LockWait.Row, sessions: 2, suspension, ct);
+        await holder.CommitAsync(ct);
+
+        Assert.Equal(CompleteExecutionsAction.Completed, (await landing).Action);
+        Assert.Equal(CompleteExecutionsAction.Completed, (await suspension).Action);
+        Assert.Equal(CheckpointStatusCode.Set, (await ReadCheckpointAsync(parentId, CheckpointKindCode.Child, latch, ct)).Status);
+        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parentId, ct)).Status);
+    }
+
     [Fact(DisplayName = "A Set checkpoint of another kind does not satisfy a wait of the same name")]
     public async Task Checkpoints_are_keyed_by_kind()
     {
@@ -321,6 +349,27 @@ public sealed class WaitJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
     // SQL Server takes a checkpoint's own lock before the job row's, so a call queued on a held checkpoint waits there.
     private LockWait CheckpointLockWait => Db.Provider == DbProvider.SqlServer ? LockWait.ApplicationLock : LockWait.Row;
+
+    // The staged attempt's landing as the worker writes it after a wait on the named checkpoint suspended the handler.
+    private static CompleteExecutionsValues SuspendedOn(long jobId, string name) =>
+        new(
+            jobId,
+            1,
+            true,
+            JobPayloadFormat.None.Id,
+            ReadOnlyMemory<byte>.Empty,
+            EventCode.JobExecutionYielded,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+        )
+        {
+            RescheduleEventCode = EventCode.JobSuspended,
+            WaitSignalName = name,
+        };
 
     private void SkipOnSqlite() =>
         Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite runs one writer at a time, so no call runs while another holds the job.");

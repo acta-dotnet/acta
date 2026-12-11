@@ -40,15 +40,9 @@ BEGIN
        positive, so a wait armed with one suspends once before it can expire. */
     v_arm_state := CASE WHEN v_arm_due <= v_now THEN 150 /* CheckpointStatusCode.Expired */ ELSE 10 /* CheckpointStatusCode.Pending */ END;
 
-    SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
-    INTO v_state, v_fmt, v_val, v_due
-    FROM {{schema}}.checkpoints js
-    WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name
-    FOR UPDATE;
-
-    /* The wait changes the checkpoint only while this attempt holds the job's row, share-locked to commit after a stored
-       checkpoint's row lock and before an absent one's insert, the order raise_job_signal and a child's landing take them in
-       (docs/sql-internals.md, "Execution fence"). */
+    /* The wait changes the checkpoint only while this attempt holds the job's row, share-locked to commit before the
+       checkpoint's row, the order raise_job_signal and a child's landing take them in (docs/sql-internals.md,
+       "Execution fence"). */
     SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
@@ -62,6 +56,12 @@ BEGIN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:wait_job_signal: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
+
+    SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
+    INTO v_state, v_fmt, v_val, v_due
+    FROM {{schema}}.checkpoints js
+    WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name
+    FOR UPDATE;
 
     IF v_state IS NULL THEN
         INSERT INTO {{schema}}.checkpoints (

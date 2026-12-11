@@ -9,12 +9,11 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Workers;
 
 /// <summary>
-/// A child's completion locks its own jobs_state row and then its parent's, while the lease renewal walks
-/// the rows the worker holds in job-id order, which can put the parent first. When one worker runs both, the
-/// two can meet in opposite orders. The renewal skips a row another transaction holds and reports it unrenewed, so
-/// it never waits. Deadlock retry is off, so a deadlock fails the test instead of being retried, and the
-/// spec runs on a schema of its own, so only its own statements can form one. SQLite runs one writer at a
-/// time, so the two cannot interleave there.
+/// A child's completion holds its own jobs_state row and its parent's while it waits for the parent's latch, and
+/// the lease renewal of the worker that runs both walks the same rows. The renewal skips a row another
+/// transaction holds and reports it unrenewed, so it never waits. Deadlock retry is off, so a deadlock fails the
+/// test instead of being retried, and the spec runs on a schema of its own, so only its own statements can form
+/// one. SQLite runs one writer at a time, so the two cannot interleave there.
 /// </summary>
 [ConformanceSpec(
     "execution.lease-renewal-race",
@@ -49,7 +48,8 @@ public sealed class ExtendWorkerLeasesRaceSpec : ActaRuntimeTestBase<Conformance
             ("@p_name", latch)
         );
 
-        // Holding the parent's child latch stops the completion after it locked the child's row.
+        // Holding the parent's child latch stops the completion after it locked the child's row and the parent's,
+        // which it takes before the latch.
         await using var gateConnection = await Db.OpenConnectionAsync(ct);
         await using var gate = await gateConnection.BeginTransactionAsync(ct);
         await HoldLatchAsync(gateConnection, gate, parent.JobId, latch, ct);
@@ -59,9 +59,8 @@ public sealed class ExtendWorkerLeasesRaceSpec : ActaRuntimeTestBase<Conformance
         Assert.False(completion.IsCompleted, "the completion did not wait for the parent's latch");
         var store = Services.GetRequiredService<WorkersOperations>();
         var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.LeaseTtlSeconds;
-        // The renewal must finish while the completion still holds the child's row; one that waited for it
-        // would hold the parent's row and deadlock with the completion once the gate opened, so it would never
-        // return, and the bound is only a hang guard.
+        // The renewal must finish while the completion still holds both rows; one that waited for them would not
+        // return before the gate opened, and the bound is only a hang guard.
         var held = new[] { (parent.JobId, parentExecution), (child.JobId, childExecution) };
         var rows = (
             await store
@@ -71,9 +70,9 @@ public sealed class ExtendWorkerLeasesRaceSpec : ActaRuntimeTestBase<Conformance
         await gate.CommitAsync(ct);
 
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
-        Assert.Contains(rows, r => r.JobId == parent.JobId && r.Renewed);
-        // Held by the completion, the child is skipped; a slow completion that had not reached it yet lets
-        // the renewal take it first. Either way it is still reported in flight.
+        // Held by the completion, both rows are skipped; a slow completion that had not reached a row yet lets the
+        // renewal take it first. Either way each is still reported in flight.
+        Assert.Contains(rows, r => r.JobId == parent.JobId);
         Assert.Contains(rows, r => r.JobId == child.JobId);
     }
 

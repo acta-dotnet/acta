@@ -179,30 +179,32 @@ flag saying whether it was renewed, a pair whose row it skipped among them, and 
 whose row it read and found no longer leased by the worker at that execution. A row already deleted
 reads like a held one, so an attempt whose job row is gone stops at its lease deadline rather than the
 next beat. A child's completion
-locks its own `jobs_state` row and then its parent's, an order no `job_id` sort can match, since a cached
-id need not exceed its parent's, so a renewal that waited on either would deadlock with it when one worker
-runs both. The caller cancels an attempt only
+holds its own `jobs_state` row and its parent's while it waits for the parent's latch, so a renewal that waited
+on either would hold its worker's heartbeat behind that wait. The caller cancels an attempt only
 when its pair is not answered, and moves its lease deadline only when the row was renewed. A handler write holds its job's row to commit
 ("Execution fence"), so the worker asks again for a skipped row a few times within the beat, each ask skipping like
 the first; a row still skipped is renewed on the next beat, well inside the lease window. The lock holds renew first and without skipping, then the `jobs_state` rows with
 skipping, so the routine never waits on a `jobs_state` row while it holds a `locks` row. The answer also carries the namespace's
 newest `definitions.modified_at_utc`, on which the worker re-reads its policy.
 
-Statements that lock both `checkpoints` and `jobs_state` take the checkpoint first. `raise_job_signal` does,
-and `complete_executions` takes the checkpoints its rows await before their `jobs_state` rows; a child that
-lands then takes its parent's latch before the parent's `jobs_state` row, both after its own. A restart of a
-child takes the same two in the same order: its own `jobs_state` row, then its parent's latch for it. A batch
-holding a parent and one of its grandchildren can therefore deadlock with a batch landing the child
-between them, or with a restart of that child; the victim's write repeats. `ResetJobState` takes the `jobs_state` row and then deletes the
-job's checkpoints, and retention's job sweep deletes them before the job row; both run on a
-job no worker is advancing on another checkpoint at that moment. `arm_or_consume_job_sleep_timer` is the other
-exception, taking the
-`jobs_state` row as a job-level mutex before reading its timer, so a timer arming concurrently with a
-signal raise on the same job acquires the two in opposite orders. No deadlock graph has ever shown
-that pair, and it is not reachable while both hold row locks on different checkpoints, so the mutex stays
-until a run demonstrates otherwise; removing it would drop the serialization that two different timer
-names on one job rely on. A handler's own writes lock the job's row in the orders "Execution fence" gives, which keep
-to these on every checkpoint another writer touches.
+A statement that locks both a job's `jobs_state` row and one of its checkpoints takes the row first on PostgreSQL:
+the row is always stored, a signal or a latch may not be yet, and PostgreSQL cannot lock a row that is not stored.
+`raise_job_signal`, `wait_job_signal`, and `ClearJobSignal` do; `complete_executions` takes each of its rows and
+then the checkpoint that row awaits, and a child that lands takes its parent's `jobs_state` row before the
+parent's latch for it. Taken the other way, a landing that finds no latch and waits for the
+parent's row deadlocks with the parent's suspension, which holds the latch a wait stored meanwhile and waits for
+the same row. SQL Server takes a signal's or a latch's named lock before any row, stored or not ("Step, checkpoint
+and rate locks"), and under it `complete_executions` reads the checkpoint before the `jobs_state` row.
+
+On both engines a completion batch with a child that can land terminal locks its own `jobs_state` rows and those
+children's parents in one `job_id` order, before it lands a row; a child that waits or re-arms leaves its parent
+alone. Own rows and then parents, each sorted, are two orders: a batch that completes one job and lands a child of
+a second would deadlock with a batch that completes the second and lands a child of the first. A restart
+of a child takes its own `jobs_state` row, then its parent's latch for it, and never the parent's row; on
+PostgreSQL it can still deadlock with a batch that suspends the parent on that latch and carries a late
+completion of the child, and the victim's write repeats. `ResetJobState`, retention's job sweep, and
+`arm_or_consume_job_sleep_timer` take the job's row first too, the timer as a job-level mutex that two timer
+names on one job rely on. A handler's own writes lock the job's row in the orders "Execution fence" gives.
 
 ### Foreign keys in set-based writes
 
@@ -426,19 +428,18 @@ owned by the transaction, on the row's own name and then reads it under `UPDLOCK
 - `complete_executions` locks the same name for each awaited checkpoint, under both wait kinds, and for each parent latch a child in the batch may raise. It takes them all in one name-ordered pass, after the lanes and before any checkpoint or `jobs_state` row, so no path holds a checkpoint row while it waits for a checkpoint lock.
 - `reserve_rate` locks `<schema>.rate:<namespace id>:<rate name>`, so the calls on one meter serialize without a range lock on a meter not yet stored, whose gap the neighbouring meters fall in. A 63-character schema, the namespace id, and a 128-character rate name fit the 255 characters of the resource whole.
 
-`ClearJobSignal` inserts nothing but takes a raise's order, the checkpoint first and then the job's `jobs_state`
-row: the checkpoint's lock on SQL Server, the checkpoint row on PostgreSQL.
+`ClearJobSignal` inserts nothing but takes a raise's order: the checkpoint's lock and then the job's `jobs_state`
+row on SQL Server, the job's row and then the checkpoint row on PostgreSQL.
 
-A raise, and a child's landing that writes its parent's latch, hold the checkpoint and then lock the job's
-`jobs_state` row. `ResetJobState` goes the other way: it holds the job's row, as every write of a running
+On SQL Server a raise, and a child's landing that writes its parent's latch, hold the checkpoint and then lock the
+job's `jobs_state` row; on PostgreSQL a restart of a child holds its parent's latch without the parent's row.
+`ResetJobState` holds the job's row, as every write of a running
 handler does, and then deletes the job's checkpoints. So its delete passes a checkpoint another transaction
 holds (`SKIP LOCKED` on PostgreSQL, `READPAST` on SQL Server) and never waits for one. The checkpoint it
-passed keeps what that transaction writes, as if the raise had come after the reset.
+passed keeps what that transaction writes, as if that write had come after the reset.
 
 `RestartJob` also holds the job's row first, and then deletes the expired signal whose timeout ended the job,
-waiting for that checkpoint row rather than passing it. On PostgreSQL a clear of that signal holds its checkpoint
-row while it waits for the job's row, as a raise of it does, so a clear or a raise and a restart of the same job
-at once can deadlock; the database aborts one with `40P01`, and the aborted owned call is retried.
+waiting for that checkpoint row rather than passing it.
 
 A restart of a child then puts its parent's latch for it back to pending, and leaves the latch's deadline as it
 was. It waits for the latch row whatever its state, so a raise in flight lands first and the restart resets what
@@ -481,8 +482,7 @@ out its last one as any other worker's would.
   already was. SQL Server locks it `UPDLOCK, ROWLOCK` by primary key, a lock on the existing key and never a range.
   SQLite checks it in the first statement of its one writer transaction.
 - On SQL Server the lock comes after a signal's or latch's checkpoint lock above and before the checkpoint or step row. On PostgreSQL
-  `wait_job_signal` locks a stored checkpoint row and then the job row, and the job row before it inserts an absent checkpoint: the
-  orders `raise_job_signal` and a child's landing take. The variable, progress, and step writes lock the job row first, as
+  `wait_job_signal` locks the job row and then the checkpoint row, the order `raise_job_signal` and a child's landing take. The variable, progress, and step writes lock the job row first, as
   `ResetJobState`, `RestartJob`, and retention's job sweep do before they delete such rows, and no other
   path writes them. A child's enqueue locks its parent's `jobs_state` row after the lanes and before the parent's `jobs` row.
 - A timed-out child's cancel reads the awaiting job's row without a lock, after it locks the cancelled job's lane and
@@ -632,8 +632,10 @@ the lock.
   invisible to every other transaction, so no settle can contend for it.
 - The completion batch (`CompleteExecutions`) takes the schedule lock of each namespace it settles a firing in, a
   permanent slot's or a charged root's, first ("Schedule lock"), then locks every lane its rows belong to, in id order,
-  then the awaited signal slots, its own `jobs_state` rows in `job_id` order, the parents' latches and `jobs_state` rows
-  in parent id order, and then the settled firings' `sys.firing` checkpoints, `schedules_state` rows, and `schedules`
+  then, on SQL Server, the awaited signal slots, its own `jobs_state` rows and the parents' in one `job_id` order, and the
+  parents' latches; on PostgreSQL its own `jobs_state` rows and the parents' in one `job_id` order, the checkpoint each
+  of its rows awaits, and the parents' latches; a batch with no child that can land terminal locks no parent and takes
+  its rows as it lands them; and then the settled firings' `sys.firing` checkpoints, `schedules_state` rows, and `schedules`
   rows in the order "Schedule lock" gives, and promotes each settled lane once.
 - The upsert retries when retention deleted the lane between the lookup and the lock: the lock finds
   no row, and the next pass inserts the lane again.
