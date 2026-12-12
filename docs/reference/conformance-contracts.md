@@ -1137,6 +1137,8 @@
   - Idempotency keys of 128 units that differ in the last character are two jobs, each found by its own key
   - Keys that differ by an inner space, a tab, an accent's form or one emoji are each a job of their own
   - Correlation keys of 64 units that differ in the last character filter apart
+  - A child enqueued by its parent's id takes the parent's correlation key of 64 units whole
+  - An expired wait on a child names the child's key of 128 units whole in its event
   - A batch keeps keys of 128 units that differ in the last character apart, and matches a stored one
   - A held concurrency key keeps its own job out and lets in the job whose key differs in the last character
   - The worker loop keeps a job out while its concurrency key is held and runs the job whose key differs in the last character
@@ -1250,7 +1252,6 @@
   - A reclaimed attempt's late completion stores no result, and the attempt that replaced it stores its own
   - At the failures level a failed attempt is recorded, and a success only when it recovers from counted failures
   - A wait that lands with no checkpoint to wait on lands Ready, and one with a pending checkpoint Suspended
-  - A wait on a non-ASCII UTF-8 signal name matches its pending checkpoint without mangling
 
 ### An execution's event records how long it waited to be claimed
 - **Contract:** Each execution's own event records the claim instant minus the instant that execution came due, on the database clock, and every other event records no wait.

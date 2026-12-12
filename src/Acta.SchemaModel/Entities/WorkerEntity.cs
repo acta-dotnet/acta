@@ -64,7 +64,7 @@ internal sealed class WorkerEntity : IEntity<int>
     /// <summary>
     /// Opaque deployment version (git SHA, build number) for triage.
     /// </summary>
-    [DbColumn("deployment_version", DbKind.AsciiString, Size = 128)]
+    [DbColumn("deployment_version", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string DeploymentVersion { get; init; } = default!;
 
     /// <summary>

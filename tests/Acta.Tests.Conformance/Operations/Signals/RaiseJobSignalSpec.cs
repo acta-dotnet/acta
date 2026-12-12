@@ -28,7 +28,7 @@ public sealed class RaiseJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
     {
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-typed", JobPayload.None), ct);
-        var payload = JobPayload.Json(new ReviewDecision(true, "ship it"));
+        var payload = JobPayload.Json(new ReviewDecision(true, "ship it, 发货"));
 
         var raise = await Jobs.As("Jože Kovač").RaiseSignalAsync(enqueued, "review", payload, ct: ct);
 
@@ -147,6 +147,9 @@ public sealed class RaiseJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
         var missing = JobLookup.ByRef(JobRef.New());
 
         await Assert.ThrowsAsync<ArgumentException>(async () => await Jobs.RaiseSignalAsync(missing, "Not Kebab", JobPayload.None, ct: ct));
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await Jobs.RaiseSignalAsync(missing, "odobritev-č", JobPayload.None, ct: ct)
+        );
         await Assert.ThrowsAsync<ArgumentException>(async () => await Jobs.RaiseSignalAsync(missing, "sys", JobPayload.None, ct: ct));
         await Assert.ThrowsAsync<ArgumentException>(async () =>
             await Jobs.RaiseSignalAsync(missing, "sys.child.1", JobPayload.None, ct: ct)

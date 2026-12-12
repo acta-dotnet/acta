@@ -161,8 +161,8 @@ public class EntitySchemaTests
     public void CaseExact_Marks_Names_And_Compared_Keys()
     {
         // A name is ASCII and folded on input, and a database collation may still call two different names equal. A
-        // deployment version is an application's own text, compared to decide whether a build has deployed. The actor
-        // is display text, never compared, so it is not here.
+        // deployment version is an application's own text, compared to decide whether a build has deployed, and every
+        // copy of it compares the same way. The actor is display text, never compared, so it is not here.
         var caseExact = ActaEntitySchema
             .Entities.SelectMany(e => e.Columns.Where(c => c.CaseExact).Select(c => $"{e.TableName}.{c.Name}"))
             .Order(StringComparer.Ordinal);
@@ -176,6 +176,7 @@ public class EntitySchemaTests
                 "definitions.alert_channel_name",
                 "definitions.alert_channel_name_effective",
                 "definitions.alert_channel_name_override",
+                "definitions.created_deployment_version",
                 "definitions.definition_name",
                 "definitions.lane_name",
                 "definitions.rate_name",
@@ -194,6 +195,7 @@ public class EntitySchemaTests
                 "tags.tag_name",
                 "tags.tag_value_search",
                 "tenants.tenant_name",
+                "workers.deployment_version",
             ],
             caseExact
         );

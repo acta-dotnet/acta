@@ -125,17 +125,13 @@ public sealed partial class TvpParityTests
     }
 
     [Fact]
-    public void Complete_executions_wait_signal_name_stays_nvarchar_and_casts_on_the_tvp_side()
+    public void Complete_executions_wait_signal_name_has_the_checkpoint_name_type_and_compares_uncast()
     {
         var column = Assert.Single(DeclaredColumns()["complete_executions"], c => c.Name == "wait_signal_name");
-        Assert.Equal("NVARCHAR(128)", column.Type);
+        Assert.Equal("VARCHAR(128)", column.Type);
 
         var sql = Emit.BaselineCodeChecksTests.ProvisionScript("mssql");
-        Assert.Contains(
-            "s.checkpoint_name = CAST(c.wait_signal_name COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128))",
-            sql,
-            StringComparison.Ordinal
-        );
+        Assert.Contains("s.checkpoint_name = c.wait_signal_name", sql, StringComparison.Ordinal);
     }
 
     private static Dictionary<string, List<(string Name, string Type, bool Collated)>> DeclaredColumns()

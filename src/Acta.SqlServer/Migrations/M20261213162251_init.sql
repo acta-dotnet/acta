@@ -77,7 +77,7 @@ CREATE TABLE {{schema}}.definitions (
     definition_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     definition_status_code tinyint NOT NULL,
     definition_hash varchar(128) NOT NULL,
-    created_deployment_version varchar(128) NOT NULL,
+    created_deployment_version varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     input_type_name nvarchar(512) NOT NULL,
     input_format_id tinyint NOT NULL,
     input_format_name varchar(128) NOT NULL,
@@ -525,7 +525,7 @@ CREATE TABLE {{schema}}.workers (
     worker_ref uniqueidentifier NOT NULL,
     namespace_id int NOT NULL,
     worker_status_code tinyint NOT NULL,
-    deployment_version varchar(128) NOT NULL,
+    deployment_version varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     host_name nvarchar(256) NOT NULL,
     engine_version varchar(128) NULL,
     dotnet_version varchar(64) NULL,
@@ -604,7 +604,7 @@ EXEC(N'CREATE TYPE {{schema}}.complete_executions AS TABLE (
     reschedule_event_code    TINYINT        NULL,
     reschedule_delay_seconds INT            NULL,
     reschedule_resume_at_utc DATETIME2(3)   NULL,
-    wait_signal_name         NVARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    wait_signal_name         VARCHAR(128)   COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     handler_job_status_code  TINYINT        NULL,
     final_job_status_code    TINYINT        NULL,
     job_next_run_at_utc      DATETIME2(3)   NULL,
@@ -1530,7 +1530,7 @@ BEGIN
                         ON
                             s.job_id = x.job_id
                             AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-                            AND s.checkpoint_name = CAST(c.wait_signal_name COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128))
+                            AND s.checkpoint_name = c.wait_signal_name
                     OPTION (FORCE ORDER, LOOP JOIN);
 
                 /* A batch with a child takes its rows and the parents of those that can land in one job id order: in two ordered
@@ -2319,7 +2319,7 @@ BEGIN
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
         DECLARE @ns_id INT, @ns_status TINYINT, @def_id INT, @def_priority SMALLINT;
         DECLARE @def_event_recording TINYINT, @def_status TINYINT, @def_tenant_req TINYINT;
-        DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr VARCHAR(64), @parent_tenant INT;
+        DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr NVARCHAR(64), @parent_tenant INT;
         DECLARE @existing_id BIGINT, @existing_ref UNIQUEIDENTIFIER, @existing_tenant INT, @job_id BIGINT;
         DECLARE @lane VARCHAR(128), @lane_id BIGINT, @lane_position BIGINT, @ancestor_lane_hits INT;
 
@@ -5055,14 +5055,15 @@ BEGIN
                     '{"kind":"'
                     + CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ THEN 'child' ELSE 'signal' END
                     + '","name":"'
-                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes. It also writes a slash as \/, which
-                    -- the other providers do not, and a map child's name holds one.
+                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes: the cast names a UTF-8 collation, or
+                    -- a key outside the database's code page is lost. It also writes a slash as \/, which the other
+                    -- providers do not, and a map child's name holds one.
                     + CAST(
                         REPLACE(
                             STRING_ESCAPE(COALESCE(ch.idempotency_key COLLATE DATABASE_DEFAULT, @p_checkpoint_name), 'json'),
                             '\/',
                             '/'
-                        ) AS VARCHAR(1024)
+                        ) COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(1024)
                     )
                     -- Only a child wait whose child is still stored carries its ref.
                     + COALESCE('","child":"job_' + LOWER(REPLACE(CONVERT(CHAR(36), ch.job_ref), '-', '')), '')
@@ -5499,7 +5500,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261212151302_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261213162251_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261212151302_init', {{content_hash}});
+VALUES ('M20261213162251_init', {{content_hash}});
 GO

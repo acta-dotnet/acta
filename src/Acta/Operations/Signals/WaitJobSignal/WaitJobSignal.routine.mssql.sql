@@ -162,14 +162,15 @@ BEGIN
                     '{"kind":"'
                     + CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ THEN 'child' ELSE 'signal' END
                     + '","name":"'
-                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes. It also writes a slash as \/, which
-                    -- the other providers do not, and a map child's name holds one.
+                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes: the cast names a UTF-8 collation, or
+                    -- a key outside the database's code page is lost. It also writes a slash as \/, which the other
+                    -- providers do not, and a map child's name holds one.
                     + CAST(
                         REPLACE(
                             STRING_ESCAPE(COALESCE(ch.idempotency_key COLLATE DATABASE_DEFAULT, @p_checkpoint_name), 'json'),
                             '\/',
                             '/'
-                        ) AS VARCHAR(1024)
+                        ) COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(1024)
                     )
                     -- Only a child wait whose child is still stored carries its ref.
                     + COALESCE('","child":"job_' + LOWER(REPLACE(CONVERT(CHAR(36), ch.job_ref), '-', '')), '')

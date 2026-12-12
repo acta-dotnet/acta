@@ -217,7 +217,7 @@ BEGIN
                         ON
                             s.job_id = x.job_id
                             AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-                            AND s.checkpoint_name = CAST(c.wait_signal_name COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128))
+                            AND s.checkpoint_name = c.wait_signal_name
                     OPTION (FORCE ORDER, LOOP JOIN);
 
                 /* A batch with a child takes its rows and the parents of those that can land in one job id order: in two ordered

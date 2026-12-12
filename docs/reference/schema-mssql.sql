@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261212151302_init has no upgrade path: provision a new one.
+-- init migration other than M20261213162251_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261212151302_init')
+    WHERE name NOT IN ('M20261213162251_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261212151302_init =====
+-- ===== BEGIN M20261213162251_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -148,7 +148,7 @@ CREATE TABLE acta.definitions (
     definition_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     definition_status_code tinyint NOT NULL,
     definition_hash varchar(128) NOT NULL,
-    created_deployment_version varchar(128) NOT NULL,
+    created_deployment_version varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     input_type_name nvarchar(512) NOT NULL,
     input_format_id tinyint NOT NULL,
     input_format_name varchar(128) NOT NULL,
@@ -596,7 +596,7 @@ CREATE TABLE acta.workers (
     worker_ref uniqueidentifier NOT NULL,
     namespace_id int NOT NULL,
     worker_status_code tinyint NOT NULL,
-    deployment_version varchar(128) NOT NULL,
+    deployment_version varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     host_name nvarchar(256) NOT NULL,
     engine_version varchar(128) NULL,
     dotnet_version varchar(64) NULL,
@@ -675,7 +675,7 @@ EXEC(N'CREATE TYPE acta.complete_executions AS TABLE (
     reschedule_event_code    TINYINT        NULL,
     reschedule_delay_seconds INT            NULL,
     reschedule_resume_at_utc DATETIME2(3)   NULL,
-    wait_signal_name         NVARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    wait_signal_name         VARCHAR(128)   COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     handler_job_status_code  TINYINT        NULL,
     final_job_status_code    TINYINT        NULL,
     job_next_run_at_utc      DATETIME2(3)   NULL,
@@ -1601,7 +1601,7 @@ BEGIN
                         ON
                             s.job_id = x.job_id
                             AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-                            AND s.checkpoint_name = CAST(c.wait_signal_name COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(128))
+                            AND s.checkpoint_name = c.wait_signal_name
                     OPTION (FORCE ORDER, LOOP JOIN);
 
                 /* A batch with a child takes its rows and the parents of those that can land in one job id order: in two ordered
@@ -2390,7 +2390,7 @@ BEGIN
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
         DECLARE @ns_id INT, @ns_status TINYINT, @def_id INT, @def_priority SMALLINT;
         DECLARE @def_event_recording TINYINT, @def_status TINYINT, @def_tenant_req TINYINT;
-        DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr VARCHAR(64), @parent_tenant INT;
+        DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr NVARCHAR(64), @parent_tenant INT;
         DECLARE @existing_id BIGINT, @existing_ref UNIQUEIDENTIFIER, @existing_tenant INT, @job_id BIGINT;
         DECLARE @lane VARCHAR(128), @lane_id BIGINT, @lane_position BIGINT, @ancestor_lane_hits INT;
 
@@ -5126,14 +5126,15 @@ BEGIN
                     '{"kind":"'
                     + CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ THEN 'child' ELSE 'signal' END
                     + '","name":"'
-                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes. It also writes a slash as \/, which
-                    -- the other providers do not, and a map child's name holds one.
+                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes: the cast names a UTF-8 collation, or
+                    -- a key outside the database's code page is lost. It also writes a slash as \/, which the other
+                    -- providers do not, and a map child's name holds one.
                     + CAST(
                         REPLACE(
                             STRING_ESCAPE(COALESCE(ch.idempotency_key COLLATE DATABASE_DEFAULT, @p_checkpoint_name), 'json'),
                             '\/',
                             '/'
-                        ) AS VARCHAR(1024)
+                        ) COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(1024)
                     )
                     -- Only a child wait whose child is still stored carries its ref.
                     + COALESCE('","child":"job_' + LOWER(REPLACE(CONVERT(CHAR(36), ch.job_ref), '-', '')), '')
@@ -5570,11 +5571,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261212151302_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261213162251_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261212151302_init', NULL);
+VALUES ('M20261213162251_init', NULL);
 GO
--- ===== END M20261212151302_init =====
+-- ===== END M20261213162251_init =====
 GO
 COMMIT TRANSACTION;
 GO

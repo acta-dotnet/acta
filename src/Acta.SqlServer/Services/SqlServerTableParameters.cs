@@ -116,7 +116,7 @@ internal static class SqlServerTableParameters
         new("reschedule_event_code", SqlDbType.TinyInt),
         new("reschedule_delay_seconds", SqlDbType.Int),
         new("reschedule_resume_at_utc", SqlDbType.DateTime2),
-        new("wait_signal_name", SqlDbType.NVarChar, 128),
+        new("wait_signal_name", SqlDbType.VarChar, 128),
         new("handler_job_status_code", SqlDbType.TinyInt),
         new("final_job_status_code", SqlDbType.TinyInt),
         new("job_next_run_at_utc", SqlDbType.DateTime2),

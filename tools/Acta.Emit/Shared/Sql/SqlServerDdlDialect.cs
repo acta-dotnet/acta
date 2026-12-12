@@ -223,7 +223,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 reschedule_event_code    TINYINT        NULL,
                 reschedule_delay_seconds INT            NULL,
                 reschedule_resume_at_utc DATETIME2(3)   NULL,
-                wait_signal_name         NVARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+                wait_signal_name         VARCHAR(128)   COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 handler_job_status_code  TINYINT        NULL,
                 final_job_status_code    TINYINT        NULL,
                 job_next_run_at_utc      DATETIME2(3)   NULL,

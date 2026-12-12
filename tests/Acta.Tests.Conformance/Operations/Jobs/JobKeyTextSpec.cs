@@ -19,7 +19,7 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
     Area = "Enqueue",
     Contract = "A key in any script is stored whole and compared exactly: two keys that differ in one character are two jobs, two locks and two alerts."
 )]
-[Deploys("add-numbers")]
+[Deploys("add-numbers", "job-parent-try-wait-foreign-job")]
 public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<JobKeyTextSpec>>
 {
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
@@ -81,6 +81,53 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         async Task<long[]> Correlated(string filter) =>
             [.. (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, CorrelationKey: filter), ct)).Items.Select(j => j.JobId)];
+    }
+
+    [Fact(DisplayName = "A child enqueued by its parent's id takes the parent's correlation key of 64 units whole")]
+    public async Task A_child_inherits_a_correlation_key_in_any_script_whole()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (correlation, _) = Pair(NameSyntax.DefaultMaxLength);
+        var parent = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), CorrelationKey: correlation),
+            ct
+        );
+
+        var child = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), ParentJobId: parent.JobId), ct);
+
+        Assert.Equal(correlation, (await Jobs.GetAsync(JobLookup.ById(child.JobId), ct))!.CorrelationKey);
+    }
+
+    [Fact(DisplayName = "An expired wait on a child names the child's key of 128 units whole in its event")]
+    public async Task An_expired_child_wait_names_a_key_in_any_script_whole()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (name, _) = Pair(IdempotencyKey.MaxLength);
+
+        // A handler names its own children in kebab-case; a key in any script reaches a child through the parent id of a
+        // request, so the parent learns of that child from its input.
+        var parent = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, "job-parent-try-wait-foreign-job", JobPayload.Json(new TryWaitForeignStart(0, default))),
+            ct
+        );
+        var child = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), IdempotencyKey: name, ParentJobId: parent.JobId),
+            ct
+        );
+        await Jobs.UpdateInputAsync(
+            parent.JobRef,
+            JobPayload.Json(new TryWaitForeignStart(child.JobId, child.JobRef)),
+            "the child to wait for",
+            ct: ct
+        );
+        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+
+        await Scenarios.ChildTimeoutSpec.ExpireChildWaitAsync(Db, parent.JobId, child.JobId, ct);
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+
+        var expired = await ReadSingleEventAsync(parent.JobId, EventCode.JobWaitExpired, ct);
+        Assert.Equal($"The wait for child '{name}' expired.", expired.EventMessage);
+        Assert.Equal(name, EventDetail(expired, "name"));
     }
 
     [Fact(DisplayName = "A batch keeps keys of 128 units that differ in the last character apart, and matches a stored one")]
