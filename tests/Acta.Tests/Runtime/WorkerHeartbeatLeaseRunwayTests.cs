@@ -218,6 +218,21 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     }
 
     [Fact]
+    public async Task An_answered_beat_ends_the_silence_and_one_that_throws_does_not()
+    {
+        var unanswered = Heartbeat(WorkerStore(_ => throw new InvalidOperationException("synthetic transient worker-store fault")));
+        var answered = Heartbeat(WorkerStore(_ => null));
+        Assert.Null(answered.Silence);
+
+        Assert.False(await unanswered.TickAsync(TestContext.Current.CancellationToken));
+        Assert.True(await answered.TickAsync(TestContext.Current.CancellationToken));
+
+        // The host's health check reads this: a worker whose beats all fail never looks alive.
+        Assert.Null(unanswered.Silence);
+        Assert.NotNull(answered.Silence);
+    }
+
+    [Fact]
     public async Task Worker_heartbeat_renews_a_held_lock_in_the_same_call()
     {
         var held = new LockToken(LockKindCode.Lock, "orders.a", 0, Guid.NewGuid());

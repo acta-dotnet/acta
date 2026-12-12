@@ -95,6 +95,8 @@
          without an explicit reference. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <!-- The host's health check joins .NET's own list of checks; ASP.NET Core carries this package already. -->
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
     <!-- Cron parsing for recurring schedules (6-field seconds support). Used by

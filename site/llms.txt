@@ -726,6 +726,12 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
   correlation key stores its own span's traceparent as that key and a child inherits its parent's, so a job tree is
   one trace; a key you set is kept, and each attempt of that job then starts a trace of its own. Nothing is made or
   stored until the source is listened to.
+- Health: `builder.Services.AddActaHealthChecks();` adds one check, `acta`, to .NET's health checks, which the app
+  maps with `app.MapHealthChecks("/health")`. It is Healthy while work moves; Degraded when a job is due and no worker
+  is alive, the oldest due job has waited over a minute with nothing executing or over five minutes, or a schedule is
+  more than five minutes overdue; Unhealthy when the database does not answer or a worker of this host stopped
+  heartbeating. Use it for readiness, never liveness: `AddActaHealthChecks(tags: ["ready"])`, and
+  `failureStatus: HealthStatus.Degraded` keeps a web app serving while its jobs database is away.
 
 ## Show jobs on your own screen
 

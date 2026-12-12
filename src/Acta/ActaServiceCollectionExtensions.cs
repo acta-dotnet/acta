@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -76,6 +77,35 @@ public static class ActaServiceCollectionExtensions
         AddHost(services, builder, hub);
 
         return services;
+    }
+
+    /// <summary>
+    /// Adds Acta's health check, named <c>acta</c>, to the host's health checks and returns their builder: Healthy
+    /// while work moves, Degraded when it does not, and failed when the ledger does not answer or a worker of this
+    /// host stopped heartbeating. A failure reports <paramref name="failureStatus"/>, Unhealthy when null, and
+    /// <paramref name="tags"/> are the check's tags, for an endpoint that filters by them.
+    /// </summary>
+    public static IHealthChecksBuilder AddActaHealthChecks(
+        this IServiceCollection services,
+        HealthStatus? failureStatus = null,
+        IEnumerable<string>? tags = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return services
+            .AddHealthChecks()
+            .Add(
+                new HealthCheckRegistration(
+                    ActaHealthCheck.Name,
+                    sp => new ActaHealthCheck(
+                        sp.GetRequiredService<IJobs>(),
+                        sp.GetServices<WorkerRuntime>(),
+                        sp.GetRequiredService<IOptions<JobsOptions>>()
+                    ),
+                    failureStatus,
+                    tags
+                )
+            );
     }
 
     /// <summary>

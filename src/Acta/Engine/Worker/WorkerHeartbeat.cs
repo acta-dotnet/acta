@@ -34,6 +34,22 @@ internal sealed class WorkerHeartbeat(
     private DateTime? _definitionsModifiedAtUtc;
     private readonly ActaLog.NonThrowingLogger _log = new(log);
 
+    // Stopwatch timestamp of the last beat the store answered, or of the loop's start; zero before either.
+    private long _answeredAt;
+
+    /// <summary>
+    /// How long since the store last answered a beat, or since the loop began with none answered yet; null before
+    /// either. The host's health check reads it.
+    /// </summary>
+    public TimeSpan? Silence
+    {
+        get
+        {
+            var answeredAt = Volatile.Read(ref _answeredAt);
+            return answeredAt == 0 ? null : Stopwatch.GetElapsedTime(answeredAt);
+        }
+    }
+
     /// <summary>
     /// Set once when the runtime begins a graceful drain. Every subsequent lease refresh then flips
     /// the worker Active to Draining (idempotent once Draining), so the draining phase is visible
@@ -50,6 +66,7 @@ internal sealed class WorkerHeartbeat(
 
     public async Task RunAsync(CancellationToken ct)
     {
+        Volatile.Write(ref _answeredAt, Stopwatch.GetTimestamp());
         try
         {
             // Immediate first tick: stamps last_seen at startup instead of waiting out the first
@@ -202,7 +219,13 @@ internal sealed class WorkerHeartbeat(
                 _definitionsModifiedAtUtc = definitionsModifiedAtUtc;
             }
 
-            return live is not null;
+            if (live is null)
+            {
+                return false;
+            }
+
+            Volatile.Write(ref _answeredAt, Stopwatch.GetTimestamp());
+            return true;
         }
         finally
         {

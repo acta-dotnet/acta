@@ -1008,6 +1008,18 @@ builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddSource("Ac
 - The link is the job's correlation key. An enqueue that sets none stores its own span's traceparent there, and a child job inherits its parent's key, so a whole job tree is one trace. `o.CorrelationKey("order-1042")` keeps your key instead, and each attempt of that job then starts a trace of its own.
 - Nothing is made or stored until the source is listened to. [Traces](./operator-guide.md#traces) lists the spans and their attributes.
 
+### Health check
+
+```csharp
+builder.Services.AddActaHealthChecks();
+
+var app = builder.Build();
+app.MapHealthChecks("/health");
+```
+
+- `AddActaHealthChecks()` adds Acta's check, named `acta`, to the application's .NET health checks and returns their builder, so the application's own checks chain after it. It is Healthy while work moves, Degraded when it does not, and Unhealthy when the database does not answer or a worker of this host stopped heartbeating.
+- Keep it off a liveness probe. `AddActaHealthChecks(tags: ["ready"])` tags it for a readiness endpoint, and `failureStatus: HealthStatus.Degraded` keeps a web application in rotation while its jobs database is away. [Health check](./operator-guide.md#health-check) lists the levels and what each run reads.
+
 ## Transactional enqueue and the external outbox
 
 When a business change and an enqueue must commit or roll back together, use the direct transactional enqueue if the business data and the Acta ledger share one database, and the external outbox if they do not. With EF Core, either one is a job staged on the context, and the context's registration picks which. Neither makes execution exactly-once: handlers still own the idempotency of their side effects.

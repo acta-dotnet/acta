@@ -975,6 +975,26 @@ misspelled.
 - What a handler traces itself, an HTTP call or a query, sits under its attempt or its step.
 - The system jobs (`sys.outbox`, `sys.alerts`, `sys.retention`) make no attempt or step spans, and neither claims, heartbeats nor completion writes make any.
 
+### Health check
+
+`builder.Services.AddActaHealthChecks();` adds one check, named `acta`, to the host's .NET health checks, which the
+application maps as it maps any other: `app.MapHealthChecks("/health")`. Each run is one overview read, the read
+behind the dashboard's first page, for each namespace the host runs a worker for, or one of the whole ledger on a
+host that runs none.
+
+| Level | When |
+| --- | --- |
+| Unhealthy | The ledger did not answer the read, or a worker of this host has gone more than two heartbeat intervals with no answered beat. |
+| Degraded | Work is not moving: a job is due and no worker is alive, the oldest due job has waited over a minute with nothing executing or over five minutes, or a schedule is more than five minutes overdue. |
+| Healthy | Neither. |
+
+- The check describes the engine and is not a kill switch. A probe that restarts a host on Unhealthy takes it down for a database outage no restart cures, so put the check on a readiness endpoint, never a liveness one: `AddActaHealthChecks(tags: ["ready"])` and a tag predicate on the endpoint. `AddActaHealthChecks(failureStatus: HealthStatus.Degraded)` reports both failures as Degraded, for a web application that keeps serving while its jobs database is away.
+- A host that runs no worker, one that only enqueues, is never Unhealthy for having none, and a job that waits for a later time with no worker alive is no stall.
+- A hub, which has no ledger of its own, is Healthy and reads nothing. The check covers the host's own ledger and none of its peers.
+- The result's data are the overview's numbers under their HTTP names (`readyCount`, `oldestReadyAgeSeconds`, `executingCount`, `failedCount`, `unresolvedAlertCount` and the rest), summed over the host's namespaces, an age the longest. Failed jobs and open alerts are data and move no level: [alerting](#alerting) acts on them.
+- Nothing is cached: every probe is that one read, whose cost grows with the due backlog and the failed count. Probe every few seconds, not many times a second.
+- A suspended namespace admits no schedule, so its overdue schedules read as Degraded until it is resumed.
+
 ### Retention
 
 Set retention long enough for audit, incident response, and late restarts; the rules are in [Retention](#retention).

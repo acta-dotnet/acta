@@ -128,6 +128,9 @@ internal sealed class WorkerRuntime
 
     public IReadOnlyDictionary<string, int> RegisteredNamespaceIds => _context.RegisteredNamespaceIds;
 
+    /// <summary>This worker's <see cref="WorkerHeartbeat.Silence"/>.</summary>
+    public TimeSpan? HeartbeatSilence => _heartbeat.Silence;
+
     public Task InitializeAsync(CancellationToken ct, bool debug = false) => _initializer.InitializeAsync(ct, debug);
 
     /// <summary>
