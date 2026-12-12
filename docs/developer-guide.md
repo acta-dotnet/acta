@@ -998,6 +998,16 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - The raw `EnqueueJobRequest` enqueue answers a `JobHandle` too; the batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.
 - To start work as the app starts, enqueue from an `IHostedService` registered after `UseActa`. Hosted services start in the order they were registered, and the one `UseActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one. Every instance and every restart runs that line, so give it an idempotency key: `IdempotencyKey.PerDay("import-catalogue", "startup")` for work wanted once a day.
 
+### Traces
+
+```csharp
+builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddSource("Acta"));
+```
+
+- With the `Acta` source in the application's tracing, a job enqueued inside a request is part of that request's trace: `enqueue ship-order`, under it one `execute ship-order` for each attempt, and under an attempt one `step charge-card` for each step whose body ran. What the handler traces itself, an HTTP call or a query, sits under its attempt or its step.
+- The link is the job's correlation key. An enqueue that sets none stores its own span's traceparent there, and a child job inherits its parent's key, so a whole job tree is one trace. `o.CorrelationKey("order-1042")` keeps your key instead, and each attempt of that job then starts a trace of its own.
+- Nothing is made or stored until the source is listened to. [Traces](./operator-guide.md#traces) lists the spans and their attributes.
+
 ## Transactional enqueue and the external outbox
 
 When a business change and an enqueue must commit or roll back together, use the direct transactional enqueue if the business data and the Acta ledger share one database, and the external outbox if they do not. With EF Core, either one is a job staged on the context, and the context's registration picks which. Neither makes execution exactly-once: handlers still own the idempotency of their side effects.

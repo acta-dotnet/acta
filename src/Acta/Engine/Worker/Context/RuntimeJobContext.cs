@@ -81,6 +81,8 @@ internal sealed partial class RuntimeJobContext(
 
     private protected override bool IsFenced => Fenced;
 
+    private protected override string? CorrelationKey => job.CorrelationKey;
+
     private protected override bool IsNonRetryable(Exception exception) =>
         _nonRetryableExceptions.Matches(exception, JobName, CancellationToken.IsCancellationRequested);
 

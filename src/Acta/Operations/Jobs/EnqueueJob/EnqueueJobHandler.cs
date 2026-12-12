@@ -57,9 +57,21 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
         (request, var row) = JobEnqueue.Prepare(request, nameof(request), _maxInlinePayloadBytes);
         var jobRef = command.JobRef ?? JobRef.New().Value;
 
-        return command.Batch is { } batch && BatcherFor(row) is { } batcher
-            ? await batcher.EnqueueAsync(new EnqueueJobPending(request, row, jobRef, this, batch), ct)
-            : await WriteAsync(request, row, jobRef, command.Transaction, command.ParentFence, ct);
+        using var span = JobTrace.StartEnqueue(ref row, byParent: command.ParentFence is not null, session.LedgerName);
+        try
+        {
+            var response =
+                command.Batch is { } batch && BatcherFor(row) is { } batcher
+                    ? await batcher.EnqueueAsync(new EnqueueJobPending(request, row, jobRef, this, batch), ct)
+                    : await WriteAsync(request, row, jobRef, command.Transaction, command.ParentFence, ct);
+            span?.SetTag(JobTrace.JobRefTag, response.JobRef.ToString());
+            return response;
+        }
+        catch (Exception ex) when (span is not null)
+        {
+            JobTrace.Fail(span, ex);
+            throw;
+        }
     }
 
     /// <summary>

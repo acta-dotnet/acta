@@ -69,7 +69,16 @@ internal sealed class EnqueueJobsHandler(
             jobRefs[i] = command.JobRefs?[i] ?? JobRef.New().Value;
         }
 
-        return await WritePreparedAsync(prepared, rows, jobRefs, command.Transaction, command.ParentFence, ct);
+        using var span = JobTrace.StartEnqueue(rows, byParent: command.ParentFence is not null, session.LedgerName);
+        try
+        {
+            return await WritePreparedAsync(prepared, rows, jobRefs, command.Transaction, command.ParentFence, ct);
+        }
+        catch (Exception ex) when (span is not null)
+        {
+            JobTrace.Fail(span, ex);
+            throw;
+        }
     }
 
     /// <summary>

@@ -719,6 +719,13 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
   time or its signal, and `explain` names what it waits for. A caller's wait timeout stops only the
   wait; the job keeps running.
 - The dashboard at `/acta` shows the same job, and `GET /acta/api/v1/jobs/{jobRef}` answers it as JSON; `GET /acta/api/v1/jobs/{jobRef}/detail` answers what the job page shows in one read, its explain included. No read but `/input`, `/result` and `/checkpoints/{checkpointKind}/{checkpointName}/value` carries a payload's body; the others state its format and size.
+- Traces: add the activity source `Acta` to the app's OpenTelemetry tracing,
+  `builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddSource("Acta"))`, and a job enqueued inside a
+  request is part of that request's trace: `enqueue <job>`, under it one `execute <job>` for each attempt, and under an
+  attempt one `step <name>` for each step whose body ran, each carrying `acta.job.ref`. An enqueue that sets no
+  correlation key stores its own span's traceparent as that key and a child inherits its parent's, so a job tree is
+  one trace; a key you set is kept, and each attempt of that job then starts a trace of its own. Nothing is made or
+  stored until the source is listened to.
 
 ## Show jobs on your own screen
 

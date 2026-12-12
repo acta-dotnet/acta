@@ -130,8 +130,9 @@ internal sealed class JobEntity : IEntity<long>
     public string? IdempotencyKey { get; init; }
 
     /// <summary>
-    /// Opaque correlation key threading related jobs across systems: a W3C trace id or a caller's own
-    /// custom value, a case-sensitive key like the idempotency key. At most 64 chars; null = uncorrelated.
+    /// Correlation key threading related jobs across systems, a case-sensitive key like the idempotency key: the
+    /// caller's own value, or the W3C traceparent of the job's enqueue span, which a traced application that gives
+    /// no key stores. A child given none inherits its parent's. At most 64 chars; null = uncorrelated.
     /// </summary>
     [DbColumn("correlation_key", DbKind.UnicodeString, Size = 64, CaseExact = true)]
     public string? CorrelationKey { get; init; }

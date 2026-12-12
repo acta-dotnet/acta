@@ -263,7 +263,16 @@ internal sealed class WorkerExecutor(
                     if (completion is null)
                     {
                         invoked = true;
+                        using var span = JobTrace.StartExecute(job, namespaceName, descriptor.JobName);
                         completion = await _invocation.InvokeAsync(attemptScope.ServiceProvider, descriptor, job, jobContext, hostCt);
+                        if (span is not null && completion is not null)
+                        {
+                            span.SetTag(JobTrace.OutcomeTag, WorkerFinalizer.OutcomeTag(completion));
+                            if (completion.Outcome == CompletionKind.Failed)
+                            {
+                                JobTrace.Fail(span, completion.HandlerException, completion.ReasonMessage ?? completion.Reason);
+                            }
+                        }
                     }
                 }
                 finally

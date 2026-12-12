@@ -81,7 +81,7 @@ internal static class OutboxStaging
                 InputFormatId: normalized.Input.Format.Id,
                 Input: normalized.Input.IsNone ? null : normalized.Input.Data.ToArray(),
                 IdempotencyKey: normalized.IdempotencyKey,
-                CorrelationKey: normalized.CorrelationKey,
+                CorrelationKey: normalized.CorrelationKey ?? JobTrace.CallerTraceparent(),
                 ConcurrencyKey: normalized.ConcurrencyKey,
                 Lane: normalized.Lane,
                 PriorityCode: normalized.Priority is { } priority ? (byte)priority : null,

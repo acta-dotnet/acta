@@ -3374,6 +3374,18 @@
 - **Guarantees:**
   - The admitted attempt records the delay, the continuation after a sleep does not, and the next firing records again
 
+### A job's enqueue, attempts and steps are spans of one trace
+- **Contract:** With a listener on the Acta activity source, a job's enqueue, attempts and steps are spans of one trace, linked by the traceparent its correlation key stores.
+- **Guarantees:**
+  - A root job stores its enqueue span's traceparent, and its attempt, its step and its child's attempt join that trace
+  - A child of a job that has no correlation key stores its own enqueue span's traceparent
+  - A job enqueued with its own correlation key keeps it, and its attempt starts a trace of its own
+  - A step that fails marks its span and its attempt's span Error, each with the exception
+  - A batch is one span, named for the job its rows share, whose traceparent every row stores
+  - A job staged in an outbox stores its caller's traceparent, and the relay's enqueue of it leaves no span of its own
+  - A system job's attempt and its steps leave no span
+  - With no listener on the source, an enqueue inside a trace stores no correlation key
+
 ## Test ORM
 
 ### IDbSession insert/update-only/delete round-trip on every provider

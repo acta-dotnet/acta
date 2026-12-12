@@ -951,6 +951,30 @@ seconds for the two lags that can run to hours, `acta.alerts.lag` and `acta.sche
 | `acta.schedule.stale` | group | Plan groups another writer moved first; each replans. |
 | `acta.firing.start.delay` | ms | Time from a firing's admission to the first attempt that ran it, tagged by job name too. |
 
+### Traces
+
+Acta makes its spans on one .NET activity source, `Acta`: add it to an OpenTelemetry pipeline with `AddSource("Acta")`.
+Until something listens to the source Acta makes no span and stores no traceparent. The name matches in any case,
+and any other name listens to nothing without an error, so spans that never appear mean the line is missing or
+misspelled.
+
+| Span | Kind | When | Parent |
+| --- | --- | --- | --- |
+| `enqueue <job name>` | Producer | An enqueue made inside a trace, or one that starts a trace. A batch is one span with `acta.job.count`, named `enqueue` alone when its jobs differ. | The caller's span. |
+| `execute <job name>` | Consumer | Each attempt whose handler runs, from the handler's start to its end. | The span the job's correlation key names. None when the key is not a traceparent: the attempt starts a trace. |
+| `step <step name>` | Internal | Each step whose body runs, through the write that records its result. A step answered from its record makes none. | The attempt's span, or one the handler opened. |
+
+- The link from an enqueue to its attempts is the job's correlation key. A job enqueued with no key stores the traceparent of its enqueue span as that key (`00-<trace id>-<span id>-<flags>`), and a child given no key inherits its parent's. So a job tree is one trace: every attempt in it, a retry's and a child's included, is a child of the root's enqueue span, and a jobs list filtered by that key finds every job that inherited it.
+- What that stores: in a traced application each job with no key of its own holds a 55-character key and one entry in `ix_jobs_correlation_key`, on `jobs` alone; an untraced application stores nothing. Acta references no OpenTelemetry package: the application's own tracing setup is where the source is added.
+- A child of a job that has no key, such as a job a schedule created, stores its own enqueue span's traceparent, so it and its children join the trace of the attempt that enqueued it.
+- A correlation key the application gives is kept, and each attempt of that job starts a trace of its own.
+- A job staged in an outbox stores the traceparent of the span it was staged under, since the relay enqueues it later, and its attempts run under that span.
+- A span of one job carries `acta.job.ref`, `acta.job.name`, `acta.namespace` and, on a named ledger, `acta.ledger`. A batch's span carries `acta.job.count` in place of the ref, and the name and the namespace only when all its jobs share them. An attempt adds `acta.execution.number` and `acta.outcome`, one of the outcomes `acta.executions` counts, and a step adds `acta.step.name`. All but `acta.outcome` and an enqueue's `acta.job.ref` are set as the span starts, where a sampler reads them.
+- A failed attempt and a failed step have the status Error and record the exception.
+- Under a parent-based sampler, OpenTelemetry's default, an attempt follows the sampling decision of the trace that enqueued its job.
+- What a handler traces itself, an HTTP call or a query, sits under its attempt or its step.
+- The system jobs (`sys.outbox`, `sys.alerts`, `sys.retention`) make no attempt or step spans, and neither claims, heartbeats nor completion writes make any.
+
 ### Retention
 
 Set retention long enough for audit, incident response, and late restarts; the rules are in [Retention](#retention).

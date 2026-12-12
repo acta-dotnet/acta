@@ -858,6 +858,18 @@ operator's index maps a log field, so both outlive the release that introduced t
   and execution number are deliberately absent from metrics and live on the log scope and traces
   instead. `ActaMetricsTests` pins instrument names, tag keys, and tag values.
 
+### Telemetry: spans
+
+- **The activity source is `Acta`**, as the meter is, because a consumer types it into `AddSource`.
+- **A span is named verb, then the name of what it acts on**: `enqueue <job name>`, `execute <job name>`,
+  `step <step name>`.
+- **Attributes are lowercase, dot-separated, and `acta.` prefixed, the subject before its property**:
+  `acta.job.ref`, `acta.job.name`, `acta.step.name`, `acta.execution.number`. A span attribute may be
+  high-cardinality, which a metric tag may not: every span of one job carries its ref.
+- **`acta.outcome` takes the outcome values of `acta.executions`**, so a trace and a metric name an ending by
+  one word.
+- `JobTraceSpec` pins span names, kinds, parents, and attributes.
+
 ### Telemetry: structured log fields
 
 Every field Acta logs is a mapped field in an operator's index for as long as the index lives. So a field has one meaning everywhere or it does not exist, it carries the `Acta` prefix so no application field can clash with it in type or meaning, and it has one type: `long` for a number an operator charts, `string` for everything else.
@@ -980,7 +992,7 @@ Definitions the boxes rest on: a worker is one process runtime registered for on
 
 ### The other folders
 
-- `Domain/`: what Acta is made of. Every type outside an operation that is public, or that code outside `Operations/` names, sits in `Domain/<Group>/` for the group it belongs to: refs, lookups, enqueue options and builders, exceptions, each group's control response interface, the claim and completion types, schedule math, and the rows the engine reads. What spans groups, `IControlResponse`, `ControlAction` and `ActaException`, sits at its root. `Domain/Codes/` holds the persisted code families with the code attributes and manifests that declare them.
+- `Domain/`: what Acta is made of. Every type outside an operation that is public, or that code outside `Operations/` names, sits in `Domain/<Group>/` for the group it belongs to: refs, lookups, enqueue options and builders, exceptions, each group's control response interface, the claim and completion types, schedule math, the rows the engine reads, and `JobTrace`, the activity source, which the enqueue operations and the worker both name. What spans groups, `IControlResponse`, `ControlAction` and `ActaException`, sits at its root. `Domain/Codes/` holds the persisted code families with the code attributes and manifests that declare them.
 - `Handlers/`: the handler API: `JobContext`, the job attributes, backoff and rate-limit specs, steps, waits, locks, children, and their outcomes.
 - `Configuration/`: `JobsOptions`, `SqlProviderOptions`, and the options validator.
 - `Payloads/`: `JobPayload`, the payload formats, and the serializers and their registry.

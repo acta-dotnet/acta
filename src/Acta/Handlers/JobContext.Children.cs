@@ -197,6 +197,12 @@ public abstract partial class JobContext
             );
     }
 
+    /// <summary>
+    /// This job's correlation key, which a child enqueued with none of its own is given: the enqueue then knows a child
+    /// that still has none inherits none.
+    /// </summary>
+    private protected virtual string? CorrelationKey => null;
+
     private JobEnqueueOptions BuildChildOptions(string name, Action<JobEnqueueOptionsBuilder>? configure)
     {
         JobEnqueueOptions? configured = null;
@@ -211,7 +217,7 @@ public abstract partial class JobContext
         {
             JobNamespace = configured?.JobNamespace,
             IdempotencyKey = name,
-            CorrelationKey = configured?.CorrelationKey,
+            CorrelationKey = configured?.CorrelationKey ?? CorrelationKey,
             ConcurrencyKey = configured?.ConcurrencyKey,
             Lane = configured?.Lane,
             Priority = configured?.Priority,

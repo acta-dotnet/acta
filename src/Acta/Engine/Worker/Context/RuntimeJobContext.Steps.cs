@@ -222,6 +222,34 @@ internal sealed partial class RuntimeJobContext
                 throw new InvalidOperationException($"start_job_step returned an unknown outcome for job {JobRef.Bare}, step '{name}'.");
         }
 
+        using var span = JobTrace.StartStep(JobRef, JobNamespace, JobName, name);
+        try
+        {
+            return await InvokeStepAsync(name, body, storeResult, atMostOnce, start, ct);
+        }
+        catch (Exception ex)
+            when (span is not null
+                && ex is not (JobControlException or ExecutionFencedException)
+                && (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            )
+        {
+            // The step's own failure, by the rule InvokeStepAsync fails a body by.
+            JobTrace.Fail(span, ex);
+            throw;
+        }
+    }
+
+    /// <summary>Runs the body of a step that <see cref="RunStepImplAsync"/> started, and records its success.</summary>
+    [DebuggerDisableUserUnhandledExceptions]
+    private async Task<TResult> InvokeStepAsync<TResult>(
+        string name,
+        Func<StepContext, Task<TResult>> body,
+        bool storeResult,
+        bool atMostOnce,
+        StartJobStepResponse start,
+        CancellationToken ct
+    )
+    {
         // The stored started number, so a step an earlier execution began keeps the key it was begun under.
         var step = new StepContext(name, JobRef, start.StartedExecutionNumber);
         TResult value;

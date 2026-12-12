@@ -50,6 +50,10 @@ Acta 1.0.0 freezes the data model, persisted codes, stored names, serialized pay
 
 ### Additions
 
+- **OpenTelemetry traces:**
+  - Acta makes spans on the activity source `Acta`, which an application adds with `AddSource("Acta")`: `enqueue <job name>` for an enqueue, `execute <job name>` for each attempt whose handler runs, and `step <step name>` for each step whose body runs. Each carries `acta.job.ref`, `acta.job.name` and `acta.namespace`; an attempt adds `acta.execution.number` and `acta.outcome`, a step `acta.step.name`. A failed attempt or step has the status Error and records the exception.
+  - A job enqueued with no correlation key stores its enqueue span's traceparent as that key, children inherit it as they inherit any key, and each attempt is a child of the span the key names, so a job tree is one trace under the request that started it. A key the application gives is kept. A job staged in an outbox stores the traceparent of the span it was staged under. Nothing is made or stored until the source is listened to, and the system jobs make no spans. The operator guide's "Traces" lists the rules.
+
 - **Developer experience and embedded hosting:**
   - `ActaHost.StartAsync(...)`, `SqliteActaExtensions.OpenSqliteAsync(...)`, `SqliteActaExtensions.OpenSqliteEphemeralAsync(...)`, `IActaBuilder.UseSqliteFile(...)`, and opt-in `IActaBuilder.AddCli()` reduce boilerplate for embedded single-process hosts and tools.
   - `[JobContract("namespace", "job-name")]` (`JobContractAttribute`) registers a source-generated, Native AOT-safe contract via `JobManifestRegistry.RegisterContract(...)` so enqueue-only hosts can enqueue typed inputs without referencing worker assemblies.
