@@ -31,6 +31,12 @@ internal sealed class CutProxy : IAsyncDisposable
             builder.Host = "127.0.0.1";
             builder.Port = port;
             builder.LoadBalanceHosts = false;
+            // The relay answers on loopback with the server's own certificate, which names the server and not
+            // loopback: a connection that checks the name checks the chain alone through the relay.
+            if (builder.SslMode == SslMode.VerifyFull)
+            {
+                builder.SslMode = SslMode.VerifyCA;
+            }
             ConnectionString = builder.ToString();
         }
         else

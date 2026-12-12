@@ -633,6 +633,31 @@ public sealed class RecoveryTests : IDisposable
         return bundle;
     }
 
+    [Fact]
+    public void The_report_names_an_external_server_by_its_description_and_else_by_its_host()
+    {
+        string Rendered(Dictionary<string, string> specs)
+        {
+            var plan = Protocol.Plan("quick", ["pg"], 1729, ["three-steps"]);
+            var bundle = new EvidenceBundle(_root, plan.RunId);
+            bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
+            bundle.Write("environment.json", specs, VerifyJson.Default.DictionaryStringString);
+            Finish(bundle, "FAIL", []);
+            return Report.Markdown(bundle.DirectoryPath, BundleVerifier.Load(bundle.DirectoryPath));
+        }
+
+        var described = Rendered(
+            new() { ["correctness_pg_server_host"] = "db.internal", ["correctness_pg_server_description"] = "a managed server, 4 GiB" }
+        );
+        var bare = Rendered(new() { ["pg_server_host"] = "db.internal" });
+        var owned = Rendered(new() { ["pg_server_mode"] = "owned_container" });
+
+        Assert.Contains("- PostgreSQL ran on an external server, a managed server, 4 GiB: its settings were read, not set", described);
+        Assert.DoesNotContain("db.internal", described);
+        Assert.Contains("- PostgreSQL ran on an external server, db.internal:", bare);
+        Assert.DoesNotContain("external server", owned);
+    }
+
     private static void Finish(EvidenceBundle bundle, string status, IReadOnlyList<CaseResult> cases, bool harnessError = false)
     {
         var planPath = bundle.Resolve("resolved-plan.json");

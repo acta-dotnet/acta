@@ -780,6 +780,19 @@ public static partial class Report
         }
         foreach (var provider in providers)
         {
+            // A phase other than performance records its servers under its own name, so the key is matched by its end.
+            string? Spec(string name) =>
+                environment.FirstOrDefault(e => e.Key.EndsWith($"{provider}_server_{name}", StringComparison.Ordinal)).Value;
+            if (Spec("host") is { } host)
+            {
+                text.Append(
+                    CultureInfo.InvariantCulture,
+                    $"- {Name(provider)} ran on an external server, {Spec("description") ?? host}: its settings were read, not set, and the run never stopped it.\n"
+                );
+            }
+        }
+        foreach (var provider in providers)
+        {
             var peak = result
                 .Cases.Where(c => c.Provider == provider)
                 .Select(c => Value(c, "database_peak_connections"))

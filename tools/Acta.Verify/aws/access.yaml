@@ -1,0 +1,460 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  The limited sign-in for the Acta Verify test stack: a user that can start and stop the one stack an administrator
+  approved, and the role CloudFormation builds that stack as. An administrator creates it once, under the name
+  acta-verify-access, in the region the test stack runs in. It costs nothing. The spend alert is budget.yaml.
+  Runbook: tools/Acta.Verify/aws/README.md in the Acta repository.
+
+Resources:
+  # The approved template. An administrator uploads stack.yaml here; the operator can read that one file and
+  # can create a stack from nothing else.
+  Templates:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+  TemplatesTlsOnly:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Templates
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource: [!GetAtt Templates.Arn, !Sub '${Templates.Arn}/*']
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+
+  # The most the test stack's two roles can be given, whatever a template writes into them: the channel
+  # Systems Manager reaches the box through, a database password made by AWS, the stack's bucket and timer log,
+  # and the end of its database and its box. The channel is AWS's policy for it without the account's parameters.
+  Boundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: acta-verify-boundary
+      Description: The most a role of the Acta Verify test stack can be given.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: BoxChannel
+            Effect: Allow
+            Action:
+              - ssm:DescribeAssociation
+              - ssm:DescribeDocument
+              - ssm:GetDeployablePatchSnapshotForInstance
+              - ssm:GetDocument
+              - ssm:GetManifest
+              - ssm:ListAssociations
+              - ssm:ListInstanceAssociations
+              - ssm:PutComplianceItems
+              - ssm:PutConfigurePackageResult
+              - ssm:PutInventory
+              - ssm:UpdateAssociationStatus
+              - ssm:UpdateInstanceAssociationStatus
+              - ssm:UpdateInstanceInformation
+              - ssmmessages:*
+              - ec2messages:*
+            Resource: '*'
+          - Sid: BoxPassword
+            Effect: Allow
+            Action: secretsmanager:GetSecretValue
+            Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rds!db-*'
+          - Sid: BoxPasswordKey
+            Effect: Allow
+            Action: kms:Decrypt
+            Resource: '*'
+            Condition:
+              StringEquals:
+                'kms:ViaService': !Sub 'secretsmanager.${AWS::Region}.amazonaws.com'
+          - Sid: BoxBucket
+            Effect: Allow
+            Action: [s3:GetObject, s3:PutObject, s3:ListBucket]
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:s3:::acta-verify-bucket-*'
+              - !Sub 'arn:${AWS::Partition}:s3:::acta-verify-bucket-*/*'
+          - Sid: TimerLog
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:acta-verify-*'
+          - Sid: TimerDatabase
+            Effect: Allow
+            Action: [rds:DescribeDBInstances, rds:DeleteDBInstance]
+            Resource: !Sub 'arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:db:acta-verify'
+          - Sid: TimerBox
+            Effect: Allow
+            Action: ec2:TerminateInstances
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*'
+            Condition:
+              StringEquals:
+                'aws:ResourceTag/Name': acta-verify-box
+
+  # The role CloudFormation builds the test stack as. It may create what stack.yaml describes: a box of an
+  # offered type, one database of an offered class under the stack's name, and roles only under the stack's path
+  # and inside the boundary. Statements follow stack.yaml's order.
+  StackRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: acta-verify-cloudformation
+      Description: What CloudFormation may do while it builds and deletes the Acta Verify test stack.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudformation.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: stack
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Network
+                Effect: Allow
+                Action:
+                  - ec2:Describe*
+                  - ec2:CreateTags
+                  - ec2:CreateVpc
+                  - ec2:DeleteVpc
+                  - ec2:ModifyVpcAttribute
+                  - ec2:CreateInternetGateway
+                  - ec2:DeleteInternetGateway
+                  - ec2:AttachInternetGateway
+                  - ec2:DetachInternetGateway
+                  - ec2:CreateSubnet
+                  - ec2:DeleteSubnet
+                  - ec2:ModifySubnetAttribute
+                  - ec2:CreateRouteTable
+                  - ec2:DeleteRouteTable
+                  - ec2:CreateRoute
+                  - ec2:DeleteRoute
+                  - ec2:AssociateRouteTable
+                  - ec2:DisassociateRouteTable
+                  - ec2:ReplaceRouteTableAssociation
+                  - ec2:CreateSecurityGroup
+                  - ec2:DeleteSecurityGroup
+                  - ec2:AuthorizeSecurityGroupIngress
+                  - ec2:AuthorizeSecurityGroupEgress
+                  - ec2:RevokeSecurityGroupIngress
+                  - ec2:RevokeSecurityGroupEgress
+                Resource: '*'
+              - Sid: Database
+                Effect: Allow
+                Action: rds:CreateDBInstance
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:db:acta-verify'
+                  - !Sub 'arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:subgrp:acta-verify-*'
+                  - !Sub 'arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:pg:acta-verify-*'
+                  - !Sub 'arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:og:default*'
+                Condition:
+                  StringEquals:
+                    'rds:DatabaseClass': [db.t4g.micro, db.t4g.medium]
+              - Sid: DatabaseParts
+                Effect: Allow
+                Action:
+                  - rds:DeleteDBInstance
+                  - rds:CreateDBSubnetGroup
+                  - rds:DeleteDBSubnetGroup
+                  - rds:CreateDBParameterGroup
+                  - rds:ModifyDBParameterGroup
+                  - rds:DeleteDBParameterGroup
+                  - rds:AddTagsToResource
+                  - rds:RemoveTagsFromResource
+                  - rds:ListTagsForResource
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:db:acta-verify'
+                  - !Sub 'arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:subgrp:acta-verify-*'
+                  - !Sub 'arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:pg:acta-verify-*'
+              - Sid: DatabaseReads
+                Effect: Allow
+                Action: rds:Describe*
+                Resource: '*'
+              - Sid: DatabaseServiceRole
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/rds.amazonaws.com/*'
+                Condition:
+                  StringEquals:
+                    'iam:AWSServiceName': rds.amazonaws.com
+              - Sid: DatabasePassword
+                Effect: Allow
+                Action: [secretsmanager:CreateSecret, secretsmanager:TagResource]
+                Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rds!db-*'
+              - Sid: DatabaseKeyReads
+                Effect: Allow
+                Action: kms:DescribeKey
+                Resource: '*'
+              - Sid: DatabaseKeys
+                Effect: Allow
+                Action: [kms:CreateGrant, kms:Decrypt, kms:GenerateDataKey]
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    'kms:ViaService':
+                      - !Sub 'rds.${AWS::Region}.amazonaws.com'
+                      - !Sub 'secretsmanager.${AWS::Region}.amazonaws.com'
+              - Sid: Bucket
+                Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:DeleteBucket
+                  - s3:ListBucket
+                  - s3:Get*
+                  - s3:PutBucketPublicAccessBlock
+                  - s3:PutBucketOwnershipControls
+                  - s3:PutEncryptionConfiguration
+                  - s3:PutLifecycleConfiguration
+                  - s3:PutBucketTagging
+                  - s3:TagResource
+                  - s3:PutBucketPolicy
+                  - s3:DeleteBucketPolicy
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::acta-verify-bucket-*'
+              - Sid: RolesInsideTheBoundary
+                Effect: Allow
+                Action: [iam:CreateRole, iam:PutRolePolicy]
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/acta-verify/*'
+                Condition:
+                  ArnEquals:
+                    'iam:PermissionsBoundary': !Ref Boundary
+              - Sid: BoxChannelPolicy
+                Effect: Allow
+                Action: iam:AttachRolePolicy
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/acta-verify/*'
+                Condition:
+                  ArnEquals:
+                    'iam:PermissionsBoundary': !Ref Boundary
+                    'iam:PolicyARN': !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore'
+              - Sid: RoleParts
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:GetRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:PassRole
+                  - iam:DeleteRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:DeleteRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/acta-verify/*'
+              - Sid: BoxProfile
+                Effect: Allow
+                Action:
+                  - iam:CreateInstanceProfile
+                  - iam:AddRoleToInstanceProfile
+                  - iam:GetInstanceProfile
+                  - iam:RemoveRoleFromInstanceProfile
+                  - iam:DeleteInstanceProfile
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/acta-verify/*'
+              - Sid: BoxImage
+                Effect: Allow
+                Action: ssm:GetParameters
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/ami-amazon-linux-latest/*'
+              - Sid: Box
+                Effect: Allow
+                Action: ec2:RunInstances
+                Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*'
+                Condition:
+                  StringEquals:
+                    'ec2:InstanceType': [t3.large, m7i-flex.large]
+              - Sid: BoxParts
+                Effect: Allow
+                Action: ec2:RunInstances
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}::image/*'
+                  - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*'
+                  - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*'
+                  - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
+                  - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:volume/*'
+              - Sid: BoxEnd
+                Effect: Allow
+                Action: [ec2:TerminateInstances, ec2:ModifyInstanceAttribute]
+                Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*'
+                Condition:
+                  StringEquals:
+                    'aws:ResourceTag/Name': acta-verify-box
+              - Sid: BoxReads
+                Effect: Allow
+                Action: [ssm:DescribeAssociation, ssm:ListAssociations]
+                Resource: '*'
+              - Sid: TimerLog
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DeleteLogGroup
+                  - logs:PutRetentionPolicy
+                  - logs:TagResource
+                  - logs:ListTagsForResource
+                  - logs:GetDataProtectionPolicy
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:acta-verify-*'
+              - Sid: TimerLogReads
+                Effect: Allow
+                Action: logs:Describe*
+                Resource: '*'
+              - Sid: Timer
+                Effect: Allow
+                Action:
+                  - lambda:CreateFunction
+                  - lambda:DeleteFunction
+                  - lambda:Get*
+                  - lambda:ListTags
+                  - lambda:TagResource
+                  - lambda:AddPermission
+                  - lambda:RemovePermission
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:acta-verify-*'
+              - Sid: TimerTick
+                Effect: Allow
+                Action:
+                  - events:PutRule
+                  - events:DeleteRule
+                  - events:DescribeRule
+                  - events:PutTargets
+                  - events:RemoveTargets
+                  - events:ListTargetsByRule
+                  - events:ListTagsForResource
+                  - events:TagResource
+                Resource: !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/acta-verify-*'
+
+  # The operator: a person, a script or an AI agent that drives a run from a terminal. No access key and no
+  # password are made here; an administrator gives the user a console password and a multi-factor device, and
+  # `aws login` turns that sign-in into a session that ends by itself.
+  Operator:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: acta-verify-operator
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/SignInLocalDevelopmentAccess'
+        - !Ref OperatorPolicy
+  OperatorPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: acta-verify-operator
+      Description: What the operator of the Acta Verify test stack may do.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CreateTheApprovedStack
+            Effect: Allow
+            Action: cloudformation:CreateStack
+            Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/acta-verify/*'
+            Condition:
+              StringEquals:
+                'cloudformation:TemplateUrl': !Sub 'https://${Templates.RegionalDomainName}/stack.yaml'
+              ArnEquals:
+                'cloudformation:RoleArn': !GetAtt StackRole.Arn
+          - Sid: HandItsRoleToCloudFormation
+            Effect: Allow
+            Action: iam:PassRole
+            Resource: !GetAtt StackRole.Arn
+            Condition:
+              StringEquals:
+                'iam:PassedToService': cloudformation.amazonaws.com
+          - Sid: ReadTheApprovedTemplate
+            Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub '${Templates.Arn}/stack.yaml'
+          - Sid: CheckATemplate
+            Effect: Allow
+            Action: cloudformation:ValidateTemplate
+            Resource: '*'
+          - Sid: DeleteTheStack
+            Effect: Allow
+            Action: cloudformation:DeleteStack
+            Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/acta-verify/*'
+          - Sid: ReadTheStacks
+            Effect: Allow
+            Action:
+              - cloudformation:DescribeStacks
+              - cloudformation:DescribeStackEvents
+              - cloudformation:DescribeStackResources
+              - cloudformation:ListStackResources
+              - cloudformation:GetTemplate
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/acta-verify/*'
+              - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/acta-verify-access/*'
+          - Sid: UseTheStackBucket
+            Effect: Allow
+            Action: [s3:ListBucket, s3:GetObject, s3:PutObject, s3:DeleteObject]
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:s3:::acta-verify-bucket-*'
+              - !Sub 'arn:${AWS::Partition}:s3:::acta-verify-bucket-*/*'
+            Condition:
+              StringEquals:
+                's3:ResourceAccount': !Ref AWS::AccountId
+          - Sid: SendShellCommands
+            Effect: Allow
+            Action: ssm:SendCommand
+            Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript'
+          - Sid: OnlyToTheBox
+            Effect: Allow
+            Action: ssm:SendCommand
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*'
+            Condition:
+              StringEquals:
+                'ssm:resourceTag/Name': acta-verify-box
+          - Sid: ReadCommandResults
+            Effect: Allow
+            Action:
+              - ssm:GetCommandInvocation
+              - ssm:ListCommandInvocations
+              - ssm:ListCommands
+              - ssm:DescribeInstanceInformation
+            Resource: '*'
+          - Sid: ReadTheBoxStartLog
+            Effect: Allow
+            Action: ec2:GetConsoleOutput
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*'
+            Condition:
+              StringEquals:
+                'aws:ResourceTag/Name': acta-verify-box
+          - Sid: ReadTheTimerLog
+            Effect: Allow
+            Action: [logs:DescribeLogStreams, logs:GetLogEvents, logs:FilterLogEvents]
+            Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:acta-verify-*'
+          - Sid: BoxImage
+            Effect: Allow
+            Action: ssm:GetParameters
+            Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/ami-amazon-linux-latest/*'
+          - Sid: SeeWhatIsLeft
+            Effect: Allow
+            Action:
+              - cloudformation:ListStacks
+              - ec2:DescribeInstances
+              - ec2:DescribeInstanceStatus
+              - ec2:DescribeVolumes
+              - ec2:DescribeAddresses
+              - ec2:DescribeNatGateways
+              - rds:DescribeDBInstances
+              - rds:DescribeDBSnapshots
+              - rds:DescribeEvents
+              - secretsmanager:ListSecrets
+              - s3:ListAllMyBuckets
+              - logs:DescribeLogGroups
+            Resource: '*'
+
+Outputs:
+  Upload:
+    Description: Upload stack.yaml here, under that name, and again whenever it changes.
+    Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/s3/buckets/${Templates}?region=${AWS::Region}'
+  Operator:
+    Description: Give the operator a console password and a multi-factor device here.
+    Value: !Sub 'https://console.aws.amazon.com/iam/home#/users/details/${Operator}?section=security_credentials'
+  TemplateBucket:
+    Description: The bucket that holds the approved stack.yaml.
+    Value: !Ref Templates
+  TemplateUrl:
+    Description: The one template the operator may create a stack from.
+    Value: !Sub 'https://${Templates.RegionalDomainName}/stack.yaml'
+  StackRole:
+    Description: The role the operator hands to CloudFormation when it creates the stack.
+    Value: !GetAtt StackRole.Arn

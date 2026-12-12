@@ -439,7 +439,8 @@ internal static class SuiteRunner
             ["artifact_disk_free_at_start_bytes"] = new DriveInfo(Path.GetPathRoot(bundle.DirectoryPath)!).AvailableFreeSpace.ToString(
                 System.Globalization.CultureInfo.InvariantCulture
             ),
-            ["database_backing_disk"] = "Unavailable for Docker volumes; artifact-drive free space is guarded across the complete run.",
+            ["database_backing_disk"] =
+                "Unavailable for Docker volumes and external servers; artifact-drive free space is guarded across the complete run.",
             ["gc_server"] = System.Runtime.GCSettings.IsServerGC.ToString(),
             ["compilation_mode"] = BuildMode.Current(),
             ["worker_compilation_mode"] = BuildMode.Current(),

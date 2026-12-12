@@ -134,6 +134,7 @@ public static class VerifyCommand
                   acta-verify quick|check|release [--db DB[,DB...]|all] [--scenario NAME]... [--seed N] [--output DIR] [--use-compose-servers] [--dry-run]
                     DB: pg, mssql, sqlite, cockroach, yugabyte, cockroach-cluster, yugabyte-cluster (all = pg,mssql,sqlite)
                     quick: a few minutes while changing code; check: every scenario, short; release: the certification record
+                    ACTA_VERIFY_PG, when set, is the administration connection string of a PostgreSQL server of your own: pg runs there, with no Docker
                   acta-verify run NAME... [--suite quick|check|release] [same options]: the named scenarios, with the release suite's timings unless --suite says otherwise
                   acta-verify list: every scenario's title and question
                   acta-verify replay PLAN [--output DIR]: run a bundle's resolved-plan.json again
@@ -285,6 +286,14 @@ public static class VerifyCommand
             {
                 RunId = $"{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}-{Guid.NewGuid():N}",
             };
+        if (replay is null && plan.Providers.Contains("pg") && OwnedProvider.ExternalServer("pg") is not null)
+        {
+            if (plan.UseComposeServers)
+            {
+                throw new ArgumentException("ACTA_VERIFY_PG and --use-compose-servers each name a pg server; choose one.");
+            }
+            plan = Protocol.OnExternalServer(plan);
+        }
         if (plan.UseComposeServers && plan.Providers.Any(p => Protocol.IsCockroach(p) || Protocol.IsYugabyte(p)))
         {
             throw new ArgumentException("--use-compose-servers is only supported for pg and mssql.");

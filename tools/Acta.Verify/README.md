@@ -16,6 +16,7 @@ dotnet run -c Release --project tools/Acta.Verify -- run throughput --db pg
 - `--scenario NAME` narrows a suite; `run NAME...` runs named scenarios with the release suite's timings unless `--suite` says otherwise. A narrowed run establishes only its own scope.
 - `--dry-run` prints each scenario's most trials and jobs per database and an estimated time, from the newest bundle under `--output` where it ran the scenario, and stops.
 - `--use-compose-servers` runs PostgreSQL and SQL Server on the `acta-dev` Compose services instead of owned containers.
+- `ACTA_VERIFY_PG`, an environment variable, runs `pg` on a PostgreSQL server of your own instead, with no Docker on the machine; "Databases and resources" says how.
 
 | Suite | What it is for | Rates | Windows | Passes | Performance |
 |---|---|---|---|---|---|
@@ -87,7 +88,7 @@ acta-verify learn
   - Performance: a ladder's highest rate held in every pass, a confirmation's or a drain's completed jobs per second, and p99 at the highest rate both held. A change beyond 10% is faster or slower, and a rate held only before is slower.
   - It exits 1 when a scenario no longer passes or is slower, 0 when none is, and 2 when nothing compared.
 - `publish` renders a bundle's report into the file named and, beside a `docs/` folder, the site's `site/benchmark.html` with the header and footer the site's pages share; a test keeps the two equal. Each `--rerun` adds a bundle that reran a missed floor on the same commit under the same protocol: the missed cell's section lists every rerun trial, and the verdict reads PASS after reruns when every failure was a missed performance floor that its latest rerun held. Normal runs never touch tracked documentation, and no command uploads results.
-- `cleanup` lists the containers labelled `acta.verify.owner` and the `b_` databases carrying the ownership marker. With `--yes` it removes them, but refuses while another Acta Verify process runs.
+- `cleanup` lists the containers labelled `acta.verify.owner` and the `b_` databases carrying the ownership marker. With `--yes` it removes them, but refuses while another Acta Verify process runs. With `ACTA_VERIFY_PG` set it lists that server's databases in place of the Compose PostgreSQL's, and on a machine with no Docker engine those alone.
 - `learn` builds `learn/Learn.slnx` in Release and runs the program of each how-to outside `800-testing` in turn, in a fresh folder under `artifacts/learn/<run-id>/` that is its working and temp directory. A how-to passes when its output shows every line `learn/runs.json` awaits for it and it then exits 0 or is still running 5 s later, when it is stopped; exit code 0 alone never passes it, and a how-to the file gives a `skip` reason is not run. `result.md` holds each how-to's verdict; the command exits 0 when every how-to that ran passed, 1 when one failed, and 3 when the build failed, the file is invalid, or a how-to has no entry.
 
 ## Databases and resources
@@ -98,8 +99,17 @@ acta-verify learn
   - The container's memory cap is 2/3 of the Docker VM's memory, at most 32 GB; a run refuses to start below 8 GB. Server containers of the correctness phase run side by side and split that cap. `Protocol/verify.json` (`provisioning.owned_server`) holds the server settings sized from it.
   - After setup the run reads the effective server settings back; any difference from what it requested is a harness error before any scenario runs. `environment.json` and the report record the Docker VM, the cap, and the readback.
   - Database-crash scenarios always use their own container.
+- **A PostgreSQL server of your own:** set `ACTA_VERIFY_PG` to its administration connection string, a login that may create databases, and `pg` runs there. The machine needs no Docker engine.
+  - Each unit creates a database of its own carrying the ownership marker and drops it when its scenarios all pass. Nothing else on the server is touched, and the server is never stopped.
+  - No setting is requested. The run reads the server's settings and records them with its host, and with the line in `ACTA_VERIFY_PG_DESCRIPTION` when that is set, which the report prints in the host's place. `fsync`, `full_page_writes` and `synchronous_commit` must still read `on`, or the verdict is inconclusive.
+  - The connection string is written nowhere: not into the bundle, the plan or the console. Prefer `SSL Mode=VerifyFull` with the server's root certificate.
+  - `database-crash` does not run there, and the plan carries the reason. `database-disconnect` cuts connections at a loopback relay; the server's certificate names the server and not loopback, so a `VerifyFull` connection verifies the chain alone through the relay.
+  - A login that may not run `CHECKPOINT` leaves each measured window unflushed, and the trial's `checkpoint_before_window` reads 0.
+  - The written rates and floors were sized on the certification machine. On another server, run a suite whose performance is information, or read a missed floor as that server's size.
+  - A plan made with the variable set runs `pg` there, and a replay of it needs the variable again. A ladder that wakes its workers through Redis still starts a Redis container, so it needs Docker.
+  - [aws/](aws/README.md) holds the CloudFormation templates and a runbook that rent such a server, RDS for PostgreSQL, and a box to run from, for a few hours.
 - **Never touched:** existing databases are never reset, and shared containers are never stopped or restarted.
-- **After a run:** a unit whose scenarios all pass removes its container, or drops its database on the Compose services. Any other outcome keeps it for investigation, and `cleanup` removes it later.
+- **After a run:** a unit whose scenarios all pass removes its container, or drops its database on the Compose services or on a server of your own. Any other outcome keeps it for investigation, and `cleanup` removes it later.
 - **SQL Server licence:** its containers set `ACCEPT_EULA=Y`, as the repository's Compose file does.
 - **Builds:** `dotnet run` and `dotnet build` produce a managed build; `dotnet publish` compiles natively for PostgreSQL and SQLite, and SQL Server needs the managed build. Reports record which build the controller and workers ran.
 

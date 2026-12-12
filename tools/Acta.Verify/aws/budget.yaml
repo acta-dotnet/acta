@@ -1,0 +1,37 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  The spend alert for the Acta Verify test stack, for an account that can be charged. An administrator creates it
+  once, under the name acta-verify-budget, in a region where CloudFormation offers budgets; a budget covers the whole
+  account, whatever region it is created in. It costs nothing. Runbook: tools/Acta.Verify/aws/README.md in the Acta
+  repository.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: The address the spend alert is mailed to. It is stored in this stack and nowhere else.
+    AllowedPattern: '[^@\s]+@[^@\s]+\.[^@\s]+'
+    ConstraintDescription: must be an email address.
+  BudgetUsd:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: The account's spend in a month, in USD, that the alert warns about, at half and at the whole. An alert is a mail a day late, not a stop.
+
+Resources:
+  # The spend alert covers the whole account for the month, counted before credits, and stays on between runs.
+  # AWS's billing data is up to a day late, so this is a warning after the fact; the test stack's timer is the
+  # guard.
+  SpendAlert:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-spend'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
+        CostTypes: { IncludeCredit: false, IncludeRefund: false }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]

@@ -115,6 +115,22 @@ public sealed class ServerTuningTests
     }
 
     [Fact]
+    public void On_an_external_server_postgres_skips_the_database_crash_and_the_plan_stays_valid()
+    {
+        var owned = Protocol.Plan("check", ["pg", "mssql"], 1729);
+        var external = Protocol.OnExternalServer(owned);
+
+        Protocol.Validate(external);
+        Assert.Null(ScenarioRunner.Unwritten(owned.Scenario("database-crash"), "pg"));
+        Assert.NotNull(ScenarioRunner.Unwritten(external.Scenario("database-crash"), "pg"));
+        Assert.Null(ScenarioRunner.Unwritten(external.Scenario("database-crash"), "mssql"));
+        Assert.Null(ScenarioRunner.Unwritten(external.Scenario("database-disconnect"), "pg"));
+        CaseResult[] skipped = [CaseResult.NotApplicable("database-crash", "pg", "skipped")];
+        Assert.Empty(CoveragePolicy.Missing(external with { Scenarios = [external.Scenario("database-crash")] }, "pg", skipped));
+        Assert.Single(CoveragePolicy.Missing(owned with { Scenarios = [owned.Scenario("database-crash")] }, "pg", skipped));
+    }
+
+    [Fact]
     public void Cockroach_and_yugabyte_size_memory_and_connections_from_the_protocol()
     {
         var quick = Protocol.Plan("quick", ["cockroach", "yugabyte"], 1729);

@@ -144,6 +144,12 @@ public sealed record RunPlan(
 
     /// <summary>Whether PostgreSQL and SQL Server run on the acta-dev Compose servers instead of owned containers.</summary>
     public bool UseComposeServers { get; init; }
+
+    /// <summary>
+    /// Whether PostgreSQL runs on the server the operator named in <c>ACTA_VERIFY_PG</c> instead of an owned container;
+    /// <see cref="Protocol.OnExternalServer"/> sets it.
+    /// </summary>
+    public bool UseExternalServer { get; init; }
 }
 
 public sealed record Metric(double? Value, string Unit, string Status = "MEASURED", string? Reason = null)

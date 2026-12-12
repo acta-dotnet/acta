@@ -283,7 +283,9 @@ internal sealed class ResourceSampler : IAsyncDisposable
         {
             lock (_summaryLock)
             {
-                _containerUnavailable = "Embedded SQLite database CPU and memory are included in owned worker processes.";
+                _containerUnavailable = _provider.UsesExternalServer
+                    ? "The database runs on an external server; its CPU and memory are not sampled."
+                    : "Embedded SQLite database CPU and memory are included in owned worker processes.";
             }
             return;
         }

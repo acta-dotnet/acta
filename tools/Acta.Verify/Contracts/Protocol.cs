@@ -107,6 +107,31 @@ public static class Protocol
         );
     }
 
+    /// <summary>
+    /// <paramref name="plan"/> with PostgreSQL on the server the operator named. A run never stops that server, so
+    /// PostgreSQL skips the scenario that crashes the database, and the plan carries the reason as a file's would.
+    /// </summary>
+    public static RunPlan OnExternalServer(RunPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        const string reason = "An external server is never stopped; the crash is proved on a database process the run owns.";
+        return plan with
+        {
+            UseExternalServer = true,
+            Scenarios =
+            [
+                .. plan.Scenarios.Select(s =>
+                    s.Id == "database-crash"
+                        ? s with
+                        {
+                            Skip = new Dictionary<string, string>(s.Skip, StringComparer.Ordinal) { ["pg"] = reason },
+                        }
+                        : s
+                ),
+            ],
+        };
+    }
+
     /// <summary>The hash of the whole written standard: the constants, every scenario file, every suite, and the result format.</summary>
     public static string StandardHash() =>
         Hash(
@@ -126,6 +151,10 @@ public static class Protocol
     {
         ArgumentNullException.ThrowIfNull(plan);
         var expected = Plan(plan.SuiteName, [.. plan.Providers], plan.Seed, [.. plan.Scenarios.Select(s => s.Id)]);
+        if (plan.UseExternalServer)
+        {
+            expected = OnExternalServer(expected);
+        }
         var comparable = plan with { RunId = expected.RunId, UseComposeServers = expected.UseComposeServers };
         if (
             !JsonElement.DeepEquals(

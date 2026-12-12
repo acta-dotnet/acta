@@ -80,6 +80,20 @@ internal sealed class OwnedProvider : IAsyncDisposable
     public bool UsesComposeServer { get; private set; }
 
     /// <summary>
+    /// Whether the database lives on a server the operator named by connection string. The run creates and drops its
+    /// own database there and changes nothing else: no setting is requested, and the server is never stopped.
+    /// </summary>
+    public bool UsesExternalServer { get; private set; }
+
+    /// <summary>
+    /// The administration connection string of the server the operator named for <paramref name="provider"/>, or null
+    /// when a run starts its own. Only PostgreSQL takes one, in <c>ACTA_VERIFY_PG</c>: a login that may create databases.
+    /// A plan made while it is set runs PostgreSQL there, and a replay of that plan needs it set again.
+    /// </summary>
+    internal static string? ExternalServer(string provider) =>
+        provider == "pg" && Environment.GetEnvironmentVariable("ACTA_VERIFY_PG") is { Length: > 0 } connection ? connection : null;
+
+    /// <summary>
     /// The Docker VM, the container, and the server settings read back after provisioning, keyed for the run's
     /// environment record; server keys carry the provider as a prefix.
     /// </summary>
@@ -99,8 +113,9 @@ internal sealed class OwnedProvider : IAsyncDisposable
 
     /// <summary>
     /// Creates the provider's database: a SQLite file, or a fresh database in an owned container sized and configured by
-    /// the protocol, or on the acta-dev Compose server when <paramref name="useComposeServer"/> is set. A server whose
-    /// settings read back other than requested throws <see cref="ServerSetupException"/>.
+    /// the protocol, or on the acta-dev Compose server when <paramref name="useComposeServer"/> is set, or on the
+    /// server <see cref="ExternalServer"/> names when the plan runs PostgreSQL there. A server whose settings read back
+    /// other than requested throws <see cref="ServerSetupException"/>.
     /// </summary>
     public async Task ProvisionAsync(RunPlan plan, bool useComposeServer, CancellationToken ct, double capShare = 1)
     {
@@ -124,17 +139,43 @@ internal sealed class OwnedProvider : IAsyncDisposable
             await CaptureSettingsAsync(ct);
             return;
         }
-        var vm = (await DockerAsync(["info", "--format", "{{.MemTotal}} {{.NCPU}}"], null, ct)).Trim().Split(' ');
-        var vmMemoryBytes = long.Parse(vm[0], CultureInfo.InvariantCulture);
-        ServerSpecs["docker_vm_memory_bytes"] = vm[0];
-        ServerSpecs["docker_vm_cpus"] = vm[1];
+        var external =
+            plan.UseExternalServer && Provider == "pg"
+                ? ExternalServer(Provider)
+                    ?? throw new ServerSetupException(
+                        "The plan runs pg on an external server; set ACTA_VERIFY_PG to its administration connection string."
+                    )
+                : null;
+        // An external server needs no Docker engine on this machine.
+        long vmMemoryBytes = 0;
+        if (external is null)
+        {
+            var vm = (await DockerAsync(["info", "--format", "{{.MemTotal}} {{.NCPU}}"], null, ct)).Trim().Split(' ');
+            vmMemoryBytes = long.Parse(vm[0], CultureInfo.InvariantCulture);
+            ServerSpecs["docker_vm_memory_bytes"] = vm[0];
+            ServerSpecs["docker_vm_cpus"] = vm[1];
+        }
         UsesComposeServer = useComposeServer;
+        UsesExternalServer = external is not null;
         ServerSpecs[$"{Provider}_server_mode"] =
-            useComposeServer ? "compose_server"
+            external is not null ? "external_server"
+            : useComposeServer ? "compose_server"
             : IsCluster ? "owned_cluster"
             : "owned_container";
         Dictionary<string, string> requested;
-        if (useComposeServer)
+        if (external is not null)
+        {
+            ConnectionString = external;
+            var host = new NpgsqlConnectionStringBuilder(external).Host ?? "";
+            ServerSpecs[$"{Provider}_server_host"] = host;
+            if (Environment.GetEnvironmentVariable("ACTA_VERIFY_PG_DESCRIPTION") is { Length: > 0 } description)
+            {
+                ServerSpecs[$"{Provider}_server_description"] = description;
+            }
+            Console.WriteLine($"  Using the external {Provider} server {host}; creating isolated database {Schema}.");
+            requested = new(StringComparer.Ordinal);
+        }
+        else if (useComposeServer)
         {
             if (Provider is not ("pg" or "mssql"))
             {
@@ -766,33 +807,38 @@ internal sealed class OwnedProvider : IAsyncDisposable
     /// </summary>
     private async Task<Dictionary<string, string>> ReadBackAsync(RunPlan plan, CancellationToken ct)
     {
-        var readback = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["container_image_digest"] = (await DockerAsync(["inspect", "--format", "{{.Image}}", ContainerId!], null, ct)).Trim(),
-        };
-        if (IsCluster)
-        {
-            readback["cluster_nodes"] = _clusterContainers.Count.ToString(CultureInfo.InvariantCulture);
-        }
+        var readback = new Dictionary<string, string>(StringComparer.Ordinal);
         var containers = OwnedContainerIds;
-        var memoryValues = new HashSet<string>(StringComparer.Ordinal);
-        var shmValues = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var containerId in containers)
+        // An external server has no container to inspect; its settings below are read over SQL alone.
+        if (ContainerId is not null)
         {
-            var limits = (
-                await DockerAsync(["inspect", "--format", "{{.HostConfig.Memory}} {{.HostConfig.ShmSize}}", containerId], null, ct)
-            )
-                .Trim()
-                .Split(' ');
-            var memoryBytes = long.Parse(limits[0], CultureInfo.InvariantCulture);
-            memoryValues.Add(memoryBytes == 0 ? "unlimited" : (memoryBytes / 1048576).ToString(CultureInfo.InvariantCulture));
-            shmValues.Add((long.Parse(limits[1], CultureInfo.InvariantCulture) / 1048576).ToString(CultureInfo.InvariantCulture));
+            readback["container_image_digest"] = (await DockerAsync(["inspect", "--format", "{{.Image}}", ContainerId], null, ct)).Trim();
+            if (IsCluster)
+            {
+                readback["cluster_nodes"] = _clusterContainers.Count.ToString(CultureInfo.InvariantCulture);
+            }
+            var memoryValues = new HashSet<string>(StringComparer.Ordinal);
+            var shmValues = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var containerId in containers)
+            {
+                var limits = (
+                    await DockerAsync(["inspect", "--format", "{{.HostConfig.Memory}} {{.HostConfig.ShmSize}}", containerId], null, ct)
+                )
+                    .Trim()
+                    .Split(' ');
+                var memoryBytes = long.Parse(limits[0], CultureInfo.InvariantCulture);
+                memoryValues.Add(memoryBytes == 0 ? "unlimited" : (memoryBytes / 1048576).ToString(CultureInfo.InvariantCulture));
+                shmValues.Add((long.Parse(limits[1], CultureInfo.InvariantCulture) / 1048576).ToString(CultureInfo.InvariantCulture));
+            }
+            readback["container_memory_mb"] = memoryValues.Count == 1 ? memoryValues.First() : string.Join(",", memoryValues);
+            if (Provider == "pg" || Protocol.IsYugabyte(Provider))
+            {
+                readback["container_shm_mb"] = shmValues.Count == 1 ? shmValues.First() : string.Join(",", shmValues);
+            }
         }
-        readback["container_memory_mb"] = memoryValues.Count == 1 ? memoryValues.First() : string.Join(",", memoryValues);
         await using var c = await OpenAsync(ct);
         if (Provider == "pg")
         {
-            readback["container_shm_mb"] = shmValues.Count == 1 ? shmValues.First() : string.Join(",", shmValues);
             foreach (var name in ServerTuning.PostgresFlags(plan, 0).Keys.Append("autovacuum"))
             {
                 await using var show = c.CreateCommand();
@@ -828,7 +874,6 @@ internal sealed class OwnedProvider : IAsyncDisposable
         }
         if (Protocol.IsYugabyte(Provider))
         {
-            readback["container_shm_mb"] = shmValues.Count == 1 ? shmValues.First() : string.Join(",", shmValues);
             foreach (var name in new[] { "max_connections", "default_transaction_isolation" })
             {
                 readback[name] = await ReadSqlAcrossNodesAsync(c, $"SHOW {name};", ct);
@@ -1098,7 +1143,8 @@ internal sealed class OwnedProvider : IAsyncDisposable
         await using var c = await OpenAsync(ct);
         var settings = new Dictionary<string, string>(StringComparer.Ordinal) { ["provider"] = Provider, ["schema"] = LedgerSchema };
         settings["provisioning"] =
-            ContainerId is null ? "owned_sqlite_file"
+            Provider == "sqlite" ? "owned_sqlite_file"
+            : UsesExternalServer ? "external_server_owned_database"
             : UsesComposeServer ? "existing_acta_docker_owned_database"
             : IsCluster ? "owned_cluster_and_database"
             : "owned_container_and_database";
@@ -1250,6 +1296,7 @@ internal sealed class OwnedProvider : IAsyncDisposable
             SettingsVerified = SettingsVerified,
             DrainRate = DrainRate,
             UsesComposeServer = UsesComposeServer,
+            UsesExternalServer = UsesExternalServer,
         };
         trial._clusterContainers.AddRange(_clusterContainers);
         trial._nodeConnectionStrings.AddRange(_nodeConnectionStrings);
@@ -1331,7 +1378,8 @@ internal sealed class OwnedProvider : IAsyncDisposable
     /// <summary>
     /// Flushes the server's dirty pages before a measured window, so the window never pays for the writes of the trial
     /// or the seeding before it. SQLite starts from a fresh file, CockroachDB has no CHECKPOINT statement, and
-    /// YugabyteDB ignores CHECKPOINT as a no-op. Returns whether one ran.
+    /// YugabyteDB ignores CHECKPOINT as a no-op. An external server may keep the statement from the login it was
+    /// given; the window then starts unflushed. Returns whether one ran.
     /// </summary>
     public async Task<bool> CheckpointAsync(CancellationToken ct)
     {
@@ -1343,7 +1391,14 @@ internal sealed class OwnedProvider : IAsyncDisposable
         await using var command = c.CreateCommand();
         command.CommandText = "CHECKPOINT;";
         command.CommandTimeout = 300;
-        await command.ExecuteNonQueryAsync(ct);
+        try
+        {
+            await command.ExecuteNonQueryAsync(ct);
+        }
+        catch (PostgresException ex) when (UsesExternalServer && ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return false;
+        }
         return true;
     }
 
@@ -1526,8 +1581,9 @@ internal sealed class OwnedProvider : IAsyncDisposable
     internal static readonly string[] OwnerLabels = ["acta.verify.owner", "acta.bench.owner"];
 
     /// <summary>
-    /// Lists with sizes the containers labelled acta.verify.owner and the marked b_ databases on the acta-dev servers.
-    /// With remove it deletes them, unless another Acta Verify process is running.
+    /// Lists with sizes the containers labelled acta.verify.owner and the marked b_ databases on the acta-dev servers,
+    /// or on the server <see cref="ExternalServer"/> names in their place. With remove it deletes them, unless another
+    /// Acta Verify process is running. A machine with no Docker engine lists the external server's databases alone.
     /// </summary>
     public static async Task<int> CleanupAsync(bool remove, CancellationToken ct)
     {
@@ -1542,7 +1598,12 @@ internal sealed class OwnedProvider : IAsyncDisposable
             Console.WriteLine($"Another Acta Verify process is running (PID {string.Join(", ", running.Keys)}); nothing is removed.");
             (remove, failed) = (false, true);
         }
-        foreach (var label in OwnerLabels)
+        var docker = await DockerAnswersAsync(ct);
+        if (!docker)
+        {
+            Console.WriteLine("No Docker engine answers; containers and acta-dev servers are not listed.");
+        }
+        foreach (var label in docker ? OwnerLabels : [])
         {
             var containers = await DockerAsync(
                 ["ps", "-a", "--size", "--filter", "label=" + label, "--format", "{{.ID}}\t{{.Image}}\t{{.Status}}\t{{.Size}}"],
@@ -1576,7 +1637,7 @@ internal sealed class OwnedProvider : IAsyncDisposable
         }
         foreach (var provider in new[] { "pg", "mssql" })
         {
-            failed |= !await CleanupDatabasesAsync(provider, remove, ct);
+            failed |= !await CleanupDatabasesAsync(provider, remove, docker, ct);
         }
         if (!remove)
         {
@@ -1585,20 +1646,42 @@ internal sealed class OwnedProvider : IAsyncDisposable
         return failed ? 3 : 0;
     }
 
-    private static async Task<bool> CleanupDatabasesAsync(string provider, bool remove, CancellationToken ct)
+    private static async Task<bool> DockerAnswersAsync(CancellationToken ct)
+    {
+        try
+        {
+            await DockerAsync(["version", "--format", "{{.Server.Version}}"], null, ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> CleanupDatabasesAsync(string provider, bool remove, bool docker, CancellationToken ct)
     {
         if (provider == "mssql" && !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
         {
             Console.WriteLine("SQL Server databases need the managed build (-p:PublishAot=false); not listed.");
             return true;
         }
-        if (await FindDevServerAsync(provider, ct) is not { } server)
+        string where;
+        string administration;
+        if (ExternalServer(provider) is { } external)
+        {
+            (where, administration) = ($"the external {provider} server", external);
+        }
+        else if (docker && await FindDevServerAsync(provider, ct) is { } server)
+        {
+            (where, administration) = ($"acta-dev {provider}", server.ConnectionString);
+        }
+        else
         {
             Console.WriteLine($"No single running acta-dev {provider} server; its databases are not listed.");
             return true;
         }
-        await using DbConnection admin =
-            provider == "pg" ? new NpgsqlConnection(server.ConnectionString) : new SqlConnection(server.ConnectionString);
+        await using DbConnection admin = provider == "pg" ? new NpgsqlConnection(administration) : new SqlConnection(administration);
         await admin.OpenAsync(ct);
         List<(string Name, string? Comment, long Bytes)> databases = [];
         await using (var list = admin.CreateCommand())
@@ -1614,7 +1697,7 @@ internal sealed class OwnedProvider : IAsyncDisposable
             }
         }
         var succeeded = true;
-        Console.WriteLine($"Databases on acta-dev {provider} carrying the acta.verify.owner marker:");
+        Console.WriteLine($"Databases on {where} carrying the acta.verify.owner marker:");
         foreach (
             var (name, comment, bytes) in databases.Where(d => d.Name.StartsWith("b_", StringComparison.Ordinal) && Hex32(d.Name[2..]))
         )

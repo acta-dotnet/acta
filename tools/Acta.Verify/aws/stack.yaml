@@ -1,0 +1,413 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Acta Verify test stack. One PostgreSQL database and one box that runs Verify against it. A throwaway: its timer
+  deletes the database and the box after MaxHours, with no backup. Never keep data here. Created under the name
+  acta-verify through the limited sign-in that access.yaml makes; every parameter has a default. Runbook:
+  tools/Acta.Verify/aws/README.md in the Acta repository.
+
+Parameters:
+  MaxHours:
+    Type: Number
+    Default: 8
+    MinValue: 1
+    MaxValue: 72
+    Description: The timer deletes the database and the box this many hours after the database was created. It cannot be switched off.
+  DatabaseClass:
+    Type: String
+    Default: db.t4g.medium
+    AllowedValues: [db.t4g.micro, db.t4g.medium]
+    Description: The database's size. db.t4g.medium has 2 vCPU and 4 GiB; db.t4g.micro has 2 vCPU and 1 GiB.
+  BoxType:
+    Type: String
+    Default: t3.large
+    AllowedValues: [t3.large, m7i-flex.large]
+    Description: The box's size. Both have 2 vCPU and 8 GiB.
+  PostgresVersion:
+    Type: String
+    Default: '18'
+    AllowedValues: ['16', '17', '18']
+    Description: The PostgreSQL major version. AWS picks the minor version.
+  DatabaseMaxConnections:
+    Type: Number
+    Default: 500
+    MinValue: 100
+    Description: The database's max_connections. Verify gives a server it starts at least 500.
+  BoxImage:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: The box's operating system, the newest Amazon Linux 2023, looked up by AWS.
+
+Resources:
+  # The network. The box sits in a subnet that reaches the internet; the database sits in two subnets that do not.
+  # There is no NAT gateway: it would cost more than the box.
+  Network:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+  Gateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Network
+      InternetGatewayId: !Ref Gateway
+  BoxSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Network
+      CidrBlock: 10.20.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+  BoxRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Network
+  BoxRouteOut:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref BoxRoutes
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref Gateway
+  BoxSubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref BoxSubnet
+      RouteTableId: !Ref BoxRoutes
+  # A database needs subnets in two zones even when it runs in one.
+  DatabaseSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Network
+      CidrBlock: 10.20.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+  DatabaseSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Network
+      CidrBlock: 10.20.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+
+  # The firewalls. Nothing can open a connection to the box: there is no SSH port and no key. The box may call
+  # out over HTTPS, and reach PostgreSQL inside the network. The database accepts the box and nothing else.
+  BoxFirewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: The box accepts no inbound connection.
+      VpcId: !Ref Network
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS out }
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, CidrIp: 10.20.0.0/16, Description: PostgreSQL inside the network }
+  DatabaseFirewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: The database accepts PostgreSQL connections from the box only.
+      VpcId: !Ref Network
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !GetAtt BoxFirewall.GroupId, Description: PostgreSQL from the box }
+      SecurityGroupEgress:
+        - { IpProtocol: '-1', CidrIp: 127.0.0.1/32, Description: No outbound connection }
+
+  # The database: private, encrypted at rest, TLS required, no backups. AWS makes the administrator password and
+  # keeps it in Secrets Manager; it is in no template, parameter or file.
+  DatabaseSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: The two private subnets of the Acta Verify test stack.
+      SubnetIds: [!Ref DatabaseSubnetA, !Ref DatabaseSubnetB]
+  DatabaseSettings:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Family: !Sub 'postgres${PostgresVersion}'
+      Description: Acta Verify test stack. Connections for Verify, and TLS required.
+      Parameters:
+        max_connections: !Ref DatabaseMaxConnections
+        rds.force_ssl: '1'
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Ref AWS::StackName
+      Engine: postgres
+      EngineVersion: !Ref PostgresVersion
+      AutoMinorVersionUpgrade: false
+      DBInstanceClass: !Ref DatabaseClass
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      MultiAZ: false
+      AvailabilityZone: !Select [0, !GetAZs '']
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DatabaseSubnets
+      VPCSecurityGroups: [!GetAtt DatabaseFirewall.GroupId]
+      DBParameterGroupName: !Ref DatabaseSettings
+      DBName: acta_test
+      MasterUsername: acta
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: 0
+      DeletionProtection: false
+
+  # The bucket carries the source to the box and the results back, so no file crosses an open port. Private,
+  # encrypted, TLS only; whatever is left in it expires after a week.
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-after-a-week
+            Status: Enabled
+            ExpirationInDays: 7
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+  BucketTlsOnly:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource: [!GetAtt Bucket.Arn, !Sub '${Bucket.Arn}/*']
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+
+  # What the box may do with AWS: be reached through Systems Manager, read this database's password, and read and
+  # write this bucket. It holds no access key; AWS hands it short-lived credentials for this role. The stack's
+  # two roles sit under one path and inside the boundary of access.yaml, which is the most either can be given.
+  BoxRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Path: !Sub '/${AWS::StackName}/'
+      PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/acta-verify-boundary'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore'
+      Policies:
+        - PolicyName: box
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !GetAtt Database.MasterUserSecret.SecretArn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub '${Bucket.Arn}/*'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+  BoxProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Path: !Sub '/${AWS::StackName}/'
+      Roles: [!Ref BoxRole]
+
+  # The box. Its disk is encrypted, its metadata service asks for a session token (IMDSv2), and turning it off
+  # terminates it. On first start it installs git and the .NET SDK, fetches the certificates that sign the
+  # database's TLS certificate, writes the three commands a run is driven with, and schedules its own shutdown
+  # as a second guard behind the timer.
+  Box:
+    Type: AWS::EC2::Instance
+    DependsOn: [BoxRouteOut, BoxSubnetRoutes]
+    Properties:
+      ImageId: !Ref BoxImage
+      InstanceType: !Ref BoxType
+      IamInstanceProfile: !Ref BoxProfile
+      SubnetId: !Ref BoxSubnet
+      SecurityGroupIds: [!GetAtt BoxFirewall.GroupId]
+      InstanceInitiatedShutdownBehavior: terminate
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      Tags:
+        - { Key: Name, Value: !Sub '${AWS::StackName}-box' }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          shutdown -h +$(( ${MaxHours} * 60 ))
+
+          dnf install -y git zip libicu
+          curl -fsSL --retry 3 https://aka.ms/dotnet/10.0/dotnet-sdk-linux-x64.tar.gz -o /tmp/dotnet-sdk.tar.gz
+          mkdir -p /usr/share/dotnet
+          tar -xzf /tmp/dotnet-sdk.tar.gz -C /usr/share/dotnet
+          rm /tmp/dotnet-sdk.tar.gz
+          ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
+          curl -fsSL --retry 3 https://truststore.pki.rds.amazonaws.com/${AWS::Region}/${AWS::Region}-bundle.pem -o /etc/acta-rds-ca.pem
+
+          cat > /etc/acta-box.env <<EOF
+          export AWS_DEFAULT_REGION=${AWS::Region}
+          ACTA_BOX_BUCKET=${Bucket}
+          ACTA_BOX_SECRET='${Database.MasterUserSecret.SecretArn}'
+          ACTA_BOX_DATABASE_HOST=${Database.Endpoint.Address}
+          ACTA_BOX_TEST_DATABASE=acta_test
+          ACTA_BOX_DESCRIPTION="RDS for PostgreSQL ${PostgresVersion}, ${DatabaseClass}, Single-AZ, 20 GB gp3, ${AWS::Region}, from a ${BoxType} box"
+          ACTA_BOX_ENDS="$(date -u -d '+${MaxHours} hours' '+%Y-%m-%d %H:%M UTC')"
+          EOF
+
+          cat > /usr/local/bin/acta-fetch <<'EOF'
+          #!/bin/bash
+          # Clones the commit uploaded to the bucket as acta.bundle into ~/acta.
+          set -euo pipefail
+          source /etc/acta-box.env
+          if [ ! -e /etc/acta-box.ready ]; then
+              echo "The box is still installing its tools; acta-log shows how far it is."
+              exit 1
+          fi
+          if [ -e ~/acta ]; then
+              echo "~/acta is already here; move it away to fetch again."
+              exit 1
+          fi
+          aws s3 cp "s3://$ACTA_BOX_BUCKET/acta.bundle" /tmp/acta.bundle
+          git -c advice.detachedHead=false clone -q /tmp/acta.bundle ~/acta
+          git -C ~/acta log -1 --format='Fetched commit %h: %s'
+          EOF
+
+          cat > /usr/local/bin/acta-run <<'EOF'
+          #!/bin/bash
+          # Starts a run as ec2-user, detached from the command that asked for it: waits for the box's tools,
+          # clones the uploaded commit afresh and runs its tools/Acta.Verify/aws/run.sh with the arguments given
+          # here. One run at a time; acta-log shows how far it is.
+          exec systemd-run --quiet --collect --unit acta-run --uid ec2-user --working-directory /home/ec2-user bash -c '
+              until [ -e /etc/acta-box.ready ]; do echo "The box is still installing its tools."; sleep 15; done
+              rm -rf acta && acta-fetch && cd acta && exec bash tools/Acta.Verify/aws/run.sh "$@"' acta-run "$@"
+          EOF
+
+          cat > /usr/local/bin/acta-log <<'EOF'
+          #!/bin/bash
+          # Prints the last lines the run wrote, 40 unless a number is given, and whether it is still going.
+          # While the box is installing its tools it prints the end of that log instead.
+          if [ ! -e /etc/acta-box.ready ]; then
+              tail -n 20 /var/log/cloud-init-output.log
+              echo "The box is still installing its tools."
+              exit
+          fi
+          lines=40
+          [ $# -eq 0 ] || lines=$1
+          journalctl --unit acta-run --no-pager --output cat --lines "$lines"
+          systemctl is-active --quiet acta-run && echo "The run is still going." || echo "No run is going."
+          EOF
+
+          chmod +x /usr/local/bin/acta-fetch /usr/local/bin/acta-run /usr/local/bin/acta-log
+          touch /etc/acta-box.ready
+
+  # The timer. Every 15 minutes it looks at the database's age; past MaxHours it deletes the database and
+  # terminates the box. It may do exactly that and nothing else. The network, the roles and the bucket cost
+  # nothing and wait for the stack to be deleted.
+  TimerLog:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RetentionInDays: 7
+  TimerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Path: !Sub '/${AWS::StackName}/'
+      PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/acta-verify-boundary'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: timer
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt TimerLog.Arn
+              - Effect: Allow
+                Action: [rds:DescribeDBInstances, rds:DeleteDBInstance]
+                Resource: !GetAtt Database.DBInstanceArn
+              - Effect: Allow
+                Action: ec2:TerminateInstances
+                Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Box}'
+  Timer:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Deletes the Acta Verify test stack's database and box once the database is older than MAX_HOURS.
+      Runtime: nodejs24.x
+      Handler: index.handler
+      Timeout: 60
+      Role: !GetAtt TimerRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref TimerLog
+      Environment:
+        Variables:
+          MAX_HOURS: !Ref MaxHours
+          DATABASE: !Ref Database
+          BOX: !Ref Box
+      Code:
+        ZipFile: |
+          const { RDSClient, DescribeDBInstancesCommand, DeleteDBInstanceCommand } = require('@aws-sdk/client-rds');
+          const { EC2Client, TerminateInstancesCommand } = require('@aws-sdk/client-ec2');
+
+          // A database that is already gone counts as past its hours, so the box never outlives it. A failed
+          // delete is retried by the next run; the box is terminated even when the database's delete fails.
+          exports.handler = async () => {
+            const rds = new RDSClient(), ec2 = new EC2Client();
+            const gone = error => { if (!/NotFound/.test(error.name)) throw error; };
+            const found = await rds.send(new DescribeDBInstancesCommand({ DBInstanceIdentifier: process.env.DATABASE })).catch(gone);
+            const database = found?.DBInstances[0];
+            const hours = database ? (Date.now() - (database.InstanceCreateTime ?? Date.now())) / 3600000 : Infinity;
+            if (hours < Number(process.env.MAX_HOURS)) {
+              console.log(`The database is ${hours.toFixed(1)} hours old; nothing to delete yet.`);
+              return;
+            }
+            try {
+              if (database && database.DBInstanceStatus !== 'deleting') {
+                await rds.send(new DeleteDBInstanceCommand({ DBInstanceIdentifier: process.env.DATABASE, SkipFinalSnapshot: true }));
+              }
+            } finally {
+              await ec2.send(new TerminateInstancesCommand({ InstanceIds: [process.env.BOX] })).catch(gone);
+            }
+            console.log('The hours are up: the database is deleted and the box is terminated.');
+          };
+  TimerTick:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Runs the Acta Verify test stack's timer.
+      ScheduleExpression: rate(15 minutes)
+      Targets:
+        - { Id: timer, Arn: !GetAtt Timer.Arn }
+  TimerTickMayRun:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Timer
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt TimerTick.Arn
+
+Outputs:
+  BucketName:
+    Description: acta.bundle goes here; results arrive under results/.
+    Value: !Ref Bucket
+  BoxId:
+    Description: The box that acta-run and acta-log are sent to.
+    Value: !Ref Box
