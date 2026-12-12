@@ -124,15 +124,19 @@ internal sealed class EffectService : IDisposable
     public static async Task ServeAsync(string endpoint, string token, string storePath, CancellationToken ct)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(storePath)!);
-        var connectionString = new SqliteConnectionStringBuilder { DataSource = storePath, Pooling = false }.ToString();
-        await using (var c = new SqliteConnection(connectionString))
+        // One connection and one write at a time, with no sync per commit: a commit in the WAL survives a killed process
+        // without one, and no case cuts the power. The sink must cost a scenario its written delay, not a disk's sync.
+        await using var store = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = storePath, Pooling = false }.ToString()
+        );
+        await store.OpenAsync(ct);
+        await using (var cmd = store.CreateCommand())
         {
-            await c.OpenAsync(ct);
-            await using var cmd = c.CreateCommand();
             cmd.CommandText =
-                "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE receipts(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, business_key TEXT NOT NULL, pid INTEGER NOT NULL); CREATE TABLE applications(id INTEGER PRIMARY KEY, business_key TEXT NOT NULL, dedup_key TEXT UNIQUE);";
+                "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE receipts(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, business_key TEXT NOT NULL, pid INTEGER NOT NULL); CREATE TABLE applications(id INTEGER PRIMARY KEY, business_key TEXT NOT NULL, dedup_key TEXT UNIQUE);";
             await cmd.ExecuteNonQueryAsync(ct);
         }
+        using var writer = new SemaphoreSlim(1);
         using var listener = new HttpListener();
         listener.Prefixes.Add(endpoint);
         listener.Start();
@@ -192,17 +196,11 @@ internal sealed class EffectService : IDisposable
                 var key = context.Request.QueryString["key"] ?? throw new ArgumentException("Missing key.");
                 var kind = path == "/effect" ? "effect" : "barrier-" + (context.Request.QueryString["boundary"] ?? "claim");
                 var pid = int.Parse(context.Request.QueryString["pid"] ?? "0", CultureInfo.InvariantCulture);
-                await using var c = new SqliteConnection(connectionString);
-                await c.OpenAsync(ct);
-                await using (var durability = c.CreateCommand())
+                await writer.WaitAsync(ct);
+                try
                 {
-                    // synchronous is connection-scoped, while WAL mode persists in the file.
-                    durability.CommandText = "PRAGMA synchronous=FULL;";
-                    await durability.ExecuteNonQueryAsync(ct);
-                }
-                await using (var transaction = await c.BeginTransactionAsync(ct))
-                {
-                    await using var receipt = c.CreateCommand();
+                    await using var transaction = await store.BeginTransactionAsync(ct);
+                    await using var receipt = store.CreateCommand();
                     receipt.Transaction = (SqliteTransaction)transaction;
                     receipt.CommandText = "INSERT INTO receipts(kind,business_key,pid) VALUES(@kind,@key,@pid)";
                     receipt.Parameters.AddWithValue("@kind", kind);
@@ -211,7 +209,7 @@ internal sealed class EffectService : IDisposable
                     await receipt.ExecuteNonQueryAsync(ct);
                     if (path == "/effect")
                     {
-                        await using var effect = c.CreateCommand();
+                        await using var effect = store.CreateCommand();
                         effect.Transaction = (SqliteTransaction)transaction;
                         effect.CommandText = "INSERT OR IGNORE INTO applications(business_key,dedup_key) VALUES(@key,@dedup)";
                         effect.Parameters.AddWithValue("@key", key);
@@ -219,6 +217,10 @@ internal sealed class EffectService : IDisposable
                         await effect.ExecuteNonQueryAsync(ct);
                     }
                     await transaction.CommitAsync(ct);
+                }
+                finally
+                {
+                    writer.Release();
                 }
                 if (path == "/barrier")
                 {

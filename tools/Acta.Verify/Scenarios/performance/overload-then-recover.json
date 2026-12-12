@@ -13,8 +13,8 @@
   },
   "settings": {
     "overload_rate": {
-      "pg": 13000,
-      "mssql": 8000
+      "pg": 30000,
+      "mssql": 15000
     },
     "recovery_rate": {
       "pg": 2500,

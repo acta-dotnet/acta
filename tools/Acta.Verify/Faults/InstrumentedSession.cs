@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 
 namespace Acta.Verify;
@@ -5,7 +6,7 @@ namespace Acta.Verify;
 /// <summary>
 /// Holds the first matching store write at the effects barrier and optionally loses its reply. With a job id, only a
 /// completion batch that carries that job matches, so a system job's completion cannot take the injection, and the
-/// next completion that carries the job after a lost reply is recorded with the action the database answered.
+/// next completion after a lost reply whose answer names the job is recorded with the action the database answered.
 /// </summary>
 internal sealed record StoreInjection(string Operation, string Boundary, bool LoseReply = false, long? JobId = null);
 
@@ -34,14 +35,24 @@ internal sealed class InstrumentedSession(IDbSession inner, StoreInjection injec
         CancellationToken ct
     )
     {
-        var rows = await inner.ExecuteAsync(command, bind, mapRow, ct);
         if (command.Operation != injection.Operation)
         {
-            return rows;
+            return await inner.ExecuteAsync(command, bind, mapRow, ct);
         }
 
-        var carried = injection.JobId is { } jobId ? rows.OfType<CompleteExecutionsRow>().FirstOrDefault(c => c.JobId == jobId) : null;
-        if ((injection.JobId is null || carried is not null) && Interlocked.CompareExchange(ref _fired, 1, 0) == 0)
+        var sent = false;
+        var rows = await inner.ExecuteAsync(
+            command,
+            bound =>
+            {
+                bind(bound);
+                sent = injection.JobId is { } id && Carries(bound, id);
+            },
+            mapRow,
+            ct
+        );
+        var answer = injection.JobId is { } jobId ? rows.OfType<CompleteExecutionsRow>().FirstOrDefault(c => c.JobId == jobId) : null;
+        if ((injection.JobId is null || sent || answer is not null) && Interlocked.CompareExchange(ref _fired, 1, 0) == 0)
         {
             await effects.CallAsync("barrier", "root", injection.Boundary, false, 0, ct);
             if (injection.LoseReply)
@@ -49,14 +60,31 @@ internal sealed class InstrumentedSession(IDbSession inner, StoreInjection injec
                 throw new TimeoutException("Instrumented committed reply loss.");
             }
         }
-        else if (carried is not null && injection.LoseReply && Interlocked.CompareExchange(ref _repeated, 1, 0) == 0)
+        else if (answer is not null && injection.LoseReply && Interlocked.CompareExchange(ref _repeated, 1, 0) == 0)
         {
             // The first call after the lost reply that carries the job again: the worker repeated its completion, and
             // what the database answered is recorded under the boundary's name for the case to read.
-            await effects.CallAsync("barrier", "root", $"{injection.Boundary}-repeated-{carried.Action}", false, 0, ct);
+            await effects.CallAsync("barrier", "root", $"{injection.Boundary}-repeated-{answer.Action}", false, 0, ct);
         }
         return rows;
     }
+
+    /// <summary>
+    /// Whether a bound completion batch carries the job: PostgreSQL binds the job ids as an array and SQL Server as the
+    /// first column of its table parameter. Their answer to a plain batch names only the completions that did not
+    /// land, so it cannot say; SQLite binds JSON and answers every completion.
+    /// </summary>
+    private static bool Carries(DbCommand command, long jobId) =>
+        command
+            .Parameters.Cast<DbParameter>()
+            .Any(p =>
+                p.Value switch
+                {
+                    long[] jobIds => p.ParameterName.TrimStart('@') == "p_job_ids" && jobIds.Contains(jobId),
+                    IEnumerable<IDataRecord> batch => batch.Any(record => record.GetInt64(0) == jobId),
+                    _ => false,
+                }
+            );
 
     public Task<IReadOnlyList<T>> ExecuteInTransactionAsync<T>(
         DbTransaction transaction,

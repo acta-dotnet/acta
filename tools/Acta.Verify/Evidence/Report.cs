@@ -320,6 +320,7 @@ public static partial class Report
                 yield return $"**{Number(Value(confirmed, "window_completed_rate"))} fully executed, durably completed jobs per second** on {Name(provider)}: "
                     + $"{workers} worker{(workers == 1 ? "" : "s")}{wake}, "
                     + $"{(scenario.JobsPerCall == 1 ? "one job" : $"{scenario.JobsPerCall} jobs")} per enqueue call, "
+                    + $"up to {Number(ScenarioRunner.Calls(plan, scenario, provider))} calls in flight, "
                     + $"held {passes} × {window} s and {plan.Suite.ConfirmSeconds} s at {Number(Value(confirmed, "offered_rate"))}/s offered, "
                     + $"p99 {Milliseconds(Value(confirmed, "primary_latency_p99"))}, {environment.GetValueOrDefault("cpu_model", "this machine")}.";
             }
