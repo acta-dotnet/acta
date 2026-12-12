@@ -462,6 +462,29 @@ test('a 401 ends the session: later calls fail without a request until the page 
   }
 });
 
+// A host that guards the dashboard with its own cookie sign-in answers a lapsed session with a redirect, not a 401.
+test('a redirect to the sign-in page ends the session and is never followed or read as data', async () => {
+  let calls = 0;
+  let mode: RequestRedirect | undefined;
+  globalThis.fetch = (async (_input: URL | RequestInfo, init?: RequestInit) => {
+    calls++;
+    mode = init?.redirect;
+    return new Response('<html>Sign in</html>', { status: 302, headers: { Location: '/account/login' } });
+  }) as typeof fetch;
+  const ended = (error: unknown) =>
+    error instanceof ApiError && error.status === 401 && error.message === 'Reload to sign in again.';
+
+  try {
+    await assert.rejects(() => api('jobs'), ended);
+    assert.equal(mode, 'manual');
+    assert.equal(get(sessionExpired), true);
+    await assert.rejects(() => api('overview'), ended);
+    assert.equal(calls, 1);
+  } finally {
+    resetSessionForTests();
+  }
+});
+
 test('compareEventIds orders ids as the numbers they spell, past 2^53 and across a change of length', () => {
   // As numbers the two ids past 2^53 are one value.
   assert.ok(compareEventIds('9007199254740992', '9007199254740993') < 0);

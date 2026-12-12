@@ -118,13 +118,19 @@ function relayedFrom(response: Response): string | null {
   return response.headers.get(LEDGER_HEADER);
 }
 
+// The statuses that send a browser elsewhere. The API answers none of them.
+const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+
 // The one door to the network. A network failure marks the dashboard offline; any answer marks it online again. A
 // 401 of the host's own ends the session; one relayed from a ledger is that ledger's refusal, and the session stands.
+// A redirect ends it too: it is the host's own sign-in sending a lapsed session to its sign-in page, so no redirect
+// is followed, and the page that would answer is never read as data.
 async function send(url: URL, init: RequestInit, ledger: string | null = pageLedger()): Promise<Response> {
   if (expired) throw sessionError();
   let response: Response;
   try {
-    response = await fetch(url, ledger === null ? init : { ...init, headers: { ...(init.headers as Record<string, string>), [LEDGER_HEADER]: ledger } });
+    const headers = ledger === null ? init.headers : { ...(init.headers as Record<string, string>), [LEDGER_HEADER]: ledger };
+    response = await fetch(url, { ...init, headers, redirect: 'manual' });
   } catch (error) {
     if (!isAbortError(error)) online.set(false);
     throw error;
@@ -132,10 +138,12 @@ async function send(url: URL, init: RequestInit, ledger: string | null = pageLed
 
   online.set(true);
   advanceNow();
-  if (response.status === 401 && relayedFrom(response) === null) {
+  const redirected = response.type === 'opaqueredirect' || REDIRECT_STATUSES.includes(response.status);
+  if (redirected || (response.status === 401 && relayedFrom(response) === null)) {
     expired = true;
     sessionExpired.set(true);
   }
+  if (redirected) throw sessionError();
   return response;
 }
 
