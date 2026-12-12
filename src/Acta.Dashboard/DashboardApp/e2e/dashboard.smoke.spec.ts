@@ -3538,9 +3538,10 @@ async function routeLineage(page: Page, children: unknown[] = lineageChildren, a
   await routeJobDetail(page, parent, { lineage: { job: parent, ancestors, ancestorsHasMore: false, children, childrenHasMore: false, steps: [], stepsHasMore: false, activeWait: null } });
 }
 
-test('the lineage opens as a diagram: this job beside its children on a recessed stage, every wire meeting the middle of its node', async ({ page }) => {
+test('the lineage opens as a diagram: this job beside its children on a recessed stage, each column under its heading, every wire meeting the middle of its node', async ({ page }) => {
   await mockDashboard(page, { controls: false });
   await routeLineage(page);
+  await page.clock.setFixedTime(new Date(lineageStart + 8000));
   for (const textSize of ['default', 'large']) {
     await page.goto('about:blank');
     await page.addInitScript((stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)), { themeId: 'crna-prst', textSize });
@@ -3568,10 +3569,23 @@ test('the lineage opens as a diagram: this job beside its children on a recessed
         leaves: Math.max(...ends.map((end) => off(end.from, middle(parent.getBoundingClientRect(), 'right')))),
         enters: Math.max(...ends.map((end, index) => off(end.to, middle(nodes[index].getBoundingClientRect(), 'left')))),
         heights: new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().height))).size,
+        // An empty inline block stands on the baseline of the text it follows. A cluster's capsule holds no job name.
+        baselines: Math.max(...nodes.filter((node) => node.querySelector('.child-job')).map((node) => {
+          const [name, ref] = ['.child-job', '.child-ref'].map((selector) => {
+            const mark = node.querySelector(selector)!.appendChild(document.createElement('span'));
+            mark.style.display = 'inline-block';
+            const baseline = mark.getBoundingClientRect().bottom;
+            mark.remove();
+            return baseline;
+          });
+          return Math.abs(name - ref);
+        })),
         dashed: wires.filter((wire) => getComputedStyle(wire).strokeDasharray !== 'none').map(tone),
         // A port takes its wire's colour, and the parent's the most pressing of them.
         ports: nodes.every((node, index) => getComputedStyle(node, '::before').backgroundColor === getComputedStyle(wires[index]).stroke),
-        parentPort: getComputedStyle(parent, '::after').backgroundColor === getComputedStyle(wires[0]).stroke,
+        parentPort: getComputedStyle(parent.querySelector('.port')!).backgroundColor === getComputedStyle(wires[0]).stroke,
+        heads: [...stage.querySelectorAll('.column-head')].map((head) => head.textContent!.trim()),
+        times: nodes.map((node) => node.querySelector('.node-time')?.textContent ?? ''),
         portSize: getComputedStyle(nodes[0], '::before').width,
         diagram: stage.querySelector('.diagram')!.getBoundingClientRect().width,
         stage: stage.getBoundingClientRect().width,
@@ -3580,10 +3594,15 @@ test('the lineage opens as a diagram: this job beside its children on a recessed
       };
     });
     expect(drawn.names, textSize).toEqual(['validate', 'typeset', 'cover', 'index', '3 children']);
+    // A capsule ends in the time its job took, or has been going; several drawn as one are no job.
+    expect(drawn.heads, textSize).toEqual(['This job', 'Children 7']);
+    expect(drawn.times, textSize).toEqual(['1.2 s', '7.7 s', '7.5 s', '7.4 s', '']);
     expect(drawn.tones, textSize).toEqual(['t-bad', 't-warn', 't-run', 't-neutral', 't-ok']);
     expect(drawn.leaves, textSize).toBeLessThan(1.5);
     expect(drawn.enters, textSize).toBeLessThan(1.5);
     expect(drawn.heights, textSize).toBe(1);
+    // A capsule's job name and its reference stand on one baseline, each in its own face.
+    expect(drawn.baselines, textSize).toBeLessThan(0.5);
     // Only an executing child's wire is dashed, and nothing on the stage moves by itself.
     expect(drawn.dashed, textSize).toEqual(['t-run']);
     expect(drawn.moving, textSize).toBe(0);
@@ -3657,9 +3676,9 @@ test('three succeeded children are drawn as one until asked for, and a selected 
   const busy = Array.from({ length: 7 }, (_, n) => lineageChild(32 + n, 'page-' + n, 'render-page', 'executing', 1, 1));
   await routeLineage(page, [...busy, ...lineageChildren.filter((child) => child.status === 'succeeded')]);
   await page.getByRole('button', { name: 'Refresh now' }).first().click();
-  await expect(panel.getByRole('group', { name: 'Child jobs' }).getByRole('button')).toHaveCount(8);
+  await expect(panel.getByRole('group', { name: 'Children', exact: true }).getByRole('button')).toHaveCount(8);
   await cluster.click();
-  await expect(panel.getByRole('group', { name: 'Child jobs' }).getByRole('button')).toHaveCount(10);
+  await expect(panel.getByRole('group', { name: 'Children', exact: true }).getByRole('button')).toHaveCount(10);
   await expect(panel.getByRole('button', { name: 'Show fewer' })).toBeVisible();
 });
 
@@ -3669,7 +3688,7 @@ test('the lineage filters say how many children each keeps, the bar gives each c
   await page.goto(`/#/jobs/${jobRef}?ns=billing`);
   const panel = page.locator('#job-lineage-evidence');
   const filters = panel.getByRole('group', { name: 'Child job filters' });
-  const nodes = panel.getByRole('group', { name: 'Child jobs' }).locator('.child-name');
+  const nodes = panel.getByRole('group', { name: 'Children', exact: true }).locator('.child-name');
   await expect(filters.getByRole('button')).toHaveText(['All (7)', 'Problems (1)', 'Active (3)']);
   const collapse = panel.getByRole('button', { name: 'Collapse succeeded' });
   await expect(collapse).toBeVisible();
@@ -3747,7 +3766,7 @@ test('the waterfall draws each job from its start to its last change on one axis
   await expect(panel.getByRole('region', { name: 'Selected child' })).toBeVisible();
 });
 
-test('on a phone the lineage stands in one column: children under their parent with no wires, and each waterfall bar under its job', async ({ page }) => {
+test('on a phone the lineage stands in one column: the ancestors over this job, its children under it with no wires, and each waterfall bar under its job', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDashboard(page, { controls: false });
   // Two children their parent gave no name, of one definition: only their references tell them apart.
@@ -3762,17 +3781,19 @@ test('on a phone the lineage stands in one column: children under their parent w
     const nodes = [...stage.querySelectorAll('.children .lineage-node')].map((node) => node.getBoundingClientRect());
     return {
       wires: getComputedStyle(stage.querySelector('.wires')!).display,
+      over: stage.querySelector('a.lineage-node')!.getBoundingClientRect().bottom <= parent.top,
       under: nodes.every((node, index) => node.top >= (index ? nodes[index - 1].bottom : parent.bottom)),
       inset: nodes.every((node) => node.left > parent.left && node.right <= parent.right + 0.5),
       sideways: stage.scrollWidth - stage.clientWidth
     };
   });
-  expect(stack).toEqual({ wires: 'none', under: true, inset: true, sideways: 0 });
-  // An ancestor's name with nowhere to break still wraps inside the panel.
-  const path = await panel.getByRole('navigation', { name: 'Ancestor jobs' }).getByRole('link').evaluate((link) => link.getBoundingClientRect().right - link.closest('.panel')!.getBoundingClientRect().right);
-  expect(path).toBeLessThanOrEqual(0);
+  expect(stack).toEqual({ wires: 'none', over: true, under: true, inset: true, sideways: 0 });
+  // An ancestor's name with nowhere to break is cut inside its capsule, and in the waterfall's path it wraps inside the panel.
+  const inside = (link: Element) => link.getBoundingClientRect().right - link.closest('.panel')!.getBoundingClientRect().right;
+  expect(await panel.locator('.stage').getByRole('link').evaluate(inside)).toBeLessThanOrEqual(0);
 
   await panel.getByRole('radio', { name: 'Waterfall' }).check();
+  expect(await panel.getByRole('navigation', { name: 'Ancestor jobs' }).getByRole('link').evaluate(inside)).toBeLessThanOrEqual(0);
   const line = await panel.locator('.lineage-line', { hasText: 'cover' }).evaluate((line) => {
     const job = line.querySelector('.job')!.getBoundingClientRect();
     const lane = line.querySelector('.lane')!.getBoundingClientRect();
@@ -3789,7 +3810,7 @@ test('on a phone the lineage stands in one column: children under their parent w
   expect(await page.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(0);
 });
 
-test('Focus lineage loads selected children on demand and explores descendants in place', async ({ page }) => {
+test('Focus lineage loads selected children on demand and opens their children beside them', async ({ page }) => {
   const failedRef = 'job_019f9b3509487d1b911f202072c9e1a4';
   const branchRef = 'job_019f9b3509487d1b911f202072c9e1a5';
   const leafRef = 'job_019f9b3509487d1b911f202072c9e1a6';
@@ -3803,12 +3824,11 @@ test('Focus lineage loads selected children on demand and explores descendants i
     inputFormatId: 0,
     inputByteLength: null
   };
-  // The page job has an ancestor of its own: the API lists a branch's ancestors farthest first, so the
-  // explored child's path must start below this job, not repeat the ancestors above it.
+  // The page job has an ancestor of its own, and one of its two children has a child.
   const root = { ...parent, jobRef: 'job_019f9b3509487d1b911f202072c9e1a3', jobName: 'publish-catalog' };
-  const failed ={ ...parent, jobRef: failedRef, jobName: 'validate-assets', status: 'failed', parentJobRef: jobRef };
-  const branch = { ...parent, jobRef: branchRef, jobName: 'typeset-pdf', parentJobRef: jobRef };
-  const leaf = { ...parent, jobRef: leafRef, jobName: 'render-chapter', childName: 'chapter-1', status: 'executing', parentJobRef: branchRef };
+  const failed = { ...parent, jobRef: failedRef, jobName: 'validate-assets', status: 'failed', parentJobRef: jobRef, hasChildren: false };
+  const branch = { ...parent, jobRef: branchRef, jobName: 'typeset-pdf', parentJobRef: jobRef, hasChildren: true };
+  const leaf = { ...parent, jobRef: leafRef, jobName: 'render-chapter', childName: 'chapter-1', status: 'executing', parentJobRef: branchRef, hasChildren: false };
   const detail = (row: typeof parent, children: typeof parent[], ancestors: typeof parent[] = []) => ({
     job: row, resultTypeName: null, maxAttemptsEffective: 3,
     checkpoints: paged([]), schedules: [], schedulesTotal: 0, workers: [], workersTotal: 0,
@@ -3817,7 +3837,7 @@ test('Focus lineage loads selected children on demand and explores descendants i
   });
   const reads: string[] = [];
   await mockDashboard(page, { controls: false });
-  const fixtures = new Map([[jobRef, detail(parent, [branch, failed], [root])], [failedRef, detail(failed, [], [root, parent])], [branchRef, detail(branch, [leaf], [root, parent])]]);
+  const fixtures = new Map([[jobRef, detail(parent, [branch, failed], [root])], [failedRef, detail(failed, [], [root, parent])], [branchRef, detail(branch, [leaf], [root, parent])], [leafRef, detail(leaf, [], [root, parent, branch])]]);
   await page.route('**/api/v1/jobs/*/detail', async (route) => {
     const ref = new URL(route.request().url()).pathname.split('/').at(-2)!;
     reads.push(ref);
@@ -3831,29 +3851,124 @@ test('Focus lineage loads selected children on demand and explores descendants i
   expect(reads).toEqual([jobRef]);
   await expect(page.locator('#job-data')).toHaveCount(0);
   await expect(page.locator('#job-schedules')).toHaveCount(0);
+  // The ancestor is a capsule that leads to its own page, and each column stands under its heading.
+  const panel = page.locator('#job-lineage-evidence');
+  const stage = panel.locator('.stage');
+  await expect(stage.locator('.column-head')).toHaveText(['Parent', 'This job', 'Children 2']);
+  await expect(stage.getByRole('link', { name: /^publish-catalog/ })).toHaveAttribute('href', `#/jobs/${root.jobRef}?ns=billing`);
   await page.getByRole('button', { name: 'Inspect failed child' }).click();
   const inspector = page.getByRole('region', { name: 'Selected child' });
   await expect(inspector).toContainText('96 DPI');
   expect(reads).toContain(failedRef);
-  await page.getByRole('button', { name: 'typeset-pdf' }).click();
-  await inspector.getByRole('button', { name: '1 child' }).click();
-  await expect(page.getByRole('navigation', { name: 'Lineage path' })).toHaveText(/^\s*This job\s*typeset-pdf\s*$/);
-  await expect(page.getByRole('button', { name: 'render-chapter' })).toBeVisible();
-  // The branch's capsule holds a lone reference under its name and its child's a job name too: they are equally tall.
-  const capsules = await page.locator('#job-lineage-evidence .lineage-node').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
-  expect(Math.abs(capsules[0] - capsules[1])).toBeLessThan(0.1);
-  await page.getByRole('navigation', { name: 'Lineage path' }).getByRole('button', { name: 'This job' }).click();
-  await expect(page.getByRole('button', { name: 'validate-assets' })).toBeVisible();
-  expect(page.url()).toContain('/jobs/' + jobRef);
 
-  // The status panel's failed child belongs to this job, so inspecting it leaves an explored branch.
-  await page.getByRole('button', { name: 'typeset-pdf' }).click();
-  await inspector.getByRole('button', { name: '1 child' }).click();
-  await expect(page.getByRole('button', { name: 'render-chapter' })).toBeVisible();
+  // A child that has children carries a port before it is selected. Selecting it opens them in a column beside this
+  // job's children, which stay where they are.
+  const typeset = stage.getByRole('button', { name: /^typeset-pdf/ });
+  await expect(typeset.locator('.port')).toHaveCount(1);
+  await expect(stage.getByRole('button', { name: /^validate-assets/ }).locator('.port')).toHaveCount(0);
+  await typeset.click();
+  const opened = stage.getByRole('group', { name: 'Children of typeset-pdf' });
+  await expect(opened.getByRole('button', { name: /^chapter-1/ })).toBeVisible();
+  await expect(stage.getByRole('button', { name: /^validate-assets/ })).toBeVisible();
+  await expect(stage.locator('.column-head')).toHaveText(['Parent', 'This job', 'Children 2', 'Children of typeset-pdf 1']);
+  await expect(inspector.getByRole('heading')).toHaveText('typeset-pdf');
+  expect(page.url()).toContain('/jobs/' + jobRef);
+  // Every wire enters the middle of its own capsule, the opened column's leave the middle of the child that opened
+  // it, and the capsules of every column are equally tall: a link, this job's, and buttons with one line or two.
+  const drawn = await stage.evaluate((stage) => {
+    const middle = (box: DOMRect, edge: 'left' | 'right') => ({ x: box[edge], y: box.top + box.height / 2 });
+    const off = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    const end = (wire: SVGPathElement, length: number) => wire.getPointAtLength(length).matrixTransform(wire.getScreenCTM()!);
+    const stacks = [...stage.querySelectorAll('.stack')].filter((stack) => stack.querySelector('.wires'));
+    const selected = stage.querySelector('.lineage-node.selected')!.getBoundingClientRect();
+    return {
+      enters: Math.max(...stacks.flatMap((stack) => {
+        const nodes = [...stack.querySelectorAll(':scope > .lineage-node')];
+        return [...stack.querySelectorAll<SVGPathElement>('.wires path')].map((wire, index) => off(end(wire, wire.getTotalLength()), middle(nodes[index].getBoundingClientRect(), 'left')));
+      })),
+      leaves: Math.max(...[...stacks.at(-1)!.querySelectorAll<SVGPathElement>('.wires path')].map((wire) => off(end(wire, 0), middle(selected, 'right')))),
+      wired: stacks.length,
+      heights: new Set([...stage.querySelectorAll('.lineage-node')].map((node) => Math.round(node.getBoundingClientRect().height * 10))).size
+    };
+  });
+  expect(drawn).toMatchObject({ wired: 3, heights: 1 });
+  expect(drawn.enters).toBeLessThan(1.5);
+  expect(drawn.leaves).toBeLessThan(1.5);
+  expect(await violations(page)).toEqual([]);
+
+  // The inspector shows the child selected last, and closing it steps back a generation.
+  await opened.getByRole('button', { name: /^chapter-1/ }).click();
+  await expect(inspector.getByRole('heading')).toHaveText('chapter-1');
+  await expect(typeset).toHaveAttribute('aria-pressed', 'true');
+  await inspector.getByRole('button', { name: 'Close child inspector' }).click();
+  await expect(inspector.getByRole('heading')).toHaveText('typeset-pdf');
+  await expect(opened).toBeVisible();
+  await inspector.getByRole('button', { name: 'Close child inspector' }).click();
+  await expect(opened).toHaveCount(0);
+  await expect(inspector).toHaveCount(0);
+
+  // The waterfall stands an opened child's children under it, a level in.
+  await typeset.click();
+  await expect(opened).toBeVisible();
+  await panel.getByRole('radio', { name: 'Waterfall' }).check();
+  const tree = await panel.evaluate((panel) => {
+    const names = [...panel.querySelectorAll('.lineage-line .child-name')];
+    const left = (name: string) => names.find((one) => one.textContent === name)!.getBoundingClientRect().left;
+    return { order: names.map((one) => one.textContent), deeper: left('chapter-1') - left('typeset-pdf') };
+  });
+  expect(tree.order).toEqual(['This job', 'validate-assets', 'typeset-pdf', 'chapter-1']);
+  expect(tree.deeper).toBeGreaterThan(8);
+  await panel.getByRole('radio', { name: 'Diagram' }).check();
+
+  // On a phone each generation stands under the one before it, a level further in.
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const lefts = await stage.evaluate((stage) => [...stage.querySelectorAll('.stack')].map((stack) => Math.round(stack.querySelector('.lineage-node')!.getBoundingClientRect().left)));
+  expect(lefts[1]).toBe(lefts[0]);
+  expect(lefts[2]).toBeGreaterThan(lefts[1]);
+  expect(lefts[3]).toBeGreaterThan(lefts[2]);
+  await page.setViewportSize(desktop);
+
+  // The status panel's failed child belongs to this job: inspecting it closes the column another child opened.
+  await expect(opened).toBeVisible();
   await page.getByRole('button', { name: 'Inspect failed child' }).click();
-  await expect(page.getByRole('navigation', { name: 'Lineage path' })).toHaveCount(0);
+  await expect(opened).toHaveCount(0);
   await expect(inspector).toContainText('96 DPI');
   expect(await violations(page)).toEqual([]);
+});
+
+test('a diagram draws the three nearest ancestors and counts the earlier ones, draws the lines past eight as one, and shows the end of columns its stage cannot hold', async ({ page }) => {
+  await mockDashboard(page, { controls: false });
+  const chain = [1, 2, 3, 4, 5].map((n) => ({ ...lineageChild(80 + n, '', 'publish-level-' + n, 'suspended', 0, 0), childName: null }));
+  const busy = Array.from({ length: 12 }, (_, n) => lineageChild(32 + n, 'page-' + n, 'render-page', 'executing', 1, 1));
+  await routeLineage(page, busy, chain);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/#/jobs/${jobRef}?ns=billing`);
+  const panel = page.locator('#job-lineage-evidence');
+  const stage = panel.locator('.stage');
+  await expect(stage.locator('.column-head')).toHaveText(['', 'Ancestor', 'Ancestor', 'Parent', 'This job', 'Children 12']);
+  await expect(stage.locator('.earlier')).toHaveText('2 earlier ancestors');
+  await expect(stage.getByRole('link')).toHaveText([/^publish-level-3/, /^publish-level-4/, /^publish-level-5/]);
+  const scroll = await stage.evaluate((stage) => ({ over: stage.scrollWidth - stage.clientWidth, short: stage.scrollWidth - stage.clientWidth - stage.scrollLeft }));
+  expect(scroll.over).toBeGreaterThan(0);
+  expect(Math.abs(scroll.short)).toBeLessThan(1);
+
+  // Eight lines and one for the four past them. Asked for each one, the reader gets each one, and the keyboard's
+  // place moves to the first of them.
+  const lines = panel.getByRole('group', { name: 'Children', exact: true }).getByRole('button');
+  await expect(lines).toHaveCount(9);
+  await expect(lines.last()).toHaveText(/^4 more/);
+  await lines.last().click();
+  await expect(lines).toHaveCount(12);
+  await expect(panel.getByRole('button', { name: /^page-8/ })).toBeFocused();
+  await panel.getByRole('button', { name: 'Show fewer' }).click();
+  await expect(lines).toHaveCount(9);
+
+  // Three ancestors of a list that goes no further: the first is the root, and none is earlier.
+  await routeLineage(page, busy, chain.slice(2));
+  await page.getByRole('button', { name: 'Refresh now' }).first().click();
+  await expect(stage.locator('.column-head')).toHaveText(['Root', 'Ancestor', 'Parent', 'This job', 'Children 12']);
+  await expect(stage.locator('.earlier')).toHaveCount(0);
 });
 
 test('compact references and relative dates expose complete values through keyboard inspection', async ({ page }) => {

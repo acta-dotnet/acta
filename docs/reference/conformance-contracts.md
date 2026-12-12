@@ -2056,7 +2056,7 @@
 ### GetJobLineageMap returns the focus job with ancestors and children or null
 - **Contract:** GetJobLineageMap returns the focus job, its nearest ancestors root-first, newest steps, checkpoints, and capped direct children, or null when no row matches.
 - **Guarantees:**
-  - A known job returns its focus row, its root parent as an ancestor, and its two direct children
+  - A known job returns its focus row, its root parent as an ancestor, and its two direct children, marking the one with children of its own
   - Ancestors are ordered from the lineage root down to the immediate parent
   - The direct-children set is capped at the fetch limit
   - Past the ancestor and step limits the read keeps the nearest ancestors and the newest steps

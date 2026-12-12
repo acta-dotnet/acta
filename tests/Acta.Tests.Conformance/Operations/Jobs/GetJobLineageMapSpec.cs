@@ -30,7 +30,9 @@ public sealed class GetJobLineageMapSpec : ActaRuntimeTestBase<ConformanceFixtur
         return outcome.JobId;
     }
 
-    [Fact(DisplayName = "A known job returns its focus row, its root parent as an ancestor, and its two direct children")]
+    [Fact(
+        DisplayName = "A known job returns its focus row, its root parent as an ancestor, and its two direct children, marking the one with children of its own"
+    )]
     public async Task Returns_focus_ancestors_and_children()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -38,6 +40,7 @@ public sealed class GetJobLineageMapSpec : ActaRuntimeTestBase<ConformanceFixtur
         var mid = await EnqueueAsync(root, ct);
         var childA = await EnqueueAsync(mid, ct);
         var childB = await EnqueueAsync(mid, ct);
+        await EnqueueAsync(childA, ct);
 
         var data = await Services.GetRequiredService<GetJobLineageMapHandler>().ReadAsync(mid, 100, ct);
 
@@ -49,6 +52,7 @@ public sealed class GetJobLineageMapSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(root, data.Ancestors[0].JobId);
         Assert.Null(data.Ancestors[0].ParentJobId);
         Assert.Equal(new[] { childA, childB }.Order(), data.Children.Select(c => c.JobId).Order());
+        Assert.Equal([childA], [.. data.Children.Where(c => c.HasChildren).Select(c => c.JobId)]);
         Assert.Empty(data.Steps);
         Assert.Empty(data.Checkpoints);
     }

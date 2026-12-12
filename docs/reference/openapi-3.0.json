@@ -5487,7 +5487,8 @@
                             "status": "executing",
                             "createdAtUtc": "2026-06-12T05:30:00Z",
                             "modifiedAtUtc": "2026-06-12T06:00:00Z",
-                            "childName": null
+                            "childName": null,
+                            "hasChildren": false
                           }
                         ],
                         "childrenHasMore": false
@@ -5735,7 +5736,8 @@
                           "status": "executing",
                           "createdAtUtc": "2026-06-12T05:30:00Z",
                           "modifiedAtUtc": "2026-06-12T06:00:00Z",
-                          "childName": null
+                          "childName": null,
+                          "hasChildren": false
                         }
                       ],
                       "childrenHasMore": false
@@ -11315,7 +11317,8 @@
           "status",
           "createdAtUtc",
           "modifiedAtUtc",
-          "childName"
+          "childName",
+          "hasChildren"
         ],
         "type": "object",
         "properties": {
@@ -11353,6 +11356,10 @@
             "type": "string",
             "description": "The name the parent gave the child, the call's name or {map}/{key}; null for one it gave none.",
             "nullable": true
+          },
+          "hasChildren": {
+            "type": "boolean",
+            "description": "Whether the child has children of its own."
           }
         },
         "description": "A direct child of the focused Job, linkable to its own detail view."

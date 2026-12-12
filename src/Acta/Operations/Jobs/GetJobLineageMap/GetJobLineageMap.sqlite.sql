@@ -95,7 +95,8 @@ LEFT JOIN {{schema}}.jobs ch
 WHERE c.job_id = @p_job_id
 ORDER BY c.checkpoint_kind_code, c.checkpoint_name;
 
--- 5) Direct children, newest first, capped at the fetch limit (ChildLimit + 1).
+-- 5) Direct children, newest first, capped at the fetch limit (ChildLimit + 1). has_children is one probe of
+-- ix_jobs_parent per child.
 SELECT
     j.job_id,
     j.job_ref,
@@ -103,7 +104,8 @@ SELECT
     r.job_status_code AS status,
     j.created_at_utc,
     r.modified_at_utc,
-    j.idempotency_key AS child_name
+    j.idempotency_key AS child_name,
+    EXISTS (SELECT 1 FROM {{schema}}.jobs gc WHERE gc.parent_job_id = j.job_id) AS has_children
 FROM {{schema}}.jobs j
 INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id

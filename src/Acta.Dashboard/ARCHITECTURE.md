@@ -1,6 +1,6 @@
 # Acta Dashboard Frontend Architecture & Conventions
 
-This document defines the frontend architecture, layer boundaries, and code conventions for `src/Acta.Dashboard/DashboardApp`. Read it alongside [DESIGN.md](./DESIGN.md) and the approved visual prototype in `site/prototypes/design-system/`.
+This document defines the frontend architecture, layer boundaries, and code conventions for `src/Acta.Dashboard/DashboardApp`. Read it alongside [DESIGN.md](./DESIGN.md).
 
 ## Principles
 
@@ -77,7 +77,7 @@ Before wiring Multi-Ledger screens, remove the single-ledger assumptions in `api
 - A `'replace'` update notifies router, scope, and filter subscribers the same way a `'push'` does: `history.replaceState` fires no `hashchange` of its own, so `updateHashParams` dispatches one.
 
 ### 3. Ordered `design/` Modules
-- `main.ts` imports `tokens.css` → `base.css` → `shell.css` → `surfaces.css` in that order, and a rule lives in the file of its layer. Adopt the v4 surface rules from `site/prototypes/design-system/` and [DESIGN.md](./DESIGN.md) as each screen is ported.
+- `main.ts` imports `tokens.css` → `base.css` → `shell.css` → `surfaces.css` in that order, and a rule lives in the file of its layer. Adopt the surface rules from [DESIGN.md](./DESIGN.md) as each screen is ported.
 - Style every `<select>` with `appearance: none` and `background-color` (never shorthand `background`) so custom themed chevrons work consistently in every theme.
 - Keep component-specific CSS minimal and avoid global selectors overriding Svelte scoped styles.
 

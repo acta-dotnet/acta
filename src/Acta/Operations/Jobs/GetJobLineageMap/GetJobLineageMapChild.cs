@@ -27,6 +27,9 @@ public sealed class GetJobLineageMapChild
     /// <summary>The name the parent gave the child, the call's name or {map}/{key}; null for one it gave none.</summary>
     public string? ChildName { get; init; }
 
+    /// <summary>Whether the child has children of its own.</summary>
+    public bool HasChildren { get; init; }
+
     public GetJobLineageMapChild(
         long JobId,
         JobRef JobRef,
@@ -34,7 +37,8 @@ public sealed class GetJobLineageMapChild
         JobStatusCode Status,
         DateTime CreatedAtUtc,
         DateTime ModifiedAtUtc,
-        string? ChildName = null
+        string? ChildName = null,
+        bool HasChildren = false
     )
     {
         this.JobId = JobId;
@@ -44,5 +48,6 @@ public sealed class GetJobLineageMapChild
         this.CreatedAtUtc = CreatedAtUtc;
         this.ModifiedAtUtc = ModifiedAtUtc;
         this.ChildName = ChildName;
+        this.HasChildren = HasChildren;
     }
 }

@@ -874,9 +874,10 @@ sealed class Acta.GetJobInputResponse
     .ctor(Acta.JobPayload Input)
     Acta.JobPayload Input { get;init; }
 sealed class Acta.GetJobLineageMapChild
-    .ctor(System.Int64 JobId, Acta.JobRef JobRef, System.String JobName, Acta.JobStatusCode Status, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.String? ChildName = null)
+    .ctor(System.Int64 JobId, Acta.JobRef JobRef, System.String JobName, Acta.JobStatusCode Status, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.String? ChildName = null, System.Boolean HasChildren = false)
     Acta.JobRef JobRef { get;init; }
     Acta.JobStatusCode Status { get;init; }
+    System.Boolean HasChildren { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
     System.DateTime ModifiedAtUtc { get;init; }
     System.Int64 JobId { get;init; }

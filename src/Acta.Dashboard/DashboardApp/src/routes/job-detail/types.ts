@@ -79,8 +79,9 @@ export interface JobLineageNode {
   status: string;
   createdAtUtc: string;
   modifiedAtUtc: string;
-  // A child carries the name its parent gave it; absent on ancestors and the job itself.
+  // A child carries the name its parent gave it and whether it has children of its own; absent on ancestors and the job itself.
   childName?: string | null;
+  hasChildren?: boolean;
 }
 
 export interface JobLineage {

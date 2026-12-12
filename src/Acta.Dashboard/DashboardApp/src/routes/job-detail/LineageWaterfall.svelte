@@ -2,52 +2,59 @@
   import StatusBadge from '../../components/StatusBadge.svelte';
   import { compactRef, sameRef } from '../../lib/refs.ts';
   import { now } from '../../time.ts';
-  import { elapsedText, isActiveChild, lineageAxis, lineageSpan, lineageTone, type LineageRow } from './lineageState.ts';
+  import { columnLabel, elapsedText, inspectedRef, isActiveChild, lineageAxis, lineageName, lineageSpan, lineageTone, rowJobs, rowKey, rowTone, type LineageColumn } from './lineageState.ts';
   import type { JobLineageNode } from './types.ts';
 
   let {
-    parent,
-    parentLabel,
-    rows,
-    selectedRef,
+    job,
+    columns,
     onSelect,
     onExpand
   }: {
-    parent: JobLineageNode;
-    parentLabel: string;
-    rows: LineageRow[];
-    selectedRef: string | null;
-    onSelect: (ref: string) => void;
-    onExpand: (first: string) => void;
+    job: JobLineageNode;
+    columns: LineageColumn[];
+    onSelect: (depth: number, ref: string) => void;
+    onExpand: (depth: number, first: string) => void;
   } = $props();
 
   // The shared clock moves with every read the page makes, so a bar that still runs grows as the page polls.
-  let axis = $derived(lineageAxis([parent, ...rows.flatMap((row) => (row.kind === 'child' ? [row.child] : row.children))], $now));
+  let axis = $derived(lineageAxis([job, ...columns.flatMap((column) => column.rows.flatMap(rowJobs))], $now));
+  let inspected = $derived(inspectedRef(columns));
 </script>
 
 <!-- One line of the waterfall: the status and the name, the bar from the first start to the last end, and its length. -->
-{#snippet cells(status: string, jobs: JobLineageNode[], name: string, jobName: string | null, ref: string | null)}
+{#snippet cells(tone: string, status: string | null, jobs: JobLineageNode[], name: string, jobName: string | null, ref: string | null)}
   {@const span = lineageSpan(jobs, axis)}
-  <span class="job"><StatusBadge {status} /><span class="names"><span class="child-name">{name}</span>{#if jobName}<span class="child-job">{jobName}</span>{/if}{#if ref}<span class="child-ref mono">{compactRef(ref)}</span>{/if}</span></span>
-  <span class="lane"><span class="bar {lineageTone(status)}" class:live={jobs.some(isActiveChild)} style:left="{span.left}%" style:width="{span.width}%"></span></span>
+  <span class="job">{#if status}<StatusBadge {status} />{:else}<span class="no-status"></span>{/if}<span class="names"><span class="child-name">{name}</span>{#if jobName}<span class="child-job">{jobName}</span>{/if}{#if ref}<span class="child-ref mono">{compactRef(ref)}</span>{/if}</span></span>
+  <span class="lane"><span class="bar {tone}" class:live={jobs.some(isActiveChild)} style:left="{span.left}%" style:width="{span.width}%"></span></span>
   <span class="elapsed">{elapsedText(span.elapsedMs)}</span>
+{/snippet}
+
+<!-- A column's lines, a level in, and under its selected child the lines of the column that child opened. -->
+{#snippet generation(depth: number)}
+  {@const column = columns[depth]}
+  <div role="group" aria-label={columnLabel(column, depth)} style:--depth={depth + 1}>
+    {#each column.rows as row (rowKey(row))}
+      {#if row.kind === 'child'}
+        {@const child = row.child}
+        {@const selected = sameRef(column.selectedRef, child.jobRef)}
+        <button class="lineage-line child" class:failed={child.status === 'failed'} class:selected class:inspected={sameRef(inspected, child.jobRef)} aria-pressed={selected} title={child.jobRef} data-ref={child.jobRef} onclick={() => onSelect(depth, child.jobRef)}>
+          {@render cells(lineageTone(child.status), child.status, [child], lineageName(child), child.childName ? child.jobName : null, child.jobRef)}
+        </button>
+        {#if selected && columns[depth + 1]}{@render generation(depth + 1)}{/if}
+      {:else}
+        <button class="lineage-line child" onclick={() => onExpand(depth, row.children[0].jobRef)}>
+          {@render cells(rowTone(row), row.kind === 'cluster' ? 'succeeded' : null, row.children, row.children.length + (row.kind === 'cluster' ? ' children' : ' more'), 'Show each one', null)}
+        </button>
+      {/if}
+    {/each}
+  </div>
 {/snippet}
 
 <div class="waterfall">
   <div class="lineage-line head"><span>Job</span><span class="axis"><span>0 s</span><span>{elapsedText(axis.end - axis.start)}</span></span><span class="elapsed">Elapsed</span></div>
-  <div class="lineage-line">{@render cells(parent.status, [parent], parentLabel, parentLabel === parent.jobName ? null : parent.jobName, parent.jobRef)}</div>
-  <div role="group" aria-label="Child jobs">
-    {#each rows as row (row.kind === 'child' ? row.child.jobRef : '')}
-      {#if row.kind === 'child'}
-        {@const child = row.child}
-        <button class="lineage-line child" class:failed={child.status === 'failed'} class:selected={sameRef(selectedRef, child.jobRef)} aria-pressed={sameRef(selectedRef, child.jobRef)} title={child.jobRef} data-ref={child.jobRef} onclick={() => onSelect(child.jobRef)}>
-          {@render cells(child.status, [child], child.childName ?? child.jobName, child.childName ? child.jobName : null, child.jobRef)}
-        </button>
-      {:else}
-        <button class="lineage-line child" onclick={() => onExpand(row.children[0].jobRef)}>{@render cells('succeeded', row.children, row.children.length + ' children', 'Show each one', null)}</button>
-      {/if}
-    {/each}
-  </div>
+  <div class="lineage-line">{@render cells(lineageTone(job.status), job.status, [job], 'This job', job.jobName, job.jobRef)}</div>
+  {@render generation(0)}
 </div>
 
 <style>
@@ -59,14 +66,16 @@
   .axis { display: flex; justify-content: space-between; font-variant-numeric: lining-nums tabular-nums; }
   button.lineage-line:hover { background: var(--panel-subtle); color: var(--ink); }
   button.lineage-line.failed { background: color-mix(in srgb, var(--bad) 5.5%, transparent); }
-  button.lineage-line.selected { background: color-mix(in srgb, var(--accent) 8%, transparent); box-shadow: inset 2px 0 0 var(--accent), inset 0 1px 0 var(--line-subtle); }
+  /* Every selected child along the path takes the accent's bar; the one the inspector shows takes its tint too. */
+  button.lineage-line.selected { box-shadow: inset 2px 0 0 var(--accent), inset 0 1px 0 var(--line-subtle); }
+  button.lineage-line.inspected { background: color-mix(in srgb, var(--accent) 8%, transparent); }
   /* A ring outside a line would lie over the lines beside it. */
   button.lineage-line:focus-visible { outline-offset: -2px; }
 
   .job { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
-  /* The status words differ in length: one width for them keeps the names in a column. */
-  .job :global(.badge) { flex: none; width: 7.6em; color: var(--muted); font-size: var(--text-micro); }
-  .child .job { padding-left: 14px; }
+  /* The status words differ in length: one width for them, and for the place of a line that has none, keeps the names in a column. */
+  .job :global(.badge), .no-status { flex: none; width: 7.6em; color: var(--muted); font-size: var(--text-micro); }
+  .child .job { padding-left: calc(var(--depth) * 14px); }
   .names { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .child-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
   .child-job, .child-ref { color: var(--muted); font-size: var(--text-micro); }

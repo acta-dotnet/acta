@@ -15,14 +15,16 @@ const lineageOf = (job: JobLineageNode, ancestors: JobLineageNode[], children: J
 const row = (jobRef: string, jobName: string, status: string) => ({ jobRef, jobName, jobNamespace: 'billing', status }) as JobDetail;
 
 describe('JobLineage', () => {
-  it('matches an inspected bare ref and a bare ancestor to the addressed nodes they name', async () => {
+  it('matches an inspected bare ref to the addressed node it names, and opens a selected child\'s children beside it', async () => {
     // Inspecting scrolls the inspector into view, which jsdom does not implement.
     HTMLElement.prototype.scrollIntoView = () => {};
-    // The child's read lists this job among its ancestors by the bare ref, so the explored path must still start below it.
-    const childDetail = {
-      job: row(childRef + '@eu', 'typeset-pdf', 'suspended'),
-      explain: null,
-      lineage: lineageOf(node(childRef + '@eu', 'typeset-pdf', 'suspended'), [node(parentRef, 'publish-manuscript', 'suspended')], [node(leafRef + '@eu', 'render-chapter', 'executing')])
+    const details: Record<string, unknown> = {
+      [childRef]: {
+        job: row(childRef + '@eu', 'typeset-pdf', 'suspended'),
+        explain: null,
+        lineage: lineageOf(node(childRef + '@eu', 'typeset-pdf', 'suspended'), [node(parentRef, 'publish-manuscript', 'suspended')], [node(leafRef + '@eu', 'render-chapter', 'executing')])
+      },
+      [leafRef]: { job: row(leafRef + '@eu', 'render-chapter', 'executing'), explain: null, lineage: lineageOf(node(leafRef + '@eu', 'render-chapter', 'executing'), [], []) }
     };
     const reads: string[] = [];
     vi.stubGlobal(
@@ -30,16 +32,16 @@ describe('JobLineage', () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const path = new URL(String(input)).pathname.split('/api/v1/')[1];
         reads.push(path);
-        return new Response(JSON.stringify(childDetail), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify(details[Object.keys(details).find((ref) => path.includes(ref))!]), { status: 200, headers: { 'Content-Type': 'application/json' } });
       })
     );
     const job = row(parentRef + '@eu', 'publish-manuscript', 'suspended');
     const { component } = render(JobLineageHarness, {
       job,
-      lineage: lineageOf(node(job.jobRef, job.jobName, job.status), [], [node(childRef + '@eu', 'typeset-pdf', 'suspended')])
+      lineage: lineageOf(node(job.jobRef, job.jobName, job.status), [], [{ ...node(childRef + '@eu', 'typeset-pdf', 'suspended'), hasChildren: true }])
     });
 
-    const child = screen.getByRole('button', { name: /^typeset-pdf/ });
+    const child = within(screen.getByRole('group', { name: 'Children' })).getByRole('button', { name: /^typeset-pdf/ });
     expect(child.querySelector('.child-ref')?.textContent).toBe('job…72c9e1a5');
     component.inspect(childRef);
     const inspector = await screen.findByRole('region', { name: 'Selected child' });
@@ -48,10 +50,20 @@ describe('JobLineage', () => {
     expect(within(inspector).getByRole('link', { name: /Open job detail/ }).getAttribute('href')).toBe(`#/jobs/${childRef}@eu?ns=billing`);
     expect(reads).toEqual([`jobs/${childRef}/detail`]);
 
-    await fireEvent.click(await within(inspector).findByRole('button', { name: /1 child/ }));
-    expect(await screen.findByRole('button', { name: /^render-chapter/ })).toBeTruthy();
-    const path = screen.getByRole('navigation', { name: 'Lineage path' });
-    expect(path.textContent?.replace(/\s+/g, ' ').trim()).toBe('This job typeset-pdf');
+    // The child's own children stand in a column named for it, and this job's children stay.
+    const opened = await screen.findByRole('group', { name: 'Children of typeset-pdf' });
+    await fireEvent.click(within(opened).getByRole('button', { name: /^render-chapter/ }));
+    expect(await within(inspector).findByRole('heading', { name: 'render-chapter' })).toBeTruthy();
+    expect(child.getAttribute('aria-pressed')).toBe('true');
+
+    // Closing the inspector steps back a generation; closing it again closes the column the first child opened.
+    const close = () => fireEvent.click(within(inspector).getByRole('button', { name: 'Close child inspector' }));
+    await close();
+    expect(within(inspector).getByRole('heading').textContent).toBe('typeset-pdf');
+    expect(screen.getByRole('group', { name: 'Children of typeset-pdf' })).toBeTruthy();
+    await close();
+    expect(screen.queryByRole('group', { name: 'Children of typeset-pdf' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Selected child' })).toBeNull();
   });
 
   it('says a child\'s state once: a sentence that only repeats the badge is left out, one that says more stays', async () => {

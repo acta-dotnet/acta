@@ -1,6 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { elapsedText, leadTone, lineageAxis, lineageProgress, lineageRows, lineageSpan, lineageTone, type LineageRow } from './lineageState.ts';
+import {
+  columnLabel,
+  elapsedText,
+  inspectedRef,
+  leadTone,
+  lineageAncestors,
+  lineageAxis,
+  lineageElapsed,
+  lineageProgress,
+  lineageRows,
+  lineageSpan,
+  lineageTone,
+  rowTone,
+  type LineageColumn,
+  type LineageRow
+} from './lineageState.ts';
 import type { JobLineageNode } from './types.ts';
 
 const t0 = Date.parse('2026-07-14T08:00:00Z');
@@ -16,33 +31,41 @@ const lines = (rows: LineageRow[]) => rows.map((row) => (row.kind === 'child' ? 
 const all = { filter: 'all', collapse: true, selectedRef: null, limit: 8 } as const;
 
 test('failed children lead, and the rest keep the order they came in', () => {
-  const rows = lineageRows([child('a', 'executing'), child('b', 'failed'), child('c', 'ready'), child('d', 'failed')], all).rows;
+  const rows = lineageRows([child('a', 'executing'), child('b', 'failed'), child('c', 'ready'), child('d', 'failed')], all);
   assert.deepEqual(lines(rows), ['b', 'd', 'a', 'c']);
 });
 
 test('three succeeded children are drawn as one, after the others, and two are not', () => {
   const three = [child('a', 'succeeded'), child('b', 'executing'), child('c', 'succeeded'), child('d', 'succeeded')];
-  assert.deepEqual(lines(lineageRows(three, all).rows), ['b', 'a+c+d']);
-  assert.deepEqual(lines(lineageRows(three.slice(0, 3), all).rows), ['a', 'b', 'c']);
-  assert.deepEqual(lines(lineageRows(three, { ...all, collapse: false }).rows), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(lines(lineageRows(three, all)), ['b', 'a+c+d']);
+  assert.deepEqual(lines(lineageRows(three.slice(0, 3), all)), ['a', 'b', 'c']);
+  assert.deepEqual(lines(lineageRows(three, { ...all, collapse: false })), ['a', 'b', 'c', 'd']);
 });
 
 test('a filter names what it shows, and draws no cluster', () => {
   const children = [child('a', 'succeeded'), child('b', 'failed'), child('c', 'suspended'), child('d', 'succeeded'), child('e', 'succeeded'), child('f', 'cancelled')];
-  assert.deepEqual(lines(lineageRows(children, { ...all, filter: 'problems' }).rows), ['b']);
-  assert.deepEqual(lines(lineageRows(children, { ...all, filter: 'active' }).rows), ['c']);
+  assert.deepEqual(lines(lineageRows(children, { ...all, filter: 'problems' })), ['b']);
+  assert.deepEqual(lines(lineageRows(children, { ...all, filter: 'active' })), ['c']);
 });
 
 test('the selected child is a line of its own under any filter, outside the cluster and past the limit', () => {
   const children = [child('a', 'succeeded'), child('b', 'succeeded'), child('c', 'succeeded'), child('d', 'executing'), child('e', 'ready')];
-  assert.deepEqual(lines(lineageRows(children, { ...all, selectedRef: 'job_b' }).rows), ['b', 'd', 'e', 'a+c']);
-  assert.deepEqual(lines(lineageRows(children, { ...all, filter: 'problems', selectedRef: 'job_d' }).rows), ['d']);
+  assert.deepEqual(lines(lineageRows(children, { ...all, selectedRef: 'job_b' })), ['b', 'd', 'e', 'a+c']);
+  assert.deepEqual(lines(lineageRows(children, { ...all, filter: 'problems', selectedRef: 'job_d' })), ['d']);
   // The inspected child finished while Active was chosen: it stays among those still running.
-  assert.deepEqual(lines(lineageRows(children, { ...all, filter: 'active', selectedRef: 'job_a' }).rows), ['a', 'd', 'e']);
-  const cut = lineageRows(children, { ...all, collapse: false, selectedRef: 'job_e', limit: 2 });
-  assert.deepEqual(lines(cut.rows), ['a', 'b', 'e']);
-  assert.equal(cut.hidden, 2);
-  assert.equal(lineageRows(children, { ...all, collapse: false, limit: 5 }).hidden, 0);
+  assert.deepEqual(lines(lineageRows(children, { ...all, filter: 'active', selectedRef: 'job_a' })), ['a', 'd', 'e']);
+  assert.deepEqual(lines(lineageRows(children, { ...all, collapse: false, selectedRef: 'job_e', limit: 2 })), ['a', 'b', 'e', 'c+d']);
+});
+
+test('the lines past the limit are drawn as one that holds their children, a cluster\'s among them, and one line past it as itself', () => {
+  const children = [child('a', 'succeeded'), child('b', 'executing'), child('c', 'succeeded'), child('d', 'ready'), child('e', 'succeeded'), child('f', 'suspended')];
+  const cut = lineageRows(children, { ...all, limit: 1 });
+  assert.deepEqual(lines(cut), ['b', 'd+f+a+c+e']);
+  assert.deepEqual(cut.map((row) => row.kind), ['child', 'more']);
+  assert.deepEqual(cut.map(rowTone), ['t-run', 't-neutral']);
+  // Three lines and the cluster: a limit of three leaves one line over, which is drawn.
+  assert.deepEqual(lines(lineageRows(children, { ...all, limit: 3 })), ['b', 'd', 'f', 'a+c+e']);
+  assert.deepEqual(lines(lineageRows(children, { ...all, limit: 4 })), ['b', 'd', 'f', 'a+c+e']);
 });
 
 test('the progress bar gives every child a share, settled ones first, a status with no tone among them', () => {
@@ -57,8 +80,8 @@ test('the progress bar gives every child a share, settled ones first, a status w
   assert.equal(lineageTone('idle'), 't-neutral');
 });
 
-test('the parent port takes the most pressing tone among the lines', () => {
-  const rows = (...statuses: string[]) => lineageRows(statuses.map((status, index) => child('c' + index, status)), all).rows;
+test('the port wires leave from takes the most pressing tone among the lines', () => {
+  const rows = (...statuses: string[]) => lineageRows(statuses.map((status, index) => child('c' + index, status)), all);
   assert.equal(leadTone(rows('succeeded', 'executing', 'failed')), 't-bad');
   assert.equal(leadTone(rows('succeeded', 'executing', 'suspended')), 't-warn');
   assert.equal(leadTone(rows('ready', 'executing')), 't-run');
@@ -103,4 +126,36 @@ test('elapsed time is written in two figures', () => {
   assert.equal(elapsedText(0), '<1 ms');
   assert.equal(elapsedText(-5), '<1 ms');
   assert.equal(elapsedText(134_000), '2m 10s');
+});
+
+test('a diagram draws the three nearest ancestors under their headings and counts the earlier ones', () => {
+  const chain = ['a', 'b', 'c', 'd', 'e'].map((name) => child(name, 'suspended'));
+  const headed = (count: number, hasMore = false) => {
+    const line = lineageAncestors(chain.slice(0, count), hasMore);
+    return [line.drawn.map((one) => one.heading + ' ' + one.job.jobName), line.earlier];
+  };
+  assert.deepEqual(headed(0), [[], null]);
+  // A lone ancestor is the parent, the root though it is.
+  assert.deepEqual(headed(1), [['Parent a'], null]);
+  assert.deepEqual(headed(3), [['Root a', 'Ancestor b', 'Parent c'], null]);
+  // The farthest one drawn has ancestors of its own, so it is not the root.
+  assert.deepEqual(headed(4), [['Ancestor b', 'Ancestor c', 'Parent d'], '1']);
+  assert.deepEqual(headed(5, true), [['Ancestor c', 'Ancestor d', 'Parent e'], '2+']);
+});
+
+test('a column is named for the child that opened it, by the name its parent gave it, and the deepest selection is the one inspected', () => {
+  const column = (parent: JobLineageNode, selectedRef: string | null): LineageColumn => ({ parent, count: '1', rows: [], selectedRef });
+  const named = { ...child('typeset-pdf', 'suspended'), childName: 'typeset' };
+  assert.equal(columnLabel(column(child('publish', 'suspended'), null), 0), 'Children');
+  assert.equal(columnLabel(column(named, null), 1), 'Children of typeset');
+  assert.equal(columnLabel(column(child('typeset-pdf', 'suspended'), null), 2), 'Children of typeset-pdf');
+  assert.equal(inspectedRef([column(named, 'job_a'), column(named, 'job_b'), column(named, null)]), 'job_b');
+  assert.equal(inspectedRef([column(named, null)]), null);
+});
+
+test('a capsule writes the time a settled job took, and the time an active one has been going', () => {
+  assert.equal(lineageElapsed(child('done', 'succeeded', 1, 2.2), t0 + 60_000), '1.2 s');
+  assert.equal(lineageElapsed(child('live', 'executing', 1, 1), t0 + 8500), '7.5 s');
+  // A browser clock behind the server's writes no negative time.
+  assert.equal(lineageElapsed(child('ahead', 'executing', 5, 5), t0), '<1 ms');
 });
