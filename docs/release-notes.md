@@ -116,6 +116,7 @@ Acta 1.0.0 freezes the data model, persisted codes, stored names, serialized pay
 - A host that forwards a request to another ledger passes on the `Content-Encoding` of that ledger's answer. It sent a compressed body on without the header, so the caller read it as a broken answer.
 - The build reads the durable names recorded by a method of an object constructed with the context: a helper method of a handler that takes `JobContext` in its constructor, or of a service built with it. It read only the methods handed the context as an argument, so those names were missing from the definition's manifest and a deploy reported nothing when one was removed.
 - A `subtraction` calendar whose `minus` is closed for good cuts nothing. It was closed itself, where a `union` passes over such a part.
+- With `Acta.EntityFrameworkCore`, the context's transaction refuses a rollback to a savepoint with `InvalidOperationException` once a save has written staged jobs into it. The rollback undid the jobs' rows while Acta took them as written: the commit succeeded and `StagedJob.Ref` named a job that did not exist.
 
 ### Evidence
 

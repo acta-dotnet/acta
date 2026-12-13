@@ -264,6 +264,55 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task A_rollback_to_a_savepoint_is_refused_once_a_save_wrote_staged_jobs_into_the_transaction(bool synchronous)
+    {
+        var key = Unique("savepoint");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+        await transaction.CreateSavepointAsync("before", Ct);
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        await db.SaveChangesAsync(Ct);
+
+        var refused = synchronous
+            ? Assert.Throws<InvalidOperationException>(() => transaction.RollbackToSavepoint("before"))
+            : await Assert.ThrowsAsync<InvalidOperationException>(() => transaction.RollbackToSavepointAsync("before", Ct));
+
+        Assert.Contains("Roll the whole transaction back", refused.Message, StringComparison.Ordinal);
+        // The refusal left the transaction whole: it commits the row and the job the rollback would have undone.
+        await transaction.CommitAsync(Ct);
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+    }
+
+    // EF Core takes a failed save back to a savepoint of its own, made as that save began, after the jobs.
+    [Fact]
+    public async Task A_save_that_fails_in_a_transaction_holding_staged_jobs_reports_its_own_failure()
+    {
+        var key = Unique("savepoint-own");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        await db.SaveChangesAsync(Ct);
+        var duplicate = new Order { Number = key };
+        db.Orders.Add(duplicate);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Ct));
+
+        db.Entry(duplicate).State = EntityState.Detached;
+        await transaction.CommitAsync(Ct);
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task A_save_that_only_updates_or_deletes_a_row_commits_its_job_with_it(bool delete)
     {
         var key = Unique("changed");

@@ -68,19 +68,27 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
             States.AddOrUpdate(db, pending);
             // A pooled context restores its handlers at each rental, which starts a new pending set.
             db.SavingChanges += Saving;
+            db.SavedChanges += Saved;
+            db.SaveChangesFailed += Saved;
         }
         var handle = new StagedJob();
         pending.Jobs.Add(new StagedEntry(send, call, configure, handle));
         return handle;
     }
 
-    public InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result) =>
-        Get(eventData.Context) is { Jobs.Count: > 0 }
-            ? throw new InvalidOperationException(
-                $"{eventData.Context!.GetType().Name} has staged Acta jobs, and Acta enqueues asynchronously only: call "
-                    + "SaveChangesAsync. Nothing was written, and the jobs stay staged."
-            )
-            : result;
+    public InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+    {
+        if (Get(eventData.Context) is not { Jobs.Count: > 0 } pending)
+        {
+            return result;
+        }
+        // Refused before it began, so no event ends this save.
+        pending.Saving = false;
+        throw new InvalidOperationException(
+            $"{eventData.Context!.GetType().Name} has staged Acta jobs, and Acta enqueues asynchronously only: call "
+                + "SaveChangesAsync. Nothing was written, and the jobs stay staged."
+        );
+    }
 
     public ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
@@ -223,6 +231,39 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
         }
     }
 
+    public InterceptionResult RollingBackToSavepoint(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result)
+    {
+        RefuseSavepointRollback(eventData);
+        return result;
+    }
+
+    public ValueTask<InterceptionResult> RollingBackToSavepointAsync(
+        DbTransaction transaction,
+        TransactionEventData eventData,
+        InterceptionResult result,
+        CancellationToken cancellationToken = default
+    )
+    {
+        RefuseSavepointRollback(eventData);
+        return ValueTask.FromResult(result);
+    }
+
+    /// <summary>
+    /// Refuses a rollback to a savepoint in a transaction a save has written staged jobs into. EF Core reports the
+    /// rollback and not its savepoint, so Acta cannot tell whether the jobs' rows go with it, and it has taken them as
+    /// written. The rollback EF Core makes itself, of a save that failed, goes back to that save's start, past no job.
+    /// </summary>
+    private static void RefuseSavepointRollback(TransactionEventData eventData)
+    {
+        if (Get(eventData.Context) is { Saving: false } pending && pending.WakeOnCommit == eventData.TransactionId)
+        {
+            throw new InvalidOperationException(
+                $"{eventData.Context!.GetType().Name} wrote staged Acta jobs into this transaction, and a rollback to a savepoint "
+                    + "may undo their rows where Acta has taken them as written. Roll the whole transaction back."
+            );
+        }
+    }
+
     /// <summary>The commit of the application's own transaction; a synchronous commit leaves the job to the poll.</summary>
     public async Task TransactionCommittedAsync(
         DbTransaction transaction,
@@ -269,6 +310,16 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
         if (Get(sender as DbContext) is { } pending)
         {
             pending.AcceptAll = e.AcceptAllChangesOnSuccess;
+            pending.Saving = true;
+        }
+    }
+
+    /// <summary>The end of a save, whether it wrote or failed.</summary>
+    private static void Saved(object? sender, EventArgs e)
+    {
+        if (Get(sender as DbContext) is { } pending)
+        {
+            pending.Saving = false;
         }
     }
 
@@ -498,6 +549,9 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
 
         /// <summary>Whether the save in progress accepts its changes on success, as <c>SaveChangesAsync(false)</c> does not.</summary>
         public bool AcceptAll { get; set; } = true;
+
+        /// <summary>Whether a save is in progress: a rollback to a savepoint is then EF Core's own.</summary>
+        public bool Saving { get; set; }
 
         /// <summary>
         /// The answers of the first staged jobs, written into the application's transaction by saves that accepted nothing:
