@@ -9036,10 +9036,11 @@
           "first-failure",
           "threshold-reached",
           "final-failure",
-          "manual"
+          "manual",
+          "condition"
         ],
         "type": "string",
-        "description": "What condition an alert reports.\n\nValues:\n- unspecified: Alert kind not recognized by this build; the row was written by a newer Acta.\n- first-failure: The failure that opened the incident: an attempt failed and the job lives on.\n- threshold-reached: A counted condition reached its configured threshold, such as a job that keeps losing its claim.\n- final-failure: The job failed for good.\n- manual: Raised by a job's handler.",
+        "description": "What condition an alert reports.\n\nValues:\n- unspecified: Alert kind not recognized by this build; the row was written by a newer Acta.\n- first-failure: The failure that opened the incident: an attempt failed and the job lives on.\n- threshold-reached: A counted condition reached its configured threshold, such as a job that keeps losing its claim.\n- final-failure: The job failed for good.\n- manual: Raised by a job's handler.\n- condition: A condition Acta watches holds, such as quarantined outbox rows; Acta resolves it when the condition ends.",
         "example": "first-failure"
       },
       "AlertProfileCode": {

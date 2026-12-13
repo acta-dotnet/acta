@@ -10,6 +10,10 @@ SELECT
     d.input_format_name,
     d.result_type_name,
     d.result_format_name,
+    {{decode:tenant-requirement:d.tenant_requirement_code}} AS tenant_requirement,
+    d.tenant_requirement_code,
+    d.manifest,
+    d.input_template_json,
     {{decode:job-priority:d.job_priority_code_effective}} AS job_priority_effective,
     d.job_priority_code,
     d.job_priority_code_override,
@@ -24,6 +28,7 @@ SELECT
     d.rate_limit_override,
     d.rate_limit_effective,
     d.rate_name,
+    d.lane_name,
     d.backoff,
     d.backoff_override,
     d.backoff_effective,
@@ -52,16 +57,32 @@ SELECT
     d.firing_failure_policy_code,
     {{decode:scheduled-delivery:d.scheduled_delivery_code}} AS scheduled_delivery,
     d.scheduled_delivery_code,
+    CASE d.default_input_format_id
+        WHEN 0 /* JobPayloadFormat.None */ THEN 'none'
+        WHEN 1 /* JobPayloadFormat.Json */ THEN 'json'
+        WHEN 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
+        ELSE CONCAT('custom-', d.default_input_format_id)
+    END AS default_input_format,
+    -- Read as UTF-8, the way JobsView reads a job's input.
+    CASE
+        WHEN
+            d.default_input_format_id = 1 /* JobPayloadFormat.Json */
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE Latin1_General_100_BIN2_UTF8, d.default_input)
+    END AS default_input_text,
     d.alert_channel_name,
     d.alert_channel_name_override,
     d.alert_channel_name_effective,
     d.runbook_url,
     d.runbook_url_override,
     d.runbook_url_effective,
+    d.display_name,
+    d.display_name_override,
+    d.display_name_effective,
+    d.description,
+    d.description_override,
+    d.description_effective,
     d.created_at_utc,
     d.modified_at_utc,
-    d.version,
-    d.manifest,
-    d.input_template_json
+    d.version
 FROM {{schema}}.definitions AS d
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = d.namespace_id

@@ -25,4 +25,7 @@ public enum AlertKindCode : byte
 
     [Code("manual", "Raised by a job's handler.")]
     Manual = 40,
+
+    [Code("condition", "A condition Acta watches holds, such as quarantined outbox rows; Acta resolves it when the condition ends.")]
+    Condition = 50,
 }

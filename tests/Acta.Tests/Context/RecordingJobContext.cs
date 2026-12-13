@@ -220,6 +220,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
         where T : default => Unsupported<Task>();
 
     private protected override Task<AlertRef> RaiseAlertCoreAsync(
+        AlertKindCode kindCode,
         AlertSeverityCode severityCode,
         string title,
         string message,

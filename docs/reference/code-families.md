@@ -5,7 +5,7 @@
 > Generated reference for Acta code families and the payload-format registry.
 > Every persisted code is documented here exactly once; the data-model reference [`data-model.md`](./data-model.md) links into this file from every code-bearing column.
 
-This release: **34 families**, **202 values**.
+This release: **34 families**, **203 values**.
 
 > Numeric IDs are stable family-local persistence identifiers. Enum members carry programmatic meaning; textual codes carry operator-facing meaning.
 > Numeric grouping is a readability convention, not a runtime schema. Canonical failure states use `200`.
@@ -93,6 +93,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `ThresholdReached` | 20 | `threshold-reached` | A counted condition reached its configured threshold, such as a job that keeps losing its claim. | Active |
 | `FinalFailure` | 30 | `final-failure` | The job failed for good. | Active |
 | `Manual` | 40 | `manual` | Raised by a job's handler. | Active |
+| `Condition` | 50 | `condition` | A condition Acta watches holds, such as quarantined outbox rows; Acta resolves it when the condition ends. | Active |
 
 ### `AlertProfileCode` · `alert-profile` <a id="code-family-alertprofilecode"></a>
 

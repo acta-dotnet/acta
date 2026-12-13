@@ -4828,7 +4828,7 @@ SELECT
     d.definition_name,
     CASE a.alert_severity_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'info' WHEN 20 THEN 'warning' WHEN 30 THEN 'error' WHEN 40 THEN 'critical' END AS alert_severity,
     a.alert_severity_code,
-    CASE a.alert_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'first-failure' WHEN 20 THEN 'threshold-reached' WHEN 30 THEN 'final-failure' WHEN 40 THEN 'manual' END AS alert_kind,
+    CASE a.alert_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'first-failure' WHEN 20 THEN 'threshold-reached' WHEN 30 THEN 'final-failure' WHEN 40 THEN 'manual' WHEN 50 THEN 'condition' END AS alert_kind,
     a.alert_kind_code,
     CASE a.delivery_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'pending' WHEN 20 THEN 'retrying' WHEN 100 THEN 'delivered' WHEN 150 THEN 'suppressed' WHEN 200 THEN 'failed' END AS delivery_status,
     a.delivery_status_code,
@@ -4907,6 +4907,10 @@ SELECT
     d.input_format_name,
     d.result_type_name,
     d.result_format_name,
+    CASE d.tenant_requirement_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'optional' WHEN 20 THEN 'required' WHEN 30 THEN 'forbidden' END AS tenant_requirement,
+    d.tenant_requirement_code,
+    d.manifest,
+    d.input_template_json,
     CASE d.job_priority_code_effective WHEN 0 THEN 'unspecified' WHEN 10 THEN 'bulk' WHEN 50 THEN 'normal' WHEN 70 THEN 'high' WHEN 90 THEN 'critical' WHEN 100 THEN 'realtime' END AS job_priority_effective,
     d.job_priority_code,
     d.job_priority_code_override,
@@ -4921,6 +4925,7 @@ SELECT
     d.rate_limit_override,
     d.rate_limit_effective,
     d.rate_name,
+    d.lane_name,
     d.backoff,
     d.backoff_override,
     d.backoff_effective,
@@ -4949,17 +4954,28 @@ SELECT
     d.firing_failure_policy_code,
     CASE d.scheduled_delivery_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'permanent' WHEN 20 THEN 'per-occurrence' END AS scheduled_delivery,
     d.scheduled_delivery_code,
+    CASE d.default_input_format_id
+        WHEN 0 /* JobPayloadFormat.None */ THEN 'none'
+        WHEN 1 /* JobPayloadFormat.Json */ THEN 'json'
+        WHEN 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
+        ELSE 'custom-' || d.default_input_format_id::TEXT
+    END AS default_input_format,
+    CASE WHEN d.default_input_format_id = 1 /* JobPayloadFormat.Json */ THEN CONVERT_FROM(d.default_input, 'UTF8') END AS default_input_text,
     d.alert_channel_name,
     d.alert_channel_name_override,
     d.alert_channel_name_effective,
     d.runbook_url,
     d.runbook_url_override,
     d.runbook_url_effective,
+    d.display_name,
+    d.display_name_override,
+    d.display_name_effective,
+    d.description,
+    d.description_override,
+    d.description_effective,
     d.created_at_utc,
     d.modified_at_utc,
-    d.version,
-    d.manifest,
-    d.input_template_json
+    d.version
 FROM {{schema}}.definitions AS d
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = d.namespace_id;
 
@@ -5188,5 +5204,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261213162251_init', {{content_hash}})
+VALUES ('M20261213181950_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

@@ -68,8 +68,8 @@ public sealed class StoredJsonSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         ];
         Assert.All(stored, bytes => Assert.Equal(Stored, Encoding.UTF8.GetString(bytes!)));
 
-        // Every stored value but the default input, which no view shows.
         var own = $"job_id = {job.JobId}";
+        var scheduled = $"namespace_name = '{TestNamespace}' AND definition_name = 'stored-json-scheduled'";
         var note = $"entity_code = {(int)EntityCode.Job} AND entity_id = {job.JobId} AND event_code = {(int)EventCode.JobNoteRecorded}";
         string[] read =
         [
@@ -78,8 +78,9 @@ public sealed class StoredJsonSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             .. await ViewTextAsync("steps_view", "result_text", own, ct),
             .. await ViewTextAsync("checkpoints_view", "value_text", own, ct),
             .. await ViewTextAsync("events_view", "details_text", note, ct),
+            .. await ViewTextAsync("definitions_view", "default_input_text", scheduled, ct),
         ];
-        Assert.Equal(stored.Length - 1, read.Length);
+        Assert.Equal(stored.Length, read.Length);
         Assert.All(read, text => Assert.Equal(Stored, text));
     }
 

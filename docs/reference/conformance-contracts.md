@@ -153,6 +153,7 @@
   - Delivering an automatic alert schedules the next reminder, which re-sends and reschedules
   - A reminder is stamped from the settlement, not from the instant the pass began
   - A delivered manual alert is never reminded: its caller owns the incident
+  - A delivered condition alert is reminded: Acta watches its condition and resolves it
   - A manual alert whose send failed is re-attempted on the reminder cadence until it lands
   - A delivered send hands the next reminder a whole retry budget, not the one it spent
   - A resolve that lands while the transport is sending leaves the settlement without effect
@@ -295,7 +296,7 @@
 ### A success resolves its job's open automatic failure alerts once
 - **Contract:** ResolveAlerts closes one job's open automatic failure alerts marked before the success's execution and stamps that execution number as the mark.
 - **Guarantees:**
-  - Every open automatic failure kind on the job closes, manual alerts and other jobs stay open, and the count says how many
+  - Every open automatic failure kind on the job closes, manual and condition alerts and other jobs stay open, and the count says how many
   - A success no newer than the alert's projection mark closes nothing, and the next newer one does
   - A second success closes nothing and leaves the first resolution exactly as it was
   - A resolve naming another namespace, or a job with no open alerts, closes nothing
@@ -3068,6 +3069,7 @@
 - **Contract:** Each operator view returns exactly its pinned columns, in order, on every provider.
 - **Guarantees:**
   - An operator view returns its pinned columns in order
+  - The definitions view answers a definition's tenant rule, lane and names, and no default input where none is stored
 
 ### The baseline installs exactly the modelled entity tables
 - **Contract:** Applying the baseline to a fresh schema installs exactly the modelled entity tables.

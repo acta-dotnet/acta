@@ -20,6 +20,7 @@ public sealed class PersistedCodeContractTests
         AlertKindCode.ThresholdReached=20|threshold-reached
         AlertKindCode.FinalFailure=30|final-failure
         AlertKindCode.Manual=40|manual
+        AlertKindCode.Condition=50|condition
         AlertSeverityCode.Unspecified=0|unspecified
         AlertSeverityCode.Info=10|info
         AlertSeverityCode.Warning=20|warning
@@ -210,7 +211,7 @@ public sealed class PersistedCodeContractTests
         LockKindCode.Turn=40|turn
         """;
 
-    private const string ExpectedDescriptionHash = "81F7CC969F8D6F9FABB2A0F921721950C507F9ED504AC25A92F912F57717CC33";
+    private const string ExpectedDescriptionHash = "D9AE0DCE32BC0018CE1F75620FF70C18A694F10B6C3A12752C3CE58B4EF37C16";
 
     [Fact]
     public void Frozen_contract_covers_every_family_and_value()
@@ -223,7 +224,7 @@ public sealed class PersistedCodeContractTests
         var actual = families.SelectMany(ReadFamily).ToDictionary(x => x.Key, StringComparer.Ordinal);
 
         Assert.Equal(33, families.Length);
-        Assert.Equal(199, expected.Count);
+        Assert.Equal(200, expected.Count);
         Assert.Equal(expected.Keys.Order(), actual.Keys.Order());
 
         foreach (var (key, contract) in expected)
@@ -234,7 +235,7 @@ public sealed class PersistedCodeContractTests
             Assert.False(string.IsNullOrWhiteSpace(value.Description));
         }
 
-        Assert.Equal(199, CodeManifests.All.Count);
+        Assert.Equal(200, CodeManifests.All.Count);
         Assert.Equal(50, Enum.GetValues<EventCode>().Length);
 
         Assert.Equal((byte)200, (byte)JobStatusCode.Failed);
@@ -244,7 +245,7 @@ public sealed class PersistedCodeContractTests
         Assert.Equal((byte)200, (byte)WorkerStatusCode.Dead);
 
         var payloads = new[] { JobPayloadFormat.None, JobPayloadFormat.Json, JobPayloadFormat.Bytes };
-        Assert.Equal(202, actual.Count + payloads.Length);
+        Assert.Equal(203, actual.Count + payloads.Length);
         Assert.Equal([0, 1, 2], payloads.Select(p => (int)p.Id));
 
         var canonical = string.Join(

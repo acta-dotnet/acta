@@ -88,14 +88,15 @@ internal sealed class RaiseAlertCommand
     }
 
     /// <summary>
-    /// A handler's own <c>JobContext.AlertAsync</c>: the kind <c>Manual</c>, the <c>default</c> channel when
-    /// none is named, and no projected event behind it, so it always applies and never moves the projection
-    /// high-water mark. A null deduplication key always inserts; a non-null key collapses onto the one open
-    /// row carrying it, and opens a fresh row once that one is resolved.
+    /// An alert a job's own code raises, <c>Manual</c> from <c>JobContext.AlertAsync</c> or <c>Condition</c> from a
+    /// system job: the <c>default</c> channel when none is named, and no projected event behind it, so it always
+    /// applies and never moves the projection high-water mark. A null deduplication key always inserts; a non-null
+    /// key collapses onto the one open row carrying it, and opens a fresh row once that one is resolved.
     /// </summary>
-    public static RaiseAlertCommand Manual(
+    public static RaiseAlertCommand Direct(
         string jobNamespace,
         long jobId,
+        AlertKindCode kind,
         AlertSeverityCode severity,
         string title,
         string message,
@@ -107,7 +108,7 @@ internal sealed class RaiseAlertCommand
             jobNamespace,
             jobId,
             severity,
-            AlertKindCode.Manual,
+            kind,
             title,
             message,
             channelName ?? "default",

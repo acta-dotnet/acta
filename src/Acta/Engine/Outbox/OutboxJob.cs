@@ -89,7 +89,7 @@ internal sealed class OutboxJob(
                 ? $"Outbox source '{source}' holds {total} quarantined row(s); this pass quarantined {quarantined.Count}: "
                     + $"[{OutboxRelay.FormatSample(quarantined)}]."
                 : $"Outbox source '{source}' holds {total} quarantined row(s).";
-        await ctx.AlertAsync(
+        await ctx.AlertConditionAsync(
             $"Outbox source '{source}' quarantined rows",
             message,
             AlertSeverityCode.Critical,

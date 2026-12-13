@@ -383,6 +383,21 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         Assert.Equal(row.Version, Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct)).Version);
     }
 
+    [Fact(DisplayName = "A delivered condition alert is reminded: Acta watches its condition and resolves it")]
+    public async Task Delivered_condition_alert_is_reminded()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        await SeedChannelAsync(Db, "ch-log", "log", ct);
+        await RaiseAlertAsync(Db, "ch-log", jobId: null, ct, AlertKindCode.Condition);
+
+        var pass = await RunDeliveryAsync(maxRetries: 5, ct);
+
+        var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
+        Assert.Equal(AlertDeliveryStatusCode.Delivered, row.DeliveryStatusCode);
+        AssertScheduledOneIntervalOut(row.RetryAfterUtc, pass);
+    }
+
     [Fact(DisplayName = "A manual alert whose send failed is re-attempted on the reminder cadence until it lands")]
     public async Task Failed_manual_alert_is_reattempted_on_the_reminder_cadence()
     {

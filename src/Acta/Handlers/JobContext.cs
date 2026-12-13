@@ -259,14 +259,35 @@ public abstract partial class JobContext
             channelName = NameSyntax.Canonicalize(channelName, nameof(channelName), maxLength: NameSyntax.ExtendedMaxLength);
         }
 
-        return await RaiseAlertCoreAsync(severityCode, title, message, channelName, deduplicationKey, CancellationToken);
+        return await RaiseAlertCoreAsync(
+            AlertKindCode.Manual,
+            severityCode,
+            title,
+            message,
+            channelName,
+            deduplicationKey,
+            CancellationToken
+        );
     }
+
+    /// <summary>
+    /// <see cref="AlertAsync"/> for a condition a system job watches and resolves itself, stamped kind <c>Condition</c>:
+    /// the alert is sent again on the reminder interval while it is open, and no recovery of the job closes it.
+    /// </summary>
+    internal Task<AlertRef> AlertConditionAsync(
+        string title,
+        string message,
+        AlertSeverityCode severityCode,
+        string? channelName,
+        string deduplicationKey
+    ) => RaiseAlertCoreAsync(AlertKindCode.Condition, severityCode, title, message, channelName, deduplicationKey, CancellationToken);
 
     /// <summary>
     /// Subclass sink: persist the alert and answer its ref. Bounded text fields are truncated to their column widths and
     /// the deduplication key is normalized in the concrete implementation.
     /// </summary>
     private protected abstract Task<AlertRef> RaiseAlertCoreAsync(
+        AlertKindCode kindCode,
         AlertSeverityCode severityCode,
         string title,
         string message,

@@ -114,10 +114,10 @@ BEGIN
 
         -- A row another transaction holds is skipped and reported unrenewed, so the renewal never waits
         -- (docs/sql-internals.md, "Explicit exceptions and maintenance").
-        DECLARE @renewed TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
+        DECLARE @renewed TABLE (job_id BIGINT NOT NULL, execution_number BIGINT NOT NULL, PRIMARY KEY (job_id, execution_number));
         UPDATE r
         SET lease_expires_at_utc = @new_expiry
-        OUTPUT INSERTED.job_id INTO @renewed (job_id)
+        OUTPUT INSERTED.job_id, INSERTED.execution_number INTO @renewed (job_id, execution_number)
         FROM {{schema}}.jobs_state r WITH (INDEX(pk_jobs_state), FORCESEEK, ROWLOCK, READPAST)
         INNER JOIN @seen m ON m.job_id = r.job_id AND m.execution_number = r.execution_number AND m.matched = 1
         WHERE
@@ -154,7 +154,7 @@ BEGIN
             CAST(0 AS BIT)
         FROM @held h
         LEFT JOIN @seen s ON s.job_id = h.job_id AND s.execution_number = h.execution_number
-        LEFT JOIN @renewed n ON n.job_id = h.job_id
+        LEFT JOIN @renewed n ON n.job_id = h.job_id AND n.execution_number = h.execution_number
         WHERE s.job_id IS NULL OR s.matched = 1
         UNION ALL
         -- The namespace's newest definition change: the worker re-reads its catalog only when it moves. A definition

@@ -389,6 +389,7 @@ internal sealed partial class RuntimeJobContext(
     }
 
     private protected override async Task<AlertRef> RaiseAlertCoreAsync(
+        AlertKindCode kindCode,
         AlertSeverityCode severityCode,
         string title,
         string message,
@@ -400,7 +401,17 @@ internal sealed partial class RuntimeJobContext(
             (
                 await FencedAsync(() =>
                     alerts.RaiseAlertAsync(
-                        RaiseAlertCommand.Manual(JobNamespace, JobId, severityCode, title, message, channelName, deduplicationKey, Fence),
+                        RaiseAlertCommand.Direct(
+                            JobNamespace,
+                            JobId,
+                            kindCode,
+                            severityCode,
+                            title,
+                            message,
+                            channelName,
+                            deduplicationKey,
+                            Fence
+                        ),
                         ct
                     )
                 )

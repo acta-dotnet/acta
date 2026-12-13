@@ -116,6 +116,9 @@ Acta 1.0.0 freezes the data model, persisted codes, stored names, serialized pay
 - A host that forwards a request to another ledger passes on the `Content-Encoding` of that ledger's answer. It sent a compressed body on without the header, so the caller read it as a broken answer.
 - The build reads the durable names recorded by a method of an object constructed with the context: a helper method of a handler that takes `JobContext` in its constructor, or of a service built with it. It read only the methods handed the context as an argument, so those names were missing from the definition's manifest and a deploy reported nothing when one was removed.
 - A `subtraction` calendar whose `minus` is closed for good cuts nothing. It was closed itself, where a `union` passes over such a part.
+- The outbox quarantine alert is delivered again every `AlertReminderInterval` while the source holds quarantined rows. It was sent once, as a `manual` alert. It has the new kind `condition` (`AlertKindCode.Condition`, 50), for a state Acta watches and resolves itself; no recovery of the watching job closes such an alert.
+- `definitions_view` shows a definition's tenant requirement, lane, default input, display name and description, and lists `manifest` and `input_template_json` after `result_format_name`, where the table has them. It showed none of the first five, and the last two came last.
+- On SQL Server, a lease renewal answers each execution a worker holds by its own execution number. A worker that held two attempts of one job could be told for one heartbeat that the stale one was renewed.
 - With `Acta.EntityFrameworkCore`, the context's transaction refuses a rollback to a savepoint with `InvalidOperationException` once a save has written staged jobs into it. The rollback undid the jobs' rows while Acta took them as written: the commit succeeded and `StagedJob.Ref` named a job that did not exist.
 
 ### Evidence

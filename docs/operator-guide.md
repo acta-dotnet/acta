@@ -583,7 +583,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261213162251_init to schema acta
+applied M20261213181950_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1051,6 +1051,8 @@ An automatic alert is an incident: one open row per job, kind (`FirstFailure`, `
 
 A one-shot job raises at most three alerts, and its incidents end with it. A permanent job's incident stays open until a retry of the failing firing succeeds, a later fire succeeds at `Audit`, or an operator resolves it, and is delivered again every `AlertReminderInterval` (default 24 hours): an alert still open is the sign that nobody fixed it.
 
+An alert of kind `Condition` reports a state Acta watches itself, such as quarantined outbox rows. It is delivered again on the same interval while it is open, and the job that watches the state resolves it when the state ends; a success of that job does not.
+
 ### Channels and delivery
 
 ```csharp
@@ -1371,8 +1373,8 @@ If a producer staged an `acta_outbox` row and no Acta job appeared, check the re
 - Connectivity and table-shape problems fail inside `sys.outbox` and raise a `SysCritical` alert rather
   than blocking unrelated jobs. Check `acta.alerts_view` and the `sys.outbox` event timeline.
 - A row the relay could not deliver is quarantined in place (`outbox_status_code = 90`) and excluded from claims.
-  The pass still succeeds, and one critical alert for the namespace (deduplication key `sys.outbox.quarantine`)
-  stays open while the source holds quarantined rows: acknowledge it rather than resolve it, since a pass that
+  The pass still succeeds, and one critical alert for the namespace (deduplication key `sys.outbox.quarantine`, kind `Condition`)
+  stays open while the source holds quarantined rows and is delivered again every `AlertReminderInterval`: acknowledge it rather than resolve it, since a pass that
   finds rows and no open alert opens it again, and the first pass that finds none resolves it. Requeue or discard it through `IJobs.Outbox`, `POST /outbox/{jobNamespace}/requeue` or
   `/discard`, or the dashboard's outbox panel; the
   [quarantine SQL recipes](#quarantined-outbox-rows) are the unaudited fallback. A requeue without

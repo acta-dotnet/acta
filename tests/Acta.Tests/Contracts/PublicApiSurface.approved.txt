@@ -199,6 +199,7 @@ sealed class Acta.AlertDeliveryStatusCodeJsonConverter : System.Text.Json.Serial
     Acta.AlertDeliveryStatusCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.AlertDeliveryStatusCode value, System.Text.Json.JsonSerializerOptions options)
 enum Acta.AlertKindCode : System.Byte
+    Condition = 50
     FinalFailure = 30
     FirstFailure = 10
     Manual = 40

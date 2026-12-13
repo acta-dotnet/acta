@@ -15,7 +15,7 @@ namespace Acta.Tests.Conformance.Schema;
     Area = "Schema",
     Contract = "Each operator view returns exactly its pinned columns, in order, on every provider."
 )]
-[Deploys("add-numbers")]
+[Deploys("add-numbers", "lane-defined", "policy-probe", "tenant-required-probe")]
 public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<OperatorViewSpec>>
 {
     // One entry per view: the columns it returns, in order, separated by spaces.
@@ -33,18 +33,21 @@ public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, J
             + "checkpoint_status_code due_at_utc value_format value_text execution_number created_at_utc modified_at_utc version",
         ["definitions_view"] =
             "definition_id namespace_name definition_name definition_status definition_status_code definition_hash "
-            + "created_deployment_version input_type_name input_format_name result_type_name result_format_name job_priority_effective "
+            + "created_deployment_version input_type_name input_format_name result_type_name result_format_name tenant_requirement "
+            + "tenant_requirement_code manifest input_template_json job_priority_effective "
             + "job_priority_code job_priority_code_override job_priority_code_effective max_attempts max_attempts_override "
             + "max_attempts_effective concurrency_limit concurrency_limit_override concurrency_limit_effective rate_limit "
-            + "rate_limit_override rate_limit_effective rate_name backoff backoff_override backoff_effective execution_timeout_seconds "
+            + "rate_limit_override rate_limit_effective rate_name lane_name backoff backoff_override backoff_effective "
+            + "execution_timeout_seconds "
             + "execution_timeout_seconds_override execution_timeout_seconds_effective deadline_seconds deadline_seconds_override "
             + "deadline_seconds_effective deadline_behavior_effective deadline_behavior_code deadline_behavior_code_override "
             + "deadline_behavior_code_effective retention_seconds retention_seconds_override retention_seconds_effective "
             + "event_recording_effective event_recording_code event_recording_code_override event_recording_code_effective "
             + "alert_profile_effective alert_profile_code alert_profile_code_override alert_profile_code_effective "
-            + "firing_failure_policy firing_failure_policy_code scheduled_delivery scheduled_delivery_code alert_channel_name "
-            + "alert_channel_name_override alert_channel_name_effective runbook_url runbook_url_override runbook_url_effective "
-            + "created_at_utc modified_at_utc version manifest input_template_json",
+            + "firing_failure_policy firing_failure_policy_code scheduled_delivery scheduled_delivery_code default_input_format "
+            + "default_input_text alert_channel_name alert_channel_name_override alert_channel_name_effective runbook_url "
+            + "runbook_url_override runbook_url_effective display_name display_name_override display_name_effective description "
+            + "description_override description_effective created_at_utc modified_at_utc version",
         ["deployments_view"] = "namespace_name deployment_version created_at_utc",
         ["events_view"] =
             "event_id created_at_utc namespace_name namespace_id entity entity_code entity_id event event_code definition_id "
@@ -96,5 +99,33 @@ public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var actual = string.Join(' ', Enumerable.Range(0, reader.FieldCount).Select(reader.GetName));
 
         Assert.Equal(Columns[view], actual);
+    }
+
+    [Fact(
+        DisplayName = "The definitions view answers a definition's tenant rule, lane and names, and no default input where none is stored"
+    )]
+    public async Task Definitions_view_answers_what_the_definition_declares()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal("optional", await ReadAsync("policy-probe", "tenant_requirement", ct));
+        Assert.Equal("required", await ReadAsync("tenant-required-probe", "tenant_requirement", ct));
+        Assert.Equal("defined-lane", await ReadAsync("lane-defined", "lane_name", ct));
+        Assert.Null(await ReadAsync("policy-probe", "lane_name", ct));
+        Assert.Equal("none", await ReadAsync("policy-probe", "default_input_format", ct));
+        Assert.Null(await ReadAsync("policy-probe", "default_input_text", ct));
+        Assert.Equal("Policy Probe", await ReadAsync("policy-probe", "display_name", ct));
+        Assert.Equal("Policy Probe", await ReadAsync("policy-probe", "display_name_effective", ct));
+        Assert.Equal("Probes full attribute policy persistence.", await ReadAsync("policy-probe", "description_effective", ct));
+        Assert.Null(await ReadAsync("add-numbers", "display_name", ct));
+    }
+
+    private async Task<string?> ReadAsync(string definitionName, string column, CancellationToken ct)
+    {
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            $"SELECT {column} FROM {Db.Qualify("definitions_view")} WHERE namespace_name = '{TestNamespace}' AND definition_name = '{definitionName}'";
+        return await command.ExecuteScalarAsync(ct) as string;
     }
 }

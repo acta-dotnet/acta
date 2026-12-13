@@ -26,7 +26,7 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
     }
 
     [Fact(
-        DisplayName = "Every open automatic failure kind on the job closes, manual alerts and other jobs stay open, and the count says how many"
+        DisplayName = "Every open automatic failure kind on the job closes, manual and condition alerts and other jobs stay open, and the count says how many"
     )]
     public async Task Open_automatic_failure_alerts_close_and_are_counted()
     {
@@ -37,6 +37,7 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
             await RaiseAsync(JobIdValue, kind, sourceExecutionNumber: null, ct);
         }
         await RaiseAsync(JobIdValue, AlertKindCode.Manual, sourceExecutionNumber: null, ct);
+        await RaiseAsync(JobIdValue, AlertKindCode.Condition, sourceExecutionNumber: null, ct);
         await RaiseAsync(otherJobId, AlertKindCode.FinalFailure, sourceExecutionNumber: null, ct);
         var before = (await ReadAlertsAsync(TestNamespaceId, ct)).ToDictionary(a => a.Id);
 
@@ -46,12 +47,13 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
         var closed = after.Where(a => a.ResolvedAtUtc is not null).ToList();
         Assert.Equal(3, closed.Count);
         Assert.All(closed, a => Assert.Equal(JobIdValue, a.JobId));
-        Assert.All(closed, a => Assert.NotEqual(AlertKindCode.Manual, a.Kind));
+        Assert.All(closed, a => Assert.DoesNotContain(a.Kind, new[] { AlertKindCode.Manual, AlertKindCode.Condition }));
         Assert.All(closed, a => Assert.Equal(500L, a.LastProjectedExecutionNumber));
         Assert.All(closed, a => Assert.Equal(before[a.Id].Version + 1, a.Version));
 
         var open = after.Where(a => a.ResolvedAtUtc is null).ToList();
         Assert.Single(open, a => a.JobId == JobIdValue && a.Kind == AlertKindCode.Manual);
+        Assert.Single(open, a => a.JobId == JobIdValue && a.Kind == AlertKindCode.Condition);
         Assert.Single(open, a => a.JobId == otherJobId);
         Assert.All(open, a => Assert.Equal(before[a.Id].Version, a.Version));
     }
