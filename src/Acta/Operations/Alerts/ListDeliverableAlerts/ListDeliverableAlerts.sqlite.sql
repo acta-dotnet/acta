@@ -23,6 +23,10 @@ WHERE
        notification it was about is stale. */
     AND a.resolved_at_utc IS NULL
     AND (
+        a.created_at_utc > @p_after_created_at_utc
+        OR (a.created_at_utc = @p_after_created_at_utc AND a.alert_id > @p_after_alert_id)
+    )
+    AND (
         /* Arm 1 - first attempt or a due retry. */
         (
             a.delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */)

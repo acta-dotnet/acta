@@ -263,7 +263,7 @@
               <p class="detail-help">The version a deploy last recorded here. A worker starts only on a version that has deployed in this namespace.</p>
             {:else}
               <p>No deploy recorded.</p>
-              <p class="detail-help">A development start wrote the jobs here, so a worker of any build can start. Running <span class="mono">jobs deploy</span> records a version.</p>
+              <p class="detail-help">A development start wrote the jobs here, so a worker of any build can start. Running <span class="mono">jobs deploy</span>, on a host that calls <span class="mono">AddCli()</span>, records a version.</p>
             {/if}
           </section>
         {/if}

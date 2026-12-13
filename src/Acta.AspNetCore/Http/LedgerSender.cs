@@ -388,6 +388,12 @@ internal static class LedgerSender
             response.StatusCode = status;
             response.ContentType = answer.Content.Headers.ContentType?.ToString();
             response.ContentLength = answer.Content.Headers.ContentLength;
+            // The body crosses as the ledger sent it, so a coding it carries is named to the caller as well.
+            if (answer.Content.Headers.ContentEncoding.Count > 0)
+            {
+                response.Headers.ContentEncoding = answer.Content.Headers.ContentEncoding.ToArray();
+            }
+
             if (answer.Headers.TryGetValues(RawPayload.FormatHeader, out var format))
             {
                 response.Headers[RawPayload.FormatHeader] = format.ToArray();

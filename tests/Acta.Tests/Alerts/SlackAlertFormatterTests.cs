@@ -93,6 +93,18 @@ public sealed class SlackAlertFormatterTests
     }
 
     [Fact]
+    public void Markup_characters_in_the_title_and_message_are_escaped()
+    {
+        // A failure's own text reaches both: unescaped, "<!channel>" pings a whole channel and "<url|text>" hides a link.
+        var notification = Notification() with { Title = "Job <!channel> & co failed", Message = "See <https://example.test|the fix>" };
+
+        var text = SlackAlertFormatter.Build(notification).Text;
+
+        Assert.Contains("*Job &lt;!channel&gt; &amp; co failed*", text, StringComparison.Ordinal);
+        Assert.EndsWith("See &lt;https://example.test|the fix&gt;", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Payload_serializes_through_the_source_gen_context()
     {
         var msg = SlackAlertFormatter.Build(Notification(runbookUrl: "https://rb"));

@@ -161,8 +161,8 @@ FROM set_config('acta.restart_job_decision', COALESCE((
 ), '[]'), true);
 
 -- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out and
--- the signal between the first quotes of its message ("The wait for signal 'name' ...", rc.11: "Durable wait 'name' ...").
--- A timeout the handler went past ended nothing, so its expiry stays.
+-- the signal between the first quotes of its message ("The wait for signal 'name' ..."). A timeout the handler went
+-- past ended nothing, so its expiry stays.
 DELETE FROM {{schema}}.checkpoints e
 USING json_to_recordset(current_setting('acta.restart_job_decision')::json) AS s (from_status SMALLINT, action SMALLINT)
 WHERE
@@ -181,7 +181,7 @@ WHERE
             AND f.event_code IN (13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
             AND f.execution_number = r.execution_number
             AND convert_from(f.details, 'UTF8')::jsonb ->> 'reason' = 'wait-timed-out'
-            AND (f.event_message LIKE 'The wait for signal ''%' OR f.event_message LIKE 'Durable wait ''%')
+            AND f.event_message LIKE 'The wait for signal ''%'
         ORDER BY f.created_at_utc DESC, f.event_id DESC
         LIMIT 1
     );

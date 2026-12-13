@@ -148,7 +148,7 @@ internal static class StagedFakes
         var quarantined = fakes.Outbox.ListQuarantined;
         fakes.Outbox.ListQuarantined = (query, ct) =>
             query.JobNamespace == "rejected"
-                ? throw new InvalidOperationException(
+                ? throw new OutboxSourceNotLocalException(
                     "Namespace 'rejected' has no outbox relay registered in this process. Quarantined rows live in the producer's "
                         + "source database, which only a host that called AddOutboxRelay for this namespace can read; run the listing "
                         + "there (sources report IsLocal), or requeue/discard from any peer."

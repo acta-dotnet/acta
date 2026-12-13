@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -852,6 +853,47 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         Assert.Contains("(rd)", line, StringComparison.Ordinal);
         Assert.Contains("(307)", line, StringComparison.Ordinal);
         Assert.DoesNotContain("s3cret", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_content_coding_of_the_ledgers_answer_crosses_with_the_body()
+    {
+        // The answer's bytes cross untouched, so a caller told nothing of their coding would read gzip as JSON.
+        using var packed = new MemoryStream();
+        await using (var gzip = new GZipStream(packed, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            await gzip.WriteAsync("""{"items":[]}"""u8.ToArray(), Ct);
+        }
+
+        using var ledger = new AnsweringHandler(() =>
+        {
+            var content = new ByteArrayContent(packed.ToArray());
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            content.Headers.ContentEncoding.Add("gzip");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        });
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.UseActa(j => j.AddLedger("peer", l => l.UseApi("http://127.0.0.1/acta/api")));
+        await using var hub = builder.Build();
+        hub.MapActaApi("/acta/api", o => o.Advanced.LedgerHttpHandler = ledger);
+        await hub.StartAsync(Ct);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(hub.Urls.Single()), "/acta/api/v1/jobs"));
+        request.Headers.Add(Ledger, "peer");
+        using var response = await hosts.Client.SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["gzip"], response.Content.Headers.ContentEncoding);
+        Assert.Equal(packed.ToArray(), await response.Content.ReadAsByteArrayAsync(Ct));
+    }
+
+    /// <summary>A ledger that is no host: every request sent to it gets <paramref name="answer"/>.</summary>
+    private sealed class AnsweringHandler(Func<HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(answer());
     }
 
     /// <summary>The one line Acta.AspNetCore wrote since the fact counted the lines.</summary>

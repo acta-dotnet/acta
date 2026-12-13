@@ -125,6 +125,7 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
             Runtime.RegisteredNamespaceIds[TestNamespace],
             50,
             new AlertsCursor(0L, 0L, 0L),
+            after: null,
             ct
         );
         Assert.Contains(due.Alerts, a => a.AlertId == row.Id);
@@ -137,7 +138,13 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
         var acknowledged = await AlertRowAsync(jobId, ct);
         Assert.NotNull(acknowledged.AcknowledgedAtUtc);
         Assert.Null(acknowledged.ResolvedAtUtc);
-        due = await store.ListDeliverableAlertsAsync(Runtime.RegisteredNamespaceIds[TestNamespace], 50, new AlertsCursor(0L, 0L, 0L), ct);
+        due = await store.ListDeliverableAlertsAsync(
+            Runtime.RegisteredNamespaceIds[TestNamespace],
+            50,
+            new AlertsCursor(0L, 0L, 0L),
+            after: null,
+            ct
+        );
         Assert.Contains(due.Alerts, a => a.AlertId == row.Id);
     }
 

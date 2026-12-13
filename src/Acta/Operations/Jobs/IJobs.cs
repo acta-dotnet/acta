@@ -453,7 +453,8 @@ public interface IJobs
     /// a handler may already have read it, compare-and-set on <paramref name="expectedVersion"/> when given; the outcomes
     /// are on <see cref="UpdateJobInputResponse.Action"/>. Completed steps keep what they computed from the old input, so a
     /// restart replays them, and a recompute is a new job. The event (<c>job.input-updated</c>) carries the previous
-    /// payload's format and byte count, never the payload, beside <paramref name="reasonMessage"/>.
+    /// payload's format and byte count, never the payload, beside <paramref name="reasonMessage"/>. A job keeps having an
+    /// input: <see cref="JobPayload.None"/> throws <see cref="ArgumentException"/>.
     /// </summary>
     Task<UpdateJobInputResponse> UpdateInputAsync(
         JobLookup job,

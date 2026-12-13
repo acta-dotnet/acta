@@ -4,7 +4,8 @@ namespace Acta.Tests.Execution;
 
 /// <summary>
 /// A job whose definition is retired never runs again: a claim of it lands Cancelled unrun, and an attempt in flight
-/// when the worker learns of the retire finishes but lands Cancelled where it would otherwise re-arm.
+/// when the worker learns of the retire finishes but lands Cancelled where it would otherwise re-arm. An attempt that
+/// ends the job itself lands as it ended it.
 /// </summary>
 public sealed class WorkerExecutorRetiredDefinitionTests
 {
@@ -69,6 +70,31 @@ public sealed class WorkerExecutorRetiredDefinitionTests
             line.Message
         );
         Assert.Same(thrown, line.Exception);
+    }
+
+    [Theory]
+    [InlineData(JobKindCode.Ordinary)]
+    [InlineData(JobKindCode.Permanent)]
+    public async Task A_job_its_handler_fails_after_the_retire_lands_failed_with_the_handlers_reason(JobKindCode kind)
+    {
+        var harness = new WorkerExecutorHarness(jobKind: kind);
+
+        var outcome = await harness.RunAsync(
+            async (ctx, _) =>
+            {
+                harness.RetireDefinition();
+                await ctx.FailAsync("corrupt payload");
+            }
+        );
+
+        // Failed is where the job stops whatever becomes of its definition, and the reason is the one an operator needs.
+        Assert.Equal(RunOnceStatus.Failed, outcome);
+        Assert.Equal(EventCode.JobFailed, harness.Completion.EventCode);
+        Assert.Equal(
+            JobStatusCode.Failed,
+            kind == JobKindCode.Permanent ? harness.Completion.FinalStatus : (JobStatusCode?)harness.Completion.HandlerStatusCode
+        );
+        Assert.Equal("corrupt payload", harness.Completion.EventMessage);
     }
 
     private static void AssertCancelledByRetirement(BoundCompletion completion)

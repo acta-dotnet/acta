@@ -22,7 +22,7 @@ internal sealed class ListQuarantinedOutboxHandler(OutboxRelayRegistry? registry
         var source =
             registry is not null && registry.HasRelay(jobNamespace)
                 ? registry.Source(jobNamespace)
-                : throw new InvalidOperationException(
+                : throw new OutboxSourceNotLocalException(
                     $"Namespace '{jobNamespace}' has no outbox relay registered in this process. Quarantined rows live in the "
                         + "producer's source database, which only a host that called AddOutboxRelay for this namespace can read; "
                         + "run the listing there (sources report IsLocal), or requeue/discard from any peer."

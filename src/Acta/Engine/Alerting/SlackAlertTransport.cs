@@ -26,7 +26,8 @@ internal sealed class SlackAlertTransport(HttpClient? http = null, ILogger<Slack
 
     public async Task<AlertSendStatus> SendAsync(AlertNotification notification, AlertTarget target, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(target.Endpoint))
+        // On Unix a rooted path parses as an absolute file URI, which HttpClient refuses by throwing.
+        if (!Uri.TryCreate(target.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https"))
         {
             if (_log.IsEnabled(LogLevel.Warning))
             {
@@ -40,7 +41,7 @@ internal sealed class SlackAlertTransport(HttpClient? http = null, ILogger<Slack
             var payload = SlackAlertFormatter.Build(notification);
             var json = JsonSerializer.Serialize(payload, AlertSlackJsonContext.Default.SlackMessage);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
-            using var response = await _http.PostAsync(target.Endpoint, content, ct);
+            using var response = await _http.PostAsync(endpoint, content, ct);
 
             if (response.IsSuccessStatusCode)
             {
@@ -48,6 +49,10 @@ internal sealed class SlackAlertTransport(HttpClient? http = null, ILogger<Slack
             }
 
             var status = (int)response.StatusCode;
+            if (_log.IsEnabled(LogLevel.Warning))
+            {
+                ActaLog.SlackDeliveryRefused(_log, $"{target.ChannelName}, HTTP {status}", notification.AlertRef.ToString());
+            }
             return status is 429 or >= 500 ? AlertSendStatus.Retryable : AlertSendStatus.Permanent;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -105,9 +110,18 @@ internal static class SlackAlertFormatter
             fields.Add(new("Runbook", n.RunbookUrl, false));
         }
 
-        var text = $"{emoji} *{n.Title}*\n{n.Message}";
+        var text = $"{emoji} *{Escape(n.Title)}*\n{Escape(n.Message)}";
         return new SlackMessage(text, [new SlackAttachment(color, fields)]);
     }
+
+    /// <summary>
+    /// Slack reads <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> in message text as markup: <c>&lt;!channel&gt;</c> pings
+    /// everyone and <c>&lt;url|text&gt;</c> is a link under other words. A title or message carries a failure's own text.
+    /// </summary>
+    private static string Escape(string text) =>
+        text.Replace("&", "&amp;", StringComparison.Ordinal)
+            .Replace("<", "&lt;", StringComparison.Ordinal)
+            .Replace(">", "&gt;", StringComparison.Ordinal);
 }
 
 /// <summary>

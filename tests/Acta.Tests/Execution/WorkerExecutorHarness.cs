@@ -43,7 +43,8 @@ internal sealed class WorkerExecutorHarness(
     string jobName = "harness-job",
     JobStatusCode unmatchedRowStatus = JobStatusCode.Executing,
     byte[]? replayedStepResult = null,
-    Type[]? doNotRetry = null
+    Type[]? doNotRetry = null,
+    JobKindCode jobKind = JobKindCode.Ordinary
 )
 {
     /// <summary>The step the default handler runs; asserted on by name in the ownership pins.</summary>
@@ -299,6 +300,7 @@ internal sealed class WorkerExecutorHarness(
         ClaimTestOps.Claimed(
             jobId: 4242,
             jobRef: JobRef.New(),
+            kind: jobKind,
             concurrencyKey: concurrencyKey,
             executionNumber: 3,
             failureCount: failureCount,
@@ -388,6 +390,8 @@ internal sealed class WorkerExecutorHarness(
                 "ListChildJobIds" => Array.Empty<long>(),
                 "ListSucceededJobSteps" => new ListSucceededJobStepsItem?[] { null },
                 "ListJobChildLatches" => new ListJobChildLatchesItem?[] { null },
+                // A permanent job's attempt reads its firing, and a harness job has none recorded.
+                "GetScheduleFiring" => null,
                 _ => throw new NotSupportedException(call.Stem),
             };
 

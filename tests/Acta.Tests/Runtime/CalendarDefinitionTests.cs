@@ -662,7 +662,101 @@ public sealed class CalendarDefinitionTests
         );
         Assert.Null(WindowAt(overrideClosed, Utc(1, 1, 0)));
         Assert.Null(WindowAt(excludedOverride, Utc(1, 1, 0)));
-        var ex = Assert.Throws<InvalidOperationException>(() => WindowAt(excludedWeekly, Utc(1, 1, 0)));
+        var ex = Assert.Throws<CalendarClosedException>(() => WindowAt(excludedWeekly, Utc(1, 1, 0)));
         Assert.Contains("close the calendar", ex.Message, StringComparison.Ordinal);
+    }
+
+    private const string Mornings =
+        """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday","Tuesday","Wednesday","Thursday","Friday"],"windows":[["09:00","12:00"]]}]}""";
+
+    private const string Afternoons =
+        """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday","Tuesday","Wednesday","Thursday","Friday"],"windows":[["13:00","17:00"]]}]}""";
+
+    // Every afternoon is cut away but that of Wednesday 2027-03-03, so from the day after it never opens again.
+    private const string AfternoonsCutAway = $$"""
+        {"kind":"subtraction","from":{{Afternoons}},
+         "minus":{"kind":"weekly-availability","timeZone":"UTC",
+                  "weekly":[{"days":["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],"windows":[["00:00","24:00"]]}],
+                  "dateOverrides":{"2027-03-03":[]} } }
+        """;
+
+    private const string MorningsAndAfternoonsAtOnce = $$"""{"kind":"intersection","of":[{{Mornings}},{{Afternoons}}]}""";
+
+    private const string ExcludedForGood =
+        """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday"],"windows":[["09:00","17:00"]]}],"excludedRanges":[{"from":"2027-01-01","to":"9999-12-31"}]}""";
+
+    [Theory]
+    [InlineData(AfternoonsCutAway)]
+    [InlineData(MorningsAndAfternoonsAtOnce)]
+    [InlineData(ExcludedForGood)]
+    public void A_union_passes_over_a_closed_part_and_answers_from_an_open_one(string closedPart)
+    {
+        // Monday 2027-03-08 10:00 UTC is inside the morning window, whichever side the closed part is on.
+        var morning = new CalendarWindow(Utc(3, 8, 9), Utc(3, 8, 12));
+
+        Assert.Equal(morning, WindowAt(Availability($$"""{"kind":"union","of":[{{Mornings}},{{closedPart}}]}"""), Utc(3, 8, 10)));
+        Assert.Equal(morning, WindowAt(Availability($$"""{"kind":"union","of":[{{closedPart}},{{Mornings}}]}"""), Utc(3, 8, 10)));
+    }
+
+    [Fact]
+    public void A_subtraction_of_a_part_closed_for_good_cuts_nothing()
+    {
+        var subtraction = Availability($$"""{"kind":"subtraction","from":{{Mornings}},"minus":{{ExcludedForGood}}}""");
+
+        Assert.Equal(new CalendarWindow(Utc(3, 8, 9), Utc(3, 8, 12)), WindowAt(subtraction, Utc(3, 8, 10)));
+    }
+
+    [Fact]
+    public void A_union_of_closed_parts_is_closed_as_its_first_part_is()
+    {
+        var union = Availability($$"""{"kind":"union","of":[{{ExcludedForGood}},{{AfternoonsCutAway}}]}""");
+
+        var ex = Assert.Throws<CalendarClosedException>(() => WindowAt(union, Utc(3, 8, 10)));
+
+        Assert.Contains("close the calendar", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(AfternoonsCutAway, "subtraction")]
+    [InlineData(MorningsAndAfternoonsAtOnce, "intersection")]
+    public void A_subtraction_or_intersection_with_nothing_left_is_closed_and_says_how_far_it_looked(string json, string kind)
+    {
+        var ex = Assert.Throws<CalendarClosedException>(() => WindowAt(Availability(json), Utc(3, 8, 10)));
+
+        Assert.Equal(
+            $"The {kind} availability has no open window within 1100 days or 10000 windows of 2027-03-08T10:00:00.0000000Z; the operands do not open together.",
+            ex.Message
+        );
+    }
+
+    [Fact]
+    public void A_preview_reports_a_closed_calendar_as_an_evaluation_failure_with_the_calendar_s_own_message()
+    {
+        var ex = Assert.Throws<ScheduleEvaluationException>(() =>
+            ScheduleEvaluator.Preview(() => WindowAt(Availability(ExcludedForGood), Utc(3, 8, 10)))
+        );
+
+        Assert.Equal("No open window within 1100 days of 2027-03-08T10:00:00.0000000Z; the exclusions close the calendar.", ex.Message);
+    }
+
+    [Fact]
+    public void A_subtraction_answers_its_last_piece_until_that_piece_has_passed()
+    {
+        Assert.Equal(new CalendarWindow(Utc(3, 3, 13), Utc(3, 3, 17)), WindowAt(Availability(AfternoonsCutAway), Utc(3, 1, 10)));
+    }
+
+    [Fact]
+    public void A_union_of_occurrence_sources_passes_over_a_closed_source()
+    {
+        // 09:00 in Ljubljana is 08:00 UTC in March.
+        var daily = """{"kind":"daily-local-time","times":["09:00"]}""";
+        var closed = $$"""{"kind":"at-opening","availability":{{ExcludedForGood}}}""";
+
+        Assert.Equal(Utc(3, 9, 8), NextAfter(Occurrence($$"""{"kind":"union","of":[{{closed}},{{daily}}]}"""), Utc(3, 8, 10)));
+        Assert.Contains(
+            "close the calendar",
+            Assert.Throws<CalendarClosedException>(() => NextAfter(Occurrence(closed), Utc(3, 8, 10))).Message,
+            StringComparison.Ordinal
+        );
     }
 }

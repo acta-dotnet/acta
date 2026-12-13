@@ -1,7 +1,9 @@
 DROP TABLE IF EXISTS temp._update_definition_overrides;
 
 CREATE TEMP TABLE _update_definition_overrides AS
-SELECT jd.definition_id, jd.namespace_id, jd.version, jd.rate_limit, LOWER(COALESCE(jd.rate_name, jd.definition_name)) AS meter
+SELECT jd.definition_id, jd.namespace_id, jd.version, LOWER(COALESCE(jd.rate_name, jd.definition_name)) AS meter,
+    -- On its meter when it has a rate, declared or overridden, before this update or after it.
+    (jd.rate_limit IS NOT NULL OR jd.rate_limit_override IS NOT NULL OR @p_rate_limit_override IS NOT NULL) AS metered
 FROM {{schema}}.definitions jd
 WHERE jd.definition_id = @p_definition_id;
 
@@ -52,9 +54,9 @@ SET
     version = version + 1
 WHERE definition_id = @p_definition_id AND version = @p_version;
 
--- A definition on a meter carries every sibling that already has a rate (declared or overridden) on
--- the same key along with it here, so the meter never carries two rates. This batch has no
--- early-return, so the version is re-checked against the pre-write snapshot, the same guard row locking gets for free.
+-- A definition on a meter carries every sibling that already has a rate (declared or overridden) on the same key
+-- with it, so the meter never carries two rates; one with no rate only shares the key's name and carries none.
+-- This batch has no early return, so the version is re-checked against the pre-write snapshot.
 UPDATE {{schema}}.definitions
 SET
     rate_limit_override = @p_rate_limit_override,
@@ -65,7 +67,7 @@ WHERE
     AND (rate_limit IS NOT NULL OR rate_limit_override IS NOT NULL)
     AND namespace_id = (SELECT s.namespace_id FROM temp._update_definition_overrides s)
     AND LOWER(COALESCE(rate_name, definition_name)) = (
-        SELECT s.meter FROM temp._update_definition_overrides s WHERE s.version = @p_version
+        SELECT s.meter FROM temp._update_definition_overrides s WHERE s.version = @p_version AND s.metered
     );
 
 -- A recurring job's slot is one long-lived job, so it takes the new event recording here, at once, rather than at the

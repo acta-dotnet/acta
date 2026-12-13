@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 
 namespace Acta;
 
@@ -66,7 +67,7 @@ internal sealed class DailyLocalTimeCalendar(
             }
         }
 
-        throw new InvalidOperationException($"No occurrence within {MaxScanDays} days of {after:O}; the excluded dates close the source.");
+        throw new CalendarClosedException($"No occurrence within {MaxScanDays} days of {after:O}; the excluded dates close the source.");
     }
 }
 
@@ -200,12 +201,26 @@ internal sealed class UnionCalendar(IReadOnlyList<IActaCalendar> sources) : IAct
     public DateTime? GetNextOccurrence(CalendarContext context)
     {
         DateTime? earliest = null;
+        ExceptionDispatchInfo? closed = null;
         foreach (var source in sources)
         {
-            if (source.GetNextOccurrence(context) is { } next && (earliest is null || next < earliest))
+            try
             {
-                earliest = next;
+                if (source.GetNextOccurrence(context) is { } next && (earliest is null || next < earliest))
+                {
+                    earliest = next;
+                }
             }
+            catch (CalendarClosedException ex)
+            {
+                closed ??= ExceptionDispatchInfo.Capture(ex);
+            }
+        }
+
+        // A closed source is passed over while another answers; with none answering, the union is closed as it is.
+        if (earliest is null)
+        {
+            closed?.Throw();
         }
 
         return earliest;

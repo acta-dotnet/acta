@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using Acta.Redis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -426,5 +427,95 @@ public sealed class RedisWakeupTests
             Assert.True(subscribing.Elapsed < HangGuard, "no wait on a job subscribed to job completions.");
             await wakeup.WaitAsync(WorkerWakeupChannel.JobCompletion(1), TimeSpan.FromMilliseconds(1), None);
         } while (!wakeup.HearsCompletions);
+    }
+
+    [Fact]
+    public async Task A_dispose_takes_only_its_own_handler_off_the_pattern()
+    {
+        // A second ledger's wakeup on the same connection listens on the same pattern, and an unsubscribe that names no
+        // handler would end its subscription too.
+        var subscriber = new SubscriberStandIn();
+        var wakeup = new RedisWakeup(subscriber.Connection, Options.Create(UniquePrefix()));
+        await wakeup.WaitAsync(WorkerWakeupChannel.WorkerNamespace("billing"), TimeSpan.FromMilliseconds(1), None);
+
+        await wakeup.DisposeAsync();
+
+        Assert.Equal(Assert.Single(subscriber.Subscribed), Assert.Single(subscriber.Unsubscribed));
+    }
+
+    [Fact]
+    public async Task A_dispose_during_a_subscribe_leaves_the_wait_whole_and_ends_the_subscription_it_made()
+    {
+        var subscribing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var subscriber = new SubscriberStandIn
+        {
+            OnSubscribe = () =>
+            {
+                subscribing.SetResult();
+                return answer.Task;
+            },
+        };
+        var wakeup = new RedisWakeup(subscriber.Connection, Options.Create(UniquePrefix()));
+        var wait = wakeup.WaitAsync(WorkerWakeupChannel.WorkerNamespace("billing"), TimeSpan.FromMilliseconds(1), None).AsTask();
+        await subscribing.Task.WaitAsync(HangGuard, None);
+
+        // The dispose finds no subscription yet; the server then answers the subscribe that was on its way.
+        await wakeup.DisposeAsync();
+        Assert.Empty(subscriber.Unsubscribed);
+        answer.SetResult();
+
+        await wait.WaitAsync(HangGuard, None);
+        Assert.Equal(Assert.Single(subscriber.Subscribed), Assert.Single(subscriber.Unsubscribed));
+    }
+
+    /// <summary>A connection that reads as connected, and its subscriber, which records the handler of every subscribe and unsubscribe.</summary>
+    private sealed class SubscriberStandIn
+    {
+        public SubscriberStandIn()
+        {
+            var subscriber = DispatchProxy.Create<ISubscriber, Calls>();
+            ((Calls)(object)subscriber).Answer = Subscribe;
+            Connection = DispatchProxy.Create<IConnectionMultiplexer, Calls>();
+            ((Calls)(object)Connection).Answer = (method, _) =>
+                method.Name switch
+                {
+                    "get_" + nameof(IConnectionMultiplexer.IsConnected) => true,
+                    nameof(IConnectionMultiplexer.GetSubscriber) => subscriber,
+                    _ => throw new NotSupportedException(method.Name),
+                };
+        }
+
+        public IConnectionMultiplexer Connection { get; }
+
+        /// <summary>What a subscribe awaits; an answer at once when unset.</summary>
+        public Func<Task>? OnSubscribe { get; init; }
+
+        public List<Delegate?> Subscribed { get; } = [];
+
+        public List<Delegate?> Unsubscribed { get; } = [];
+
+        private object? Subscribe(MethodInfo method, object?[] args)
+        {
+            switch (method.Name)
+            {
+                case nameof(ISubscriber.SubscribeAsync):
+                    Subscribed.Add(args[1] as Delegate);
+                    return OnSubscribe?.Invoke() ?? Task.CompletedTask;
+                case nameof(ISubscriber.UnsubscribeAsync):
+                    Unsubscribed.Add(args[1] as Delegate);
+                    return Task.CompletedTask;
+                default:
+                    throw new NotSupportedException(method.Name);
+            }
+        }
+    }
+
+    /// <summary>The proxy both stand-ins are made of: every call goes to <see cref="Answer"/>.</summary>
+    public class Calls : DispatchProxy
+    {
+        internal Func<MethodInfo, object?[], object?> Answer { get; set; } = null!;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => Answer(targetMethod!, args ?? []);
     }
 }

@@ -60,7 +60,7 @@ public sealed class ListQuarantinedOutboxSpec : OutboxRelayHostBase
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        var error = await Assert.ThrowsAsync<OutboxSourceNotLocalException>(async () =>
             await Outbox.ListQuarantinedAsync(new ListQuarantinedOutboxQuery(Unique("no-relay")), ct)
         );
         Assert.Contains("AddOutboxRelay", error.Message);

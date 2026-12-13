@@ -85,6 +85,7 @@ public sealed class WorkerStartGateSpec : ActaStorageTestBase<ConformanceFixture
 
         Assert.Contains($"Worker namespace '{ns}' cannot start: nothing has been deployed there", ex.Message, StringComparison.Ordinal);
         Assert.Contains("run this app with the arguments 'jobs deploy'", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("the app calls AddCli() in UseActa for it", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("<app>", ex.Message, StringComparison.Ordinal);
         Assert.Null(await ReadNamespaceAsync(ns, ct));
     }
@@ -105,6 +106,7 @@ public sealed class WorkerStartGateSpec : ActaStorageTestBase<ConformanceFixture
         Assert.Contains($"it is deployed at version '{First}'", ex.Message, StringComparison.Ordinal);
         Assert.Contains($"this build ('{Second}') has not deployed there", ex.Message, StringComparison.Ordinal);
         Assert.Contains("run this app with the arguments 'jobs deploy'", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("the app calls AddCli() in UseActa for it", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("<app>", ex.Message, StringComparison.Ordinal);
         Assert.Empty(await ReadWorkersAsync(ns, ct));
 
@@ -167,6 +169,7 @@ public sealed class WorkerStartGateSpec : ActaStorageTestBase<ConformanceFixture
             StringComparison.Ordinal
         );
         Assert.Contains("run this app with the arguments 'jobs deploy'", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("the app calls AddCli() in UseActa for it", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("<app>", ex.Message, StringComparison.Ordinal);
 
         // The row written before the catalog was read is left Stopped, with both events: no crash for the sweep to find.
@@ -229,7 +232,7 @@ public sealed class WorkerStartGateSpec : ActaStorageTestBase<ConformanceFixture
 
         Assert.Empty(sameLog.Lines);
         Assert.Equal(
-            $"Namespace ({ns}): a deploy step has deployed it (version {First}), so this start under MigrateOnStartup writes no definition or schedule there. Run the app with 'jobs deploy' to deploy this build.",
+            $"Namespace ({ns}): a deploy step has deployed it (version {First}), so this start under MigrateOnStartup writes no definition or schedule there. Run the app with 'jobs deploy' to deploy this build (the app calls AddCli() in UseActa for it).",
             Assert.Single(otherLog.Lines)
         );
     }

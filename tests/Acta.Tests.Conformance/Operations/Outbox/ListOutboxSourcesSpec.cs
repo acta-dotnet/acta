@@ -78,7 +78,7 @@ public sealed class ListOutboxSourcesSpec : OutboxRelayIntegrationBase
         Assert.Null(item.QuarantineTotal);
         Assert.False(item.IsLocal);
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        var error = await Assert.ThrowsAsync<OutboxSourceNotLocalException>(async () =>
             await Outbox.ListQuarantinedAsync(new ListQuarantinedOutboxQuery(TestNamespace), ct)
         );
         Assert.Contains("AddOutboxRelay", error.Message);

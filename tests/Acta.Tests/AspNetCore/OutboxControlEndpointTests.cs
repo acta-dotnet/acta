@@ -302,4 +302,23 @@ public sealed class OutboxControlEndpointTests
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
     }
+
+    // A driver throws InvalidOperationException too, as for an exhausted pool: only the listing's own refusal is a 409.
+    [Fact]
+    public async Task A_fault_of_the_quarantine_list_is_a_server_error_that_keeps_its_text()
+    {
+        var fakes = new FakeOperations();
+        fakes.Outbox.ListQuarantined = static (_, _) => throw new InvalidOperationException("the pool is exhausted");
+        var (app, client) = await StartWithControlsAsync(fakes);
+        await using var _ = app;
+
+        var response = await client.GetAsync("/acta/api/v1/outbox/billing/quarantined", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.DoesNotContain(
+            "the pool is exhausted",
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
+            StringComparison.Ordinal
+        );
+    }
 }

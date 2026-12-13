@@ -174,6 +174,15 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<int> AlertBatchSize = new("p_alert_batch_size", DbKind.Int32);
 
         /// <summary>
+        /// sys.alerts delivery read, where a page starts: the created_at_utc and id of the last alert the page before it
+        /// returned. The first page passes the Unix epoch and zero, which lie before every alert.
+        /// </summary>
+        public static readonly DbValueSpec<DateTime> AlertAfterCreatedAtUtc = new("p_after_created_at_utc", DbKind.UtcInstant);
+
+        /// <inheritdoc cref="AlertAfterCreatedAtUtc"/>
+        public static readonly DbValueSpec<long> AlertAfterId = new("p_after_alert_id", DbKind.Int64);
+
+        /// <summary>
         /// lineage-map direct-children cap: the read fetches ChildLimit + 1 so the caller can flag a truncated set.
         /// </summary>
         public static readonly DbValueSpec<int> ChildFetchLimit = new("p_child_limit", DbKind.Int32);

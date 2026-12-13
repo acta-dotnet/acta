@@ -3,7 +3,8 @@ namespace Acta;
 /// <summary>
 /// The <c>subtraction</c> of one availability calendar from another: open while <c>from</c> is and <c>minus</c> is
 /// not. Each window of <c>from</c> is cut by the windows of <c>minus</c> that overlap it, and the first remaining
-/// piece ending after the asked instant is the answer.
+/// piece ending after the asked instant is the answer. A <c>minus</c> closed for good cuts nothing. With no piece
+/// left as far as <see cref="AvailabilityAlgebra.MaxAhead"/> past that instant, the subtraction is closed.
 /// </summary>
 internal sealed class SubtractionAvailabilityCalendar(IActaAvailabilityCalendar from, IActaAvailabilityCalendar minus)
     : IActaAvailabilityCalendar
@@ -11,7 +12,8 @@ internal sealed class SubtractionAvailabilityCalendar(IActaAvailabilityCalendar 
     public CalendarWindow? GetWindowAtOrAfter(AvailabilityContext context)
     {
         var at = context.AtOrAfterUtc;
-        for (var hops = 0; hops < AvailabilityAlgebra.MaxHops; hops++)
+        var horizon = AvailabilityAlgebra.Horizon(at);
+        for (var hops = 0; hops < AvailabilityAlgebra.MaxHops && at <= horizon; hops++)
         {
             if (from.GetWindowAtOrAfter(new AvailabilityContext(at, context.TimeZone)) is not { } window)
             {
@@ -22,7 +24,7 @@ internal sealed class SubtractionAvailabilityCalendar(IActaAvailabilityCalendar 
             var end = window.EndUtc;
             while (hops++ < AvailabilityAlgebra.MaxHops)
             {
-                var cut = minus.GetWindowAtOrAfter(new AvailabilityContext(start, context.TimeZone));
+                var cut = AvailabilityAlgebra.OpenWindow(minus, new AvailabilityContext(start, context.TimeZone));
                 if (cut is not { } c || (end is { } e && c.StartUtc >= e))
                 {
                     // Nothing more is cut from this window.
@@ -63,6 +65,6 @@ internal sealed class SubtractionAvailabilityCalendar(IActaAvailabilityCalendar 
             at = next;
         }
 
-        throw AvailabilityAlgebra.TooManyHops("subtraction", context.AtOrAfterUtc);
+        throw AvailabilityAlgebra.Closed("subtraction", context.AtOrAfterUtc);
     }
 }

@@ -47,6 +47,29 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
         Assert.Equal(ids, (await DueAsync(TestNamespaceId, 50, ct)).Select(a => a.AlertId));
     }
 
+    [Fact(DisplayName = "A page starts after the alert the page before it ended on, among alerts of one stamp too")]
+    public async Task A_page_starts_after_the_last_alert_of_the_page_before()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        for (var i = 0; i < 3; i++)
+        {
+            await RaiseAsync(TestNamespace, jobId: null, ct);
+        }
+
+        // One stamp on all three, so only the id orders them and a page that compared the stamp alone would repeat or skip.
+        var stamp = (await ReadAlertsAsync(TestNamespaceId, ct)).Min(a => a.CreatedAtUtc);
+        await Db.From<AlertEntity>()
+            .Where(a => a.NamespaceId == TestNamespaceId)
+            .UpdateOnlyAsync(() => new AlertEntity { CreatedAtUtc = stamp }, ct);
+        var ids = (await ReadAlertsAsync(TestNamespaceId, ct)).Select(a => a.Id).Order().ToList();
+
+        var first = await DueAsync(TestNamespaceId, 2, ct);
+        Assert.Equal(ids.Take(2), first.Select(a => a.AlertId));
+        var second = await DueAsync(TestNamespaceId, 2, ct, after: first[^1]);
+        Assert.Equal(ids.Skip(2), second.Select(a => a.AlertId));
+        Assert.Empty(await DueAsync(TestNamespaceId, 2, ct, after: second[^1]));
+    }
+
     [Fact(DisplayName = "The read takes no lease: a repeat hands out the same rows at the same versions and the rows are unchanged")]
     public async Task The_read_takes_no_lease()
     {
@@ -141,10 +164,15 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
         Assert.Equal(row.CreatedAtUtc, due.CreatedAtUtc);
     }
 
-    private async Task<IReadOnlyList<DeliverableAlert>> DueAsync(int namespaceId, int batchSize, CancellationToken ct)
+    private async Task<IReadOnlyList<DeliverableAlert>> DueAsync(
+        int namespaceId,
+        int batchSize,
+        CancellationToken ct,
+        DeliverableAlert? after = null
+    )
     {
         var alerts = Services.GetRequiredService<AlertsOperations>();
-        return (await alerts.ListDeliverableAlertsAsync(namespaceId, batchSize, new AlertsCursor(0L, 0L, 0L), ct)).Alerts;
+        return (await alerts.ListDeliverableAlertsAsync(namespaceId, batchSize, new AlertsCursor(0L, 0L, 0L), after, ct)).Alerts;
     }
 
     /// <summary>One job-less alert settled into <paramref name="status"/> with no retry instant; returns its id.</summary>

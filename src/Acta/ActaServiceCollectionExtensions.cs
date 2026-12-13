@@ -378,7 +378,13 @@ public static class ActaServiceCollectionExtensions
         // kind. The log transport is always available for defaults and tests, Slack is the built-in
         // real transport, and consumer apps can add more implementations.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAlertTransport, LogAlertTransport>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAlertTransport, SlackAlertTransport>());
+        // Built here and not by the container, which would hand the transport the application's HttpClient: a scoped
+        // one cannot enter a singleton, and its default headers would go to the webhook's host.
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IAlertTransport, SlackAlertTransport>(sp => new SlackAlertTransport(
+                log: sp.GetService<ILogger<SlackAlertTransport>>()
+            ))
+        );
         services.TryAddSingleton<AlertTransportRegistry>();
 
         // Ambient JobContext for DI-resolved handlers (e.g. MediatR IRequestHandlers and pipeline

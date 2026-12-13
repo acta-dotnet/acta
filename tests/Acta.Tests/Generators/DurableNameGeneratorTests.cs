@@ -176,6 +176,55 @@ public sealed class DurableNameGeneratorTests
         );
     }
 
+    // A handler may take the context in its constructor, and so may a helper it is given: their methods read it from
+    // the object, handed nothing.
+    [Fact]
+    public void A_method_of_an_object_constructed_with_the_context_is_followed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var compilation = Compile(
+            CSharpSyntaxTree.ParseText(
+                """
+                using System.Threading.Tasks;
+                using Acta;
+
+                namespace GeneratorTests;
+
+                public sealed class Billing(JobContext ctx, Shipping shipping)
+                {
+                    private readonly JobContext _ctx = ctx;
+
+                    [Job("bill")]
+                    public async Task Handle()
+                    {
+                        await ChargeAsync();
+                        await shipping.ShipAsync();
+                        Shipping.Label();
+                    }
+
+                    private Task ChargeAsync() => _ctx.RunStepAsync("charge", step => Task.CompletedTask);
+                }
+
+                public sealed class Shipping(JobContext ctx)
+                {
+                    public Task ShipAsync() => ctx.WaitSignalAsync("shipped");
+
+                    public static void Label() { }
+                }
+                """,
+                cancellationToken: ct
+            )
+        );
+
+        Assert.Equal(
+            "{\"manifest\":1,\"names\":["
+                + "{\"kind\":\"signal\",\"name\":\"shipped\"},"
+                + "{\"kind\":\"step\",\"name\":\"charge\"}"
+                + "],\"unknown\":[]}",
+            ConstantText(CSharpGeneratorDriver.Create(new DurableNameGenerator()).RunGenerators(compilation, ct).GetRunResult())
+        );
+    }
+
     [Theory]
     [InlineData(8, "{\"manifest\":1,\"names\":[{\"kind\":\"signal\",\"name\":\"deepest\"}],\"unknown\":[]}")]
     [InlineData(9, AllUnknown)]

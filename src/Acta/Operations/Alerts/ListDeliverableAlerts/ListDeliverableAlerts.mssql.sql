@@ -44,6 +44,10 @@ WHERE
     /* A resolved incident is never delivered again, on either arm: the condition cleared, so the
        notification it was about is stale. */
     a.resolved_at_utc IS NULL
+    AND (
+        a.created_at_utc > @p_after_created_at_utc
+        OR (a.created_at_utc = @p_after_created_at_utc AND a.alert_id > @p_after_alert_id)
+    )
     /* A recovery past the projector's cursor holds the automatic alert it will resolve: the job's retry success, read
        as the projector reads it, of a later attempt than the alert's mark. The projection lags by its horizon, so without
        this a failure that healed inside that lag is sent before the pass that reaches its recovery closes it. */

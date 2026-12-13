@@ -336,14 +336,15 @@ internal sealed partial class WorkerFinalizer(
     /// <summary>
     /// Plans <paramref name="entry"/>'s write and the status it reports once the write lands, then logs a handler's
     /// exception with what that write does with it. A job whose definition is retired never runs again, so a landing that
-    /// would leave it runnable (a re-arm or a hand-back) lands Cancelled instead. A slot's return to Idle stays: an Idle
-    /// slot is inert while its definition is retired, and ready to fire when a build registers it again.
+    /// would leave it runnable (a re-arm or a hand-back) lands Cancelled instead. A landing that ends or holds the job
+    /// stays as the handler made it, and so does a slot's return to Idle: an Idle slot is inert while its definition is
+    /// retired, and ready to fire when a build registers it again.
     /// </summary>
     private PlannedWrite Plan(InFlightJob entry)
     {
         var planned = PlanCompletion(entry);
         if (
-            planned.Row is not { RescheduleEventCode: null, FinalStatus: null or JobStatusCode.Idle }
+            planned.Row.RescheduleEventCode is not null
             && context.RetentionSecondsByRetiredDefinitionId.TryGetValue(entry.Claim.DefinitionId, out var retentionSeconds)
         )
         {

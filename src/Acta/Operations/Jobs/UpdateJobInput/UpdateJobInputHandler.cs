@@ -10,6 +10,15 @@ internal sealed class UpdateJobInputHandler(GetJobIdHandler getJobId, IDbSession
     public async Task<UpdateJobInputResponse> HandleAsync(UpdateJobInputCommand command, CancellationToken ct)
     {
         var input = command.Input;
+        // A job stored without an input takes none afterwards, so this update would be its last.
+        if (input.IsNone)
+        {
+            throw new ArgumentException(
+                "An input update needs a payload: JobPayload.None would leave the job with no input.",
+                nameof(command)
+            );
+        }
+
         if (input.Data.Length > _maxInlinePayloadBytes)
         {
             throw new PayloadTooLargeException("update input", input.Data.Length, _maxInlinePayloadBytes);

@@ -117,7 +117,7 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
 
     public async ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct)
     {
-        await EnsureSubscribedAsync(channel.Kind == WorkerWakeupChannelKind.JobCompletion ? _completions : _wakes, ct);
+        await EnsureSubscribedAsync(channel.Kind == WorkerWakeupChannelKind.JobCompletion ? _completions : _wakes);
         return await _local.WaitAsync(channel, timeout, ct);
     }
 
@@ -174,7 +174,7 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
     /// disconnected, in retry cooldown, or another waiter is already subscribing, returns immediately
     /// so the caller proceeds straight to the local wait and poll floor.
     /// </summary>
-    private async ValueTask EnsureSubscribedAsync(Subscription subscription, CancellationToken ct)
+    private async ValueTask EnsureSubscribedAsync(Subscription subscription)
     {
         if (subscription.Active || !_redis.IsConnected || Volatile.Read(ref _disposed) != 0)
         {
@@ -187,7 +187,7 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
             return;
         }
 
-        if (!subscription.Gate.Wait(0, ct))
+        if (Interlocked.Exchange(ref subscription.Subscribing, 1) != 0)
         {
             return;
         }
@@ -201,6 +201,11 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
 
             await _redis.GetSubscriber().SubscribeAsync(subscription.Pattern, OnRemoteWake);
             subscription.Active = true;
+            // A dispose that ran during the subscribe found no subscription to end, so it ends here.
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                await UnsubscribeAsync(subscription);
+            }
         }
         catch (Exception ex)
         {
@@ -210,7 +215,7 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
         }
         finally
         {
-            subscription.Gate.Release();
+            Volatile.Write(ref subscription.Subscribing, 0);
         }
     }
 
@@ -309,8 +314,6 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
         _disposedCts.Cancel();
         Unsubscribe(_wakes);
         Unsubscribe(_completions);
-        _wakes.Dispose();
-        _completions.Dispose();
         _disposedCts.Dispose();
     }
 
@@ -324,11 +327,10 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
         await _disposedCts.CancelAsync();
         await UnsubscribeAsync(_wakes);
         await UnsubscribeAsync(_completions);
-        _wakes.Dispose();
-        _completions.Dispose();
         _disposedCts.Dispose();
     }
 
+    // Only this instance's handler leaves the pattern, which another instance on the same connection may hold.
     private void Unsubscribe(Subscription subscription)
     {
         if (!subscription.Active)
@@ -338,7 +340,7 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
 
         try
         {
-            _redis.GetSubscriber().Unsubscribe(subscription.Pattern);
+            _redis.GetSubscriber().Unsubscribe(subscription.Pattern, OnRemoteWake);
         }
         catch (Exception)
         {
@@ -355,7 +357,7 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
 
         try
         {
-            await _redis.GetSubscriber().UnsubscribeAsync(subscription.Pattern);
+            await _redis.GetSubscriber().UnsubscribeAsync(subscription.Pattern, OnRemoteWake);
         }
         catch (Exception)
         {
@@ -363,15 +365,13 @@ internal sealed class RedisWakeup : IWorkerWakeup, IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>One route's pattern subscription and the gate that makes it once.</summary>
-    private sealed class Subscription(RedisChannel pattern) : IDisposable
+    /// <summary>One route's pattern subscription and the flag that lets one waiter at a time make it.</summary>
+    private sealed class Subscription(RedisChannel pattern)
     {
         public readonly RedisChannel Pattern = pattern;
-        public readonly SemaphoreSlim Gate = new(1, 1);
+        public int Subscribing;
         public volatile bool Active;
         public long NextRetryAt;
-
-        public void Dispose() => Gate.Dispose();
     }
 
     /// <summary>One namespace's publish window: when this process last published its wake, and whether a trailing publish is due.</summary>

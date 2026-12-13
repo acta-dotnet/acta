@@ -3,7 +3,10 @@
 -- its row and the read cannot see the other's. The handler runs the statement once more, and that run reads it.
 WITH created AS (
     INSERT INTO {{schema}}.tenants (tenant_name, display_name, description, tenant_status_code, created_at_utc, modified_at_utc, version)
-    VALUES (@p_tenant_name, @p_display_name, @p_description, 10 /* TenantStatusCode.Active */, now(), now(), 0)
+    SELECT @p_tenant_name, @p_display_name, @p_description, 10 /* TenantStatusCode.Active */, now(), now(), 0
+    -- Only when the name is absent: the conflict clause alone takes a tenants.tenant_id on every call for a tenant
+    -- already there.
+    WHERE NOT EXISTS (SELECT 1 FROM {{schema}}.tenants t WHERE t.tenant_name = @p_tenant_name)
     ON CONFLICT (tenant_name) DO NOTHING
     RETURNING tenant_id, tenant_name
 )

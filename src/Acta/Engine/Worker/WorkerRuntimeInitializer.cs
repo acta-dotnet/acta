@@ -197,7 +197,8 @@ internal sealed class WorkerRuntimeInitializer(
         {
             throw new InvalidOperationException(
                 $"Worker namespace '{ns}' cannot start: this build declares jobs that are not deployed there ({string.Join(", ", undeployed)}). "
-                    + "Run this app with the arguments 'jobs deploy' ('dotnet run -- jobs deploy' from its project), with the workers' "
+                    + $"Run this app with the arguments 'jobs deploy' ('dotnet run -- jobs deploy' from its project; {ActaBuilder.CliVerbNeeds}), "
+                    + "with the workers' "
                     + "configuration (the same Advanced.RunSystemJobs and outbox relay)."
             );
         }
@@ -260,7 +261,8 @@ internal sealed class WorkerRuntimeInitializer(
         )
             ?? throw new InvalidOperationException(
                 $"Worker namespace '{ns}' cannot start: nothing has been deployed there. Run this app with the arguments 'jobs deploy' "
-                    + "('dotnet run -- jobs deploy' from its project), or 'jobs migrate', which also applies the schema, before the workers "
+                    + $"('dotnet run -- jobs deploy' from its project; {ActaBuilder.CliVerbNeeds}), or 'jobs migrate', which also applies the "
+                    + "schema, before the workers "
                     + "start, or set MigrateOnStartup in development."
             );
         if (started.WorkerId is not { } workerId)
@@ -268,7 +270,7 @@ internal sealed class WorkerRuntimeInitializer(
             throw new InvalidOperationException(
                 $"Worker namespace '{ns}' cannot start: it is deployed at version '{started.CurrentDeploymentVersion}', and this "
                     + $"build ('{deploymentVersion}') has not deployed there. Run this app with the arguments 'jobs deploy' from this "
-                    + "build first ('dotnet run -- jobs deploy' from its project)."
+                    + $"build first ('dotnet run -- jobs deploy' from its project; {ActaBuilder.CliVerbNeeds})."
             );
         }
 

@@ -97,8 +97,9 @@ internal sealed class AlertsOperations(
         int namespaceId,
         int batchSize,
         AlertsCursor cursor,
+        DeliverableAlert? after,
         CancellationToken ct
-    ) => listDeliverableAlerts.HandleAsync(new ListDeliverableAlertsQuery(namespaceId, batchSize, cursor), ct);
+    ) => listDeliverableAlerts.HandleAsync(new ListDeliverableAlertsQuery(namespaceId, batchSize, cursor, after), ct);
 
     /// <summary>
     /// Records one delivery attempt's outcome (status, retry count, and <c>retry_after_utc</c>: the next retry

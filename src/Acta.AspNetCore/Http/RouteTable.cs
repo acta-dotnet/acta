@@ -441,6 +441,15 @@ internal static class RouteTable
         {
             return ControlEndpointValidation.Problem(StatusCodes.Status409Conflict, ex.Title, ex.Message);
         }
+        catch (OutboxSourceNotLocalException ex)
+        {
+            // A placement constraint, not a fault. The message names the namespace and where the listing runs.
+            return ControlEndpointValidation.Problem(
+                StatusCodes.Status409Conflict,
+                "Quarantine listing unavailable on this host.",
+                ex.Message
+            );
+        }
         catch (CalendarUnavailableException ex)
         {
             // The schedule exists; a calendar it names has no published version. The message names the calendar and where it was looked for.

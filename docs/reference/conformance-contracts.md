@@ -263,6 +263,7 @@
 - **Contract:** ListDeliverableAlerts reads one namespace's due alerts oldest first up to the batch size, with each job's runbook and refs, and writes nothing.
 - **Guarantees:**
   - Due alerts come back oldest first and the batch size caps one read
+  - A page starts after the alert the page before it ended on, among alerts of one stamp too
   - The read takes no lease: a repeat hands out the same rows at the same versions and the rows are unchanged
   - Only the named namespace's alerts are read
   - A job's alert carries its definition's effective runbook URL and both refs, and a job-less alert carries no job
@@ -798,6 +799,7 @@
   - Clearing the override on one participant clears it on every other participant
   - Overriding a meter's own-name definition, which declares no rate, still lands on the sibling that declares one
   - Clearing the override on a meter's own-name definition clears it on the declared sibling too
+  - An edit that leaves a rateless definition rateless keeps the override of the meter named like it
   - A definition metered on its own name is unaffected by a shared meter's override
   - A rate denial hands the concurrency slot back and takes one again on the turn
 

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -7,30 +8,35 @@ namespace Acta.Tests.Alerts;
 
 /// <summary>
 /// The Slack webhook transport, driven over a stub <see cref="HttpMessageHandler"/> so the whole
-/// request/response contract is exercised without a network. Four things are pinned: what goes on the
+/// request/response contract is exercised without a network. Pinned: what goes on the
 /// wire (one POST of the <see cref="SlackAlertFormatter"/> payload as UTF-8 JSON to the channel's
 /// endpoint), how an HTTP status maps to <see cref="AlertSendStatus"/> (2xx delivered, 429 and 5xx
 /// retryable, other 4xx permanent - the difference between an alert that retries and one that is marked
 /// terminally Failed), what an unreachable Slack does (retryable, with a warning that names the channel
-/// and the alert), and that shutdown cancellation propagates instead of being reported as a delivery
-/// failure. The sibling <see cref="LogAlertTransport"/> is covered by
+/// and the alert), that shutdown cancellation propagates instead of being reported as a delivery
+/// failure, and that the transport Acta registers sends through a client of its own. The sibling <see cref="LogAlertTransport"/> is covered by
 /// <see cref="LogAlertTransportTests"/>; this is the only transport that talks to a real endpoint.
 /// </summary>
 public sealed class SlackAlertTransportTests
 {
     private const string Endpoint = "https://hooks.slack.example/services/T000/B000/xxx";
 
-    [Fact]
-    public async Task A_channel_with_no_endpoint_is_permanent_and_never_reaches_the_wire()
+    [Theory]
+    [InlineData("   ")]
+    [InlineData("not-a-valid-url")]
+    // A rooted path is no URL on Windows and a file URL on Unix; neither is a webhook.
+    [InlineData("/services/T000/B000/xxx")]
+    [InlineData("ftp://hooks.slack.example/services/T000")]
+    public async Task A_channel_whose_endpoint_is_no_http_url_is_permanent_and_never_reaches_the_wire(string endpoint)
     {
-        // An operator-configured Slack channel with a blank endpoint can never be delivered by retrying,
-        // so the alert must be marked terminally Failed rather than retried forever - and the warning has
-        // to name both the channel to fix and the alert that was lost.
+        // An operator-configured Slack channel with a blank or malformed endpoint can never be delivered by
+        // retrying, so the alert must be marked terminally Failed rather than retried forever - and the warning
+        // has to name both the channel to fix and the alert that was lost.
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK));
         var log = new RecordingLogger();
         var transport = new SlackAlertTransport(new HttpClient(handler), log);
 
-        var outcome = await transport.SendAsync(Notification(), Target(endpoint: "   "), TestContext.Current.CancellationToken);
+        var outcome = await transport.SendAsync(Notification(), Target(endpoint), TestContext.Current.CancellationToken);
 
         Assert.Equal(AlertSendStatus.Permanent, outcome);
         Assert.Empty(handler.Requests);
@@ -93,6 +99,52 @@ public sealed class SlackAlertTransportTests
 
         Assert.Equal(expected, outcome);
         Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task An_answer_slack_refused_warns_with_the_channel_the_status_and_the_alert()
+    {
+        // The status is the one clue to a revoked or mistyped webhook, and the alert row keeps none of it.
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.NotFound));
+        var log = new RecordingLogger();
+        var transport = new SlackAlertTransport(new HttpClient(handler), log);
+
+        await transport.SendAsync(Notification(), Target(), TestContext.Current.CancellationToken);
+
+        var entry = Assert.Single(log.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("ops-critical, HTTP 404", entry.Message, StringComparison.Ordinal);
+        Assert.Contains(TestAlertRef.ToString(), entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_registered_transport_does_not_send_through_the_applications_http_client()
+    {
+        // An application's client can carry its own credentials as default headers, which would go to the webhook's host.
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK));
+        var services = new ServiceCollection();
+        services.AddSingleton(new HttpClient(handler));
+        services.UseActa(acta => acta.UseSqlite(static options => options.ConnectionString = "Data Source=:memory:"));
+        await using var provider = services.BuildServiceProvider();
+        var transport = provider.GetServices<IAlertTransport>().Single(t => t.TransportKind == SlackAlertTransport.Kind);
+
+        // Cancelled before it starts, so the transport's own client opens no connection either.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            transport.SendAsync(Notification(), Target(), new CancellationToken(canceled: true))
+        );
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public void The_transport_resolves_where_the_application_registers_a_scoped_http_client()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<HttpClient>();
+        services.UseActa(acta => acta.UseSqlite(static options => options.ConnectionString = "Data Source=:memory:"));
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+
+        Assert.Contains(provider.GetServices<IAlertTransport>(), t => t.TransportKind == SlackAlertTransport.Kind);
     }
 
     [Fact]

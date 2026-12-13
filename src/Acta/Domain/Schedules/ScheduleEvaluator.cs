@@ -230,6 +230,7 @@ internal static class ScheduleEvaluator
                 or TimeZoneNotFoundException
                 or InvalidTimeZoneException
                 or CalendarUnavailableException
+                or CalendarClosedException
                 or ScheduleEvaluationException;
 
     /// <summary>

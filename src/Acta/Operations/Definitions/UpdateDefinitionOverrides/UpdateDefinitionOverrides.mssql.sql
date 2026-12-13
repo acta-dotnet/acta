@@ -7,7 +7,7 @@ BEGIN TRY
         BEGIN TRANSACTION;
 
     DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
-    DECLARE @ns INT, @existing_version BIGINT, @rate_name VARCHAR(128), @name VARCHAR(128), @meter VARCHAR(128);
+    DECLARE @ns INT, @existing_version BIGINT, @rate_name VARCHAR(128), @name VARCHAR(128), @meter VARCHAR(128), @metered BIT;
     DECLARE @lock_result INT, @lock_resource NVARCHAR(255);
     DECLARE @stamp DATETIME2(3);
 
@@ -28,7 +28,9 @@ BEGIN TRY
         @ns = jd.namespace_id,
         @existing_version = jd.version,
         @rate_name = jd.rate_name,
-        @name = jd.definition_name
+        @name = jd.definition_name,
+        -- On its meter when it has a rate, declared or overridden, before this update or after it.
+        @metered = CASE WHEN jd.rate_limit IS NOT NULL OR jd.rate_limit_override IS NOT NULL OR @p_rate_limit_override IS NOT NULL THEN 1 ELSE 0 END
     FROM {{schema}}.definitions jd WITH (UPDLOCK, ROWLOCK)
     WHERE jd.definition_id = @p_definition_id;
 
@@ -72,9 +74,9 @@ BEGIN TRY
     FROM {{schema}}.definitions jd
     WHERE jd.definition_id = @p_definition_id AND jd.version = @p_version;
 
-    -- A definition on a meter carries every sibling that already has a rate (declared or overridden)
-    -- on the same effective key along with it here, so the meter never carries two rates and the
-    -- last write wins for every participant. See JobDefinitionPolicyOverrides.RateLimit.
+    -- A definition on a meter carries every sibling that already has a rate (declared or overridden) on the same
+    -- effective key along with it here, so the meter never carries two rates and the last write wins for every
+    -- participant. One with no rate only shares the key's name, and its update leaves the meter's override alone.
     UPDATE d
     SET
         rate_limit_override = @p_rate_limit_override,
@@ -82,7 +84,8 @@ BEGIN TRY
         version = d.version + 1
     FROM {{schema}}.definitions d WITH (FORCESEEK (ux_definitions_namespace_name (namespace_id))) -- a scan would U-lock other namespaces' rows
     WHERE
-        d.namespace_id = @ns
+        @metered = 1
+        AND d.namespace_id = @ns
         AND d.definition_id <> @p_definition_id
         AND (d.rate_limit IS NOT NULL OR d.rate_limit_override IS NOT NULL)
         AND LOWER(COALESCE(d.rate_name, d.definition_name)) = @meter;

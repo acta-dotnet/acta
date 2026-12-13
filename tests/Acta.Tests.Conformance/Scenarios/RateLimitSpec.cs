@@ -434,6 +434,40 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(RateLimitProbes.ChargeRate, charge?.RateLimitEffective);
     }
 
+    [Fact(DisplayName = "An edit that leaves a rateless definition rateless keeps the override of the meter named like it")]
+    public async Task An_edit_of_a_rateless_definition_keeps_the_override_of_the_meter_named_like_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var charge = await Definitions.GetAsync(TestNamespace, "charge", ct);
+        Assert.NotNull(charge);
+        var set = await Definitions.UpdateOverridesAsync(
+            TestNamespace,
+            "charge",
+            charge.Version,
+            new DefinitionPolicyOverrides(RateLimit: "1/s"),
+            ct: ct
+        );
+        Assert.Equal(ControlAction.Applied, set.Action);
+
+        // "stripe" declares no rate and carries no override, so it is not on the meter that has its name: an edit of
+        // its description writes nothing to "charge".
+        var stripe = await Definitions.GetAsync(TestNamespace, "stripe", ct);
+        Assert.NotNull(stripe);
+        Assert.Null(stripe.Overrides.RateLimit);
+        var described = await Definitions.UpdateOverridesAsync(
+            TestNamespace,
+            "stripe",
+            stripe.Version,
+            new DefinitionPolicyOverrides(Description: "card payments"),
+            ct: ct
+        );
+        Assert.Equal(ControlAction.Applied, described.Action);
+
+        var chargeAfter = await Definitions.GetAsync(TestNamespace, "charge", ct);
+        Assert.Equal("1/s", chargeAfter?.Overrides.RateLimit);
+        Assert.Equal(set.Version, chargeAfter?.Version);
+    }
+
     [Fact(DisplayName = "A definition metered on its own name is unaffected by a shared meter's override")]
     public async Task A_definition_on_its_own_meter_is_unaffected_by_a_shared_meters_override()
     {

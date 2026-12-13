@@ -327,7 +327,7 @@ internal static partial class SchemaMigrations
 
     /// <summary>The three ways to apply, as every refusal names them.</summary>
     internal static string HowToApply(string dialectToken) =>
-        "run this app with the arguments 'jobs migrate' ('dotnet run -- jobs migrate' from its project), "
+        $"run this app with the arguments 'jobs migrate' ('dotnet run -- jobs migrate' from its project; {ActaBuilder.CliVerbNeeds}), "
         + $"call {MigrationsClass(dialectToken)}.ApplyAsync, or run the published script docs/reference/schema-{dialectToken}.sql"
         + (dialectToken == "pg" ? " (schema-cockroach.sql on CockroachDB)" : "");
 

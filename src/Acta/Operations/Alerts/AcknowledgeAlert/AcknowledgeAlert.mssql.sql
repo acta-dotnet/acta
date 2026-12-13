@@ -12,14 +12,18 @@ BEGIN TRY
         @ack DATETIME2(7), @resolved DATETIME2(7),
         @definition_id INT, @tenant_id INT, @lineage_root_job_id BIGINT;
 
+    -- The id from ux_alerts_ref alone, then the row by primary key (docs/sql-internals.md, "Alert lock order").
+    SELECT @alert_id = a.alert_id
+    FROM {{schema}}.alerts a WITH (FORCESEEK (ux_alerts_ref (alert_ref)))
+    WHERE a.alert_ref = @p_alert_ref;
+
     SELECT
         @namespace_id = a.namespace_id,
-        @alert_id = a.alert_id,
         @job_id = a.job_id,
         @ack = a.acknowledged_at_utc,
         @resolved = a.resolved_at_utc
-    FROM {{schema}}.alerts a WITH (UPDLOCK, ROWLOCK)
-    WHERE a.alert_ref = @p_alert_ref;
+    FROM {{schema}}.alerts a WITH (UPDLOCK, ROWLOCK, FORCESEEK (pk_alerts (alert_id)))
+    WHERE a.alert_id = @alert_id;
 
     IF @namespace_id IS NULL
         BEGIN
@@ -55,7 +59,7 @@ BEGIN TRY
         acknowledged_at_utc = @ack,
         modified_at_utc = @now,
         version = version + 1
-    WHERE alert_ref = @p_alert_ref;
+    WHERE alert_id = @alert_id;
 
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,

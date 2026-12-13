@@ -389,7 +389,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         entry.TrackLock(held, ClaimRunway);
         await TimeOutAsync(entry);
         var log = new RecordingLogger();
-        var heartbeat = Heartbeat(WorkerStore(Capture), TinyRunway, log: log);
+        var heartbeat = Heartbeat(WorkerStore(Capture), TinyRunway, log: log, jobName: "charge-card");
 
         // The beat that first sees the timeout says nothing: the handler has the runway from here to unwind.
         Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
@@ -400,7 +400,10 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
         Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
 
-        Assert.Contains("ignores cancellation", Assert.Single(log.Errors));
+        // By its name, which the catalog holds: the entry itself learns its descriptor only when the handler returns.
+        var named = Assert.Single(log.Errors);
+        Assert.Contains("ignores cancellation", named);
+        Assert.Contains("(charge-card)", named);
         Assert.Equal("[{\"job_id\":1,\"execution_number\":0}]", _asked!.Parameters["p_executions"]);
         Assert.Contains(held.HoldToken.ToString("D"), Assert.IsType<string>(_asked.Parameters["p_locks"]));
     }
@@ -523,11 +526,17 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         WorkersOperations workers,
         IOptions<JobsOptions>? options = null,
         ActaMetrics? metrics = null,
-        ILogger? log = null
+        ILogger? log = null,
+        string? jobName = null
     )
     {
         var context = new WorkerContext(Registration);
         context.WorkerId = 1;
+        if (jobName is not null)
+        {
+            // Definition 1 is the one every entry of this file is claimed under.
+            context.DescriptorByDefinitionId[1] = Descriptor(jobName);
+        }
         return new WorkerHeartbeat(
             workers,
             ScriptedSession.Unreachable.GetRequiredService<DefinitionsOperations>(),
@@ -539,6 +548,26 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
             metrics
         );
     }
+
+    private static JobDescriptor Descriptor(string name) =>
+        new(
+            JobName: name,
+            HandlerType: typeof(object),
+            MethodName: "Run",
+            InputType: typeof(object),
+            ResultType: null,
+            InputPayloadFormat: JobPayloadFormat.None,
+            ResultPayloadFormat: null,
+            Priority: JobPriorityCode.Normal,
+            MaxAttempts: 1,
+            EventRecording: EventRecordingCode.Audit,
+            AlertProfile: AlertProfileCode.None,
+            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            Invoker: static (_, _, _, _) => new ValueTask<JobHandlerOutput>(new JobHandlerOutput(false, null)),
+            DeserializeInput: static (_, _) => new object(),
+            SerializeResult: null
+        );
 
     // The beat's one call, kept for a fact that reads what it asked for, and answered with no rows.
     private BoundCall? _asked;

@@ -79,6 +79,9 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     /// <summary>Set by <see cref="AddCli"/> so <c>UseActa</c> never references the CLI types when the host does not opt in.</summary>
     internal Func<IServiceCollection, ActaBuilder, bool, bool>? TryRegisterCli { get; private set; }
 
+    /// <summary>What a message that names a <c>jobs</c> verb adds, since a host without <see cref="AddCli"/> starts its workers instead.</summary>
+    internal const string CliVerbNeeds = "the app calls AddCli() in UseActa for it";
+
     public IActaBuilder AddCli()
     {
         TryRegisterCli = CliCommandHost.TryRegister;

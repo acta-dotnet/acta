@@ -103,7 +103,7 @@ internal sealed class FakeOutbox : ActingFake<FakeOutbox>, IOutbox
                 50,
                 query.IncludeTotal ? 1L : null
             )
-            : throw new InvalidOperationException($"Namespace '{query.JobNamespace}' has no outbox relay registered in this process.");
+            : throw new OutboxSourceNotLocalException($"Namespace '{query.JobNamespace}' has no outbox relay registered in this process.");
 
     private Task<T> Control<T>(
         string verb,

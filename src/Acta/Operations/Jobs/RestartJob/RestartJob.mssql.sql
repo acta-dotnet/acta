@@ -279,8 +279,8 @@ BEGIN TRY
         END;
 
     -- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out
-    -- and the signal between the first quotes of its message ("The wait for signal 'name' ...", rc.11: "Durable wait
-    -- 'name' ..."). A timeout the handler went past ended nothing, so its expiry stays.
+    -- and the signal between the first quotes of its message ("The wait for signal 'name' ..."). A timeout the handler
+    -- went past ended nothing, so its expiry stays.
     IF @from_status IN (200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
         DELETE e
         FROM {{schema}}.checkpoints AS e WITH (FORCESEEK)
@@ -309,7 +309,7 @@ BEGIN TRY
                     AND JSON_VALUE(
                         ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE Latin1_General_100_BIN2_UTF8, f.details), '$.reason'
                     ) = 'wait-timed-out'
-                    AND (f.event_message LIKE 'The wait for signal ''%' OR f.event_message LIKE 'Durable wait ''%')
+                    AND f.event_message LIKE 'The wait for signal ''%'
                 ORDER BY f.created_at_utc DESC, f.event_id DESC
             );
 

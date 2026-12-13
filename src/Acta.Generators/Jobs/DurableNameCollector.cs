@@ -14,7 +14,8 @@ namespace Acta.Generators;
 
 /// <summary>
 /// Finds the durable names a job handler records: the <c>name</c> and <c>groupName</c> arguments of its
-/// <c>JobContext</c> calls, in its body and in the methods of this compilation it hands the context to.
+/// <c>JobContext</c> calls, in its body, in the methods of this compilation it hands the context to, and in those of
+/// an object constructed with the context.
 /// </summary>
 internal static class DurableNameCollector
 {
@@ -94,7 +95,7 @@ internal static class DurableNameCollector
                         && IsOrDerives(receiver.Type, jobContext);
                     if (
                         call.TargetMethod.MethodKind != MethodKind.LocalFunction
-                        && (extendsContext || ReceivesContext(call.Arguments, jobContext))
+                        && (extendsContext || ReceivesContext(call.Arguments, jobContext) || HoldsContext(call.TargetMethod, jobContext))
                     )
                     {
                         Follow(call.TargetMethod, depth);
@@ -266,6 +267,16 @@ internal static class DurableNameCollector
 
     private static bool ReceivesContext(ImmutableArray<IArgumentOperation> arguments, INamedTypeSymbol? jobContext) =>
         arguments.Any(argument => IsOrDerives(argument.Parameter?.Type, jobContext));
+
+    /// <summary>
+    /// Whether <paramref name="method"/> can read a context its object was constructed with, as the helper of a handler
+    /// that takes the context in its constructor does.
+    /// </summary>
+    private static bool HoldsContext(IMethodSymbol method, INamedTypeSymbol? jobContext) =>
+        !method.IsStatic
+        && method.ContainingType.InstanceConstructors.Any(constructor =>
+            constructor.Parameters.Any(parameter => IsOrDerives(parameter.Type, jobContext))
+        );
 
     /// <summary>
     /// The operations of <paramref name="method"/>'s body, or null when this compilation holds none or runtime dispatch

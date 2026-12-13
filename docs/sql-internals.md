@@ -609,9 +609,12 @@ finds the job gone is refused, so no alert outlives its job.
   holds; the job sweep waits for it, since the job is going and its alerts with it.
   A delete that took the row first and the index key second deadlocked against a raise, whichever job
   that raise was for.
-- Acknowledge and manual resolve lock one alert row by its ref and only read the job, and delivery
+- Acknowledge and manual resolve find one alert by its ref and only read the job, and delivery
   updates are a single-row compare-and-swap by id. None of them waits on a job row while holding an
-  alert, so they need no job lock.
+  alert, so they need no job lock. On SQL Server the two take the alert's id from `ux_alerts_ref` alone
+  and lock the row by primary key in a second statement, as the readers of `ix_alerts_job` do: one
+  statement that sought the ref under an update lock held its key while it waited for the row, and a
+  delete of that alert holds the row and then wants the key.
 - SQLite runs one writer at a time, and each alert write reads its job inside that one transaction.
 
 ### Lane lock order

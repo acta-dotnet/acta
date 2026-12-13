@@ -394,7 +394,9 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "Namespace ({ActaNamespace}): a deploy step has deployed it ({ActaDetail}), so this start under MigrateOnStartup writes no definition or schedule there. Run the app with 'jobs deploy' to deploy this build."
+        Message = "Namespace ({ActaNamespace}): a deploy step has deployed it ({ActaDetail}), so this start under MigrateOnStartup writes no definition or schedule there. Run the app with 'jobs deploy' to deploy this build ("
+            + ActaBuilder.CliVerbNeeds
+            + ")."
     )]
     public static partial void StartupDeploySkipped(ILogger log, string actaNamespace, string actaDetail);
 
@@ -475,9 +477,12 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Slack channel ({ActaDetail}) has no endpoint; cannot deliver alert ({ActaAlertRef})."
+        Message = "Slack channel ({ActaDetail}) has no endpoint that is an http or https URL; cannot deliver alert ({ActaAlertRef})."
     )]
     public static partial void SlackChannelHasNoEndpoint(ILogger log, string actaDetail, string actaAlertRef);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Slack did not accept alert ({ActaAlertRef}) on channel ({ActaDetail}).")]
+    public static partial void SlackDeliveryRefused(ILogger log, string actaDetail, string actaAlertRef);
 
     [LoggerMessage(
         Level = LogLevel.Warning,

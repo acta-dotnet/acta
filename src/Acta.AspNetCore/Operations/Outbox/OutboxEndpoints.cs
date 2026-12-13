@@ -40,18 +40,8 @@ internal static class OutboxEndpoints
                     Cursor: query.Text("cursor"),
                     IncludeTotal: query.Bool("includeTotal") ?? false
                 ),
-                static async (call, query) =>
-                {
-                    try
-                    {
-                        return await call.Jobs.Outbox.ListQuarantinedAsync(query, call.Ct);
-                    }
-                    catch (InvalidOperationException ex)
-                    {
-                        // The source is not registered on this host: a placement constraint, not a fault.
-                        throw new RouteConflictException("Quarantine listing unavailable on this host.", ex.Message);
-                    }
-                },
+                // A host that registered no relay for the namespace answers a 409 problem (RouteTable.Run).
+                static (call, query) => call.Jobs.Outbox.ListQuarantinedAsync(query, call.Ct),
                 [.. QueryParameterDocExtensions.PagingCore, .. QueryParameterDocExtensions.IncludeTotal]
             )
             .ProducesProblem(StatusCodes.Status409Conflict);

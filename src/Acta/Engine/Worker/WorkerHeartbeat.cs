@@ -155,7 +155,9 @@ internal sealed class WorkerHeartbeat(
             {
                 if (entry.OutranTimeout(_leaseRunway))
                 {
-                    ActaLog.HandlerIgnoredTimeout(_log, entry.Descriptor?.JobName ?? "?", entry.Claim.JobRef.ToString());
+                    // Named from the catalog: the entry takes its descriptor when the handler returns, and this one has not.
+                    var name = context.DescriptorByDefinitionId.GetValueOrDefault(entry.Claim.DefinitionId)?.JobName ?? "?";
+                    ActaLog.HandlerIgnoredTimeout(_log, name, entry.Claim.JobRef.ToString());
                 }
             }
 

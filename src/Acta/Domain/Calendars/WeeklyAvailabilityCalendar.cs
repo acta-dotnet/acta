@@ -62,9 +62,7 @@ internal sealed class WeeklyAvailabilityCalendar(
 
         return weekly.Count == 0
             ? null
-            : throw new InvalidOperationException(
-                $"No open window within {MaxScanDays} days of {at:O}; the exclusions close the calendar."
-            );
+            : throw new CalendarClosedException($"No open window within {MaxScanDays} days of {at:O}; the exclusions close the calendar.");
     }
 
     /// <summary>The dates to visit: every date for a weekly calendar, only the override dates for one without weekly rules.</summary>

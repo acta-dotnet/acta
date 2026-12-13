@@ -2295,6 +2295,8 @@ sealed class Acta.NamespaceStatusCodeJsonConverter : System.Text.Json.Serializat
     Acta.NamespaceStatusCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.NamespaceStatusCode value, System.Text.Json.JsonSerializerOptions options)
 record struct Acta.NoInput
+sealed class Acta.OutboxSourceNotLocalException : Acta.ActaException
+    .ctor(System.String message)
 enum Acta.OutboxStatusCode : System.Byte
     Claimed = 20
     Pending = 10

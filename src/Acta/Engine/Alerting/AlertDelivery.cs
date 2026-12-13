@@ -6,7 +6,7 @@ namespace Acta;
 /// <summary>
 /// The deliver phase of <c>sys.alerts</c>: for each row due in the firing namespace it resolves the channel and its
 /// transport, sends or suppresses, and settles the row against the version it carried at selection on the pass's
-/// settlement clock, at least once, so a crash after the send may resend. One batch per invocation, never a drain:
+/// settlement clock, at least once, so a crash after the send may resend. One batch settled per invocation, never a drain:
 /// ten thousand webhooks in one tick would turn protecting the database into an outage on the operator's own channel.
 /// Each send has a limit, a channel that misses it is not asked again in the pass, and the pass has a budget, so an
 /// endpoint that never answers costs a pass one limit however many alerts it has queued.
@@ -20,7 +20,7 @@ internal sealed class AlertDelivery(
     ILogger log
 )
 {
-    private const int DeliverBatchSize = 256;
+    internal const int DeliverBatchSize = 256;
 
     /// <summary>
     /// Delivery retry curve, independent of any job's backoff policy. 30s to 1h, doubling, 10%
@@ -36,56 +36,73 @@ internal sealed class AlertDelivery(
         CancellationToken ct
     )
     {
-        var due = (await alerts.ListDeliverableAlertsAsync(ctx.NamespaceId, DeliverBatchSize, cursor, ct)).Alerts;
         var elapsed = Stopwatch.StartNew();
         HashSet<string>? unanswered = null;
-        foreach (var a in due)
+        var settled = 0;
+        DeliverableAlert? last = null;
+        do
         {
-            // A pass that spent its budget leaves the rest due for the next one, a minute on.
-            if (elapsed.Elapsed >= budget.Pass)
+            var due = (await alerts.ListDeliverableAlertsAsync(ctx.NamespaceId, DeliverBatchSize, cursor, last, ct)).Alerts;
+            foreach (var a in due)
             {
-                if (log.IsEnabled(LogLevel.Warning))
+                if (settled == DeliverBatchSize)
                 {
-                    ActaLog.AlertDeliveryStoppedAtBudget(log, ctx.JobNamespace, elapsed.ElapsedMilliseconds);
+                    return;
                 }
 
-                return;
-            }
+                // A pass that spent its budget leaves the rest due for the next one, a minute on.
+                if (elapsed.Elapsed >= budget.Pass)
+                {
+                    if (log.IsEnabled(LogLevel.Warning))
+                    {
+                        ActaLog.AlertDeliveryStoppedAtBudget(log, ctx.JobNamespace, elapsed.ElapsedMilliseconds);
+                    }
 
-            var channel = channels.Resolve(ctx.JobNamespace, a.ChannelName);
-            var transport = channel is null ? null : transports.Resolve(channel.TransportKind);
-            var decision = Decide(a, channel, transport);
+                    return;
+                }
 
-            switch (decision)
-            {
-                case AlertChannelVerdict.MissingChannel:
-                case AlertChannelVerdict.MissingTransport:
-                    LogFailedDecision(ctx, a, channel, decision);
-                    await SettleAsync(a, AlertSendStatus.Permanent, settlement, ct);
+                var channel = channels.Resolve(ctx.JobNamespace, a.ChannelName);
+                var transport = channel is null ? null : transports.Resolve(channel.TransportKind);
+                var decision = Decide(a, channel, transport);
+
+                switch (decision)
+                {
+                    case AlertChannelVerdict.MissingChannel:
+                    case AlertChannelVerdict.MissingTransport:
+                        LogFailedDecision(ctx, a, channel, decision);
+                        await SettleAsync(a, AlertSendStatus.Permanent, settlement, ct);
+                        settled++;
+                        continue;
+
+                    case AlertChannelVerdict.DisabledChannel:
+                    case AlertChannelVerdict.BelowMinSeverity:
+                        LogSuppressedDecision(ctx, a, channel!, decision);
+                        await SuppressAsync(a, ct);
+                        settled++;
+                        continue;
+                }
+
+                // A channel that missed its limit once is not asked again this pass: its other alerts stay due, uncharged,
+                // and the alerts of every other channel are reached.
+                if (unanswered?.Contains(channel!.Name) == true)
+                {
                     continue;
+                }
 
-                case AlertChannelVerdict.DisabledChannel:
-                case AlertChannelVerdict.BelowMinSeverity:
-                    LogSuppressedDecision(ctx, a, channel!, decision);
-                    await SuppressAsync(a, ct);
-                    continue;
+                var (outcome, answered) = await SendAsync(ctx, a, channel!, transport!, budget.Send, ct);
+                if (!answered)
+                {
+                    (unanswered ??= new HashSet<string>(StringComparer.Ordinal)).Add(channel!.Name);
+                }
+
+                await SettleAsync(a, outcome, settlement, ct);
+                settled++;
             }
 
-            // A channel that missed its limit once is not asked again this pass: its other alerts stay due, uncharged,
-            // and the alerts of every other channel are reached.
-            if (unanswered?.Contains(channel!.Name) == true)
-            {
-                continue;
-            }
-
-            var (outcome, answered) = await SendAsync(ctx, a, channel!, transport!, budget.Send, ct);
-            if (!answered)
-            {
-                (unanswered ??= new HashSet<string>(StringComparer.Ordinal)).Add(channel!.Name);
-            }
-
-            await SettleAsync(a, outcome, settlement, ct);
-        }
+            // The alerts a pass left due are the oldest, so the next pass reads them first: a full page that settled less
+            // than a page is followed by the page after it, or a backlog on one dead channel would hide every other's.
+            last = due.Count == DeliverBatchSize ? due[^1] : null;
+        } while (last is not null && settled < DeliverBatchSize);
     }
 
     internal static AlertChannelVerdict Decide(DeliverableAlert alert, AlertChannelDeclaration? channel, IAlertTransport? transport) =>

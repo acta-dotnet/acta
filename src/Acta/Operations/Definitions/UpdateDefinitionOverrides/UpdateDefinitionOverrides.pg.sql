@@ -1,5 +1,6 @@
 -- One batch, one transaction; only the final SELECT selects a column. The definition row is locked and
 -- updated only at the expected version; its meter key comes from base columns the update leaves alone.
+-- It is on that meter when it has a rate, declared or overridden, before this update or after it.
 
 -- The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock"): the
 -- definition row and then its slot lock below, and registration writes the slot before its schedules check the row.
@@ -20,6 +21,7 @@ SELECT FROM set_config('acta.update_definition_overrides_target', COALESCE((
     SELECT json_agg(t)::text
     FROM (
         SELECT jd.namespace_id, jd.version, lower(COALESCE(jd.rate_name, jd.definition_name)) AS meter,
+            (jd.rate_limit IS NOT NULL OR jd.rate_limit_override IS NOT NULL OR @p_rate_limit_override IS NOT NULL) AS metered,
             GREATEST(statement_timestamp(), (SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = jd.namespace_id) + interval '1 microsecond') AS stamp
         FROM {{schema}}.definitions jd
         WHERE jd.definition_id = @p_definition_id
@@ -51,15 +53,17 @@ WHERE definition_id = @p_definition_id AND version = @p_version;
 
 -- A definition on a meter carries every sibling that already has a rate (declared or overridden) on the same
 -- effective key with it, so the meter never carries two rates and the last write wins for every participant.
+-- One with no rate only shares the key's name, and its update leaves the meter's override alone.
 UPDATE {{schema}}.definitions sib
 SET
     rate_limit_override = @p_rate_limit_override,
     modified_at_utc = t.stamp,
     version = sib.version + 1
 FROM json_to_recordset(current_setting('acta.update_definition_overrides_target')::json)
-    AS t (namespace_id INT4, version BIGINT, meter VARCHAR, stamp TIMESTAMPTZ)
+    AS t (namespace_id INT4, version BIGINT, meter VARCHAR, metered BOOLEAN, stamp TIMESTAMPTZ)
 WHERE
     t.version = @p_version
+    AND t.metered
     AND sib.namespace_id = t.namespace_id
     AND sib.definition_id <> @p_definition_id
     AND (sib.rate_limit IS NOT NULL OR sib.rate_limit_override IS NOT NULL)

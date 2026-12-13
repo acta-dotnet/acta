@@ -290,7 +290,7 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
     private async Task<IReadOnlyList<DeliverableAlert>> DueAsync(CancellationToken ct)
     {
         var alerts = Services.GetRequiredService<AlertsOperations>();
-        return (await alerts.ListDeliverableAlertsAsync(TestNamespaceId, 50, new AlertsCursor(0L, 0L, 0L), ct)).Alerts;
+        return (await alerts.ListDeliverableAlertsAsync(TestNamespaceId, 50, new AlertsCursor(0L, 0L, 0L), after: null, ct)).Alerts;
     }
 
     private async Task<bool> SettleAsync(
