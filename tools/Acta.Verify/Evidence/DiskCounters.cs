@@ -6,8 +6,7 @@ namespace Acta.Verify;
 
 /// <summary>
 /// Windows disk counters for the whole run, read by one Get-Counter process every two seconds, so the harness writes
-/// nothing to measure the drive. Each sample is filed under the phase the run is in: before the first provider, each
-/// provider, and after the last. A QLC drive that folded its write cache after sustained writes shows it as write
+/// nothing to measure the drive. Each sample is filed under the phase the run is in. A QLC drive that folded its write cache after sustained writes shows it as write
 /// latency several times the fresh figure, and server trials measured in that state read about half.
 /// </summary>
 public sealed class DiskCounters : IDisposable
@@ -160,82 +159,6 @@ public sealed class DiskCounters : IDisposable
         _process.Dispose();
     }
 
-    /// <summary>
-    /// Waits until every drive has been quiet for <paramref name="quiet"/>: idle at least <paramref name="minIdlePercent"/>
-    /// and writing at most <paramref name="maxWritesPerSecond"/> in every sample. It waits at most
-    /// <paramref name="limit"/> and never refuses: a cell that starts without its quiet minute says so, with the
-    /// processes writing most, since a writer the run cannot see, such as a probe inside a container, still shows here.
-    /// </summary>
-    public async Task<string> WaitForQuietAsync(
-        TimeSpan quiet,
-        TimeSpan limit,
-        double minIdlePercent,
-        double maxWritesPerSecond,
-        CancellationToken ct
-    )
-    {
-        if (_process is null)
-        {
-            return "unknown: Windows disk counters are unavailable";
-        }
-        var waited = Stopwatch.StartNew();
-        while (true)
-        {
-            (long Ticks, Sample Sample)[] window;
-            lock (_samples)
-            {
-                var since = Stopwatch.GetTimestamp() - (long)(quiet.TotalSeconds * Stopwatch.Frequency);
-                window = [.. _recent.Where(r => r.Ticks >= since)];
-            }
-            var covered = window.Length > 0 && Stopwatch.GetElapsedTime(window.Min(r => r.Ticks)) >= quiet * 0.9;
-            var loud = window.Where(r => r.Sample.IdlePercent < minIdlePercent || r.Sample.WritesPerSecond > maxWritesPerSecond).ToArray();
-            if (covered && loud.Length == 0)
-            {
-                return string.Create(CultureInfo.InvariantCulture, $"yes, after {waited.Elapsed.TotalSeconds:F0} s");
-            }
-            if (waited.Elapsed >= limit)
-            {
-                var worst = loud.Length == 0 ? "too few samples" : Describe(loud.MaxBy(r => r.Sample.WritesPerSecond).Sample);
-                var writers = await TopWritersAsync(ct);
-                return string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"no, after {waited.Elapsed.TotalSeconds:F0} s: {worst}; writing most: {writers}"
-                );
-            }
-            await Task.Delay(2000, ct);
-        }
-
-        static string Describe(Sample s) =>
-            string.Create(CultureInfo.InvariantCulture, $"{s.Drive} {s.WritesPerSecond:F0} writes/s, {s.IdlePercent:F0}% idle");
-    }
-
-    /// <summary>The three processes writing the most bytes right now, by the per-process Windows counter.</summary>
-    private static async Task<string> TopWritersAsync(CancellationToken ct)
-    {
-        try
-        {
-            var output = await OwnedProvider.RunAsync(
-                "pwsh",
-                [
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-Command",
-                    "[Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::InvariantCulture; "
-                        + "(Get-Counter '\\Process(*)\\IO Write Bytes/sec' -ErrorAction SilentlyContinue).CounterSamples "
-                        + "| Where-Object { $_.InstanceName -notin '_total', 'idle' } | Sort-Object CookedValue -Descending "
-                        + "| Select-Object -First 3 | ForEach-Object { '{0} {1:F1} MB/s' -f $_.InstanceName, ($_.CookedValue / 1MB) }",
-                ],
-                null,
-                ct
-            );
-            return string.Join(", ", output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return "unknown";
-        }
-    }
-
     private void Add(string? line)
     {
         if (Parse(line) is { } sample)
@@ -247,7 +170,7 @@ public sealed class DiskCounters : IDisposable
                     _samples.Add((phase, sample));
                 }
                 _recent.Enqueue((Stopwatch.GetTimestamp(), sample));
-                // Fifteen minutes of samples for every drive outlasts any quiet window and any load trial.
+                // Fifteen minutes of samples for every drive outlasts any load trial.
                 while (_recent.Count > 1800)
                 {
                     _recent.Dequeue();

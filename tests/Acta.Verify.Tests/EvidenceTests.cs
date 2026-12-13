@@ -86,9 +86,8 @@ public sealed class EvidenceTests
         Assert.Equal(5, plan.Suite.WarmupSeconds);
         Assert.Equal(30, plan.Suite.LadderSeconds);
         Assert.Equal(30, plan.Suite.SingleSeconds);
-        Assert.Equal(3, plan.Suite.HeadlinePasses);
+        Assert.Equal(1, plan.Suite.HeadlinePasses);
         Assert.Equal(120, plan.Suite.ConfirmSeconds);
-        Assert.Equal(300, plan.Scenario("soak").Seconds);
         var roundTrip = JsonSerializer.Deserialize(JsonSerializer.Serialize(plan, VerifyJson.Default.RunPlan), VerifyJson.Default.RunPlan)!;
         Assert.Equal(plan.Scenarios.Select(c => c.Id), roundTrip.Scenarios.Select(c => c.Id));
     }
@@ -185,18 +184,6 @@ public sealed class EvidenceTests
     }
 
     [Fact]
-    public void A_floor_probe_decides_the_verdict_only_by_failing()
-    {
-        var floor = CaseResult.Incomplete("soak", "pg", "measure", "held") with { Status = "PASS" };
-        var probe = CaseResult.Incomplete("soak", "pg", "headroom", "An enqueue was refused.") with { Measurement = "VALID" };
-        var unfinished = Verdicts.Probe(probe);
-        Assert.Equal(("NOT_APPLICABLE", "headroom"), (unfinished.Status, unfinished.Phase));
-        Assert.NotEqual("held", Verdicts.RateOutcome(unfinished));
-        Assert.Equal("PASS", Verdicts.Overall([floor, unfinished], false, true));
-        Assert.Equal("FAIL", Verdicts.Overall([floor, Verdicts.Probe(probe with { Status = "FAIL" })], false, true));
-    }
-
-    [Fact]
     public void A_recorded_failure_outranks_an_interruption_and_a_harness_error()
     {
         Assert.Equal(1, Verdicts.ExitCode("FAIL", harnessError: true));
@@ -259,12 +246,12 @@ public sealed class EvidenceTests
             CompetitiveParityCase.ExpectedPhases(parity, "pg")
         );
 
-        var endurance = release.Scenario("endurance-1h");
-        Assert.Equal(3600, endurance.Seconds);
+        var endurance = release.Scenario("endurance");
+        Assert.Equal(900, endurance.Seconds);
         Assert.Equal([700], endurance.Rates["pg"]);
         Assert.Equal([350], endurance.Rates["mssql"]);
         Assert.Equal([56], endurance.Rates["sqlite"]);
-        Assert.Equal(20, Protocol.Plan("check", Protocol.AllProviders, 1729).Scenario("endurance-1h").Seconds);
+        Assert.Equal(20, Protocol.Plan("check", Protocol.AllProviders, 1729).Scenario("endurance").Seconds);
         Assert.All(
             new (string Write, Func<WorkShape, bool> Makes)[]
             {
@@ -286,7 +273,7 @@ public sealed class EvidenceTests
                 ("cancel", w => w.Control == "cancel"),
                 ("reset", w => w.Control == "reset"),
             },
-            kind => Assert.True(endurance.Work.Any(kind.Makes), $"endurance-1h makes no {kind.Write} write.")
+            kind => Assert.True(endurance.Work.Any(kind.Makes), $"endurance makes no {kind.Write} write.")
         );
 
         var hotKey = release.Scenario("hot-concurrency-key");

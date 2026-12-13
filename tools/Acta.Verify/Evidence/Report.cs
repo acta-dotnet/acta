@@ -321,7 +321,7 @@ public static partial class Report
                     + $"{workers} worker{(workers == 1 ? "" : "s")}{wake}, "
                     + $"{(scenario.JobsPerCall == 1 ? "one job" : $"{scenario.JobsPerCall} jobs")} per enqueue call, "
                     + $"up to {Number(ScenarioRunner.Calls(plan, scenario, provider))} calls in flight, "
-                    + $"held {passes} × {window} s and {plan.Suite.ConfirmSeconds} s at {Number(Value(confirmed, "offered_rate"))}/s offered, "
+                    + $"held {(passes == 1 ? "" : $"{passes} × ")}{window} s and {plan.Suite.ConfirmSeconds} s at {Number(Value(confirmed, "offered_rate"))}/s offered, "
                     + $"p99 {Milliseconds(Value(confirmed, "primary_latency_p99"))}, {environment.GetValueOrDefault("cpu_model", "this machine")}.";
             }
         }
@@ -489,10 +489,7 @@ public static partial class Report
         }
     }
 
-    /// <summary>
-    /// The written rates that ask too little: a ladder that held every rate in every pass found no ceiling, and a floor
-    /// that also held its probe at <see cref="ScenarioRunner.FloorProbeFactor"/> times its rate. Neither decides the verdict.
-    /// </summary>
+    /// <summary>The ladders that ask too little: one that held every written rate in every pass found no ceiling. It decides nothing.</summary>
     private static void RatesToRaise(StringBuilder text, RunPlan plan, CaseResult[] cases, string[] providers)
     {
         var lines = new List<string>();
@@ -506,12 +503,6 @@ public static partial class Report
                 {
                     lines.Add(
                         $"- **{scenario.Title}** on {Name(provider)}: every written rate held, up to {Number(rates[^1])}/s, so the ladder found no ceiling."
-                    );
-                }
-                if (trials.FirstOrDefault(t => t.Phase == "headroom" && Verdicts.RateOutcome(t) == "held") is { } probe)
-                {
-                    lines.Add(
-                        $"- **{scenario.Title}** on {Name(provider)}: the floor of {Number(rates[0])}/s also held at {Number(Value(probe, "offered_rate"))}/s."
                     );
                 }
             }
@@ -534,9 +525,13 @@ public static partial class Report
         var trials = cases.Where(c => c.Provider == provider && c.Id == scenario.Id).ToArray();
         var held = HeldEverywhere(plan, scenario, provider, trials);
         var rates = ScenarioRunner.LadderRates(plan, scenario, provider);
-        return held is null ? "none, the floor missed"
-            : held == rates[^1] ? $"{Number(held)}/s, every written rate, so the ceiling is above the ladder"
-            : $"{Number(held)}/s";
+        return held is null
+            ? Confirmed(trials) is null
+                ? "none, the floor missed"
+                : "none, and the floor held its confirmation"
+            : held == rates[^1]
+                ? $"{Number(held)}/s, every written rate, so the ceiling is above the ladder"
+                : $"{Number(held)}/s";
     }
 
     /// <summary>The topology a scenario runs, per database where it differs.</summary>
@@ -799,21 +794,7 @@ public static partial class Report
                 .OfType<double>()
                 .DefaultIfEmpty()
                 .Max();
-            // One record per performance cell; a bundle from before the per-cell hold kept one for the whole database.
-            string[] cells =
-            [
-                .. environment
-                    .Where(e => e.Key.StartsWith($"disk_quiet_before_{provider}_", StringComparison.Ordinal))
-                    .Select(e => e.Value),
-            ];
-            var quiet =
-                cells.Length > 0
-                    ? $"quiet before {cells.Count(c => c.StartsWith("yes", StringComparison.Ordinal))} of {cells.Length} cells"
-                    : environment.GetValueOrDefault($"disk_quiet_before_{provider}");
-            text.Append(
-                CultureInfo.InvariantCulture,
-                $"- {Name(provider)}: peak {Number(peak)} database connections{(quiet is null ? "" : $"; disk before measuring: {quiet}")}.\n"
-            );
+            text.Append(CultureInfo.InvariantCulture, $"- {Name(provider)}: peak {Number(peak)} database connections.\n");
         }
         var units = providers
             .SelectMany(p => ScenarioRunner.Phases.Select(phase => (Phase: phase, Provider: p)))
@@ -837,7 +818,7 @@ public static partial class Report
             );
             text.Append(
                 CultureInfo.InvariantCulture,
-                $"- Wall time: {string.Join(", ", walls)}; correctness runs on every database at once, chaos one database at a time.\n"
+                $"- Wall time: {string.Join(", ", walls)}; correctness runs on every database at once, chaos one server at a time with SQLite beside them.\n"
             );
         }
         text.Append(
@@ -853,7 +834,7 @@ public static partial class Report
         if (Read(directory, "histories/host-disk.json", VerifyJson.Default.DictionaryStringString) is { Count: > 0 } disk)
         {
             text.Append("\n| Disk, by phase and drive | Windows counters |\n|---|---|\n");
-            // A key names its phase, its database where it ran one, and its drive: "chaos pg | 1 d:".
+            // A key names its phase, or its database where one ran alone, and its drive: "pg | 1 d:".
             var rerun = planned.Except(providers).ToArray();
             foreach (
                 var (key, value) in disk.Where(e => !e.Key.Split(' ').Intersect(rerun).Any())

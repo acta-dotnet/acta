@@ -1,6 +1,6 @@
 # Runs on the AWS box, from the repository root, started by acta-run: the PostgreSQL conformance suite and Verify's
 # check against the stack's database. Arguments replace both with one Verify command line, for example
-# `run throughput endurance-1h`. However it ends, the results go to the stack's bucket.
+# `run throughput endurance`. However it ends, the results go to the stack's bucket.
 
 source tools/Acta.Verify/aws/box.sh || exit 1
 trap acta_save EXIT

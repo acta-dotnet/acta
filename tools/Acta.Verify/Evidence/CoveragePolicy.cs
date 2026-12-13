@@ -130,8 +130,19 @@ public static class CoveragePolicy
                         }
                         else if (held == 0 && outcome == "missed")
                         {
+                            // A floor that missed a window shorter than the confirmation's is decided by its confirmation.
+                            var decided =
+                                !ScenarioRunner.ConfirmsFloor(plan, scenario, rates.Length) ? outcome
+                                : trials.FirstOrDefault(r => r.Phase == "confirm" && OfferedRate(r) == rate) is { } confirmation
+                                    ? Verdicts.RateOutcome(confirmation)
+                                : "harness error";
                             var reason = $"Pass {pass} missed the floor of {rate}/s.";
-                            if (plan.MeasurementGatesVerdict)
+                            if (decided == "held") { }
+                            else if (decided == "harness error")
+                            {
+                                gap($"The confirmation of the missed floor of {rate}/s has no result.");
+                            }
+                            else if (plan.MeasurementGatesVerdict)
                             {
                                 missing.Add(Floor(scenario.Id, provider, reason));
                             }

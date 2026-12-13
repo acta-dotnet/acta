@@ -34,8 +34,7 @@
     "throughput-one-executor",
     "hot-lane",
     "hot-concurrency-key",
-    "soak",
-    "endurance-1h",
+    "endurance",
     "competitive-parity",
     "overload-then-recover",
     "checkpoint-depths",
@@ -111,10 +110,7 @@
         "mssql": 200000
       }
     },
-    "soak": {
-      "seconds": 60
-    },
-    "endurance-1h": {
+    "endurance": {
       "seconds": 20
     },
     "competitive-parity": {

@@ -16,7 +16,8 @@ internal static class DryRun
 
     /// <summary>
     /// The plan as a table per database, with the time of each phase: performance runs one database at a time, so its
-    /// times add up; correctness runs every database at once, so the slowest one sets its time.
+    /// times add up; correctness runs every database at once, so the slowest one sets its time; chaos adds up over the
+    /// servers, with SQLite's beside them.
     /// </summary>
     public static string Describe(RunPlan plan, string output)
     {
@@ -26,6 +27,7 @@ internal static class DryRun
             $"{plan.SuiteName}: {plan.Scenarios.Count} scenarios on {string.Join(", ", plan.Providers)}, at most:\n"
         );
         Dictionary<string, double> phases = new(StringComparer.Ordinal);
+        double embeddedChaos = 0;
         foreach (var provider in plan.Providers)
         {
             text.Append(CultureInfo.InvariantCulture, $"\n{provider}\n");
@@ -48,14 +50,20 @@ internal static class DryRun
                     );
                 }
                 text.Append(CultureInfo.InvariantCulture, $"  {phase, -40} {seconds / 60, 38:F1} min\n");
+                if (phase == "chaos" && provider == "sqlite")
+                {
+                    embeddedChaos = seconds;
+                    continue;
+                }
                 phases[phase] =
                     phase == "correctness" ? Math.Max(phases.GetValueOrDefault(phase), seconds) : phases.GetValueOrDefault(phase) + seconds;
             }
         }
+        phases["chaos"] = Math.Max(phases.GetValueOrDefault("chaos"), embeddedChaos);
         var total = phases.Values.Sum();
         text.Append(
             CultureInfo.InvariantCulture,
-            $"\nPerformance, one database at a time: {phases.GetValueOrDefault("performance") / 60:F0} min. Correctness, every database at once: {phases.GetValueOrDefault("correctness") / 60:F0} min. Chaos, one database at a time: {phases.GetValueOrDefault("chaos") / 60:F0} min.\n"
+            $"\nPerformance, one database at a time: {phases.GetValueOrDefault("performance") / 60:F0} min. Correctness, every database at once: {phases.GetValueOrDefault("correctness") / 60:F0} min. Chaos, one server at a time with SQLite beside them: {phases.GetValueOrDefault("chaos") / 60:F0} min.\n"
                 + $"Estimated {total / 3600:F1} h; the release target is 3 h and the ceiling 10 h. Times marked assumed have no earlier bundle under {output}.\n"
         );
         return text.ToString();
@@ -78,14 +86,7 @@ internal static class DryRun
         }
         var (trials, _, windows) = Size(plan, scenario, provider);
         var past = history.Where(r => r.Id == scenario.Id && r.Provider == provider && r.Phase != "reconcile").ToArray();
-        var hold =
-            ScenarioRunner.PhaseOf(scenario) == "performance" && plan.MeasurementGatesVerdict
-                ? plan.Policy("measurement", "disk_quiet", "seconds")
-                : 0;
-        return (
-            hold + trials * (past.Length == 0 ? AssumedTrialOverhead : past.Average(r => Wall(r) - Window(r))) + windows,
-            past.Length > 0
-        );
+        return (trials * (past.Length == 0 ? AssumedTrialOverhead : past.Average(r => Wall(r) - Window(r))) + windows, past.Length > 0);
     }
 
     /// <summary>
@@ -103,14 +104,10 @@ internal static class DryRun
                 var window = suite.WarmupSeconds + ScenarioRunner.Window(plan, scenario, rates.Length);
                 var confirmations = scenario.Headline is null || suite.ConfirmSeconds == 0 ? 0 : Math.Min(2, rates.Length);
                 var confirm = suite.WarmupSeconds + suite.ConfirmSeconds;
-                var probes = rates.Length == 1 && !suite.FirstRateOnly ? 1 : 0;
-                var probeWindow = suite.WarmupSeconds + Math.Min(ScenarioRunner.Window(plan, scenario, rates.Length), suite.LadderSeconds);
                 return (
-                    passes * rates.Length + confirmations + probes,
-                    passes * rates.Sum(r => (long)r * window)
-                        + (long)rates[^1] * confirm * confirmations
-                        + (long)rates[0] * ScenarioRunner.FloorProbeFactor * probeWindow * probes,
-                    passes * rates.Length * window + confirmations * confirm + probes * probeWindow
+                    passes * rates.Length + confirmations,
+                    passes * rates.Sum(r => (long)r * window) + (long)rates[^1] * confirm * confirmations,
+                    passes * rates.Length * window + confirmations * confirm
                 );
             case "drain":
                 return (passes, (long)passes * scenario.Jobs[provider], 0);

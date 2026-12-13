@@ -134,8 +134,6 @@ internal static class SuiteRunner
             }
             else
             {
-                // Half a minute of the drive at rest before any database writes to it.
-                await Task.Delay(TimeSpan.FromSeconds(30), ct);
                 Scenario[] performance = [.. plan.Scenarios.Where(s => ScenarioRunner.PhaseOf(s) == "performance")];
                 Scenario[] correctness = [.. plan.Scenarios.Where(s => ScenarioRunner.PhaseOf(s) == "correctness")];
                 foreach (var provider in performance.Length > 0 ? plan.Providers : [])
@@ -153,13 +151,25 @@ internal static class SuiteRunner
                     await Task.WhenAll(pending.Select(p => RunUnitAsync("correctness", p, correctness, servers > 1 ? 1.0 / servers : 1)));
                     disk.Save(bundle);
                 }
-                // A chaos fleet saturates its database; two side by side starve the host into login and query timeouts.
                 Scenario[] chaos = [.. plan.Scenarios.Where(s => ScenarioRunner.PhaseOf(s) == "chaos")];
-                foreach (var provider in chaos.Length > 0 ? plan.Providers : [])
+                if (chaos.Length > 0)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    disk.Enter($"chaos {provider}");
-                    await RunUnitAsync("chaos", provider, chaos, 1);
+                    disk.Enter("chaos");
+                    // A chaos fleet saturates its server; two side by side starve the host into login and query timeouts.
+                    async Task ServersAsync()
+                    {
+                        foreach (var provider in plan.Providers.Where(p => p != "sqlite"))
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            await RunUnitAsync("chaos", provider, chaos, 1);
+                        }
+                    }
+                    // SQLite's fleet is a few workers on one file, so it runs beside the servers'.
+                    await Task.WhenAll(
+                        ServersAsync(),
+                        plan.Providers.Contains("sqlite") ? RunUnitAsync("chaos", "sqlite", chaos, 1) : Task.CompletedTask
+                    );
+                    disk.Save(bundle);
                 }
             }
         }
@@ -172,12 +182,6 @@ internal static class SuiteRunner
             harnessError = true;
             Console.WriteLine($"Harness failure ({ex.GetType().Name}: {ex.Message}); no full verdict is established.");
             File.WriteAllText(bundle.Resolve("logs/harness-error.txt"), $"No full verdict is established.\n{ex}");
-        }
-        // And half a minute after the last database, while the drive settles from the run's writes.
-        disk.Enter("after");
-        if (!aborted)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(30), CancellationToken.None);
         }
         disk.Stop(bundle);
         foreach (var provider in plan.Providers)
@@ -395,8 +399,8 @@ internal static class SuiteRunner
                     // Only a unit that ran to its end is kept by a resume; an interrupted one runs again.
                     if (ended)
                     {
-                        // The parallel phase saves its disk record once every database is done; saving ends a phase.
-                        if (phase != "correctness")
+                        // A phase that runs databases side by side saves its disk record once all are done; saving ends a phase.
+                        if (phase == "performance")
                         {
                             disk.Save(bundle);
                         }

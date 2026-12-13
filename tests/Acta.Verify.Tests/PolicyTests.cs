@@ -323,18 +323,16 @@ public sealed class PolicyTests
     [Fact]
     public void A_pass_that_stops_before_its_first_miss_leaves_a_gap()
     {
-        var rows = Climb(Release, held: 2)
-            .Where(r => !(r.Repetition == 2 && Offered(r) == Rates[2]))
-            .Append(Trial(Release, "confirm", 1, Rates[1]));
+        var rows = Climb(Release, held: 2).Where(r => Offered(r) != Rates[2]).Append(Trial(Release, "confirm", 1, Rates[1]));
         var gap = Assert.Single(CoveragePolicy.Missing(Release, "pg", rows));
-        Assert.Equal($"Pass 2 has no result at {Rates[2]}/s.", gap.Reason);
+        Assert.Equal($"Pass 1 has no result at {Rates[2]}/s.", gap.Reason);
         Assert.Equal("INCONCLUSIVE", gap.Status);
     }
 
     [Fact]
     public void Missing_the_floor_fails_only_where_the_suite_gates_on_measurement()
     {
-        CaseResult[] missed = [.. Enumerable.Range(1, 3).Select(p => Trial(Release, "measure", p, Rates[0], "UNSTABLE"))];
+        CaseResult[] missed = [Trial(Release, "measure", 1, Rates[0], "UNSTABLE"), Trial(Release, "confirm", 1, Rates[0], "UNSTABLE")];
         var gaps = CoveragePolicy.Missing(Release, "pg", missed);
         Assert.Contains(gaps, g => g.Status == "FAIL");
         Assert.Equal("FAIL", Verdicts.Overall([.. missed, .. gaps], false, true));
@@ -350,6 +348,16 @@ public sealed class PolicyTests
         var informational = CoveragePolicy.Missing(check, "pg", slow);
         Assert.All(informational, g => Assert.Equal("NOT_APPLICABLE", g.Status));
         Assert.Equal("PASS", Verdicts.Overall([.. slow, .. informational], false, true));
+    }
+
+    [Fact]
+    public void A_missed_floor_is_decided_by_its_confirmation()
+    {
+        var floor = Trial(Release, "measure", 1, Rates[0], "UNSTABLE");
+        Assert.Empty(CoveragePolicy.Missing(Release, "pg", [floor, Trial(Release, "confirm", 1, Rates[0])]));
+        var gap = Assert.Single(CoveragePolicy.Missing(Release, "pg", [floor]));
+        Assert.Equal("INCONCLUSIVE", gap.Status);
+        Assert.Equal($"The confirmation of the missed floor of {Rates[0]}/s has no result.", gap.Reason);
     }
 
     [Fact]
@@ -384,7 +392,7 @@ public sealed class PolicyTests
             Trial(Release, "measure", 1, Rates[1], "UNSTABLE"),
             .. Enumerable.Range(2, 2).SelectMany(p => Rates.Take(3).Select(r => Trial(Release, "measure", p, r))),
         ];
-        var summary = PerformanceSummary.Create(Release, rows);
+        var summary = PerformanceSummary.Create(Release with { Suite = Release.Suite with { HeadlinePasses = 3 } }, rows);
         Assert.True(summary.Single(s => s.OfferedRate == Rates[0]).Held);
         Assert.False(summary.Single(s => s.OfferedRate == Rates[2]).Held);
     }
@@ -409,6 +417,17 @@ public sealed class PolicyTests
             ),
             g => g.Reason!.Contains("Neither confirmation", StringComparison.Ordinal)
         );
+    }
+
+    [Fact]
+    public void Release_climbs_its_headline_ladders_alone()
+    {
+        var release = Protocol.Plan("release", ["pg"], 1729, ["throughput", "hundred-steps"]);
+        var steps = release.Scenario("hundred-steps");
+        Assert.Equal(Rates, ScenarioRunner.LadderRates(release, release.Scenario("throughput"), "pg"));
+        Assert.Equal(steps.Rates["pg"][..1], ScenarioRunner.LadderRates(release, steps, "pg"));
+        var ab = Protocol.Plan("ab", ["pg"], 1729, ["hundred-steps"]);
+        Assert.Equal(steps.Rates["pg"], ScenarioRunner.LadderRates(ab, ab.Scenario("hundred-steps"), "pg"));
     }
 
     [Fact]
@@ -498,7 +517,7 @@ public sealed class PolicyTests
         {
             Overrides = new Dictionary<string, JsonObject>
             {
-                ["endurance-1h"] = new() { ["work"] = new JsonArray(new JsonObject { ["control"] = "stop" }) },
+                ["endurance"] = new() { ["work"] = new JsonArray(new JsonObject { ["control"] = "stop" }) },
             },
         };
         Assert.Contains("the control stop", Assert.Throws<InvalidOperationException>(() => ScenarioFiles.All(suite)).Message);

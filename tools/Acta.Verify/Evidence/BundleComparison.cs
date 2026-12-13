@@ -233,7 +233,7 @@ internal static class BundleComparison
         var suite = plan["suite"]!.AsObject();
         var timing = new JsonObject(
             suite
-                .Where(p => p.Key is not ("title" or "purpose" or "scenarios" or "overrides"))
+                .Where(p => p.Key is not ("title" or "purpose" or "scenarios" or "overrides" or "passes" or "headline_passes"))
                 .Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone()))
         );
         return new JsonObject(
@@ -279,13 +279,18 @@ internal static class BundleComparison
         string phase
     )
     {
-        PerformanceCellSummary[] Held(RunPlan plan, RunResult result) =>
-            [
-                .. PerformanceSummary
-                    .Create(plan, result.Cases)
-                    .Where(c => c.CaseId == id && c.Provider == provider && c.Phase == phase && c.Held),
-            ];
-        var (before, after) = (Held(pa, a), Held(pb, b));
+        PerformanceCellSummary[] Cells(RunPlan plan, RunResult result) =>
+            [.. PerformanceSummary.Create(plan, result.Cases).Where(c => c.CaseId == id && c.Provider == provider && c.Phase == phase)];
+        var ran = Cells(pb, b);
+        // A ladder rate the later run never offered says nothing of it: a suite that climbs less did not lose the rate.
+        PerformanceCellSummary[] before =
+        [
+            .. Cells(pa, a)
+                .Where(c =>
+                    c.Held && (phase != "measure" || c.OfferedRate == 0 || ran.Length == 0 || ran.Any(r => r.OfferedRate == c.OfferedRate))
+                ),
+        ];
+        PerformanceCellSummary[] after = [.. ran.Where(c => c.Held)];
         if (before.Length == 0 && after.Length == 0)
         {
             return phase == "measure" ? ("held no rate | held no rate | | no rate held either time |", false) : null;

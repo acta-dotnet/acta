@@ -207,7 +207,7 @@ public static class ScenarioRunner
     /// <summary>
     /// A run's phases in order: performance measures one database at a time on a quiet box; correctness and faults run
     /// on every database at once, since they judge outcomes rather than time; chaos, which drives a fleet to
-    /// saturation, runs one database at a time again.
+    /// saturation, runs one server at a time again, with SQLite's beside them.
     /// </summary>
     public static readonly string[] Phases = ["performance", "correctness", "chaos"];
 
@@ -231,13 +231,16 @@ public static class ScenarioRunner
         return scenario.Headline is null ? plan.Suite.Passes : plan.Suite.HeadlinePasses;
     }
 
-    /// <summary>The rates a ladder climbs on <paramref name="provider"/>: the written ones, or the first only where the suite says so.</summary>
+    /// <summary>
+    /// The rates a ladder climbs on <paramref name="provider"/>: the written ones, or the first only where the suite
+    /// says so. A suite whose measurements gate climbs its headlines alone, since a floor is all another ladder decides.
+    /// </summary>
     public static int[] LadderRates(RunPlan plan, Scenario scenario, string provider)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(scenario);
         var rates = scenario.Rates[provider];
-        return plan.Suite.FirstRateOnly ? rates[..1] : rates;
+        return plan.Suite.FirstRateOnly || (plan.MeasurementGatesVerdict && scenario.Headline is null) ? rates[..1] : rates;
     }
 
     /// <summary>A measured window: the scenario's own, else the suite's for a ladder of <paramref name="rates"/> rates.</summary>
@@ -246,6 +249,13 @@ public static class ScenarioRunner
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(scenario);
         return scenario.Seconds ?? (rates > 1 ? plan.Suite.LadderSeconds : plan.Suite.SingleSeconds);
+    }
+
+    /// <summary>Whether a floor that missed its window is tried once more: where the suite's confirmation window is the longer one.</summary>
+    public static bool ConfirmsFloor(RunPlan plan, Scenario scenario, int rates)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return Window(plan, scenario, rates) < plan.Suite.ConfirmSeconds;
     }
 
     /// <summary>The repetitions of one bounded trial: the suite's for a fault scenario, one otherwise.</summary>
@@ -304,20 +314,6 @@ public static class ScenarioRunner
                 await RecordAsync(CaseResult.NotApplicable(scenario.Id, environment.Provider, skipped));
                 continue;
             }
-            if (PhaseOf(scenario) == "performance" && plan.MeasurementGatesVerdict && environment.Disk is { } disk)
-            {
-                // Provisioning and the cell before write, and a QLC drive keeps folding its write cache after the counters
-                // fall quiet, so every performance cell starts after a quiet minute, or says it did not get one.
-                var quiet = await disk.WaitForQuietAsync(
-                    TimeSpan.FromSeconds(plan.Policy("measurement", "disk_quiet", "seconds")),
-                    TimeSpan.FromSeconds(plan.Policy("measurement", "disk_quiet", "limit_seconds")),
-                    plan.Policy("measurement", "disk_quiet", "min_idle_percent"),
-                    plan.Policy("measurement", "disk_quiet", "max_writes_per_second"),
-                    ct
-                );
-                Console.WriteLine($"  quiet disk before {scenario.Id}: {quiet}");
-                bundle.RecordEnvironment(new() { [$"disk_quiet_before_{environment.Provider}_{scenario.Id}"] = quiet });
-            }
             try
             {
                 await Runners[scenario.Runner](run);
@@ -343,10 +339,6 @@ public static class ScenarioRunner
         {
             var trials = environment.TakeTrials();
             result = await LedgerValidation.ApplyAsync(result, trials, bundle, ct);
-            if (result.Phase == "headroom")
-            {
-                result = Verdicts.Probe(result);
-            }
             // Results are recorded one after another, so the time since the previous one is the time this one took.
             var recorded = System.Diagnostics.Stopwatch.GetTimestamp();
             result.Metrics["wall_seconds"] = new(
@@ -397,15 +389,11 @@ public static class ScenarioRunner
             ? $"The scenario writes no cohort for {provider}."
         : null;
 
-    /// <summary>How many times its floor a single written rate is probed at once it holds.</summary>
-    public const int FloorProbeFactor = 4;
-
     /// <summary>
     /// Each pass climbs the written rates in order and stops at the first that misses. A rate held in every pass is the
     /// result, and a headline confirms the highest such rate once over the suite's confirmation window, stepping down one
-    /// rate if that misses. A single written rate that held is probed once at <see cref="FloorProbeFactor"/> times
-    /// itself, over at most a ladder rung's window; the probe decides nothing, and the report lists a floor that held it
-    /// too as a rate to raise.
+    /// rate if that misses. A floor that missed a shorter window is tried once more over the confirmation window, and
+    /// that trial decides it.
     /// </summary>
     private static async Task RateLadderAsync(ScenarioRun run)
     {
@@ -413,6 +401,7 @@ public static class ScenarioRunner
         var rates = LadderRates(run.Plan, run.Scenario, run.Provider);
         var seconds = Window(run.Plan, run.Scenario, rates.Length);
         var heldEverywhere = rates.Length;
+        var floorMissed = false;
         for (var pass = 1; pass <= Passes(run.Plan, run.Scenario); pass++)
         {
             var held = 0;
@@ -423,42 +412,22 @@ public static class ScenarioRunner
                 );
                 if (!Held(result))
                 {
+                    floorMissed |= held == 0 && Verdicts.RateOutcome(result) == "missed";
                     break;
                 }
                 held++;
             }
             heldEverywhere = Math.Min(heldEverywhere, held);
         }
-        if (rates.Length == 1 && heldEverywhere == 1 && !suite.FirstRateOnly)
-        {
-            CaseResult probe;
-            try
-            {
-                probe = await LoadTrial.RunAsync(
-                    run.Plan,
-                    run.Environment,
-                    run.Bundle,
-                    Spec(run, "headroom", 1, rates[0] * FloorProbeFactor, Math.Min(seconds, suite.LadderSeconds)),
-                    run.Ct
-                );
-            }
-            catch (Exception ex) when (ex is not (OperationCanceledException or ResourceBudgetException))
-            {
-                File.WriteAllText(run.Bundle.Resolve($"logs/{run.Provider}-{run.Scenario.Id}-headroom-error.txt"), ex.ToString());
-                probe = CaseResult.Incomplete(
-                    run.Scenario.Id,
-                    run.Provider,
-                    "headroom",
-                    $"The probe did not finish ({ex.GetType().Name}: {ex.Message})."
-                );
-            }
-            await run.Record(probe);
-        }
-        if (run.Scenario.Headline is null || suite.ConfirmSeconds == 0)
+        var confirms =
+            heldEverywhere == 0
+                ? floorMissed && ConfirmsFloor(run.Plan, run.Scenario, rates.Length)
+                : run.Scenario.Headline is not null && suite.ConfirmSeconds > 0;
+        if (!confirms)
         {
             return;
         }
-        for (var step = heldEverywhere - 1; step >= Math.Max(0, heldEverywhere - 2); step--)
+        for (var step = Math.Max(0, heldEverywhere - 1); step >= Math.Max(0, heldEverywhere - 2); step--)
         {
             var confirmed = await run.Record(
                 await LoadTrial.RunAsync(

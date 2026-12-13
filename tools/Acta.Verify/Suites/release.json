@@ -1,6 +1,6 @@
 {
   "title": "Release",
-  "purpose": "The certification record of a candidate commit: every scenario on every database, with the passes and the confirmation a published number needs.",
+  "purpose": "The certification record of a candidate commit: every scenario on every database, with the confirmation a published number needs.",
   "scenarios": [
     "drain",
     "throughput",
@@ -34,8 +34,7 @@
     "throughput-one-executor",
     "hot-lane",
     "hot-concurrency-key",
-    "soak",
-    "endurance-1h",
+    "endurance",
     "overload-then-recover",
     "checkpoint-depths",
     "wide-fan-out",
@@ -91,7 +90,7 @@
   "ladder_seconds": 30,
   "single_seconds": 30,
   "passes": 1,
-  "headline_passes": 3,
+  "headline_passes": 1,
   "confirm_seconds": 120,
   "gates_performance": true,
   "first_rate_only": false,

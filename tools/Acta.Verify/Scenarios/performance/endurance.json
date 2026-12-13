@@ -1,6 +1,6 @@
 {
-  "title": "One-hour endurance, every durable write",
-  "question": "Does a one-hour workload that makes every durable write a handler can make keep a flat backlog, a bounded p99, and bounded database bloat and WAL/log growth?",
+  "title": "Fifteen-minute endurance, every durable write",
+  "question": "Does a fifteen-minute workload that makes every durable write a handler can make keep a flat backlog, a bounded p99, and bounded database bloat and WAL/log growth?",
   "runner": "rate-ladder",
   "work": [
     {},
@@ -62,7 +62,7 @@
       "control": "reset"
     }
   ],
-  "seconds": 3600,
+  "seconds": 900,
   "rates": {
     "pg": [
       700

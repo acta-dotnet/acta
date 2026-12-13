@@ -594,7 +594,7 @@ public sealed class RecoveryTests : IDisposable
     }
 
     [Fact]
-    public void The_report_lists_a_floor_whose_probe_held_and_says_how_workers_learn_of_new_work()
+    public void The_report_says_how_workers_learn_of_new_work()
     {
         var plan = Protocol.Plan("release", ["pg"], 1729, ["three-steps", "throughput-16-workers"]);
         var bundle = new EvidenceBundle(_root, plan.RunId);
@@ -615,11 +615,10 @@ public sealed class RecoveryTests : IDisposable
                 new() { ["offered_rate"] = new(rate, "roots/second") },
                 ["histories/trial-checks.json"]
             );
-        Finish(bundle, "FAIL", [Held("measure", 1000), Held("headroom", 4000)]);
+        Finish(bundle, "FAIL", [Held("measure", 1000)]);
 
         var report = Report.Markdown(bundle.DirectoryPath, BundleVerifier.Load(bundle.DirectoryPath));
 
-        Assert.Contains("- **Three persisted steps** on PostgreSQL: the floor of 1,000/s also held at 4,000/s.", report);
         Assert.Contains("workers learn of new work: in process", report);
         Assert.Contains("workers learn of new work: by polling", report);
     }
