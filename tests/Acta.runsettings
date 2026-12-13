@@ -15,7 +15,6 @@
     <EnvironmentVariables>
       <ACTA_TEST_MSSQL>Server=127.0.0.1,1433;Initial Catalog=acta-test;User=sa;Password=AbitMOREsecure_PASSWORD;TrustServerCertificate=true</ACTA_TEST_MSSQL>
       <ACTA_TEST_PG>Host=127.0.0.1;Port=5432;Database=acta-test;Username=postgres;Password=AbitMOREsecure_PASSWORD</ACTA_TEST_PG>
-      <ACTA_TEST_REDIS>127.0.0.1:6379</ACTA_TEST_REDIS>
     </EnvironmentVariables>
   </RunConfiguration>
 </RunSettings>

@@ -612,19 +612,6 @@ dotnet_diagnostic.CA1508.severity = none
 [src/Acta.Sqlite/Services/SqliteDialect.cs]
 dotnet_diagnostic.CA1508.severity = none
 
-# CA1031: five catches on the best-effort wake transport, one reason each. A wake is always published
-# after its durable mutation committed, so a failed publish must never fail the caller - escaping would
-# report failure for work that already succeeded - and StackExchange.Redis surfaces connection, timeout,
-# command and disposal faults as unrelated types, so only a general catch covers "Redis is unreachable".
-# The lazy subscribe runs inside a claim loop's first wait, so escaping would fault that loop and take
-# the worker down because Redis was momentarily unreachable. The jittered relay runs detached off a
-# callback thread and is never awaited, so escaping would become an unobserved Task exception, and its
-# catch also clears the pending-jitter slot that channel needs to schedule again. Both dispose shapes
-# unsubscribe during container teardown, where escaping would abort the disposal of every singleton
-# after this one. Waiters keep their poll floors throughout.
-[src/Acta.Redis/RedisWakeup.cs]
-dotnet_diagnostic.CA1031.severity = none
-
 # CA1031: one catch around the wake that follows an EF Core save whose rows and jobs have committed. An
 # exception escaping it, a transport fault or a cancellation alike, would report a failed save for one
 # that succeeded, and an application that retries the save would write its rows and jobs twice. The

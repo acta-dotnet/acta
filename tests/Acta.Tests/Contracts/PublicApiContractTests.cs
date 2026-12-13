@@ -32,7 +32,6 @@ public sealed partial class PublicApiContractTests
         "Acta.Postgres.dll",
         "Acta.SqlServer.dll",
         "Acta.Sqlite.dll",
-        "Acta.Redis.dll",
         "Acta.Testing.dll",
     ];
 

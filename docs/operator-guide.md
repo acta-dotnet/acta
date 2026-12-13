@@ -565,8 +565,8 @@ wakes only its own process. On SQLite, Acta's tables
 share `main` with the application's under the schema's prefix (`acta_jobs`), so keep those names free in that file;
 [known limitations](./known-limitations.md#storage-and-providers) lists what a clash does.
 
-Redis wakeup is optional. SQL polling is the correctness baseline; a wakeup transport only lowers
-pickup latency. Two ledgers on one Redis take different `ChannelPrefix` values.
+A worker learns of a job another process enqueued at its next poll, at most
+`Advanced.SafetyPollInterval` later (1 second by default); an enqueue in the worker's own process wakes it at once.
 
 ### Migration ownership
 

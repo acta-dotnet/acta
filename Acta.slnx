@@ -17,7 +17,6 @@
     <Project Path="src/Acta.Generators/Acta.Generators.csproj" />
     <Project Path="src/Acta.Generators.Internal/Acta.Generators.Internal.csproj" />
     <Project Path="src/Acta.Postgres/Acta.Postgres.csproj" />
-    <Project Path="src/Acta.Redis/Acta.Redis.csproj" />
     <Project Path="src/Acta.SchemaModel/Acta.SchemaModel.csproj" />
     <Project Path="src/Acta.Sqlite/Acta.Sqlite.csproj" />
     <Project Path="src/Acta.SqlServer/Acta.SqlServer.csproj" />

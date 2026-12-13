@@ -23,8 +23,7 @@ internal sealed class OwnedWorkerPool : IDisposable
         int? executors,
         CancellationToken ct,
         int namespaces = 1,
-        bool crossNamespace = false,
-        string? redis = null
+        bool crossNamespace = false
     )
     {
         for (var i = 0; i < workers; i++)
@@ -36,8 +35,7 @@ internal sealed class OwnedWorkerPool : IDisposable
                 heartbeatSeconds: null,
                 jobNamespace: crossNamespace ? "verify-cross"
                     : i % namespaces == 0 ? "verify"
-                    : "verify-2",
-                redis: redis
+                    : "verify-2"
             );
             _workers.Add(worker);
         }

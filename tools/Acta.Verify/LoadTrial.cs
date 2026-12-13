@@ -51,7 +51,6 @@ internal sealed record LoadSpec(
     double OverloadRate = 0,
     Func<IJobs, OwnedProvider, ResourceSampler, CancellationToken, Task<int>>? PrepareBackground = null,
     Func<OwnedProvider, int, CancellationToken, Task<Check[]>>? CheckBackground = null,
-    string? RedisWakeup = null,
     bool PausesJobs = false
 );
 
@@ -130,8 +129,7 @@ internal static class LoadTrial
             ct,
             effects: inProcess ? effects : null,
             executors: inProcess ? spec.Executors : null,
-            workerNamespace: inProcess ? "verify" : null,
-            redis: spec.RedisWakeup
+            workerNamespace: inProcess ? "verify" : null
         );
         bundle.Write($"histories/{tag}-settings.json", await state.CaptureSettingsAsync(ct), VerifyJson.Default.DictionaryStringString);
         var jobs = host.Services.GetRequiredService<IJobs>();
@@ -159,16 +157,7 @@ internal static class LoadTrial
         }
         else if (spec.Mode == LoadMode.Stream)
         {
-            await workers.StartAsync(
-                state,
-                effects,
-                spec.Workers,
-                spec.Executors,
-                ct,
-                spec.Namespaces,
-                spec.CrossNamespace,
-                spec.RedisWakeup
-            );
+            await workers.StartAsync(state, effects, spec.Workers, spec.Executors, ct, spec.Namespaces, spec.CrossNamespace);
         }
         await using var resources = new ResourceSampler(
             state,

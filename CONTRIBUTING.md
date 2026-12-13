@@ -11,7 +11,7 @@ Two tiers, depending on what you are doing:
 | Goal | You need |
 |---|---|
 | Run how-tos, demos, and Anvil on SQLite | The .NET 10 SDK pinned in `global.json`. Nothing else. (Building `Acta.Dashboard`, the embedded dashboard UI, additionally needs Node.js 20.19+ or 22.12+; everything else, `Acta.AspNetCore` included, builds without it.) |
-| Full contributor checks (providers, dashboard, PR-ready) | Also Docker (Postgres, SQL Server, Redis containers) and Node.js with npm: 20.19+ or 22.12+ builds `Acta.Dashboard`, and its tests need 22.13+ (CI uses 22). |
+| Full contributor checks (providers, dashboard, PR-ready) | Also Docker (Postgres, SQL Server containers) and Node.js with npm: 20.19+ or 22.12+ builds `Acta.Dashboard`, and its tests need 22.13+ (CI uses 22). |
 
 Setup failures are tabled in [Local setup problems](#local-setup-problems).
 
@@ -35,7 +35,7 @@ optional.
 Bash:
 
 ```bash
-docker compose up -d --wait                # Postgres, SQL Server, Redis on 127.0.0.1
+docker compose up -d --wait                # Postgres, SQL Server on 127.0.0.1
 export ACTA_LOCAL_PROVIDER=postgres        # or sqlserver; without this, how-tos stay on SQLite
 export ACTA_TEST_PG="Host=localhost;Port=5432;Database=acta-dev;Username=postgres;Password=AbitMOREsecure_PASSWORD"
 export ACTA_TEST_MSSQL="Server=127.0.0.1,1433;Initial Catalog=acta-dev;User=sa;Password=AbitMOREsecure_PASSWORD;TrustServerCertificate=true"
@@ -57,17 +57,16 @@ strings come only from environment variables or `ConnectionStrings:acta`. Nothin
 
 Docker notes (all optional):
 
-* `docker compose up -d postgres redis` starts a subset; skip services you already run locally.
+* `docker compose up -d postgres` starts a subset; skip services you already run locally.
 * `docker compose ps` shows container health; SQL Server needs ~20-30 s to become healthy on first start.
-* Already running your own Postgres / SQL Server / Redis? Don't start the containers; point `ACTA_TEST_PG` / `ACTA_TEST_MSSQL` / `ACTA_TEST_REDIS` at your instances instead.
-* Default host ports taken? Set `ACTA_PG_PORT` / `ACTA_MSSQL_PORT` / `ACTA_REDIS_PORT` in `.env` before `docker compose up`, and adjust the connection strings to match. Passwords override via `ACTA_POSTGRES_PASSWORD` / `ACTA_MSSQL_SA_PASSWORD`.
+* Already running your own Postgres / SQL Server? Don't start the containers; point `ACTA_TEST_PG` / `ACTA_TEST_MSSQL` at your instances instead.
+* Default host ports taken? Set `ACTA_PG_PORT` / `ACTA_MSSQL_PORT` in `.env` before `docker compose up`, and adjust the connection strings to match. Passwords override via `ACTA_POSTGRES_PASSWORD` / `ACTA_MSSQL_SA_PASSWORD`.
 
 | Variable | Used by | Purpose |
 |---|---|---|
 | `ConnectionStrings:acta` / `ConnectionStrings__acta` | apps, demos, how-tos | primary connection override |
 | `ACTA_TEST_PG` / `ACTA_TEST_MSSQL` | apps + conformance tests | provider connection string |
 | `ACTA_TEST_MSSQL_RCSI` | SQL Server conformance tests | `off` runs the suite with `READ_COMMITTED_SNAPSHOT` off, against the `ACTA_TEST_MSSQL` catalog name plus `-rcsioff`, which each run drops and provisions afresh |
-| `ACTA_TEST_REDIS` | Redis wakeup how-to and tests | Redis endpoint |
 | `ACTA_LOCAL_PROVIDER` | how-tos, demos | provider selector; SQLite default, `postgres` or `sqlserver` to opt in |
 
 Maintainer / CI variables: `ACTA_EMIT_DOCS` (regenerate conformance contract docs), `ACTA_EMIT_API` (regenerate the public API baseline), `ACTA_EMIT_OPENAPI` (regenerate `docs/reference/openapi.json` and `docs/reference/openapi-3.0.json`), `ACTA_AOT_PUBLISH_TEST`, `ACTA_TEST_DOTNET_MAJOR` (the runtime major a run that rolls its test hosts forward must start on), `ASPNETCORE_ENVIRONMENT`. Compose binds SQL Server to IPv4 loopback only, so connection strings name `127.0.0.1`, not `localhost` (`.env.example` has the full set).
@@ -80,10 +79,9 @@ What goes wrong on a fresh machine, and the fix for each.
 |---|---|---|
 | A how-to/Anvil demands `ACTA_TEST_PG` though you wanted SQLite | Stale `ACTA_LOCAL_PROVIDER=postgres` in your shell or a copied `.env` | Unset `ACTA_LOCAL_PROVIDER` (SQLite is the default when it is unset) |
 | `docker compose up` fails: cannot connect to the daemon | Docker Desktop / dockerd not running | Start it, or skip Docker entirely; the SQLite path needs none |
-| Compose fails: port 5432/1433/6379 already allocated | You already run a server on that port | Reuse yours via `ACTA_TEST_PG` / `ACTA_TEST_MSSQL` / `ACTA_TEST_REDIS`, or set `ACTA_PG_PORT` / `ACTA_MSSQL_PORT` / `ACTA_REDIS_PORT` in `.env` |
+| Compose fails: port 5432/1433 already allocated | You already run a server on that port | Reuse yours via `ACTA_TEST_PG` / `ACTA_TEST_MSSQL`, or set `ACTA_PG_PORT` / `ACTA_MSSQL_PORT` in `.env` |
 | SQL Server container unhealthy or login fails right after start | ~20–30 s startup; password must satisfy complexity policy; memory capped at `MSSQL_MEMORY_LIMIT_MB: 8192` | Wait for `healthy` in `docker compose ps`; keep any `ACTA_MSSQL_SA_PASSWORD` override complex |
 | Postgres `28P01: password authentication failed` | Connection string password differs from the one the volume was initialized with | Match `.env.example`, or re-init: `docker compose down -v` then `up -d` (destroys the container's data) |
-| Redis unavailable | Container/service not running | Optional: how-to 903 degrades to the poll floor without it. Redis is a latency accelerator, not a correctness dependency |
 | Anvil exits at start: port 5059 taken | Another Anvil (or app) is listening on 5059 | Close it, then rerun `dotnet run --project anvil/Anvil` |
 | Reset local SQLite state | One temp-file database per machine | Delete `acta-local*.db` in `%TEMP%` (Windows) / `$TMPDIR` or `/tmp` (macOS/Linux) |
 
@@ -889,7 +887,7 @@ Every field Acta logs is a mapped field in an operator's index for as long as th
 | `ActaDurationMs` | long | a span in milliseconds (clock skew, a drain) |
 | `ActaDetail` | string | the line's human-read value; one shared name, so a one-off value never becomes a new index field |
 
-- src logs only through `ActaLog` (in Acta, also used by Acta.Redis and Acta.EntityFrameworkCore) and `ActaAspNetCoreLog`, as `[LoggerMessage]` methods: a disabled level costs one check and no formatting. `LogVocabularyTests` holds the list above, each method's parameter names and types against it, and bans a log call anywhere else in src.
+- src logs only through `ActaLog` (in Acta, also used by Acta.EntityFrameworkCore) and `ActaAspNetCoreLog`, as `[LoggerMessage]` methods: a disabled level costs one check and no formatting. `LogVocabularyTests` holds the list above, each method's parameter names and types against it, and bans a log call anywhere else in src.
 - `ActaLog.BeginJobScope` stamps `ActaJobId`, `ActaJobRef`, `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, and `ActaCorrelationKey` on every line of an attempt, the handler's own lines included, and `ActaLedger` beside them on a ledger with a name; `JobLogScopeTests` pins them.
 - The success path logs nothing per job. Failures, misconfigurations and rare events log, even where the ledger also records them. At Debug Acta logs a retried attempt's exception with its stack (the attempt's Warning names the exception's type and message, so an outage downstream warns one short line per attempt) and a worker's routine change of executors, a doubling or a return to the start; a doubling taken back logs at Information.
 - A value an operator would not filter or chart by goes into the message text or `ActaDetail`. A new field needs the one thing an operator does with it, written in the table.
@@ -909,7 +907,7 @@ Where code lives in `src/`, and the tests that hold it there.
 - `src/Acta.AspNetCore` is the HTTP API: `MapActaApi`, the routes in `Operations/<Group>/`, and the `Http/` helpers (route shapes, binding, validation, the JSON context, headers). It references only `Acta` (never a provider or dashboard), sharing `Acta`'s internal validation, code-manifest, and payload-depth helpers via `InternalsVisibleTo`.
 - `src/Acta.Dashboard` is the dashboard: the Svelte app in `DashboardApp/`, and at the project root `MapActa`, which maps the dashboard and the API in one call, and the code that serves the app. It references only `Acta.AspNetCore`, which grants it its internals, and names no type of `Acta`.
 - `src/Acta.EntityFrameworkCore` stages jobs on an EF Core context: `UseActa()` and `UseActaOutbox(...)` on the context's options and `Enqueue` on the context at the project root, the save interceptor that writes the jobs, and the outbox it stages into. It references `Acta`, uses its public types, `ActaLog`, and for the outbox the request routing and the staging core, and is the one shipped project that references EF Core. It names no provider package: the outbox finds the staging type of the one the context's connection needs by name, and that type's initializer adds its insert to the staging core.
-- `src/Acta.Redis` is the Redis wakeup, `src/Acta.Testing` the test host and runners, `src/Acta.Generators` the consumer-shipped source generators, `src/Acta.Generators.Internal` the non-packable repository-internal code, projection, and schema generators, and `src/Acta.SchemaModel` the non-packable persistence entity declarations and `schema-snapshot.json` consumed by code generation, `Acta.Emit`, and tests.
+- `src/Acta.Testing` is the test host and runners, `src/Acta.Generators` the consumer-shipped source generators, `src/Acta.Generators.Internal` the non-packable repository-internal code, projection, and schema generators, and `src/Acta.SchemaModel` the non-packable persistence entity declarations and `schema-snapshot.json` consumed by code generation, `Acta.Emit`, and tests.
 - A file holds one top-level type and is named for it, with the generic arities of one name together and a partial type's other files named `Type.Part.cs`; a type that exactly one other type references, tests aside, sits below that type in its file instead, and a reference from an interface's implementation counts as the interface's, so a type that only an interface and its implementations reference sits below the interface, unless a layout rule gives it a file of its own, or the two files differ in namespace, analyzer rulings, or test allowlist entries.
 
 ### Operations

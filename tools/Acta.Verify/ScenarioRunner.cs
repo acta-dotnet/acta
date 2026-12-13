@@ -79,7 +79,7 @@ public static class ScenarioRunner
     /// <summary>The settings each runner reads.</summary>
     private static readonly Dictionary<string, string[]> SettingNames = new(StringComparer.Ordinal)
     {
-        ["rate-ladder"] = ["background", "background_state", "queries_per_second", "wakeup"],
+        ["rate-ladder"] = ["background", "background_state", "queries_per_second"],
         ["competitive-parity"] = ["drain_10ms_jobs", "unpaced_jobs", "unpaced_calls", "latency_seconds"],
         ["overload"] = ["overload_rate", "recovery_rate"],
         ["verify"] = ["send_signal", "signal_copies"],
@@ -409,7 +409,6 @@ public static class ScenarioRunner
     /// </summary>
     private static async Task RateLadderAsync(ScenarioRun run)
     {
-        await using var redis = await WakeupAsync(run);
         var suite = run.Plan.Suite;
         var rates = LadderRates(run.Plan, run.Scenario, run.Provider);
         var seconds = Window(run.Plan, run.Scenario, rates.Length);
@@ -420,13 +419,7 @@ public static class ScenarioRunner
             foreach (var rate in rates)
             {
                 var result = await run.Record(
-                    await LoadTrial.RunAsync(
-                        run.Plan,
-                        run.Environment,
-                        run.Bundle,
-                        Spec(run, "measure", pass, rate, seconds, redis),
-                        run.Ct
-                    )
+                    await LoadTrial.RunAsync(run.Plan, run.Environment, run.Bundle, Spec(run, "measure", pass, rate, seconds), run.Ct)
                 );
                 if (!Held(result))
                 {
@@ -445,7 +438,7 @@ public static class ScenarioRunner
                     run.Plan,
                     run.Environment,
                     run.Bundle,
-                    Spec(run, "headroom", 1, rates[0] * FloorProbeFactor, Math.Min(seconds, suite.LadderSeconds), redis),
+                    Spec(run, "headroom", 1, rates[0] * FloorProbeFactor, Math.Min(seconds, suite.LadderSeconds)),
                     run.Ct
                 );
             }
@@ -472,7 +465,7 @@ public static class ScenarioRunner
                     run.Plan,
                     run.Environment,
                     run.Bundle,
-                    Spec(run, "confirm", 1, rates[step], suite.ConfirmSeconds, redis),
+                    Spec(run, "confirm", 1, rates[step], suite.ConfirmSeconds),
                     run.Ct
                 )
             );
@@ -538,30 +531,8 @@ public static class ScenarioRunner
         }
     }
 
-    /// <summary>
-    /// The Redis a scenario's workers are woken through when its file writes the setting <c>wakeup</c> as <c>redis</c>;
-    /// null, and workers learn of new work by claiming, otherwise.
-    /// </summary>
-    private static async Task<OwnedRedis?> WakeupAsync(ScenarioRun run) =>
-        Wakeup(run.Scenario, run.Provider) switch
-        {
-            null => null,
-            "redis" => await OwnedRedis.StartAsync(run.Environment.Ownership, run.Ct),
-            var other => throw new InvalidDataException($"The scenario {run.Scenario.Id} writes wakeup '{other}'; only 'redis' is known."),
-        };
-
-    /// <summary>The wakeup a ladder's file writes for <paramref name="provider"/>, or null where it writes none.</summary>
-    public static string? Wakeup(Scenario scenario, string provider)
-    {
-        ArgumentNullException.ThrowIfNull(scenario);
-        return !scenario.Settings.TryGetValue("wakeup", out var value) ? null
-            : value.ValueKind != System.Text.Json.JsonValueKind.Object ? value.GetString()
-            : value.TryGetProperty(provider, out var one) ? one.GetString()
-            : null;
-    }
-
     /// <summary>The measured trial of <paramref name="run"/>'s scenario at <paramref name="rate"/>, for its database.</summary>
-    private static LoadSpec Spec(ScenarioRun run, string phase, int pass, double rate, int seconds, OwnedRedis? redis = null)
+    private static LoadSpec Spec(ScenarioRun run, string phase, int pass, double rate, int seconds)
     {
         var (plan, scenario, provider) = (run.Plan, run.Scenario, run.Provider);
         var background = (int)(scenario.SettingOrNull("background", provider) ?? 0);
@@ -596,7 +567,6 @@ public static class ScenarioRunner
                     StorageCases.PrepareBackgroundAsync(plan, scenario, state, jobs, resources, background, ct)
                 : null,
             background > 0 ? (state, population, ct) => StorageCases.CheckBackgroundAsync(state, scenario, population, ct) : null,
-            redis?.Configuration,
             scenario.PausesJobs
         );
     }

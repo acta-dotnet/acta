@@ -91,8 +91,7 @@ public static class VerifyCommand
                 heartbeatSeconds: Environment.GetEnvironmentVariable("ACTA_VERIFY_HEARTBEAT_SECONDS") is { } heartbeat
                     ? int.Parse(heartbeat, CultureInfo.InvariantCulture)
                     : null,
-                workerNamespace: Environment.GetEnvironmentVariable("ACTA_VERIFY_NAMESPACE"),
-                redis: Environment.GetEnvironmentVariable("ACTA_VERIFY_REDIS")
+                workerNamespace: Environment.GetEnvironmentVariable("ACTA_VERIFY_NAMESPACE")
             );
             var settings = WorkerSettings.From(host.Services.GetRequiredService<IOptions<JobsOptions>>().Value);
             Console.WriteLine(

@@ -17,9 +17,6 @@ Console.WriteLine($"outbox DDL bytes: {OutboxProducer.Ddl().Length}");
 
 // One type reference per optional extra package: compiling proves the package restored with a
 // resolvable dependency graph from the feed alone.
-#if SMOKE_REDIS
-Console.WriteLine($"redis package: {typeof(Acta.Redis.RedisActaBuilderExtensions).FullName}");
-#endif
 #if SMOKE_ENTITYFRAMEWORKCORE
 Console.WriteLine($"entityframeworkcore package: {typeof(Acta.EntityFrameworkCore.ActaDbContextExtensions).FullName}");
 #endif

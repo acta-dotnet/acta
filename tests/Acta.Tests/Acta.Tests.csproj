@@ -33,7 +33,6 @@
     <ProjectReference Include="..\..\src\Acta.Dashboard\Acta.Dashboard.csproj" />
     <ProjectReference Include="..\..\src\Acta.Generators\Acta.Generators.csproj" />
     <ProjectReference Include="..\..\src\Acta.Generators.Internal\Acta.Generators.Internal.csproj" />
-    <ProjectReference Include="..\..\src\Acta.Redis\Acta.Redis.csproj" />
     <!-- The gates over every shipped assembly load this one too, so EF Core reaches this project and no other but its own tests. -->
     <ProjectReference Include="..\..\src\Acta.EntityFrameworkCore\Acta.EntityFrameworkCore.csproj" />
     <!-- All three SQL providers: the dialect gates read each one's SQL, on disk and as the provider embeds it. -->

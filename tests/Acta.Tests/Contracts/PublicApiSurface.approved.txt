@@ -74,15 +74,6 @@ static class Acta.Postgres.PostgresMigrations
 static class Acta.Postgres.PostgresOutboxStagingExtensions
     static System.Threading.Tasks.Task<Acta.JobRef> AddToActaOutboxAsync(this Npgsql.NpgsqlTransaction transaction, Acta.EnqueueJobRequest request, System.String table = "acta_outbox", System.String? schema = null, System.Threading.CancellationToken ct = default)
 
-## Acta.Redis
-static class Acta.Redis.RedisActaBuilderExtensions
-    static Acta.IActaBuilder UseRedisWakeup(this Acta.IActaBuilder builder, System.Action<Acta.Redis.RedisWakeupOptions> configure)
-    static Acta.IActaBuilder UseRedisWakeup(this Acta.IActaBuilder builder, System.String configuration)
-sealed class Acta.Redis.RedisWakeupOptions
-    .ctor()
-    System.String ChannelPrefix { get;set; }
-    System.String? Configuration { get;set; }
-
 ## Acta.SqlServer
 static class Acta.SqlServer.SqlServerActaExtensions
     static Acta.IActaBuilder UseSqlServer(this Acta.IActaBuilder builder, System.Action<Acta.SqlProviderOptions> configure)

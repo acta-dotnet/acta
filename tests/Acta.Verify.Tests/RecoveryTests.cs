@@ -596,7 +596,7 @@ public sealed class RecoveryTests : IDisposable
     [Fact]
     public void The_report_lists_a_floor_whose_probe_held_and_says_how_workers_learn_of_new_work()
     {
-        var plan = Protocol.Plan("release", ["pg"], 1729, ["three-steps", "throughput-redis", "enqueue-one-per-call"]);
+        var plan = Protocol.Plan("release", ["pg"], 1729, ["three-steps", "throughput-16-workers"]);
         var bundle = new EvidenceBundle(_root, plan.RunId);
         bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
         bundle.Write("histories/trial-checks.json", new[] { new Check("trial", "root", true, "") }, VerifyJson.Default.CheckArray);
@@ -621,7 +621,6 @@ public sealed class RecoveryTests : IDisposable
 
         Assert.Contains("- **Three persisted steps** on PostgreSQL: the floor of 1,000/s also held at 4,000/s.", report);
         Assert.Contains("workers learn of new work: in process", report);
-        Assert.Contains("workers learn of new work: through Redis", report);
         Assert.Contains("workers learn of new work: by polling", report);
     }
 

@@ -4,10 +4,10 @@ A curated index of runnable proof. An Engineering Lab is a small project in
 [`learn/`](../learn/) whose README carries the full loop: the decision, the alternatives,
 what the design costs, the exact rows that prove the behavior, what happens when a worker dies at
 the worst moment, and the source files behind it. A few entries (`001-hello-acta`, `802-testing-durable-jobs`,
-`901-native-aot-json`, `903-redis-wakeup`) are focused runnable proofs rather than full labs. The explanations live beside the runnable code, where they cannot drift from it.
+`901-native-aot-json`) are focused runnable proofs rather than full labs. The explanations live beside the runnable code, where they cannot drift from it.
 
 Everything below runs on embedded SQLite with no server, except `705-worker-crash-recovery`
-(PostgreSQL or SQL Server) and `903-redis-wakeup` (Redis on `localhost:6379`). From a fresh
+(PostgreSQL or SQL Server). From a fresh
 clone: `dotnet run --project learn/<category>/<lab>`.
 
 ## The 45-minute tour
@@ -50,7 +50,6 @@ These labs, in order, cover the model end to end:
 | [`209-concurrency-key`](../learn/200-durable-execution/209-concurrency-key/) | Admitting hot keys one or N at a time, and metering starts, without blocking unrelated workers. |
 | [`412-tenant-scope`](../learn/400-observability-and-alerts/412-tenant-scope/) | A tenant as an audit boundary without becoming a queue. |
 | [`310-operator-restart`](../learn/300-failure-and-recovery/310-operator-restart/) | Restart that preserves evidence without pretending to be exactly-once. |
-| [`903-redis-wakeup`](../learn/900-runtime-and-tuning/903-redis-wakeup/) | Redis as a wakeup bell only, never a source of truth. |
 | [`901-native-aot-json`](../learn/900-runtime-and-tuning/901-native-aot-json/) | Jobs under Native AOT with source-generated JSON. |
 
 Beyond the labs, [`learn/`](../learn/) holds a runnable how-to for most tasks, from fundamentals
@@ -88,7 +87,7 @@ curated-view rows.
 | `600-699` | Job composition through enqueue |
 | `700-799` | Topology and deployment |
 | `800-899` | Testing |
-| `900-999` | Runtime and tuning (AOT, Redis wakeup, worker configuration) |
+| `900-999` | Runtime and tuning (AOT, worker configuration) |
 
 Every how-to, with what it shows and its page on useacta.net, is listed in
 [the table of how-tos](./reference/how-tos.md). That file is generated from the programs: a how-to's

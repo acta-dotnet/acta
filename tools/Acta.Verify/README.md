@@ -34,7 +34,6 @@ dotnet run -c Release --project tools/Acta.Verify -- run throughput --db pg
 - A file may write `work` (the job shapes its arrivals take in turn), `workers`, `executors`, `namespaces`, `calls`, `jobs_per_call`, `rates`, `jobs`, `seconds`, `p99_ms`, `lanes`, `lane`, `concurrency_key`, `admission_only`, `headline`, runner `settings`, and `skip` reasons.
 - `workers`, `namespaces`, `calls`, `rates`, `jobs`, `skip` and a setting may hold one value or one per database; a database a ladder writes no rates for, or a drain no cohort for, does not run it.
 - Loading is strict: a field or setting the named runner does not read, or a runner that does not exist, fails the plan, and a field written as `null` is unwritten.
-- A rate ladder's setting `wakeup`, written as `redis`, wakes its worker processes through Acta.Redis: the run starts a Redis container of its own for that scenario on each database, labelled like its database containers, and removes it after.
 - `Suites/<name>.json` lists scenarios in order with the suite's timings, passes, confirmation window, fault repetitions and whether performance gates the verdict, and replaces named fields of named scenarios through `overrides` (`"settings.background"` replaces one setting).
 
 ## What a run checks
@@ -42,7 +41,7 @@ dotnet run -c Release --project tools/Acta.Verify -- run throughput --db pg
 - **Ledger:** once a trial is over, its schema is checked against `Certification/certify.sql`. A row a check returns is a safety failure naming the check, with the two exceptions the file marks: the inverted check must return rows, which show the fault landed in the cases that kill a busy worker, and a measured check reports its row and never fails. Each trial's checks are kept in `histories/<trial>-ledger.json`.
 - **Rate ladders:**
   - Arrivals are open-loop: a dispatcher thread hands each scheduled arrival to the enqueue calls the scenario allows, never drops one, and records a pickup more than 100 ms late as harness lateness.
-  - A stream to one worker in one namespace runs that worker in the controller's own host, as a single Acta host does: each enqueue wakes it in process, and it shares the controller's heap, thread pool and enqueue pool. Every other worker runs as a process that claims again while its claims return jobs and, after an empty claim, waits up to the 1 s safety poll or until Redis wakes it in a scenario that sets `wakeup`.
+  - A stream to one worker in one namespace runs that worker in the controller's own host, as a single Acta host does: each enqueue wakes it in process, and it shares the controller's heap, thread pool and enqueue pool. Every other worker runs as a process that claims again while its claims return jobs and, after an empty claim, waits up to the 1 s safety poll.
   - A rate holds when every arrival reached an outcome and none was refused, the backlog trend stayed within 1% of the rate (or one job over the window), p99 stayed within the target, at most 0.1% of arrivals were picked up late, and every job reconciled. These are the rc.6 criteria.
   - Each pass climbs the written rates and stops at the first that does not hold. The result is the highest rate held in every pass; a headline confirms it over the suite's confirmation window, stepping down one rate if that misses, and the claim is the confirmation's measured completion rate.
   - The first written rate is the floor. In `release` a missed floor fails performance, and a harness error anywhere in a ladder makes it incomplete.
@@ -106,7 +105,7 @@ acta-verify learn
   - `database-crash` does not run there, and the plan carries the reason. `database-disconnect` cuts connections at a loopback relay; the server's certificate names the server and not loopback, so a `VerifyFull` connection verifies the chain alone through the relay.
   - A login that may not run `CHECKPOINT` leaves each measured window unflushed, and the trial's `checkpoint_before_window` reads 0.
   - The written rates and floors were sized on the certification machine. On another server, run a suite whose performance is information, or read a missed floor as that server's size.
-  - A plan made with the variable set runs `pg` there, and a replay of it needs the variable again. A ladder that wakes its workers through Redis still starts a Redis container, so it needs Docker.
+  - A plan made with the variable set runs `pg` there, and a replay of it needs the variable again.
   - [aws/](aws/README.md) holds the CloudFormation templates and a runbook that rent such a server, RDS for PostgreSQL, and a box to run from, for a few hours.
 - **Never touched:** existing databases are never reset, and shared containers are never stopped or restarted.
 - **After a run:** a unit whose scenarios all pass removes its container, or drops its database on the Compose services or on a server of your own. Any other outcome keeps it for investigation, and `cleanup` removes it later.

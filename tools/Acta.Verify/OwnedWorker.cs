@@ -165,8 +165,7 @@ internal sealed class OwnedWorker : IDisposable
         string? fixture = null,
         int? executors = null,
         int? heartbeatSeconds = FaultHeartbeatSeconds,
-        string? jobNamespace = null,
-        string? redis = null
+        string? jobNamespace = null
     )
     {
         var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate worker executable.");
@@ -202,10 +201,6 @@ internal sealed class OwnedWorker : IDisposable
         info.Environment["ACTA_VERIFY_CONNECTION"] = connectionOverride ?? provider.ConnectionString;
         info.Environment["ACTA_VERIFY_SCHEMA"] = provider.Schema;
         info.Environment["ACTA_VERIFY_OWNER"] = provider.Ownership;
-        if (redis is not null)
-        {
-            info.Environment["ACTA_VERIFY_REDIS"] = redis;
-        }
         info.Environment["ACTA_VERIFY_SUPPRESS_WAKEUP"] = suppressWakeup ? "1" : "0";
         if (fixture is not null)
         {

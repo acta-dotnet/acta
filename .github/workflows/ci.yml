@@ -459,7 +459,6 @@ jobs:
             'src/Acta.Postgres/Acta.Postgres.csproj',
             'src/Acta.Sqlite/Acta.Sqlite.csproj',
             'src/Acta.SqlServer/Acta.SqlServer.csproj',
-            'src/Acta.Redis/Acta.Redis.csproj',
             'src/Acta.EntityFrameworkCore/Acta.EntityFrameworkCore.csproj',
             'src/Acta.Testing/Acta.Testing.csproj'
           )

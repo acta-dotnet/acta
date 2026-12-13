@@ -1,13 +1,13 @@
-# OPTIONAL local infra for the Postgres / SQL Server / Redis paths. How-tos, demos, and Anvil
+# OPTIONAL local infra for the Postgres / SQL Server paths. How-tos, demos, and Anvil
 # default to embedded SQLite and need none of this; start containers only to run against a real
 # server (`ACTA_LOCAL_PROVIDER=postgres|sqlserver`) or the provider conformance tests.
-#   docker compose up -d                   # all three, loopback-only
-#   docker compose up -d postgres redis    # subset - skip services you already run locally
+#   docker compose up -d                   # both, loopback-only
+#   docker compose up -d postgres          # subset - skip services you already run locally
 #   docker compose ps                      # health (SQL Server needs ~20-30s to become healthy)
 #   docker compose up -d --wait cockroach  # or yugabyte: never started by default, see below
-# Already running your own Postgres/SQL Server/Redis? Point ACTA_TEST_PG / ACTA_TEST_MSSQL /
-# ACTA_TEST_REDIS at it instead. Default host ports taken? Override ACTA_PG_PORT / ACTA_MSSQL_PORT /
-# ACTA_REDIS_PORT (and passwords via ACTA_POSTGRES_PASSWORD / ACTA_MSSQL_SA_PASSWORD) in .env, then
+# Already running your own Postgres/SQL Server? Point ACTA_TEST_PG / ACTA_TEST_MSSQL at it
+# instead. Default host ports taken? Override ACTA_PG_PORT / ACTA_MSSQL_PORT
+# (and passwords via ACTA_POSTGRES_PASSWORD / ACTA_MSSQL_SA_PASSWORD) in .env, then
 # adjust the connection strings to match. acta-dev is the everyday database (tests create acta-test);
 # Postgres and SQL Server both use password auth (parity with production).
 name: acta-dev
@@ -87,16 +87,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
-
-  redis:
-    image: redis:7
-    ports:
-      - "127.0.0.1:${ACTA_REDIS_PORT:-6379}:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
 
   # A test server: insecure, so root connects without a password.
   cockroach:

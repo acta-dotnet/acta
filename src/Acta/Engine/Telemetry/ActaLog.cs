@@ -503,21 +503,6 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Redis wake publish failed for channel ({ActaDetail}); remote waiters fall back to their poll floors."
-    )]
-    public static partial void RedisPublishFailed(ILogger log, Exception exception, string actaDetail);
-
-    [LoggerMessage(
-        Level = LogLevel.Warning,
-        Message = "Redis wake subscription failed; this process wakes on its poll floors until a wait retries the subscription."
-    )]
-    public static partial void RedisSubscribeFailed(ILogger log, Exception exception);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Redis wake relay failed for channel ({ActaDetail}).")]
-    public static partial void RedisRelayFailed(ILogger log, Exception exception, string actaDetail);
-
-    [LoggerMessage(
-        Level = LogLevel.Warning,
         Message = "Wake publish failed for channel ({ActaDetail}); relying on the waiter's poll floor."
     )]
     public static partial void WakePublishFailed(ILogger log, Exception exception, string actaDetail);

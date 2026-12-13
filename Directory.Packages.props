@@ -43,10 +43,6 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.0" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
   </ItemGroup>
-  <!-- Redis client for the Acta.Redis wake transport. -->
-  <ItemGroup>
-    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
-  </ItemGroup>
   <!-- In-process host for Acta.AspNetCore endpoint tests. OpenApi is a test-only reference on
        purpose: the committed contract is generated and drift-checked by a test, so the shipped
        Acta.AspNetCore package carries no OpenAPI dependency for hosts that do not want one. -->

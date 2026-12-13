@@ -16,7 +16,6 @@ What is supported, on what, and how fixes ship.
 | YugabyteDB | Runs via `Acta.Postgres` (conformance + 3-node failover) | Uses `Acta.Postgres` (`UsePostgres`) with automatic server detection and no separate registration. Requires `yb_enable_read_committed_isolation = true` (default in v2025.2+) and `durable_wal_write = true` for durability. Verified locally on v2026.1 with the PostgreSQL conformance suite on one node (transactional DDL rollback, deadlock-counter, and PostgreSQL-only plan/replay specs skipped) and 3-node cluster member-stop failover and cross-node stamp checks per release. Release chaos validation and the published benchmark stay on PostgreSQL, SQL Server, and SQLite. |
 | SQL Server 2019+ | Production | Server provider; the right default when multiple processes claim work. The floor comes from `OPTIMIZE_FOR_SEQUENTIAL_KEY`, which the schema uses. |
 | SQLite 3.51+ | Production | Single node, one process by design; several processes on one machine work but are discouraged. The floor comes from `jsonb_each`, which batch completion uses; the provider checks the engine version at startup and refuses to start below it, and the engine `Microsoft.Data.Sqlite` bundles clears it. For the concurrency ceiling, see [provider choice](./operator-guide.md#provider-choice) and [known limitations](./known-limitations.md). |
-| Redis | Optional | Wakeup transport only, never required. SQL remains the only durable truth. |
 | EF Core 10+ | Optional | `Acta.EntityFrameworkCore` stages a job on a `DbContext`, and the context's `SaveChangesAsync` writes it in the save's transaction, enqueued in the ledger or as an external outbox row. CI runs its tests with EF Core's PostgreSQL, SQL Server, and SQLite providers, at the lowest EF Core 10 the package declares. |
 | Native AOT | PostgreSQL and SQLite | Every shipped package but `Acta.Testing`, the reflection-based test host, is marked `IsAotCompatible`, and the PostgreSQL and SQLite providers publish as Native AOT. SQL Server is not a Native AOT target, because `Microsoft.Data.SqlClient` is not, and neither is `Acta.EntityFrameworkCore`, because EF Core is not. |
 
@@ -43,7 +42,6 @@ Published on [nuget.org](https://www.nuget.org/packages?q=Acta):
 - `Acta`: public API, SDK, and engine; a transitive dependency of the providers.
 - `Acta.AspNetCore`: JSON API.
 - `Acta.Dashboard`: dashboard; brings `Acta.AspNetCore`.
-- `Acta.Redis`: optional worker wakeup.
 - `Acta.EntityFrameworkCore`: jobs staged on an EF Core context and written by its save, into the ledger or the external outbox.
 - `Acta.Testing`: test host.
 
