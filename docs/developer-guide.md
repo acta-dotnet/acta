@@ -947,7 +947,7 @@ SQL Server, Postgres, and SQLite all take the one `SqlProviderOptions` type, and
 
 | Option | Default | Use |
 | --- | --- | --- |
-| `ConnectionString` | empty | Provider connection string. Required unless a local helper supplies one. |
+| `ConnectionString` | empty | Provider connection string. Required unless a local helper supplies one. On PostgreSQL and SQL Server a string that sets no connection timeout gets 30 seconds. |
 | `Schema` | `acta` | Schema/container for Acta tables, views, indexes, routines, and migration history; on SQLite the prefix of their names. |
 | `LedgerName` | none | The name of the ledger this host's database is: a deploy names an unnamed ledger with it, and a ledger that answers to other names refuses the host ([Ledger identity](operator-guide.md#ledger-identity)). |
 | `DisplayName` | none | Display text for the ledger, up to 128 characters. A deploy writes a configured value to the `ledgers` row over what it has, and an unset one leaves what is there ([Ledger identity](operator-guide.md#ledger-identity)). |

@@ -14,6 +14,7 @@ namespace Acta.Postgres;
 internal sealed partial class PostgresDialect : ISqlDialect
 {
     private const int DefaultMaxAutoPrepare = 64;
+    private const int DefaultConnectTimeoutSeconds = 30;
 
     internal static ISqlDialect SharedOutboxInner { get; } = new PostgresDialect();
 
@@ -60,15 +61,17 @@ internal sealed partial class PostgresDialect : ISqlDialect
     /// <summary>
     /// Acta's connection-string defaults, each kept when the string sets it: <c>Max Auto Prepare=64</c>, so hot
     /// routines skip parse and describe (pass <c>Max Auto Prepare=0</c> behind a pooler without prepared statements),
-    /// and <c>No Reset On Close=true</c>, because Acta leaves no session state on its connections and the reset can
-    /// mask a committed command (docs/sql-internals.md, "Transaction and retry ownership").
+    /// <c>No Reset On Close=true</c>, because Acta leaves no session state on its connections and the reset can
+    /// mask a committed command (docs/sql-internals.md, "Transaction and retry ownership"), and <c>Timeout=30</c>, the
+    /// wait for a connection, as long as the default command timeout where Npgsql's own is 15 seconds.
     /// </summary>
     internal static string ApplyConnectionDefaults(string connectionString)
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
         var setsAutoPrepare = builder.ShouldSerialize("Max Auto Prepare");
         var setsReset = builder.ShouldSerialize("No Reset On Close");
-        if (setsAutoPrepare && setsReset)
+        var setsTimeout = builder.ShouldSerialize("Timeout");
+        if (setsAutoPrepare && setsReset && setsTimeout)
         {
             return connectionString;
         }
@@ -80,6 +83,10 @@ internal sealed partial class PostgresDialect : ISqlDialect
         if (!setsReset)
         {
             builder.NoResetOnClose = true;
+        }
+        if (!setsTimeout)
+        {
+            builder.Timeout = DefaultConnectTimeoutSeconds;
         }
         return builder.ConnectionString;
     }

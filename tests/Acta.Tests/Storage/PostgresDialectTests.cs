@@ -52,6 +52,22 @@ public sealed class PostgresDialectTests
     }
 
     [Fact]
+    public void ApplyConnectionDefaults_waits_30_seconds_for_a_connection_when_unset_and_respects_an_explicit_value()
+    {
+        var defaulted = new NpgsqlConnectionStringBuilder(
+            PostgresDialect.ApplyConnectionDefaults(
+                "Host=localhost;Database=acta_test;Username=postgres;Max Auto Prepare=0;No Reset On Close=true"
+            )
+        );
+        Assert.Equal(30, defaulted.Timeout);
+
+        var kept = new NpgsqlConnectionStringBuilder(
+            PostgresDialect.ApplyConnectionDefaults("Host=localhost;Database=acta_test;Username=postgres;Timeout=5")
+        );
+        Assert.Equal(5, kept.Timeout);
+    }
+
+    [Fact]
     public void CreateConnection_applies_auto_prepare_default_and_respects_explicit_zero()
     {
         var dialect = new PostgresDialect();

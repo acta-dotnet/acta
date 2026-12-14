@@ -812,9 +812,14 @@ PostgreSQL:
   session state on its connections, so the reset Npgsql would send before each reuse of a pooled connection
   only costs time. Keep it on YugabyteDB, where that reset can fail while the command behind it still
   commits.
+- Acta waits 30 seconds for a connection when the connection string leaves `Timeout` unset, where Npgsql waits 15.
+  The wait covers a new connection and a free one in a pool whose connections are all in use.
 
 SQL Server:
 
+- Acta waits 30 seconds for a connection when the connection string leaves `Connect Timeout` unset, where SqlClient
+  waits 15. SqlClient pools by the exact text of the string, so Acta and an application that share such a string hold a
+  pool each; set `Connect Timeout` in it and they share one.
 - Put the transaction log on the fastest storage you have. Every claim, every completion batch, and
   every enqueue commits, so a busy server waits on log flushes (`WRITELOG`) before anything else.
 - Consider `ALTER DATABASE ... SET AUTO_UPDATE_STATISTICS_ASYNC ON`. Acta's tables grow quickly, and

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
@@ -11,6 +12,10 @@ namespace Acta.SqlServer;
 /// </summary>
 internal sealed class SqlServerDialect : ISqlDialect
 {
+    private const int DefaultConnectTimeoutSeconds = 30;
+
+    private readonly ConcurrentDictionary<string, string> _effectiveConnectionStrings = new(StringComparer.Ordinal);
+
     public DbProvider Provider => DbProvider.SqlServer;
 
     public string DialectToken => "mssql";
@@ -34,7 +39,28 @@ internal sealed class SqlServerDialect : ISqlDialect
     public bool IsCancellation(Exception exception) =>
         exception is SqlException { Number: 3980 } or SqlException { Number: 0, Class: < 20 };
 
-    public DbConnection CreateConnection(string connectionString) => new SqlConnection(connectionString);
+    public DbConnection CreateConnection(string connectionString) =>
+        new SqlConnection(
+            string.IsNullOrWhiteSpace(connectionString)
+                ? connectionString
+                : _effectiveConnectionStrings.GetOrAdd(connectionString, static cs => ApplyConnectionDefaults(cs))
+        );
+
+    /// <summary>
+    /// Acta's connection-string default, kept when the string sets it: <c>Connect Timeout=30</c>, the wait for a
+    /// connection, as long as the default command timeout where SqlClient's own is 15 seconds.
+    /// </summary>
+    internal static string ApplyConnectionDefaults(string connectionString)
+    {
+        var builder = new SqlConnectionStringBuilder(connectionString);
+        if (builder.ShouldSerialize("Connect Timeout"))
+        {
+            return connectionString;
+        }
+
+        builder.ConnectTimeout = DefaultConnectTimeoutSeconds;
+        return builder.ConnectionString;
+    }
 
     public bool OwnsConnection(DbConnection connection) => connection is SqlConnection;
 
