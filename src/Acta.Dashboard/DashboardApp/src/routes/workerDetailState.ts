@@ -63,7 +63,7 @@ export function workerSupportSummary(worker: WorkerDetailShape): string {
     `Deployment: ${worker.deploymentVersion}`,
     `Engine: ${worker.engineVersion ?? 'unknown'}`,
     `.NET: ${worker.dotnetVersion ?? 'unknown'}`,
-    `Executors: ${worker.maxConcurrentExecutors}`,
+    `Max executors: ${worker.maxConcurrentExecutors}`,
     `Last heartbeat: ${worker.lastSeenAtUtc}`,
     `Started: ${worker.startedAtUtc}`
   ].join('\n');

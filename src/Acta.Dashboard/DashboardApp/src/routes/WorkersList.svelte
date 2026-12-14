@@ -52,7 +52,7 @@
     { key: 'jobNamespace', header: 'Namespace', dimRepeats: true },
     { key: 'hostName', header: 'Host' },
     { key: 'deploymentVersion', header: 'Version', class: 'mobile-hide' },
-    { key: 'maxConcurrentExecutors', header: 'Executors', class: 'mono mobile-hide', align: 'right' },
+    { key: 'maxConcurrentExecutors', header: 'Max executors', class: 'mono mobile-hide', align: 'right' },
     { key: 'lastSeenAtUtc', header: 'Last heartbeat' },
     { key: 'startedAtUtc', header: 'Started', class: 'mobile-hide' }
   ];

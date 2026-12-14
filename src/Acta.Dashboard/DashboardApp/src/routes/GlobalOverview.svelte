@@ -128,7 +128,7 @@
     <MetricCard
       label="Executing" icon="lightning-bolt"
       value={sum((c) => c.executingCount)}
-      note={executors > 0 ? ' · ' + number(executors) + ' executors' : ''} />
+      note={executors > 0 ? ' · up to ' + number(executors) + ' executors' : ''} />
     <MetricCard label="Failed" icon="x-circle" value={failed} tone={failed > 0 ? 'bad' : 'ok'} />
     <MetricCard
       label="Unresolved alerts" icon="bell"

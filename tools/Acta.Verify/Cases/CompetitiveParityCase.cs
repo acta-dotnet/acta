@@ -11,7 +11,7 @@ public sealed record ParityInput(int Ordinal, int WorkMs = 0);
 /// <summary>
 /// In-process monotonic timestamp recorder for the 40-slot competitive-parity protocol.
 /// Captures exact handler-start and handler-return ticks alongside producer enqueue ticks so one trial
-/// reports start latency, handler-return latency, and database-committed durable-completion latency separately.
+/// reports start latency, handler-return latency, and completion-write latency separately.
 /// </summary>
 public sealed class ParityRecorder
 {
@@ -68,8 +68,9 @@ public sealed class ParityWorkHandler(ParityRecorder parity)
 /// <summary>
 /// Standalone single-engine 40-executor throughput and latency benchmark for Acta:
 /// (1) noop drain, (2) 10 ms simulated-work drain, (3) unpaced enqueue+execute, and
-/// (4) paced arrival latency profiles reporting start, handler-return, and durable-completion
-/// p50/p95/p99 latencies measured from the scheduled arrival instant plus database footprint.
+/// (4) paced arrival latency profiles reporting start, handler-return, and completion-write
+/// p50/p95/p99 latencies measured from the scheduled arrival instant plus database footprint. The completion write is
+/// stamped as its transaction begins, so its commit lands up to one write later.
 /// Clean completion and drain decide the phase status; this scenario reports measurements rather than gating a floor.
 /// </summary>
 internal static class CompetitiveParityCase
@@ -276,7 +277,7 @@ internal static class CompetitiveParityCase
         var drainEnded = Stopwatch.GetTimestamp();
         await host.StopAsync(ct);
 
-        var (completed, failed, lastComp, _, startHist, returnHist, durableHist) = await CollectLatenciesAsync(
+        var (completed, failed, lastComp, _, startHist, returnHist, writeHist) = await CollectLatenciesAsync(
             reader,
             clock,
             recorder,
@@ -304,7 +305,7 @@ internal static class CompetitiveParityCase
         metrics["enqueue_calls"] = new(calls, "calls");
         AddLatencyMetrics(metrics, "start", startHist);
         AddLatencyMetrics(metrics, "handler_return", returnHist);
-        AddLatencyMetrics(metrics, "durable_completion", durableHist);
+        AddLatencyMetrics(metrics, "completion_write", writeHist);
 
         List<string> evidence = [];
         AttachFootprint(run.Bundle, tag, footprint, completed, metrics, evidence);
@@ -312,7 +313,7 @@ internal static class CompetitiveParityCase
         Console.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"  PARITY {run.Provider} unpaced: {throughputRate:N0} jobs/s (enq {enqueueRate:N0}/s) | start p50/p99={Fmt(startHist)} | return p50/p99={Fmt(returnHist)} | durable p50/p99={Fmt(durableHist)}"
+                $"  PARITY {run.Provider} unpaced: {throughputRate:N0} jobs/s (enq {enqueueRate:N0}/s) | start p50/p99={Fmt(startHist)} | return p50/p99={Fmt(returnHist)} | completion write p50/p99={Fmt(writeHist)}"
             )
         );
         return BuildResult(run, "unpaced", passed, drained, failed, jobCount - completed, metrics, evidence);
@@ -450,7 +451,7 @@ internal static class CompetitiveParityCase
         await host.StopAsync(ct);
 
         var measuredFrom = Math.Min(warmupCount, totalSubmitted / 2);
-        var (completed, failed, _, windowCompleted, startHist, returnHist, durableHist) = await CollectLatenciesAsync(
+        var (completed, failed, _, windowCompleted, startHist, returnHist, writeHist) = await CollectLatenciesAsync(
             reader,
             clock,
             recorder,
@@ -472,7 +473,7 @@ internal static class CompetitiveParityCase
         metrics["enqueue_calls"] = new(calls, "calls");
         AddLatencyMetrics(metrics, "start", startHist);
         AddLatencyMetrics(metrics, "handler_return", returnHist);
-        AddLatencyMetrics(metrics, "durable_completion", durableHist);
+        AddLatencyMetrics(metrics, "completion_write", writeHist);
 
         List<string> evidence = [];
         AttachFootprint(run.Bundle, tag, footprint, completed, metrics, evidence);
@@ -480,7 +481,7 @@ internal static class CompetitiveParityCase
         Console.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"  PARITY {run.Provider} {phase}: achieved={achievedRate:N0}/{rate:N0} jobs/s | start p50/p99={Fmt(startHist)} | return p50/p99={Fmt(returnHist)} | durable p50/p99={Fmt(durableHist)}"
+                $"  PARITY {run.Provider} {phase}: achieved={achievedRate:N0}/{rate:N0} jobs/s | start p50/p99={Fmt(startHist)} | return p50/p99={Fmt(returnHist)} | completion write p50/p99={Fmt(writeHist)}"
             )
         );
         return BuildResult(run, phase, passed, drained, failed, totalSubmitted - completed, metrics, evidence);
@@ -531,7 +532,7 @@ internal static class CompetitiveParityCase
         long WindowCompleted,
         LatencyHistogram Start,
         LatencyHistogram HandlerReturn,
-        LatencyHistogram DurableCompletion
+        LatencyHistogram CompletionWrite
     )> CollectLatenciesAsync(
         DurableReader reader,
         DatabaseClock clock,
@@ -555,7 +556,7 @@ internal static class CompetitiveParityCase
         }
         var startHist = new LatencyHistogram();
         var returnHist = new LatencyHistogram();
-        var durableHist = new LatencyHistogram();
+        var writeHist = new LatencyHistogram();
         long completed = 0;
         long failed = 0;
         long lastComp = 0;
@@ -597,10 +598,10 @@ internal static class CompetitiveParityCase
                 {
                     returnHist.Record(Ms(returnedTick - origin));
                 }
-                durableHist.Record(Ms(Math.Max(0, completedTick - origin)));
+                writeHist.Record(Ms(Math.Max(0, completedTick - origin)));
             }
         }
-        return (completed, failed, lastComp, windowCompleted, startHist, returnHist, durableHist);
+        return (completed, failed, lastComp, windowCompleted, startHist, returnHist, writeHist);
     }
 
     private static Dictionary<string, Metric> BaseMetrics(int executors, int intended, long completed, double workerStartupMs) =>

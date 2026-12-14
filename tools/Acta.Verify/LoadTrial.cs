@@ -879,7 +879,11 @@ internal static class LoadTrial
             var cohortRate = completedRoots / Math.Max(1e-9, Seconds(drainEnded - drainStart));
             var result = new Dictionary<string, Metric>(StringComparer.Ordinal)
             {
-                ["executors_per_worker"] = Worker(s => s.Executors, "executors"),
+                ["executors_per_worker"] = Worker(
+                    s => s.Executors,
+                    "executors",
+                    "The most a worker may run: one left at the product default starts lower and grows under load."
+                ),
                 ["worker_heartbeat"] = Worker(s => s.HeartbeatSeconds, "seconds"),
                 ["worker_lease"] = Worker(s => s.LeaseSeconds, "seconds"),
                 ["worker_safety_poll"] = Worker(s => s.SafetyPollMs, "milliseconds"),
@@ -1004,9 +1008,9 @@ internal static class LoadTrial
             return result;
         }
 
-        Metric Worker(Func<WorkerSettings, double> setting, string unit) =>
+        Metric Worker(Func<WorkerSettings, double> setting, string unit, string? reason = null) =>
             workers.Settings is { } workerSettings
-                ? new(setting(workerSettings), unit)
+                ? new(setting(workerSettings), unit, Reason: reason)
                 : Metric.Missing(unit, "No worker reported its resolved settings.");
     }
 

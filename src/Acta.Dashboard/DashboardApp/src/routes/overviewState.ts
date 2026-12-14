@@ -83,12 +83,12 @@ export function buildVerdict(o: OverviewCounts | null, outboxLines: OutboxLine[]
     urgent.push({ text: plural(o.readyCount, 'ready job') + ' with no live workers', href: routes.workers({ namespace: ns }) });
   } else if (stalled) {
     // The stall is told by its oldest wait: the ready count also holds recurring slots not yet due. Across
-    // all namespaces the idle slots may belong to workers that cannot claim the stalled namespace's jobs,
-    // so only one namespace's view blames its idle slots.
+    // all namespaces the idle workers may be ones that cannot claim the stalled namespace's jobs,
+    // so only one namespace's view blames its workers.
     const waiting = 'oldest ready job waiting ' + displayFormatter.duration(o.oldestReadyAgeSeconds);
     urgent.push({
       text: ns
-        ? waiting + ' while ' + plural(o.executorCapacity, 'executor') + ' sit idle'
+        ? waiting + ' while its live workers sit idle'
         : waiting + ' with nothing executing',
       href: routes.jobs({ namespace: ns, status: 'ready' })
     });

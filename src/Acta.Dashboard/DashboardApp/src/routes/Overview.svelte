@@ -126,9 +126,9 @@
       <MetricCard
         label="Executing" icon="lightning-bolt"
         value={overview.executingCount}
-        note={overview.executorCapacity > 0 ? ' · ' + displayFormatter.number(overview.executorCapacity) + ' executors' : ''}
+        note={overview.executorCapacity > 0 ? ' · up to ' + displayFormatter.number(overview.executorCapacity) + ' executors' : ''}
         hint={overview.executorCapacity > 0
-          ? 'Claimed jobs, including finished ones whose completion is queued for its write, so the count can pass the ' + displayFormatter.number(overview.executorCapacity) + ' executors across live workers'
+          ? 'Claimed jobs, including finished ones whose completion is queued for its write, so the count can pass the ' + displayFormatter.number(overview.executorCapacity) + ' executors the live workers may run. A worker with no limit set starts with fewer and adds more under load'
           : 'No live workers, so nothing can be claimed'}
         href={routes.jobs({ namespace: $scope, status: 'executing' })} />
       <MetricCard

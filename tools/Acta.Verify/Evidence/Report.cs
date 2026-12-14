@@ -374,8 +374,8 @@ public static partial class Report
         if (scenario.Runner == "competitive-parity")
         {
             text.Append(
-                "Informational single-engine profile (Result indicates clean completion and drain, not a performance floor gate).\n\n"
-                    + "| Database | Sub-benchmark | Throughput | Start p50 / p99 | Return p50 / p99 | Durable p50 / p99 | Live / Alloc DB | Result |\n|---|---|---:|---:|---:|---:|---:|---|\n"
+                "Informational single-engine profile (Result indicates clean completion and drain, not a performance floor gate). The completion write is stamped as its transaction begins, so its commit lands up to one write later.\n\n"
+                    + "| Database | Sub-benchmark | Throughput | Start p50 / p99 | Return p50 / p99 | Completion write p50 / p99 | Live / Alloc DB | Result |\n|---|---|---:|---:|---:|---:|---:|---|\n"
             );
             foreach (var provider in providers)
             {
@@ -395,14 +395,14 @@ public static partial class Report
                     var rateText = Value(trial, "primary_rate") is { } r ? $"{Number(r)} jobs/s" : "-";
                     var startText = PairMs(trial, "start_latency_p50", "start_latency_p99");
                     var returnText = PairMs(trial, "handler_return_latency_p50", "handler_return_latency_p99");
-                    var durableText = PairMs(trial, "durable_completion_latency_p50", "durable_completion_latency_p99");
+                    var writeText = PairMs(trial, "completion_write_latency_p50", "completion_write_latency_p99");
                     var dbText =
                         Value(trial, "database_live_storage") is { } live && Value(trial, "database_allocated_storage") is { } alloc
                             ? string.Create(CultureInfo.InvariantCulture, $"{live / 1048576.0:F1} / {alloc / 1048576.0:F1} MB")
                             : "-";
                     text.Append(
                         CultureInfo.InvariantCulture,
-                        $"| {Name(provider)} | {expectedPhase} | {rateText} | {startText} | {returnText} | {durableText} | {dbText} | {Cell(trial.Status)} |\n"
+                        $"| {Name(provider)} | {expectedPhase} | {rateText} | {startText} | {returnText} | {writeText} | {dbText} | {Cell(trial.Status)} |\n"
                     );
                 }
             }

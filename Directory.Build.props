@@ -183,6 +183,7 @@
     <PackageProjectUrl>https://useacta.net</PackageProjectUrl>
     <RepositoryUrl>https://github.com/acta-dotnet/acta</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <PackageIcon>package-icon.png</PackageIcon>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
@@ -202,5 +203,8 @@
   </PropertyGroup>
   <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)README.md')">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)src\package-icon.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 </Project>

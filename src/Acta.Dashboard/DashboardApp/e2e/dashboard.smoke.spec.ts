@@ -4940,7 +4940,7 @@ test('a host that lists several ledgers opens on Global overview, trouble first 
   // The totals are of the two that answered, and say which are left out.
   await expect(page.locator('.fleet-note')).toHaveText('The totals count 2 of 4 ledgers. Not counted: us, sa.');
   await expect(page.locator('.metric', { hasText: 'Ready' }).locator('.metric-value')).toHaveText('40');
-  await expect(page.locator('.metric', { hasText: 'Executing' }).locator('.metric-value')).toHaveText('3 · 16 executors');
+  await expect(page.locator('.metric', { hasText: 'Executing' }).locator('.metric-value')).toHaveText('3 · up to 16 executors');
   // What needs a look in eu is under its row, and opens on eu.
   await expect(table.locator(`a[href="#/jobs/${jobRef}?ledger=eu"]`)).toBeVisible();
   await expect(table.getByRole('link', { name: 'All 1 failed jobs in eu' })).toHaveAttribute('href', '#/jobs?ledger=eu&status=failed');

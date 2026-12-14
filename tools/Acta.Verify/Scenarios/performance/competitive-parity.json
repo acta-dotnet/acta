@@ -1,6 +1,6 @@
 {
   "title": "Single-worker 40-slot throughput and latency profile",
-  "question": "How does a single 40-executor Acta worker perform across noop drain, 10 ms drain, unpaced enqueue+execute, and paced arrival rates (start, handler-return, and durable-completion latencies from scheduled arrival)?",
+  "question": "How does a single 40-executor Acta worker perform across noop drain, 10 ms drain, unpaced enqueue+execute, and paced arrival rates (start, handler-return, and completion-write latencies from scheduled arrival)?",
   "runner": "competitive-parity",
   "workers": {
     "pg": 1,

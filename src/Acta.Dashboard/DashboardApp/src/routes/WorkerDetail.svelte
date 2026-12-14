@@ -86,7 +86,7 @@
       <div class="focus-state-content">
         <h2><Icon name="activity-log" />{verdict.heading}</h2>
         <p>{verdict.sentence}</p>
-        <div class="focus-facts"><span>Last heartbeat <RelativeTime value={worker.lastSeenAtUtc} /></span><span><strong>{displayFormatter.number(worker.maxConcurrentExecutors)}</strong> executor capacity</span></div>
+        <div class="focus-facts"><span>Last heartbeat <RelativeTime value={worker.lastSeenAtUtc} /></span><span><strong>{displayFormatter.number(worker.maxConcurrentExecutors)}</strong> executors at most</span></div>
       </div>
     </section>
     <DetailLayout>
