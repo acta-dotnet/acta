@@ -161,7 +161,7 @@ public sealed class AtMostOnceStepManifest : IJobManifest
 /// Conformance for at-most-once steps (<c>ctx.RunStepAsync(..., atMostOnce: true)</c>). The body
 /// runs zero or one times, never twice: a first invocation still runs, but a step re-entered on replay
 /// while still pending (a worker died after <c>start_job_step</c> recorded the pending row and before
-/// <c>complete_job_step</c>) is not re-invoked. Instead the step terminalizes <c>Interrupted</c> and
+/// <c>record_job_step</c>) is not re-invoked. Instead the step terminalizes <c>Interrupted</c> and
 /// <c>RunStepAsync</c> throws <see cref="StepInterruptedException"/>, which is handler-owned policy:
 /// uncaught it fails the parent terminally (no retry burn), caught it lets the parent proceed. A wait
 /// inside the body is refused at the call, since its resume would replay the body.

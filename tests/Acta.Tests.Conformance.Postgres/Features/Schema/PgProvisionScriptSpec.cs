@@ -189,17 +189,17 @@ public sealed partial class PgProvisionScriptSpec
             }
 
             var marked = ProviderSqlResources
-                .Read("pg", "CompleteJobStep")
+                .Read("pg", "RecordJobStep")
                 .ReplaceLineEndings("\n")
                 .Replace("{{schema}}", schema)
                 .Replace("DECLARE\n", "DECLARE\n    v_newer_release_marker INT4 := 1;\n");
             await TestDdl.RunAsync(() => PgConformanceFixture.ExecuteDdlAsync(conn, marked, ct));
-            Assert.Contains("v_newer_release_marker", await ReadCompleteJobStepBodyAsync(conn, schema, ct), StringComparison.Ordinal);
+            Assert.Contains("v_newer_release_marker", await ReadRecordJobStepBodyAsync(conn, schema, ct), StringComparison.Ordinal);
 
             var ex = await Assert.ThrowsAsync<PostgresException>(() => ProvisionAsync(connString, script, ct));
             Assert.Contains("A newer Acta release", ex.Message, StringComparison.Ordinal);
 
-            Assert.Contains("v_newer_release_marker", await ReadCompleteJobStepBodyAsync(conn, schema, ct), StringComparison.Ordinal);
+            Assert.Contains("v_newer_release_marker", await ReadRecordJobStepBodyAsync(conn, schema, ct), StringComparison.Ordinal);
             await using var probe = conn.CreateCommand();
             probe.CommandText = $"SELECT COUNT(*) FROM {schema}.migrations WHERE name = '{Newer}'";
             Assert.Equal(1L, Convert.ToInt64(await probe.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture));
@@ -221,12 +221,12 @@ public sealed partial class PgProvisionScriptSpec
         return Convert.ToInt64(await valCmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private static async Task<string> ReadCompleteJobStepBodyAsync(NpgsqlConnection conn, string schema, CancellationToken ct)
+    private static async Task<string> ReadRecordJobStepBodyAsync(NpgsqlConnection conn, string schema, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();
         cmd.CommandText =
             $"SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
-            + $"WHERE n.nspname = '{schema}' AND p.proname = 'complete_job_step'";
+            + $"WHERE n.nspname = '{schema}' AND p.proname = 'record_job_step'";
         return Assert.IsType<string>(await cmd.ExecuteScalarAsync(ct));
     }
 

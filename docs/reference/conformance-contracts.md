@@ -1219,13 +1219,6 @@
   - A wait records the execution that armed or expired it, and a raise over it records none
   - A child's landing writes no execution over the latch its parent's execution armed, nor does a restart of it
 
-### Completing a step stores a success or fails an at-most-once step
-- **Contract:** A step completion stores a success, fails the step on an at-most-once body's failure, and writes nothing on a stale version.
-- **Guarantees:**
-  - A success stores the result and marks the step Succeeded
-  - An at-most-once body's failure ends the step Failed with its reason
-  - A success or a failure carrying a stale version reports StaleVersion and writes nothing
-
 ### A Strict deadline terminates an overdue job and blocks a retry past the deadline
 - **Contract:** A Strict deadline lands the job Cancelled with JobDeadlineExceeded at admission or when the next retry would overshoot, without consuming the retry budget.
 - **Guarantees:**
@@ -1451,6 +1444,13 @@
   - A one-shot that throws twice and then succeeds records both retried attempts as failed at Audit recording
   - A retry within budget records the failed attempt and the re-arm at Audit, with one message, worker, and instant
   - A one-shot that throws twice and then succeeds reads no failures, and its success still counts as a recovery
+
+### Completing a step stores a success or fails an at-most-once step
+- **Contract:** A step completion stores a success, fails the step on an at-most-once body's failure, and writes nothing on a stale version.
+- **Guarantees:**
+  - A success stores the result and marks the step Succeeded
+  - An at-most-once body's failure ends the step Failed with its reason
+  - A success or a failure carrying a stale version reports StaleVersion and writes nothing
 
 ### Reset clears one job's substrate and emits an audit-gated state-reset event
 - **Contract:** Reset clears a job's substrate rows, leaves siblings and the scheduler's firing envelope intact, and emits one audit-gated state-reset event.
@@ -3304,7 +3304,7 @@
   - A failed at-most-once step throws StepFailedException and fails the parent at once when uncaught
   - A state reset inside a step's body aborts the attempt, and the failure names the step
   - A step started twice at one version completes once, and the later completion reports StaleVersion
-  - CompleteJobStep reports StaleVersion rather than throwing when the step row is absent
+  - RecordJobStep reports StaleVersion rather than throwing when the step row is absent
 
 ## Storage
 
@@ -3562,7 +3562,6 @@
 | `ClaimOutbox` | yes | yes | yes |
 | `ClearJobSignal` | yes | yes | yes |
 | `CompleteExecutions` | yes | yes | yes |
-| `CompleteJobStep` | yes | yes | yes |
 | `ConsumeOutboxSignal` | yes | yes | yes |
 | `CountOutboxBacklog` | yes | yes | yes |
 | `CountQuarantinedOutbox` | yes | yes | yes |
@@ -3657,6 +3656,7 @@
 | `ReclaimStuckJobs` | yes | yes | yes |
 | `RecordDeployment` | yes | yes | yes |
 | `RecordJobNote` | yes | yes | yes |
+| `RecordJobStep` | yes | yes | yes |
 | `RegisterDefinitions` | yes | yes | yes |
 | `RegisterLedger` | yes | yes | yes |
 | `RegisterSchedules` | yes | yes | yes |

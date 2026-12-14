@@ -47,7 +47,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
         if (arm is "replay" or "failed")
         {
             var outcome = (await CompleteStepAsync(fence, succeeded: arm == "replay", 0, ct)).Outcome;
-            Assert.Equal(arm == "replay" ? CompleteJobStepOutcomeCode.Succeeded : CompleteJobStepOutcomeCode.Failed, outcome);
+            Assert.Equal(arm == "replay" ? RecordJobStepOutcomeCode.Succeeded : RecordJobStepOutcomeCode.Failed, outcome);
         }
         await PlantAsync("steps", "job_id", fence.JobId, ct);
 
@@ -59,12 +59,12 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
             case "invoke-again":
                 Assert.Equal((StartJobStepOutcomeCode.InvokeAgain, Planted), (again.Outcome, again.Version));
                 var done = await CompleteStepAsync(fence, succeeded: true, again.Version, ct);
-                Assert.Equal(CompleteJobStepOutcomeCode.Succeeded, done.Outcome);
+                Assert.Equal(RecordJobStepOutcomeCode.Succeeded, done.Outcome);
                 stored = Planted + 1;
                 break;
             case "stale":
                 var stale = await CompleteStepAsync(fence, succeeded: true, Planted - 1, ct);
-                Assert.Equal(CompleteJobStepOutcomeCode.StaleVersion, stale.Outcome);
+                Assert.Equal(RecordJobStepOutcomeCode.StaleVersion, stale.Outcome);
                 break;
             case "replay":
                 Assert.Equal((StartJobStepOutcomeCode.ReplaySuccess, Planted), (again.Outcome, again.Version));
@@ -570,11 +570,11 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
         return (job, await ExecutionFenceStaging.ExecutingAsync(Db, job.JobId, ct));
     }
 
-    private Task<CompleteJobStepResponse> CompleteStepAsync(ExecutionFence fence, bool succeeded, long version, CancellationToken ct) =>
-        Execution.CompleteJobStepAsync(
+    private Task<RecordJobStepResponse> CompleteStepAsync(ExecutionFence fence, bool succeeded, long version, CancellationToken ct) =>
+        Execution.RecordJobStepAsync(
             succeeded
-                ? new CompleteJobStepCommand(fence, StepName, true, Json, Value("done"), null, version)
-                : new CompleteJobStepCommand(fence, StepName, false, 0, null, "carrier offline", version),
+                ? new RecordJobStepCommand(fence, StepName, true, Json, Value("done"), null, version)
+                : new RecordJobStepCommand(fence, StepName, false, 0, null, "carrier offline", version),
             ct
         );
 

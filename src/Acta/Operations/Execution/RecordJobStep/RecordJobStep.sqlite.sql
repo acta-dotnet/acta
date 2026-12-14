@@ -1,5 +1,5 @@
 -- The step changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence").
-SELECT ACTA_ERROR('ACTA:EXECUTION_FENCED:complete_job_step: the job is no longer executing this attempt.')
+SELECT ACTA_ERROR('ACTA:EXECUTION_FENCED:record_job_step: the job is no longer executing this attempt.')
 WHERE NOT EXISTS (
     SELECT 1
     FROM {{schema}}.jobs_state r
@@ -24,7 +24,7 @@ WHERE job_id = @p_job_id AND step_name = @p_step_name AND version = @p_version;
 
 SELECT
     CASE
-        WHEN CHANGES() = 0 THEN 4 /* CompleteJobStepOutcomeCode.StaleVersion */
-        WHEN @p_succeeded THEN 1 /* CompleteJobStepOutcomeCode.Succeeded */
-        ELSE 3 /* CompleteJobStepOutcomeCode.Failed */
+        WHEN CHANGES() = 0 THEN 4 /* RecordJobStepOutcomeCode.StaleVersion */
+        WHEN @p_succeeded THEN 1 /* RecordJobStepOutcomeCode.Succeeded */
+        ELSE 3 /* RecordJobStepOutcomeCode.Failed */
     END AS outcome_code;

@@ -77,7 +77,7 @@ public sealed class StartJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var job = await EnqueueAsync(ct);
         var first = await Execution.StartJobStepAsync(job, StepName, atMostOnce: false, ct);
-        Assert.Equal(CompleteJobStepOutcomeCode.Succeeded, (await CompleteAsync(job, succeeded: true, first.Version, ct)).Outcome);
+        Assert.Equal(RecordJobStepOutcomeCode.Succeeded, (await CompleteAsync(job, succeeded: true, first.Version, ct)).Outcome);
         var stored = await ReadStepAsync(job, ct);
 
         var replay = await Execution.StartJobStepAsync(job, StepName, atMostOnce: false, ct);
@@ -94,7 +94,7 @@ public sealed class StartJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var job = await EnqueueAsync(ct);
         var first = await Execution.StartJobStepAsync(job, StepName, atMostOnce: true, ct);
-        Assert.Equal(CompleteJobStepOutcomeCode.Failed, (await CompleteAsync(job, succeeded: false, first.Version, ct)).Outcome);
+        Assert.Equal(RecordJobStepOutcomeCode.Failed, (await CompleteAsync(job, succeeded: false, first.Version, ct)).Outcome);
 
         for (var entry = 0; entry < 2; entry++)
         {
@@ -116,11 +116,11 @@ public sealed class StartJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, J
             ct
         );
 
-    private Task<CompleteJobStepResponse> CompleteAsync(ExecutionFence job, bool succeeded, long version, CancellationToken ct) =>
-        Execution.CompleteJobStepAsync(
+    private Task<RecordJobStepResponse> CompleteAsync(ExecutionFence job, bool succeeded, long version, CancellationToken ct) =>
+        Execution.RecordJobStepAsync(
             succeeded
-                ? new CompleteJobStepCommand(job, StepName, true, JobPayloadFormat.Json.Id, Result, null, version)
-                : new CompleteJobStepCommand(job, StepName, false, 0, null, "card declined", version),
+                ? new RecordJobStepCommand(job, StepName, true, JobPayloadFormat.Json.Id, Result, null, version)
+                : new RecordJobStepCommand(job, StepName, false, 0, null, "card declined", version),
             ct
         );
 

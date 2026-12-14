@@ -1918,64 +1918,6 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION {{schema}}.complete_job_step(
-    p_job_id BIGINT,
-    p_execution_number BIGINT,
-    p_leased_by_worker_id INT4,
-    p_step_name VARCHAR,
-    p_succeeded BOOLEAN,
-    p_result_format_id SMALLINT,
-    p_result BYTEA,
-    p_failure_message VARCHAR,
-    p_version BIGINT
-)
-RETURNS TABLE (
-    outcome_code SMALLINT
-)
-LANGUAGE plpgsql
-AS $$
-DECLARE
-    v_now TIMESTAMPTZ := now();
-    v_executing INT4;
-    v_updated INT4;
-BEGIN
-    -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
-    -- (docs/sql-internals.md, "Execution fence").
-    SELECT 1 INTO v_executing
-    FROM {{schema}}.jobs_state r
-    WHERE
-        r.job_id = p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
-        AND r.execution_number = p_execution_number
-        AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
-    FOR SHARE;
-
-    IF v_executing IS NULL THEN
-        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:complete_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
-            USING ERRCODE = 'P0001';
-    END IF;
-
-    -- Only an at-most-once body records a failure, and the failure ends the step Failed.
-    UPDATE {{schema}}.steps a
-    SET
-        step_status_code = CASE WHEN p_succeeded THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
-        result_format_id = p_result_format_id,
-        result = p_result,
-        failure_message = p_failure_message,
-        recorded_execution_number = p_execution_number,
-        modified_at_utc = v_now,
-        version = a.version + 1
-    WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version
-    RETURNING 1 INTO v_updated;
-
-    RETURN QUERY SELECT CASE
-        WHEN v_updated IS NULL THEN 4 /* CompleteJobStepOutcomeCode.StaleVersion */
-        WHEN p_succeeded THEN 1 /* CompleteJobStepOutcomeCode.Succeeded */
-        ELSE 3 /* CompleteJobStepOutcomeCode.Failed */
-    END::SMALLINT;
-END;
-$$;
-
 -- Only p_namespace_name and p_job_name are required; other params default (p_job_ref is server-generated
 -- when omitted; p_input_format_id defaults json/none by input presence). Parameter ORDER is fixed:
 -- the provider store invokes this function positionally.
@@ -4292,6 +4234,64 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION {{schema}}.record_job_step(
+    p_job_id BIGINT,
+    p_execution_number BIGINT,
+    p_leased_by_worker_id INT4,
+    p_step_name VARCHAR,
+    p_succeeded BOOLEAN,
+    p_result_format_id SMALLINT,
+    p_result BYTEA,
+    p_failure_message VARCHAR,
+    p_version BIGINT
+)
+RETURNS TABLE (
+    outcome_code SMALLINT
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_now TIMESTAMPTZ := now();
+    v_executing INT4;
+    v_updated INT4;
+BEGIN
+    -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
+    -- (docs/sql-internals.md, "Execution fence").
+    SELECT 1 INTO v_executing
+    FROM {{schema}}.jobs_state r
+    WHERE
+        r.job_id = p_job_id
+        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.execution_number = p_execution_number
+        AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
+    FOR SHARE;
+
+    IF v_executing IS NULL THEN
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:record_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
+            USING ERRCODE = 'P0001';
+    END IF;
+
+    -- Only an at-most-once body records a failure, and the failure ends the step Failed.
+    UPDATE {{schema}}.steps a
+    SET
+        step_status_code = CASE WHEN p_succeeded THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
+        result_format_id = p_result_format_id,
+        result = p_result,
+        failure_message = p_failure_message,
+        recorded_execution_number = p_execution_number,
+        modified_at_utc = v_now,
+        version = a.version + 1
+    WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version
+    RETURNING 1 INTO v_updated;
+
+    RETURN QUERY SELECT CASE
+        WHEN v_updated IS NULL THEN 4 /* RecordJobStepOutcomeCode.StaleVersion */
+        WHEN p_succeeded THEN 1 /* RecordJobStepOutcomeCode.Succeeded */
+        ELSE 3 /* RecordJobStepOutcomeCode.Failed */
+    END::SMALLINT;
+END;
+$$;
+
 -- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job the next
 -- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
 -- refuses keeps its turn row, moved to the instant the start state next allows.
@@ -4591,7 +4591,7 @@ BEGIN
             0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     ELSIF p_at_most_once THEN
         -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
-        -- the pending row but before complete_job_step. Do not re-invoke; terminalize the row Interrupted
+        -- the pending row but before record_job_step. Do not re-invoke; terminalize the row Interrupted
         -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
         UPDATE {{schema}}.steps a
         SET
@@ -5204,5 +5204,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261213181950_init', {{content_hash}})
+VALUES ('M20261214125750_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

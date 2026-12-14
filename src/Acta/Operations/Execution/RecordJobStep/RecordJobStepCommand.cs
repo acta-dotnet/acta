@@ -1,10 +1,10 @@
 namespace Acta;
 
 /// <summary>
-/// Validated <c>complete_job_step</c> inputs: the attempt's fence and the step's name, the outcome and result payload,
+/// Validated <c>record_job_step</c> inputs: the attempt's fence and the step's name, the outcome and result payload,
 /// the failure of an at-most-once body, and the completion CAS token <c>ExpectedVersion</c>.
 /// </summary>
-internal sealed class CompleteJobStepCommand
+internal sealed class RecordJobStepCommand
 {
     public readonly ExecutionFence Fence;
     public readonly string Name;
@@ -14,7 +14,7 @@ internal sealed class CompleteJobStepCommand
     public readonly string? FailureMessage;
     public readonly long ExpectedVersion;
 
-    public CompleteJobStepCommand(
+    public RecordJobStepCommand(
         ExecutionFence Fence,
         string Name,
         bool Succeeded,

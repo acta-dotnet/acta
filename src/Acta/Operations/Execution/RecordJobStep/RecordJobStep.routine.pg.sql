@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION {{schema}}.complete_job_step(
+CREATE OR REPLACE FUNCTION {{schema}}.record_job_step(
     p_job_id BIGINT,
     p_execution_number BIGINT,
     p_leased_by_worker_id INT4,
@@ -31,7 +31,7 @@ BEGIN
     FOR SHARE;
 
     IF v_executing IS NULL THEN
-        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:complete_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:record_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
 
@@ -49,9 +49,9 @@ BEGIN
     RETURNING 1 INTO v_updated;
 
     RETURN QUERY SELECT CASE
-        WHEN v_updated IS NULL THEN 4 /* CompleteJobStepOutcomeCode.StaleVersion */
-        WHEN p_succeeded THEN 1 /* CompleteJobStepOutcomeCode.Succeeded */
-        ELSE 3 /* CompleteJobStepOutcomeCode.Failed */
+        WHEN v_updated IS NULL THEN 4 /* RecordJobStepOutcomeCode.StaleVersion */
+        WHEN p_succeeded THEN 1 /* RecordJobStepOutcomeCode.Succeeded */
+        ELSE 3 /* RecordJobStepOutcomeCode.Failed */
     END::SMALLINT;
 END;
 $$;

@@ -34,7 +34,7 @@ public sealed class RuntimeJobContextCancellationTests
         );
 
         Assert.True(entered);
-        Assert.DoesNotContain(db.Calls, call => call.Stem == "CompleteJobStep");
+        Assert.DoesNotContain(db.Calls, call => call.Stem == "RecordJobStep");
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class RuntimeJobContextCancellationTests
 
         Assert.IsType<OperationCanceledException>(failed.InnerException);
         Assert.False(attempt.IsCancellationRequested);
-        var completion = Assert.Single(db.Calls, call => call.Stem == "CompleteJobStep");
+        var completion = Assert.Single(db.Calls, call => call.Stem == "RecordJobStep");
         Assert.False(completion.Get(ActaSchema.Sql.StepSucceeded));
     }
 
@@ -82,7 +82,7 @@ public sealed class RuntimeJobContextCancellationTests
                             FailureMessage: null,
                             StartedExecutionNumber: 1
                         ),
-                        "CompleteJobStep" => new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Succeeded),
+                        "RecordJobStep" => new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded),
                         _ => throw new NotSupportedException(call.Stem),
                     }
                 );
@@ -93,7 +93,7 @@ public sealed class RuntimeJobContextCancellationTests
 
         await ctx.RunStepAsync("late-step", step => attempt.CancelAsync(), atMostOnce: true);
 
-        var completion = Assert.Single(db.Calls, call => call.Stem == "CompleteJobStep");
+        var completion = Assert.Single(db.Calls, call => call.Stem == "RecordJobStep");
         Assert.True(completion.Get(ActaSchema.Sql.StepSucceeded));
     }
 
@@ -216,8 +216,8 @@ public sealed class RuntimeJobContextCancellationTests
                             FailureMessage: null,
                             StartedExecutionNumber: 2
                         );
-                    case "CompleteJobStep":
-                        return new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Succeeded);
+                    case "RecordJobStep":
+                        return new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded);
                     default:
                         throw new NotSupportedException(call.Stem);
                 }
@@ -369,7 +369,7 @@ public sealed class RuntimeJobContextCancellationTests
             inFlightJob: inFlightJob
         );
 
-    // StartJobStep yields an Invoke decision so the body runs; CompleteJobStep records what the body ended in.
+    // StartJobStep yields an Invoke decision so the body runs; RecordJobStep records what the body ended in.
     private static ScriptedSession StepSession() =>
         new(call =>
             call.Stem switch
@@ -382,7 +382,7 @@ public sealed class RuntimeJobContextCancellationTests
                     FailureMessage: null,
                     StartedExecutionNumber: 1
                 ),
-                "CompleteJobStep" => new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Failed),
+                "RecordJobStep" => new RecordJobStepResponse(RecordJobStepOutcomeCode.Failed),
                 _ => throw new NotSupportedException(call.Stem),
             }
         );

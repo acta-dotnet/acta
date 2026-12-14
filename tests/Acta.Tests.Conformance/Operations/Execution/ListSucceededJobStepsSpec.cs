@@ -52,8 +52,8 @@ public sealed class ListSucceededJobStepsSpec : ActaRuntimeTestBase<ConformanceF
         await attempt.Ctx.RunStepAsync("done-void", _ => Task.CompletedTask);
         await Execution.StartJobStepAsync(attempt.Fence, "still-pending", atMostOnce: false, ct);
         var failStart = await Execution.StartJobStepAsync(attempt.Fence, "failed-step", atMostOnce: true, ct);
-        await Execution.CompleteJobStepAsync(
-            new CompleteJobStepCommand(attempt.Fence, "failed-step", Succeeded: false, 0, null, "boom", failStart.Version),
+        await Execution.RecordJobStepAsync(
+            new RecordJobStepCommand(attempt.Fence, "failed-step", Succeeded: false, 0, null, "boom", failStart.Version),
             ct
         );
         Assert.Equal("foreign", await otherAttempt.Ctx.RunStepAsync("done-typed", _ => Task.FromResult("foreign")));

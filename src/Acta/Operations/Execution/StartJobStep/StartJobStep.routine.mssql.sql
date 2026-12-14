@@ -88,7 +88,7 @@ BEGIN
         ELSE IF @p_at_most_once = 1
             BEGIN
             -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
-            -- the pending row but before complete_job_step. Do not re-invoke; terminalize the row Interrupted
+            -- the pending row but before record_job_step. Do not re-invoke; terminalize the row Interrupted
             -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
                 UPDATE {{schema}}.steps
                 SET

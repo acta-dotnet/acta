@@ -440,7 +440,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
             );
         }
 
-        // complete_job_step writes the status and the result together, so a Succeeded row can never be moved
+        // record_job_step writes the status and the result together, so a Succeeded row can never be moved
         // off that status while the result stays behind.
         await Assert.ThrowsAnyAsync<DbException>(() => SetStepStatusAsync(enq.JobId, "result-succeeded", StepStatusCode.Failed, ct));
     }

@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261213181950_init has no upgrade path: provision a new one.
+-- init migration other than M20261214125750_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL) or
 -- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB). On CockroachDB, run schema-cockroach.sql instead.
@@ -50,14 +50,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261213181950_init')
+        WHERE name NOT IN ('M20261214125750_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261213181950_init =====
+-- ===== BEGIN M20261214125750_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -1975,64 +1975,6 @@ BEGIN
         WHERE r.job_id = c.job_id
         OFFSET 0
     ) r ON true;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION acta.complete_job_step(
-    p_job_id BIGINT,
-    p_execution_number BIGINT,
-    p_leased_by_worker_id INT4,
-    p_step_name VARCHAR,
-    p_succeeded BOOLEAN,
-    p_result_format_id SMALLINT,
-    p_result BYTEA,
-    p_failure_message VARCHAR,
-    p_version BIGINT
-)
-RETURNS TABLE (
-    outcome_code SMALLINT
-)
-LANGUAGE plpgsql
-AS $$
-DECLARE
-    v_now TIMESTAMPTZ := now();
-    v_executing INT4;
-    v_updated INT4;
-BEGIN
-    -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
-    -- (docs/sql-internals.md, "Execution fence").
-    SELECT 1 INTO v_executing
-    FROM acta.jobs_state r
-    WHERE
-        r.job_id = p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
-        AND r.execution_number = p_execution_number
-        AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
-    FOR SHARE;
-
-    IF v_executing IS NULL THEN
-        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:complete_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
-            USING ERRCODE = 'P0001';
-    END IF;
-
-    -- Only an at-most-once body records a failure, and the failure ends the step Failed.
-    UPDATE acta.steps a
-    SET
-        step_status_code = CASE WHEN p_succeeded THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
-        result_format_id = p_result_format_id,
-        result = p_result,
-        failure_message = p_failure_message,
-        recorded_execution_number = p_execution_number,
-        modified_at_utc = v_now,
-        version = a.version + 1
-    WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version
-    RETURNING 1 INTO v_updated;
-
-    RETURN QUERY SELECT CASE
-        WHEN v_updated IS NULL THEN 4 /* CompleteJobStepOutcomeCode.StaleVersion */
-        WHEN p_succeeded THEN 1 /* CompleteJobStepOutcomeCode.Succeeded */
-        ELSE 3 /* CompleteJobStepOutcomeCode.Failed */
-    END::SMALLINT;
 END;
 $$;
 
@@ -4352,6 +4294,64 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION acta.record_job_step(
+    p_job_id BIGINT,
+    p_execution_number BIGINT,
+    p_leased_by_worker_id INT4,
+    p_step_name VARCHAR,
+    p_succeeded BOOLEAN,
+    p_result_format_id SMALLINT,
+    p_result BYTEA,
+    p_failure_message VARCHAR,
+    p_version BIGINT
+)
+RETURNS TABLE (
+    outcome_code SMALLINT
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_now TIMESTAMPTZ := now();
+    v_executing INT4;
+    v_updated INT4;
+BEGIN
+    -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
+    -- (docs/sql-internals.md, "Execution fence").
+    SELECT 1 INTO v_executing
+    FROM acta.jobs_state r
+    WHERE
+        r.job_id = p_job_id
+        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.execution_number = p_execution_number
+        AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
+    FOR SHARE;
+
+    IF v_executing IS NULL THEN
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:record_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
+            USING ERRCODE = 'P0001';
+    END IF;
+
+    -- Only an at-most-once body records a failure, and the failure ends the step Failed.
+    UPDATE acta.steps a
+    SET
+        step_status_code = CASE WHEN p_succeeded THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
+        result_format_id = p_result_format_id,
+        result = p_result,
+        failure_message = p_failure_message,
+        recorded_execution_number = p_execution_number,
+        modified_at_utc = v_now,
+        version = a.version + 1
+    WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version
+    RETURNING 1 INTO v_updated;
+
+    RETURN QUERY SELECT CASE
+        WHEN v_updated IS NULL THEN 4 /* RecordJobStepOutcomeCode.StaleVersion */
+        WHEN p_succeeded THEN 1 /* RecordJobStepOutcomeCode.Succeeded */
+        ELSE 3 /* RecordJobStepOutcomeCode.Failed */
+    END::SMALLINT;
+END;
+$$;
+
 -- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job the next
 -- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
 -- refuses keeps its turn row, moved to the instant the start state next allows.
@@ -4651,7 +4651,7 @@ BEGIN
             0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     ELSIF p_at_most_once THEN
         -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
-        -- the pending row but before complete_job_step. Do not re-invoke; terminalize the row Interrupted
+        -- the pending row but before record_job_step. Do not re-invoke; terminalize the row Interrupted
         -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
         UPDATE acta.steps a
         SET
@@ -5264,10 +5264,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261213181950_init', NULL)
+VALUES ('M20261214125750_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261213181950_init =====
+-- ===== END M20261214125750_init =====
 
 -- ===== native PostgreSQL storage tuning (fillfactor and autovacuum) =====
 DO $$

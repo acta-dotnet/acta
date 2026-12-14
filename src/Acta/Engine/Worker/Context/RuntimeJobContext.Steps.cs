@@ -322,8 +322,8 @@ internal sealed partial class RuntimeJobContext
             ActaLog.ResultOverCap(_log, JobName, JobRef.ToString(), $"step '{name}': {size} bytes, cap {maxInlinePayloadBytes} bytes");
         }
 
-        var success = await CompleteJobStepAsync(
-            new CompleteJobStepCommand(
+        var success = await RecordJobStepAsync(
+            new RecordJobStepCommand(
                 Fence,
                 name,
                 Succeeded: true,
@@ -337,7 +337,7 @@ internal sealed partial class RuntimeJobContext
             HardStopToken
         );
 
-        if (success.Outcome == CompleteJobStepOutcomeCode.StaleVersion)
+        if (success.Outcome == RecordJobStepOutcomeCode.StaleVersion)
         {
             throw new StepOwnershipLostException(name);
         }
@@ -352,19 +352,19 @@ internal sealed partial class RuntimeJobContext
         }
     }
 
-    private Task<CompleteJobStepResponse> CompleteJobStepAsync(CompleteJobStepCommand command, CancellationToken ct) =>
-        FencedAsync(() => executionStore.CompleteJobStepAsync(command, ct));
+    private Task<RecordJobStepResponse> RecordJobStepAsync(RecordJobStepCommand command, CancellationToken ct) =>
+        FencedAsync(() => executionStore.RecordJobStepAsync(command, ct));
 
     /// <summary>Records an at-most-once body's failure terminal and answers the exception its call throws.</summary>
     private async Task<StepFailedException> RecordFailureAsync(string name, long version, Exception cause, CancellationToken ct)
     {
         var message = cause.FailureText().Truncate(ActaTextLimits.StepFailureMessage);
-        var failure = await CompleteJobStepAsync(
-            new CompleteJobStepCommand(Fence, name, Succeeded: false, ResultFormatId: 0, Result: null, message, version),
+        var failure = await RecordJobStepAsync(
+            new RecordJobStepCommand(Fence, name, Succeeded: false, ResultFormatId: 0, Result: null, message, version),
             ct
         );
 
-        if (failure.Outcome == CompleteJobStepOutcomeCode.StaleVersion)
+        if (failure.Outcome == RecordJobStepOutcomeCode.StaleVersion)
         {
             throw new StepOwnershipLostException(name);
         }

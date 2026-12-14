@@ -1,4 +1,4 @@
-CREATE OR ALTER PROCEDURE {{schema}}.complete_job_step
+CREATE OR ALTER PROCEDURE {{schema}}.record_job_step
     @p_job_id BIGINT,
     @p_execution_number BIGINT,
     @p_leased_by_worker_id INT,
@@ -32,7 +32,7 @@ BEGIN
                 AND r.execution_number = @p_execution_number
                 AND r.leased_by_worker_id = @p_leased_by_worker_id
         )
-            THROW 50012, 'ACTA:EXECUTION_FENCED:complete_job_step: the job is no longer executing this attempt.', 1;
+            THROW 50012, 'ACTA:EXECUTION_FENCED:record_job_step: the job is no longer executing this attempt.', 1;
 
         -- Only an at-most-once body records a failure, and the failure ends the step Failed.
         UPDATE {{schema}}.steps
@@ -47,11 +47,11 @@ BEGIN
         WHERE job_id = @p_job_id AND step_name = @p_step_name AND version = @p_version;
 
         IF @@ROWCOUNT = 0
-            SET @outcome = 4 /* CompleteJobStepOutcomeCode.StaleVersion */;
+            SET @outcome = 4 /* RecordJobStepOutcomeCode.StaleVersion */;
         ELSE IF @p_succeeded = 1
-            SET @outcome = 1 /* CompleteJobStepOutcomeCode.Succeeded */;
+            SET @outcome = 1 /* RecordJobStepOutcomeCode.Succeeded */;
         ELSE
-            SET @outcome = 3 /* CompleteJobStepOutcomeCode.Failed */;
+            SET @outcome = 3 /* RecordJobStepOutcomeCode.Failed */;
 
         SELECT @outcome AS outcome_code;
 

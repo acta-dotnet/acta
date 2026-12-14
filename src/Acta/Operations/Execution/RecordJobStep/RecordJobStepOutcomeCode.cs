@@ -1,9 +1,9 @@
 namespace Acta;
 
 /// <summary>
-/// Routine outcome for one <c>complete_job_step</c> call; mirrors the SQL <c>outcome_code</c>.
+/// Routine outcome for one <c>record_job_step</c> call; mirrors the SQL <c>outcome_code</c>.
 /// </summary>
-internal enum CompleteJobStepOutcomeCode : byte
+internal enum RecordJobStepOutcomeCode : byte
 {
     /// <summary>Body succeeded; the step is terminal <c>Succeeded</c> with the stored result.</summary>
     Succeeded = 1,

@@ -11,7 +11,7 @@ internal sealed class ExecutionOperations(
     CompleteExecutionsHandler completeExecutions,
     ReclaimStuckJobsHandler reclaimStuckJobs,
     StartJobStepHandler startJobStep,
-    CompleteJobStepHandler completeJobStep,
+    RecordJobStepHandler recordJobStep,
     AccessJobCheckpointHandler accessJobCheckpoint,
     RecordJobNoteHandler recordJobNote,
     ListChildJobIdsHandler listChildJobIds,
@@ -80,8 +80,8 @@ internal sealed class ExecutionOperations(
     /// Records an invoked step's outcome (store the result and mark Succeeded, or mark an at-most-once body's
     /// failure Failed), guarded by the <c>ExpectedVersion</c> CAS.
     /// </summary>
-    public Task<CompleteJobStepResponse> CompleteJobStepAsync(CompleteJobStepCommand command, CancellationToken ct) =>
-        completeJobStep.HandleAsync(command, ct);
+    public Task<RecordJobStepResponse> RecordJobStepAsync(RecordJobStepCommand command, CancellationToken ct) =>
+        recordJobStep.HandleAsync(command, ct);
 
     /// <summary>
     /// The one generic CRUD call over a <c>checkpoints</c> row, dispatched by

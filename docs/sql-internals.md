@@ -491,7 +491,7 @@ out its last one as any other worker's would.
   its rows after the awaiting attempt lost the job, so the read that follows the cancel's own lock sees the loss. What
   stays open is the instant between that read and the commit.
 - Fenced: `access_job_checkpoint` Set, GetOrSet, and Delete (variables, progress, a group wait's deadline),
-  `arm_or_consume_job_sleep_timer`, `wait_job_signal` (signals and child latches), `start_job_step`, `complete_job_step`,
+  `arm_or_consume_job_sleep_timer`, `wait_job_signal` (signals and child latches), `start_job_step`, `record_job_step`,
   `RecordJobNote`, `ResetJobState`, `RaiseAlert` and `ResolveAlert` (a handler's manual alerts), `AcquireLock` (a
   handler's explicit distributed locks), `enqueue_job` and `enqueue_jobs` for children a parent's handler starts, and
   `CancelJob` for every node of a timed-out child's subtree: the wait that expired was fenced, but the attempt can lose
@@ -504,7 +504,7 @@ out its last one as any other worker's would.
   answer that they wrote nothing (`ResetJobState.sqlite.sql` raises `ACTA:EXECUTION_FENCED:` through `ACTA_ERROR` so
   the inline batch aborts before its event insert and deletes). The context then marks the attempt fenced, cancels its
   token, and refuses its later writes without a round trip, and the executor ends the attempt as it ends a lost lease:
-  no completion and no retry charged. `complete_job_step`'s version check stays as a second guard.
+  no completion and no retry charged. `record_job_step`'s version check stays as a second guard.
 
 ### A read after a lock
 

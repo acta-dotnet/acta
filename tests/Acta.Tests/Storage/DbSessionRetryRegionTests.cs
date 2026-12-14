@@ -13,7 +13,7 @@ namespace Acta.Tests.Storage;
 /// Unit tests for the boundary of <c>DbSession</c>'s transient-retry region. The retry covers open,
 /// begin, bind, and execute; commit and teardown sit outside it. A transient raised once the batch has
 /// landed must therefore surface rather than replay the batch against rows it already changed - the
-/// shape that turned a committed <c>complete_job_step</c> into a spurious lost CAS. A statement batch's
+/// shape that turned a committed <c>record_job_step</c> into a spurious lost CAS. A statement batch's
 /// transaction block commits inside the retry instead, as the server's own commit of the batch does.
 /// Driven through fake ADO.NET objects because no real provider lets a commit be made to fail on demand.
 /// </summary>
@@ -23,7 +23,7 @@ public class DbSessionRetryRegionTests
 
     private sealed class LostConnectionException : Exception { }
 
-    private static readonly StoreCommand Command = new("CompleteJobStep");
+    private static readonly StoreCommand Command = new("RecordJobStep");
     private static readonly StoreCommand InlineCommand = new("ClaimOutbox");
 
     private static DbSession NewSession(ISqlDialect dialect, int retryAttempts = 5, ILogger<DbSession>? log = null) =>

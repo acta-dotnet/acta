@@ -85,7 +85,7 @@ public sealed class ResultCeilingTests
                     FailureMessage: null,
                     StartedExecutionNumber: 1
                 ),
-                "CompleteJobStep" => new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Succeeded),
+                "RecordJobStep" => new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded),
                 _ => throw new NotSupportedException(call.Stem),
             }
         );
@@ -96,14 +96,14 @@ public sealed class ResultCeilingTests
         if (bytes <= ceiling)
         {
             Assert.Equal(value, await ctx.RunStepAsync("sized", step => Task.FromResult(value)));
-            Assert.Contains(session.Calls, call => call.Stem == "CompleteJobStep");
+            Assert.Contains(session.Calls, call => call.Stem == "RecordJobStep");
             AssertWarnsOnlyPastTheCap(log, cap, bytes, $"step 'sized': {bytes} bytes, cap {cap} bytes");
         }
         else
         {
             var failed = await Assert.ThrowsAsync<StepFailedException>(() => ctx.RunStepAsync("sized", step => Task.FromResult(value)));
             Assert.Contains($"{bytes} bytes, over the {ceiling}-byte ceiling", failed.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain(session.Calls, call => call.Stem == "CompleteJobStep");
+            Assert.DoesNotContain(session.Calls, call => call.Stem == "RecordJobStep");
             Assert.Empty(log.Warnings);
         }
     }

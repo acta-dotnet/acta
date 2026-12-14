@@ -335,7 +335,7 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<ClaimJobHandler>();
         services.TryAddSingleton<ClaimJobsHandler>();
         services.TryAddSingleton<CompleteExecutionsHandler>();
-        services.TryAddSingleton<CompleteJobStepHandler>();
+        services.TryAddSingleton<RecordJobStepHandler>();
         services.TryAddSingleton<ListChildJobIdsHandler>();
         services.TryAddSingleton<ListChildJobsByNameHandler>();
         services.TryAddSingleton<ListJobChildLatchesHandler>();

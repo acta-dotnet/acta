@@ -11,13 +11,13 @@ namespace Acta.Tests.Execution;
 /// Drives one real attempt end to end through <see cref="WorkerExecutor.ExecuteAsync"/> and
 /// <see cref="WorkerFinalizer.FinalizeAsync"/> over the real execution and lock groups on scripted sessions: the
 /// start CAS, a handler that runs one durable step, and the completion CAS. The script says what
-/// <c>complete_job_step</c> and <c>complete_executions</c> answer, and the harness
+/// <c>record_job_step</c> and <c>complete_executions</c> answer, and the harness
 /// keeps every <see cref="BoundCompletion"/> the runner bound plus the subset the scripted CAS applied, so
 /// a test can assert on the completion shape rather than on a database. Reusable for executor unit tests;
 /// add scripted knobs here, not per test.
 /// </summary>
 internal sealed class WorkerExecutorHarness(
-    CompleteJobStepOutcomeCode stepOutcome = CompleteJobStepOutcomeCode.Succeeded,
+    RecordJobStepOutcomeCode stepOutcome = RecordJobStepOutcomeCode.Succeeded,
     CompleteExecutionsAction completionAction = CompleteExecutionsAction.Completed,
     bool cancelAttemptOnStepCompletion = false,
     int maxAttempts = 3,
@@ -136,7 +136,7 @@ internal sealed class WorkerExecutorHarness(
 
     /// <summary>
     /// Runs one attempt. The default handler invokes <c>ctx.RunStepAsync</c> once with a body that
-    /// succeeds, so the scripted <c>complete_job_step</c> answer is what decides the outcome.
+    /// succeeds, so the scripted <c>record_job_step</c> answer is what decides the outcome.
     /// </summary>
     public async Task<RunOnceStatus> RunAsync(Func<JobContext, CancellationToken, Task>? handler = null)
     {
@@ -354,7 +354,7 @@ internal sealed class WorkerExecutorHarness(
     // visible rather than silent.
     /// <summary>A set <c>replayedStepResult</c> is what <c>start_job_step</c> answers: the step already succeeded with those JSON bytes.</summary>
     private sealed class ScriptedExecutionStore(
-        CompleteJobStepOutcomeCode stepOutcome,
+        RecordJobStepOutcomeCode stepOutcome,
         CompleteExecutionsAction completionAction,
         JobStatusCode unmatchedRowStatus,
         byte[]? replayedStepResult
@@ -374,7 +374,7 @@ internal sealed class WorkerExecutorHarness(
         public IReadOnlyList<BoundCompletion> Applied => _applied;
         public IReadOnlyList<string> StartedSteps => _startedSteps;
 
-        // Fires as complete_job_step answers, so a test can model the heartbeat cancelling the attempt
+        // Fires as record_job_step answers, so a test can model the heartbeat cancelling the attempt
         // token the instant the slot is proven stolen.
         public Action? OnStepCompletion { get; set; }
 
@@ -384,7 +384,7 @@ internal sealed class WorkerExecutorHarness(
             call.Stem switch
             {
                 "StartJobStep" => StartJobStep(call.Get(ActaSchema.Step.StepName)),
-                "CompleteJobStep" => CompleteJobStep(),
+                "RecordJobStep" => RecordJobStep(),
                 "CompleteExecutions" => BoundCompletion.Read(call).Select(Complete).ToList(),
                 // The deadline path cancels descendants, and a harness job has none.
                 "ListChildJobIds" => Array.Empty<long>(),
@@ -417,10 +417,10 @@ internal sealed class WorkerExecutorHarness(
                 );
         }
 
-        private CompleteJobStepResponse CompleteJobStep()
+        private RecordJobStepResponse RecordJobStep()
         {
             OnStepCompletion?.Invoke();
-            return new CompleteJobStepResponse(stepOutcome);
+            return new RecordJobStepResponse(stepOutcome);
         }
 
         private CompleteExecutionsRow Complete(BoundCompletion completion)

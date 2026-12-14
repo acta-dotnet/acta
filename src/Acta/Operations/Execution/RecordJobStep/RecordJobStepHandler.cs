@@ -1,12 +1,12 @@
 namespace Acta;
 
-/// <summary><see cref="ExecutionOperations.CompleteJobStepAsync"/>: one routine call records the outcome and answers its decision.</summary>
-internal sealed class CompleteJobStepHandler(IDbSession session)
+/// <summary><see cref="ExecutionOperations.RecordJobStepAsync"/>: one routine call records the outcome and answers its decision.</summary>
+internal sealed class RecordJobStepHandler(IDbSession session)
 {
-    public Task<CompleteJobStepResponse> HandleAsync(CompleteJobStepCommand command, CancellationToken ct) =>
+    public Task<RecordJobStepResponse> HandleAsync(RecordJobStepCommand command, CancellationToken ct) =>
         ExecutionFencedException.TranslateAsync(
             session.ExecuteOneAsync(
-                new StoreCommand("CompleteJobStep"),
+                new StoreCommand("RecordJobStep"),
                 cmd =>
                 {
                     cmd.Add(session.Dialect, ActaSchema.Step.JobId, command.Fence.JobId);
@@ -19,7 +19,7 @@ internal sealed class CompleteJobStepHandler(IDbSession session)
                     cmd.Add(session.Dialect, ActaSchema.Step.FailureMessage, command.FailureMessage);
                     cmd.Add(session.Dialect, ActaSchema.Step.Version, command.ExpectedVersion);
                 },
-                DbProjectionResolver.Resolve<CompleteJobStepResponse>(),
+                DbProjectionResolver.Resolve<RecordJobStepResponse>(),
                 ct
             )
         );

@@ -7,15 +7,15 @@ using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Execution;
 
-/// <summary>Conformance for <c>complete_job_step</c>, which records an invoked step's outcome under the version its start returned.</summary>
+/// <summary>Conformance for <c>record_job_step</c>, which records an invoked step's outcome under the version its start returned.</summary>
 [ConformanceSpec(
-    "complete-job-step.decision",
+    "record-job-step.decision",
     "Completing a step stores a success or fails an at-most-once step",
     Area = "Execution",
     Contract = "A step completion stores a success, fails the step on an at-most-once body's failure, and writes nothing on a stale version."
 )]
 [Deploys("add-numbers")]
-public sealed class CompleteJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<CompleteJobStepSpec>>
+public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<RecordJobStepSpec>>
 {
     private const string StepName = "ship";
     private const string Reason = "carrier offline";
@@ -32,7 +32,7 @@ public sealed class CompleteJobStepSpec : ActaRuntimeTestBase<ConformanceFixture
 
         var done = await SucceedAsync(job, start.Version, ct);
 
-        Assert.Equal(new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Succeeded), done);
+        Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded), done);
         var step = await ReadStepAsync(job, ct);
         Assert.Equal(StepStatusCode.Succeeded, step.Status);
         Assert.Equal(JobPayloadFormat.Json.Id, step.ResultFormatId);
@@ -50,7 +50,7 @@ public sealed class CompleteJobStepSpec : ActaRuntimeTestBase<ConformanceFixture
 
         var failed = await FailAsync(job, start.Version, ct);
 
-        Assert.Equal(new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Failed), failed);
+        Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.Failed), failed);
         var step = await ReadStepAsync(job, ct);
         Assert.Equal(StepStatusCode.Failed, step.Status);
         Assert.Equal(Reason, step.FailureMessage);
@@ -71,8 +71,8 @@ public sealed class CompleteJobStepSpec : ActaRuntimeTestBase<ConformanceFixture
         var success = await SucceedAsync(job, stale.Version, ct);
         var failure = await FailAsync(job, stale.Version, ct);
 
-        Assert.Equal(new CompleteJobStepResponse(CompleteJobStepOutcomeCode.StaleVersion), success);
-        Assert.Equal(new CompleteJobStepResponse(CompleteJobStepOutcomeCode.StaleVersion), failure);
+        Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.StaleVersion), success);
+        Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.StaleVersion), failure);
         var after = await ReadStepAsync(job, ct);
         Assert.Equal(StepStatusCode.Succeeded, after.Status);
         Assert.Equal(before.Version, after.Version);
@@ -88,15 +88,12 @@ public sealed class CompleteJobStepSpec : ActaRuntimeTestBase<ConformanceFixture
             ct
         );
 
-    private Task<CompleteJobStepResponse> SucceedAsync(ExecutionFence job, long version, CancellationToken ct) =>
-        Execution.CompleteJobStepAsync(
-            new CompleteJobStepCommand(job, StepName, true, JobPayloadFormat.Json.Id, Result, null, version),
-            ct
-        );
+    private Task<RecordJobStepResponse> SucceedAsync(ExecutionFence job, long version, CancellationToken ct) =>
+        Execution.RecordJobStepAsync(new RecordJobStepCommand(job, StepName, true, JobPayloadFormat.Json.Id, Result, null, version), ct);
 
-    private Task<CompleteJobStepResponse> FailAsync(ExecutionFence job, long version, CancellationToken ct) =>
-        Execution.CompleteJobStepAsync(
-            new CompleteJobStepCommand(job, StepName, Succeeded: false, ResultFormatId: 0, Result: null, Reason, version),
+    private Task<RecordJobStepResponse> FailAsync(ExecutionFence job, long version, CancellationToken ct) =>
+        Execution.RecordJobStepAsync(
+            new RecordJobStepCommand(job, StepName, Succeeded: false, ResultFormatId: 0, Result: null, Reason, version),
             ct
         );
 

@@ -41,12 +41,9 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal((StartJobStepOutcomeCode.InvokeAgain, 1L), (again.Outcome, again.StartedExecutionNumber));
         Assert.Equal((1L, (long?)null), await NumbersAsync(jobId, StepName, ct));
 
-        var done = await Execution.CompleteJobStepAsync(
-            new CompleteJobStepCommand(second, StepName, true, 0, null, null, again.Version),
-            ct
-        );
+        var done = await Execution.RecordJobStepAsync(new RecordJobStepCommand(second, StepName, true, 0, null, null, again.Version), ct);
 
-        Assert.Equal(CompleteJobStepOutcomeCode.Succeeded, done.Outcome);
+        Assert.Equal(RecordJobStepOutcomeCode.Succeeded, done.Outcome);
         Assert.Equal((1L, (long?)2), await NumbersAsync(jobId, StepName, ct));
 
         var third = await ExecutionFenceStaging.ExecutingAsync(Db, jobId, ct, executionNumber: 3);

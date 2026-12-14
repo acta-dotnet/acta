@@ -101,7 +101,7 @@ public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixt
                         release.TrySetResult();
                         return running;
                     },
-                    "complete_job_step"
+                    "record_job_step"
                 );
             case "sleep":
                 return (() => ctx.SleepAsync("nap", TimeSpan.FromHours(1)), "arm_or_consume_job_sleep_timer");

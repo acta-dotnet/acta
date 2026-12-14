@@ -2,7 +2,7 @@ namespace Acta;
 
 /// <summary>
 /// The durable outcome of one step, one row per <c>(JobId, StepName)</c>, written by <c>start_job_step</c> and
-/// <c>complete_job_step</c> behind <c>ctx.RunStepAsync</c>: inserted Pending on first run and ended Succeeded, or, for
+/// <c>record_job_step</c> behind <c>ctx.RunStepAsync</c>: inserted Pending on first run and ended Succeeded, or, for
 /// an at-most-once step, Failed or Interrupted (a job restart deletes a Failed row). <see cref="Status"/> is
 /// the success indicator, since a void step stores no result. A step retries through its job, so the row counts no
 /// attempts. Keyed by its job, as every job satellite is: concurrent steps of in-flight jobs spread over those jobs' pages.

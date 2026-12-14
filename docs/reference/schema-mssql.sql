@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261213181950_init has no upgrade path: provision a new one.
+-- init migration other than M20261214125750_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261213181950_init')
+    WHERE name NOT IN ('M20261214125750_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261213181950_init =====
+-- ===== BEGIN M20261214125750_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -2274,74 +2274,6 @@ BEGIN
         LEFT JOIN acta.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
         -- A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes.
         WHERE @p_plain = 0 OR d.job_id IS NULL;
-
-        IF @entry_trancount = 0
-            COMMIT TRANSACTION;
-    END TRY
-    BEGIN CATCH
-        IF @entry_trancount = 0 AND XACT_STATE() <> 0
-            ROLLBACK TRANSACTION;
-        THROW;
-    END CATCH;
-END;
-GO
-
-CREATE OR ALTER PROCEDURE acta.complete_job_step
-    @p_job_id BIGINT,
-    @p_execution_number BIGINT,
-    @p_leased_by_worker_id INT,
-    @p_step_name VARCHAR(128),
-    @p_succeeded BIT,
-    @p_result_format_id TINYINT,
-    @p_result VARBINARY(MAX),
-    @p_failure_message NVARCHAR(512),
-    @p_version BIGINT
-AS
-BEGIN
-    SET NOCOUNT ON;
-    SET XACT_ABORT ON;
-
-    DECLARE @entry_trancount INT = @@TRANCOUNT;
-    BEGIN TRY
-        IF @entry_trancount = 0
-            BEGIN TRANSACTION;
-
-        DECLARE @now DATETIME2(3) = SYSUTCDATETIME();
-        DECLARE @outcome SMALLINT;
-
-        -- The step changes only while this attempt holds the job's row, update-locked to commit before the step row
-        -- (docs/sql-internals.md, "Execution fence").
-        IF NOT EXISTS (
-            SELECT 1
-            FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
-            WHERE
-                r.job_id = @p_job_id
-                AND r.job_status_code = 50 /* JobStatusCode.Executing */
-                AND r.execution_number = @p_execution_number
-                AND r.leased_by_worker_id = @p_leased_by_worker_id
-        )
-            THROW 50012, 'ACTA:EXECUTION_FENCED:complete_job_step: the job is no longer executing this attempt.', 1;
-
-        -- Only an at-most-once body records a failure, and the failure ends the step Failed.
-        UPDATE acta.steps
-        SET
-            step_status_code = CASE WHEN @p_succeeded = 1 THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
-            result_format_id = @p_result_format_id,
-            result = @p_result,
-            failure_message = @p_failure_message,
-            recorded_execution_number = @p_execution_number,
-            modified_at_utc = @now,
-            version = version + 1
-        WHERE job_id = @p_job_id AND step_name = @p_step_name AND version = @p_version;
-
-        IF @@ROWCOUNT = 0
-            SET @outcome = 4 /* CompleteJobStepOutcomeCode.StaleVersion */;
-        ELSE IF @p_succeeded = 1
-            SET @outcome = 1 /* CompleteJobStepOutcomeCode.Succeeded */;
-        ELSE
-            SET @outcome = 3 /* CompleteJobStepOutcomeCode.Failed */;
-
-        SELECT @outcome AS outcome_code;
 
         IF @entry_trancount = 0
             COMMIT TRANSACTION;
@@ -4617,6 +4549,74 @@ BEGIN
 END;
 GO
 
+CREATE OR ALTER PROCEDURE acta.record_job_step
+    @p_job_id BIGINT,
+    @p_execution_number BIGINT,
+    @p_leased_by_worker_id INT,
+    @p_step_name VARCHAR(128),
+    @p_succeeded BIT,
+    @p_result_format_id TINYINT,
+    @p_result VARBINARY(MAX),
+    @p_failure_message NVARCHAR(512),
+    @p_version BIGINT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @entry_trancount INT = @@TRANCOUNT;
+    BEGIN TRY
+        IF @entry_trancount = 0
+            BEGIN TRANSACTION;
+
+        DECLARE @now DATETIME2(3) = SYSUTCDATETIME();
+        DECLARE @outcome SMALLINT;
+
+        -- The step changes only while this attempt holds the job's row, update-locked to commit before the step row
+        -- (docs/sql-internals.md, "Execution fence").
+        IF NOT EXISTS (
+            SELECT 1
+            FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
+            WHERE
+                r.job_id = @p_job_id
+                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.execution_number = @p_execution_number
+                AND r.leased_by_worker_id = @p_leased_by_worker_id
+        )
+            THROW 50012, 'ACTA:EXECUTION_FENCED:record_job_step: the job is no longer executing this attempt.', 1;
+
+        -- Only an at-most-once body records a failure, and the failure ends the step Failed.
+        UPDATE acta.steps
+        SET
+            step_status_code = CASE WHEN @p_succeeded = 1 THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
+            result_format_id = @p_result_format_id,
+            result = @p_result,
+            failure_message = @p_failure_message,
+            recorded_execution_number = @p_execution_number,
+            modified_at_utc = @now,
+            version = version + 1
+        WHERE job_id = @p_job_id AND step_name = @p_step_name AND version = @p_version;
+
+        IF @@ROWCOUNT = 0
+            SET @outcome = 4 /* RecordJobStepOutcomeCode.StaleVersion */;
+        ELSE IF @p_succeeded = 1
+            SET @outcome = 1 /* RecordJobStepOutcomeCode.Succeeded */;
+        ELSE
+            SET @outcome = 3 /* RecordJobStepOutcomeCode.Failed */;
+
+        SELECT @outcome AS outcome_code;
+
+        IF @entry_trancount = 0
+            COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @entry_trancount = 0 AND XACT_STATE() <> 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+
 -- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job the next
 -- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
 -- refuses keeps its turn row, moved to the instant the start state next allows.
@@ -4917,7 +4917,7 @@ BEGIN
         ELSE IF @p_at_most_once = 1
             BEGIN
             -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
-            -- the pending row but before complete_job_step. Do not re-invoke; terminalize the row Interrupted
+            -- the pending row but before record_job_step. Do not re-invoke; terminalize the row Interrupted
             -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
                 UPDATE acta.steps
                 SET
@@ -5592,11 +5592,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261213181950_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261214125750_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261213181950_init', NULL);
+VALUES ('M20261214125750_init', NULL);
 GO
--- ===== END M20261213181950_init =====
+-- ===== END M20261214125750_init =====
 GO
 COMMIT TRANSACTION;
 GO

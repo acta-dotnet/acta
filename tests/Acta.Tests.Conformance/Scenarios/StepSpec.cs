@@ -183,7 +183,7 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
     }
 
     [Fact(DisplayName = "A step started twice at one version completes once, and the later completion reports StaleVersion")]
-    public async Task CompleteJobStep_returns_stale_version_when_the_step_was_started_twice()
+    public async Task RecordJobStep_returns_stale_version_when_the_step_was_started_twice()
     {
         var ct = TestContext.Current.CancellationToken;
         var store = Services.GetRequiredService<ExecutionOperations>();
@@ -198,19 +198,19 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         Assert.Equal(StartJobStepOutcomeCode.Invoke, first.Outcome);
         Assert.Equal(StartJobStepOutcomeCode.InvokeAgain, second.Outcome);
         Assert.Equal(first.Version, second.Version);
-        Assert.Equal(CompleteJobStepOutcomeCode.Succeeded, (await store.CompleteJobStepAsync(Success(job, first.Version), ct)).Outcome);
+        Assert.Equal(RecordJobStepOutcomeCode.Succeeded, (await store.RecordJobStepAsync(Success(job, first.Version), ct)).Outcome);
 
         // The later completion carries the version the step has moved past: it loses the CAS, not a phantom success.
-        var stale = await store.CompleteJobStepAsync(Success(job, second.Version), ct);
+        var stale = await store.RecordJobStepAsync(Success(job, second.Version), ct);
 
-        Assert.Equal(CompleteJobStepOutcomeCode.StaleVersion, stale.Outcome);
+        Assert.Equal(RecordJobStepOutcomeCode.StaleVersion, stale.Outcome);
         var step = Assert.Single(await ReadStepsAsync(enqueued.JobId, ct));
         Assert.Equal(StepStatusCode.Succeeded, step.Status);
         Assert.Equal(first.Version + 1, step.Version);
     }
 
-    [Fact(DisplayName = "CompleteJobStep reports StaleVersion rather than throwing when the step row is absent")]
-    public async Task CompleteJobStep_returns_stale_version_when_the_step_row_is_absent()
+    [Fact(DisplayName = "RecordJobStep reports StaleVersion rather than throwing when the step row is absent")]
+    public async Task RecordJobStep_returns_stale_version_when_the_step_row_is_absent()
     {
         var ct = TestContext.Current.CancellationToken;
 
@@ -220,13 +220,13 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-basic", JobPayload.None), ct);
         var job = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct);
 
-        var outcome = await Services.GetRequiredService<ExecutionOperations>().CompleteJobStepAsync(Success(job, 1), ct);
+        var outcome = await Services.GetRequiredService<ExecutionOperations>().RecordJobStepAsync(Success(job, 1), ct);
 
-        Assert.Equal(CompleteJobStepOutcomeCode.StaleVersion, outcome.Outcome);
+        Assert.Equal(RecordJobStepOutcomeCode.StaleVersion, outcome.Outcome);
         Assert.Empty(await ReadStepsAsync(enqueued.JobId, ct));
     }
 
-    private static CompleteJobStepCommand Success(ExecutionFence job, long expectedVersion) =>
+    private static RecordJobStepCommand Success(ExecutionFence job, long expectedVersion) =>
         new(job, "compute", Succeeded: true, ResultFormatId: 0, Result: null, FailureMessage: null, ExpectedVersion: expectedVersion);
 
     private async Task<IReadOnlyList<StepEntity>> ReadStepsAsync(long jobId, CancellationToken ct)
