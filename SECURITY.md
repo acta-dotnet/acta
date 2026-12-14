@@ -25,8 +25,7 @@ the dashboard or HTTP API is exposed beyond localhost, and the smallest reproduc
 
 ## What to expect
 
-Acta has one dedicated maintainer who owns all of it, so the commitment is best-effort rather than a
-contractual SLA: acknowledgement when the report is read, an assessment of whether it is exploitable and how,
+Acta has one maintainer who owns all of it, so the commitment is best-effort, with no response time promised: acknowledgement when the report is read, an assessment of whether it is exploitable and how,
 and a fix in the next published version once confirmed. If a report turns out not to be a
 vulnerability, you will get the reasoning rather than silence.
 
@@ -53,4 +52,5 @@ Things that are **not** vulnerabilities, because they are documented design boun
   identity; it does not authorize callers or filter application data. Separate residency or blast
   radius takes separate stores or deployments. See `docs/developer-guide.md`.
 - **Job payloads are stored as supplied.** Acta does not encrypt them; a payload containing secrets
-  is readable by anyone with database access.
+  is readable by anyone with database access, unless a codec of your own encrypts it. See "Custom
+  codecs" in `docs/developer-guide.md`.

@@ -1,14 +1,14 @@
 # Release notes
 
-## 1.0.0
+## 1.0.0-rc.17
 
 Not yet released.
 
-Acta 1.0.0 freezes the data model, persisted codes, stored names, serialized payload contracts, and `/v1` HTTP API. It preserves `1.0.0-rc.16`'s `namespace Acta`, `UseActa(...)` entry points, and `*Code` enum names while delivering major throughput, latency, memory, package-size, and developer-experience improvements across PostgreSQL, SQL Server, and SQLite.
+rc.17 re-cuts the baseline once more on the way to 1.0.0, which freezes the data model, persisted codes, stored names, serialized payload contracts, and `/v1` HTTP API. It preserves `1.0.0-rc.16`'s `namespace Acta`, `UseActa(...)` entry points, and `*Code` enum names while delivering major throughput, latency, memory, package-size, and developer-experience improvements across PostgreSQL, SQL Server, and SQLite.
 
 ### What a consumer must change
 
-**Drop and reprovision any pre-1.0 release-candidate database**: 1.0.0 cuts the unified V1 baseline schema across PostgreSQL, SQL Server, and SQLite, and nothing translates an earlier release-candidate cut. From 1.0.0 forward the schema is frozen and evolves strictly through additive migrations that keep rolling deployments working.
+**Drop and reprovision any earlier release-candidate database**: rc.17 cuts a new baseline schema across PostgreSQL, SQL Server, and SQLite, and nothing translates an earlier release-candidate cut. From 1.0.0 forward the schema is frozen and evolves strictly through additive migrations that keep rolling deployments working.
 
 **Remove `Acta.Redis`**: the package is gone. Delete its package reference and the `UseRedisWakeup(...)` call. A worker learns of a job another process enqueued at its next poll, at most `JobsOptions.Advanced.SafetyPollInterval` later (1 second by default, 100 ms at the lowest); an enqueue in the worker's own process still wakes it at once. The public `IWorkerWakeup` interface stays.
 
@@ -127,7 +127,7 @@ Acta 1.0.0 freezes the data model, persisted codes, stored names, serialized pay
 
 Verified across all shipped packages (`Acta`, `Acta.Postgres`, `Acta.SqlServer`, `Acta.Sqlite`, `Acta.AspNetCore`, `Acta.Dashboard`, `Acta.EntityFrameworkCore`, `Acta.Testing`), Native AOT publish (`Anvil` and `acta-verify`), NuGet pack-and-consume (`tests/PackageSmoke/run.ps1`, including Central Package Management and zero `Acta.Generators.Internal` leakage), runnable `learn/` how-tos and testing suites, live three-database `schema-upgrade` certification, and full conformance suites across PostgreSQL, SQL Server, and SQLite (zero warnings, zero errors, zero deadlocks, zero `Acta.Emit` drift).
 
-Final `1.0.0` release-suite verification and benchmark figures will be recorded from the single `--suite release` run on the tagged commit in [`docs/reference/benchmark.md`](./reference/benchmark.md).
+The rc.17 release-suite verification and benchmark figures will be recorded from the `--suite release` run on the tagged commit in [`docs/reference/benchmark.md`](./reference/benchmark.md).
 
 ## 1.0.0-rc.16
 

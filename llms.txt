@@ -4,8 +4,8 @@
 > handlers, and their steps, waits, retries, schedules, and history are rows in the application's own PostgreSQL,
 > SQL Server, or SQLite database. There is no broker and no separate server to run.
 
-Describes Acta 1.0.0-rc.16: the packages Acta.Sqlite, Acta.Postgres, Acta.SqlServer, Acta.Dashboard, and
-Acta.AspNetCore at that version. Verified 2026-12-06. When this file and an installed package disagree, the
+Describes Acta 1.0.0-rc.17: the packages Acta.Sqlite, Acta.Postgres, Acta.SqlServer, Acta.Dashboard, and
+Acta.AspNetCore at that version. Verified 2026-12-11. When this file and an installed package disagree, the
 package wins: the compiler and `<app> jobs help` outrank this file. In an existing app, read its resolved Acta
 version first and follow the docs at that tag, github.com/acta-dotnet/acta/tree/v<version>; do not upgrade
 the app to match an example. An upgrade made on purpose applies the "What a consumer must change" items of every
@@ -222,6 +222,12 @@ public static class ShippingHandlers
 - Existing app: inspect its hosting and database first and preserve both. Add the matching
   provider package (`Acta.Postgres` / `Acta.SqlServer` / `Acta.Sqlite`) and register with the
   existing connection string; do not change the host type to add Acta. `Acta.Postgres` (`UsePostgres`) also runs on CockroachDB and YugabyteDB with automatic server detection and no separate registration (conformance on one node + 3-node failover verified locally per release; release chaos validation and the published benchmark stay on PostgreSQL, SQL Server, and SQLite). CockroachDB requires `READ COMMITTED` (`Options=-c default_transaction_isolation=read\ committed` or database/role default; startup and owned sessions refuse `SERIALIZABLE`), and YugabyteDB requires `yb_enable_read_committed_isolation = true` (default in v2025.2+) and `durable_wal_write = true`.
+- No generic host (a console tool, a desktop app, a script): start Acta with `ActaHost`.
+  `await using var acta = await ActaHost.OpenSqliteAsync("app.db", j => j.AddWorker<ShippingJobs>());` opens the
+  SQLite file, applies the schema, and runs the registered workers; `acta.Jobs` is the same `IJobs`, and disposing
+  the host drains the workers. Another provider goes through `ActaHost.StartAsync(j => j.UsePostgres(...))`, and the
+  `configureServices` argument of either registers the app's own services, logging included. Do not add a generic
+  host only to run Acta.
 - Producer and worker in the same assembly: typed `EnqueueAsync` plus `j.AddWorker<TManifest>()`, as
   above. This is the default.
 - A manifest is per namespace of a project: every `[Job]` the project puts in a namespace lands in that namespace's one
@@ -245,7 +251,10 @@ public static class ShippingHandlers
   and the job with `[Job(ShippingContract.ShipOrderJob)]`, and give the API a typed call written by hand in the
   contracts assembly: `new JobCall<ShipOrder>(new JobContract(ShippingContract.Namespace,
   ShippingContract.ShipOrderJob, JobPayloadFormat.Json), order)`. A contracts assembly has no `[Job]`, so it declares
-  no namespace.
+  no namespace. `[JobContract(ShippingContract.Namespace, ShippingContract.ShipOrderJob)]` on the input record writes that
+  call for you: the generator registers the route as the contracts assembly loads, Native AOT included, and the API
+  enqueues the bare input, `EnqueueAsync(new ShipOrder(7))`. `ResultType = typeof(...)` on the attribute declares
+  the job's result, so a read of it as another type is refused.
 - Never enable `MigrateOnStartup` outside an explicitly local or development configuration. There, startup applies the schema and writes the app's jobs and schedules, so one `dotnet run` is enough. An app that owns its SQLite file, such as a desktop tool or a single-file exe, is such a local configuration.
 - Production adds `j.AddCli()` inside `UseActa(...)` and runs `<app> jobs migrate` from a deploy step before the new build starts: it applies the schema, deploys the app's job definitions and schedules, and records the app's version. `<app> jobs deploy` does the deploy alone and needs no DDL right. A worker start writes no definition or schedule, and refuses a namespace its build's version has not deployed in.
 - Once `jobs migrate` or `jobs deploy` has deployed a namespace, a `MigrateOnStartup` start writes no definition or schedule there, on a local database too: a new or changed job then takes `jobs deploy`, or a fresh local database.
@@ -597,7 +606,11 @@ where a host set it higher, it fails the job for good. Big artifacts belong in b
 job carrying a reference: URI, checksum, size.
 
 By default an input with no data uses the `none` format, `byte[]`/`ReadOnlyMemory<byte>` use `bytes`, and every
-other input, scalars included, is JSON (`"hello"`, `42`); an explicit or custom format overrides that. A raw or
+other input, scalars included, is JSON (`"hello"`, `42`); an explicit or custom format overrides that. A codec of
+your own (MessagePack, Protobuf, compression, encryption) is one `IJobPayloadSerializer` class marked
+`[JobPayloadFormatDeclaration(140, "messagepack")]`, ids 128 to 255, registered with
+`j.AddPayloadSerializer<T>()` and named by `[Job(Format = "messagepack")]`. It covers the job's input and result;
+variables, progress and step results stay JSON. A raw or
 HTTP enqueue in the json format sends strict JSON (one value, no comments or trailing commas) or is refused.
 A JSON value binds leniently, as System.Text.Json does: a member it leaves out reads as its default, so a signal
 raised as `{"note":"ok"}` reads an enum `Verdict` as its first value. Mark a member `required` when leaving it out

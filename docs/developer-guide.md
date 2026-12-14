@@ -622,6 +622,35 @@ Task<string?> Handle(Lookup request, CancellationToken ct);
 Task<string> Handle(Lookup request, CancellationToken ct);
 ```
 
+### Custom codecs
+
+Any codec can carry a job's input and result: MessagePack, Protobuf, a compressed form, or an encrypted one. Write one class that implements `IJobPayloadSerializer`, register it, and name its format on the job:
+
+```csharp
+[JobPayloadFormatDeclaration(140, "messagepack")]
+public sealed class MessagePackPayloadSerializer : IJobPayloadSerializer
+{
+    public JobPayloadFormat Format { get; } = JobPayloadFormat.Custom(140, "messagepack");
+
+    public JobPayload Serialize<T>(T value) => JobPayload.FromBytes(Format, MessagePackSerializer.Serialize(value));
+
+    public T Deserialize<T>(JobPayload payload) => MessagePackSerializer.Deserialize<T>(payload.Data);
+}
+
+j.AddPayloadSerializer<MessagePackPayloadSerializer>();
+
+[Job("resize-image", Format = "messagepack")]
+public Task<Thumbnail> Handle(Photo photo, CancellationToken ct) => ...
+```
+
+- Register the codec in every process that enqueues the job, runs it, or reads its result.
+- The format's id is stored with each payload. Never give it to another codec, and keep an old codec registered while jobs stored with it remain.
+- To encrypt, serialize the value and encrypt the bytes in `Serialize`, and reverse both in `Deserialize`. Write the key's id in front of the bytes, so jobs stored under an older key are still read after a rotation. The database, the dashboard and the SQL views then hold only the encrypted bytes, and the keys never leave the application.
+- A signal raised with a `JobPayload` of your own keeps that payload's format. The typed `RaiseSignalAsync` sends JSON.
+- Variables, progress, step results and structured notes are always JSON, and tags, keys and failure messages are plain text. Keep a secret out of them, or encrypt the value in the handler before you store it.
+
+`learn/500-payloads/501-payload-formats` runs two custom codecs beside JSON and compares their stored sizes.
+
 ### Large payloads
 
 Durable job instructions are stored inline, capped by `JobsOptions.Advanced.MaxInlinePayloadBytes` (1 MiB default). Caller-controlled inline writes that exceed the cap (enqueue input, signal values, and handler variable and progress writes) throw `PayloadTooLargeException` and never reach storage. A result is treated differently, because its body has already run and a retry would run it again. A handler's or a step's result past the cap is stored, and the worker logs a warning that names the job, and the step where there is one, so a growing result shows up in the log before it becomes a failure. The result ceiling is 16 MiB, or the cap where a host set it higher: a handler result past it fails the job for good, as an unserializable one does, and a step result past it, or one that cannot be serialized, throws `StepFailedException` from `RunStepAsync`, which fails the job for good when uncaught. A step whose body returns `null` is recorded as succeeded with no result, and a replay answers `null` without running the body again. A stored step result is read back on every later execution of its job, and a result passed on as a child's input or kept in a variable meets the cap as any other write a caller sends.
@@ -855,6 +884,26 @@ the job name, and the format the input travels in. Nothing in the build compares
 that sets `InputFormat` needs the same format in the call. A producer that shares no types enqueues the raw request,
 `new EnqueueJobRequest("billing", "charge-order", JobPayload.Json(order))`.
 
+`[JobContract]` on the input record writes that call for you. It names the job's namespace and job name, the
+generator registers the route as the contracts assembly loads, Native AOT included, and the API enqueues the bare
+input:
+
+```csharp
+// Billing.Contracts
+[JobContract(BillingContract.Namespace, BillingContract.ChargeOrderJob, ResultType = typeof(ChargeReceipt))]
+public sealed record ChargeOrder(string OrderId, decimal Amount);
+
+public sealed record ChargeReceipt(string ReceiptId);
+
+// The API
+await jobs.EnqueueAsync(new ChargeOrder("order-7", 99.90m));
+```
+
+`ResultType` declares what the job returns, so a read of the result as another type is refused; `Format` and
+`ResultFormat` name a format other than the inferred one. The attribute and its generator come with the `Acta`
+package, which the call written by hand needs too. As with that call, nothing in the build compares the attribute
+with the worker's `[Job]`: both take the two names from the same constants.
+
 #### A copy under another name
 
 `OverrideNamespace<TManifest>(name)` runs a project's jobs under another name in one container, and leaves the
@@ -873,6 +922,23 @@ forgets enqueues under the declared name, `billing`: where nothing deployed that
 `EnqueueRejectionReason.RouteUnknown`, and where something did, the job lands there. An API that holds only the
 contracts assembly has no manifest to override, so it names the namespace on each call:
 `jobs.EnqueueAsync(BillingContract.Charge(order), o => o.JobNamespace("billing-eu"))`.
+
+#### Without the generic host
+
+A console tool, a desktop app, or a script that runs no `Microsoft.Extensions.Hosting` host starts Acta with
+`ActaHost`. `StartAsync` takes the lines `UseActa` takes, applies the schema where the provider is set to, and
+starts the registered workers. `Jobs` is the same `IJobs`, and disposing the host drains the workers and stops them:
+
+```csharp
+await using var acta = await ActaHost.OpenSqliteAsync("app.db", j => j.AddWorker<BillingJobs>());
+
+var outcome = await acta.Jobs.CallAsync(new ChargeOrder("order-7", 99.90m));
+```
+
+`OpenSqliteAsync` is `StartAsync` with `UseSqliteFile`, which opens the file and migrates it at startup, the
+setting for an app that owns its file. Another provider goes through `ActaHost.StartAsync(j => j.UsePostgres(...))`.
+`configureServices` on either registers the app's own services, which `Services` resolves; logging is off unless
+they add it. `StopAsync` drains without disposing, and throws when a worker's runtime had faulted.
 
 ### Provider Options
 

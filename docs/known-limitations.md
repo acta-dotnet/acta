@@ -5,7 +5,7 @@ Known boundaries to review before using Acta in production-like environments.
 ## Stability status
 
 Acta 1.0 is in release candidates. rc.14 folded the candidates' migrations into one baseline and gave the
-persisted codes their final ids, rc.15 and rc.16 each re-cut that baseline, and until 1.0.0 a candidate may still change the schema, by a migration on
+persisted codes their final ids, rc.15, rc.16, and rc.17 each re-cut that baseline, and until 1.0.0 a candidate may still change the schema, by a migration on
 that baseline, the way every 1.x release will on 1.0.0's, or by another re-cut
 ([release notes](./release-notes.md)). A database provisioned under another baseline is dropped and provisioned
 again, and a SQLite file is deleted: no migration translates one baseline into another. From 1.0.0 the data model is frozen, the
@@ -49,7 +49,6 @@ Execution is at-least-once, and a handler re-enters from the top with its comple
 - **A child restarted while its parent is mid-attempt costs the parent one retry.** A parent that has already read a child's outcome when that child is restarted finds the result cleared and spends one retry before it waits again; restart a child while its parent is parked. A bounded wait keeps its deadline through a restart: a child restarted after that deadline has passed is timed out and cancelled when the parent next runs.
 - **A permanent job holds only its own direct children.** A permanent job never finishes, so it does not keep deeper descendants forever: a grandchild or deeper descendant stays while any non-permanent ancestor above it has not finished or is not yet due, and is removed once those ancestors are due, while the permanent job's direct child stays until the permanent job has finished and is due (which an `Idle` one never is). Restarting that child afterwards runs the removed descendant again. A job restarted in the moments the sweep is removing its tree, once the ancestors above it are due, likewise finds a removed descendant gone and enqueues it as new work. Restart a job in a tree before its ancestors' retention runs out.
 - **A `PerOccurrence` definition declares no lane**; the generator refuses one on any scheduled definition (ACTA0121). A permanent job declares no deadline either, which the deploy refuses.
-- **An orphaned per-occurrence schedule's row stays for good**, after its definition is retired too: a schedule row is deleted only with its permanent job, a per-occurrence schedule has none, and no verb deletes a schedule.
 - **On zone data that gives a zone negative daylight time, an occurrence in a past year is computed by the zone's present rule.** Europe/Dublin is the one such zone in force, and Ubuntu 26.04 ships it in that form; Ubuntu 24.04 and Windows do not. There Acta computes the zone the ordinary way round from its present rule, and keeps that only while it gives the zone's own clock from the current year on. Dublin's rule dates from 1996, so a preview or a backlog that reaches before 1996 can read a local time near a clock change an hour off. A schedule from 1996 on fires as it does on any other host.
 - **A time-zone rule change misplaces one occurrence of a zoned cron.** After a host's time-zone data changes a zone's rules (a tzdata or Windows update), a cron schedule in that zone whose next occurrence was computed under the old rules fires that occurrence at the old instant, an hour off or twice; later occurrences follow the new rules. A schedule with a calendar, an availability calendar, or a bound skips such an occurrence as `source-changed` instead ([scheduling](./scheduling.md#catch-up-misfire-and-expiration)).
 - **On SQL Server with READ_COMMITTED_SNAPSHOT on, a child enqueued in a transaction still open when its parent is cancelled escapes the cancel.** The cancel does not wait for the uncommitted child, which runs once the transaction commits; with the option off the cancel waits for that transaction. Cancelling the parent again walks it. On PostgreSQL the cancel waits for that transaction, and only a child enqueued in a REPEATABLE READ or SERIALIZABLE transaction that began before the cancel escapes it.
@@ -134,14 +133,6 @@ Hold `JobRef` instead. It is a UUIDv7 minted in your process before the row is w
 in advance and nothing else will ever carry it, whereas a `JobId` is only meaningful for an enqueue that
 committed.
 
-A namespace id is 32 bits, so one database can allocate around 2.1 billion namespaces over its
-whole lifetime. Ids are never reclaimed (deleting a namespace does not return its id, so the
-ceiling counts every namespace ever created rather than the number that currently exist), but at
-this width that is an accounting note, not a budget: a deploy allocates an id only for a
-genuinely new namespace name (a repeated deploy of an existing namespace allocates
-nothing), and namespaces are created deliberately, one per bounded context, not per request.
-SQLite's `namespaces.namespace_id` is a 64-bit `AUTOINCREMENT`; 2,147,483,647 is the portable limit.
-
 Microsoft.Data.Sqlite (verified in 10.0.16, the version Acta pins) carries an unsynchronized enumeration
 in `SqliteConnection.Deactivate`: returning a pooled connection walks the custom-function dictionary
 with no lock, so a concurrent reclaim can fault inside the driver. Acta avoids triggering this race on
@@ -177,11 +168,6 @@ the application, because Acta never retries a caller-owned transaction, and dire
 require `READ COMMITTED`. On **YugabyteDB**, `yb_enable_read_committed_isolation = true` (default from
 v2025.2) is required, and `durable_wal_write = true` is required for durability. Only the supported
 configurations are exercised by the conformance suites.
-
-On SQL Server, sixteen worker processes enqueuing and claiming at about 4,000 jobs a second see short
-stalls, up to about 0.4 s, in which enqueues wait, mostly on SQL Server's throttle for inserts into the
-newest page of `jobs` and `jobs_state`. Throughput holds, but the stalls lift an enqueue's p99 to between
-0.5 s and 1.9 s in a run. The benchmark reports of rc.9, rc.10, rc.11, and rc.12 name the runs.
 
 SQL provider behavior should be tested under your workload, including claim pressure, long-running
 handlers, retries, schedule load, alert delivery, retention sweeps, and backup/restore drills.

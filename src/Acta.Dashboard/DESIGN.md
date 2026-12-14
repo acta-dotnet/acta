@@ -182,7 +182,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 
 ## Lists, tables, and overview
 
-- Preserve filtering, sorting, paging, selection, virtualization, bulk controls, export, and navigation behavior.
+- Preserve filtering, paging, virtualization, and navigation behavior.
 - Use a calm 2-zone single-row toolbar above list grids: direct segmented status buttons on the left (e.g. `All | Failed | Executing | Ready | Paused | Succeeded` plus a compact `More…` picker for rarer statuses on Jobs; `All | Active | Retired` on Definitions) and a right-aligned search/jump input plus quiet `Filters` and `View SQL` toggles on the right. Every list carries `Filters`.
 - Tuck secondary filters (such as correlation ID, tags, and idempotency key lookup) into an expandable drawer under the toolbar triggered by `Filters`, and reveal the live-formatted operator-view SQL query in a recessed monospace drawer triggered by `View SQL` with `Copy SQL` and close (`×`) controls (shared across Jobs, Events, Schedules, and Calendars) instead of a bare copy icon. On a narrow screen the drawer's sentence wraps and its two controls keep one line.
 - The search input filters by the list's name, and on Jobs it opens a pasted job ref instead: the one place a ref is pasted. The Jobs drawer's `Idempotency key` field looks a key up and opens its job, and takes nothing else. The filters in force stand as chips in the `Filters` drawer, under its fields, each removing its own filter, with the one `Clear all` and `Copy link`; with none in force the drawer says so.
