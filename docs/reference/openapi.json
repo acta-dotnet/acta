@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Acta API",
-    "description": "Acta's operator API, the one the dashboard uses. Lists page by cursor: pass a page's nextCursor back as cursor until hasMore is false; a cursor is tied to its query. Every POST, PUT, and DELETE is a control, and answers 403 where the host has not enabled controls. A control whose request object is optional acts with its defaults when the request has no body, with or without a JSON content type. A signal raise takes any JSON value instead, and no bytes raise a presence-only signal. POST /jobs answers 201 when it inserted the job and 200 when an idempotency key matched an existing one, with the job's URL in Location either way. Payload downloads stream raw bytes as application/octet-stream with X-Acta-Payload-Format naming the format id (1 for UTF-8 JSON). Code schemas declare standard enum values. The document declares optional HTTP bearer authentication (bearerAuth); the host configures its own authentication, which a client sends as the host asks. Each operation names the permission it needs in x-acta-permission; where the host turns permission checks on, a call with no credential answers 401, and one whose caller lacks the permission answers 403.\n\nA host whose ledger has a name answers a request only when its X-Acta-Ledger header names a ledger: the host's own, or one the host reaches by that ledger's API, which it sends the request on to and answers from, with X-Acta-Ledger on the answer naming the ledger it came from. Every operation except GET /ledgers accepts X-Acta-Ledger; GET /capabilities without one answers for the host's own ledger. Without the header such a host answers 400 with the reasonCode ledger-required; for a name it does not answer for, 400 with ledger-mismatch; and when it cannot reach the ledger, 502 with ledger-unreachable, which no operation lists. A host whose ledger has no name takes no header, and refuses one. A hub, a host with no ledger of its own, requires the header as a named ledger does, and its capabilities name no provider, schema or ledger.\n\nA call that changes something must show that it is no cross-site form post, in one of three ways: the header X-Acta-Control: true, a JSON content type, or a Bearer authorization header. A client that sends a JSON body or a bearer token passes without doing anything more; for a call with no body and no bearer token, send the header.",
+    "description": "Acta's operator API, the one the dashboard uses. Lists page by cursor: pass a page's nextCursor back as cursor until hasMore is false; a cursor is tied to its query. Every POST, PUT, and DELETE is a control, and answers 403 where the host has not enabled controls. A control whose request object is optional acts with its defaults when the request has no body, with or without a JSON content type. A signal raise takes any JSON value instead, and no bytes raise a presence-only signal. POST /jobs answers 201 when it inserted the job and 200 when an idempotency key matched an existing one, with the job's URL in Location either way. Payload downloads stream raw bytes as application/octet-stream with X-Acta-Payload-Format naming the format id (1 for UTF-8 JSON). Code schemas declare standard enum values; a newer Acta can answer one a client does not know, which it treats as unknown. The document declares optional HTTP bearer authentication (bearerAuth); the host configures its own authentication, which a client sends as the host asks. Each operation names the permission it needs in x-acta-permission; where the host turns permission checks on, a call with no credential answers 401, and one whose caller lacks the permission answers 403.\n\nA host whose ledger has a name answers a request only when its X-Acta-Ledger header names a ledger: the host's own, or one the host reaches by that ledger's API, which it sends the request on to and answers from, with X-Acta-Ledger on the answer naming the ledger it came from. Every operation except GET /ledgers accepts X-Acta-Ledger; GET /capabilities without one answers for the host's own ledger. Without the header such a host answers 400 with the reasonCode ledger-required; for a name it does not answer for, 400 with ledger-mismatch; and when it cannot reach the ledger, 502 with ledger-unreachable, which no operation lists. A host whose ledger has no name takes no header, and refuses one. A hub, a host with no ledger of its own, requires the header as a named ledger does, and its capabilities name no provider, schema or ledger.\n\nA call that changes something must show that it is no cross-site form post, in one of three ways: the header X-Acta-Control: true, a JSON content type, or a Bearer authorization header. A client that sends a JSON body or a bearer token passes without doing anything more; for a call with no body and no bearer token, send the header.",
     "contact": {
       "name": "Acta",
       "url": "https://github.com/acta-dotnet/acta/issues"
@@ -1278,6 +1278,7 @@
             "in": "query",
             "description": "Only direct children of this parent job ref. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "schema": {
+              "pattern": "^$|^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             }
           },
@@ -1286,6 +1287,7 @@
             "in": "query",
             "description": "Only jobs stamped with this correlation key.",
             "schema": {
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -4020,6 +4022,7 @@
             "in": "query",
             "description": "Why the operator removed this schedule, recorded on the schedule.removed event.",
             "schema": {
+              "maxLength": 512,
               "type": "string"
             }
           },
@@ -4921,8 +4924,7 @@
                 }
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -4995,7 +4997,7 @@
             "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
+            "$ref": "#/components/responses/UnsupportedMediaTypeOptionalBody"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -5122,6 +5124,7 @@
             "description": "The caller-supplied idempotency key to resolve.",
             "required": true,
             "schema": {
+              "maxLength": 128,
               "type": "string"
             }
           },
@@ -6553,6 +6556,7 @@
             "in": "query",
             "description": "Only alerts attached to this job ref. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "schema": {
+              "pattern": "^$|^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             }
           },
@@ -8418,6 +8422,7 @@
             "in": "query",
             "description": "Only events for this job ref. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "schema": {
+              "pattern": "^$|^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             }
           },
@@ -8456,6 +8461,7 @@
             "in": "query",
             "description": "Only events recorded by this worker ref. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "schema": {
+              "pattern": "^$|^wrk_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             }
           },
@@ -8968,6 +8974,7 @@
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -9019,7 +9026,6 @@
           "pending"
         ],
         "enum": [
-          "unspecified",
           "pending",
           "retrying",
           "delivered",
@@ -9027,14 +9033,13 @@
           "failed"
         ],
         "type": "string",
-        "description": "Where an alert stands with its delivery to its channel.\n\nValues:\n- unspecified: Alert delivery status not recognized by this build; the row was written by a newer Acta.\n- pending: Raised; awaiting the first send attempt.\n- retrying: A send failed and the next one is due at the alert's retryAfterUtc.\n- delivered: Sent to the channel's transport.\n- suppressed: Intentionally not sent: the channel's policy on the sending process rejected delivery, or the alert was resolved before its send.\n- failed: Send attempt failed and the retry path is done with it; re-sent as a reminder while the incident stays unresolved."
+        "description": "Where an alert stands with its delivery to its channel.\n\nValues:\n- pending: Raised; awaiting the first send attempt.\n- retrying: A send failed and the next one is due at the alert's retryAfterUtc.\n- delivered: Sent to the channel's transport.\n- suppressed: Intentionally not sent: the channel's policy on the sending process rejected delivery, or the alert was resolved before its send.\n- failed: Send attempt failed and the retry path is done with it; re-sent as a reminder while the incident stays unresolved."
       },
       "AlertKindCode": {
         "examples": [
           "first-failure"
         ],
         "enum": [
-          "unspecified",
           "first-failure",
           "threshold-reached",
           "final-failure",
@@ -9042,14 +9047,13 @@
           "condition"
         ],
         "type": "string",
-        "description": "What condition an alert reports.\n\nValues:\n- unspecified: Alert kind not recognized by this build; the row was written by a newer Acta.\n- first-failure: The failure that opened the incident: an attempt failed and the job lives on.\n- threshold-reached: A counted condition reached its configured threshold, such as a job that keeps losing its claim.\n- final-failure: The job failed for good.\n- manual: Raised by a job's handler.\n- condition: A condition Acta watches holds, such as quarantined outbox rows; Acta resolves it when the condition ends."
+        "description": "What condition an alert reports.\n\nValues:\n- first-failure: The failure that opened the incident: an attempt failed and the job lives on.\n- threshold-reached: A counted condition reached its configured threshold, such as a job that keeps losing its claim.\n- final-failure: The job failed for good.\n- manual: Raised by a job's handler.\n- condition: A condition Acta watches holds, such as quarantined outbox rows; Acta resolves it when the condition ends."
       },
       "AlertProfileCode": {
         "examples": [
           "none"
         ],
         "enum": [
-          "unspecified",
           "none",
           "on-failure",
           "info",
@@ -9057,7 +9061,7 @@
           "critical"
         ],
         "type": "string",
-        "description": "When the engine raises alerts for a definition's jobs on its own.\n\nValues:\n- unspecified: Alert profile not recognized by this build; the row was written by a newer Acta.\n- none: No automatic failure alerts. An alert a handler raises is still created.\n- on-failure: The default. Alerts on every failed or orphaned attempt; repeats collapse onto the job's one open incident, and the final failure raises a separate alert. Every enabled profile records the attempts its alerts read, whatever the event recording level. Resolves on recovery, the job's next success.\n- info: Informational alerts on a final failure only, at low severity. A permanent job rarely reaches one; see on-final-failure. Resolves on recovery, the job's next success.\n- on-final-failure: Alerts on a final failure only: the retry budget is spent, the handler failed the job, an exception is not retryable, a step that runs at most once was interrupted, or a lost lease spent the budget. Resolves on recovery, the job's next success. A deadline cancels the job and so alerts under no profile. A permanent job never spends a budget, so use on-failure to hear about its failures.\n- critical: Alerts as on-failure does, every alert at critical severity. Acta's own jobs use it. Resolves on recovery, the job's next success."
+        "description": "When the engine raises alerts for a definition's jobs on its own.\n\nValues:\n- none: No automatic failure alerts. An alert a handler raises is still created.\n- on-failure: The default. Alerts on every failed or orphaned attempt; repeats collapse onto the job's one open incident, and the final failure raises a separate alert. Every enabled profile records the attempts its alerts read, whatever the event recording level. Resolves on recovery, the job's next success.\n- info: Informational alerts on a final failure only, at low severity. A permanent job rarely reaches one; see on-final-failure. Resolves on recovery, the job's next success.\n- on-final-failure: Alerts on a final failure only: the retry budget is spent, the handler failed the job, an exception is not retryable, a step that runs at most once was interrupted, or a lost lease spent the budget. Resolves on recovery, the job's next success. A deadline cancels the job and so alerts under no profile. A permanent job never spends a budget, so use on-failure to hear about its failures.\n- critical: Alerts as on-failure does, every alert at critical severity. Acta's own jobs use it. Resolves on recovery, the job's next success."
       },
       "AlertRef": {
         "type": "string",
@@ -9068,14 +9072,13 @@
           "info"
         ],
         "enum": [
-          "unspecified",
           "info",
           "warning",
           "error",
           "critical"
         ],
         "type": "string",
-        "description": "How severe an alert is.\n\nValues:\n- unspecified: Alert severity not recognized by this build; the row was written by a newer Acta.\n- info: Informational; not meant to page.\n- warning: An attempt failed and the job lives on; repeats collapse onto the one open incident.\n- error: A final failure, or an event that needs an operator's attention.\n- critical: The highest severity: raised by Acta's own system jobs, or by a handler that asks for it. Whether it pages depends on the channel it is routed to."
+        "description": "How severe an alert is.\n\nValues:\n- info: Informational; not meant to page.\n- warning: An attempt failed and the job lives on; repeats collapse onto the one open incident.\n- error: A final failure, or an event that needs an operator's attention.\n- critical: The highest severity: raised by Acta's own system jobs, or by a handler that asks for it. Whether it pages depends on the channel it is routed to."
       },
       "ArchiveCalendarRequest": {
         "type": "object",
@@ -9089,6 +9092,7 @@
             "format": "int64"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -9445,26 +9449,24 @@
           "occurrence"
         ],
         "enum": [
-          "unspecified",
           "occurrence",
           "availability"
         ],
         "type": "string",
-        "description": "What a catalog calendar family gives a schedule: its occurrences, or the windows they may fire in. The family's first version fixes its role, and every newer version keeps it.\n\nValues:\n- unspecified: Calendar role not recognized by this build; the row was written by a newer Acta.\n- occurrence: A calendar whose instants are a schedule's occurrences.\n- availability: A calendar whose windows bound when a schedule's occurrences may fire."
+        "description": "What a catalog calendar family gives a schedule: its occurrences, or the windows they may fire in. The family's first version fixes its role, and every newer version keeps it.\n\nValues:\n- occurrence: A calendar whose instants are a schedule's occurrences.\n- availability: A calendar whose windows bound when a schedule's occurrences may fire."
       },
       "CalendarStatusCode": {
         "examples": [
           "draft"
         ],
         "enum": [
-          "unspecified",
           "draft",
           "published",
           "superseded",
           "archived"
         ],
         "type": "string",
-        "description": "Where one version of a calendar family stands. At most one version of a family is published at a time, and that version is the family's current one; a version's content never changes, only its status.\n\nValues:\n- unspecified: Calendar status not recognized by this build; the row was written by a newer Acta.\n- draft: A saved version that was never published; no schedule follows it.\n- published: The family's current version, the one its catalog-bound schedules follow.\n- superseded: A version that was current until a newer one was published; history still refers to it.\n- archived: The family's current version, retired; the family has no current version until another is published."
+        "description": "Where one version of a calendar family stands. At most one version of a family is published at a time, and that version is the family's current one; a version's content never changes, only its status.\n\nValues:\n- draft: A saved version that was never published; no schedule follows it.\n- published: The family's current version, the one its catalog-bound schedules follow.\n- superseded: A version that was current until a newer one was published; history still refers to it.\n- archived: The family's current version, retired; the family has no current version until another is published."
       },
       "CalendarWeeklyRule": {
         "required": [
@@ -9520,6 +9522,7 @@
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -9577,7 +9580,6 @@
           "variable"
         ],
         "enum": [
-          "unspecified",
           "variable",
           "signal",
           "timer",
@@ -9587,14 +9589,13 @@
           "reset"
         ],
         "type": "string",
-        "description": "What a checkpoint holds: one of the durable values a job keeps between attempts. Names are separate for each kind, so a variable never collides with a signal or a child of the same name.\n\nValues:\n- unspecified: Checkpoint kind not recognized by this build; the row was written by a newer Acta.\n- variable: A variable a handler sets; the last write wins.\n- signal: A signal; pending while awaited, set once raised.\n- timer: A durable sleep timer; pending until due, consumed when the handler runs again past the due time.\n- progress: The job's progress, one per job; the last write wins.\n- child: One child's outcome as its parent holds it; pending while awaited, set when the child ends.\n- firing: The record of one scheduled firing of a permanent job or of a per-occurrence job; pending while outstanding, then settled with the outcome. It survives a handler's state reset.\n- reset: The count of the job's state resets, one record per job that has reset its state; the row's version is the count. It survives a handler's state reset, which adds one to it."
+        "description": "What a checkpoint holds: one of the durable values a job keeps between attempts. Names are separate for each kind, so a variable never collides with a signal or a child of the same name.\n\nValues:\n- variable: A variable a handler sets; the last write wins.\n- signal: A signal; pending while awaited, set once raised.\n- timer: A durable sleep timer; pending until due, consumed when the handler runs again past the due time.\n- progress: The job's progress, one per job; the last write wins.\n- child: One child's outcome as its parent holds it; pending while awaited, set when the child ends.\n- firing: The record of one scheduled firing of a permanent job or of a per-occurrence job; pending while outstanding, then settled with the outcome. It survives a handler's state reset.\n- reset: The count of the job's state resets, one record per job that has reset its state; the row's version is the count. It survives a handler's state reset, which adds one to it."
       },
       "CheckpointStatusCode": {
         "examples": [
           "pending"
         ],
         "enum": [
-          "unspecified",
           "pending",
           "succeeded",
           "set",
@@ -9604,7 +9605,7 @@
           "cancelled"
         ],
         "type": "string",
-        "description": "Where a checkpoint that has a status stands. A signal or a child is pending until it is set or its wait expires; a timer is pending until it is consumed; a firing is pending until it succeeds, fails, or is cancelled. Variables and progress have no status.\n\nValues:\n- unspecified: Checkpoint status not recognized by this build; the row was written by a newer Acta.\n- pending: Awaited or armed; the checkpoint has not been satisfied yet.\n- succeeded: The firing settled successfully; it stays the job's last outcome until the next firing replaces it.\n- set: Raised; the payload is stored and a waiting job proceeds.\n- consumed: The due time was reached; the handler ran again, consumed the timer, and proceeded.\n- expired: The wait ran past its timeout and was settled as timed out; a raise after that skips it.\n- failed: The firing settled as a final failure; it stays the job's last outcome until the next firing replaces it.\n- cancelled: The firing settled by cancellation; it stays the job's last outcome until the next firing replaces it."
+        "description": "Where a checkpoint that has a status stands. A signal or a child is pending until it is set or its wait expires; a timer is pending until it is consumed; a firing is pending until it succeeds, fails, or is cancelled. Variables and progress have no status.\n\nValues:\n- pending: Awaited or armed; the checkpoint has not been satisfied yet.\n- succeeded: The firing settled successfully; it stays the job's last outcome until the next firing replaces it.\n- set: Raised; the payload is stored and a waiting job proceeds.\n- consumed: The due time was reached; the handler ran again, consumed the timer, and proceeded.\n- expired: The wait ran past its timeout and was settled as timed out; a raise after that skips it.\n- failed: The firing settled as a final failure; it stays the job's last outcome until the next firing replaces it.\n- cancelled: The firing settled by cancellation; it stays the job's last outcome until the next firing replaces it."
       },
       "ClearJobSignalResponse": {
         "required": [
@@ -9644,7 +9645,6 @@
           "applied"
         ],
         "enum": [
-          "unspecified",
           "applied",
           "not-found",
           "rejected",
@@ -9653,32 +9653,30 @@
           "already-in-state"
         ],
         "type": "string",
-        "description": "What a control did: applied; already-in-state, when the target was already as asked; rejected, when the target's state refuses the call; version-conflict, when the expected version is stale; not-found; or accepted, when the work is stored for the next pass to apply.\n\nValues: unspecified, applied, not-found, rejected, accepted, version-conflict, already-in-state."
+        "description": "What a control did: applied; already-in-state, when the target was already as asked; rejected, when the target's state refuses the call; version-conflict, when the expected version is stale; not-found; or accepted, when the work is stored for the next pass to apply.\n\nValues: applied, not-found, rejected, accepted, version-conflict, already-in-state."
       },
       "DbProvider": {
         "examples": [
           "mssql"
         ],
         "enum": [
-          "unspecified",
           "mssql",
           "pg",
           "sqlite"
         ],
         "type": "string",
-        "description": "The database the engine runs on.\n\nValues: unspecified, mssql, pg, sqlite."
+        "description": "The database the engine runs on.\n\nValues: mssql, pg, sqlite."
       },
       "DeadlineBehaviorCode": {
         "examples": [
           "strict"
         ],
         "enum": [
-          "unspecified",
           "strict",
           "advisory"
         ],
         "type": "string",
-        "description": "How the engine treats a job that has passed its deadline.\n\nValues:\n- unspecified: Deadline behavior not recognized by this build; the row was written by a newer Acta.\n- strict: The engine cancels an overdue job when a worker would next run it, and schedules no retry past the deadline.\n- advisory: The deadline is informational: the engine never ends the job for it, and the handler can read that it is overdue."
+        "description": "How the engine treats a job that has passed its deadline.\n\nValues:\n- strict: The engine cancels an overdue job when a worker would next run it, and schedules no retry past the deadline.\n- advisory: The deadline is informational: the engine never ends the job for it, and the handler can read that it is overdue."
       },
       "DefinitionPolicyOverrides": {
         "required": [
@@ -9847,14 +9845,14 @@
           "active"
         ],
         "enum": [
-          "unspecified",
           "active",
           "retired"
         ],
         "type": "string",
-        "description": "Where a job definition is in its life.\n\nValues:\n- unspecified: Definition status not recognized by this build; the row was written by a newer Acta.\n- active: Enqueues are accepted and workers claim the definition's jobs.\n- retired: Enqueues are rejected. Only an operator retires a definition; one that a deploy stops declaring stays active. Retiring cancels the definition's ready, blocked, paused, and suspended jobs with the event reason definition-retired, and a permanent job goes idle unless it is paused; an executing job finishes its attempt, and one that would run again is cancelled with the same reason."
+        "description": "Where a job definition is in its life.\n\nValues:\n- active: Enqueues are accepted and workers claim the definition's jobs.\n- retired: Enqueues are rejected. Only an operator retires a definition; one that a deploy stops declaring stays active. Retiring cancels the definition's ready, blocked, paused, and suspended jobs with the event reason definition-retired, and a permanent job goes idle unless it is paused; an executing job finishes its attempt, and one that would run again is cancelled with the same reason."
       },
       "DiscardOutboxRequest": {
+        "minProperties": 1,
         "type": "object",
         "properties": {
           "jobRefs": {
@@ -9873,6 +9871,7 @@
             "description": "True deletes every quarantined row of the namespace; leave it out, or false, when jobRefs names the rows."
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -9910,12 +9909,11 @@
           "inserted"
         ],
         "enum": [
-          "unspecified",
           "inserted",
           "deduplicated"
         ],
         "type": "string",
-        "description": "What an enqueue did: inserted a new job, or deduplicated onto the job that already holds the idempotency key.\n\nValues: unspecified, inserted, deduplicated."
+        "description": "What an enqueue did: inserted a new job, or deduplicated onto the job that already holds the idempotency key.\n\nValues: inserted, deduplicated."
       },
       "EnqueueJobRequest": {
         "required": [
@@ -10090,7 +10088,6 @@
           "alert"
         ],
         "enum": [
-          "unspecified",
           "alert",
           "calendar",
           "definition",
@@ -10100,14 +10097,13 @@
           "worker"
         ],
         "type": "string",
-        "description": "A kind of thing in Acta that an event can be about. Tags attach only to tenants, namespaces, definitions, and jobs.\n\nValues:\n- unspecified: Entity kind not recognized by this build; the row was written by a newer Acta.\n- alert: One alert.\n- calendar: One version of a catalog calendar.\n- definition: One job definition.\n- job: One job.\n- namespace: One namespace.\n- tenant: One tenant.\n- worker: One worker process lifetime."
+        "description": "A kind of thing in Acta that an event can be about. Tags attach only to tenants, namespaces, definitions, and jobs.\n\nValues:\n- alert: One alert.\n- calendar: One version of a catalog calendar.\n- definition: One job definition.\n- job: One job.\n- namespace: One namespace.\n- tenant: One tenant.\n- worker: One worker process lifetime."
       },
       "EventCode": {
         "examples": [
           "alert.acknowledged"
         ],
         "enum": [
-          "unspecified",
           "alert.acknowledged",
           "alert.resolved",
           "calendar.archived",
@@ -10159,19 +10155,18 @@
           "worker.stopped"
         ],
         "type": "string",
-        "description": "What an event records, as a dotted code. There is no code for an enqueue, because the job row itself records it.\n\nValues:\n- unspecified: Event code not recognized by this build; the row was written by a newer Acta.\n- alert.acknowledged: An operator acknowledged an alert; the message carries the note.\n- alert.resolved: An operator or a job's handler resolved an alert; the message carries the note.\n- calendar.archived: An operator archived a catalog calendar's current version; the family has no current version until another is published. Details carry the calendar and the version.\n- calendar.draft-saved: An operator saved a new draft version of a catalog calendar. The details carry the calendar, the version, and the role; the message carries the reason.\n- calendar.published: An operator published a catalog calendar version, which became the family's current one. Details carry the calendar, the version, the version it replaced, the overdue decision, and the schedules it affected.\n- definition.overrides-updated: An operator changed a job definition's policy overrides; the message summarizes the change.\n- definition.retired: An operator retired a job definition; enqueues are rejected and its waiting jobs were cancelled.\n- job.cancelled: The job was cancelled, which is final.\n- job.execution-failed: The attempt failed and the job lives on: a retry within budget, or a permanent job's firing that spent its budget and returned the job to idle. durationMs and the failure's message are set; the details carry the keys reason and to, and step when the failure came out of one.\n- job.execution-orphaned: The attempt's worker lost the job, its lease expired or its process ended, and crash recovery reclaimed the job without ending it. workerRef names the worker that held it; the details carry the keys reason and to.\n- job.execution-succeeded: The attempt's handler returned successfully; durationMs is set. Recorded for every success under audit, under failures only for a success after counted failures, and under an enabled alert profile also for a one-shot job's success past its first attempt.\n- job.execution-yielded: The attempt ended without succeeding or failing: rescheduled, slept, suspended, paused, or cancelled by its handler or the engine. Recorded at the audit level, the default for an application's jobs, and not under failures; the details carry the keys outcome and reason, and the job's event written with it carries the message.\n- job.failed: The job failed for good: its retry budget is spent, its handler failed it, or its failure is not retryable. durationMs is set when an attempt ran; the details carry the key reason, step when the failure came out of one, and signal when a signal wait timed out.\n- job.input-updated: An operator replaced a job's stored input; the operator is the event's actor, the details carry the format name and byte count of the previous input, and the message carries the reason.\n- job.note-recorded: A note the application's handler wrote. It is the only event an application can write, and the engine never writes it, so every other event is the engine's own. The message carries the line; the details carry the optional payload.\n- job.paused: The job was paused.\n- job.reprioritized: An operator changed the job's priority; the message carries the operator's reason, if any.\n- job.rescheduled: The job became ready with a new nextRunAtUtc: its handler rescheduled it, a failed attempt retries within budget, or an operator rescheduled it, who is then the event's actor. The details carry the reason when there is one.\n- job.restarted: The job was restarted: it is ready again, idle for a permanent job, or blocked behind its lane. Its failure count is reset and its retention cleared, and its execution number carries on.\n- job.resumed: The job was resumed: it is ready again, idle for a permanent job with no firing outstanding, or blocked behind its lane. Crash recovery records the same event, with the reason lane-repaired in its details, when it releases the next job of a stranded lane.\n- job.signal-cleared: An operator cleared a signal from a finished job or a permanent job between firings, so the job's next wait for it waits again; the operator is the event's actor.\n- job.signal-raised: A signal was raised for the job. Its signal checkpoint is set, unless the wait had already expired: then nothing changes, and the message says so.\n- job.slept: The attempt stopped on a durable sleep: the job is ready again at the sleep's due time, and its handler then runs on past the sleep. It spends no retry budget.\n- job.state-reset: The handler reset the job's state: its checkpoints and steps were cleared so the next execution starts as new. The record of a scheduled firing stays.\n- job.suspended: The attempt stopped on a durable wait for a signal or for child jobs, and the job is suspended until one arrives or the wait expires. It spends no retry budget.\n- job.wait-expired: A signal or child wait passed its deadline, settled when the job re-entered it; the message names the signal or the child, and the details carry its kind, name and dueAtUtc, and a child's ref as child.\n- namespace.deployed: A deploy wrote the namespace's job definitions and schedules. The message names the version and the one it replaced; the details list the jobs it added and changed.\n- namespace.resumed: An operator resumed a suspended namespace; enqueues into it are accepted again. The message carries the reason.\n- namespace.suspended: An operator suspended a namespace; enqueues into it are rejected. The message carries the reason.\n- namespace.updated: An operator changed a namespace's owner team or description. The message carries the reason.\n- outbox.discarded: An operator deleted quarantined outbox rows; the message carries the reason and the deleted row ids.\n- outbox.requeued: An operator returned quarantined outbox rows to delivery; the message carries the reason and the row ids.\n- schedule.admitted: The scheduler chose one of the schedule's occurrences to fire; the details carry the schedule, the occurrence, the time through which the schedule is decided, and the firing id. The event carries the job's execution number as it stood, the one before the firing it starts.\n- schedule.evaluation-failed: The schedule's next occurrence could not be computed, so it admits nothing and is tried again every minute; the message is the error and the details carry the schedule. Recorded whatever the event recording level, when the schedule enters the error.\n- schedule.orphaned: A deploy dropped the schedule: its definition no longer declares it, so it fires nothing and keeps its history. The details carry the schedule name. Recorded whatever the event recording level.\n- schedule.pause-expired: A timed pause ended and the scheduler resumed the schedule. The details carry the schedule name.\n- schedule.paused: A recurring schedule was paused; details carry the schedule name.\n- schedule.removed: A runtime caller removed a dynamic recurring schedule; details carry the schedule name, and the message carries the reason.\n- schedule.resumed: A recurring schedule was resumed; details carry the schedule name.\n- schedule.retimed: A deploy changed the schedule's timing or declared again a schedule it had dropped, or a calendar it names was published; the undecided occurrences of the old timing were discarded and the schedule continues from the first occurrence of the new one. The details carry the schedule name.\n- schedule.skipped: A range of the schedule's occurrences was decided without work: the misfire policy skipped it, it expired, the schedule was full, its calendar no longer produces it, or a calendar publication skipped it; details carry the schedule, the range, and the reason.\n- schedule.triggered: An operator fired the schedule's job by hand; the schedule's own timing did not move. The details carry the schedule name.\n- schedule.upserted: A runtime caller created or updated a dynamic recurring schedule; details carry the schedule name and whether it was created.\n- tenant.resumed: An operator resumed a suspended tenant; enqueues that name it are accepted again. The message carries the reason.\n- tenant.suspended: An operator suspended a tenant; enqueues that name it are rejected. The message carries the reason.\n- tenant.updated: An operator changed a tenant's display name or description. The message carries the reason.\n- worker.died: A worker's heartbeat went stale and crash recovery marked it dead.\n- worker.started: A worker process registered and is active, or one marked dead heartbeated again.\n- worker.stopped: A worker process shut down cleanly."
+        "description": "What an event records, as a dotted code. There is no code for an enqueue, because the job row itself records it.\n\nValues:\n- alert.acknowledged: An operator acknowledged an alert; the message carries the note.\n- alert.resolved: An operator or a job's handler resolved an alert; the message carries the note.\n- calendar.archived: An operator archived a catalog calendar's current version; the family has no current version until another is published. Details carry the calendar and the version.\n- calendar.draft-saved: An operator saved a new draft version of a catalog calendar. The details carry the calendar, the version, and the role; the message carries the reason.\n- calendar.published: An operator published a catalog calendar version, which became the family's current one. Details carry the calendar, the version, the version it replaced, the overdue decision, and the schedules it affected.\n- definition.overrides-updated: An operator changed a job definition's policy overrides; the message summarizes the change.\n- definition.retired: An operator retired a job definition; enqueues are rejected and its waiting jobs were cancelled.\n- job.cancelled: The job was cancelled, which is final.\n- job.execution-failed: The attempt failed and the job lives on: a retry within budget, or a permanent job's firing that spent its budget and returned the job to idle. durationMs and the failure's message are set; the details carry the keys reason and to, and step when the failure came out of one.\n- job.execution-orphaned: The attempt's worker lost the job, its lease expired or its process ended, and crash recovery reclaimed the job without ending it. workerRef names the worker that held it; the details carry the keys reason and to.\n- job.execution-succeeded: The attempt's handler returned successfully; durationMs is set. Recorded for every success under audit, under failures only for a success after counted failures, and under an enabled alert profile also for a one-shot job's success past its first attempt.\n- job.execution-yielded: The attempt ended without succeeding or failing: rescheduled, slept, suspended, paused, or cancelled by its handler or the engine. Recorded at the audit level, the default for an application's jobs, and not under failures; the details carry the keys outcome and reason, and the job's event written with it carries the message.\n- job.failed: The job failed for good: its retry budget is spent, its handler failed it, or its failure is not retryable. durationMs is set when an attempt ran; the details carry the key reason, step when the failure came out of one, and signal when a signal wait timed out.\n- job.input-updated: An operator replaced a job's stored input; the operator is the event's actor, the details carry the format name and byte count of the previous input, and the message carries the reason.\n- job.note-recorded: A note the application's handler wrote. It is the only event an application can write, and the engine never writes it, so every other event is the engine's own. The message carries the line; the details carry the optional payload.\n- job.paused: The job was paused.\n- job.reprioritized: An operator changed the job's priority; the message carries the operator's reason, if any.\n- job.rescheduled: The job became ready with a new nextRunAtUtc: its handler rescheduled it, a failed attempt retries within budget, or an operator rescheduled it, who is then the event's actor. The details carry the reason when there is one.\n- job.restarted: The job was restarted: it is ready again, idle for a permanent job, or blocked behind its lane. Its failure count is reset and its retention cleared, and its execution number carries on.\n- job.resumed: The job was resumed: it is ready again, idle for a permanent job with no firing outstanding, or blocked behind its lane. Crash recovery records the same event, with the reason lane-repaired in its details, when it releases the next job of a stranded lane.\n- job.signal-cleared: An operator cleared a signal from a finished job or a permanent job between firings, so the job's next wait for it waits again; the operator is the event's actor.\n- job.signal-raised: A signal was raised for the job. Its signal checkpoint is set, unless the wait had already expired: then nothing changes, and the message says so.\n- job.slept: The attempt stopped on a durable sleep: the job is ready again at the sleep's due time, and its handler then runs on past the sleep. It spends no retry budget.\n- job.state-reset: The handler reset the job's state: its checkpoints and steps were cleared so the next execution starts as new. The record of a scheduled firing stays.\n- job.suspended: The attempt stopped on a durable wait for a signal or for child jobs, and the job is suspended until one arrives or the wait expires. It spends no retry budget.\n- job.wait-expired: A signal or child wait passed its deadline, settled when the job re-entered it; the message names the signal or the child, and the details carry its kind, name and dueAtUtc, and a child's ref as child.\n- namespace.deployed: A deploy wrote the namespace's job definitions and schedules. The message names the version and the one it replaced; the details list the jobs it added and changed.\n- namespace.resumed: An operator resumed a suspended namespace; enqueues into it are accepted again. The message carries the reason.\n- namespace.suspended: An operator suspended a namespace; enqueues into it are rejected. The message carries the reason.\n- namespace.updated: An operator changed a namespace's owner team or description. The message carries the reason.\n- outbox.discarded: An operator deleted quarantined outbox rows; the message carries the reason and the deleted row ids.\n- outbox.requeued: An operator returned quarantined outbox rows to delivery; the message carries the reason and the row ids.\n- schedule.admitted: The scheduler chose one of the schedule's occurrences to fire; the details carry the schedule, the occurrence, the time through which the schedule is decided, and the firing id. The event carries the job's execution number as it stood, the one before the firing it starts.\n- schedule.evaluation-failed: The schedule's next occurrence could not be computed, so it admits nothing and is tried again every minute; the message is the error and the details carry the schedule. Recorded whatever the event recording level, when the schedule enters the error.\n- schedule.orphaned: A deploy dropped the schedule: its definition no longer declares it, so it fires nothing and keeps its history. The details carry the schedule name. Recorded whatever the event recording level.\n- schedule.pause-expired: A timed pause ended and the scheduler resumed the schedule. The details carry the schedule name.\n- schedule.paused: A recurring schedule was paused; details carry the schedule name.\n- schedule.removed: A runtime caller removed a dynamic recurring schedule; details carry the schedule name, and the message carries the reason.\n- schedule.resumed: A recurring schedule was resumed; details carry the schedule name.\n- schedule.retimed: A deploy changed the schedule's timing or declared again a schedule it had dropped, or a calendar it names was published; the undecided occurrences of the old timing were discarded and the schedule continues from the first occurrence of the new one. The details carry the schedule name.\n- schedule.skipped: A range of the schedule's occurrences was decided without work: the misfire policy skipped it, it expired, the schedule was full, its calendar no longer produces it, or a calendar publication skipped it; details carry the schedule, the range, and the reason.\n- schedule.triggered: An operator fired the schedule's job by hand; the schedule's own timing did not move. The details carry the schedule name.\n- schedule.upserted: A runtime caller created or updated a dynamic recurring schedule; details carry the schedule name and whether it was created.\n- tenant.resumed: An operator resumed a suspended tenant; enqueues that name it are accepted again. The message carries the reason.\n- tenant.suspended: An operator suspended a tenant; enqueues that name it are rejected. The message carries the reason.\n- tenant.updated: An operator changed a tenant's display name or description. The message carries the reason.\n- worker.died: A worker's heartbeat went stale and crash recovery marked it dead.\n- worker.started: A worker process registered and is active, or one marked dead heartbeated again.\n- worker.stopped: A worker process shut down cleanly."
       },
       "EventRecordingCode": {
         "examples": [
           "failures"
         ],
         "enum": [
-          "unspecified",
           "failures",
           "audit"
         ],
         "type": "string",
-        "description": "How much of a job's history is recorded as events.\n\nValues:\n- unspecified: Event recording not recognized by this build; the row was written by a newer Acta.\n- failures: Records every failed or orphaned attempt, a success that recovers from counted failures, a job freed from a stranded lane, a caller's pause, resume, restart, reschedule, reprioritize, input update, signal clear, or cancel, and a schedule's pause, pause end, trigger, or failing evaluation. Under an enabled alert profile, also a one-shot's success past its first attempt, which resolves its alert.\n- audit: Records every per-job event. The default for an application's jobs."
+        "description": "How much of a job's history is recorded as events.\n\nValues:\n- failures: Records every failed or orphaned attempt, a success that recovers from counted failures, a job freed from a stranded lane, a caller's pause, resume, restart, reschedule, reprioritize, input update, signal clear, or cancel, and a schedule's pause, pause end, trigger, or failing evaluation. Under an enabled alert profile, also a one-shot's success past its first attempt, which resolves its alert.\n- audit: Records every per-job event. The default for an application's jobs."
       },
       "ExplainJobAction": {
         "required": [
@@ -10422,12 +10417,11 @@
           "continue"
         ],
         "enum": [
-          "unspecified",
           "continue",
           "pause"
         ],
         "type": "string",
-        "description": "What happens to a scheduled definition's schedules when a firing fails for good: its attempts are spent, or an exception is not retryable.\n\nValues:\n- unspecified: Firing failure policy not recognized by this build; the row was written by a newer Acta.\n- continue: Default. A firing that fails for good leaves the definition's schedules scheduled; the next occurrence fires.\n- pause: A firing that fails for good pauses every schedule of the definition with a pause message until an operator resumes them."
+        "description": "What happens to a scheduled definition's schedules when a firing fails for good: its attempts are spent, or an exception is not retryable.\n\nValues:\n- continue: Default. A firing that fails for good leaves the definition's schedules scheduled; the next occurrence fires.\n- pause: A firing that fails for good pauses every schedule of the definition with a pause message until an operator resumes them."
       },
       "GetAlertResponse": {
         "required": [
@@ -12298,13 +12292,12 @@
           "ordinary"
         ],
         "enum": [
-          "unspecified",
           "ordinary",
           "permanent",
           "occurrence"
         ],
         "type": "string",
-        "description": "What a job is: an ordinary job, the one permanent job a scheduled definition fires through, or the root a schedule creates for one occurrence of a per-occurrence definition. The kind is set when the job is created and never changes.\n\nValues:\n- unspecified: Job kind not recognized by this build; the row was written by a newer Acta.\n- ordinary: A job enqueued by an application, an operator, or a parent job's handler; it ends in a final status.\n- permanent: The one reusable job of a scheduled definition: the deploy that writes the definition creates it, every firing of the definition's schedules runs through it, and it never ends by itself.\n- occurrence: The root job a schedule creates for one admitted occurrence of a per-occurrence definition: it records the schedule as its provenance and ends in a final status."
+        "description": "What a job is: an ordinary job, the one permanent job a scheduled definition fires through, or the root a schedule creates for one occurrence of a per-occurrence definition. The kind is set when the job is created and never changes.\n\nValues:\n- ordinary: A job enqueued by an application, an operator, or a parent job's handler; it ends in a final status.\n- permanent: The one reusable job of a scheduled definition: the deploy that writes the definition creates it, every firing of the definition's schedules runs through it, and it never ends by itself.\n- occurrence: The root job a schedule creates for one admitted occurrence of a per-occurrence definition: it records the schedule as its provenance and ends in a final status."
       },
       "JobPayloadBody": {
         "minProperties": 1,
@@ -12340,7 +12333,6 @@
           "bulk"
         ],
         "enum": [
-          "unspecified",
           "bulk",
           "normal",
           "high",
@@ -12348,7 +12340,7 @@
           "realtime"
         ],
         "type": "string",
-        "description": "A job's priority. A worker always claims the highest priority first, with no aging, so keep bulk work in a namespace of its own.\n\nValues:\n- unspecified: Job priority not recognized by this build; the row was written by a newer Acta.\n- bulk: Lowest practical priority; bulk-class workloads.\n- normal: Default priority. Most jobs use this.\n- high: Above normal; operator opt-in for time-sensitive work.\n- critical: Critical priority; close-to-realtime operator workloads.\n- realtime: Highest priority."
+        "description": "A job's priority. A worker always claims the highest priority first, with no aging, so keep bulk work in a namespace of its own.\n\nValues:\n- bulk: Lowest practical priority; bulk-class workloads.\n- normal: Default priority. Most jobs use this.\n- high: Above normal; operator opt-in for time-sensitive work.\n- critical: Critical priority; close-to-realtime operator workloads.\n- realtime: Highest priority."
       },
       "JobRef": {
         "type": "string",
@@ -12359,7 +12351,6 @@
           "ready"
         ],
         "enum": [
-          "unspecified",
           "ready",
           "blocked",
           "suspended",
@@ -12371,7 +12362,7 @@
           "cancelled"
         ],
         "type": "string",
-        "description": "Where a job is in its life.\n\nValues:\n- unspecified: Job status not recognized by this build; the row was written by a newer Acta.\n- ready: Waiting for a worker to claim it.\n- blocked: Waiting behind an earlier unfinished job of its lane; no worker is offered it, and it becomes ready when the job ahead ends.\n- suspended: Stopped until something outside the attempt happens: a signal its handler waits for, or the end of child jobs it waits on.\n- paused: Not running until it is resumed.\n- idle: A permanent job between firings, with nothing outstanding and no lease. A firing makes it ready; it never ends by itself.\n- executing: Claimed by a worker under a live lease; its handler is running or about to start.\n- succeeded: Ended successfully.\n- failed: Ended in failure: its attempts are spent, an exception is not retryable, a step that runs at most once was interrupted, or its handler failed it.\n- cancelled: Ended by cancellation: by an operator, a caller, or its own handler, by a strict deadline, or because its definition was retired."
+        "description": "Where a job is in its life.\n\nValues:\n- ready: Waiting for a worker to claim it.\n- blocked: Waiting behind an earlier unfinished job of its lane; no worker is offered it, and it becomes ready when the job ahead ends.\n- suspended: Stopped until something outside the attempt happens: a signal its handler waits for, or the end of child jobs it waits on.\n- paused: Not running until it is resumed.\n- idle: A permanent job between firings, with nothing outstanding and no lease. A firing makes it ready; it never ends by itself.\n- executing: Claimed by a worker under a live lease; its handler is running or about to start.\n- succeeded: Ended successfully.\n- failed: Ended in failure: its attempts are spent, an exception is not retryable, a step that runs at most once was interrupted, or its handler failed it.\n- cancelled: Ended by cancellation: by an operator, a caller, or its own handler, by a strict deadline, or because its definition was retired."
       },
       "JsonValue": {
         "description": "Any JSON value: an object, array, string, number, boolean, or null."
@@ -14472,43 +14463,41 @@
           "skip"
         ],
         "enum": [
-          "unspecified",
           "skip",
           "catch-up-once",
           "catch-up-latest",
           "catch-up-all"
         ],
         "type": "string",
-        "description": "What a schedule does about occurrences it missed during downtime.\n\nValues:\n- unspecified: Misfire strategy not recognized by this build; the row was written by a newer Acta.\n- skip: After downtime, skip the missed occurrences, except the latest when it is less than a minute overdue, which fires.\n- catch-up-once: After downtime, fire once immediately for all missed occurrences, then resume from the next occurrence after now.\n- catch-up-latest: After downtime, fire once for the latest missed occurrence, however late, the earlier ones skipped, then resume from the next occurrence after now.\n- catch-up-all: After downtime, fire every missed occurrence in order, one per settlement, subject to the schedule's capacity."
+        "description": "What a schedule does about occurrences it missed during downtime.\n\nValues:\n- skip: After downtime, skip the missed occurrences, except the latest when it is less than a minute overdue, which fires.\n- catch-up-once: After downtime, fire once immediately for all missed occurrences, then resume from the next occurrence after now.\n- catch-up-latest: After downtime, fire once for the latest missed occurrence, however late, the earlier ones skipped, then resume from the next occurrence after now.\n- catch-up-all: After downtime, fire every missed occurrence in order, one per settlement, subject to the schedule's capacity."
       },
       "NamespaceStatusCode": {
         "examples": [
           "active"
         ],
         "enum": [
-          "unspecified",
           "active",
           "suspended"
         ],
         "type": "string",
-        "description": "Whether a namespace accepts enqueues.\n\nValues:\n- unspecified: Namespace status not recognized by this build; the row was written by a newer Acta.\n- active: Enqueues into the namespace are accepted.\n- suspended: Enqueues into the namespace are rejected, a running job's child start included, and its schedules hold, the system jobs' too, until an operator resumes it. Jobs it already holds still run."
+        "description": "Whether a namespace accepts enqueues.\n\nValues:\n- active: Enqueues into the namespace are accepted.\n- suspended: Enqueues into the namespace are rejected, a running job's child start included, and its schedules hold, the system jobs' too, until an operator resumes it. Jobs it already holds still run."
       },
       "OverdueDecisionCode": {
         "examples": [
           "refuse"
         ],
         "enum": [
-          "unspecified",
           "refuse",
           "skip"
         ],
         "type": "string",
-        "description": "What a calendar publication does with the occurrences a dependent schedule has not decided yet that are already due under the version it replaces.\n\nValues:\n- unspecified: Overdue decision not recognized by this build; the value was written by a newer Acta.\n- refuse: A publication with undecided overdue occurrences on a dependent schedule is rejected.\n- skip: The undecided overdue occurrences of the old version are recorded as skipped, and the new version's occurrences start after now."
+        "description": "What a calendar publication does with the occurrences a dependent schedule has not decided yet that are already due under the version it replaces.\n\nValues:\n- refuse: A publication with undecided overdue occurrences on a dependent schedule is rejected.\n- skip: The undecided overdue occurrences of the old version are recorded as skipped, and the new version's occurrences start after now."
       },
       "PauseJobRequest": {
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -14573,6 +14562,7 @@
             "format": "date-time"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -14822,7 +14812,6 @@
           "namespace-suspended"
         ],
         "enum": [
-          "unspecified",
           "namespace-suspended",
           "tenant-suspended",
           "tenant-unknown",
@@ -14839,7 +14828,7 @@
           "ledger-unreachable"
         ],
         "type": "string",
-        "description": "Why a call was refused, on the answers that carry it: a refused enqueue's 409 names its reason; a 400 answers ledger-mismatch for a ref or an X-Acta-Ledger header that names a ledger the host does not answer for, and ledger-required where that header is needed and missing; and a 502 answers ledger-unreachable when the host could not reach the ledger named.\n\nValues: unspecified, namespace-suspended, tenant-suspended, tenant-unknown, route-unknown, definition-retired, tenant-required, tenant-forbidden, tenant-mismatch, ancestor-lane, lane-isolation, parent-unavailable, ledger-mismatch, ledger-required, ledger-unreachable."
+        "description": "Why a call was refused, on the answers that carry it: a refused enqueue's 409 names its reason; a 400 answers ledger-mismatch for a ref or an X-Acta-Ledger header that names a ledger the host does not answer for, and ledger-required where that header is needed and missing; and a 502 answers ledger-unreachable when the host could not reach the ledger named.\n\nValues: namespace-suspended, tenant-suspended, tenant-unknown, route-unknown, definition-retired, tenant-required, tenant-forbidden, tenant-mismatch, ancestor-lane, lane-isolation, parent-unavailable, ledger-mismatch, ledger-required, ledger-unreachable."
       },
       "PublishCalendarRequest": {
         "required": [
@@ -14866,6 +14855,7 @@
             "$ref": "#/components/schemas/OverdueDecisionCode"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15059,6 +15049,7 @@
             "$ref": "#/components/schemas/JobPriorityCode"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15126,6 +15117,7 @@
             "description": "The job refs of the quarantined rows to act on, at least one; omitted or null acts on every quarantined row of the namespace."
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15170,6 +15162,7 @@
             "format": "date-time"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15226,6 +15219,7 @@
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15276,6 +15270,7 @@
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15332,6 +15327,7 @@
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15388,6 +15384,7 @@
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15424,6 +15421,7 @@
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15490,6 +15488,7 @@
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15534,6 +15533,7 @@
             "format": "int64"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15590,6 +15590,7 @@
             "format": "int64"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15643,19 +15644,17 @@
           "permanent"
         ],
         "enum": [
-          "unspecified",
           "permanent",
           "per-occurrence"
         ],
         "type": "string",
-        "description": "How a schedule delivers a definition's work: one permanent job fired again and again, or a fresh root job per admitted occurrence. Immutable once the definition is registered.\n\nValues:\n- unspecified: Scheduled delivery not recognized by this build; the row was written by a newer Acta.\n- permanent: Default. The definition's schedules fire one permanent job again and again.\n- per-occurrence: Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention."
+        "description": "How a schedule delivers a definition's work: one permanent job fired again and again, or a fresh root job per admitted occurrence. Immutable once the definition is registered.\n\nValues:\n- permanent: Default. The definition's schedules fire one permanent job again and again.\n- per-occurrence: Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention."
       },
       "ScheduleEvaluationStatusCode": {
         "examples": [
           "scheduled"
         ],
         "enum": [
-          "unspecified",
           "scheduled",
           "waiting-for-capacity",
           "exhausted",
@@ -15664,88 +15663,83 @@
           "resumed"
         ],
         "type": "string",
-        "description": "Why a schedule's next evaluation is when it is: where the scheduling engine stands with one schedule, apart from the schedule's own status and from the status of the job it fires.\n\nValues:\n- unspecified: Evaluation status not recognized by this build; the row was written by a newer Acta.\n- scheduled: The next evaluation is at the next nominal occurrence, at once when that is already due, or at the end of a timed pause.\n- waiting-for-capacity: An occurrence is due but the permanent job is busy or the schedule is at its limit of outstanding occurrences; it fires when one of them ends, and under a pausing expiry it expires once it ages past the schedule's expiry.\n- exhausted: The schedule has no further occurrence; a change to its declaration or to its calendar reactivates it.\n- failing: The schedule's expression or calendar could not be evaluated; the schedule keeps its place and the evaluation retries after a bounded delay.\n- job-unavailable: An occurrence is due but the permanent job is held, cancelled, or failed terminally; a job resume or restart wakes it.\n- resumed: An operator resumed the schedule; its first evaluation decides the backlog under the misfire policy and expires the stale part without pausing again."
+        "description": "Why a schedule's next evaluation is when it is: where the scheduling engine stands with one schedule, apart from the schedule's own status and from the status of the job it fires.\n\nValues:\n- scheduled: The next evaluation is at the next nominal occurrence, at once when that is already due, or at the end of a timed pause.\n- waiting-for-capacity: An occurrence is due but the permanent job is busy or the schedule is at its limit of outstanding occurrences; it fires when one of them ends, and under a pausing expiry it expires once it ages past the schedule's expiry.\n- exhausted: The schedule has no further occurrence; a change to its declaration or to its calendar reactivates it.\n- failing: The schedule's expression or calendar could not be evaluated; the schedule keeps its place and the evaluation retries after a bounded delay.\n- job-unavailable: An occurrence is due but the permanent job is held, cancelled, or failed terminally; a job resume or restart wakes it.\n- resumed: An operator resumed the schedule; its first evaluation decides the backlog under the misfire policy and expires the stale part without pausing again."
       },
       "ScheduleExpireActionCode": {
         "examples": [
           "continue"
         ],
         "enum": [
-          "unspecified",
           "continue",
           "pause"
         ],
         "type": "string",
-        "description": "What happens to an occurrence that reaches its schedule's expiry before it is admitted.\n\nValues:\n- unspecified: Schedule expire action not recognized by this build; the row was written by a newer Acta.\n- continue: An occurrence older than the schedule's expiry when it is evaluated is skipped, audited with the reason expired, and the schedule moves on.\n- pause: An occurrence older than the schedule's expiry when it is evaluated is skipped, audited with the reason expired, and the schedule is paused with the reason until an operator resumes it."
+        "description": "What happens to an occurrence that reaches its schedule's expiry before it is admitted.\n\nValues:\n- continue: An occurrence older than the schedule's expiry when it is evaluated is skipped, audited with the reason expired, and the schedule moves on.\n- pause: An occurrence older than the schedule's expiry when it is evaluated is skipped, audited with the reason expired, and the schedule is paused with the reason until an operator resumes it."
       },
       "ScheduleExpressionKindCode": {
         "examples": [
           "cron"
         ],
         "enum": [
-          "unspecified",
           "cron",
           "interval",
           "calendar"
         ],
         "type": "string",
-        "description": "What kind of expression a schedule has.\n\nValues:\n- unspecified: Schedule expression kind not recognized by this build; the row was written by a newer Acta.\n- cron: A cron expression.\n- interval: An interval, in short form such as 5m or in ISO 8601 such as PT5M or P1D.\n- calendar: A calendar the expression names; the schedule's occurrences come from that calendar."
+        "description": "What kind of expression a schedule has.\n\nValues:\n- cron: A cron expression.\n- interval: An interval, in short form such as 5m or in ISO 8601 such as PT5M or P1D.\n- calendar: A calendar the expression names; the schedule's occurrences come from that calendar."
       },
       "ScheduleFullBehaviorCode": {
         "examples": [
           "wait"
         ],
         "enum": [
-          "unspecified",
           "wait",
           "skip"
         ],
         "type": "string",
-        "description": "What a due occurrence does when its schedule already has its maximum of unsettled occurrences.\n\nValues:\n- unspecified: Schedule full behavior not recognized by this build; the row was written by a newer Acta.\n- wait: Default. An occurrence of a full schedule stays undecided until a settlement frees capacity.\n- skip: An occurrence of a full schedule is skipped, audited, and the schedule moves on."
+        "description": "What a due occurrence does when its schedule already has its maximum of unsettled occurrences.\n\nValues:\n- wait: Default. An occurrence of a full schedule stays undecided until a settlement frees capacity.\n- skip: An occurrence of a full schedule is skipped, audited, and the schedule moves on."
       },
       "ScheduleOriginCode": {
         "examples": [
           "declared"
         ],
         "enum": [
-          "unspecified",
           "declared",
           "dynamic"
         ],
         "type": "string",
-        "description": "Who owns a recurring schedule's declaration: application code via [Schedule] or AddSchedule, or runtime callers via upsert.\n\nValues:\n- unspecified: Schedule origin not recognized by this build; the row was written by a newer Acta.\n- declared: Declared in application code and reconciled on deploy.\n- dynamic: Created and managed at runtime; never modified or orphaned by deploy."
+        "description": "Who owns a recurring schedule's declaration: application code via [Schedule] or AddSchedule, or runtime callers via upsert.\n\nValues:\n- declared: Declared in application code and reconciled on deploy.\n- dynamic: Created and managed at runtime; never modified or orphaned by deploy."
       },
       "ScheduleStatusCode": {
         "examples": [
           "active"
         ],
         "enum": [
-          "unspecified",
           "active",
           "paused",
           "orphaned"
         ],
         "type": "string",
-        "description": "Where a schedule is in its life.\n\nValues:\n- unspecified: Schedule status not recognized by this build; the row was written by a newer Acta.\n- active: The schedule fires.\n- paused: Paused, by an operator or by the engine under a firing failure policy or an expiry action; it does not fire until it is resumed, or until pausedUntilUtc passes when that is set.\n- orphaned: The application's code no longer declares the schedule; it cannot fire, be paused, or be resumed."
+        "description": "Where a schedule is in its life.\n\nValues:\n- active: The schedule fires.\n- paused: Paused, by an operator or by the engine under a firing failure policy or an expiry action; it does not fire until it is resumed, or until pausedUntilUtc passes when that is set.\n- orphaned: The application's code no longer declares the schedule; it cannot fire, be paused, or be resumed."
       },
       "StepStatusCode": {
         "examples": [
           "pending"
         ],
         "enum": [
-          "unspecified",
           "pending",
           "succeeded",
           "failed",
           "interrupted"
         ],
         "type": "string",
-        "description": "Where a step stands. An ordinary step is stored once, succeeded. An at-most-once step is pending from its start until it succeeds, and ends failed when its body threw, or interrupted when it was re-entered before it completed.\n\nValues:\n- unspecified: Step status not recognized by this build; the row was written by a newer Acta.\n- pending: An at-most-once step started, with no outcome recorded; an attempt lost here leaves it interrupted.\n- succeeded: Completed; its result, when it has one, is stored.\n- failed: An at-most-once step's body threw, so it does not run again; the job's handler receives the failure.\n- interrupted: A step that runs at most once was re-entered before it completed, so whether it ran is unknown; the job's handler receives the interruption."
+        "description": "Where a step stands. An ordinary step is stored once, succeeded. An at-most-once step is pending from its start until it succeeds, and ends failed when its body threw, or interrupted when it was re-entered before it completed.\n\nValues:\n- pending: An at-most-once step started, with no outcome recorded; an attempt lost here leaves it interrupted.\n- succeeded: Completed; its result, when it has one, is stored.\n- failed: An at-most-once step's body threw, so it does not run again; the job's handler receives the failure.\n- interrupted: A step that runs at most once was re-entered before it completed, so whether it ran is unknown; the job's handler receives the interruption."
       },
       "SuspendNamespaceRequest": {
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15782,6 +15776,7 @@
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15844,17 +15839,17 @@
           "active"
         ],
         "enum": [
-          "unspecified",
           "active",
           "suspended"
         ],
         "type": "string",
-        "description": "Whether enqueues that name a tenant are accepted.\n\nValues:\n- unspecified: Tenant status not recognized by this build; the row was written by a newer Acta.\n- active: Enqueues that name the tenant are accepted.\n- suspended: New enqueues that name the tenant are rejected, while its admitted jobs keep running and may still start child jobs. It applies to enqueues that begin after the suspension commits, and an operator can resume the tenant."
+        "description": "Whether enqueues that name a tenant are accepted.\n\nValues:\n- active: Enqueues that name the tenant are accepted.\n- suspended: New enqueues that name the tenant are rejected, while its admitted jobs keep running and may still start child jobs. It applies to enqueues that begin after the suspension commits, and an operator can resume the tenant."
       },
       "TriggerScheduleRequest": {
         "type": "object",
         "properties": {
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15946,6 +15941,7 @@
             "$ref": "#/components/schemas/DefinitionPolicyOverrides"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -15989,6 +15985,7 @@
             "$ref": "#/components/schemas/JobPayloadBody"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -16069,6 +16066,7 @@
             "format": "int64"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -16129,6 +16127,7 @@
             "format": "int64"
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -16162,9 +16161,11 @@
         "description": "What updating a tenant did, and the tenant's version after the attempt."
       },
       "UpsertScheduleRequest": {
+        "minProperties": 1,
         "type": "object",
         "properties": {
           "expression": {
+            "maxLength": 128,
             "type": [
               "string",
               "null"
@@ -16172,6 +16173,8 @@
             "description": "A 5- or 6-field cron expression or an interval (e.g. \"5m\", \"PT5M\"). Send this or calendar, not both."
           },
           "calendar": {
+            "maxLength": 128,
+            "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
             "type": [
               "string",
               "null"
@@ -16179,6 +16182,7 @@
             "description": "The name of a published occurrence calendar in this namespace or sys. Send this or expression, not both."
           },
           "timeZoneId": {
+            "maxLength": 128,
             "type": [
               "string",
               "null"
@@ -16197,6 +16201,7 @@
             "description": "How missed occurrences after downtime or a pause are handled; omitted defaults to skip."
           },
           "maxOutstanding": {
+            "minimum": 1,
             "type": [
               "integer",
               "null"
@@ -16216,6 +16221,7 @@
             "description": "What admission does when maxOutstanding is reached; omitted defaults to wait."
           },
           "expireAfterSeconds": {
+            "minimum": 1,
             "type": [
               "integer",
               "null"
@@ -16235,6 +16241,8 @@
             "description": "What follows an expired occurrence: continue or pause. Required when expireAfterSeconds is set."
           },
           "availability": {
+            "maxLength": 128,
+            "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
             "type": [
               "string",
               "null"
@@ -16258,6 +16266,7 @@
             "format": "date-time"
           },
           "description": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -16265,6 +16274,8 @@
             "description": "Optional human-readable explanation stored on the schedule row (max 512 characters)."
           },
           "tenantName": {
+            "maxLength": 128,
+            "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
             "type": [
               "string",
               "null"
@@ -16283,6 +16294,7 @@
             "description": "Optional per-schedule input payload envelope for PerOccurrence definitions; omitted inherits the definition's default input."
           },
           "reasonMessage": {
+            "maxLength": 512,
             "type": [
               "string",
               "null"
@@ -16396,14 +16408,13 @@
           "active"
         ],
         "enum": [
-          "unspecified",
           "active",
           "draining",
           "stopped",
           "dead"
         ],
         "type": "string",
-        "description": "Where a worker process is in its life.\n\nValues:\n- unspecified: Worker status not recognized by this build; the row was written by a newer Acta.\n- active: Claiming and running jobs.\n- draining: Claiming no more jobs; finishing the ones it runs.\n- stopped: Shut down cleanly.\n- dead: Its heartbeat went stale; crash recovery reclaims its expired leases, and a heartbeat that resumes makes it active again."
+        "description": "Where a worker process is in its life.\n\nValues:\n- active: Claiming and running jobs.\n- draining: Claiming no more jobs; finishing the ones it runs.\n- stopped: Shut down cleanly.\n- dead: Its heartbeat went stale; crash recovery reclaims its expired leases, and a heartbeat that resumes makes it active again."
       }
     },
     "responses": {
@@ -16992,7 +17003,7 @@
               "$ref": "#/components/schemas/ProblemDetails"
             },
             "examples": {
-              "archiveCalendar": {
+              "discardOutbox": {
                 "value": {
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.16",
                   "title": "Unsupported content type.",

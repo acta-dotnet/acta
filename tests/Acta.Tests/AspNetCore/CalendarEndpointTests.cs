@@ -662,10 +662,27 @@ public sealed class CalendarEndpointTests
         Assert.Null(Assert.Single(fakes.Calendars.Archives).ExpectedCurrentVersion);
     }
 
+    /// <summary>Every member of the archive's body is optional, so a confirmed call may send none, as a pause may.</summary>
+    [Fact]
+    public async Task An_archive_with_no_body_archives_with_no_check_and_no_reason()
+    {
+        var fakes = new FakeOperations();
+        var (app, client) = await StartWithControlsAsync(fakes);
+        await using var _ = app;
+        var bare = new HttpRequestMessage(HttpMethod.Post, $"{Prefix}/sys/holidays/archive");
+        bare.Headers.Add(Confirm, "true");
+
+        var response = await client.SendAsync(bare, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var archive = Assert.Single(fakes.Calendars.Archives);
+        Assert.Null(archive.ExpectedCurrentVersion);
+        Assert.Null(archive.Reason);
+    }
+
     [Theory]
     [InlineData("drafts")]
     [InlineData("publish")]
-    [InlineData("archive")]
     public async Task A_verb_without_the_confirmation_header_or_a_body_never_runs(string verb)
     {
         var fakes = new FakeOperations();
@@ -685,6 +702,5 @@ public sealed class CalendarEndpointTests
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, bodiless.StatusCode);
         Assert.Empty(fakes.Calendars.Drafts);
         Assert.Empty(fakes.Calendars.Publications);
-        Assert.Empty(fakes.Calendars.Archives);
     }
 }

@@ -12,10 +12,6 @@ internal sealed class ListSchedulesHandler(IDbSession session)
         var jobNamespace = QueryValidation.ValidateNamespace(query.JobNamespace, nameof(query.JobNamespace));
         var jobName = QueryValidation.ValidateJobName(query.JobName, jobNamespace, nameof(query.JobName));
         QueryValidation.ValidateEnum(query.Origin, nameof(query.Origin));
-        if (query.Origin == ScheduleOriginCode.Unspecified)
-        {
-            throw new InvalidQueryException($"{nameof(query.Origin)} must be declared or dynamic.");
-        }
         var tenantName = QueryValidation.ValidateExtendedName(query.TenantName, nameof(query.TenantName));
 
         var liveOnly = query.LiveOnly is null or true ? true : (bool?)null;

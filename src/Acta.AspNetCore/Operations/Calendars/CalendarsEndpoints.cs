@@ -272,8 +272,7 @@ internal static class CalendarsEndpoints
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
             static (call, calendar) =>
-                call.Jobs.Calendars.ArchiveAsync(calendar, call.Body!.ExpectedCurrentVersion, call.ReasonMessage, call.Ct),
-            bodyRequired: true
+                call.Jobs.Calendars.ArchiveAsync(calendar, call.Body?.ExpectedCurrentVersion, call.ReasonMessage, call.Ct)
         );
     }
 

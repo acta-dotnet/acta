@@ -72,13 +72,13 @@ internal static class QueryValidation
     }
 
     /// <summary>
-    /// Rejects an optional enum filter whose value is not a defined code. The HTTP layer parses by
-    /// name, so this guards direct <see cref="IJobs"/> callers casting raw numbers.
+    /// Rejects an optional enum filter whose value is not a specified code. The HTTP layer parses by
+    /// name, so this guards direct <see cref="IJobs"/> callers passing <c>Unspecified</c> or casting raw numbers.
     /// </summary>
     public static void ValidateEnum<T>(T? value, string paramName)
         where T : struct, Enum
     {
-        if (value is not null && !Enum.IsDefined(value.Value))
+        if (value is { } code && !code.IsSpecified)
         {
             throw new InvalidQueryException($"{paramName} has an unknown {typeof(T).Name} value.");
         }

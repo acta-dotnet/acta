@@ -11,6 +11,15 @@ namespace Acta.Tests.Jobs;
 public sealed class QueryValidationTests
 {
     [Fact]
+    public void A_code_filter_is_a_code_a_row_can_carry()
+    {
+        QueryValidation.ValidateEnum<JobStatusCode>(null, "status");
+        QueryValidation.ValidateEnum<JobStatusCode>(JobStatusCode.Ready, "status");
+        Assert.Throws<InvalidQueryException>(() => QueryValidation.ValidateEnum<JobStatusCode>(JobStatusCode.Unspecified, "status"));
+        Assert.Throws<InvalidQueryException>(() => QueryValidation.ValidateEnum<JobStatusCode>((JobStatusCode)251, "status"));
+    }
+
+    [Fact]
     public void ValidateNamespace_accepts_the_bare_sys_namespace()
     {
         Assert.Equal("sys", QueryValidation.ValidateNamespace("sys", "namespace"));

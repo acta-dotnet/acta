@@ -141,7 +141,8 @@ internal sealed class QueryReader(HttpRequest request)
 
     /// <summary>
     /// A <c>[Code]</c>-family enum by its exact dotted-kebab wire name, through the family's generated <c>FromCode</c>
-    /// parser (such as <c>EntityCodeExtensions.FromCode</c>) rather than the .NET member name; an unknown code is the 400.
+    /// parser (such as <c>EntityCodeExtensions.FromCode</c>) rather than the .NET member name; an unknown code is the 400, and so is
+    /// <c>unspecified</c>, which no stored row carries.
     /// </summary>
     public TEnum? Code<TEnum>(string name, Func<string, TEnum> fromCode)
         where TEnum : struct, System.Enum
@@ -153,12 +154,17 @@ internal sealed class QueryReader(HttpRequest request)
 
         try
         {
-            return fromCode(text);
+            var code = fromCode(text);
+            if (!EqualityComparer<TEnum>.Default.Equals(code, default))
+            {
+                return code;
+            }
         }
         catch (ArgumentOutOfRangeException)
         {
-            return Malformed<TEnum>(name, $"{typeof(TEnum).Name} value");
+            // Answered below, as unspecified is.
         }
+        return Malformed<TEnum>(name, $"{typeof(TEnum).Name} value");
     }
 
     private T? Malformed<T>(string name, string what)

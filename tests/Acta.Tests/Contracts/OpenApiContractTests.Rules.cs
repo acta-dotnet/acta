@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json.Nodes;
+using Acta.Tests.AspNetCore;
+using Acta.Tests.AspNetCore.Fakes;
 using Xunit;
 
 namespace Acta.Tests.Contracts;
@@ -36,6 +39,9 @@ public sealed partial class OpenApiContractTests
         overrides[member] = JsonNode.Parse(value);
         return $$"""{"overrides":{{overrides.ToJsonString()}},"expectedVersion":0}""";
     }
+
+    private static string Upsert(string member, string value) =>
+        $$"""{"expression":"0 9 * * *",{{member}}}""".Replace("{v}", value, StringComparison.Ordinal);
 
     private static string Tags(int count) =>
         "[" + string.Join(",", Enumerable.Range(0, count).Select(i => $$"""{"name":"tag-{{i}}"}""")) + "]";
@@ -181,6 +187,57 @@ public sealed partial class OpenApiContractTests
             Taken = ["1"],
             Refused = ["0"],
         },
+        new("UpsertScheduleRequest", "expression", HttpMethod.Put, SchedulePath, v => $$"""{"expression":{{v}}}""")
+        {
+            Taken = ["\"0 9 * * *\"", "\"5m\""],
+            Refused = [$"\"0 9 * * *{new string(' ', 119)}0\""],
+            ServerTaken = [$"\"0 9 * * *{new string(' ', 120)}\""],
+            ServerRefused = ["\"not a cron\""],
+        },
+        new("UpsertScheduleRequest", "calendar", HttpMethod.Put, SchedulePath, v => $$"""{"calendar":{{v}}}""")
+        {
+            Taken = ["\"Office-Hours\""],
+            Refused = ["\"bad key\"", Text(129), "\"\""],
+            ServerTaken = ["\" Office-Hours \""],
+            ServerRefused = ["\"sys\""],
+        },
+        new("UpsertScheduleRequest", "timeZoneId", HttpMethod.Put, SchedulePath, v => Upsert("\"timeZoneId\":{v}", v))
+        {
+            Taken = ["\"UTC\"", "\"\""],
+            Refused = [Text(129)],
+            ServerRefused = ["\"Nowhere/Land\""],
+        },
+        new("UpsertScheduleRequest", "maxOutstanding", HttpMethod.Put, SchedulePath, v => Upsert("\"maxOutstanding\":{v}", v))
+        {
+            Taken = ["1"],
+            Refused = ["0"],
+        },
+        new("UpsertScheduleRequest", "expireAfterSeconds", HttpMethod.Put, SchedulePath, v =>
+            Upsert("\"expireAction\":\"continue\",\"expireAfterSeconds\":{v}", v)
+        )
+        {
+            Taken = ["1", "2147483647"],
+            Refused = ["0", "-1"],
+        },
+        new("UpsertScheduleRequest", "availability", HttpMethod.Put, SchedulePath, v => Upsert("\"availability\":{v}", v))
+        {
+            Taken = ["\"Office-Hours\""],
+            Refused = ["\"bad key\"", Text(129)],
+            ServerTaken = ["\" Office-Hours \"", "\"\""],
+            ServerRefused = ["\"sys\""],
+        },
+        new("UpsertScheduleRequest", "description", HttpMethod.Put, SchedulePath, v => Upsert("\"description\":{v}", v))
+        {
+            Taken = [Text(512)],
+            Refused = [Text(513)],
+        },
+        new("UpsertScheduleRequest", "tenantName", HttpMethod.Put, SchedulePath, v => Upsert("\"tenantName\":{v}", v))
+        {
+            Taken = ["\"ACME\""],
+            Refused = ["\"bad key\"", Text(129)],
+            ServerTaken = ["\" ACME \""],
+            ServerRefused = ["\"sys\""],
+        },
         new("EnqueueJobsRequest", "jobs", HttpMethod.Post, "jobs/batch", v => $$"""{"jobs":{{v}}}""")
         {
             Taken = ["""[{"jobNamespace":"openapi-rules","jobName":"echo"}]"""],
@@ -196,6 +253,8 @@ public sealed partial class OpenApiContractTests
             ],
         },
     ];
+
+    private const string SchedulePath = $"schedules/{SqliteNamespace}/echo/openapi-rules";
 
     private static IEnumerable<RuleProof> OverrideProofs(params (string Member, string[] Taken, string[] Refused)[] members) =>
         members.Select(member => new RuleProof(
@@ -274,6 +333,79 @@ public sealed partial class OpenApiContractTests
             }
         });
 
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    /// <summary>
+    /// Every operation that takes a reason, in its body or its query, states the server's cap on it, and answers a reason
+    /// one character past that cap with the 400 that says so and one at the cap with anything but a 400.
+    /// </summary>
+    [Fact]
+    public async Task Every_reason_states_the_cap_its_route_holds_it_to()
+    {
+        const string member = "reasonMessage";
+        var json = await ActaOpenApiDocument.GenerateAsync();
+        var schemas = JsonNode.Parse(json)!["components"]!["schemas"]!;
+        var ct = TestContext.Current.CancellationToken;
+        var (app, client) = await TestDashboardHost.StartAsync(o => o.EnableControls = true, fakes: StagedFakes.Create());
+        await using var _ = app;
+        var checkedOperations = 0;
+        var wrong = new List<string>();
+        foreach (var (key, operation) in Operations(json))
+        {
+            var body = operation["requestBody"]?["content"]?["application/json"];
+            var inBody = schemas[body?["schema"]?["$ref"]?.GetValue<string>().Split('/')[^1] ?? ""]?["properties"]?[member];
+            var inQuery = Elements(operation["parameters"]).FirstOrDefault(p => p?["name"]?.GetValue<string>() == member)?["schema"];
+            if ((inBody ?? inQuery) is not { } schema)
+            {
+                continue;
+            }
+
+            checkedOperations++;
+            if (schema["maxLength"]?.GetValue<int>() != 512)
+            {
+                wrong.Add($"{key}: states maxLength {schema["maxLength"]?.ToString() ?? "none"}, not 512.");
+            }
+            foreach (var length in new[] { 512, 513 })
+            {
+                var reason = new string('a', length);
+                HttpResponseMessage response;
+                if (inBody is not null)
+                {
+                    var sent = body!["examples"]!.AsObject().First().Value!["value"]!.DeepClone();
+                    sent[member] = reason;
+                    response = await SendOperationAsync(
+                        client,
+                        key,
+                        operation,
+                        new StringContent(sent.ToJsonString(), Encoding.UTF8, "application/json")
+                    );
+                }
+                else
+                {
+                    var space = key.IndexOf(' ', StringComparison.Ordinal);
+                    using var request = new HttpRequestMessage(
+                        new HttpMethod(key[..space]),
+                        $"/acta/api{ReadUrl(key[(space + 1)..], operation)}?{member}={reason}"
+                    );
+                    request.Headers.Add("X-Acta-Control", "true");
+                    response = await client.SendAsync(request, ct);
+                }
+                using (response)
+                {
+                    var tooLong = (await response.Content.ReadAsStringAsync(ct)).Contains(
+                        "Reason message too long.",
+                        StringComparison.Ordinal
+                    );
+                    if (tooLong != (length == 513) || (response.StatusCode == HttpStatusCode.BadRequest) != tooLong)
+                    {
+                        wrong.Add($"{key}: answered {(int)response.StatusCode} to a reason of {length} characters.");
+                    }
+                }
+            }
+        }
+
+        Assert.True(checkedOperations > 20, $"only {checkedOperations} operations take a reason; the walk is broken.");
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 

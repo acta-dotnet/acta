@@ -103,7 +103,21 @@ internal static partial class ActaOpenApiDocument
         new("DefinitionPolicyOverrides", "alertChannelName", MaxLength: TextLimits.AlertChannelName, Pattern: NamePattern()),
         new("DefinitionPolicyOverrides", "runbookUrl", MaxLength: TextLimits.RunbookUrl, Pattern: PrintableAsciiPattern),
         new("PublishCalendarRequest", "candidateVersion", Minimum: 1),
+        new("UpsertScheduleRequest", "expression", MaxLength: UpsertScheduleHandler.MaxExpressionLength),
+        new("UpsertScheduleRequest", "calendar", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new("UpsertScheduleRequest", "timeZoneId", MaxLength: UpsertScheduleHandler.MaxTimeZoneIdLength),
+        new("UpsertScheduleRequest", "maxOutstanding", Minimum: 1),
+        new("UpsertScheduleRequest", "expireAfterSeconds", Minimum: 1),
+        new("UpsertScheduleRequest", "availability", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new("UpsertScheduleRequest", "description", MaxLength: TextLimits.ScheduleDescription),
+        new("UpsertScheduleRequest", "tenantName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
     ];
+
+    /// <summary>The member, and on a removal the query parameter, that says why an operator made a call.</summary>
+    public const string ReasonMember = "reasonMessage";
+
+    /// <summary>The cap every control holds its reason to, which no host changes.</summary>
+    public static readonly int ReasonMaxLength = new ActaEndpointOptions().MaxReasonMessageLength;
 
     /// <summary>
     /// The pattern of a path parameter: a ref's for a ref, and the portable dotted-kebab name pattern for every name.
@@ -132,7 +146,7 @@ internal static partial class ActaOpenApiDocument
         };
 
     /// <summary>
-    /// The portable pattern of a query parameter that filters by a name or numeric id, null for every other.
+    /// The portable pattern of a query parameter that filters by a name, a ref or a numeric id, null for every other.
     /// Length caps are paired via <see cref="QueryMaxLength"/>.
     /// </summary>
     public static string? QueryPattern(string parameter, string? route, bool required)
@@ -144,6 +158,8 @@ internal static partial class ActaOpenApiDocument
             "jobName" => empty + NamePattern(),
             "tenantName" or "lane" => "^$|" + NamePattern(),
             "entityId" => empty + DigitsPattern,
+            "jobRef" or "parentJobRef" => empty + JobRefPattern,
+            "workerRef" => empty + WorkerRefPattern,
             "nameContains" => route?.TrimEnd('/').Split('/')[^1] switch
             {
                 "namespaces" => FragmentPattern(NameSyntax.DefaultMaxLength),
@@ -154,12 +170,15 @@ internal static partial class ActaOpenApiDocument
         };
     }
 
-    /// <summary>Maximum character length of a query name filter when the server enforces a cap.</summary>
+    /// <summary>Maximum character length of a query parameter's text when the server enforces a cap.</summary>
     public static int? QueryMaxLength(string parameter, string? route) =>
         parameter switch
         {
             "jobNamespace" => NameSyntax.DefaultMaxLength,
             "jobName" or "tenantName" or "lane" => NameSyntax.ExtendedMaxLength,
+            "idempotencyKey" => IdempotencyKey.MaxLength,
+            "correlationKey" => NameSyntax.DefaultMaxLength,
+            ReasonMember => ReasonMaxLength,
             "nameContains" => route?.TrimEnd('/').Split('/')[^1] switch
             {
                 "namespaces" => NameSyntax.DefaultMaxLength,
@@ -188,9 +207,21 @@ internal static partial class ActaOpenApiDocument
         };
     }
 
-    // Writes each member rule into its schema.
-    private static void ApplyRequestRules(IDictionary<string, IOpenApiSchema> schemas)
+    // Writes each member rule into its schema, and the one cap into every request's reason.
+    private static void ApplyRequestRules(IDictionary<string, IOpenApiSchema> schemas, HashSet<string> requests)
     {
+        foreach (var name in requests)
+        {
+            if (
+                schemas[name] is OpenApiSchema { Properties: { } members }
+                && members.TryGetValue(ReasonMember, out var stated)
+                && stated is OpenApiSchema reason
+            )
+            {
+                reason.MaxLength = ReasonMaxLength;
+            }
+        }
+
         foreach (var rule in RequestMemberRules)
         {
             if (

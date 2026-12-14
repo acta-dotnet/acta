@@ -538,7 +538,7 @@ public sealed partial class OpenApiContractTests
 
     /// <summary>
     /// Every code family declares a standard JSON Schema <c>enum</c> with the exact wire strings the server writes,
-    /// member by member, so generated clients in every language get strongly-typed enums with compile-time safety
+    /// member by member but the zero, so generated clients in every language get strongly-typed enums with compile-time safety
     /// and IDE autocomplete.
     /// </summary>
     [Fact]
@@ -577,7 +577,7 @@ public sealed partial class OpenApiContractTests
                     wrong.Add($"{name}: enum with no C# enum to check it against");
                 }
             }
-            else if (!declared.SequenceEqual(Enum.GetNames(type).Select(n => Written(type, n))))
+            else if (!declared.SequenceEqual(Enum.GetNames(type).Where(n => n != "Unspecified").Select(n => Written(type, n))))
             {
                 wrong.Add($"{name}: declares [{string.Join(", ", declared)}], not what the server writes");
             }
@@ -593,6 +593,8 @@ public sealed partial class OpenApiContractTests
             }
         }
 
+        // No request may send the zero, and no text or example mentions it.
+        Assert.DoesNotContain("unspecified", document.ToJsonString(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(34, enums.Count);
         Assert.Contains("JobStatusCode", enums);
         Assert.Contains("ControlAction", enums);
@@ -602,8 +604,9 @@ public sealed partial class OpenApiContractTests
     }
 
     /// <summary>
-    /// A code filter takes exactly the kebab code the server writes. The member name, an upper-case spelling, and the
-    /// number each answer a 400 that names the parameter, on every route a code filter sits on.
+    /// A code filter takes exactly the kebab code the server writes. The member name, an upper-case spelling, the number,
+    /// and unspecified, which no row carries, each answer a 400 that names the parameter, on every route a code filter
+    /// sits on.
     /// </summary>
     [Fact]
     public async Task A_code_filter_takes_only_its_code()
@@ -641,6 +644,7 @@ public sealed partial class OpenApiContractTests
                     (code, HttpStatusCode.OK),
                     (member.ToString(), HttpStatusCode.BadRequest),
                     (code.ToUpperInvariant(), HttpStatusCode.BadRequest),
+                    ("unspecified", HttpStatusCode.BadRequest),
                     (
                         Convert.ToInt64(member, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture),
                         HttpStatusCode.BadRequest
@@ -687,7 +691,8 @@ public sealed partial class OpenApiContractTests
         var provider = schemas["GetCapabilitiesResponse"]!["properties"]!["provider"]!;
         var known = schemas["DbProvider"]!["enum"]!.AsArray().Select(value => value!.GetValue<string>()).ToList();
         var answered = new List<string>();
-        foreach (var each in Enum.GetValues<DbProvider>())
+        var providers = Enum.GetValues<DbProvider>().Where(each => each != DbProvider.Unspecified).ToList();
+        foreach (var each in providers)
         {
             var fakes = new FakeOperations { Provider = each };
             var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
@@ -700,8 +705,7 @@ public sealed partial class OpenApiContractTests
 
         Assert.Equal("#/components/schemas/DbProvider", provider["oneOf"]![0]!["$ref"]!.GetValue<string>());
         Assert.Equal("null", provider["oneOf"]![1]!["type"]!.GetValue<string>());
-        Assert.Equal(Enum.GetValues<DbProvider>().Length, answered.Distinct().Count());
-        Assert.All(answered, value => Assert.Contains(value, known));
+        Assert.Equal(answered, known);
     }
 
     /// <summary>
@@ -720,7 +724,9 @@ public sealed partial class OpenApiContractTests
         var answered = new List<string>();
         Exception[] refusals =
         [
-            .. Enum.GetValues<EnqueueRejectionReason>().Select(reason => new EnqueueRejectedException(reason, "refused")),
+            .. Enum.GetValues<EnqueueRejectionReason>()
+                .Where(reason => reason != EnqueueRejectionReason.Unspecified)
+                .Select(reason => new EnqueueRejectedException(reason, "refused")),
             new LedgerMismatchException("refused"),
         ];
         foreach (var refusal in refusals)

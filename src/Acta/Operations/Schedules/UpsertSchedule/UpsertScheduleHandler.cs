@@ -18,9 +18,8 @@ internal sealed class UpsertScheduleHandler(
     IOptions<JobsOptions> options
 )
 {
-    private const int MaxExpressionLength = 128;
-    private const int MaxTimeZoneIdLength = 128;
-    private const int MaxDescriptionLength = 512;
+    internal const int MaxExpressionLength = 128;
+    internal const int MaxTimeZoneIdLength = 128;
 
     private readonly int _maxInlinePayloadBytes = options.Value.Advanced.MaxInlinePayloadBytes;
 
@@ -430,9 +429,9 @@ internal sealed class UpsertScheduleHandler(
             throw new ArgumentException("StartAtUtc must be earlier than EndBeforeUtc.", nameof(request));
         }
 
-        if (request.Description is { Length: > MaxDescriptionLength })
+        if (request.Description is { Length: > TextLimits.ScheduleDescription })
         {
-            throw new ArgumentException($"Description must not exceed {MaxDescriptionLength} characters.", nameof(request));
+            throw new ArgumentException($"Description must not exceed {TextLimits.ScheduleDescription} characters.", nameof(request));
         }
 
         string? tenantName = null;

@@ -216,9 +216,14 @@ internal static partial class ActaOpenApiDocument
     /// <summary>How the refused enqueue's problem writes its <c>reasonCode</c>, as ApiFilters spells it.</summary>
     public static string ReasonCode(EnqueueRejectionReason reason) => JsonNamingPolicy.KebabCaseLower.ConvertName(reason.ToString());
 
-    /// <summary>An enum's wire values in id order: the spelling the serializer writes for each member.</summary>
-    public static List<JsonNode> EnumValues(Type enumType) =>
-        [.. Enum.GetNames(enumType).Select(name => (JsonNode)WireName(enumType, name))];
+    /// <summary>
+    /// An enum's members in id order, without its zero: no request may send Unspecified, and an answer carries it only for
+    /// a code the host does not know, which the introduction covers.
+    /// </summary>
+    public static IEnumerable<string> MemberNames(Type enumType) => Enum.GetNames(enumType).Where(name => name != "Unspecified");
+
+    /// <summary>An enum's wire values in id order: the spelling the serializer writes for each member the document states.</summary>
+    public static List<JsonNode> EnumValues(Type enumType) => [.. MemberNames(enumType).Select(name => (JsonNode)WireName(enumType, name))];
 
     private static void Configure(
         OpenApiOptions o,
@@ -627,6 +632,15 @@ internal static partial class ActaOpenApiDocument
             }
         }
 
+        // A discard and a schedule upsert each refuse a body that names nothing.
+        foreach (var name in new[] { "DiscardOutboxRequest", "UpsertScheduleRequest" })
+        {
+            if (schemas.TryGetValue(name, out var entry) && entry is OpenApiSchema choice)
+            {
+                choice.MinProperties = 1;
+            }
+        }
+
         // An outbox verb's refs name at least one row, and the operation refuses an empty list. A requeue leaves them out for
         // every quarantined row, and a discard leaves them out when all is true. The generator writes no item schema for a
         // list of refs, so each item is pointed at the ref's component here.
@@ -644,7 +658,7 @@ internal static partial class ActaOpenApiDocument
             }
         }
 
-        ApplyRequestRules(schemas);
+        ApplyRequestRules(schemas, requests);
         NormalizeIntegerFormats(schemas);
 
         if (
@@ -663,7 +677,9 @@ internal static partial class ActaOpenApiDocument
                     + "could not reach the ledger named.",
                 Enum =
                 [
-                    .. Enum.GetValues<EnqueueRejectionReason>().Select(r => (JsonNode)ReasonCode(r)),
+                    .. Enum.GetValues<EnqueueRejectionReason>()
+                        .Where(r => r != EnqueueRejectionReason.Unspecified)
+                        .Select(r => (JsonNode)ReasonCode(r)),
                     (JsonNode)RouteTable.LedgerMismatchReasonCode,
                     (JsonNode)RouteTable.LedgerRequiredReasonCode,
                     (JsonNode)RouteTable.LedgerUnreachableReasonCode,
@@ -696,7 +712,12 @@ internal static partial class ActaOpenApiDocument
             schemas[nameof(DbProvider)] = new OpenApiSchema
             {
                 Type = JsonSchemaType.String,
-                Enum = [.. Enum.GetValues<DbProvider>().Select(p => (JsonNode)GetCapabilitiesEndpoint.ProviderCode(p))],
+                Enum =
+                [
+                    .. Enum.GetValues<DbProvider>()
+                        .Where(p => p != DbProvider.Unspecified)
+                        .Select(p => (JsonNode)GetCapabilitiesEndpoint.ProviderCode(p)),
+                ],
             };
             capabilityProperties["provider"] = new OpenApiSchema
             {
@@ -982,7 +1003,7 @@ internal static partial class ActaOpenApiDocument
     }
 
     // A code reads as well as it parses: its description lists every enum value with what each means where its
-    // family's [Code] says so, and its example is the first value that is not "unspecified".
+    // family's [Code] says so, and its example is the first value.
     private static void DescribeEnumValues(IDictionary<string, IOpenApiSchema> schemas)
     {
         foreach (var (name, entry) in schemas)
@@ -999,16 +1020,14 @@ internal static partial class ActaOpenApiDocument
                 .FirstOrDefault(type => type.IsEnum && type.Name == name);
             var meanings = family is null
                 ? []
-                : Enum.GetNames(family)
-                    .Select(member => family.GetField(member)!.GetCustomAttribute<CodeAttribute>()?.Description)
-                    .ToList();
+                : MemberNames(family).Select(member => family.GetField(member)!.GetCustomAttribute<CodeAttribute>()?.Description).ToList();
             var list =
                 meanings.Count == values.Count && meanings.All(meaning => meaning is not null)
                     ? "Values:\n" + string.Join("\n", values.Select((value, i) => $"- {value}: {meanings[i]}"))
                     : $"Values: {string.Join(", ", values)}.";
             schema.Description = string.Join("\n\n", new[] { schema.Description, list }.Where(text => !string.IsNullOrEmpty(text)));
             // OpenAPI 3.1 takes a schema's examples as JSON Schema's array; the 3.0 companion downgrades to singular example.
-            schema.Examples = [JsonValue.Create(values.Find(value => value != "unspecified") ?? values[0])];
+            schema.Examples = [JsonValue.Create(values[0])];
         }
     }
 
@@ -1099,7 +1118,8 @@ internal static partial class ActaOpenApiDocument
         + "bytes raise a presence-only signal. POST /jobs answers 201 when it inserted the job and 200 when an idempotency key matched an "
         + "existing one, with the job's URL in Location either way. Payload downloads stream raw bytes as "
         + "application/octet-stream with X-Acta-Payload-Format naming the format id (1 for UTF-8 JSON). "
-        + "Code schemas declare standard enum values. The document declares optional HTTP bearer "
+        + "Code schemas declare standard enum values; a newer Acta can answer one a client does not know, which it treats as "
+        + "unknown. The document declares optional HTTP bearer "
         + "authentication (bearerAuth); the host configures its own authentication, which a client sends as the host asks. "
         + "Each operation names the permission it needs in x-acta-permission; where the host turns permission checks on, a call "
         + "with no credential answers 401, and one whose caller lacks the permission answers 403."

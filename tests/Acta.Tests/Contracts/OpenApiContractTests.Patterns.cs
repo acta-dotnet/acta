@@ -145,6 +145,10 @@ public sealed partial class OpenApiContractTests
             new string('a', NameSyntax.DefaultMaxLength + 1),
             new string('a', NameSyntax.ExtendedMaxLength),
             new string('a', NameSyntax.ExtendedMaxLength + 1),
+            FakeJobs.FoundJobRef.ToString(),
+            FakeJobs.FoundJobRef + "@eu",
+            FakeWorkers.KnownWorkerRef.ToString(),
+            FakeWorkers.KnownWorkerRef + "@eu",
         ];
         (string Route, string Parameter, bool Required, Action<string?> Validate)[] filters =
         [
@@ -161,6 +165,10 @@ public sealed partial class OpenApiContractTests
             ("v1/definitions", "nameContains", false, value =>
                 QueryValidation.ValidateNameFragment(value, "nameContains", NameSyntax.ExtendedMaxLength)
             ),
+            ("v1/jobs", "parentJobRef", false, value => RequireRef(value, text => JobRef.TryParse(text, out _))),
+            ("v1/events", "jobRef", false, value => RequireRef(value, text => JobRef.TryParse(text, out _))),
+            ("v1/alerts", "jobRef", false, value => RequireRef(value, text => JobRef.TryParse(text, out _))),
+            ("v1/events", "workerRef", false, value => RequireRef(value, text => WorkerRef.TryParse(text, out _))),
         ];
         return filters.Select(filter => new PatternCase(
             $"{filter.Route}?{filter.Parameter}",
@@ -183,6 +191,14 @@ public sealed partial class OpenApiContractTests
         {
             Stricter = IsLenientlyNormalizedName,
         });
+
+        static void RequireRef(string? value, Func<string, bool> parses)
+        {
+            if (value is not null && !parses(value))
+            {
+                throw new InvalidQueryException("not a valid ref.");
+            }
+        }
     }
 
     // A request member's pattern case: its rule against the validator its route calls, on values around its length cap.
@@ -198,6 +214,8 @@ public sealed partial class OpenApiContractTests
             ("TagInput" or "UpsertTagRequest", "value") => value => Takes(() => TagInput.Normalize(new TagInput("env", value), "tag")),
             ("RegisterTenantRequest", "tenantName") => value =>
                 Takes(() => NameSyntax.Canonicalize(value, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true)),
+            ("UpsertScheduleRequest", "calendar" or "availability" or "tenantName") => value =>
+                Takes(() => NameSyntax.Canonicalize(value, rule.Member, NameSyntax.ExtendedMaxLength, reserveSystem: true)),
             ("DefinitionPolicyOverrides", "alertChannelName") => value =>
                 Takes(() => UpdateDefinitionOverridesHandler.Normalize(new DefinitionPolicyOverrides(AlertChannelName: value))),
             ("DefinitionPolicyOverrides", "runbookUrl") => value =>
