@@ -1,5 +1,5 @@
--- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced),
--- then parent jobs rows (docs/sql-internals.md, "Lane lock order" and "Execution fence").
+-- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs rows in
+-- id order (docs/sql-internals.md, "Lane lock order", "Job lock order" and "Execution fence").
 CREATE OR ALTER PROCEDURE {{schema}}.enqueue_jobs
     @p_batch {{schema}}.enqueue_jobs READONLY,
     @p_tags {{schema}}.enqueue_tags READONLY,
@@ -482,6 +482,25 @@ BEGIN
 
                 IF EXISTS (SELECT 1 FROM @p_batch WHERE parent_job_id IS NOT NULL)
                     BEGIN
+                        -- An unfenced batch can name several parents: one pass in id order holds each one's state row
+                        -- and then locks its jobs row (docs/sql-internals.md, "Job lock order"), so it never waits for
+                        -- a state row with a jobs row held, and two batches naming the same parents never deadlock.
+                        IF @p_parent_execution_number IS NULL
+                            BEGIN
+                                DECLARE @parent_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
+                                DECLARE @parents_locked INT;
+                                INSERT INTO @parent_locks (job_id)
+                                SELECT DISTINCT parent_job_id
+                                FROM @p_batch
+                                WHERE parent_job_id IS NOT NULL;
+
+                                SELECT @parents_locked = COUNT(*)
+                                FROM @parent_locks x
+                                INNER JOIN {{schema}}.jobs_state pr WITH (HOLDLOCK, ROWLOCK, FORCESEEK) ON pr.job_id = x.job_id
+                                INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
+                                OPTION (FORCE ORDER, LOOP JOIN);
+                            END;
+
                         INSERT INTO @parents (ordinal, lineage_root_job_id, correlation_key, tenant_id)
                         SELECT
                             b.ordinal,
@@ -494,7 +513,6 @@ BEGIN
                         WHERE
                             b.parent_job_id IS NOT NULL
                             AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-                        ORDER BY pj.job_id DESC
                         OPTION (FORCE ORDER, LOOP JOIN);
 
                         IF (

@@ -17,7 +17,7 @@ INSERT INTO {{schema}}.events (
     details)
 -- namespace_id 1 is the sys namespace the baseline seeds.
 SELECT
-    44 /* EventCode.TenantSuspended */,
+    45 /* EventCode.TenantSuspended */,
     {{now}},
     1,
     6 /* EntityCode.Tenant */,

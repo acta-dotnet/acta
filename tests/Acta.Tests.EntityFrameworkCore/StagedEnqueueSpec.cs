@@ -287,6 +287,27 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
         Assert.Equal(1, await JobsAsync(key));
     }
 
+    [Fact]
+    public async Task A_rollback_to_a_savepoint_is_still_refused_after_a_later_save_was_cancelled()
+    {
+        var key = Unique("savepoint-cancelled");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+        await transaction.CreateSavepointAsync("before", Ct);
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        await db.SaveChangesAsync(Ct);
+        db.Notes.Add(new Note { Text = key });
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.SaveChangesAsync(cancelled.Token));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => transaction.RollbackToSavepointAsync("before", Ct));
+    }
+
     // EF Core takes a failed save back to a savepoint of its own, made as that save began, after the jobs.
     [Fact]
     public async Task A_save_that_fails_in_a_transaction_holding_staged_jobs_reports_its_own_failure()

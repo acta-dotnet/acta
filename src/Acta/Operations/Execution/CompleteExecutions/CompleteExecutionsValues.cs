@@ -59,6 +59,9 @@ internal sealed record CompleteExecutionsValues(
         EventRecording = job.EventRecording;
     }
 
+    /// <summary>JSON members appended after the reason in the event's details, each with its leading comma.</summary>
+    public string? ReasonFacts { get; init; }
+
     public EventCode? RescheduleEventCode { get; init; }
 
     public int? RescheduleDelaySeconds { get; init; }

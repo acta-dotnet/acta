@@ -84,9 +84,9 @@ internal abstract class SqlDdlDialect
 
     /// <summary>
     /// Renders a store-generated (computed) column definition line from <see cref="ColumnModel.Generated"/>.
-    /// Always STORED/PERSISTED and read-only; no NULL/NOT NULL or DEFAULT applies (nullability follows
+    /// Always read-only; no NULL/NOT NULL or DEFAULT applies (nullability follows
     /// the expression). SQL Server infers the type (<c>AS (expr) PERSISTED</c>); Postgres requires it
-    /// (<c>type GENERATED ALWAYS AS (expr) STORED</c>); SQLite is <c>AS (expr) STORED</c>.
+    /// (<c>type GENERATED ALWAYS AS (expr) STORED</c>); SQLite is <c>AS (expr) VIRTUAL</c>, computed on read.
     /// </summary>
     public abstract string RenderGeneratedColumn(ColumnModel c);
 

@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text;
+using System.Text.Json;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using TestJobs;
@@ -497,9 +496,8 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         );
     }
 
-    // The stored deadline is UTC ticks, so the assertion reads exactly the bytes the handler wrote.
-    private static DateTime DeadlineOf(CheckpointEntity checkpoint) =>
-        new(long.Parse(Encoding.UTF8.GetString(checkpoint.Value!), CultureInfo.InvariantCulture), DateTimeKind.Utc);
+    // The stored deadline is an ISO 8601 UTC string, every digit of the instant kept.
+    private static DateTime DeadlineOf(CheckpointEntity checkpoint) => JsonSerializer.Deserialize<DateTime>(checkpoint.Value!);
 
     // The same staging the public ForceGroupWaitTimeoutDueAsync helper performs, called through the one
     // implementation both share: this spec drives a WorkerRuntime rather than an IActaTestHost, so it
@@ -527,7 +525,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
                 "UPDATE {schema}.checkpoints SET value = @p_value"
                     + " WHERE job_id = @p_id AND checkpoint_kind_code = 10 /* CheckpointKindCode.Variable */ AND checkpoint_name = @p_name",
                 ct,
-                ("@p_value", Encoding.UTF8.GetBytes(deadlineAtUtc.Ticks.ToString(CultureInfo.InvariantCulture))),
+                ("@p_value", JsonSerializer.SerializeToUtf8Bytes(deadlineAtUtc)),
                 ("@p_id", parentId),
                 ("@p_name", checkpoint.CheckpointName)
             );

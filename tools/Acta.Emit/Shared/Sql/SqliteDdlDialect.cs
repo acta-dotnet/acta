@@ -39,8 +39,9 @@ internal sealed class SqliteDdlDialect : SqlDdlDialect
     // SQLite forbids a qualifier in a REFERENCES clause; the target takes the prefix alone.
     public override string ForeignKeyTargetTable(string tableName) => $"{SchemaPlaceholder}_{tableName}";
 
-    // STRICT tables require a datatype on every column, generated ones included; STORED materializes it.
-    public override string RenderGeneratedColumn(ColumnModel c) => $"{c.Name} {RenderType(c)} AS ({c.Generated}) STORED";
+    // STRICT tables require a datatype on every column, generated ones included. VIRTUAL, because ALTER TABLE ADD COLUMN
+    // refuses a STORED one, so a later release can still add an override.
+    public override string RenderGeneratedColumn(ColumnModel c) => $"{c.Name} {RenderType(c)} AS ({c.Generated}) VIRTUAL";
 
     public override string RenderType(ColumnModel c) =>
         c.Kind switch

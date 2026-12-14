@@ -8,20 +8,20 @@ using Attempt = Acta.Tests.Conformance.Testing.ClaimedAttempt;
 
 namespace Acta.Tests.Conformance.Operations.Execution;
 
-/// <summary>Conformance for <c>ListSucceededJobSteps</c>, the replay preload read for completed steps.</summary>
+/// <summary>Conformance for <c>GetJobStepState</c>, the read a later execution replays its steps from.</summary>
 [ConformanceSpec(
-    "list-succeeded-job-steps.preload",
-    "Succeeded steps preload is fenced to the executing attempt",
+    "get-job-step-state.preload",
+    "The step state read is fenced to the executing attempt",
     Area = "Execution",
-    Contract = "Returns Succeeded steps of the job with payloads while the attempt holds its fence, omits non-succeeded and foreign steps, and refuses superseded attempts."
+    Contract = "Returns every step row of the job, a succeeded one with its payload, and the job's reset count under the attempt's fence, and refuses a superseded attempt."
 )]
 [Deploys("add-numbers")]
-public sealed class ListSucceededJobStepsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ListSucceededJobStepsSpec>>
+public sealed class GetJobStepStateSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<GetJobStepStateSpec>>
 {
     private ExecutionOperations Execution => Services.GetRequiredService<ExecutionOperations>();
 
-    [Fact(DisplayName = "Returns succeeded steps with their payloads and omits pending, failed, and other jobs' steps")]
-    public async Task Returns_only_succeeded_steps_of_the_target_job()
+    [Fact(DisplayName = "Returns every step row of the job, the succeeded ones with their payloads, and omits other jobs' steps")]
+    public async Task Returns_every_step_row_of_the_target_job()
     {
         var ct = TestContext.Current.CancellationToken;
         var worker = await ChaosSpecHelpers.WorkerIdAsync(Db, Runtime.RegisteredNamespaceIds[TestNamespace], ct);
@@ -47,7 +47,9 @@ public sealed class ListSucceededJobStepsSpec : ActaRuntimeTestBase<ConformanceF
             ct
         );
 
-        Assert.Empty((await Execution.ListSucceededJobStepsAsync(attempt.Fence, ct)).Steps);
+        var none = await Execution.GetJobStepStateAsync(attempt.Fence, ct);
+        Assert.Empty(none.Steps);
+        Assert.Equal(0, none.ResetCount);
         Assert.Equal("ok", await attempt.Ctx.RunStepAsync("done-typed", _ => Task.FromResult("ok")));
         await attempt.Ctx.RunStepAsync("done-void", _ => Task.CompletedTask);
         await Execution.StartJobStepAsync(attempt.Fence, "still-pending", atMostOnce: false, ct);
@@ -58,14 +60,50 @@ public sealed class ListSucceededJobStepsSpec : ActaRuntimeTestBase<ConformanceF
         );
         Assert.Equal("foreign", await otherAttempt.Ctx.RunStepAsync("done-typed", _ => Task.FromResult("foreign")));
 
-        var listed = (await Execution.ListSucceededJobStepsAsync(attempt.Fence, ct)).Steps;
-        var byName = listed.ToDictionary(static s => s.StepName, StringComparer.Ordinal);
+        var state = await Execution.GetJobStepStateAsync(attempt.Fence, ct);
+        var byName = state.Steps.ToDictionary(static s => s.StepName, StringComparer.Ordinal);
 
-        Assert.Equal(2, byName.Count);
+        Assert.Equal(0, state.ResetCount);
+        Assert.Equal(["done-typed", "done-void", "failed-step", "still-pending"], byName.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(StepStatusCode.Succeeded, byName["done-typed"].Status);
         Assert.Equal(JobPayloadFormat.Json.Id, byName["done-typed"].ResultFormatId);
         Assert.Equal("\"ok\"", Encoding.UTF8.GetString(byName["done-typed"].Result!));
+        Assert.Equal(StepStatusCode.Succeeded, byName["done-void"].Status);
         Assert.Equal((byte)0, byName["done-void"].ResultFormatId);
         Assert.Null(byName["done-void"].Result);
+        Assert.Equal(StepStatusCode.Pending, byName["still-pending"].Status);
+        Assert.Equal(StepStatusCode.Failed, byName["failed-step"].Status);
+        Assert.Null(byName["failed-step"].Result);
+    }
+
+    [Fact(DisplayName = "After a state reset the read answers the job's new reset count and only the steps recorded since")]
+    public async Task Answers_the_reset_count_with_and_without_step_rows()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var worker = await ChaosSpecHelpers.WorkerIdAsync(Db, Runtime.RegisteredNamespaceIds[TestNamespace], ct);
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))), ct);
+        using var attempt = await Attempt.ClaimAsync(
+            Services,
+            TestNamespace,
+            Runtime.RegisteredNamespaceIds[TestNamespace],
+            "add-numbers",
+            job,
+            worker,
+            ct
+        );
+        await attempt.Ctx.RunStepAsync("before", _ => Task.CompletedTask);
+
+        await attempt.Ctx.ResetStateAsync();
+
+        var cleared = await Execution.GetJobStepStateAsync(attempt.Fence, ct);
+        Assert.Empty(cleared.Steps);
+        Assert.Equal(1, cleared.ResetCount);
+
+        await attempt.Ctx.RunStepAsync("after", _ => Task.CompletedTask);
+
+        var state = await Execution.GetJobStepStateAsync(attempt.Fence, ct);
+        Assert.Equal("after", Assert.Single(state.Steps).StepName);
+        Assert.Equal(1, state.ResetCount);
     }
 
     [Fact(DisplayName = "A superseded replayed attempt is fenced out before preloaded succeeded steps are returned")]

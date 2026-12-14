@@ -97,7 +97,7 @@ internal sealed class ScheduleEntity : IEntity<int>
     /// Cron or interval duration, human ("5m") or ISO 8601 ("PT5M"); <c>expression</c> holds the calendar's name when the
     /// kind is Calendar.
     /// </summary>
-    [DbColumn("expression", DbKind.AsciiString, Size = 128)]
+    [DbColumn("expression", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string Expression { get; set; } = default!;
 
     /// <summary>

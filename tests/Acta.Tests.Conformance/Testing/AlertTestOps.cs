@@ -168,7 +168,7 @@ internal static class AlertTestOps
         int namespaceId,
         long cursorOwnerJobId,
         CancellationToken ct
-    ) => (await ReadCursorAsync(services, jobNamespace, namespaceId, cursorOwnerJobId, ct)).Utc;
+    ) => (await ReadCursorAsync(services, jobNamespace, namespaceId, cursorOwnerJobId, ct)).CreatedAtUtc;
 
     private static Task<AlertsCursor> ReadCursorAsync(
         IServiceProvider services,
@@ -179,7 +179,7 @@ internal static class AlertTestOps
     ) =>
         // A read checks no fence, so the stand-in reads the slot without standing executing.
         BuildAlertsContext(services, jobNamespace, namespaceId, new ExecutionFence(cursorOwnerJobId, 0, 0), ct)
-            .GetVariableOrDefaultAsync(AlertsJob.CursorVariableName, new AlertsCursor(0L, 0L, 0L));
+            .GetVariableOrDefaultAsync(AlertsJob.CursorVariableName, new AlertsCursor(DateTime.MinValue, 0L, 0L));
 
     /// <summary>Puts the projector's cursor at <paramref name="cursor"/> through the same variable write the projector uses.</summary>
     public static Task SetAlertsCursorAsync(
@@ -215,14 +215,13 @@ internal static class AlertTestOps
     )
     {
         var row = await services.GetRequiredService<IDbSession>().From<EventEntity>().Where(e => e.Id == cursorEventId).ToListAsync(ct);
-        var (ticks, executionNumber) =
-            row.Count == 1 ? (DateTime.SpecifyKind(row[0].CreatedAtUtc, DateTimeKind.Utc).Ticks, row[0].ExecutionNumber ?? 0) : (0L, 0L);
+        var (utc, executionNumber) = row.Count == 1 ? (row[0].CreatedAtUtc, row[0].ExecutionNumber ?? 0) : (DateTime.MinValue, 0L);
         await AsExecutionAsync(
             services,
             cursorOwnerJobId,
             fence =>
                 BuildAlertsContext(services, jobNamespace, namespaceId, fence, ct)
-                    .SetVariableAsync(AlertsJob.CursorVariableName, new AlertsCursor(ticks, executionNumber, cursorEventId)),
+                    .SetVariableAsync(AlertsJob.CursorVariableName, new AlertsCursor(utc, executionNumber, cursorEventId)),
             ct
         );
     }
@@ -240,7 +239,7 @@ internal static class AlertTestOps
         long eventId,
         CancellationToken ct,
         long jobId = 0,
-        long ticks = 0
+        DateTime createdAtUtc = default
     ) =>
         AsExecutionAsync(
             services,
@@ -249,7 +248,7 @@ internal static class AlertTestOps
                 BuildAlertsContext(services, jobNamespace, namespaceId, fence, ct)
                     .SetVariableAsync(
                         SkipVariableName(eventId),
-                        new PoisonAlertEvent(eventId, jobId, ticks, ExecutionNumber: 0).Record(
+                        new PoisonAlertEvent(eventId, jobId, createdAtUtc, ExecutionNumber: 0).Record(
                             jobNamespace,
                             "unknown-job",
                             nameof(ArgumentException),

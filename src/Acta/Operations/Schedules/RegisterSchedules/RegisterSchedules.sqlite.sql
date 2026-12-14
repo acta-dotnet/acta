@@ -396,7 +396,7 @@ INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id, entity_code, entity_id,
     definition_id, tenant_id, lineage_root_job_id, execution_number, details_format_id, details)
 SELECT
-    36 /* EventCode.ScheduleOrphaned */, {{now}}, @p_namespace_id,
+    35 /* EventCode.ScheduleOrphaned */, {{now}}, @p_namespace_id,
     CASE WHEN js.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(js.job_id, js.definition_id),
     js.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), COALESCE(r.execution_number, 0),

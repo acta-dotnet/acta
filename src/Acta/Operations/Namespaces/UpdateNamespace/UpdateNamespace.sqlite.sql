@@ -16,7 +16,7 @@ INSERT INTO {{schema}}.events (
     details_format_id,
     details)
 SELECT
-    31 /* EventCode.NamespaceUpdated */,
+    30 /* EventCode.NamespaceUpdated */,
     {{now}},
     s.namespace_id,
     5 /* EntityCode.Namespace */,

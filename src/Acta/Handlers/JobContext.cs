@@ -240,9 +240,10 @@ public abstract partial class JobContext
     /// <summary>
     /// Persists an operator-facing alert from inside the handler, stamped kind <c>Manual</c>, delivery <c>Pending</c>, and
     /// this job's namespace and job, and answers its ref. A non-null <paramref name="deduplicationKey"/> collapses repeats
-    /// onto the one unresolved row carrying it (<c>occurrence_count</c>++, content refreshed), whose ref it answers, and
-    /// opens a fresh row once that one is resolved; a null key always inserts. A null <paramref name="channelName"/> routes
-    /// to the <c>default</c> channel. Title and message are capped to column width.
+    /// onto the one unresolved row carrying it (<c>occurrence_count</c>++, content refreshed, sent again only at a higher
+    /// severity), whose ref it answers, and opens a fresh row once that one is resolved; a null key always inserts. A null <paramref name="channelName"/> routes
+    /// to the <c>default</c> channel. Title and message are capped to column width. Throws <see cref="ArgumentException"/>
+    /// for an unspecified severity and for a key starting with <c>sys.</c> or <c>auto:</c>, which Acta's alerts hold.
     /// </summary>
     public async Task<AlertRef> AlertAsync(
         string title,
@@ -254,6 +255,16 @@ public abstract partial class JobContext
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        if (severityCode == AlertSeverityCode.Unspecified || !Enum.IsDefined(severityCode))
+        {
+            throw new ArgumentException($"Alert severity {severityCode:D} is not a specified severity.", nameof(severityCode));
+        }
+
+        if (deduplicationKey is not null)
+        {
+            deduplicationKey = RequireOrdinaryKey(deduplicationKey);
+        }
+
         if (channelName is not null)
         {
             channelName = NameSyntax.Canonicalize(channelName, nameof(channelName), maxLength: NameSyntax.ExtendedMaxLength);
@@ -300,12 +311,29 @@ public abstract partial class JobContext
     /// Resolves the open alert holding <paramref name="deduplicationKey"/> in this job's namespace, whichever job opened
     /// that incident, and answers whether one was open; its <c>alert.resolved</c> event names this job's ref as the actor and
     /// carries <paramref name="reasonMessage"/>, why the incident is over, in its message. Once it is resolved a replayed
-    /// <see cref="AlertAsync"/> on the key opens a new incident, so raise and resolve each in a step.
+    /// <see cref="AlertAsync"/> on the key opens a new incident, so raise and resolve each in a step. Throws
+    /// <see cref="ArgumentException"/> for a key starting with <c>sys.</c> or <c>auto:</c>, which Acta's own alerts hold.
     /// </summary>
-    public async Task<bool> ResolveAlertAsync(string deduplicationKey, string? reasonMessage = null)
+    public async Task<bool> ResolveAlertAsync(string deduplicationKey, string? reasonMessage = null) =>
+        await ResolveAlertCoreAsync(RequireOrdinaryKey(deduplicationKey), reasonMessage, CancellationToken);
+
+    /// <summary><see cref="ResolveAlertAsync"/> for a key Acta's own job holds, which the public method refuses.</summary>
+    internal async Task<bool> ResolveAlertConditionAsync(string deduplicationKey, string? reasonMessage = null) =>
+        await ResolveAlertCoreAsync(
+            KeySyntax.Canonicalize(deduplicationKey, nameof(deduplicationKey), ActaTextLimits.AlertDeduplicationKey),
+            reasonMessage,
+            CancellationToken
+        );
+
+    private static string RequireOrdinaryKey(string deduplicationKey)
     {
-        deduplicationKey = KeySyntax.Canonicalize(deduplicationKey, nameof(deduplicationKey), ActaTextLimits.AlertDeduplicationKey);
-        return await ResolveAlertCoreAsync(deduplicationKey, reasonMessage, CancellationToken);
+        var canonical = KeySyntax.Canonicalize(deduplicationKey, nameof(deduplicationKey), ActaTextLimits.AlertDeduplicationKey);
+        if (canonical.StartsWith("sys.", StringComparison.Ordinal) || canonical.StartsWith("auto:", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Keys starting with 'sys.' or 'auto:' belong to Acta's own alerts.", nameof(deduplicationKey));
+        }
+
+        return canonical;
     }
 
     /// <summary>Subclass sink: resolve the namespace's open alert holding the canonical key, if one is open.</summary>

@@ -77,6 +77,38 @@ public sealed class EnqueueJobsConcurrencySpec : ActaRuntimeTestBase<Conformance
         Assert.Equal(EnqueueJobAction.Inserted, outcomes[1].Action);
     }
 
+    [Fact(DisplayName = "A batch of children of two parents locks the parents in one order, whichever its rows name first")]
+    public async Task A_batch_locks_its_parents_in_one_order()
+    {
+        if (Services.GetRequiredService<ISqlDialect>().Provider == DbProvider.Sqlite)
+        {
+            Assert.Skip("SQLite has one writer: a batch never holds one parent while it waits for another.");
+        }
+        var ct = TestContext.Current.CancellationToken;
+        var one = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))), ct);
+        var two = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 2))), ct);
+        // The parents are locked in id order.
+        var (first, second) = one.JobId < two.JobId ? (one.JobId, two.JobId) : (two.JobId, one.JobId);
+        await using var holder = await Db.OpenConnectionAsync(ct);
+        await using var held = await holder.BeginTransactionAsync(ct);
+        await JobRowLock.TakeAsync(Db, held, "jobs", first, noWait: false, ct);
+
+        // The batch names the second parent first and waits for the first, which it takes before the second.
+        var batch = Jobs.EnqueueJobsAsync([Child(second), Child(first)], ct);
+        await LockWaitProbe.WaitAsync(Db, "enqueue_jobs", LockWait.Row, batch, held, ct);
+        await using (var other = await Db.OpenConnectionAsync(ct))
+        await using (var free = await other.BeginTransactionAsync(ct))
+        {
+            await JobRowLock.TakeAsync(Db, free, "jobs", second, noWait: true, ct);
+        }
+
+        await held.CommitAsync(ct);
+        Assert.All((await batch).Jobs, child => Assert.Equal(EnqueueJobAction.Inserted, child.Action));
+
+        EnqueueJobRequest Child(long parent) =>
+            new(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(3, 3)), ParentJobId: parent);
+    }
+
     [Fact(DisplayName = "Four producers racing 1000-row unlaned batches into one namespace all land as Ready")]
     public async Task Concurrent_unlaned_batches_all_land()
     {

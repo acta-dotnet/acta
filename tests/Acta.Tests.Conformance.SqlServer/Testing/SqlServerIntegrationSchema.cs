@@ -90,6 +90,7 @@ public sealed class SqlServerIntegrationSchema : IIntegrationSchema
             await SqlServerSchemaMigrator.EnsureDatabaseAndApplyAsync(
                 connectionString,
                 IntegrationConfig.TestSchemaName,
+                retryAttempts: 1,
                 CancellationToken.None
             );
             await SqlServerConformanceFixture.CountDownIdsAsync(connectionString, IntegrationConfig.TestSchemaName, CancellationToken.None);

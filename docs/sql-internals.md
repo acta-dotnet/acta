@@ -43,9 +43,11 @@ separate calls one transaction.
 | Caller-transaction enqueue | All three providers join the supplied transaction. Acta never commits, disposes, or retries it. |
 | Ordinary read | No additional write transaction. |
 
-A handler's durable calls are each one owned mutation: a fresh step is two, its start and its completion; a step a
-re-entry answers from its record is one, the start that finds the record; a variable or progress write is one. On
-SQLite each of them is a write transaction on the process's one write lock.
+A handler's durable calls are each one owned mutation: a step is one, the write that records its success; an
+at-most-once step is two, its start and its record; a variable or progress write is one. A later execution reads the
+job's steps once, before its first step (`GetJobStepState`), and answers a recorded step from that read with no write;
+a result the read left out for size is answered by a start that finds the record. On SQLite each mutation is a write
+transaction on the process's one write lock.
 
 A single enqueue the process owns is one `enqueue_job` call, and a process keeps a provider-tuned number of them
 in flight to a ledger at once (6 on PostgreSQL, 3 on SQL Server, 1 on SQLite). A job that finds all slots busy
@@ -417,8 +419,8 @@ A job's steps and checkpoints are the same case on SQL Server: running jobs are 
 job's first step or checkpoint falls in the last gap of `pk_steps` or `pk_checkpoints`, and a
 probe under `HOLDLOCK` made every executor's write wait for every other's.
 
-`start_job_step`, `access_job_checkpoint` (variables and progress), and `arm_or_consume_job_sleep_timer` take no
-lock of their own: each writes only while it holds the job's `jobs_state` row ("Execution fence"), and every other
+`start_job_step`, `record_job_step`, `access_job_checkpoint` (variables and progress), and
+`arm_or_consume_job_sleep_timer` take no lock of their own: each writes only while it holds the job's `jobs_state` row ("Execution fence"), and every other
 writer of a step, a variable, or progress locks that row first. Signals and child latches are written by paths that
 do not hold the job, a raise among them, so each statement that may insert one takes `sp_getapplock`, exclusive and
 owned by the transaction, on the row's own name and then reads it under `UPDLOCK`; a refusal raises 51205:
@@ -431,8 +433,8 @@ owned by the transaction, on the row's own name and then reads it under `UPDLOCK
 `ClearJobSignal` inserts nothing but takes a raise's order: the checkpoint's lock and then the job's `jobs_state`
 row on SQL Server, the job's row and then the checkpoint row on PostgreSQL.
 
-On SQL Server a raise, and a child's landing that writes its parent's latch, hold the checkpoint and then lock the
-job's `jobs_state` row; on PostgreSQL a restart of a child holds its parent's latch without the parent's row.
+On SQL Server a raise, and a child's landing that writes its parent's latch, hold the checkpoint's lock, then lock the
+job's `jobs_state` row, and only then the checkpoint row, the order a restart and retention take the two rows in; on PostgreSQL a restart of a child holds its parent's latch without the parent's row.
 `ResetJobState` holds the job's row, as every write of a running
 handler does, and then deletes the job's checkpoints. So its delete passes a checkpoint another transaction
 holds (`SKIP LOCKED` on PostgreSQL, `READPAST` on SQL Server) and never waits for one. The checkpoint it
@@ -496,15 +498,18 @@ out its last one as any other worker's would.
   handler's explicit distributed locks), `enqueue_job` and `enqueue_jobs` for children a parent's handler starts, and
   `CancelJob` for every node of a timed-out child's subtree: the wait that expired was fenced, but the attempt can lose
   the job before its cancel, and a later attempt may have restarted that child and wait on it. The replay preloads
-  (`ListSucceededJobSteps` and `ListJobChildLatches`) also check the attempt's fence in their `WHERE` clause on
+  (`GetJobStepState` and `ListJobChildLatches`) also check the attempt's fence in their `WHERE` clause on
   `jobs_state` without taking a row lock (`FOR SHARE`), refusing superseded attempts without adding tuple-lock writes.
   Other reads, and concurrency-slot holds and rate turns, which are leases on their own keys, are not fenced. Operator
   verbs are another authority and take no fence.
-- A refused routine raises `ACTA:EXECUTION_FENCED:`, while `RecordJobNote` and PostgreSQL/SQL Server `ResetJobState`
-  answer that they wrote nothing (`ResetJobState.sqlite.sql` raises `ACTA:EXECUTION_FENCED:` through `ACTA_ERROR` so
-  the inline batch aborts before its event insert and deletes). The context then marks the attempt fenced, cancels its
+- A refused routine raises `ACTA:EXECUTION_FENCED:`, while `RecordJobNote` answers that it wrote nothing and
+  PostgreSQL/SQL Server `ResetJobState` answer no row (`ResetJobState.sqlite.sql` raises `ACTA:EXECUTION_FENCED:`
+  through `ACTA_ERROR` so the inline batch aborts before its event insert and deletes). The context then marks the attempt fenced, cancels its
   token, and refuses its later writes without a round trip, and the executor ends the attempt as it ends a lost lease:
-  no completion and no retry charged. `record_job_step`'s version check stays as a second guard.
+  no completion and no retry charged. Inside a held fence `record_job_step` still refuses a record that no longer
+  fits: a started step's at a version that moved, and a step with no start when a row holds its name or the job's reset
+  count has moved past the one its body began under (`ResetJobState` adds one to the count, kept in the job's
+  `sys.reset` checkpoint, and a step's idempotency key is made from it).
 
 ### A read after a lock
 
@@ -513,7 +518,8 @@ in the same join waits for the lock and then reads the other row as it was befor
 row is fetched again. So a decision on a row the statement does not lock is read by a later statement, after the
 lock is held.
 
-- `enqueue_jobs` locks its batch's parents and then reads their status (or share-locks the parent's `jobs_state` row
+- `enqueue_jobs` locks its batch's parents, in id order so that two batches naming the same parents wait
+  for each other, and then reads their status (or share-locks the parent's `jobs_state` row
   under the fence first when a parent's handler starts a child batch). `enqueue_job` reads the parent's status
   again once it holds the parent's `jobs` row; for a child its parent's handler starts, the fence read is that
   second read. A cancel holds both of the job's rows, so without the second read a child enqueued behind its
@@ -709,6 +715,15 @@ update lock on the state row. On SQL Server without read committed snapshot the 
 lock, and a server free to read `jobs` first holds it while it waits for the state row: with the delete holding the
 state row and waiting for `jobs`, that is a deadlock. Each of those reads therefore states its join order,
 `OPTION (FORCE ORDER, LOOP JOIN)`, with `jobs_state` written first. PostgreSQL and SQLite take no lock for the read.
+
+A deploy keeps the order for a recurring job's slot, which a handler that starts a child holds by its state row while
+it asks for the `jobs` row. `RegisterSchedules` locks the existing slots' `jobs_state` rows in id order, in a lock-only
+statement, before it writes their `jobs` rows, and `UpdateDefinitionOverrides` writes the slot's state row before its
+`jobs` row; on SQL Server it takes the same lock-only statement first, since its reads lock too.
+
+An enqueue that names parents from outside a handler locks their `jobs` rows. On SQL Server one pass in id order holds
+each parent's `jobs_state` row shared and then takes its `jobs` row, so the read of the parents' status that follows
+waits for nothing. PostgreSQL reads the status without a lock and locks the `jobs` rows alone.
 
 ### Ledger lock
 

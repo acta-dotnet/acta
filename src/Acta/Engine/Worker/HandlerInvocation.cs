@@ -83,12 +83,13 @@ internal sealed class HandlerInvocation(
         }
         catch (StepOwnershipLostException ownershipLost)
         {
-            // A step's completion matched no row, and nothing was recorded for it (StepOwnershipLostException says how
+            // A step's record matched no row, so nothing was recorded for it (StepOwnershipLostException says how
             // that happens): the attempt fails under its budget with the step named.
             Debugger.BreakForUserUnhandledException(ownershipLost);
             completion = new ExecutionCompletion(CompletionKind.Failed)
             {
                 Reason = EventReason.AttemptAborted,
+                ReasonFacts = ReasonFacts(ownershipLost, jobContext),
                 ReasonMessage = ownershipLost.Message.Truncate(ActaTextLimits.EventMessage),
             };
             if (log.IsEnabled(LogLevel.Information))
@@ -110,7 +111,10 @@ internal sealed class HandlerInvocation(
                 EventReason.StepInterrupted,
                 interrupted.Message,
                 JobStatusCode.Failed
-            );
+            ) with
+            {
+                ReasonFacts = ReasonFacts(interrupted, jobContext),
+            };
             if (log.IsEnabled(LogLevel.Warning))
             {
                 ActaLog.StepInterruptUnhandled(log, descriptor.JobName, job.JobRef.ToString(), interrupted.StepName);
@@ -121,7 +125,7 @@ internal sealed class HandlerInvocation(
             // A debugger stops only on an exception that passed through the handler's code. For a swallowed control flow
             // that is the control exception the handler caught, not the one reporting it.
             Debugger.BreakForUserUnhandledException(ex is SwallowedControlException { InnerException: { } swallowed } ? swallowed : ex);
-            completion = Faulted(ex, inputDeserialized, descriptor, job, jobContext.CancellationToken.IsCancellationRequested);
+            completion = Faulted(ex, inputDeserialized, descriptor, job, jobContext);
         }
 
         if (jobContext.Fenced)
@@ -345,10 +349,10 @@ internal sealed class HandlerInvocation(
         bool inputDeserialized,
         JobDescriptor descriptor,
         ClaimedJob job,
-        bool attemptCancelled
+        RuntimeJobContext jobContext
     )
     {
-        var nonRetryable = nonRetryableExceptions.Matches(ex, descriptor.JobName, attemptCancelled);
+        var nonRetryable = nonRetryableExceptions.Matches(ex, descriptor.JobName, jobContext.CancellationToken.IsCancellationRequested);
         if (!inputDeserialized && log.IsEnabled(LogLevel.Warning))
         {
             ActaLog.InputDeserializationFailed(log, ex, descriptor.JobName, job.JobRef.ToString());
@@ -356,17 +360,27 @@ internal sealed class HandlerInvocation(
 
         return new ExecutionCompletion(CompletionKind.Failed)
         {
-            // A timed-out signal wait fails as wait-timed-out, its message naming the signal: a restart reopens that wait.
+            // A timed-out signal wait fails as wait-timed-out, its facts naming the signal: a restart reopens that wait.
             Reason =
                 ex is SignalWaitTimeoutException ? EventReason.WaitTimedOut
                 : nonRetryable ? EventReason.NonRetryableException
                 : EventReason.UnhandledException,
+            ReasonFacts = ReasonFacts(ex, jobContext),
             ReasonMessage = (
                 inputDeserialized ? ex.FailureText() : $"Input deserialization failed ({ex.GetType().Name}): {ex.FailureText()}"
             ).Truncate(ActaTextLimits.EventMessage),
             HandlerStatusCode = nonRetryable ? JobStatusCode.Failed : null,
             HandlerException = inputDeserialized ? ex : null,
         };
+    }
+
+    private static string? ReasonFacts(Exception ex, RuntimeJobContext jobContext)
+    {
+        var facts = Fact("signal", (ex as SignalWaitTimeoutException)?.SignalName) + Fact("step", jobContext.FailedStepName(ex));
+        return facts.Length == 0 ? null : facts;
+
+        // An application can throw these exceptions itself, with text that is no name.
+        static string Fact(string key, string? name) => name is not null && NameSyntax.IsStoredName(name) ? $",\"{key}\":\"{name}\"" : "";
     }
 
     private object DeserializeInput(JobDescriptor descriptor, ClaimedJob job)

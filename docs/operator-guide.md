@@ -466,7 +466,7 @@ builder.Services.AddAuthorization(options => options.AddActaScopePolicies());
 
 Acta keeps finished work and its history for 90 days; change it in one place, and a job that should go sooner or stay longer says so. A job landing terminal gets `retention_until_utc` from its definition: its `JobRetention`, or `Retention` where it states none, which the deploy writes to the definition, so applications that deploy one namespace set the same `Retention`. `JobRetention = "never"` is stored as 2,147,483,647 seconds, the largest value the column holds, about 68 years: a definition states that number over HTTP and in `definitions_view`, the dashboard shows it as "never", and its jobs' `retention_until_utc` falls 68 years after they finish, while their events and alerts still go once `Retention` has passed. The hourly `sys.retention` job deletes terminal jobs past it, with their checkpoints, steps, and settled alerts, and deletes events and alerts once `Retention` has passed, 90 days by default, and stopped or dead workers once it has passed since their last heartbeat and their last event, so every event keeps its worker. The job sweep finds its own namespace's expired jobs through an index on `retention_until_utc`, oldest first, so it reads the expired jobs and none whose date has not come, however the namespace's retentions are mixed. A job keeps the date it landed with: a `JobRetention` or a `Retention` you change applies to jobs that finish after the deploy that writes it. A pass deletes a bounded number of rows of each kind; one that reaches that with rows still expiring, or that deleted jobs and has more of its walk left, runs again at once instead of waiting for the next hour, so a busy namespace is swept back to back until it has caught up. The expired jobs a rule below keeps, such as the finished children of a parent that has not finished, stay in the walk's path, and the sweep keeps its place between passes so it moves on past them.
 
-While its definition is live, retention keeps a permanent job that a schedule names whatever its status, a cancelled or failed one too, since the next deploy would register its declaration as a new job and undo the stop. A retire leaves an `Idle` permanent job `Idle`, and retention deletes only finished jobs, so a retired definition's permanent job goes once it is cancelled or has failed: then, like any finished job, at its `retention_until_utc` and under the rules below. Like every job it holds at most one result: its latest successful firing's, cleared when the next firing is claimed. `sys.retention` also purges `Orphaned` declared schedules and any schedules (declared or dynamic) belonging to a `Retired` definition once `Retention` has passed since their last modification, recording `schedule.removed` for each purged schedule; re-registering a retired definition before the retention window elapses revives and retimes its dynamic schedules.
+While its definition is live, retention keeps a permanent job that a schedule names whatever its status, a cancelled or failed one too, since the next deploy would register its declaration as a new job and undo the stop. A retire leaves an `Idle` permanent job `Idle`, and retention deletes only finished jobs, so a retired definition's permanent job goes once it is cancelled or has failed: then, like any finished job, at its `retention_until_utc` and under the rules below. Like every job it holds at most one result: its latest successful firing's, cleared when the next firing is claimed. `sys.retention` also purges `Orphaned` declared schedules and any schedules (declared or dynamic) belonging to a `Retired` definition once `Retention` has passed since their last modification, recording `schedule.removed` for each purged schedule; a schedule that names a permanent job stays as long as that job does; re-registering a retired definition before the retention window elapses revives and retimes its dynamic schedules.
 
 A job in a tree is kept until its direct parent and every non-permanent ancestor above it (its lineage root included) have finished and are due themselves, so a tree goes from the leaves up once those ancestors are due, and a job restarted before then finds its children in place. An ancestor in another namespace counts the same way. A permanent root holds only its own direct children: deeper descendants go once every non-permanent ancestor above them has finished and is due, while the children of an `Idle` permanent job stay, and a stopped one's go at its `retention_until_utc` though the job itself stays while its definition is live.
 
@@ -583,7 +583,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261214125750_init to schema acta
+applied M20261214135314_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -603,7 +603,7 @@ namespace billing: 1.6.1+b81d04e (Production)
 - Every start checks that the database has a history row for each migration the build ships, and fails naming the three ways above if not. Rows the build does not know are fine, so an older worker runs against a newer database. A hand-edited object is not detected.
 - A history row in `migrations` holds the migration's name, when it was applied, and `content_hash`. `jobs migrate`, `ApplyAsync` and `MigrateOnStartup` write there the lowercase hex SHA-256 of the migration file as shipped: its UTF-8 bytes with LF line endings, before the schema name is filled in. A null `content_hash` means the migration was applied by hand, by the schema script or a DBA's own run. Acta only records the hash: nothing compares it, and a null or a value that differs is never refused.
 
-Two logins keep DDL out of the runtime: a deploy login that runs `jobs migrate`, and the workers' login with no DDL right. On PostgreSQL, set default privileges once, before the first `jobs migrate`, so every table a migration adds is granted as it is created:
+Two logins keep DDL out of the runtime: a deploy login that runs `jobs migrate`, and the workers' login with no DDL right. On PostgreSQL, set default privileges once, before the first `jobs migrate`, so every table a migration adds is granted as it is created. Where a DBA creates the schema, grant `USAGE, CREATE` on it in place of `CREATE` on the database; the installer creates the schema only when it is missing:
 
 ```sql
 GRANT CREATE ON DATABASE "MyApp" TO acta_deploy;
@@ -985,7 +985,7 @@ host that runs none.
 | Level | When |
 | --- | --- |
 | Unhealthy | The ledger did not answer the read, or a worker of this host has gone more than two heartbeat intervals with no answered beat. |
-| Degraded | Work is not moving: a job is due and no worker is alive, the oldest due job has waited over a minute with nothing executing or over five minutes, or a schedule is more than five minutes overdue. |
+| Degraded | Work is not moving: a job is due and no worker is alive, the oldest due job has waited over a minute with nothing executing or over five minutes, or a schedule is more than five minutes overdue while not waiting for its own jobs to finish. |
 | Healthy | Neither. |
 
 - The check describes the engine and is not a kill switch. A probe that restarts a host on Unhealthy takes it down for a database outage no restart cures, so put the check on a readiness endpoint, never a liveness one: `AddActaHealthChecks(tags: ["ready"])` and a tag predicate on the endpoint. `AddActaHealthChecks(failureStatus: HealthStatus.Degraded)` reports both failures as Degraded, for a web application that keeps serving while its jobs database is away.
@@ -1038,9 +1038,9 @@ included, is one durable system.
 | `OnFailure` (default) | `FirstFailure` at `Warning`; `ThresholdReached` at `Error` on the Nth | `FinalFailure` at `Error` | resolves |
 | `Info` | nothing | `FinalFailure` at `Info` | resolves |
 | `OnFinalFailure` | nothing | `FinalFailure` at `Error` | resolves |
-| `SysCritical` | as `OnFailure`, at `Critical` | `FinalFailure` at `Critical` | resolves |
+| `Critical` | as `OnFailure`, at `Critical` | `FinalFailure` at `Critical` | resolves |
 
-- `SysCritical` is for Acta's own jobs. `None` turns off automatic alerts only; `ctx.AlertAsync` still raises manual ones.
+- `Critical` is for a job whose failure somebody must see now; Acta's own jobs use it. `None` turns off automatic alerts only; `ctx.AlertAsync` still raises manual ones.
 - A `Cancelled` job never alerts, whether an operator, `ctx.CancelAsync`, or a deadline cancelled it. Budget-neutral re-arms (a held concurrency key, a rate limit) do not alert either.
 - Automatic alerts do not depend on the recording level: `Failures` records the failed, orphaned, terminal, and recovery transitions as `Audit` does, and under an enabled alert profile also a one-shot's success past its first attempt, so every profile fires the same at every level, and resolves the same except where [known limitations](./known-limitations.md#execution-model) say a permanent job's does not.
 - For recurring work use `OnFailure`: a permanent job's failures never land `Failed` (a spent budget returns it to `Idle`), so `OnFinalFailure` and `Info` stay silent for them.
@@ -1050,6 +1050,8 @@ included, is one durable system.
 An automatic alert is an incident: one open row per job, kind (`FirstFailure`, `ThresholdReached`, `FinalFailure`), and reason. A repeat folds into it and raises `occurrence_count`; the job's next success resolves it, and a later failure opens a new incident. `ThresholdReached` fires once, when the incident's count reaches `AlertFailureThreshold` (default 3). The pass that raises a job's `FinalFailure` resolves the job's open `FirstFailure` and `ThresholdReached` alerts, which said it was retrying, so a job that failed for good has one open alert; one not yet sent is not sent.
 
 A one-shot job raises at most three alerts, and its incidents end with it. A permanent job's incident stays open until a retry of the failing firing succeeds, a later fire succeeds at `Audit`, or an operator resolves it, and is delivered again every `AlertReminderInterval` (default 24 hours): an alert still open is the sign that nobody fixed it.
+
+A handler's own alert with a deduplication key folds its repeats the same way. A repeat at a higher severity is sent again, at once and with a fresh delivery budget; one at the same or a lower severity only counts. Keys starting with `sys.` or `auto:` are Acta's own, and a handler that passes one gets an `ArgumentException`.
 
 An alert of kind `Condition` reports a state Acta watches itself, such as quarantined outbox rows. It is delivered again on the same interval while it is open, and the job that watches the state resolves it when the state ends; a success of that job does not.
 
@@ -1370,7 +1372,7 @@ If a producer staged an `acta_outbox` row and no Acta job appeared, check the re
   is normal. After a worker crash the whole source waits, pending rows included, until recovery reclaims
   `sys.outbox` itself on the first pass after its lease lapses (three to about seven minutes at the default
   heartbeat); the rows the dead worker had claimed come back with it.
-- Connectivity and table-shape problems fail inside `sys.outbox` and raise a `SysCritical` alert rather
+- Connectivity and table-shape problems fail inside `sys.outbox` and raise a `Critical` alert rather
   than blocking unrelated jobs. Check `acta.alerts_view` and the `sys.outbox` event timeline.
 - A row the relay could not deliver is quarantined in place (`outbox_status_code = 90`) and excluded from claims.
   The pass still succeeds, and one critical alert for the namespace (deduplication key `sys.outbox.quarantine`, kind `Condition`)
@@ -1666,14 +1668,16 @@ SELECT job_id, job_ref, namespace_name, definition_name, step_name, step_status,
  ORDER BY step_name;
 ```
 
-`started_execution_number` is the execution of the job that inserted the step's row, and never changes;
-`recorded_execution_number` is the execution that recorded its outcome, and is null while the step is `pending`.
+An ordinary step is one row, written when it succeeds: `recorded_execution_number` is the execution that recorded it,
+and `started_execution_number` is null. An at-most-once step's row is written when the step starts:
+`started_execution_number` is that execution, and never changes, and `recorded_execution_number` is null while the
+step is `pending`.
 A step's idempotency key is not a column: `IJobs.ListStepsAsync`, `GET /jobs/{jobRef}/steps` and the dashboard
 report it.
 
 A succeeded step replays from stored result. A step whose body throws fails the job's attempt and
-stays `pending`, so the job's retry, under its own budget, runs it again; only an at-most-once step
-ends `failed` or `interrupted`, with the failure on its row.
+leaves no row, so the job's retry, under its own budget, runs it again; only an at-most-once step
+is `pending` while it runs and ends `failed` or `interrupted`, with the failure on its row.
 
 ### Recurring Schedules
 

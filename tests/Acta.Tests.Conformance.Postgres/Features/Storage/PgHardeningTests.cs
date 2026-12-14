@@ -83,13 +83,11 @@ public sealed partial class PgHardeningTests
 
             // 3. A non-owner role with no ALTER TABLE privilege on hot tables succeeds on no-op ApplyToDatabaseAsync
             //    instead of failing 42501 on ALTER TABLE.
-            var dbName = new NpgsqlConnectionStringBuilder(connString).Database;
             await TestDdl.RunAsync(() =>
                 PgConformanceFixture.ExecuteDdlAsync(
                     conn,
                     $"""
                     CREATE ROLE {appRole} LOGIN PASSWORD '{appPassword}';
-                    GRANT CREATE ON DATABASE "{dbName}" TO {appRole};
                     GRANT USAGE, CREATE ON SCHEMA {schema} TO {appRole};
                     GRANT SELECT ON {schema}.migrations TO {appRole};
                     """,
@@ -153,10 +151,82 @@ public sealed partial class PgHardeningTests
                 {
                     await using var cleanup = new NpgsqlConnection(connString);
                     await cleanup.OpenAsync(CancellationToken.None);
-                    var cleanupDb = new NpgsqlConnectionStringBuilder(connString).Database;
                     await PgConformanceFixture.ExecuteDdlAsync(
                         cleanup,
-                        $"DROP SCHEMA IF EXISTS {schema} CASCADE; REVOKE ALL ON DATABASE \"{cleanupDb}\" FROM {appRole}; DROP ROLE IF EXISTS {appRole};",
+                        $"DROP SCHEMA IF EXISTS {schema} CASCADE; DROP ROLE IF EXISTS {appRole};",
+                        CancellationToken.None
+                    );
+                })
+            );
+        }
+    }
+
+    [Fact(DisplayName = "A login with no CREATE right on the database installs into a schema a DBA made, by jobs migrate and by script")]
+    public async Task A_login_without_create_on_the_database_installs_into_an_existing_schema()
+    {
+        var connString = IntegrationConfig.PostgresConnectionString;
+        if (connString is null)
+        {
+            Assert.Skip("ACTA_TEST_PG is not set.");
+        }
+        Assert.SkipWhen(
+            IntegrationConfig.PostgresServer == PgServer.CockroachDb,
+            "CockroachDB runs its own script, and its PUBLIC role may create a schema in every database by default."
+        );
+
+        var ct = TestContext.Current.CancellationToken;
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var migrated = $"acta_made_{suffix}";
+        var scripted = $"acta_byhand_{suffix}";
+        var login = $"acta_deploy_{suffix}";
+        var password = $"Pw_{suffix}_1!";
+        await ActaSharedDatabase.EnsureReadyAsync(new PgConformanceFixture());
+
+        await using var dba = new NpgsqlConnection(connString);
+        await dba.OpenAsync(ct);
+        try
+        {
+            await TestDdl.RunAsync(() =>
+                PgConformanceFixture.ExecuteDdlAsync(
+                    dba,
+                    $"""
+                    CREATE ROLE {login} LOGIN PASSWORD '{password}';
+                    CREATE SCHEMA {migrated};
+                    CREATE SCHEMA {scripted};
+                    GRANT USAGE, CREATE ON SCHEMA {migrated}, {scripted} TO {login};
+                    """,
+                    ct
+                )
+            );
+
+            var deploy = new NpgsqlConnectionStringBuilder(connString)
+            {
+                Username = login,
+                Password = password,
+                Pooling = false,
+            };
+            await TestDdl.RunAsync(async () =>
+                Assert.NotEmpty(
+                    await PostgresSchemaMigrator.ApplyToDatabaseAsync(deploy.ConnectionString, migrated, retryAttempts: 3, ct: ct)
+                )
+            );
+
+            var script = SchemaWord()
+                .Replace(File.ReadAllText(Path.Combine(IntegrationConfig.FindRepoRoot(), "docs", "reference", "schema-pg.sql")), scripted);
+            await using var conn = new NpgsqlConnection(deploy.ConnectionString);
+            await conn.OpenAsync(ct);
+            await TestDdl.RunAsync(() => PgConformanceFixture.ExecuteDdlAsync(conn, script, ct));
+        }
+        finally
+        {
+            await TestDdl.RunAsync(() =>
+                PgConformanceFixture.RetryDdlAsync(async () =>
+                {
+                    await using var cleanup = new NpgsqlConnection(connString);
+                    await cleanup.OpenAsync(CancellationToken.None);
+                    await PgConformanceFixture.ExecuteDdlAsync(
+                        cleanup,
+                        $"DROP SCHEMA IF EXISTS {migrated}, {scripted} CASCADE; DROP ROLE IF EXISTS {login};",
                         CancellationToken.None
                     );
                 })

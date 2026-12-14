@@ -42,7 +42,7 @@ INSERT INTO {{schema}}.events (
     event_message, actor, details_format_id, details
 )
 SELECT
-    18 /* EventCode.JobReprioritized */, now(), j.namespace_id,
+    17 /* EventCode.JobReprioritized */, now(), j.namespace_id,
     4 /* EntityCode.Job */, @p_job_id,
     j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     s.execution_number,

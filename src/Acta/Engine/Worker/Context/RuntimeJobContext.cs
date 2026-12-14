@@ -205,9 +205,7 @@ internal sealed partial class RuntimeJobContext(
     /// One deadline for a whole group wait, stored under a reserved sys. checkpoint name so it can never
     /// collide with a user variable. Written once and read forever after: the get-or-set upsert
     /// returns whatever landed first, so a replay, a crash, or a second call with a different
-    /// timeout all resolve to the same instant and the group's budget can never restart. Ticks
-    /// rather than a serialized DateTime, so the stored bytes are exact and carry no format or kind
-    /// ambiguity across a round trip.
+    /// timeout all resolve to the same instant and the group's budget can never restart.
     /// </summary>
     private protected override async Task<DateTime> GetOrSetWaitDeadlineCoreAsync(string name, TimeSpan timeout, CancellationToken ct)
     {
@@ -220,11 +218,13 @@ internal sealed partial class RuntimeJobContext(
                 Fence,
                 CheckpointKindCode.Variable,
                 name,
-                JsonSerializer().Serialize((nowUtc + timeout).Ticks),
+                JsonJobPayloadSerializer.Default.Serialize(nowUtc + timeout),
                 ct
             )
         );
-        return new DateTime(Deserialize<long>(stored), DateTimeKind.Utc);
+        return DbParams.ToUtc(
+            JsonJobPayloadSerializer.Default.Deserialize<DateTime>(JobPayload.Trusted(JobPayloadFormat.Json, stored.Value))
+        );
     }
 
     private Acta.IActaClock Clock() =>
@@ -252,8 +252,8 @@ internal sealed partial class RuntimeJobContext(
             );
         }
 
-        await FencedAsync(() => jobOperations.ResetJobStateAsync(Fence, ct));
-        InvalidatePreloadedSteps();
+        var reset = await FencedAsync(() => jobOperations.ResetJobStateAsync(Fence, ct));
+        InvalidatePreloadedSteps(reset.ResetCount);
     }
 
     private protected override async Task SleepCoreAsync(
@@ -439,11 +439,20 @@ internal sealed partial class RuntimeJobContext(
         }
     }
 
-    private IJobPayloadSerializer JsonSerializer() => serializers.Resolve(JobPayloadFormat.Json.Id);
+    /// <summary>
+    /// The application's serializer for the format, except that a sys. job's JSON is Acta's own: peers and the retention
+    /// sweep read it too, so no application's JSON options shape it.
+    /// </summary>
+    private IJobPayloadSerializer Serializer(byte formatId) =>
+        formatId == JobPayloadFormat.Json.Id && NameSyntax.StartsWithSystemPrefix(JobName)
+            ? JsonJobPayloadSerializer.Default
+            : serializers.Resolve(formatId);
+
+    private IJobPayloadSerializer JsonSerializer() => Serializer(JobPayloadFormat.Json.Id);
 
     private T Deserialize<T>(CheckpointValue row)
     {
-        var serializer = serializers.Resolve(row.ValueFormatId);
+        var serializer = Serializer(row.ValueFormatId);
         var payload = JobPayload.Trusted(serializer.Format, row.Value);
         return serializer.Deserialize<T>(payload);
     }

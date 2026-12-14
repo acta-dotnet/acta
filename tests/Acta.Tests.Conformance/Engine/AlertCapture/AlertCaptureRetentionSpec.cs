@@ -111,14 +111,7 @@ public sealed class AlertCaptureRetentionSpec : ActaRuntimeTestBase<ConformanceF
             ).Token
         );
         var projector = await AlertCaptureOps.ProjectorAsync(Services, TestNamespace, ct);
-        await AlertTestOps.SetAlertsCursorAsync(
-            Services,
-            TestNamespace,
-            NamespaceId,
-            projector,
-            new AlertsCursor(position.Ticks, 0, 0),
-            ct
-        );
+        await AlertTestOps.SetAlertsCursorAsync(Services, TestNamespace, NamespaceId, projector, new AlertsCursor(position, 0, 0), ct);
 
         await RetentionTestOps.PurgeUntilAsync(
             Services,

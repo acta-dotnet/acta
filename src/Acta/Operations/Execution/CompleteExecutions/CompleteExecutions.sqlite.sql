@@ -17,6 +17,7 @@ CREATE TEMP TABLE IF NOT EXISTS _ces_done (
     result BLOB,
     event_code INTEGER,
     reason TEXT,
+    reason_facts TEXT,
     event_message TEXT,
     duration_ms INTEGER,
     wait_ms INTEGER,
@@ -62,6 +63,7 @@ SELECT
     END AS result,
     json_extract(c.value, '$.event_code') AS event_code,
     json_extract(c.value, '$.reason') AS reason,
+    json_extract(c.value, '$.reason_facts') AS reason_facts,
     json_extract(c.value, '$.event_message') AS event_message,
     json_extract(c.value, '$.duration_ms') AS duration_ms,
     json_extract(c.value, '$.wait_ms') AS wait_ms,
@@ -312,7 +314,7 @@ INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id, entity_code, entity_id,
     definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
 SELECT
-    38 /* EventCode.SchedulePaused */, (SELECT now_utc FROM temp._ces_done LIMIT 1), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+    37 /* EventCode.SchedulePaused */, (SELECT now_utc FROM temp._ces_done LIMIT 1), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
     p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
     1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}' AS BLOB)
 FROM temp._ces_policy_paused p;
@@ -324,7 +326,7 @@ DELETE FROM temp._ces_settled WHERE 1 = 1;
 
 /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
    success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-   fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
+   fire keeps the recovery rule, or every idle tick would write. Details are fixed words and names, so the JSON needs no escaping. */
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id, entity_code, entity_id,
     definition_id, tenant_id, lineage_root_job_id, worker_id, execution_number, duration_ms, wait_ms,
@@ -354,8 +356,8 @@ FROM (
                             END || '"'
                         WHEN d.event_code = 12 /* EventCode.JobExecutionYielded */
                             THEN ',"outcome":"' || CASE
-                                WHEN d.reschedule_event_code = 26 /* EventCode.JobSuspended */ THEN 'suspended'
-                                WHEN d.reschedule_event_code = 24 /* EventCode.JobSlept */ THEN 'slept'
+                                WHEN d.reschedule_event_code = 25 /* EventCode.JobSuspended */ THEN 'suspended'
+                                WHEN d.reschedule_event_code = 23 /* EventCode.JobSlept */ THEN 'slept'
                                 WHEN d.reschedule_event_code IS NOT NULL THEN 'rescheduled'
                                 WHEN d.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 'paused'
                                 ELSE 'cancelled'
@@ -363,7 +365,8 @@ FROM (
                     END,
                     ''
                 )
-                || COALESCE(',"reason":"' || d.reason || '"', ''),
+                || COALESCE(',"reason":"' || d.reason || '"', '')
+                || COALESCE(d.reason_facts, ''),
                 2
             )
             || '}',
@@ -398,7 +401,7 @@ SELECT
     k.definition_id, k.tenant_id, k.lineage_root_job_id, @p_leased_by_worker_id, k.execution_number,
     k.event_message,
     CASE WHEN k.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
-    CAST('{"reason":"' || k.reason || '"}' AS BLOB)
+    CAST('{"reason":"' || k.reason || '"' || COALESCE(k.reason_facts, '') || '}' AS BLOB)
 FROM (
     SELECT
         d.*,
@@ -485,7 +488,7 @@ INSERT INTO {{schema}}.events (
     definition_id, tenant_id, lineage_root_job_id, execution_number,
     event_message, details_format_id, details)
 SELECT
-    23 /* EventCode.JobSignalRaised */, (SELECT now_utc FROM temp._ces_done LIMIT 1), pj.namespace_id, 4 /* EntityCode.Job */, d.parent_job_id,
+    22 /* EventCode.JobSignalRaised */, (SELECT now_utc FROM temp._ces_done LIMIT 1), pj.namespace_id, 4 /* EntityCode.Job */, d.parent_job_id,
     pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id), pr.execution_number,
     -- The landing names the child as its parent named it, how it ended, and the child's own message.
     substr(
@@ -524,7 +527,7 @@ WHERE
     AND pj.event_recording_code = 20 /* EventRecordingCode.Audit */
 UNION ALL
 SELECT DISTINCT
-    21 /* EventCode.JobResumed */, (SELECT now_utc FROM temp._ces_done LIMIT 1), pj.namespace_id, 4 /* EntityCode.Job */, d.parent_job_id,
+    20 /* EventCode.JobResumed */, (SELECT now_utc FROM temp._ces_done LIMIT 1), pj.namespace_id, 4 /* EntityCode.Job */, d.parent_job_id,
     pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id), pr.execution_number,
     NULL, 1 /* JobPayloadFormat.Json */, CAST('{"reason":"signal-released"}' AS BLOB)
 FROM temp._ces_done d

@@ -205,6 +205,26 @@ internal static partial class ProvisionScriptEmitter
             : "BEGIN;"
         );
         Append("-- ===== the installer lock, held to commit =====\n" + InstallerLock(token, schema));
+        if (cockroach)
+        {
+            Append($"-- ===== the schema =====\nCREATE SCHEMA IF NOT EXISTS {schema};");
+        }
+        else if (pg)
+        {
+            // A role without the CREATE right on the database can run the script into a schema a DBA made for it.
+            Append(
+                $"""
+                -- ===== the schema, only when it is missing =====
+                DO $$
+                BEGIN
+                    IF to_regnamespace('{schema}') IS NULL THEN
+                        CREATE SCHEMA {schema};
+                    END IF;
+                END
+                $$;
+                """
+            );
+        }
         Append(
             "-- ===== migration history table =====\n"
                 + Render(MigrationObjects.SqlFiles(repoRoot, token).Single(f => f.Stem == "EnsureMigrations").Body)

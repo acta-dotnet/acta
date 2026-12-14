@@ -242,7 +242,7 @@ internal sealed class WorkerExecutor(
                         namespaceId,
                         workerId,
                         attemptScope.ServiceProvider,
-                        hostCt
+                        entry.AttemptToken
                     );
                 }
                 catch (Exception ex) when (!hostCt.IsCancellationRequested)
@@ -312,7 +312,7 @@ internal sealed class WorkerExecutor(
 
     /// <summary>
     /// What an attempt needs before its handler runs: a slot's firing envelope and the tenant name, each read repeated
-    /// like the writes on the host token, then the context, published on the attempt scope so DI-resolved handlers
+    /// like the writes until the attempt's token ends, then the context, published on the attempt scope so DI-resolved handlers
     /// (e.g. MediatR) inject it from the same scope the handler resolves from.
     /// </summary>
     private async Task<RuntimeJobContext> PrepareAsync(

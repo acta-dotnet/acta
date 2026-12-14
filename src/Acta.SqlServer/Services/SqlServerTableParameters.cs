@@ -108,6 +108,7 @@ internal static class SqlServerTableParameters
         new("result", SqlDbType.VarBinary, -1),
         new("event_code", SqlDbType.TinyInt),
         new("reason", SqlDbType.VarChar, 64),
+        new("reason_facts", SqlDbType.VarChar, 300),
         new("event_message", SqlDbType.NVarChar, 512),
         new("duration_ms", SqlDbType.Int),
         new("wait_ms", SqlDbType.Int),
@@ -140,22 +141,23 @@ internal static class SqlServerTableParameters
             SetBytesOrNull(record, 4, completion.Result, completion.ResultFormatId != JobPayloadFormat.None.Id);
             record.SetByte(5, (byte)completion.EventCode);
             SetNullableString(record, 6, completion.Reason);
-            SetNullableString(record, 7, completion.EventMessage);
-            SetNullableInt32(record, 8, completion.DurationMs);
-            SetNullableInt32(record, 9, completion.WaitMs);
-            SetNullableInt32(record, 10, completion.FailureCount);
-            SetNullableInt32(record, 11, completion.RetentionSeconds);
-            SetNullableByte(record, 12, (byte?)completion.RescheduleEventCode);
-            SetNullableInt32(record, 13, completion.RescheduleDelaySeconds);
-            SetNullableDateTime(record, 14, completion.RescheduleResumeAtUtc);
-            SetNullableString(record, 15, completion.WaitSignalName);
-            SetNullableByte(record, 16, completion.HandlerStatusCode);
-            SetNullableByte(record, 17, (byte?)completion.FinalStatus);
-            SetNullableDateTime(record, 18, completion.JobNextRunAtUtc);
-            record.SetInt32(19, completion.DefinitionId);
-            SetNullableInt32(record, 20, completion.TenantId);
-            record.SetByte(21, (byte)completion.EventRecording);
-            record.SetBoolean(22, completion.AlertsEnabled);
+            SetNullableString(record, 7, completion.ReasonFacts);
+            SetNullableString(record, 8, completion.EventMessage);
+            SetNullableInt32(record, 9, completion.DurationMs);
+            SetNullableInt32(record, 10, completion.WaitMs);
+            SetNullableInt32(record, 11, completion.FailureCount);
+            SetNullableInt32(record, 12, completion.RetentionSeconds);
+            SetNullableByte(record, 13, (byte?)completion.RescheduleEventCode);
+            SetNullableInt32(record, 14, completion.RescheduleDelaySeconds);
+            SetNullableDateTime(record, 15, completion.RescheduleResumeAtUtc);
+            SetNullableString(record, 16, completion.WaitSignalName);
+            SetNullableByte(record, 17, completion.HandlerStatusCode);
+            SetNullableByte(record, 18, (byte?)completion.FinalStatus);
+            SetNullableDateTime(record, 19, completion.JobNextRunAtUtc);
+            record.SetInt32(20, completion.DefinitionId);
+            SetNullableInt32(record, 21, completion.TenantId);
+            record.SetByte(22, (byte)completion.EventRecording);
+            record.SetBoolean(23, completion.AlertsEnabled);
             yield return record;
         }
     }

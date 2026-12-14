@@ -52,7 +52,12 @@ public sealed class DefinitionRegistrationValidationTests
 
     /// <summary>A catalog row as <c>RegisterAsync</c> reads it back: its effective (override ?? declared) rate is
     /// all this gate looks at, so every other policy field is an arbitrary but valid placeholder.</summary>
-    private static StoredDefinitionContract Stored(string name, string? effectiveRate, string? rateName = null) =>
+    private static StoredDefinitionContract Stored(
+        string name,
+        string? effectiveRate,
+        string? rateName = null,
+        DefinitionStatusCode status = DefinitionStatusCode.Active
+    ) =>
         new(
             DefinitionName: name,
             Contract: new DefinitionContract(
@@ -65,7 +70,7 @@ public sealed class DefinitionRegistrationValidationTests
             ),
             DefinitionId: 1,
             DefinitionHash: "hash",
-            Status: DefinitionStatusCode.Active,
+            Status: status,
             Effective: new EffectiveJobPolicy(
                 JobPriorityCode.Normal,
                 MaxAttempts: 3,
@@ -288,6 +293,16 @@ public sealed class DefinitionRegistrationValidationTests
     {
         var stored = new[] { Stored("left", effectiveRate: "1/s", rateName: "stripe") };
         var joining = Descriptor("right") with { RateLimit = "1/s", RateName = "stripe" };
+
+        // The store fake rejects every call, so reaching it is the proof that the gate let it through.
+        await Assert.ThrowsAsync<NotSupportedException>(() => RegisterAsync([joining], stored));
+    }
+
+    [Fact]
+    public async Task A_retired_definition_does_not_hold_a_meter_at_its_rate_against_a_joining_definition()
+    {
+        var stored = new[] { Stored("left", effectiveRate: "1/s", rateName: "stripe", status: DefinitionStatusCode.Retired) };
+        var joining = Descriptor("right") with { RateLimit = "10/s", RateName = "stripe" };
 
         // The store fake rejects every call, so reaching it is the proof that the gate let it through.
         await Assert.ThrowsAsync<NotSupportedException>(() => RegisterAsync([joining], stored));

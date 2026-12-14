@@ -34,7 +34,7 @@ INSERT INTO {{schema}}.events (
     entity_code,
     entity_id)
 SELECT
-    47 /* EventCode.WorkerStarted */,
+    48 /* EventCode.WorkerStarted */,
     w.namespace_id,
     w.worker_id,
     7 /* EntityCode.Worker */,

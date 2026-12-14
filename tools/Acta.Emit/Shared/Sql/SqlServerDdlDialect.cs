@@ -215,6 +215,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 result                   VARBINARY(MAX) NULL,
                 event_code               TINYINT        NOT NULL,
                 reason                   VARCHAR(64)    NULL,
+                reason_facts             VARCHAR(300)   NULL,
                 event_message            NVARCHAR(512)  NULL,
                 duration_ms              INT            NULL,
                 wait_ms                  INT            NULL,
@@ -295,7 +296,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
             EXEC(N'CREATE TYPE {{schema}}.register_schedules AS TABLE (
                 definition_id                 INT          NOT NULL,
                 schedule_name                 VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-                expression                    VARCHAR(128) NOT NULL,
+                expression                    VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
                 time_zone_id                  VARCHAR(128) NOT NULL,
                 expression_kind_code          TINYINT      NOT NULL,
                 misfire_strategy_code         TINYINT      NOT NULL,

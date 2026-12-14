@@ -15,8 +15,10 @@ namespace Acta;
 /// </summary>
 internal sealed class SlackAlertTransport(HttpClient? http = null, ILogger<SlackAlertTransport>? log = null) : IAlertTransport
 {
-    /// <summary>App-lifetime singleton transport uses one long-lived HttpClient (the documented singleton pattern).</summary>
-    private readonly HttpClient _http = http ?? new HttpClient();
+    /// <summary>The default client's pooled connections end after this long, so a changed DNS answer for the webhook host is picked up.</summary>
+    private static readonly TimeSpan ConnectionLifetime = TimeSpan.FromMinutes(5);
+
+    private readonly HttpClient _http = http ?? new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = ConnectionLifetime });
     private readonly ILogger _log = log ?? NullLogger<SlackAlertTransport>.Instance;
 
     /// <summary>The <c>transport_kind</c> this transport handles.</summary>
@@ -107,7 +109,7 @@ internal static class SlackAlertFormatter
         }
         if (!string.IsNullOrEmpty(n.RunbookUrl))
         {
-            fields.Add(new("Runbook", n.RunbookUrl, false));
+            fields.Add(new("Runbook", Escape(n.RunbookUrl), false));
         }
 
         var text = $"{emoji} *{Escape(n.Title)}*\n{Escape(n.Message)}";

@@ -163,7 +163,7 @@ internal sealed class BareRefJsonConverter<TRef>(JsonConverter<TRef> printed, Fu
 }
 
 /// <summary>
-/// Source-generated metadata for every value Acta persists itself through the job payload serializer (the
+/// Source-generated metadata for every value Acta persists itself through <see cref="JsonJobPayloadSerializer.Default"/> (the
 /// <c>sys.alerts</c> cursor, its poison records, the <c>sys.retention</c> cursor, a bounded group wait's deadline)
 /// and for the standard scalars and Acta's refs, so a reflection-off app needs no registration for a scalar input, result,
 /// variable, or schedule seed. A reflection-off build chains it after the app's resolver

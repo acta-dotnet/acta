@@ -44,21 +44,21 @@ internal static class ScheduleRegistrationPlan
                 d.StartAtUtc,
                 d.EndBeforeUtc
             );
-            ScheduleSource source;
+            var fingerprint = TimingFingerprint.Compute(timing);
+            DateTime? next;
             try
             {
-                source = resolve(timing).Bound();
+                var source = resolve(timing).Bound();
+                next =
+                    stored is not null && stored.TimingFingerprint == fingerprint
+                        ? stored.NextOccurrenceAtUtc
+                        : NextOccurrenceCalculator.Next(source, nowUtc);
             }
             catch (Exception ex) when (ex is InvalidOperationException or CalendarUnavailableException)
             {
                 throw new InvalidOperationException($"Schedule '{d.ScheduleName}' of job '{d.JobName}' cannot register: {ex.Message}", ex);
             }
 
-            var fingerprint = TimingFingerprint.Compute(timing);
-            var next =
-                stored is not null && stored.TimingFingerprint == fingerprint
-                    ? stored.NextOccurrenceAtUtc
-                    : NextOccurrenceCalculator.Next(source, nowUtc);
             schedules.Add(
                 new SlotSchedule(
                     d.ScheduleName,

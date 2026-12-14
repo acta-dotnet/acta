@@ -98,7 +98,7 @@ INSERT INTO {{schema}}.events (
     details_format_id,
     details)
 SELECT
-    19 /* EventCode.JobRescheduled */,
+    18 /* EventCode.JobRescheduled */,
     {{now}},
     j.namespace_id,
     4 /* EntityCode.Job */,

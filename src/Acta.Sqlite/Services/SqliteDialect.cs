@@ -191,7 +191,8 @@ internal sealed partial class SqliteDialect : ISqlDialect
             };
     }
 
-    internal static long ToUnixMs(DateTime value) => (long)(DbParams.ToUtc(value) - UnixEpoch).TotalMilliseconds;
+    /// <summary>Whole Unix milliseconds, cut toward zero, in tick arithmetic: a double rounds the last instant up past what reads back.</summary>
+    internal static long ToUnixMs(DateTime value) => (DbParams.ToUtc(value).Ticks - UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond;
 
     /// <summary>
     /// JSON array text the claim expands with json_each. An empty set binds NULL, the form the claim's

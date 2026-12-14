@@ -31,7 +31,7 @@ public sealed class PersistedCodeContractTests
         AlertProfileCode.OnFailure=20|on-failure
         AlertProfileCode.Info=30|info
         AlertProfileCode.OnFinalFailure=40|on-final-failure
-        AlertProfileCode.SysCritical=50|sys-critical
+        AlertProfileCode.Critical=50|critical
         DefinitionStatusCode.Unspecified=0|unspecified
         DefinitionStatusCode.Active=10|active
         DefinitionStatusCode.Retired=240|retired
@@ -52,39 +52,39 @@ public sealed class PersistedCodeContractTests
         EventCode.JobInputUpdated=14|job.input-updated
         EventCode.JobNoteRecorded=15|job.note-recorded
         EventCode.JobPaused=16|job.paused
-        EventCode.JobReprioritized=18|job.reprioritized
-        EventCode.JobRescheduled=19|job.rescheduled
-        EventCode.JobRestarted=20|job.restarted
-        EventCode.JobResumed=21|job.resumed
-        EventCode.JobSignalCleared=22|job.signal-cleared
-        EventCode.JobSignalRaised=23|job.signal-raised
-        EventCode.JobSlept=24|job.slept
-        EventCode.JobStateReset=25|job.state-reset
-        EventCode.JobSuspended=26|job.suspended
-        EventCode.JobWaitExpired=27|job.wait-expired
-        EventCode.NamespaceDeployed=28|namespace.deployed
-        EventCode.NamespaceResumed=29|namespace.resumed
-        EventCode.NamespaceSuspended=30|namespace.suspended
-        EventCode.NamespaceUpdated=31|namespace.updated
-        EventCode.OutboxDiscarded=32|outbox.discarded
-        EventCode.OutboxRequeued=33|outbox.requeued
-        EventCode.ScheduleAdmitted=34|schedule.admitted
-        EventCode.ScheduleEvaluationFailed=35|schedule.evaluation-failed
-        EventCode.ScheduleOrphaned=36|schedule.orphaned
-        EventCode.SchedulePauseExpired=37|schedule.pause-expired
-        EventCode.SchedulePaused=38|schedule.paused
+        EventCode.JobReprioritized=17|job.reprioritized
+        EventCode.JobRescheduled=18|job.rescheduled
+        EventCode.JobRestarted=19|job.restarted
+        EventCode.JobResumed=20|job.resumed
+        EventCode.JobSignalCleared=21|job.signal-cleared
+        EventCode.JobSignalRaised=22|job.signal-raised
+        EventCode.JobSlept=23|job.slept
+        EventCode.JobStateReset=24|job.state-reset
+        EventCode.JobSuspended=25|job.suspended
+        EventCode.JobWaitExpired=26|job.wait-expired
+        EventCode.NamespaceDeployed=27|namespace.deployed
+        EventCode.NamespaceResumed=28|namespace.resumed
+        EventCode.NamespaceSuspended=29|namespace.suspended
+        EventCode.NamespaceUpdated=30|namespace.updated
+        EventCode.OutboxDiscarded=31|outbox.discarded
+        EventCode.OutboxRequeued=32|outbox.requeued
+        EventCode.ScheduleAdmitted=33|schedule.admitted
+        EventCode.ScheduleEvaluationFailed=34|schedule.evaluation-failed
+        EventCode.ScheduleOrphaned=35|schedule.orphaned
+        EventCode.SchedulePauseExpired=36|schedule.pause-expired
+        EventCode.SchedulePaused=37|schedule.paused
         EventCode.ScheduleResumed=39|schedule.resumed
         EventCode.ScheduleRetimed=40|schedule.retimed
         EventCode.ScheduleSkipped=41|schedule.skipped
         EventCode.ScheduleTriggered=42|schedule.triggered
-        EventCode.ScheduleUpserted=49|schedule.upserted
-        EventCode.ScheduleRemoved=50|schedule.removed
-        EventCode.TenantResumed=43|tenant.resumed
-        EventCode.TenantSuspended=44|tenant.suspended
-        EventCode.TenantUpdated=45|tenant.updated
-        EventCode.WorkerDied=46|worker.died
-        EventCode.WorkerStarted=47|worker.started
-        EventCode.WorkerStopped=48|worker.stopped
+        EventCode.ScheduleUpserted=43|schedule.upserted
+        EventCode.ScheduleRemoved=38|schedule.removed
+        EventCode.TenantResumed=44|tenant.resumed
+        EventCode.TenantSuspended=45|tenant.suspended
+        EventCode.TenantUpdated=46|tenant.updated
+        EventCode.WorkerDied=47|worker.died
+        EventCode.WorkerStarted=48|worker.started
+        EventCode.WorkerStopped=49|worker.stopped
         CheckpointKindCode.Unspecified=0|unspecified
         CheckpointKindCode.Variable=10|variable
         CheckpointKindCode.Signal=20|signal
@@ -92,6 +92,7 @@ public sealed class PersistedCodeContractTests
         CheckpointKindCode.Progress=40|progress
         CheckpointKindCode.Child=50|child
         CheckpointKindCode.Firing=60|firing
+        CheckpointKindCode.Reset=70|reset
         CheckpointStatusCode.Unspecified=0|unspecified
         CheckpointStatusCode.Pending=10|pending
         CheckpointStatusCode.Succeeded=100|succeeded
@@ -211,7 +212,7 @@ public sealed class PersistedCodeContractTests
         LockKindCode.Turn=40|turn
         """;
 
-    private const string ExpectedDescriptionHash = "D9AE0DCE32BC0018CE1F75620FF70C18A694F10B6C3A12752C3CE58B4EF37C16";
+    private const string ExpectedDescriptionHash = "B852E30D11163728CD9E82EDACE4482A151E6D4D7C05FF8FD963D2B06D932F01";
 
     [Fact]
     public void Frozen_contract_covers_every_family_and_value()
@@ -224,7 +225,7 @@ public sealed class PersistedCodeContractTests
         var actual = families.SelectMany(ReadFamily).ToDictionary(x => x.Key, StringComparer.Ordinal);
 
         Assert.Equal(33, families.Length);
-        Assert.Equal(200, expected.Count);
+        Assert.Equal(201, expected.Count);
         Assert.Equal(expected.Keys.Order(), actual.Keys.Order());
 
         foreach (var (key, contract) in expected)
@@ -235,7 +236,7 @@ public sealed class PersistedCodeContractTests
             Assert.False(string.IsNullOrWhiteSpace(value.Description));
         }
 
-        Assert.Equal(200, CodeManifests.All.Count);
+        Assert.Equal(201, CodeManifests.All.Count);
         Assert.Equal(50, Enum.GetValues<EventCode>().Length);
 
         Assert.Equal((byte)200, (byte)JobStatusCode.Failed);
@@ -245,7 +246,7 @@ public sealed class PersistedCodeContractTests
         Assert.Equal((byte)200, (byte)WorkerStatusCode.Dead);
 
         var payloads = new[] { JobPayloadFormat.None, JobPayloadFormat.Json, JobPayloadFormat.Bytes };
-        Assert.Equal(203, actual.Count + payloads.Length);
+        Assert.Equal(204, actual.Count + payloads.Length);
         Assert.Equal([0, 1, 2], payloads.Select(p => (int)p.Id));
 
         var canonical = string.Join(
@@ -333,15 +334,14 @@ public sealed class PersistedCodeContractTests
     }
 
     [Theory]
-    [InlineData(typeof(EventCode), new byte[] { 17 })]
-    [InlineData(typeof(EntityCode), new byte[0])]
-    public void A_catalogue_family_is_one_run_from_one(Type family, byte[] unused)
+    [InlineData(typeof(EventCode))]
+    [InlineData(typeof(EntityCode))]
+    public void A_catalogue_family_is_one_run_from_one(Type family)
     {
-        // Unspecified is 0 and the members follow without a gap but the ids of removed codes, which stay unused, so a
-        // new one takes the highest id plus one.
+        // Unspecified is 0 and the members follow without a gap, so a new one takes the highest id plus one.
         var ids = Enum.GetValuesAsUnderlyingType(family).Cast<byte>().Order().ToArray();
 
-        Assert.Equal(Enumerable.Range(0, ids.Length + unused.Length).Select(id => (byte)id).Except(unused), ids);
+        Assert.Equal(Enumerable.Range(0, ids.Length).Select(id => (byte)id), ids);
     }
 
     [Fact]

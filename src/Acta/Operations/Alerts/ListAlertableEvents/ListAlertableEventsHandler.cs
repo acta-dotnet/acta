@@ -15,7 +15,7 @@ internal sealed class ListAlertableEventsHandler(IDbSession session, SqlProvider
                 cmd =>
                 {
                     cmd.Add(session.Dialect, ActaSchema.Event.NamespaceId, query.NamespaceId);
-                    cmd.Add(session.Dialect, ActaSchema.Sql.AlertCursorUtc, query.Cursor.Utc);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.AlertCursorUtc, query.Cursor.CreatedAtUtc);
                     cmd.Add(session.Dialect, ActaSchema.Sql.CursorExecutionNumber, query.Cursor.ExecutionNumber);
                     cmd.Add(session.Dialect, ActaSchema.Sql.CursorEventId, query.Cursor.EventId);
                     cmd.Add(session.Dialect, ActaSchema.Sql.AlertHorizonUtc, query.HorizonUtc);

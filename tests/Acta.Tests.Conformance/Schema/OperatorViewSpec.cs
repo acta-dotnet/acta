@@ -22,15 +22,17 @@ public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, J
     private static readonly Dictionary<string, string> Columns = new(StringComparer.Ordinal)
     {
         ["alerts_view"] =
-            "alert_id alert_ref namespace_name job_id job_ref definition_id definition_name alert_severity alert_severity_code "
-            + "alert_kind alert_kind_code delivery_status delivery_status_code title alert_message channel_name deduplication_key "
-            + "occurrence_count resolved_at_utc acknowledged_at_utc retry_count retry_after_utc created_at_utc modified_at_utc version",
+            "alert_id alert_ref namespace_name job_id job_ref definition_id definition_name alert_severity "
+            + "alert_severity_code alert_kind alert_kind_code title alert_message channel_name deduplication_key "
+            + "occurrence_count resolved_at_utc acknowledged_at_utc delivery_status delivery_status_code retry_count "
+            + "retry_after_utc created_at_utc modified_at_utc version",
         ["calendars_view"] =
-            "calendar_id namespace_name calendar_name version calendar_role calendar_role_code calendar_status calendar_status_code "
-            + "content_hash created_at_utc published_at_utc modified_at_utc",
+            "calendar_id namespace_name calendar_name version calendar_role calendar_role_code definition_text content_hash "
+            + "calendar_status calendar_status_code created_at_utc published_at_utc modified_at_utc",
         ["checkpoints_view"] =
-            "job_id job_ref namespace_name definition_name checkpoint_name checkpoint_kind checkpoint_kind_code checkpoint_status "
-            + "checkpoint_status_code due_at_utc value_format value_text execution_number created_at_utc modified_at_utc version",
+            "job_id job_ref namespace_name definition_name checkpoint_kind checkpoint_kind_code checkpoint_name "
+            + "checkpoint_status checkpoint_status_code due_at_utc value_format value_text execution_number created_at_utc "
+            + "modified_at_utc version",
         ["definitions_view"] =
             "definition_id namespace_name definition_name definition_status definition_status_code definition_hash "
             + "created_deployment_version input_type_name input_format_name result_type_name result_format_name tenant_requirement "
@@ -54,19 +56,20 @@ public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, J
             + "definition_name tenant_id tenant_name lineage_root_job_id lineage_root_job_ref worker_id worker_ref execution_number "
             + "duration_ms wait_ms event_message actor details_format details_text",
         ["jobs_view"] =
-            "job_id job_ref namespace_name definition_name job_kind job_kind_code job_status job_status_code idempotency_key "
-            + "correlation_key concurrency_key lane_name lane_position parent_job_id lineage_root_job_id schedule_id lineage_root_job_ref "
-            + "tenant_id tenant_name "
-            + "job_priority job_priority_code input_format input_text result_format result_text next_run_at_utc execution_number "
-            + "failure_count leased_by_worker_id leased_by_worker_host_name lease_expires_at_utc retention_until_utc created_at_utc "
+            "job_id job_ref namespace_name definition_name job_kind job_kind_code job_status job_status_code "
+            + "idempotency_key correlation_key concurrency_key lane_name lane_position parent_job_id lineage_root_job_id "
+            + "lineage_root_job_ref tenant_id tenant_name schedule_id job_priority job_priority_code input_format input_text "
+            + "event_recording event_recording_code result_format result_text next_run_at_utc execution_number failure_count "
+            + "leased_by_worker_id leased_by_worker_host_name lease_expires_at_utc retention_until_utc created_at_utc "
             + "modified_at_utc version",
         ["schedules_view"] =
-            "schedule_id namespace_name job_id job_ref definition_id definition_name schedule_name schedule_status "
-            + "schedule_status_code expression time_zone_id expression_kind expression_kind_code misfire_strategy misfire_strategy_code "
-            + "next_occurrence_at_utc next_evaluation_at_utc evaluation_status evaluation_status_code scheduled_delivery "
-            + "scheduled_delivery_code max_outstanding full_behavior full_behavior_code expire_after_seconds expire_action "
-            + "expire_action_code availability_calendar_name start_at_utc end_before_utc outstanding_count paused_until_utc description "
-            + "pause_message created_at_utc modified_at_utc version schedule_origin schedule_origin_code tenant_name input_format input_text",
+            "schedule_id namespace_name job_id job_ref definition_id definition_name schedule_name schedule_origin "
+            + "schedule_origin_code expression time_zone_id expression_kind expression_kind_code misfire_strategy "
+            + "misfire_strategy_code interval_anchor_at_utc scheduled_delivery scheduled_delivery_code max_outstanding "
+            + "full_behavior full_behavior_code expire_after_seconds expire_action expire_action_code "
+            + "availability_calendar_name start_at_utc end_before_utc tenant_name input_format input_text schedule_status "
+            + "schedule_status_code paused_until_utc next_occurrence_at_utc next_evaluation_at_utc evaluation_status "
+            + "evaluation_status_code outstanding_count description pause_message created_at_utc modified_at_utc version",
         ["steps_view"] =
             "job_id job_ref namespace_name definition_name step_name step_status step_status_code failure_message result_format "
             + "result_text started_execution_number recorded_execution_number created_at_utc modified_at_utc version",

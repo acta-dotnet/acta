@@ -126,10 +126,16 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<int?> WaitTimeoutSeconds = new("p_timeout_seconds", DbKind.Int32);
 
         /// <summary>
-        /// Step completion's outcome discriminator: a success records the result, and a failure, which only an
+        /// The step record's outcome discriminator: a success records the result, and a failure, which only an
         /// at-most-once body records, terminalizes the step Failed.
         /// </summary>
         public static readonly DbValueSpec<bool> StepSucceeded = new("p_succeeded", DbKind.Boolean);
+
+        /// <summary>
+        /// The job's reset count an ordinary step's body began under: <c>record_job_step</c> stores that step's one
+        /// write only while the count still stands.
+        /// </summary>
+        public static readonly DbValueSpec<long> StepResetCount = new("p_reset_count", DbKind.Int64);
 
         /// <summary>The next run a slot's final status lands with: the pause instant when its handler paused it, which marks it held.</summary>
         public static readonly DbValueSpec<DateTime?> JobNextRunAtUtc = new("p_job_next_run_at_utc", DbKind.UtcInstant);

@@ -286,16 +286,16 @@ FROM (
         FROM plan_rows a
         UNION ALL
         -- A per-occurrence group that admits nothing records no admission.
-        SELECT a.group_ordinal, a.schedule_id, 3, 34 /* EventCode.ScheduleAdmitted */, a.admitted_details, NULL
+        SELECT a.group_ordinal, a.schedule_id, 3, 33 /* EventCode.ScheduleAdmitted */, a.admitted_details, NULL
         FROM plan_rows a
         INNER JOIN plan_groups g ON g.ordinal = a.group_ordinal
         WHERE g.job_id IS NOT NULL OR g.admit
         UNION ALL
-        SELECT a.group_ordinal, a.schedule_id, 4, 37 /* EventCode.SchedulePauseExpired */, '{"schedule":"' || a.schedule_name || '"}', NULL
+        SELECT a.group_ordinal, a.schedule_id, 4, 36 /* EventCode.SchedulePauseExpired */, '{"schedule":"' || a.schedule_name || '"}', NULL
         FROM plan_rows a
         WHERE a.pause_ended
         UNION ALL
-        SELECT a.group_ordinal, a.schedule_id, 5, 38 /* EventCode.SchedulePaused */, '{"schedule":"' || a.schedule_name || '","reason":"expired"}', NULL
+        SELECT a.group_ordinal, a.schedule_id, 5, 37 /* EventCode.SchedulePaused */, '{"schedule":"' || a.schedule_name || '","reason":"expired"}', NULL
         FROM plan_rows a
         WHERE a.expire_paused
         UNION ALL
@@ -303,7 +303,7 @@ FROM (
         FROM plan_groups g
         WHERE g.job_id IS NULL AND g.admit AND g.trigger_details IS NOT NULL
         UNION ALL
-        SELECT a.group_ordinal, a.schedule_id, 7, 35 /* EventCode.ScheduleEvaluationFailed */, '{"schedule":"' || a.schedule_name || '"}', a.evaluation_error
+        SELECT a.group_ordinal, a.schedule_id, 7, 34 /* EventCode.ScheduleEvaluationFailed */, '{"schedule":"' || a.schedule_name || '"}', a.evaluation_error
         FROM plan_rows a
         WHERE a.evaluation_error IS NOT NULL
     ) x

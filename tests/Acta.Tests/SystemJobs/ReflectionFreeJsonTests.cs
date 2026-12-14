@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Acta.Tests.Conformance.Testing;
@@ -52,13 +53,15 @@ public sealed class ReflectionFreeJsonTests
     public void Every_standard_scalar_resolves_without_the_application(Type type) => Assert.NotNull(ReflectionFree.GetTypeInfo(type));
 
     // The poison record is written before the cursor moves, so a record the serializer cannot write would hold the
-    // projector at that event for good.
+    // projector at that event for good. The application's JSON here names members its own way and knows none of Acta's types.
     [Fact]
     public async Task Sys_alerts_writes_and_reads_a_poison_record_and_projects_the_events_after_it()
     {
         var ct = TestContext.Current.CancellationToken;
         var ledger = new AlertLedger([Event(11, PoisonJobId) with { AlertChannelName = "Not A Channel" }, Event(12, 102)]);
-        var json = new JsonJobPayloadSerializer(ReflectionFree);
+        var json = new JsonJobPayloadSerializer(
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, TypeInfoResolver = new NoMetadata() }
+        );
         using var services = ledger.Session().Services(acta => acta.Services.AddSingleton<IJobPayloadSerializer>(json));
         var alerts = services.GetRequiredService<AlertsOperations>();
         var job = new AlertsJob(alerts, new FixedClock(), channels: null!, transports: null!, Options.Create(new JobsOptions()));
@@ -72,17 +75,39 @@ public sealed class ReflectionFreeJsonTests
         Assert.Equal([12L, 13L], ledger.Raised);
         var floor = await alerts.GetAlertFloorAsync(ctx.NamespaceId, ct);
         Assert.Equal(13L, floor.Cursor.EventId);
-        Assert.Equal(new PoisonAlertEvent(11, PoisonJobId, DateTime.UnixEpoch.Ticks, 11), Assert.Single(floor.Poison));
+        Assert.Equal(new PoisonAlertEvent(11, PoisonJobId, DateTime.UnixEpoch, 11), Assert.Single(floor.Poison));
+        Assert.Equal(
+            """{"createdAtUtc":"1970-01-01T00:00:00Z","executionNumber":13,"eventId":13}""",
+            ledger.Text(AlertsCursor.VariableName)
+        );
     }
 
     [Fact]
     public void A_cursor_without_an_execution_number_reads_execution_zero()
     {
         var cursor = new JsonJobPayloadSerializer(ReflectionFree).Deserialize<AlertsCursor>(
-            JobPayload.Trusted(JobPayloadFormat.Json, """{"ticks":5,"eventId":7}"""u8.ToArray())
+            JobPayload.Trusted(JobPayloadFormat.Json, """{"createdAtUtc":"2027-03-01T08:00:00Z","eventId":7}"""u8.ToArray())
         );
 
-        Assert.Equal(new AlertsCursor(5, 0, 7), cursor);
+        Assert.Equal(new AlertsCursor(new DateTime(2027, 3, 1, 8, 0, 0, DateTimeKind.Utc), 0, 7), cursor);
+    }
+
+    // An operator repairs the cursor by hand (docs/known-limitations.md), in whatever offset their client writes.
+    [Theory]
+    [InlineData("2027-03-01T08:00:00Z")]
+    [InlineData("2027-03-01T10:00:00+02:00")]
+    [InlineData("2027-03-01T08:00:00")]
+    public void A_cursor_written_by_hand_reads_as_utc(string instant)
+    {
+        var cursor = JsonJobPayloadSerializer.Default.Deserialize<AlertsCursor>(
+            JobPayload.Trusted(
+                JobPayloadFormat.Json,
+                Encoding.UTF8.GetBytes($$"""{"createdAtUtc":"{{instant}}","executionNumber":0,"eventId":0}""")
+            )
+        );
+
+        Assert.Equal(new DateTime(2027, 3, 1, 8, 0, 0), cursor!.CreatedAtUtc);
+        Assert.Equal(DateTimeKind.Utc, cursor.CreatedAtUtc.Kind);
     }
 
     private static RuntimeJobContext SlotContext(IServiceProvider services, CancellationToken ct) =>
@@ -132,12 +157,14 @@ public sealed class ReflectionFreeJsonTests
 
         public List<long> Raised { get; } = [];
 
+        public string Text(string variableName) => Encoding.UTF8.GetString(_variables[variableName]);
+
         public ScriptedSession Session() =>
             new(call =>
                 call.Stem switch
                 {
                     "AccessJobCheckpoint" => Access(call),
-                    "GetAlertFloor" => _variables.Select(v => new GetAlertFloorRow(v.Key, JobPayloadFormat.Json.Id, v.Value)).ToArray(),
+                    "GetAlertFloor" => _variables.Select(v => new GetAlertFloorRow(v.Key, v.Value)).ToArray(),
                     "ListPoisonAlertEvents" => Events.Where(e => _variables.ContainsKey(Skip(e).VariableName)).ToArray(),
                     "ListAlertableEvents" => Events.Where(e => e.EventId > call.Get(ActaSchema.Sql.CursorEventId)).ToArray(),
                     "RaiseAlert" => Raise(call.Get(ActaSchema.Alert.JobId), call.Get(ActaSchema.Sql.SourceExecutionNumber)),
@@ -170,7 +197,7 @@ public sealed class ReflectionFreeJsonTests
             return new RaiseAlertResponse(1, sourceExecutionNumber, Guid.Empty);
         }
 
-        private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc.Ticks, e.ExecutionNumber);
+        private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc, e.ExecutionNumber);
     }
 
     private sealed class NoMetadata : IJsonTypeInfoResolver

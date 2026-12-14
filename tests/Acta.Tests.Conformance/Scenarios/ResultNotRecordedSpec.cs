@@ -56,8 +56,9 @@ public sealed class ResultNotRecordedSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         // The job ends on an attempt that is not its last, so the idiom's filter must match the exception by its type.
         var steps = await Db.From<StepEntity>().Where(s => s.JobId == enqueued.JobId).ToListAsync(ct);
-        Assert.Equal(StepStatusCode.Succeeded, Assert.Single(steps, s => s.StepName == "compensate").Status);
-        Assert.Equal(StepStatusCode.Pending, Assert.Single(steps, s => s.StepName == "unrecorded").Status);
+        // The step whose result was not recorded has no row: an ordinary step is written once, when it succeeds.
+        var compensated = Assert.Single(steps);
+        Assert.Equal(("compensate", StepStatusCode.Succeeded), (compensated.StepName, compensated.Status));
     }
 
     [Fact(DisplayName = "An at-most-once step whose result cannot be recorded never runs again, a restart of its job included")]

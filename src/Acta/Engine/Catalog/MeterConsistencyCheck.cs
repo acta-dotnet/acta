@@ -8,7 +8,7 @@ namespace Acta;
 /// the effective rate (override ?? declared). A meter can still split by design - a manifest that
 /// moves an overridden definition onto another meter, or a retune landing between a starting worker's
 /// catalog read and its registration write - so this only reports it; retune by overriding any
-/// participant, which carries the same rate to the rest of the meter.
+/// participant, which carries the same rate to the rest of the meter. A retired definition takes no part.
 /// </summary>
 internal static class MeterConsistencyCheck
 {
@@ -17,7 +17,7 @@ internal static class MeterConsistencyCheck
         var byMeter = new Dictionary<string, List<StoredDefinitionContract>>(StringComparer.Ordinal);
         foreach (var definition in catalog)
         {
-            if (definition.Effective.RateLimit is null)
+            if (definition.Effective.RateLimit is null || definition.Status == DefinitionStatusCode.Retired)
             {
                 continue;
             }

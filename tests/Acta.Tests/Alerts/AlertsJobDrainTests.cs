@@ -31,7 +31,7 @@ public sealed class AlertsJobDrainTests
         // checkpoint: the id half stays at zero because no event was read, while the instant moves up to
         // the horizon, which is what keeps the next pass from rescanning the history this one looked past.
         Assert.Single(store.Reads);
-        Assert.Equal([new AlertsCursor(store.HorizonUtc.Ticks, 0L, 0L)], ctx.Checkpoints);
+        Assert.Equal([new AlertsCursor(store.HorizonUtc, 0L, 0L)], ctx.Checkpoints);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class AlertsJobDrainTests
         await CreateJob(store, SmallBatches).Handle(ctx, ct);
 
         Assert.Equal(4, store.Reads.Count);
-        Assert.Equal([At(4), At(8), At(10), new AlertsCursor(BacklogAlertStore.Stamp(50).Ticks, 0, 10)], ctx.Checkpoints);
+        Assert.Equal([At(4), At(8), At(10), new AlertsCursor(BacklogAlertStore.Stamp(50), 0, 10)], ctx.Checkpoints);
         Assert.Equal(10, store.Raises);
     }
 
@@ -153,7 +153,7 @@ public sealed class AlertsJobDrainTests
     }
 
     // The position of backlog event eventId, whose stamp and execution number climb with its id.
-    private static AlertsCursor At(long eventId) => new(BacklogAlertStore.Stamp(eventId).Ticks, eventId, eventId);
+    private static AlertsCursor At(long eventId) => new(BacklogAlertStore.Stamp(eventId), eventId, eventId);
 
     private static AlertsJob CreateJob(BacklogAlertStore store, AlertDrainBudget drain)
     {
@@ -173,7 +173,7 @@ public sealed class AlertsJobDrainTests
 
         public IEnumerable<long> CursorWrites => Checkpoints.Select(c => c.EventId);
 
-        public IEnumerable<DateTime> InstantWrites => Checkpoints.Select(c => c.Utc);
+        public IEnumerable<DateTime> InstantWrites => Checkpoints.Select(c => c.CreatedAtUtc);
 
         private protected override Task SetVariableCoreAsync<T>(string name, T value, CancellationToken ct)
         {
@@ -212,7 +212,7 @@ public sealed class AlertsJobDrainTests
                     "GetAlertFloor" => Array.Empty<GetAlertFloorRow>(),
                     "ListAlertableEvents" => Read(
                         new AlertsCursor(
-                            call.Get(ActaSchema.Sql.AlertCursorUtc).Ticks,
+                            call.Get(ActaSchema.Sql.AlertCursorUtc),
                             call.Get(ActaSchema.Sql.CursorExecutionNumber),
                             call.Get(ActaSchema.Sql.CursorEventId)
                         ),
@@ -240,8 +240,8 @@ public sealed class AlertsJobDrainTests
                 .Select(i => Event(i))
                 .Where(e =>
                     e.CreatedAtUtc <= horizonUtc
-                    && (e.CreatedAtUtc.Ticks, e.ExecutionNumber, e.EventId).CompareTo(
-                        (cursor.Ticks, cursor.ExecutionNumber, cursor.EventId)
+                    && (e.CreatedAtUtc, e.ExecutionNumber, e.EventId).CompareTo(
+                        (cursor.CreatedAtUtc, cursor.ExecutionNumber, cursor.EventId)
                     ) > 0
                 )
                 .Take(batchSize)

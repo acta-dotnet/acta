@@ -28,7 +28,7 @@ INSERT INTO {{schema}}.events (
     details_format_id,
     details)
 SELECT
-    38 /* EventCode.SchedulePaused */,
+    37 /* EventCode.SchedulePaused */,
     {{now}},
     js.namespace_id,
     CASE WHEN js.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,

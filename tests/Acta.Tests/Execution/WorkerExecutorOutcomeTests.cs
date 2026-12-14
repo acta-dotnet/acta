@@ -155,6 +155,58 @@ public sealed class WorkerExecutorOutcomeTests
         Assert.Null(harness.Completion.RescheduleEventCode);
     }
 
+    [Fact]
+    public async Task A_failure_that_came_out_of_a_step_names_the_innermost_step_in_its_facts()
+    {
+        var harness = new WorkerExecutorHarness(maxAttempts: 10);
+
+        await harness.RunAsync(
+            static (ctx, _) =>
+                ctx.RunStepAsync("outer", _ =>
+                    ctx.RunStepAsync("inner", static _ => Task.FromException(new InvalidOperationException("declined")))
+                )
+        );
+
+        Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
+        Assert.Equal(",\"step\":\"inner\"", harness.Completion.ReasonFacts);
+    }
+
+    [Fact]
+    public async Task A_failure_after_a_caught_step_failure_names_no_step()
+    {
+        var harness = new WorkerExecutorHarness(maxAttempts: 10);
+
+        await harness.RunAsync(
+            static async (ctx, _) =>
+            {
+                try
+                {
+                    await ctx.RunStepAsync("caught", static _ => Task.FromException(new InvalidOperationException("declined")));
+                }
+                catch (InvalidOperationException)
+                {
+                    throw new InvalidOperationException("the handler's own");
+                }
+            }
+        );
+
+        Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
+        Assert.Null(harness.Completion.ReasonFacts);
+    }
+
+    [Theory]
+    [InlineData("go", ",\"signal\":\"go\"")]
+    [InlineData("no \"name\"", null)]
+    public async Task A_thrown_signal_timeout_names_its_signal_when_it_is_a_stored_name(string signalName, string? facts)
+    {
+        var harness = new WorkerExecutorHarness();
+
+        await harness.RunAsync((_, _) => throw new SignalWaitTimeoutException(signalName));
+
+        Assert.Equal(EventReason.WaitTimedOut, harness.Completion.Reason);
+        Assert.Equal(facts, harness.Completion.ReasonFacts);
+    }
+
     // ThrowIfFailed, ThrowIfAnyFailed and ValueOrThrow on a waited job: a retry reads the same latch, or the same expired
     // wait, and throws again.
     public static TheoryData<Exception> WaitedJobFailures =>

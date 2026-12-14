@@ -137,14 +137,14 @@ public sealed class ListJobCheckpointsSpec : ActaRuntimeTestBase<ConformanceFixt
             await RaiseAsync(enqueued.JobId, name, JobPayload.Json(name), ct);
         }
 
-        // Two checkpoints a newer build wrote under kind 70: they decode to id 0 here, and the cursor must still step past them.
+        // Two checkpoints a newer build wrote under kind 240: they decode to id 0 here, and the cursor must still step past them.
         await using (var connection = await Db.OpenConnectionAsync(ct))
         {
             foreach (var name in new[] { "future.a", "future.b" })
             {
                 await using var cmd = connection.CreateCommand();
                 cmd.CommandText =
-                    $"INSERT INTO {Db.Qualify("checkpoints")} (job_id, checkpoint_kind_code, checkpoint_name, value_format_id) VALUES ({enqueued.JobId}, 70, '{name}', 0)";
+                    $"INSERT INTO {Db.Qualify("checkpoints")} (job_id, checkpoint_kind_code, checkpoint_name, value_format_id) VALUES ({enqueued.JobId}, 240, '{name}', 0)";
                 Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
             }
         }

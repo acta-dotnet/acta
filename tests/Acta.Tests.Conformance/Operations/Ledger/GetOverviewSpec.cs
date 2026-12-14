@@ -296,6 +296,13 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         Assert.Equal(1, late.DueSoonScheduleCount);
         Assert.InRange(late.ScheduleLagSeconds!.Value, 90, 3600);
 
+        // A schedule held back by its own unfinished job is late by the job's doing, not because work stands still.
+        await Db.From<ScheduleStateEntity>()
+            .Where(s => s.Id == scheduleId)
+            .UpdateOnlyAsync(() => new ScheduleStateEntity { EvaluationStatus = ScheduleEvaluationStatusCode.WaitingForCapacity }, ct);
+        var waiting = await Jobs.Ledger.GetOverviewAsync(query, ct);
+        Assert.Equal((1, null), (waiting.DueSoonScheduleCount, waiting.ScheduleLagSeconds));
+
         async Task<GetOverviewResponse> OverviewAtAsync(DateTime next)
         {
             await Db.From<ScheduleStateEntity>()

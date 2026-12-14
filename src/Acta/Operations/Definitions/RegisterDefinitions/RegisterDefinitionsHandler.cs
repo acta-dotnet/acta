@@ -101,7 +101,8 @@ internal sealed class RegisterDefinitionsHandler(
     /// the meter's effective rate (override ?? declared): otherwise the join would desync a meter every other
     /// participant agrees on, or silently ride an operator's retune. Only joining is checked - a name absent
     /// from the stored catalog - so a restart never re-litigates what an earlier one, or an override since,
-    /// made stick; that keeps <see cref="UpdateDefinitionOverridesHandler"/> free to retune a meter.
+    /// made stick; that keeps <see cref="UpdateDefinitionOverridesHandler"/> free to retune a meter. A retired
+    /// definition no longer runs, so it holds no meter.
     /// </summary>
     private static void ValidateJoiningRatesMatchOverriddenMeters(
         List<DefinitionValues> rows,
@@ -120,7 +121,8 @@ internal sealed class RegisterDefinitionsHandler(
             foreach (var stored in storedByName.Values)
             {
                 if (
-                    stored.Effective.RateLimit is not { } effective
+                    stored.Status == DefinitionStatusCode.Retired
+                    || stored.Effective.RateLimit is not { } effective
                     || string.Equals(effective, declared, StringComparison.Ordinal)
                     || !string.Equals(
                         JobDefinitionRegistration.EffectiveRateName(stored.Effective.RateName, stored.DefinitionName),

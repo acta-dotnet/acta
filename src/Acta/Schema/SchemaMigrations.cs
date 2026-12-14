@@ -38,6 +38,10 @@ internal static partial class SchemaMigrations
         // victim's or a killed session's, where an explicit rollback would throw over the error that ended it.
         await using var tx = await BeginInstallAsync(conn, install, ct);
         await schema.AcquireSchemaLockAsync(tx, schemaName, ct);
+        if (install.CreateSchemaAsync is { } createSchema)
+        {
+            await createSchema(tx, schemaName, ct);
+        }
         await schema.EnsureMigrationsAsync(tx, ct);
         var applied = (await schema.ListAppliedMigrationsAsync(tx, ct)).Names;
         RefuseForeignBaseline(migrations, applied, dialectToken);

@@ -69,19 +69,6 @@ WHERE
     AND (sib.rate_limit IS NOT NULL OR sib.rate_limit_override IS NOT NULL)
     AND lower(COALESCE(sib.rate_name, sib.definition_name)) = t.meter;
 
--- A recurring job's slot is one long-lived job, so it takes the new event recording here, at once, rather than at the
--- next deploy's registration; an ordinary job keeps the recording it was enqueued with.
-UPDATE {{schema}}.jobs j
-SET event_recording_code = jd.event_recording_code_effective
-FROM {{schema}}.definitions jd
-INNER JOIN json_to_recordset(current_setting('acta.update_definition_overrides_target')::json) AS t (version BIGINT)
-    ON t.version = @p_version
-WHERE
-    jd.definition_id = @p_definition_id
-    AND j.definition_id = jd.definition_id
-    AND j.job_kind_code = 20 /* JobKindCode.Permanent */
-    AND j.event_recording_code <> jd.event_recording_code_effective;
-
 -- The slot's priority follows between firings: an Idle slot takes the new effective priority here, and one an attempt
 -- or an operator holds keeps its own until a deploy finds it Idle.
 UPDATE {{schema}}.jobs_state js
@@ -98,6 +85,20 @@ WHERE
     AND js.job_id = j.job_id
     AND js.job_status_code = 40 /* JobStatusCode.Idle */
     AND js.job_priority_code <> jd.job_priority_code_effective;
+
+-- A recurring job's slot is one long-lived job, so it takes the new event recording here, at once, rather than at the
+-- next deploy's registration; an ordinary job keeps the recording it was enqueued with.
+-- It is written after the slot's state row (docs/sql-internals.md, "Job lock order").
+UPDATE {{schema}}.jobs j
+SET event_recording_code = jd.event_recording_code_effective
+FROM {{schema}}.definitions jd
+INNER JOIN json_to_recordset(current_setting('acta.update_definition_overrides_target')::json) AS t (version BIGINT)
+    ON t.version = @p_version
+WHERE
+    jd.definition_id = @p_definition_id
+    AND j.definition_id = jd.definition_id
+    AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+    AND j.event_recording_code <> jd.event_recording_code_effective;
 
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,

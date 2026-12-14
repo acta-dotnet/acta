@@ -1,7 +1,6 @@
 -- The slot is the namespace's root sys.alerts job; its cursor and skip records are variables keyed under it.
 SELECT
     c.checkpoint_name,
-    c.value_format_id,
     c.value
 FROM {{schema}}.jobs j
 INNER JOIN {{schema}}.definitions d ON d.definition_id = j.definition_id AND d.definition_name = 'sys.alerts'

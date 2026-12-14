@@ -83,7 +83,8 @@ public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixt
                 await ctx.SetVariableAsync("receipt", "kept");
                 return (() => ctx.DeleteVariableAsync("receipt"), "access_job_checkpoint");
             case "step-start":
-                return (() => ctx.RunStepAsync("charge", step => Task.FromResult(13)), "start_job_step");
+                // Only an at-most-once step has a start.
+                return (() => ctx.RunStepAsync("charge", step => Task.FromResult(13), atMostOnce: true), "start_job_step");
             case "step-complete":
                 // The step is started while the attempt holds the job, and its body ends once the reclaim holds the row.
                 var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -119,7 +120,7 @@ public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixt
                 return (() => ctx.NoteAsync("stale note"), sqlServer ? "@p_worker_id" : "owner");
             case "state-reset":
                 await ctx.SetVariableAsync("receipt", "kept");
-                return (() => ctx.ResetStateAsync(), sqlServer ? "@p_execution_number" : "target AS");
+                return (() => ctx.ResetStateAsync(), sqlServer ? "@p_execution_number" : "reset_job_state_lock");
             default:
                 throw new ArgumentOutOfRangeException(nameof(write), write, null);
         }

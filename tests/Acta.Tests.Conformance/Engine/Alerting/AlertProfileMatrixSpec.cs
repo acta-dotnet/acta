@@ -8,7 +8,7 @@ namespace Acta.Tests.Conformance.Engine.Alerting;
 
 /// <summary>
 /// Conformance for alert profile gating: <c>OnFinalFailure</c> and <c>Info</c> profiles suppress
-/// non-terminal failures and only emit on terminal transitions; <c>SysCritical</c> always emits
+/// non-terminal failures and only emit on terminal transitions; <c>Critical</c> always emits
 /// at Critical severity for every failure transition; and a resolved FinalFailure alert stays resolved
 /// when the same deduplication key fires again - that firing opens a second incident row of its own.
 /// </summary>
@@ -18,7 +18,7 @@ namespace Acta.Tests.Conformance.Engine.Alerting;
     Area = "Alerts",
     Contract = "Each alert profile gates non-terminal emission and severity, and a re-fire on a resolved alert's key opens a fresh incident rather than re-opening it."
 )]
-[Deploys("info-alert-probe", "on-final-failure-probe", "sys-critical-probe")]
+[Deploys("info-alert-probe", "on-final-failure-probe", "critical-probe")]
 public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<AlertProfileMatrixSpec>>
 {
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
@@ -73,16 +73,16 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Null(final.ResolvedAtUtc);
     }
 
-    [Fact(DisplayName = "SysCritical emits Critical FirstFailure on non-terminal and Critical FinalFailure on terminal")]
-    public async Task SysCritical_emits_critical_first_failure_and_critical_final_failure()
+    [Fact(DisplayName = "Critical emits Critical FirstFailure on non-terminal and Critical FinalFailure on terminal")]
+    public async Task Critical_emits_critical_first_failure_and_critical_final_failure()
     {
         var ct = TestContext.Current.CancellationToken;
-        SysCriticalProbe.Reset(TestNamespace);
+        CriticalProbe.Reset(TestNamespace);
 
-        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "sys-critical-probe", JobPayload.None), ct);
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "critical-probe", JobPayload.None), ct);
 
-        // Attempt 1: non-terminal failure. SysCritical emits a FirstFailure at Critical.
-        await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => SysCriticalProbe.Attempts(TestNamespace), 1, ct);
+        // Attempt 1: non-terminal failure. Critical emits a FirstFailure at Critical.
+        await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => CriticalProbe.Attempts(TestNamespace), 1, ct);
         await RunAlertsAsync(job.JobId, ct);
 
         var afterFirst = await ReadAlertsAsync(NamespaceId, ct);
@@ -91,8 +91,8 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(AlertSeverityCode.Critical, firstFailure.SeverityCode);
         Assert.Equal(1, firstFailure.OccurrenceCount);
 
-        // Attempt 2: terminal Failed. SysCritical adds a FinalFailure at Critical; FirstFailure stays.
-        await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => SysCriticalProbe.Attempts(TestNamespace), 2, ct);
+        // Attempt 2: terminal Failed. Critical adds a FinalFailure at Critical; FirstFailure stays.
+        await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => CriticalProbe.Attempts(TestNamespace), 2, ct);
         await RunAlertsAsync(job.JobId, ct);
 
         var afterTerminal = await ReadAlertsAsync(NamespaceId, ct);

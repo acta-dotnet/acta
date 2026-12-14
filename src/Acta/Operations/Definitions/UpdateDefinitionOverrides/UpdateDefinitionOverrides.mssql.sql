@@ -90,16 +90,19 @@ BEGIN TRY
         AND (d.rate_limit IS NOT NULL OR d.rate_limit_override IS NOT NULL)
         AND LOWER(COALESCE(d.rate_name, d.definition_name)) = @meter;
 
-    -- A recurring job's slot is one long-lived job, so it takes the new event recording here, at once, rather than at
-    -- the next deploy's registration; an ordinary job keeps the recording it was enqueued with.
-    UPDATE j
-    SET event_recording_code = jd.event_recording_code_effective
+    -- The slot's state row, before any statement below reads or writes its jobs row (docs/sql-internals.md,
+    -- "Job lock order").
+    DECLARE @slot_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
+    DECLARE @slots_locked INT;
+    INSERT INTO @slot_locks (job_id)
+    SELECT j.job_id
     FROM {{schema}}.jobs j WITH (FORCESEEK (ux_jobs_slot (definition_id)))
-    INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-    WHERE
-        j.definition_id = @p_definition_id
-        AND j.job_kind_code = 20 /* JobKindCode.Permanent */
-        AND j.event_recording_code <> jd.event_recording_code_effective;
+    WHERE j.definition_id = @p_definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
+
+    SELECT @slots_locked = COUNT(*)
+    FROM @slot_locks x
+    INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = x.job_id
+    OPTION (FORCE ORDER, LOOP JOIN);
 
     -- An Idle slot takes the new effective priority here; one an attempt or an operator holds keeps its own until a
     -- deploy finds it Idle. The state row is sought by key, so the update locks the slot alone and cannot meet a
@@ -117,6 +120,18 @@ BEGIN TRY
         AND j.job_kind_code = 20 /* JobKindCode.Permanent */
         AND js.job_status_code = 40 /* JobStatusCode.Idle */
         AND js.job_priority_code <> jd.job_priority_code_effective;
+
+    -- A recurring job's slot is one long-lived job, so it takes the new event recording here, at once, rather than at
+    -- the next deploy's registration; an ordinary job keeps the recording it was enqueued with.
+    -- It is written after the slot's state row (docs/sql-internals.md, "Job lock order").
+    UPDATE j
+    SET event_recording_code = jd.event_recording_code_effective
+    FROM {{schema}}.jobs j WITH (FORCESEEK (ux_jobs_slot (definition_id)))
+    INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
+    WHERE
+        j.definition_id = @p_definition_id
+        AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+        AND j.event_recording_code <> jd.event_recording_code_effective;
 
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,

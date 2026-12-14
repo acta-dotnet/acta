@@ -64,7 +64,7 @@ public sealed class RuntimeJobContextCancellationTests
     }
 
     [Fact]
-    public async Task A_body_that_returns_after_the_attempt_was_cancelled_still_records_its_step()
+    public async Task A_body_that_ends_after_the_attempt_was_cancelled_still_records_its_step()
     {
         // The session refuses a call under a cancelled token, as a provider does.
         var db = new ScriptedSession(
@@ -95,6 +95,22 @@ public sealed class RuntimeJobContextCancellationTests
 
         var completion = Assert.Single(db.Calls, call => call.Stem == "RecordJobStep");
         Assert.True(completion.Get(ActaSchema.Sql.StepSucceeded));
+
+        using var failing = new CancellationTokenSource();
+        await Assert.ThrowsAsync<StepFailedException>(() =>
+            Context(db, failing.Token)
+                .RunStepAsync(
+                    "late-failure",
+                    async step =>
+                    {
+                        await failing.CancelAsync();
+                        throw new InvalidOperationException("declined");
+                    },
+                    atMostOnce: true
+                )
+        );
+
+        Assert.False(db.Calls.Last(call => call.Stem == "RecordJobStep").Get(ActaSchema.Sql.StepSucceeded));
     }
 
     [Fact]
@@ -125,14 +141,10 @@ public sealed class RuntimeJobContextCancellationTests
         var preloadCalls = 0;
         var db = new ScriptedSession(call =>
         {
-            if (call.Stem == "ListSucceededJobSteps")
+            if (call.Stem == "GetJobStepState")
             {
                 Interlocked.Increment(ref preloadCalls);
-                return new[]
-                {
-                    new ListSucceededJobStepsItem("s1", JobPayloadFormat.None.Id, null),
-                    new ListSucceededJobStepsItem("s2", JobPayloadFormat.None.Id, null),
-                };
+                return new[] { Succeeded("s1"), Succeeded("s2") };
             }
             throw new NotSupportedException(call.Stem);
         });
@@ -161,15 +173,12 @@ public sealed class RuntimeJobContextCancellationTests
         var db = new ScriptedSession(
             async (call, _) =>
             {
-                if (call.Stem == "ListSucceededJobSteps")
+                if (call.Stem == "GetJobStepState")
                 {
                     Interlocked.Increment(ref preloadCalls);
                     entered.TrySetResult();
                     await release.Task;
-                    return Enumerable
-                        .Range(0, 20)
-                        .Select(i => new ListSucceededJobStepsItem($"step-{i}", JobPayloadFormat.None.Id, null))
-                        .ToArray();
+                    return Enumerable.Range(0, 20).Select(i => Succeeded($"step-{i}")).ToArray();
                 }
                 throw new NotSupportedException(call.Stem);
             }
@@ -200,12 +209,12 @@ public sealed class RuntimeJobContextCancellationTests
             {
                 switch (call.Stem)
                 {
-                    case "ListSucceededJobSteps":
+                    case "GetJobStepState":
                         preloadStarted.TrySetResult();
                         await releasePreload.Task;
-                        return new[] { new ListSucceededJobStepsItem("s1", JobPayloadFormat.None.Id, null) };
+                        return new[] { Succeeded("s1") };
                     case "ResetJobState":
-                        return null;
+                        return new ResetJobStateResponse(1);
                     case "StartJobStep":
                         Interlocked.Increment(ref startStepCalls);
                         return new StartJobStepResponse(
@@ -253,13 +262,13 @@ public sealed class RuntimeJobContextCancellationTests
         var startStepNames = new List<string>();
         var db = new ScriptedSession(call =>
         {
-            if (call.Stem == "ListSucceededJobSteps")
+            if (call.Stem == "GetJobStepState")
             {
                 return new[]
                 {
-                    new ListSucceededJobStepsItem("s1", JobPayloadFormat.Bytes.Id, twoMiB),
-                    new ListSucceededJobStepsItem("s2", JobPayloadFormat.Bytes.Id, twoMiB),
-                    new ListSucceededJobStepsItem("s3", JobPayloadFormat.Bytes.Id, twoMiB),
+                    Succeeded("s1", JobPayloadFormat.Bytes.Id, twoMiB),
+                    Succeeded("s2", JobPayloadFormat.Bytes.Id, twoMiB),
+                    Succeeded("s3", JobPayloadFormat.Bytes.Id, twoMiB),
                 };
             }
             if (call.Stem == "StartJobStep")
@@ -295,7 +304,7 @@ public sealed class RuntimeJobContextCancellationTests
         var db = new ScriptedSession(
             async (call, _) =>
             {
-                if (call.Stem == "ListSucceededJobSteps")
+                if (call.Stem == "GetJobStepState")
                 {
                     await Task.Yield();
                     throw new ExecutionFencedException("superseded attempt");
@@ -321,13 +330,13 @@ public sealed class RuntimeJobContextCancellationTests
         var preloadCalls = 0;
         var db = new ScriptedSession(call =>
         {
-            if (call.Stem == "ListSucceededJobSteps")
+            if (call.Stem == "GetJobStepState")
             {
                 if (Interlocked.Increment(ref preloadCalls) == 1)
                 {
                     throw new InvalidOperationException("transient sync preload failure");
                 }
-                return new[] { new ListSucceededJobStepsItem("s1", JobPayloadFormat.None.Id, null) };
+                return new[] { Succeeded("s1") };
             }
             throw new NotSupportedException(call.Stem);
         });
@@ -344,6 +353,144 @@ public sealed class RuntimeJobContextCancellationTests
     }
 
     private static AccessJobCheckpointAction Action(BoundCall call) => (AccessJobCheckpointAction)call.Get(ActaSchema.Sql.CheckpointAction);
+
+    [Fact]
+    public async Task An_ordinary_step_no_row_holds_is_one_write_under_the_reset_count_its_key_is_made_from()
+    {
+        // Execution 2 of a job that reset its state once and holds no step row.
+        var db = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "GetJobStepState" => new (GetJobStepStateStep?, long)[] { (null, 1) },
+                "RecordJobStep" => new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var ctx = Context(db, CancellationToken.None, executionNumber: 2);
+        string? key = null;
+
+        await ctx.RunStepAsync("charge", step =>
+        {
+            key = step.IdempotencyKey;
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal(["GetJobStepState", "RecordJobStep"], db.Calls.Select(call => call.Stem));
+        var record = db.Calls[1];
+        Assert.True(record.Parameters["p_version"] is null or DBNull, "a step with no start records under no version");
+        Assert.Equal(1, record.Get(ActaSchema.Sql.StepResetCount));
+        Assert.Equal(new StepContext("charge", ctx.JobRef, resetCount: 1, startedExecutionNumber: 0).IdempotencyKey, key);
+    }
+
+    [Fact]
+    public async Task A_step_recorded_in_this_execution_is_answered_by_its_record_when_called_again()
+    {
+        var db = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "RecordJobStep" => new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded),
+                "StartJobStep" => new StartJobStepResponse(
+                    StartJobStepOutcomeCode.ReplaySuccess,
+                    Version: 0,
+                    ResultFormatId: 0,
+                    Result: null,
+                    FailureMessage: null,
+                    StartedExecutionNumber: null
+                ),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var ctx = Context(db, CancellationToken.None);
+        var bodies = 0;
+
+        await ctx.RunStepAsync("charge", Body);
+        await ctx.RunStepAsync("charge", Body);
+
+        Assert.Equal(1, bodies);
+        Assert.Equal(["RecordJobStep", "StartJobStep"], db.Calls.Select(call => call.Stem));
+
+        Task Body(StepContext step)
+        {
+            bodies++;
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task A_row_with_no_success_sends_its_step_through_the_start_which_keeps_an_at_most_once_step_unrun()
+    {
+        // The handler dropped the flag of a step an earlier execution started at most once and failed.
+        var db = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "GetJobStepState" => new (GetJobStepStateStep?, long)[]
+                {
+                    (new GetJobStepStateStep("charge", StepStatusCode.Failed, 0, null), 0),
+                },
+                "StartJobStep" => new StartJobStepResponse(
+                    StartJobStepOutcomeCode.Failed,
+                    Version: 1,
+                    ResultFormatId: 0,
+                    Result: null,
+                    FailureMessage: "declined",
+                    StartedExecutionNumber: 1
+                ),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var ctx = Context(db, CancellationToken.None, executionNumber: 2);
+
+        var failed = await Assert.ThrowsAsync<StepFailedException>(() =>
+            ctx.RunStepAsync("charge", _ => throw new InvalidOperationException("must not run"))
+        );
+
+        Assert.Contains("declined", failed.Message, StringComparison.Ordinal);
+        Assert.Equal(["GetJobStepState", "StartJobStep"], db.Calls.Select(call => call.Stem));
+    }
+
+    [Fact]
+    public async Task A_step_after_a_reset_records_under_the_count_the_reset_answered()
+    {
+        var db = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "ResetJobState" => new ResetJobStateResponse(3),
+                "RecordJobStep" => new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var ctx = Context(db, CancellationToken.None);
+        var keys = new List<string>();
+
+        await ctx.RunStepAsync("charge", Remember);
+        await ctx.ResetStateAsync();
+        await ctx.RunStepAsync("charge", Remember);
+
+        // The reset left no step row, so the same name is one write again, under a new key.
+        Assert.Equal(["RecordJobStep", "ResetJobState", "RecordJobStep"], db.Calls.Select(call => call.Stem));
+        Assert.Equal([0L, 3L], [db.Calls[0].Get(ActaSchema.Sql.StepResetCount), db.Calls[2].Get(ActaSchema.Sql.StepResetCount)]);
+        Assert.Equal(new StepContext("charge", ctx.JobRef, 3, 0).IdempotencyKey, keys[1]);
+        Assert.NotEqual(keys[0], keys[1]);
+
+        Task Remember(StepContext step)
+        {
+            keys.Add(step.IdempotencyKey);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task A_one_write_the_database_refuses_ends_the_attempt_as_having_lost_the_step()
+    {
+        var db = new ScriptedSession(call =>
+            call.Stem == "RecordJobStep"
+                ? new RecordJobStepResponse(RecordJobStepOutcomeCode.StaleVersion)
+                : throw new NotSupportedException(call.Stem)
+        );
+        var ctx = Context(db, CancellationToken.None);
+
+        await Assert.ThrowsAsync<StepOwnershipLostException>(() => ctx.RunStepAsync("charge", _ => Task.CompletedTask));
+    }
 
     private static RuntimeJobContext Context(
         ScriptedSession db,
@@ -368,6 +515,10 @@ public sealed class RuntimeJobContextCancellationTests
             deadlineAtUtc: null,
             inFlightJob: inFlightJob
         );
+
+    // One row of GetJobStepState: a succeeded step of a job that never reset its state.
+    private static (GetJobStepStateStep? Step, long ResetCount) Succeeded(string name, byte formatId = 0, byte[]? result = null) =>
+        (new GetJobStepStateStep(name, StepStatusCode.Succeeded, formatId, result), 0);
 
     // StartJobStep yields an Invoke decision so the body runs; RecordJobStep records what the body ended in.
     private static ScriptedSession StepSession() =>

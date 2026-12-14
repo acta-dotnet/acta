@@ -181,7 +181,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     private protected override async Task RunStepCoreAsync(string name, Func<StepContext, Task> body, bool atMostOnce, CancellationToken ct)
     {
         Steps.Add((name, atMostOnce));
-        await body(Step(name));
+        await body(Step(name, atMostOnce));
     }
 
     private protected override async Task<TResult> RunStepCoreAsync<TResult>(
@@ -192,11 +192,14 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     )
     {
         Steps.Add((name, atMostOnce));
-        return await body(Step(name));
+        return await body(Step(name, atMostOnce));
     }
 
-    /// <summary>The step as a first start in this execution opens it, so its key follows the runtime's protocol.</summary>
-    private StepContext Step(string name) => new(name, JobRef, ExecutionNumber);
+    /// <summary>
+    /// The step as this execution first runs it on a job that never reset, so its key follows the runtime's protocol: only
+    /// an at-most-once step has a start, in this execution.
+    /// </summary>
+    private StepContext Step(string name, bool atMostOnce) => new(name, JobRef, 0, atMostOnce ? ExecutionNumber : 0);
 
     private protected override Task<Guid?> AcquireLockCoreAsync(string key, CancellationToken ct)
     {

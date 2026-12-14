@@ -72,6 +72,11 @@ DO UPDATE SET
         excluded.last_projected_execution_number,
         {{schema}}.alerts.last_projected_execution_number
     ),
+    -- A repeat at a higher severity is sent as a first send is; any other repeat leaves the delivery as it stands.
+    delivery_status_code = CASE WHEN excluded.alert_severity_code > {{schema}}.alerts.alert_severity_code
+        THEN excluded.delivery_status_code ELSE {{schema}}.alerts.delivery_status_code END,
+    retry_count = CASE WHEN excluded.alert_severity_code > {{schema}}.alerts.alert_severity_code THEN 0 ELSE {{schema}}.alerts.retry_count END,
+    retry_after_utc = CASE WHEN excluded.alert_severity_code > {{schema}}.alerts.alert_severity_code THEN NULL ELSE {{schema}}.alerts.retry_after_utc END,
     modified_at_utc = {{now}},
     version = {{schema}}.alerts.version + 1
 WHERE

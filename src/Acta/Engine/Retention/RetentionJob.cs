@@ -46,7 +46,7 @@ internal sealed class RetentionJob(
         "sys.retention",
         Priority = JobPriorityCode.Realtime,
         EventRecording = EventRecordingCode.Failures,
-        AlertProfile = AlertProfileCode.SysCritical,
+        AlertProfile = AlertProfileCode.Critical,
         Backoff = SystemJobs.Backoff
     )]
     [Schedule("default", "0 * * * *")]
@@ -60,7 +60,8 @@ internal sealed class RetentionJob(
                 BatchSize,
                 MaxIterations,
                 JobsWalkBudget,
-                await ctx.GetVariableOrDefaultAsync(RetentionCursor.VariableName, RetentionCursor.None) is { Ticks: > 0 } stored
+                await ctx.GetVariableOrDefaultAsync(RetentionCursor.VariableName, RetentionCursor.None)
+                    is { RetentionUntilUtc.Ticks: > 0 } stored
                     ? stored
                     : null,
                 SweepSystemEvents: true,

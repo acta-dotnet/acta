@@ -5,7 +5,7 @@
 > Generated reference for Acta code families and the payload-format registry.
 > Every persisted code is documented here exactly once; the data-model reference [`data-model.md`](./data-model.md) links into this file from every code-bearing column.
 
-This release: **34 families**, **203 values**.
+This release: **34 families**, **204 values**.
 
 > Numeric IDs are stable family-local persistence identifiers. Enum members carry programmatic meaning; textual codes carry operator-facing meaning.
 > Numeric grouping is a readability convention, not a runtime schema. Canonical failure states use `200`.
@@ -104,7 +104,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `OnFailure` | 20 | `on-failure` | The default. Alerts on every failed or orphaned attempt; repeats collapse onto the job's one open incident, and the final failure raises a separate alert. Every enabled profile records the attempts its alerts read, whatever the event recording level. Resolves on recovery, the job's next success. | Active |
 | `Info` | 30 | `info` | Informational alerts on a final failure only, at low severity. A permanent job rarely reaches one; see on-final-failure. Resolves on recovery, the job's next success. | Active |
 | `OnFinalFailure` | 40 | `on-final-failure` | Alerts on a final failure only: the retry budget is spent, the handler failed the job, an exception is not retryable, a step that runs at most once was interrupted, or a lost lease spent the budget. Resolves on recovery, the job's next success. A deadline cancels the job and so alerts under no profile. A permanent job never spends a budget, so use on-failure to hear about its failures. | Active |
-| `SysCritical` | 50 | `sys-critical` | Reserved for Acta's own system jobs. Alerts at critical severity to the job's channel, or to the channel named default when the job declares none. | Active |
+| `Critical` | 50 | `critical` | Alerts as on-failure does, every alert at critical severity. Acta's own jobs use it. Resolves on recovery, the job's next success. | Active |
 
 ### `AlertSeverityCode` · `alert-severity` <a id="code-family-alertseveritycode"></a>
 
@@ -145,6 +145,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Progress` | 40 | `progress` | The job's progress, one per job; the last write wins. | Active |
 | `Child` | 50 | `child` | One child's outcome as its parent holds it; pending while awaited, set when the child ends. | Active |
 | `Firing` | 60 | `firing` | The record of one scheduled firing of a permanent job or of a per-occurrence job; pending while outstanding, then settled with the outcome. It survives a handler's state reset. | Active |
+| `Reset` | 70 | `reset` | The count of the job's state resets, one record per job that has reset its state; the row's version is the count. It survives a handler's state reset, which adds one to it. | Active |
 
 ### `CheckpointStatusCode` · `checkpoint-status` <a id="code-family-checkpointstatuscode"></a>
 
@@ -201,47 +202,47 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `DefinitionOverridesUpdated` | 6 | `definition.overrides-updated` | An operator changed a job definition's policy overrides; the message summarizes the change. | Active |
 | `DefinitionRetired` | 7 | `definition.retired` | An operator retired a job definition; enqueues are rejected and its waiting jobs were cancelled. | Active |
 | `JobCancelled` | 8 | `job.cancelled` | The job was cancelled, which is final. | Active |
-| `JobExecutionFailed` | 9 | `job.execution-failed` | The attempt failed and the job lives on: a retry within budget, or a permanent job's firing that spent its budget and returned the job to idle. durationMs and the failure's message are set; the details carry the keys reason and to. | Active |
+| `JobExecutionFailed` | 9 | `job.execution-failed` | The attempt failed and the job lives on: a retry within budget, or a permanent job's firing that spent its budget and returned the job to idle. durationMs and the failure's message are set; the details carry the keys reason and to, and step when the failure came out of one. | Active |
 | `JobExecutionOrphaned` | 10 | `job.execution-orphaned` | The attempt's worker lost the job, its lease expired or its process ended, and crash recovery reclaimed the job without ending it. workerRef names the worker that held it; the details carry the keys reason and to. | Active |
 | `JobExecutionSucceeded` | 11 | `job.execution-succeeded` | The attempt's handler returned successfully; durationMs is set. Recorded for every success under audit, under failures only for a success after counted failures, and under an enabled alert profile also for a one-shot job's success past its first attempt. | Active |
 | `JobExecutionYielded` | 12 | `job.execution-yielded` | The attempt ended without succeeding or failing: rescheduled, slept, suspended, paused, or cancelled by its handler or the engine. Recorded at the audit level, the default for an application's jobs, and not under failures; the details carry the keys outcome and reason, and the job's event written with it carries the message. | Active |
-| `JobFailed` | 13 | `job.failed` | The job failed for good: its retry budget is spent, its handler failed it, or its failure is not retryable. durationMs is set when an attempt ran; the details carry the key reason. | Active |
+| `JobFailed` | 13 | `job.failed` | The job failed for good: its retry budget is spent, its handler failed it, or its failure is not retryable. durationMs is set when an attempt ran; the details carry the key reason, step when the failure came out of one, and signal when a signal wait timed out. | Active |
 | `JobInputUpdated` | 14 | `job.input-updated` | An operator replaced a job's stored input; the operator is the event's actor, the details carry the format name and byte count of the previous input, and the message carries the reason. | Active |
 | `JobNoteRecorded` | 15 | `job.note-recorded` | A note the application's handler wrote. It is the only event an application can write, and the engine never writes it, so every other event is the engine's own. The message carries the line; the details carry the optional payload. | Active |
 | `JobPaused` | 16 | `job.paused` | The job was paused. | Active |
-| `JobReprioritized` | 18 | `job.reprioritized` | An operator changed the job's priority; the message carries the operator's reason, if any. | Active |
-| `JobRescheduled` | 19 | `job.rescheduled` | The job became ready with a new nextRunAtUtc: its handler rescheduled it, a failed attempt retries within budget, or an operator rescheduled it, who is then the event's actor. The details carry the reason when there is one. | Active |
-| `JobRestarted` | 20 | `job.restarted` | The job was restarted: it is ready again, idle for a permanent job, or blocked behind its lane. Its failure count is reset and its retention cleared, and its execution number carries on. | Active |
-| `JobResumed` | 21 | `job.resumed` | The job was resumed: it is ready again, idle for a permanent job with no firing outstanding, or blocked behind its lane. Crash recovery records the same event, with the reason lane-repaired in its details, when it releases the next job of a stranded lane. | Active |
-| `JobSignalCleared` | 22 | `job.signal-cleared` | An operator cleared a signal from a finished job or a permanent job between firings, so the job's next wait for it waits again; the operator is the event's actor. | Active |
-| `JobSignalRaised` | 23 | `job.signal-raised` | A signal was raised for the job. Its signal checkpoint is set, unless the wait had already expired: then nothing changes, and the message says so. | Active |
-| `JobSlept` | 24 | `job.slept` | The attempt stopped on a durable sleep: the job is ready again at the sleep's due time, and its handler then runs on past the sleep. It spends no retry budget. | Active |
-| `JobStateReset` | 25 | `job.state-reset` | The handler reset the job's state: its checkpoints and steps were cleared so the next execution starts as new. The record of a scheduled firing stays. | Active |
-| `JobSuspended` | 26 | `job.suspended` | The attempt stopped on a durable wait for a signal or for child jobs, and the job is suspended until one arrives or the wait expires. It spends no retry budget. | Active |
-| `JobWaitExpired` | 27 | `job.wait-expired` | A signal or child wait passed its deadline, settled when the job re-entered it; the message names the signal or the child, and the details carry its kind, name and dueAtUtc, and a child's ref as child. | Active |
-| `NamespaceDeployed` | 28 | `namespace.deployed` | A deploy wrote the namespace's job definitions and schedules. The message names the version and the one it replaced; the details list the jobs it added and changed. | Active |
-| `NamespaceResumed` | 29 | `namespace.resumed` | An operator resumed a suspended namespace; enqueues into it are accepted again. The message carries the reason. | Active |
-| `NamespaceSuspended` | 30 | `namespace.suspended` | An operator suspended a namespace; enqueues into it are rejected. The message carries the reason. | Active |
-| `NamespaceUpdated` | 31 | `namespace.updated` | An operator changed a namespace's owner team or description. The message carries the reason. | Active |
-| `OutboxDiscarded` | 32 | `outbox.discarded` | An operator deleted quarantined outbox rows; the message carries the reason and the deleted row ids. | Active |
-| `OutboxRequeued` | 33 | `outbox.requeued` | An operator returned quarantined outbox rows to delivery; the message carries the reason and the row ids. | Active |
-| `ScheduleAdmitted` | 34 | `schedule.admitted` | The scheduler chose one of the schedule's occurrences to fire; the details carry the schedule, the occurrence, the time through which the schedule is decided, and the firing id. The event carries the job's execution number as it stood, the one before the firing it starts. | Active |
-| `ScheduleEvaluationFailed` | 35 | `schedule.evaluation-failed` | The schedule's next occurrence could not be computed, so it admits nothing and is tried again every minute; the message is the error and the details carry the schedule. Recorded whatever the event recording level, when the schedule enters the error. | Active |
-| `ScheduleOrphaned` | 36 | `schedule.orphaned` | A deploy dropped the schedule: its definition no longer declares it, so it fires nothing and keeps its history. The details carry the schedule name. Recorded whatever the event recording level. | Active |
-| `SchedulePauseExpired` | 37 | `schedule.pause-expired` | A timed pause ended and the scheduler resumed the schedule. The details carry the schedule name. | Active |
-| `SchedulePaused` | 38 | `schedule.paused` | A recurring schedule was paused; details carry the schedule name. | Active |
+| `JobReprioritized` | 17 | `job.reprioritized` | An operator changed the job's priority; the message carries the operator's reason, if any. | Active |
+| `JobRescheduled` | 18 | `job.rescheduled` | The job became ready with a new nextRunAtUtc: its handler rescheduled it, a failed attempt retries within budget, or an operator rescheduled it, who is then the event's actor. The details carry the reason when there is one. | Active |
+| `JobRestarted` | 19 | `job.restarted` | The job was restarted: it is ready again, idle for a permanent job, or blocked behind its lane. Its failure count is reset and its retention cleared, and its execution number carries on. | Active |
+| `JobResumed` | 20 | `job.resumed` | The job was resumed: it is ready again, idle for a permanent job with no firing outstanding, or blocked behind its lane. Crash recovery records the same event, with the reason lane-repaired in its details, when it releases the next job of a stranded lane. | Active |
+| `JobSignalCleared` | 21 | `job.signal-cleared` | An operator cleared a signal from a finished job or a permanent job between firings, so the job's next wait for it waits again; the operator is the event's actor. | Active |
+| `JobSignalRaised` | 22 | `job.signal-raised` | A signal was raised for the job. Its signal checkpoint is set, unless the wait had already expired: then nothing changes, and the message says so. | Active |
+| `JobSlept` | 23 | `job.slept` | The attempt stopped on a durable sleep: the job is ready again at the sleep's due time, and its handler then runs on past the sleep. It spends no retry budget. | Active |
+| `JobStateReset` | 24 | `job.state-reset` | The handler reset the job's state: its checkpoints and steps were cleared so the next execution starts as new. The record of a scheduled firing stays. | Active |
+| `JobSuspended` | 25 | `job.suspended` | The attempt stopped on a durable wait for a signal or for child jobs, and the job is suspended until one arrives or the wait expires. It spends no retry budget. | Active |
+| `JobWaitExpired` | 26 | `job.wait-expired` | A signal or child wait passed its deadline, settled when the job re-entered it; the message names the signal or the child, and the details carry its kind, name and dueAtUtc, and a child's ref as child. | Active |
+| `NamespaceDeployed` | 27 | `namespace.deployed` | A deploy wrote the namespace's job definitions and schedules. The message names the version and the one it replaced; the details list the jobs it added and changed. | Active |
+| `NamespaceResumed` | 28 | `namespace.resumed` | An operator resumed a suspended namespace; enqueues into it are accepted again. The message carries the reason. | Active |
+| `NamespaceSuspended` | 29 | `namespace.suspended` | An operator suspended a namespace; enqueues into it are rejected. The message carries the reason. | Active |
+| `NamespaceUpdated` | 30 | `namespace.updated` | An operator changed a namespace's owner team or description. The message carries the reason. | Active |
+| `OutboxDiscarded` | 31 | `outbox.discarded` | An operator deleted quarantined outbox rows; the message carries the reason and the deleted row ids. | Active |
+| `OutboxRequeued` | 32 | `outbox.requeued` | An operator returned quarantined outbox rows to delivery; the message carries the reason and the row ids. | Active |
+| `ScheduleAdmitted` | 33 | `schedule.admitted` | The scheduler chose one of the schedule's occurrences to fire; the details carry the schedule, the occurrence, the time through which the schedule is decided, and the firing id. The event carries the job's execution number as it stood, the one before the firing it starts. | Active |
+| `ScheduleEvaluationFailed` | 34 | `schedule.evaluation-failed` | The schedule's next occurrence could not be computed, so it admits nothing and is tried again every minute; the message is the error and the details carry the schedule. Recorded whatever the event recording level, when the schedule enters the error. | Active |
+| `ScheduleOrphaned` | 35 | `schedule.orphaned` | A deploy dropped the schedule: its definition no longer declares it, so it fires nothing and keeps its history. The details carry the schedule name. Recorded whatever the event recording level. | Active |
+| `SchedulePauseExpired` | 36 | `schedule.pause-expired` | A timed pause ended and the scheduler resumed the schedule. The details carry the schedule name. | Active |
+| `SchedulePaused` | 37 | `schedule.paused` | A recurring schedule was paused; details carry the schedule name. | Active |
+| `ScheduleRemoved` | 38 | `schedule.removed` | A runtime caller removed a dynamic recurring schedule; details carry the schedule name, and the message carries the reason. | Active |
 | `ScheduleResumed` | 39 | `schedule.resumed` | A recurring schedule was resumed; details carry the schedule name. | Active |
 | `ScheduleRetimed` | 40 | `schedule.retimed` | A deploy changed the schedule's timing or declared again a schedule it had dropped, or a calendar it names was published; the undecided occurrences of the old timing were discarded and the schedule continues from the first occurrence of the new one. The details carry the schedule name. | Active |
 | `ScheduleSkipped` | 41 | `schedule.skipped` | A range of the schedule's occurrences was decided without work: the misfire policy skipped it, it expired, the schedule was full, its calendar no longer produces it, or a calendar publication skipped it; details carry the schedule, the range, and the reason. | Active |
 | `ScheduleTriggered` | 42 | `schedule.triggered` | An operator fired the schedule's job by hand; the schedule's own timing did not move. The details carry the schedule name. | Active |
-| `TenantResumed` | 43 | `tenant.resumed` | An operator resumed a suspended tenant; enqueues that name it are accepted again. The message carries the reason. | Active |
-| `TenantSuspended` | 44 | `tenant.suspended` | An operator suspended a tenant; enqueues that name it are rejected. The message carries the reason. | Active |
-| `TenantUpdated` | 45 | `tenant.updated` | An operator changed a tenant's display name or description. The message carries the reason. | Active |
-| `WorkerDied` | 46 | `worker.died` | A worker's heartbeat went stale and crash recovery marked it dead. | Active |
-| `WorkerStarted` | 47 | `worker.started` | A worker process registered and is active, or one marked dead heartbeated again. | Active |
-| `WorkerStopped` | 48 | `worker.stopped` | A worker process shut down cleanly. | Active |
-| `ScheduleUpserted` | 49 | `schedule.upserted` | A runtime caller created or updated a dynamic recurring schedule; details carry the schedule name and whether it was created. | Active |
-| `ScheduleRemoved` | 50 | `schedule.removed` | A runtime caller removed a dynamic recurring schedule; details carry the schedule name, and the message carries the reason. | Active |
+| `ScheduleUpserted` | 43 | `schedule.upserted` | A runtime caller created or updated a dynamic recurring schedule; details carry the schedule name and whether it was created. | Active |
+| `TenantResumed` | 44 | `tenant.resumed` | An operator resumed a suspended tenant; enqueues that name it are accepted again. The message carries the reason. | Active |
+| `TenantSuspended` | 45 | `tenant.suspended` | An operator suspended a tenant; enqueues that name it are rejected. The message carries the reason. | Active |
+| `TenantUpdated` | 46 | `tenant.updated` | An operator changed a tenant's display name or description. The message carries the reason. | Active |
+| `WorkerDied` | 47 | `worker.died` | A worker's heartbeat went stale and crash recovery marked it dead. | Active |
+| `WorkerStarted` | 48 | `worker.started` | A worker process registered and is active, or one marked dead heartbeated again. | Active |
+| `WorkerStopped` | 49 | `worker.stopped` | A worker process shut down cleanly. | Active |
 
 ### `EventRecordingCode` · `event-recording` <a id="code-family-eventrecordingcode"></a>
 
@@ -414,7 +415,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
 | `Unspecified` | 0 | `unspecified` | Step status not recognized by this build; the row was written by a newer Acta. | Active |
-| `Pending` | 10 | `pending` | Started, with no success recorded; a retry of the job runs it again. | Active |
+| `Pending` | 10 | `pending` | An at-most-once step started, with no outcome recorded; an attempt lost here leaves it interrupted. | Active |
 | `Succeeded` | 100 | `succeeded` | Completed; its result, when it has one, is stored. | Active |
 | `Failed` | 200 | `failed` | An at-most-once step's body threw, so it does not run again; the job's handler receives the failure. | Active |
 | `Interrupted` | 230 | `interrupted` | A step that runs at most once was re-entered before it completed, so whether it ran is unknown; the job's handler receives the interruption. | Active |

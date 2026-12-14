@@ -41,7 +41,7 @@ public sealed class AlertProjectionSafeHorizonTests
         var cursorUtc = nowUtc.AddMinutes(-5);
         var horizonUtc = AlertsJob.SafeHorizon(nowUtc, handler.SafeHorizonLag);
         await handler.HandleAsync(
-            new ListAlertableEventsQuery(NamespaceId: 7, new AlertsCursor(cursorUtc.Ticks, 2, 100), BatchSize: 256, horizonUtc),
+            new ListAlertableEventsQuery(NamespaceId: 7, new AlertsCursor(cursorUtc, 2, 100), BatchSize: 256, horizonUtc),
             TestContext.Current.CancellationToken
         );
 

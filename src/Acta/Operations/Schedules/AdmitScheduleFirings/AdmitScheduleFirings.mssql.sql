@@ -348,14 +348,14 @@ BEGIN TRY
             SELECT a.group_ordinal, a.schedule_id, 2, 41 /* EventCode.ScheduleSkipped */, a.skipped_details, NULL
             FROM @rows a
             UNION ALL
-            SELECT a.group_ordinal, a.schedule_id, 3, 34 /* EventCode.ScheduleAdmitted */, a.admitted_details, NULL
+            SELECT a.group_ordinal, a.schedule_id, 3, 33 /* EventCode.ScheduleAdmitted */, a.admitted_details, NULL
             FROM @rows a
             UNION ALL
-            SELECT a.group_ordinal, a.schedule_id, 4, 37 /* EventCode.SchedulePauseExpired */, N'{"schedule":"' + a.schedule_name COLLATE DATABASE_DEFAULT + N'"}', NULL
+            SELECT a.group_ordinal, a.schedule_id, 4, 36 /* EventCode.SchedulePauseExpired */, N'{"schedule":"' + a.schedule_name COLLATE DATABASE_DEFAULT + N'"}', NULL
             FROM @rows a
             WHERE a.pause_ended = 1
             UNION ALL
-            SELECT a.group_ordinal, a.schedule_id, 5, 38 /* EventCode.SchedulePaused */, N'{"schedule":"' + a.schedule_name COLLATE DATABASE_DEFAULT + N'","reason":"expired"}', NULL
+            SELECT a.group_ordinal, a.schedule_id, 5, 37 /* EventCode.SchedulePaused */, N'{"schedule":"' + a.schedule_name COLLATE DATABASE_DEFAULT + N'","reason":"expired"}', NULL
             FROM @rows a
             WHERE a.expire_paused = 1
             UNION ALL
@@ -363,7 +363,7 @@ BEGIN TRY
             FROM @groups g
             WHERE g.job_id IS NULL AND g.admit = 1 AND g.trigger_details IS NOT NULL
             UNION ALL
-            SELECT a.group_ordinal, a.schedule_id, 7, 35 /* EventCode.ScheduleEvaluationFailed */, N'{"schedule":"' + a.schedule_name COLLATE DATABASE_DEFAULT + N'"}', a.evaluation_error
+            SELECT a.group_ordinal, a.schedule_id, 7, 34 /* EventCode.ScheduleEvaluationFailed */, N'{"schedule":"' + a.schedule_name COLLATE DATABASE_DEFAULT + N'"}', a.evaluation_error
             FROM @rows a
             WHERE a.evaluation_error IS NOT NULL
         ) x

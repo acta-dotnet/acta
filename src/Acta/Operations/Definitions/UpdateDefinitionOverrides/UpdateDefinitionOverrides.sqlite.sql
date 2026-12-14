@@ -70,17 +70,6 @@ WHERE
         SELECT s.meter FROM temp._update_definition_overrides s WHERE s.version = @p_version AND s.metered
     );
 
--- A recurring job's slot is one long-lived job, so it takes the new event recording here, at once, rather than at the
--- next deploy's registration; an ordinary job keeps the recording it was enqueued with.
-UPDATE {{schema}}.jobs
-SET event_recording_code = (
-    SELECT jd.event_recording_code_effective FROM {{schema}}.definitions jd WHERE jd.definition_id = @p_definition_id
-)
-WHERE
-    definition_id = @p_definition_id
-    AND job_kind_code = 20 /* JobKindCode.Permanent */
-    AND EXISTS (SELECT 1 FROM temp._update_definition_overrides s WHERE s.version = @p_version);
-
 -- The slot's priority follows between firings: an Idle slot takes the new effective priority here, and one an attempt
 -- or an operator holds keeps its own until a deploy finds it Idle.
 UPDATE {{schema}}.jobs_state
@@ -99,6 +88,18 @@ WHERE
     AND job_priority_code IS NOT (
         SELECT jd.job_priority_code_effective FROM {{schema}}.definitions jd WHERE jd.definition_id = @p_definition_id
     )
+    AND EXISTS (SELECT 1 FROM temp._update_definition_overrides s WHERE s.version = @p_version);
+
+-- A recurring job's slot is one long-lived job, so it takes the new event recording here, at once, rather than at the
+-- next deploy's registration; an ordinary job keeps the recording it was enqueued with.
+-- It is written after the slot's state row (docs/sql-internals.md, "Job lock order").
+UPDATE {{schema}}.jobs
+SET event_recording_code = (
+    SELECT jd.event_recording_code_effective FROM {{schema}}.definitions jd WHERE jd.definition_id = @p_definition_id
+)
+WHERE
+    definition_id = @p_definition_id
+    AND job_kind_code = 20 /* JobKindCode.Permanent */
     AND EXISTS (SELECT 1 FROM temp._update_definition_overrides s WHERE s.version = @p_version);
 
 SELECT

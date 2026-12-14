@@ -404,6 +404,64 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(1, count.OccurrenceCount);
     }
 
+    [Fact(DisplayName = "A repeat at a higher severity is sent again; one at the same or a lower severity is not")]
+    public async Task A_repeat_is_sent_again_when_its_severity_rises()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string key = "severity-key";
+
+        await RaiseAtAsync(AlertSeverityCode.Warning);
+        await SettleAsync(AlertDeliveryStatusCode.Delivered);
+
+        await RaiseAtAsync(AlertSeverityCode.Warning);
+        await RaiseAtAsync(AlertSeverityCode.Info);
+        Assert.Equal(AlertDeliveryStatusCode.Delivered, (await RowAsync()).DeliveryStatusCode);
+
+        await RaiseAtAsync(AlertSeverityCode.Critical);
+        var raised = await RowAsync();
+        Assert.Equal(AlertSeverityCode.Critical, raised.SeverityCode);
+        Assert.Equal(AlertDeliveryStatusCode.Pending, raised.DeliveryStatusCode);
+        Assert.Equal(0, raised.RetryCount);
+        Assert.Null(raised.RetryAfterUtc);
+        Assert.Equal(4, raised.OccurrenceCount);
+
+        Task RaiseAtAsync(AlertSeverityCode severity) =>
+            AlertTestOps.RaiseAsync(
+                Services,
+                TestNamespace,
+                JobIdValue,
+                severity,
+                AlertKindCode.Manual,
+                "title",
+                "message",
+                channelName: "ops",
+                AlertDeliveryStatusCode.Pending,
+                key,
+                ct
+            );
+
+        async Task<AlertEntity> RowAsync() => Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
+
+        // Stamped directly, with the count and the reminder instant a settled delivery leaves behind.
+        async Task SettleAsync(AlertDeliveryStatusCode status)
+        {
+            var id = (await RowAsync()).Id;
+            var reminder = DateTime.UtcNow.AddDays(1);
+            await Db.From<AlertEntity>()
+                .Where(a => a.Id == id)
+                .UpdateOnlyAsync(
+                    () =>
+                        new AlertEntity
+                        {
+                            DeliveryStatusCode = status,
+                            RetryCount = 3,
+                            RetryAfterUtc = reminder,
+                        },
+                    ct
+                );
+        }
+    }
+
     private async Task<RuntimeJobContext> BuildContextAsync(CancellationToken ct)
     {
         await ExecutionFenceStaging.ExecutingAsync(Db, JobIdValue, ct, executionNumber: ExecNo);

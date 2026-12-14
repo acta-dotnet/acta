@@ -424,7 +424,7 @@ BEGIN
                 SELECT DISTINCT b.parent_job_id
                 FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
                 WHERE b.parent_job_id IS NOT NULL
-                ORDER BY b.parent_job_id DESC
+                ORDER BY b.parent_job_id
             ) p
             CROSS JOIN LATERAL (
                 SELECT 1

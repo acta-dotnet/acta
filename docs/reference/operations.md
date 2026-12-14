@@ -84,12 +84,12 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `ClaimJob` | · | · | · | inline | `jobs_state` | `ClaimJobSpec` |
 | `ClaimJobs` | · | · | · | routine | `jobs_state` | `ClaimJobsSkewSpec`, `ClaimJobsSpec` |
 | `CompleteExecutions` | · | · | · | routine | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules`, `schedules_state` | `CompleteExecutionsKindMatrixSpec`, `CompleteExecutionsSpec`, `CompleteExecutionsWaitSpec` |
+| `GetJobStepState` | · | · | · | inline | · | `GetJobStepStateSpec` |
 | `GetScheduleFiring` | · | · | · | inline | · | `GetScheduleFiringSpec` |
 | `ListChildJobIds` | · | · | · | inline | · | `ListChildJobIdsSpec` |
 | `ListChildJobsByName` | · | · | · | inline | · | `ListChildJobsByNameSpec` |
 | `ListJobChildLatches` | · | · | · | inline | · | `ListJobChildLatchesSpec` |
 | `ListStaleJobChildLatches` | · | · | · | inline | · | `ListStaleJobChildLatchesSpec` |
-| `ListSucceededJobSteps` | · | · | · | inline | · | `ListSucceededJobStepsSpec` |
 | `ReclaimStuckJobs` | · | · | · | routine | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules`, `schedules_state`, `workers` | `ReclaimStuckJobsBatchSpec`, `ReclaimStuckJobsScheduleLockSpec`, `ReclaimStuckJobsSpec`, `ReclaimStuckJobsWaitTimeoutSpec` |
 | `RecordJobNote` | · | · | · | inline | `events` | `RecordJobNoteSpec` |
 | `RecordJobStep` | · | · | · | routine | `steps` | `RecordJobStepSpec` |

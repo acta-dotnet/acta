@@ -114,7 +114,7 @@ public sealed class AlertDeliveryPassTests
 
             await delivery.DeliverAsync(
                 ctx,
-                new AlertsCursor(0L, 0L, 0L),
+                new AlertsCursor(DateTime.MinValue, 0L, 0L),
                 new AlertSettlementClock(StartUtc, Stopwatch.GetTimestamp()),
                 new AlertDeliveryBudget(Send: TimeSpan.FromMilliseconds(20), Pass: TimeSpan.FromMinutes(1)),
                 TestContext.Current.CancellationToken

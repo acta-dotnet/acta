@@ -168,6 +168,37 @@ public sealed class CalendarSourceTests
         Assert.Equal(Utc(13, 0), moved.NextOccurrenceAtUtc);
     }
 
+    [Fact]
+    public void A_registration_plan_refuses_a_calendar_closed_for_good_naming_the_schedule()
+    {
+        // Published and readable, but its exclusions cover every window from the first day on.
+        var closed = CalendarDefinition
+            .Compile(
+                CalendarRoleCode.Availability,
+                """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday"],"windows":[["09:00","17:00"]]}],"excludedRanges":[{"from":"2024-01-01","to":"9999-12-31"}]}"""
+            )
+            .Availability;
+        var declared = new ScheduleDescriptor(
+            "sync",
+            "hourly",
+            "0 * * * *",
+            null,
+            MisfireStrategyCode.Skip,
+            ScheduleExpressionKindCode.Cron,
+            null,
+            [],
+            AvailabilityCalendarName: "office"
+        );
+        var none = new Dictionary<string, StoredScheduleState>();
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            ScheduleRegistrationPlan.Plan([declared], none, Utc(8, 0), t => new ScheduleSource(t, null, closed))
+        );
+
+        Assert.Contains("Schedule 'hourly' of job 'sync' cannot register", ex.Message);
+        Assert.Contains("the exclusions close the calendar", ex.Message);
+    }
+
     private sealed class FixedCalendar(params DateTime[] instants) : IActaCalendar
     {
         public DateTime? GetNextOccurrence(CalendarContext context)

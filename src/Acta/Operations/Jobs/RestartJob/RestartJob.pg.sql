@@ -160,9 +160,8 @@ FROM set_config('acta.restart_job_decision', COALESCE((
     ) x
 ), '[]'), true);
 
--- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out and
--- the signal between the first quotes of its message ("The wait for signal 'name' ..."). A timeout the handler went
--- past ended nothing, so its expiry stays.
+-- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out, and
+-- the event's details name the signal. A timeout the handler went past ended nothing, so its expiry stays.
 DELETE FROM {{schema}}.checkpoints e
 USING json_to_recordset(current_setting('acta.restart_job_decision')::json) AS s (from_status SMALLINT, action SMALLINT)
 WHERE
@@ -172,7 +171,7 @@ WHERE
     AND e.checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
     AND e.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
     AND e.checkpoint_name = (
-        SELECT split_part(f.event_message, '''', 2)
+        SELECT convert_from(f.details, 'UTF8')::jsonb ->> 'signal'
         FROM {{schema}}.events f
         JOIN {{schema}}.jobs_state r ON r.job_id = f.entity_id
         WHERE
@@ -180,8 +179,10 @@ WHERE
             AND f.entity_id = @p_job_id
             AND f.event_code IN (13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
             AND f.execution_number = r.execution_number
-            AND convert_from(f.details, 'UTF8')::jsonb ->> 'reason' = 'wait-timed-out'
-            AND f.event_message LIKE 'The wait for signal ''%'
+            -- Details of another format are not JSON, and reading them as JSON would fail the restart.
+            AND CASE
+                WHEN f.details_format_id = 1 /* JobPayloadFormat.Json */ THEN convert_from(f.details, 'UTF8')::jsonb ->> 'reason'
+            END = 'wait-timed-out'
         ORDER BY f.created_at_utc DESC, f.event_id DESC
         LIMIT 1
     );
@@ -300,7 +301,7 @@ INSERT INTO {{schema}}.events (
     event_message, actor, details_format_id, details
 )
 SELECT
-    20 /* EventCode.JobRestarted */, now(), s.namespace_id,
+    19 /* EventCode.JobRestarted */, now(), s.namespace_id,
     4 /* EntityCode.Job */, @p_job_id,
     s.definition_id, s.tenant_id, s.lineage_root_job_id,
     s.execution_number,

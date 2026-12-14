@@ -124,7 +124,7 @@ INSERT INTO {{schema}}.events (
     event_message, actor, details_format_id, details
 )
 SELECT
-    21 /* EventCode.JobResumed */, now(), s.namespace_id,
+    20 /* EventCode.JobResumed */, now(), s.namespace_id,
     4 /* EntityCode.Job */, @p_job_id,
     s.definition_id, s.tenant_id, s.lineage_root_job_id,
     s.execution_number,

@@ -1,9 +1,9 @@
 namespace Acta;
 
 /// <summary>
-/// One step of a job: its name, its status, the failure that ended an at-most-once step, when the step was first
-/// started and last written, which executions of the job started it and recorded its outcome, and its idempotency key.
-/// The step's memoized result stays the engine's.
+/// One step of a job: its name, its status, the failure that ended an at-most-once step, when the step's row was first
+/// and last written, which executions of the job started it and recorded its outcome, and its idempotency key. The
+/// step's memoized result stays the engine's.
 /// </summary>
 public sealed class ListJobStepsItem
 {
@@ -16,14 +16,14 @@ public sealed class ListJobStepsItem
     /// <summary>Why an at-most-once step ended failed or interrupted; null for every other step.</summary>
     public string? FailureMessage { get; init; }
 
-    /// <summary>When the step first started, in UTC, in whichever execution got there first.</summary>
+    /// <summary>When the step's row was written first, in UTC: at its success, or at an at-most-once step's start.</summary>
     public DateTime CreatedAtUtc { get; init; }
 
     /// <summary>When the row last changed, in UTC, possibly in a later execution.</summary>
     public DateTime ModifiedAtUtc { get; init; }
 
-    /// <summary>The number of the job's execution that first started the step. A later execution that runs the step again keeps it.</summary>
-    public long StartedExecutionNumber { get; init; }
+    /// <summary>The number of the job's execution that started an at-most-once step; a later execution keeps it. Null for an ordinary step, which is written once, when it succeeds.</summary>
+    public long? StartedExecutionNumber { get; init; }
 
     /// <summary>The number of the job's execution that recorded the step's outcome: its success, its failure, or its interruption; null while the step is pending.</summary>
     public long? RecordedExecutionNumber { get; init; }
@@ -37,7 +37,7 @@ public sealed class ListJobStepsItem
         string? FailureMessage,
         DateTime CreatedAtUtc,
         DateTime ModifiedAtUtc,
-        long StartedExecutionNumber,
+        long? StartedExecutionNumber,
         long? RecordedExecutionNumber,
         string IdempotencyKey
     )

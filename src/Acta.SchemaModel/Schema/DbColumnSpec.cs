@@ -6,7 +6,7 @@ namespace Acta;
 /// column (<see cref="IsCoded"/>) is a <c>[CodeKind]</c> enum property stored as <see cref="DbKind.Byte"/>, with
 /// <see cref="EnumTypeName"/> and the <see cref="CodeKind"/> discriminator for catalog seeding and docs; the provider
 /// allocates an identity column at INSERT (a sole integer key not marked manual, or a composite key's declared identity);
-/// a concurrency token increments via <c>SET version = version + 1</c>; <see cref="Generated"/> is a stored computed column's SQL.
+/// a concurrency token increments via <c>SET version = version + 1</c>; <see cref="Generated"/> is a computed column's SQL.
 /// </summary>
 internal sealed class DbColumnSpec
 {

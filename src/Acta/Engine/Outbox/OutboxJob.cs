@@ -9,7 +9,7 @@ namespace Acta;
 /// requeue frees are claimable in the same pass, drains a bounded slice of due source rows through <see cref="OutboxRelay"/>,
 /// keeps the quarantine alert, and writes its accounting to the slot's <see cref="OutboxTickSummary.VariableName"/> variable
 /// for operator surfaces on any peer. <c>EventRecording = Failures</c> keeps successful ticks out of <c>events</c>, and an
-/// infrastructure failure fails the tick so <c>SysCritical</c> alerts; staging sends no wakeup, so the cadence is the pickup floor.
+/// infrastructure failure fails the tick, which alerts at <c>Critical</c>; staging sends no wakeup, so the cadence is the pickup floor.
 /// </summary>
 internal sealed class OutboxJob(
     OutboxRelayRegistry registry,
@@ -25,7 +25,7 @@ internal sealed class OutboxJob(
         "sys.outbox",
         Priority = JobPriorityCode.Realtime,
         EventRecording = EventRecordingCode.Failures,
-        AlertProfile = AlertProfileCode.SysCritical,
+        AlertProfile = AlertProfileCode.Critical,
         Backoff = SystemJobs.Backoff
     )]
     [Schedule("default", "*/5 * * * * *")]
@@ -58,7 +58,7 @@ internal sealed class OutboxJob(
         }
         else if (summary.QuarantineTotal == 0 && open is not null)
         {
-            await ctx.ResolveAlertAsync(QuarantineAlertKey);
+            await ctx.ResolveAlertConditionAsync(QuarantineAlertKey);
         }
 
         // A failed tick throws above and leaves the previous status standing. The summary is serialized with Acta's
@@ -109,6 +109,9 @@ internal sealed class OutboxJob(
 /// </summary>
 internal sealed class OutboxSignalApplier(OutboxOperations.Source source, OutboxOperations outbox)
 {
+    /// <summary>The planned rows one source statement moves, so a plan of any size is applied inside the command timeout.</summary>
+    internal const int ApplyBatch = 1000;
+
     public async Task<(int Requeued, int Discarded)> ApplyAsync(long slotJobId, CancellationToken ct)
     {
         var requeued = await ApplyOneAsync(slotJobId, OutboxSignalNames.Requeue, ct);
@@ -165,10 +168,15 @@ internal sealed class OutboxSignalApplier(OutboxOperations.Source source, Outbox
             value = plannedValue;
         }
 
-        var affected =
-            name == OutboxSignalNames.Requeue
-                ? (await source.RequeueQuarantinedAsync(new RequeueQuarantinedOutboxCommand(planned), ct)).JobRefs
-                : (await source.DiscardQuarantinedAsync(new DiscardQuarantinedOutboxCommand(planned), ct)).JobRefs;
+        var affected = new List<Guid>();
+        foreach (var batch in planned.Chunk(ApplyBatch))
+        {
+            affected.AddRange(
+                name == OutboxSignalNames.Requeue
+                    ? (await source.RequeueQuarantinedAsync(new RequeueQuarantinedOutboxCommand(batch), ct)).JobRefs
+                    : (await source.DiscardQuarantinedAsync(new DiscardQuarantinedOutboxCommand(batch), ct)).JobRefs
+            );
+        }
 
         // A pass that found the command planned changes only what an earlier pass left undone, so its evidence is
         // the plan.

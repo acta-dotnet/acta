@@ -19,7 +19,7 @@ INSERT INTO {{schema}}.events (
     actor
 )
 SELECT
-    25 /* EventCode.JobStateReset */,
+    24 /* EventCode.JobStateReset */,
     {{now}},
     j.namespace_id,
     4 /* EntityCode.Job */,
@@ -35,10 +35,25 @@ WHERE
     j.job_id = @p_job_id
     AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
 
--- The scheduler's firing envelope is not the handler's state and stays.
+-- The scheduler's firing envelope and the reset count are not the handler's state and stay.
 DELETE FROM {{schema}}.checkpoints
-WHERE job_id = @p_job_id AND checkpoint_kind_code <> 60 /* CheckpointKindCode.Firing */;
+WHERE
+    job_id = @p_job_id
+    AND checkpoint_kind_code NOT IN (60 /* CheckpointKindCode.Firing */, 70 /* CheckpointKindCode.Reset */);
 DELETE FROM {{schema}}.steps
 WHERE job_id = @p_job_id;
 
-SELECT 1 AS applied;
+-- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made from.
+INSERT INTO {{schema}}.checkpoints (
+    job_id, checkpoint_kind_code, checkpoint_name,
+    value_format_id, execution_number, version
+)
+VALUES (
+    @p_job_id, 70 /* CheckpointKindCode.Reset */, 'sys.reset',
+    0 /* JobPayloadFormat.None */, @p_execution_number, 1
+)
+ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
+    execution_number = excluded.execution_number,
+    modified_at_utc = {{now}},
+    version = {{schema}}_checkpoints.version + 1
+RETURNING version AS reset_count;

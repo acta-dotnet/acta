@@ -60,7 +60,7 @@ public sealed class OutboxRelayTests
             OutboxTickSummaryJsonContext.Default.OutboxTickSummary
         );
 
-        Assert.Equal("""{"Claimed":2,"Relayed":1,"Deduplicated":1,"Backlog":5,"QuarantineTotal":3,"Requeued":4,"Discarded":6}""", stored);
+        Assert.Equal("""{"claimed":2,"relayed":1,"deduplicated":1,"backlog":5,"quarantineTotal":3,"requeued":4,"discarded":6}""", stored);
     }
 
     [Fact]
@@ -271,6 +271,41 @@ public sealed class OutboxRelayTests
         Assert.Equal([row.JobRef], quarantined);
         Assert.Contains(row.JobRef, store.Quarantined);
         Assert.Empty(target.Batches);
+    }
+
+    [Fact]
+    public async Task A_malformed_row_quarantines_alone_and_its_well_formed_key_mates_still_relay()
+    {
+        var malformed = Row("k1", meta: "{ not json");
+        var member = Row("k1");
+        var store = new FakeStore(malformed, member);
+        var target = new FakeSubmission();
+        var svc = new OutboxRelay(store.Source(), target.Jobs());
+
+        var (_, quarantined) = await svc.RunTickAsync(Options(), TestContext.Current.CancellationToken);
+
+        Assert.Equal([malformed.JobRef], quarantined);
+        Assert.Equal([malformed.JobRef], store.Quarantined);
+        Assert.Equal([member.JobRef], store.Deleted);
+        Assert.Single(target.Batches);
+    }
+
+    [Fact]
+    public async Task A_malformed_row_with_no_tenant_never_stands_for_its_key_mates_tenants()
+    {
+        // The malformed row is quarantined and the next row stands for the key, so the third row is another tenant's.
+        var malformed = Row("k1", meta: "{ not json");
+        var first = Row("k1", tenant: "acme");
+        var other = Row("k1", tenant: "globex");
+        var store = new FakeStore(malformed, first, other);
+        var target = new FakeSubmission();
+        var svc = new OutboxRelay(store.Source(), target.Jobs());
+
+        await svc.RunTickAsync(Options(), TestContext.Current.CancellationToken);
+
+        Assert.Equal([malformed.JobRef], store.Quarantined);
+        Assert.Equal([first.JobRef], store.Deleted);
+        Assert.Equal(other.JobRef, Assert.Single(store.Rescheduled).JobRef);
     }
 
     [Fact]
@@ -556,6 +591,52 @@ public sealed class OutboxRelayTests
 
     /// <summary>One enqueued row as the target bound it.</summary>
     private sealed record Enqueued(string JobName, string? IdempotencyKey);
+
+    [Fact(DisplayName = "A command over more rows than one statement moves is applied in batches and reported whole")]
+    public async Task A_large_signal_plan_is_applied_in_batches()
+    {
+        var planned = Enumerable.Range(0, OutboxSignalApplier.ApplyBatch + 1).Select(_ => Guid.NewGuid()).ToList();
+        var batches = new List<Guid[]>();
+        var source = Source(call =>
+            call.Stem switch
+            {
+                "ListQuarantinedOutboxIds" => planned.Select(id => new ListQuarantinedOutboxIdsRow(id)).ToList(),
+                "RequeueQuarantinedOutbox" => Requeue(call),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var stored = JsonSerializer.SerializeToUtf8Bytes(
+            new OutboxSignalPayload(Guid.NewGuid(), "ops", null, JobRefs: null),
+            OutboxSignalJsonContext.Default.OutboxSignalPayload
+        );
+        using var ledger = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "GetOutboxSignal" => call.Get(ActaSchema.Checkpoint.CheckpointName) == OutboxSignalNames.Requeue
+                    ? new CheckpointValue(JobPayloadFormat.Json.Id, stored, 1)
+                    : null,
+                "PlanOutboxSignal" => new PlanOutboxSignalRow(1),
+                "ConsumeOutboxSignal" => new ConsumeOutboxSignalRow(1),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        ).Services();
+
+        var (requeued, discarded) = await new OutboxSignalApplier(source, ledger.GetRequiredService<OutboxOperations>()).ApplyAsync(
+            slotJobId: 1,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal((planned.Count, 0), (requeued, discarded));
+        Assert.Equal([OutboxSignalApplier.ApplyBatch, 1], batches.Select(batch => batch.Length));
+        Assert.Equal(planned, batches.SelectMany(batch => batch));
+
+        List<RequeueQuarantinedOutboxRow> Requeue(BoundCall call)
+        {
+            var ids = JsonSerializer.Deserialize<Guid[]>(call.Get(OutboxSchema.Sql.JobRefsOptional)!)!;
+            batches.Add(ids);
+            return [.. ids.Select(id => new RequeueQuarantinedOutboxRow(id))];
+        }
+    }
 
     // The real outbox source over a scripted session, binding through the SQLite source dialect.
     private static OutboxOperations.Source Source(Func<BoundCall, object?> answer) =>

@@ -56,7 +56,7 @@ BEGIN TRY
         )
         THROW 50012, 'ACTA:EXECUTION_FENCED:cancel_job: the awaiting job is no longer executing this attempt.', 1;
 
-    -- A descendant walk cancels only while its root is still Cancelled, read unlocked once this job's rows are locked: a
+    -- A descendant walk cancels only while its root is still Cancelled, read once this job's rows are locked and not held: a
     -- child the root enqueued after a restart commits after that restart, so a walk that finds the child finds the root
     -- moved too.
     IF

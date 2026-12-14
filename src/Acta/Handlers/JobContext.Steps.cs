@@ -103,9 +103,9 @@ public abstract partial class JobContext
         );
 
     /// <summary>
-    /// Subclass sink: runs the void step orchestration (start, body, record). Returns normally on success; a body failure
-    /// propagates, or for an at-most-once step becomes <see cref="StepFailedException"/>. The body is handed a
-    /// <see cref="StepContext"/> numbered by the execution that started the step's row.
+    /// Subclass sink: runs the void step orchestration (body and record, after an at-most-once step's start). Returns
+    /// normally on success; a body failure propagates, or for an at-most-once step becomes
+    /// <see cref="StepFailedException"/>. The body is handed a <see cref="StepContext"/> keyed by the job's reset count.
     /// </summary>
     private protected abstract Task RunStepCoreAsync(string name, Func<StepContext, Task> body, bool atMostOnce, CancellationToken ct);
 

@@ -39,10 +39,7 @@ BEGIN
         IF @checkpoint_lock_result < 0
             THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
 
-        SELECT @existing = checkpoint_status_code, @fmt = value_format_id, @val = value
-        FROM {{schema}}.checkpoints WITH (UPDLOCK)
-        WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name;
-
+        -- The job's row before the checkpoint's, as a restart and the retention purge take them.
         SELECT
             @from_status = r.job_status_code,
             @namespace_id = j.namespace_id,
@@ -55,6 +52,10 @@ BEGIN
         INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
         WHERE r.job_id = @p_job_id
         OPTION (FORCE ORDER, LOOP JOIN);
+
+        SELECT @existing = checkpoint_status_code, @fmt = value_format_id, @val = value
+        FROM {{schema}}.checkpoints WITH (UPDLOCK)
+        WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name;
 
         IF @from_status IS NULL
             BEGIN
@@ -203,7 +204,7 @@ BEGIN
                 event_message, actor, details_format_id, details
             )
             VALUES (
-                23 /* EventCode.JobSignalRaised */, @now, @namespace_id,
+                22 /* EventCode.JobSignalRaised */, @now, @namespace_id,
                 4 /* EntityCode.Job */, @p_job_id,
                 @definition_id, @tenant_id, @lineage_root_job_id,
                 @execution_number,
@@ -232,7 +233,7 @@ BEGIN
                         event_message, actor, details_format_id, details
                     )
                     VALUES (
-                        21 /* EventCode.JobResumed */, @now, @namespace_id,
+                        20 /* EventCode.JobResumed */, @now, @namespace_id,
                         4 /* EntityCode.Job */, @p_job_id,
                         @definition_id, @tenant_id, @lineage_root_job_id,
                         @execution_number,

@@ -36,7 +36,7 @@ public sealed class GetOverviewResponse
     /// <summary>How many jobs the live workers can run at once, in total.</summary>
     public long ExecutorCapacity { get; init; }
 
-    /// <summary>How far the most overdue schedule is behind, in seconds; null when none is overdue.</summary>
+    /// <summary>How far the most overdue schedule is behind, in seconds, leaving out one that waits for its own jobs to finish; null when none is overdue.</summary>
     public long? ScheduleLagSeconds { get; init; }
 
     public GetOverviewResponse(

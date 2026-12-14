@@ -143,8 +143,8 @@ internal sealed class DefinitionEntity : IEntity<int>
 
     // ---------- Policy (triples: default, operator _override, DB-computed _effective) ----------
     // Convention: each code-owned default is bare-named; its operator override is the same name +
-    // "_override" (nullable, NULL = inherit); its effective value is a STORED generated column
-    // "_effective" = COALESCE(override, default), materialized by the DB and read-only here. Read sites
+    // "_override" (nullable, NULL = inherit); its effective value is a generated column
+    // "_effective" = COALESCE(override, default), computed by the DB and read-only here. Read sites
     // select the _effective column. To add a policy field, insert its default + _override + _effective
     // triple here, in the same position.
 
@@ -322,7 +322,7 @@ internal sealed class DefinitionEntity : IEntity<int>
 
     /// <summary>
     /// Automatic-alert behavior for state-mutating operations (<c>None</c> / <c>OnFailure</c> /
-    /// <c>Info</c> / <c>OnFinalFailure</c> / <c>SysCritical</c>).
+    /// <c>Info</c> / <c>OnFinalFailure</c> / <c>Critical</c>).
     /// </summary>
     [DbColumn("alert_profile_code")]
     public AlertProfileCode AlertProfile { get; internal set; }

@@ -18,6 +18,7 @@ internal sealed class RecordJobStepHandler(IDbSession session)
                     cmd.Add(session.Dialect, ActaSchema.Step.Result, command.Result);
                     cmd.Add(session.Dialect, ActaSchema.Step.FailureMessage, command.FailureMessage);
                     cmd.Add(session.Dialect, ActaSchema.Step.Version, command.ExpectedVersion);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.StepResetCount, command.ResetCount);
                 },
                 DbProjectionResolver.Resolve<RecordJobStepResponse>(),
                 ct

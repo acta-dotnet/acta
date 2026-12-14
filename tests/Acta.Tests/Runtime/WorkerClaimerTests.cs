@@ -378,10 +378,14 @@ public sealed class WorkerClaimerTests
         Assert.Equal(0, registry.Claimed.Reader.Count);
         Assert.Equal(0, registry.Permits.CurrentCount);
         Assert.Equal(2, store.Calls);
+
+        // A claim handed back gave its permit up, so only the two busy ones still count against the executors.
+        Assert.Equal(2, registry.CountHoldingPermit());
         registry.Remove(busy1);
         registry.Remove(busy2);
         registry.Remove(handedBack1);
         registry.Remove(handedBack2);
+        Assert.Equal(0, registry.CountHoldingPermit());
     }
 
     [Fact]
@@ -490,6 +494,37 @@ public sealed class WorkerClaimerTests
         {
             registry.Remove(remaining);
         }
+    }
+
+    [Fact]
+    public async Task A_job_claimed_for_an_executor_whose_last_write_is_under_way_is_not_prefetched()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var cts = new CancellationTokenSource();
+        var calls = 0;
+        var store = new ClaimStore(_ =>
+            Interlocked.Increment(ref calls) switch
+            {
+                1 => [ClaimRow(1), ClaimRow(2)],
+                2 => [ClaimRow(3), ClaimRow(4)],
+                _ => [],
+            }
+        );
+        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10));
+
+        var run = claimer.RunAsync(cts.Token, cts.Token);
+        // Both handlers have ended: the entries stay registered until their completions land, and the permits are back.
+        registry.ReleasePermit(await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct));
+        registry.ReleasePermit(await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct));
+
+        var third = await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        var fourth = await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        Assert.Equal(4, registry.Count());
+        Assert.False(third.IsPrefetched);
+        Assert.False(fourth.IsPrefetched);
+
+        await cts.CancelAsync();
+        await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
     }
 
     private static ClaimJobsRow ClaimRow(long jobId, JobPriorityCode priority = JobPriorityCode.Normal) =>

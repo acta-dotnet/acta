@@ -145,7 +145,7 @@ INSERT INTO {{schema}}.events (
     details_format_id,
     details)
 SELECT
-    20 /* EventCode.JobRestarted */,
+    19 /* EventCode.JobRestarted */,
     {{now}},
     j.namespace_id,
     4 /* EntityCode.Job */,
@@ -166,9 +166,8 @@ WHERE
     AND (@p_expected_version IS NULL OR r.version = @p_expected_version)
     AND s.rejected = 0;
 
--- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out and
--- the signal between the first quotes of its message ("The wait for signal 'name' ..."). A timeout the handler went
--- past ended nothing, so its expiry stays.
+-- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out, and
+-- the event's details name the signal. A timeout the handler went past ended nothing, so its expiry stays.
 DELETE FROM {{schema}}.checkpoints
 WHERE
     job_id = @p_job_id
@@ -178,21 +177,20 @@ WHERE
     AND (SELECT s.rejected FROM temp._restart_job s) = 0
     AND (@p_expected_version IS NULL OR (SELECT s.from_version FROM temp._restart_job s) = @p_expected_version)
     AND checkpoint_name = (
-        SELECT substr(q.tail, 1, instr(q.tail, '''') - 1)
-        FROM (
-            SELECT substr(f.event_message, instr(f.event_message, '''') + 1) AS tail
-            FROM {{schema}}.events f
-            JOIN {{schema}}.jobs_state r ON r.job_id = f.entity_id
-            WHERE
-                f.entity_code = 4 /* EntityCode.Job */
-                AND f.entity_id = @p_job_id
-                AND f.event_code IN (13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
-                AND f.execution_number = r.execution_number
-                AND json_extract(CAST(f.details AS TEXT), '$.reason') = 'wait-timed-out'
-                AND f.event_message LIKE 'The wait for signal ''%'
-            ORDER BY f.created_at_utc DESC, f.event_id DESC
-            LIMIT 1
-        ) q
+        SELECT json_extract(CAST(f.details AS TEXT), '$.signal')
+        FROM {{schema}}.events f
+        JOIN {{schema}}.jobs_state r ON r.job_id = f.entity_id
+        WHERE
+            f.entity_code = 4 /* EntityCode.Job */
+            AND f.entity_id = @p_job_id
+            AND f.event_code IN (13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
+            AND f.execution_number = r.execution_number
+            -- Details of another format are not JSON, and reading them as JSON would fail the restart.
+            AND CASE
+                WHEN f.details_format_id = 1 /* JobPayloadFormat.Json */ THEN json_extract(CAST(f.details AS TEXT), '$.reason')
+            END = 'wait-timed-out'
+        ORDER BY f.created_at_utc DESC, f.event_id DESC
+        LIMIT 1
     );
 
 -- A failed at-most-once step, whose body threw, runs again on the operator's say-so; an interrupted one

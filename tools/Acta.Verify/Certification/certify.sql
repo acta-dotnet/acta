@@ -212,7 +212,7 @@ GROUP  BY b.entity_id, b.execution_number, b.event_message;
 -- killed. Size a chaos run by duration against that floor, never by job count.
 SELECT 'chaos-was-real' AS check_name,
        SUM(CASE WHEN event_code = 10 /* EventCode.JobExecutionOrphaned */ THEN 1 ELSE 0 END) AS orphaned_attempts,
-       SUM(CASE WHEN event_code = 46 /* EventCode.WorkerDied */ THEN 1 ELSE 0 END) AS workers_marked_dead
+       SUM(CASE WHEN event_code = 47 /* EventCode.WorkerDied */ THEN 1 ELSE 0 END) AS workers_marked_dead
 FROM   {s}events
 HAVING SUM(CASE WHEN event_code = 10 /* EventCode.JobExecutionOrphaned */ THEN 1 ELSE 0 END) > 0;
 

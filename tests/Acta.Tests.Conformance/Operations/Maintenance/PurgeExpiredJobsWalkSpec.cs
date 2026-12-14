@@ -62,7 +62,7 @@ public sealed class PurgeExpiredJobsWalkSpec : ActaRuntimeTestBase<ConformanceFi
         var first = await WalkAsync(ns, batchSize: 2, after: null, ct);
         var last = await WalkAsync(ns, batchSize: 2, first.Next, ct);
 
-        Assert.Equal((2, new RetentionCursor((now - (2 * Hour)).Ticks, second)), (first.Purged, first.Next));
+        Assert.Equal((2, new RetentionCursor(now - (2 * Hour), second)), (first.Purged, first.Next));
         Assert.Equal((1, (RetentionCursor?)null), (last.Purged, last.Next));
         Assert.Empty(await JobsOfAsync(ns, ct));
     }
@@ -168,7 +168,7 @@ public sealed class PurgeExpiredJobsWalkSpec : ActaRuntimeTestBase<ConformanceFi
     }
 
     private static bool IsLater(RetentionCursor next, RetentionCursor than) =>
-        next.Ticks > than.Ticks || (next.Ticks == than.Ticks && next.JobId > than.JobId);
+        next.RetentionUntilUtc > than.RetentionUntilUtc || (next.RetentionUntilUtc == than.RetentionUntilUtc && next.JobId > than.JobId);
 
     // The database clock to the whole second, so a seeded retention date reads back as it was written on every provider.
     private async Task<DateTime> NowAsync(CancellationToken ct)

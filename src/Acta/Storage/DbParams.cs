@@ -178,6 +178,7 @@ internal static class DbParams
             at += c.Result.Length;
             Field(text, "event_code", (byte)c.EventCode);
             Field(text, "reason", c.Reason);
+            Field(text, "reason_facts", c.ReasonFacts);
             Field(text, "event_message", c.EventMessage);
             Field(text, "duration_ms", c.DurationMs);
             Field(text, "wait_ms", c.WaitMs);

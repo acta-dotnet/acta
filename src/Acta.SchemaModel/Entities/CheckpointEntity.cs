@@ -2,8 +2,8 @@ namespace Acta;
 
 /// <summary>
 /// One durable row per <c>(JobId, Kind, CheckpointName)</c>: variables, signals, sleep timers, the progress checkpoint,
-/// child latches, and the scheduler's firing envelope share this shape, told apart by <see cref="Kind"/> (steps keep
-/// their own <c>steps</c> table). Variables and progress are last-writer-wins upserts with a null
+/// child latches, the scheduler's firing envelope, and the job's reset count share this shape, told apart by
+/// <see cref="Kind"/> (steps keep their own <c>steps</c> table). Variables, progress and the reset count have a null
 /// <see cref="Status"/>; signals and latches move Pending to Set, or to Expired past <see cref="DueAtUtc"/>; timers
 /// move Pending to Consumed; the firing envelope moves Pending to its outcome. The composite key is the identity.
 /// </summary>
@@ -16,7 +16,7 @@ namespace Acta;
 // Each conjunct binds only the kinds it names, so a kind or status this build does not know still inserts.
 [DbCheck(
     Name = "ck_checkpoints_kind_shape",
-    Sql = "(checkpoint_kind_code NOT IN (10, 40) OR (checkpoint_status_code IS NULL AND due_at_utc IS NULL))"
+    Sql = "(checkpoint_kind_code NOT IN (10, 40, 70) OR (checkpoint_status_code IS NULL AND due_at_utc IS NULL))"
         + " AND (checkpoint_kind_code NOT IN (20, 30, 50, 60) OR checkpoint_status_code IS NOT NULL)"
         + " AND (checkpoint_kind_code <> 30 OR due_at_utc IS NOT NULL)"
 )]

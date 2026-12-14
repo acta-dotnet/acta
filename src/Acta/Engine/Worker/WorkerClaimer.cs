@@ -202,7 +202,7 @@ internal sealed class WorkerClaimer(
                     var claimEnd = Stopwatch.GetTimestamp();
                     var runway = _leaseRunway - Stopwatch.GetElapsedTime(claimedAt, claimEnd);
                     var count = result.Jobs.Count;
-                    var baselineSlotsFree = Math.Max(0, _executors - registry.Count());
+                    var baselineSlotsFree = Math.Max(0, _executors - registry.CountHoldingPermit());
                     for (var i = 0; i < count; i++)
                     {
                         var isPrefetched = i >= baselineSlotsFree;
@@ -420,7 +420,7 @@ internal sealed class WorkerClaimer(
                 throw;
             }
 
-            if (entry.ReleasePermit())
+            if (registry.TakePermit(entry))
             {
                 if (prefetchArmed > targetPrefetch)
                 {

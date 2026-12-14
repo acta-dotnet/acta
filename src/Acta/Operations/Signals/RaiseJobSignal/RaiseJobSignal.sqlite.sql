@@ -127,7 +127,7 @@ INSERT INTO {{schema}}.events (
     details
 )
 SELECT
-    23 /* EventCode.JobSignalRaised */,
+    22 /* EventCode.JobSignalRaised */,
     {{now}},
     j.namespace_id,
     4 /* EntityCode.Job */,
@@ -189,7 +189,7 @@ INSERT INTO {{schema}}.events (
     details
 )
 SELECT
-    21 /* EventCode.JobResumed */,
+    20 /* EventCode.JobResumed */,
     {{now}},
     j.namespace_id,
     4 /* EntityCode.Job */,

@@ -248,14 +248,14 @@ FROM (
         SELECT a.group_ordinal, a.schedule_id, 2, 41 /* EventCode.ScheduleSkipped */, a.skipped_details, NULL
         FROM temp._adm_rows a
         UNION ALL
-        SELECT a.group_ordinal, a.schedule_id, 3, 34 /* EventCode.ScheduleAdmitted */, a.admitted_details, NULL
+        SELECT a.group_ordinal, a.schedule_id, 3, 33 /* EventCode.ScheduleAdmitted */, a.admitted_details, NULL
         FROM temp._adm_rows a
         UNION ALL
-        SELECT a.group_ordinal, a.schedule_id, 4, 37 /* EventCode.SchedulePauseExpired */, '{"schedule":"' || a.schedule_name || '"}', NULL
+        SELECT a.group_ordinal, a.schedule_id, 4, 36 /* EventCode.SchedulePauseExpired */, '{"schedule":"' || a.schedule_name || '"}', NULL
         FROM temp._adm_rows a
         WHERE a.pause_ended = 1
         UNION ALL
-        SELECT a.group_ordinal, a.schedule_id, 5, 38 /* EventCode.SchedulePaused */, '{"schedule":"' || a.schedule_name || '","reason":"expired"}', NULL
+        SELECT a.group_ordinal, a.schedule_id, 5, 37 /* EventCode.SchedulePaused */, '{"schedule":"' || a.schedule_name || '","reason":"expired"}', NULL
         FROM temp._adm_rows a
         WHERE a.expire_paused = 1
         UNION ALL
@@ -263,7 +263,7 @@ FROM (
         FROM temp._adm_groups g
         WHERE g.job_id IS NULL AND g.admit = 1 AND g.trigger_details IS NOT NULL
         UNION ALL
-        SELECT a.group_ordinal, a.schedule_id, 7, 35 /* EventCode.ScheduleEvaluationFailed */, '{"schedule":"' || a.schedule_name || '"}', a.evaluation_error
+        SELECT a.group_ordinal, a.schedule_id, 7, 34 /* EventCode.ScheduleEvaluationFailed */, '{"schedule":"' || a.schedule_name || '"}', a.evaluation_error
         FROM temp._adm_rows a
         WHERE a.evaluation_error IS NOT NULL
     ) x

@@ -32,10 +32,10 @@ FROM (
         w.deployment_version AS worker_deployment_version,
         w.worker_status_code AS worker_status,
         w.last_seen_at_utc AS worker_last_seen_at_utc,
-        CASE WHEN le.event_code <> 20 /* EventCode.JobRestarted */ THEN le.event_message END AS latest_reason_message,
-        CASE WHEN le.event_code <> 20 /* EventCode.JobRestarted */ THEN le.actor END AS latest_reason_actor,
-        CASE WHEN le.event_code <> 20 /* EventCode.JobRestarted */ THEN le.details_format_id END AS latest_reason_details_format_id,
-        CASE WHEN le.event_code <> 20 /* EventCode.JobRestarted */ THEN le.details END AS latest_reason_details,
+        CASE WHEN le.event_code <> 19 /* EventCode.JobRestarted */ THEN le.event_message END AS latest_reason_message,
+        CASE WHEN le.event_code <> 19 /* EventCode.JobRestarted */ THEN le.actor END AS latest_reason_actor,
+        CASE WHEN le.event_code <> 19 /* EventCode.JobRestarted */ THEN le.details_format_id END AS latest_reason_details_format_id,
+        CASE WHEN le.event_code <> 19 /* EventCode.JobRestarted */ THEN le.details END AS latest_reason_details,
         lxw.deployment_version AS last_executed_by_worker_version,
         w.worker_ref AS leased_by_worker_ref,
         lxw.worker_ref AS last_executed_by_worker_ref,
@@ -67,7 +67,7 @@ FROM (
             AND (
                 (
                     r.job_status_code = 220 /* JobStatusCode.Cancelled */
-                    AND e.event_code IN (8 /* EventCode.JobCancelled */, 20 /* EventCode.JobRestarted */)
+                    AND e.event_code IN (8 /* EventCode.JobCancelled */, 19 /* EventCode.JobRestarted */)
                 )
                 OR (
                     r.job_status_code <> 220 /* JobStatusCode.Cancelled */
@@ -100,7 +100,7 @@ FROM (
             AND e.execution_number > COALESCE((
                 SELECT max(rs.execution_number)
                 FROM {{schema}}.events rs
-                WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = j.job_id AND rs.event_code = 20 /* EventCode.JobRestarted */
+                WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = j.job_id AND rs.event_code = 19 /* EventCode.JobRestarted */
             ), 0)
         GROUP BY e.entity_id
     ) rc ON true

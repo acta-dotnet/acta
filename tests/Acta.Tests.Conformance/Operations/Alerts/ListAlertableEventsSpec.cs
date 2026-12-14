@@ -39,6 +39,10 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         var ct = TestContext.Current.CancellationToken;
         var otherNamespaceId = await Seeder.SeedJobNamespaceAsync(Unique("other-ns"), ct: ct);
 
+        // A definition whose profile raises no automatic alert leaves nothing for the pass to project.
+        var silentDefId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "silent-def", AlertProfileCode.None, ct);
+        await StageAsync(EventCode.JobFailed, EventReason.UnhandledException, Ms(13), ct, definitionId: silentDefId);
+
         long[] alertable =
         [
             await StageAsync(EventCode.JobFailed, EventReason.NonRetryableException, T0, ct),
@@ -182,7 +186,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
 
     private static DateTime Ms(int milliseconds) => T0.AddMilliseconds(milliseconds);
 
-    private static AlertsCursor At(DateTime utc, long executionNumber = 0, long eventId = 0) => new(utc.Ticks, executionNumber, eventId);
+    private static AlertsCursor At(DateTime utc, long executionNumber = 0, long eventId = 0) => new(utc, executionNumber, eventId);
 
     private async Task<IReadOnlyList<AlertableEvent>> ReadAsync(
         AlertsCursor cursor,
@@ -208,7 +212,8 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         EntityCode entity = EntityCode.Job,
         int? namespaceId = null,
         int executionNumber = 1,
-        long? jobId = null
+        long? jobId = null,
+        int? definitionId = null
     ) =>
         StagedEvents.InsertAsync(
             Db,
@@ -218,7 +223,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
                 NamespaceId = namespaceId ?? TestNamespaceId,
                 EntityCode = entity,
                 EntityId = entity == EntityCode.Job ? jobId ?? JobIdValue : DefId,
-                DefinitionId = DefId,
+                DefinitionId = definitionId ?? DefId,
                 ExecutionNumber = executionNumber,
                 EventMessage = "staged",
             },

@@ -110,9 +110,11 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(CheckpointStatusCode.Expired, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
         Assert.Equal(0, await CountVariableAsync(enqueued.JobId, "ran.after", ct));
 
-        // The reason and the message name the wait, which is how a restart knows which one to reopen.
+        // The details name the wait, which is how a restart knows which one to reopen.
         var failed = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
         Assert.Equal(EventReason.WaitTimedOut, EventDetail(failed, "reason"));
+        Assert.Equal("go", EventDetail(failed, "signal"));
+        Assert.Null(EventDetail(failed, "step"));
         Assert.StartsWith("The wait for signal 'go' timed out.", failed.EventMessage ?? "", StringComparison.Ordinal);
     }
 

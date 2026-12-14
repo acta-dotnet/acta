@@ -44,4 +44,15 @@ public enum CheckpointKindCode : byte
         "The record of one scheduled firing of a permanent job or of a per-occurrence job; pending while outstanding, then settled with the outcome. It survives a handler's state reset."
     )]
     Firing = 60,
+
+    /// <summary>
+    /// The engine's count of the job's state resets, one <c>sys.reset</c> checkpoint per job that has reset its state:
+    /// its <c>version</c> is the count, and a job with no such row has never reset. A step's idempotency key is made
+    /// from the count. <c>ResetJobState</c> adds one to it and deletes the rest, and the checkpoint read omits it.
+    /// </summary>
+    [Code(
+        "reset",
+        "The count of the job's state resets, one record per job that has reset its state; the row's version is the count. It survives a handler's state reset, which adds one to it."
+    )]
+    Reset = 70,
 }

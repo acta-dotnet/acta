@@ -325,9 +325,9 @@ internal sealed class JobsOperations(
 
     /// <summary>
     /// Clears a job's durable step and checkpoint state ahead of a fresh attempt, behind <c>ctx.ResetStateAsync</c>, while
-    /// <paramref name="fence"/> holds the job.
+    /// <paramref name="fence"/> holds the job, and answers the job's reset count after it.
     /// </summary>
-    internal Task ResetJobStateAsync(ExecutionFence fence, CancellationToken ct) =>
+    internal Task<ResetJobStateResponse> ResetJobStateAsync(ExecutionFence fence, CancellationToken ct) =>
         resetJobState.HandleAsync(new ResetJobStateCommand(fence), ct);
 
     /// <summary>

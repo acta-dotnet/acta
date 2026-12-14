@@ -56,7 +56,7 @@ evt AS (
         entity_code,
         entity_id)
     SELECT
-        47 /* EventCode.WorkerStarted */,
+        48 /* EventCode.WorkerStarted */,
         now(),
         w.namespace_id,
         w.worker_id,

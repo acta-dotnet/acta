@@ -116,6 +116,8 @@ SELECT
             AND s.schedule_status_code = 10 /* ScheduleStatusCode.Active */
             AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
             AND st.next_occurrence_at_utc <= @due_now
+            -- A schedule that waits for its own jobs to finish is held back, not behind.
+            AND st.evaluation_status_code <> 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */
             AND (@p_namespace_name IS NULL OR st.namespace_id = @ns_id)
     ) AS schedule_lag_seconds
 OPTION (RECOMPILE);

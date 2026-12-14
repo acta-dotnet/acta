@@ -12,13 +12,18 @@ public sealed class MeterConsistencyCheckTests
 {
     private const string Namespace = "billing";
 
-    private static StoredDefinitionContract Definition(string name, string? rateName, string? effectiveRate) =>
+    private static StoredDefinitionContract Definition(
+        string name,
+        string? rateName,
+        string? effectiveRate,
+        DefinitionStatusCode status = DefinitionStatusCode.Active
+    ) =>
         new(
             DefinitionName: name,
             Contract: new DefinitionContract("Input", null, 0, "none", 0, "none"),
             DefinitionId: name.GetHashCode(StringComparison.Ordinal),
             DefinitionHash: "hash",
-            Status: DefinitionStatusCode.Active,
+            Status: status,
             Effective: new EffectiveJobPolicy(
                 JobPriorityCode.Normal,
                 MaxAttempts: 15,
@@ -60,6 +65,20 @@ public sealed class MeterConsistencyCheckTests
         var logger = new RecordingLogger();
 
         MeterConsistencyCheck.Check(Namespace, [Definition("charge", "stripe", "10/s"), Definition("invoice", "stripe", "10/s")], logger);
+
+        Assert.Empty(logger.Records);
+    }
+
+    [Fact]
+    public void A_retired_definition_is_not_a_participant()
+    {
+        var logger = new RecordingLogger();
+
+        MeterConsistencyCheck.Check(
+            Namespace,
+            [Definition("charge", "stripe", "10/s", DefinitionStatusCode.Retired), Definition("invoice", "stripe", "5/s")],
+            logger
+        );
 
         Assert.Empty(logger.Records);
     }

@@ -1,11 +1,12 @@
 namespace Acta;
 
 /// <summary>
-/// The durable outcome of one step, one row per <c>(JobId, StepName)</c>, written by <c>start_job_step</c> and
-/// <c>record_job_step</c> behind <c>ctx.RunStepAsync</c>: inserted Pending on first run and ended Succeeded, or, for
-/// an at-most-once step, Failed or Interrupted (a job restart deletes a Failed row). <see cref="Status"/> is
-/// the success indicator, since a void step stores no result. A step retries through its job, so the row counts no
-/// attempts. Keyed by its job, as every job satellite is: concurrent steps of in-flight jobs spread over those jobs' pages.
+/// The durable outcome of one step, one row per <c>(JobId, StepName)</c>, behind <c>ctx.RunStepAsync</c>. An ordinary
+/// step's row is inserted Succeeded by <c>record_job_step</c>, its one write. An at-most-once step's row is inserted
+/// Pending by <c>start_job_step</c> and ended Succeeded, Failed or Interrupted (a job restart deletes a Failed row).
+/// <see cref="Status"/> is the success indicator, since a void step stores no result. A step retries through its job,
+/// so the row counts no attempts. Keyed by its job, as every job satellite is: concurrent steps of in-flight jobs
+/// spread over those jobs' pages.
 /// </summary>
 [DbTable("steps", DisableLockEscalation = true, FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_steps", Columns = ["job_id", "step_name"])]
@@ -58,10 +59,11 @@ internal sealed class StepEntity : IEntity
     public byte[]? Result { get; set; }
 
     /// <summary>
-    /// The execution whose <c>start_job_step</c> inserted the row. Never rewritten, whatever a later execution does to the step.
+    /// The execution whose <c>start_job_step</c> inserted the row, never rewritten whatever a later execution does to the
+    /// step. NULL on the row of an ordinary step, which has no start: its one write stores the success.
     /// </summary>
     [DbColumn("started_execution_number", DbKind.Int64)]
-    public long StartedExecutionNumber { get; init; }
+    public long? StartedExecutionNumber { get; init; }
 
     /// <summary>
     /// The execution whose statement moved the row out of <c>Pending</c>: its success, its failure, or its interruption. NULL

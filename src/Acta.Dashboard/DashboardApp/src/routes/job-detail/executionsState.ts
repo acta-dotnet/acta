@@ -123,9 +123,9 @@ export function withRunningExecution(
   return [running, ...executions];
 }
 
-// Places each step under the execution that began its row, by the number the row keeps, never by its times: one
-// execution can begin a step and a later one record it, and two workers' clocks need not agree. A line runs by first
-// start, then name, since one execution writes every start on it.
+// Places each step under an execution by the numbers its row keeps, never by its times, since two workers' clocks need
+// not agree: an ordinary step under the execution that recorded it, an at-most-once step under the one that started
+// it, which a later one can record. A line runs by the row's first write, then name.
 export function placeSteps(
   steps: Pick<JobStepItem, 'name' | 'status' | 'createdAtUtc' | 'startedExecutionNumber' | 'recordedExecutionNumber' | 'idempotencyKey'>[]
 ): Map<number, ExecutionStep[]> {
@@ -134,16 +134,19 @@ export function placeSteps(
     (a, b) => Date.parse(a.createdAtUtc) - Date.parse(b.createdAtUtc) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
   );
   for (const step of byStart) {
+    const started = step.startedExecutionNumber;
     const recorded = step.recordedExecutionNumber;
+    const under = started ?? recorded;
+    if (under == null) continue;
     const placed: ExecutionStep = {
       name: step.name,
       state: step.status === 'succeeded' ? 'succeeded' : 'started',
-      recordedIn: recorded != null && recorded !== step.startedExecutionNumber ? recorded : null,
+      recordedIn: recorded != null && recorded !== under ? recorded : null,
       idempotencyKey: step.idempotencyKey
     };
-    const line = lines.get(step.startedExecutionNumber);
+    const line = lines.get(under);
     if (line) line.push(placed);
-    else lines.set(step.startedExecutionNumber, [placed]);
+    else lines.set(under, [placed]);
   }
   return lines;
 }

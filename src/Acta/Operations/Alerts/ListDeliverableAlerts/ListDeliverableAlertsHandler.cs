@@ -11,7 +11,7 @@ internal sealed class ListDeliverableAlertsHandler(IDbSession session)
                 {
                     cmd.Add(session.Dialect, ActaSchema.Alert.NamespaceId, query.NamespaceId);
                     cmd.Add(session.Dialect, ActaSchema.Sql.AlertBatchSize, query.BatchSize);
-                    cmd.Add(session.Dialect, ActaSchema.Sql.AlertCursorUtc, query.Cursor.Utc);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.AlertCursorUtc, query.Cursor.CreatedAtUtc);
                     cmd.Add(session.Dialect, ActaSchema.Sql.CursorExecutionNumber, query.Cursor.ExecutionNumber);
                     cmd.Add(session.Dialect, ActaSchema.Sql.CursorEventId, query.Cursor.EventId);
                     cmd.Add(session.Dialect, ActaSchema.Sql.AlertAfterCreatedAtUtc, query.After?.CreatedAtUtc ?? DateTime.UnixEpoch);

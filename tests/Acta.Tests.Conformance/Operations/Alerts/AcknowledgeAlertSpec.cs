@@ -124,7 +124,7 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
         var due = await store.ListDeliverableAlertsAsync(
             Runtime.RegisteredNamespaceIds[TestNamespace],
             50,
-            new AlertsCursor(0L, 0L, 0L),
+            new AlertsCursor(DateTime.MinValue, 0L, 0L),
             after: null,
             ct
         );
@@ -141,7 +141,7 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
         due = await store.ListDeliverableAlertsAsync(
             Runtime.RegisteredNamespaceIds[TestNamespace],
             50,
-            new AlertsCursor(0L, 0L, 0L),
+            new AlertsCursor(DateTime.MinValue, 0L, 0L),
             after: null,
             ct
         );

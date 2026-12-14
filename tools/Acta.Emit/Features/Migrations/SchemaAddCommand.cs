@@ -161,14 +161,7 @@ internal static class MigrationDeltaEmitter
                     $"-- TODO: add the synthetic ck_{table}_{col.Name} 0..255 range constraint for this {col.Kind} column (see the baseline)."
                 );
             }
-            if (col.IsGenerated)
-            {
-                sb.AppendLine(
-                    CultureInfo.InvariantCulture,
-                    $"-- TODO: {table}.{col.Name} is a STORED generated column; SQLite cannot ADD one via ALTER TABLE: rebuild the table by hand for the sqlite migration."
-                );
-            }
-            else if (!col.IsNullable && col.Default == DbDefault.None)
+            if (!col.IsGenerated && !col.IsNullable && col.Default == DbDefault.None)
             {
                 sb.AppendLine(
                     CultureInfo.InvariantCulture,

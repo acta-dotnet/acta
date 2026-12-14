@@ -41,7 +41,7 @@ BEGIN TRY
         event_message, details_format_id, details
     )
     SELECT
-        50 /* EventCode.ScheduleRemoved */, @now, s.namespace_id,
+        38 /* EventCode.ScheduleRemoved */, @now, s.namespace_id,
         3 /* EntityCode.Definition */, s.definition_id,
         s.definition_id, s.tenant_id, NULL,
         'Purged by retention after the schedule was orphaned or its definition retired.',

@@ -71,10 +71,16 @@ public sealed class OutboxScriptColumnsTests
     }
 
     // SQL Server reports a size for a fixed-width type from its value, so only the variable-width ones carry one.
-    private static string Declaration(SqlParameter parameter) =>
-        parameter.SqlDbType is SqlDbType.VarChar or SqlDbType.NVarChar or SqlDbType.VarBinary
-            ? $"{parameter.SqlDbType.ToString().ToLowerInvariant()}({(parameter.Size == -1 ? "max" : parameter.Size)})"
-            : parameter.SqlDbType.ToString().ToLowerInvariant();
+    private static string Declaration(SqlParameter parameter)
+    {
+        var type = parameter.SqlDbType.ToString().ToLowerInvariant();
+        return parameter.SqlDbType switch
+        {
+            SqlDbType.VarChar or SqlDbType.NVarChar or SqlDbType.VarBinary => $"{type}({(parameter.Size == -1 ? "max" : parameter.Size)})",
+            SqlDbType.DateTime2 => $"{type}({parameter.Scale})",
+            _ => type,
+        };
+    }
 
     private static string[] ColumnsOf(string script) =>
         [.. ColumnLinesOf(script).Select(line => line[..line.IndexOf(' ', StringComparison.Ordinal)])];

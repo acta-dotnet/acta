@@ -219,7 +219,7 @@ let keySeq = 0;
 function step(
   name: string,
   status: string,
-  startedExecutionNumber: number,
+  startedExecutionNumber: number | null,
   recordedExecutionNumber: number | null,
   createdAtUtc: string,
   modifiedAtUtc = createdAtUtc
@@ -239,33 +239,33 @@ function lines(steps: JobStepItem[]): Record<number, string> {
   );
 }
 
-test('a step begun and recorded in one execution sits under it, with no mark, and a reused one is not listed again', () => {
+test('a step sits under the execution that recorded it, with no mark, and a reused one is not listed again', () => {
   // Execution 2 replayed book-shipment from its stored result and ran charge-card for the first time.
   assert.deepEqual(
     lines([
-      step('charge-card', 'succeeded', 2, 2, '2026-08-09T08:05:00.010Z', '2026-08-09T08:05:00.020Z'),
-      step('book-shipment', 'succeeded', 1, 1, '2026-08-09T08:00:00.010Z', '2026-08-09T08:00:00.020Z')
+      step('charge-card', 'succeeded', null, 2, '2026-08-09T08:05:00.020Z'),
+      step('book-shipment', 'succeeded', null, 1, '2026-08-09T08:00:00.020Z')
     ]),
     { 1: 'book-shipment ✓', 2: 'charge-card ✓' }
   );
 });
 
-test('a step begun in one execution and recorded in a later one sits under the first, which names the later one', () => {
-  // Execution 1's worker was killed inside send-receipt; execution 2 ran it again and recorded its success.
+test('a step an execution ran and lost sits under the later execution that recorded it', () => {
+  // Execution 1's worker was killed inside send-receipt, which left no row; execution 2 ran it again and recorded it.
   assert.deepEqual(
     lines([
-      step('send-receipt', 'succeeded', 1, 2, '2026-08-09T08:00:00.030Z', '2026-08-09T08:05:00.040Z'),
-      step('charge-card', 'succeeded', 1, 1, '2026-08-09T08:00:00.010Z', '2026-08-09T08:00:00.020Z')
+      step('send-receipt', 'succeeded', null, 2, '2026-08-09T08:05:00.040Z'),
+      step('charge-card', 'succeeded', null, 1, '2026-08-09T08:00:00.020Z')
     ]),
-    { 1: 'charge-card ✓  send-receipt ✓ · recorded in 2' }
+    { 1: 'charge-card ✓', 2: 'send-receipt ✓' }
   );
 });
 
-test('a pending step reads started under the execution that began it, with no mark', () => {
+test('a pending at-most-once step reads started under the execution that began it, with no mark', () => {
   assert.deepEqual(
     lines([
       step('send-receipt', 'pending', 2, null, '2026-08-09T08:05:00.030Z'),
-      step('charge-card', 'succeeded', 1, 1, '2026-08-09T08:00:00.010Z')
+      step('charge-card', 'succeeded', null, 1, '2026-08-09T08:00:00.010Z')
     ]),
     { 1: 'charge-card ✓', 2: 'send-receipt started' }
   );
@@ -283,23 +283,23 @@ test('an at-most-once step that did not succeed is started where it began, never
 });
 
 test('steps are placed by their numbers when the workers\' clocks disagree', () => {
-  // Execution 1's worker ran ten minutes ahead of execution 2's, so its start, and the step it began and execution 2
-  // recorded, read later than everything execution 2 wrote.
+  // Execution 1's worker ran ten minutes ahead of execution 2's, so its step, and the at-most-once step it began and
+  // execution 2 recorded, read later than everything execution 2 wrote.
   assert.deepEqual(
     lines([
-      step('charge-card', 'succeeded', 1, 1, '2026-08-09T08:10:00.010Z'),
-      step('send-receipt', 'succeeded', 1, 2, '2026-08-09T08:10:00.030Z', '2026-08-09T08:05:00.040Z'),
-      step('archive-order', 'succeeded', 2, 2, '2026-08-09T08:05:00.050Z')
+      step('charge-card', 'succeeded', null, 1, '2026-08-09T08:10:00.010Z'),
+      step('notify-carrier', 'interrupted', 1, 2, '2026-08-09T08:10:00.030Z', '2026-08-09T08:05:00.040Z'),
+      step('archive-order', 'succeeded', null, 2, '2026-08-09T08:05:00.050Z')
     ]),
-    { 1: 'charge-card ✓  send-receipt ✓ · recorded in 2', 2: 'archive-order ✓' }
+    { 1: 'charge-card ✓  notify-carrier started · recorded in 2', 2: 'archive-order ✓' }
   );
 });
 
-test('a line runs by first start, then name, and each step keeps its idempotency key', () => {
+test('a line runs by first write, then name, and each step keeps its idempotency key', () => {
   const steps = [
-    step('b-step', 'succeeded', 1, 1, '2026-08-09T07:59:59.950Z', '2026-08-09T08:00:00.000Z'),
-    step('a-step', 'succeeded', 1, 1, '2026-08-09T07:59:59.950Z'),
-    step('first', 'succeeded', 1, 1, '2026-08-09T07:59:59.920Z')
+    step('b-step', 'succeeded', null, 1, '2026-08-09T07:59:59.950Z', '2026-08-09T08:00:00.000Z'),
+    step('a-step', 'succeeded', null, 1, '2026-08-09T07:59:59.950Z'),
+    step('first', 'succeeded', null, 1, '2026-08-09T07:59:59.920Z')
   ];
   assert.deepEqual(lines(steps), { 1: 'first ✓  a-step ✓  b-step ✓' });
   assert.deepEqual(

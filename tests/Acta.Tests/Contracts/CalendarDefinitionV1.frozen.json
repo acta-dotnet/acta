@@ -22,7 +22,7 @@
         { "from": "2027-01-18", "to": "2027-01-19" }
       ]
     },
-    "contentHash": "490E3C2005D8F8C317BA9BBACCB8FBAAE805FDBD669BA68605D5F8D4CC9532F2",
+    "contentHash": "490e3c2005d8f8c317ba9bbaccb8fbaae805fdbd669ba68605d5f8d4cc9532f2",
     "first": [
       "2027-01-04T08:00:00Z/2027-01-04T11:00:00Z",
       "2027-01-04T12:00:00Z/2027-01-04T16:00:00Z",
@@ -49,7 +49,7 @@
         }
       ]
     },
-    "contentHash": "D01B93419B3EB3D7312498E53BC7BE8DE43F26C7E29CB77CE09B97814FF34C78",
+    "contentHash": "d01b93419b3eb3d7312498e53bc7be8de43f26c7e29cb77ce09b97814ff34c78",
     "first": [
       "2027-01-04T08:00:00Z/2027-01-04T15:00:00Z",
       "2027-01-11T08:00:00Z/2027-01-11T15:00:00Z",
@@ -76,7 +76,7 @@
         }
       ]
     },
-    "contentHash": "E0454DF7A319DF1ABDD56E258E4AD4CB99DCCB25A565FF04FC52E101034D6EAD",
+    "contentHash": "e0454df7a319df1abdd56e258e4ad4cb99dccb25a565ff04fc52e101034d6ead",
     "first": [
       "2027-01-04T11:00:00Z/2027-01-04T12:00:00Z",
       "2027-01-11T11:00:00Z/2027-01-11T12:00:00Z",
@@ -101,7 +101,7 @@
         "weekly": [{ "days": ["Monday"], "windows": [["12:00", "13:00"]] }]
       }
     },
-    "contentHash": "9E1BE2CC4B43D98F143E94D93C6CAFCF3A89E296E1D06CFD706B1A8AC0A6F37B",
+    "contentHash": "9e1be2cc4b43d98f143e94d93c6cafcf3a89e296e1d06cfd706b1a8ac0a6f37b",
     "first": [
       "2027-01-04T11:00:00Z/2027-01-04T12:00:00Z",
       "2027-01-04T13:00:00Z/2027-01-04T15:00:00Z",
@@ -124,7 +124,7 @@
         "2027-01-06": []
       }
     },
-    "contentHash": "1D7C6988C00504718C7E7B23A608191D6314B3D3C5A3C39C0700CEC0D7E86A7B",
+    "contentHash": "1d7c6988c00504718c7e7b23a608191d6314b3d3c5a3c39c0700cec0d7e86a7b",
     "first": [
       "2027-01-04T22:00:00Z/2027-01-05T06:00:00Z",
       "2027-01-05T22:00:00Z/2027-01-06T00:00:00Z",
@@ -146,7 +146,7 @@
         "2027-04-15T16:00:30"
       ]
     },
-    "contentHash": "6197B50BEBDA7C47D653D77C7197700E781B0960C92581579E54D6C4EBCC92D8",
+    "contentHash": "6197b50bebda7c47d653d77c7197700e781b0960c92581579e54d6c4ebcc92d8",
     "first": [
       "2027-01-15T16:00:00Z",
       "2027-03-15T15:00:00Z",
@@ -165,7 +165,7 @@
       "days": ["Monday", "Wednesday"],
       "excludedDates": ["2027-01-06"]
     },
-    "contentHash": "341421648AA11559F3C1298074DCDA2DF0D2668DE4155F4EA6D60AE1812C7160",
+    "contentHash": "341421648aa11559f3c1298074dcda2df0d2668de4155f4ea6d60ae1812c7160",
     "first": [
       "2027-01-04T09:00:00Z",
       "2027-01-04T17:30:15Z",
@@ -187,7 +187,7 @@
       "holidays": ["2027-01-27"],
       "time": "08:00"
     },
-    "contentHash": "E9F163B04D51E66789107FF6DD34332CCC46EC798FACB4AA57204CF33D9340C1",
+    "contentHash": "e9f163b04d51e66789107ff6dd34332ccc46ec798facb4aa57204cf33d9340c1",
     "first": [
       "2027-01-25T08:00:00Z",
       "2027-02-23T08:00:00Z",
@@ -212,7 +212,7 @@
         ]
       }
     },
-    "contentHash": "B3472CE1F1E0CCF97C1CB9ABE7120DE8C14CBB6BE7DBB286CE7D59111F9D6B69",
+    "contentHash": "b3472ce1f1e0ccf97c1cb9abe7120de8c14cbb6be7dbb286ce7d59111f9d6b69",
     "first": [
       "2027-01-04T08:00:00Z",
       "2027-01-04T12:00:00Z",
@@ -239,7 +239,7 @@
         }
       ]
     },
-    "contentHash": "D7E9ABC808A90595174BCF71AF77EB2C015F9A376BED9F065DE43095A01A43AD",
+    "contentHash": "d7e9abc808a90595174bcf71af77eb2c015f9a376bed9f065de43095a01a43ad",
     "first": [
       "2027-01-04T09:00:00Z",
       "2027-01-04T10:00:00Z",
@@ -257,7 +257,7 @@
       "times": ["02:30"],
       "days": ["Sunday"]
     },
-    "contentHash": "FBFEB2C2DAC9DF57B3D36DD80EAB2CB2C5A5AC6E4658528430C6C96EDA86FE6B",
+    "contentHash": "fbfeb2c2dac9df57b3d36dd80eab2cb2c5a5ac6e4658528430c6c96eda86fe6b",
     "first": [
       "2027-03-21T01:30:00Z",
       "2027-03-28T01:00:00Z",

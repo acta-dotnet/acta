@@ -203,7 +203,7 @@ BEGIN
             details_format_id,
             details)
         VALUES (
-            23 /* EventCode.JobSignalRaised */,
+            22 /* EventCode.JobSignalRaised */,
             v_now,
             v_namespace_id,
             4 /* EntityCode.Job */,
@@ -244,7 +244,7 @@ BEGIN
                 details_format_id,
                 details)
             VALUES (
-                21 /* EventCode.JobResumed */,
+                20 /* EventCode.JobResumed */,
                 v_now,
                 v_namespace_id,
                 4 /* EntityCode.Job */,

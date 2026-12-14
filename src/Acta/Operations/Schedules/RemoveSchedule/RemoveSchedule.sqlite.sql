@@ -26,7 +26,7 @@ INSERT INTO {{schema}}.events (
     event_message, actor, details_format_id, details
 )
 SELECT
-    50 /* EventCode.ScheduleRemoved */, {{now}}, t.namespace_id,
+    38 /* EventCode.ScheduleRemoved */, {{now}}, t.namespace_id,
     CASE WHEN t.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
     COALESCE(t.job_id, t.definition_id),
     t.definition_id, t.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),

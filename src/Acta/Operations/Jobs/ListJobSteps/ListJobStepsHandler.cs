@@ -47,7 +47,10 @@ internal sealed class ListJobStepsHandler(GetJobIdHandler getJobId, IDbSession s
     }
 }
 
-/// <summary>Flat <c>steps</c> row for the job read surface, in SELECT order, with the ref of the job the step belongs to.</summary>
+/// <summary>
+/// Flat <c>steps</c> row for the job read surface, in SELECT order, with the ref and the reset count of the job the step
+/// belongs to.
+/// </summary>
 [DbProjection]
 internal sealed class ListJobStepsRow
 {
@@ -56,9 +59,10 @@ internal sealed class ListJobStepsRow
     public readonly string? FailureMessage;
     public readonly DateTime CreatedAtUtc;
     public readonly DateTime ModifiedAtUtc;
-    public readonly long StartedExecutionNumber;
+    public readonly long? StartedExecutionNumber;
     public readonly long? RecordedExecutionNumber;
     public readonly JobRef JobRef;
+    public readonly long ResetCount;
 
     public ListJobStepsRow(
         string Name,
@@ -66,9 +70,10 @@ internal sealed class ListJobStepsRow
         string? FailureMessage,
         DateTime CreatedAtUtc,
         DateTime ModifiedAtUtc,
-        long StartedExecutionNumber,
+        long? StartedExecutionNumber,
         long? RecordedExecutionNumber,
-        JobRef JobRef
+        JobRef JobRef,
+        long ResetCount
     )
     {
         this.Name = Name;
@@ -79,6 +84,7 @@ internal sealed class ListJobStepsRow
         this.StartedExecutionNumber = StartedExecutionNumber;
         this.RecordedExecutionNumber = RecordedExecutionNumber;
         this.JobRef = JobRef;
+        this.ResetCount = ResetCount;
     }
 
     public ListJobStepsItem ToItem() =>
@@ -90,6 +96,6 @@ internal sealed class ListJobStepsRow
             ModifiedAtUtc,
             StartedExecutionNumber,
             RecordedExecutionNumber,
-            new StepContext(Name, JobRef, StartedExecutionNumber).IdempotencyKey
+            new StepContext(Name, JobRef, ResetCount, StartedExecutionNumber ?? 0).IdempotencyKey
         );
 }

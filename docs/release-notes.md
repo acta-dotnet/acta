@@ -12,7 +12,9 @@ rc.17 re-cuts the baseline once more on the way to 1.0.0, which freezes the data
 
 **Remove `Acta.Redis`**: the package is gone. Delete its package reference and the `UseRedisWakeup(...)` call. A worker learns of a job another process enqueued at its next poll, at most `JobsOptions.Advanced.SafetyPollInterval` later (1 second by default, 100 ms at the lowest); an enqueue in the worker's own process still wakes it at once. The public `IWorkerWakeup` interface stays.
 
-**On SQL Server, recreate a producer's outbox table**: its three key columns (`idempotency_key`, `correlation_key`, `concurrency_key`) are `nvarchar` where an earlier candidate's were `varchar`, which would store a key outside the database's code page with `?` in place of its characters. Drain the outbox, drop the table and create it again with `SqlServerMigrations.ApplyOutboxAsync` or the script `CreateOutboxScript` returns. The PostgreSQL and SQLite outbox tables are unchanged.
+**On SQL Server, recreate a producer's outbox table**: its three key columns (`idempotency_key`, `correlation_key`, `concurrency_key`) are `nvarchar` where an earlier candidate's were `varchar`, which would store a key outside the database's code page with `?` in place of its characters; `correlation_key` compares exactly, and the instants are `datetime2(3)`, both as the ledger's are. Drain the outbox, drop the table and create it again with `SqlServerMigrations.ApplyOutboxAsync` or the script `CreateOutboxScript` returns. The PostgreSQL and SQLite outbox tables are unchanged.
+
+**Match the new occurrence key in SQL of your own**: a scheduled occurrence's key ends in the occurrence in UTC as ISO 8601, `sys.occurrence.{hash}.2026-11-26T02:00:00.0000000Z`. It ended in .NET ticks.
 
 **Read a job tree's events job by job**: the events list no longer filters by lineage root. `ListEventsQuery.LineageRoot` and the `lineageRootJobRef` query parameter of `GET /v1/events` are removed, with the index on `events` that served them, which every job event wrote. `ListEventsQuery.Job` (`jobRef`) reads one job's timeline and `ListJobsQuery.Parent` (`parentJobRef`) lists a job's children. Every event still returns its `lineageRootJobRef`, and `events_view` keeps `lineage_root_job_id`, which no index leads with.
 
@@ -52,6 +54,10 @@ rc.17 re-cuts the baseline once more on the way to 1.0.0, which freezes the data
 
 **Catch `OutboxSourceNotLocalException` around `IJobs.Outbox.ListQuarantinedAsync`**: on a host that registered no outbox relay for the namespace the listing throws the new `OutboxSourceNotLocalException`, an `ActaException`, where it threw `InvalidOperationException`. `GET /outbox/{jobNamespace}/quarantined` answers 409 for that alone: any other fault of the listing is a server error, where it was a 409 that carried the exception's text.
 
+**Read a step's `StartedExecutionNumber` as nullable, and expect no row for an ordinary step that has not succeeded**: an ordinary step is stored once, when it succeeds, so `ListJobStepsItem.StartedExecutionNumber` is `long?`, `startedExecutionNumber` of `GET /jobs/{jobRef}/steps` can be null, and `steps_view.started_execution_number` can be NULL. It is set for an at-most-once step, which is still written when it starts, and null for an ordinary one, whose `RecordedExecutionNumber` names the execution that stored it. A step list no longer shows an ordinary step as `pending` while its body runs, after its body threw, or while it waits: the step appears when it has succeeded.
+
+**Keep handler alert keys out of `sys.` and `auto:`**: `ctx.AlertAsync` and `ctx.ResolveAlertAsync` throw `ArgumentException` for a deduplication key that starts with either, which Acta's own alerts hold. Such a key folded into, or closed, an alert Acta keeps. `AlertAsync` also refuses a severity that is `Unspecified` or no defined value.
+
 **Do not pass `JobPayload.None` to `UpdateInputAsync`**: it throws `ArgumentException`. The update was stored, the job's handler then had no input to read, and no later update could give it one.
 
 ### Additions
@@ -90,7 +96,9 @@ rc.17 re-cuts the baseline once more on the way to 1.0.0, which freezes the data
   - `UseActa()` batches multiple jobs staged in one `SaveChangesAsync()` into contiguous FIFO collision-free `EnqueueJobsAsync` waves, preserving RC16 same-save idempotency deduplication and batch row/payload ceilings.
   - `UseActaOutbox()` resolves `IJobPayloadSerializerRegistry` from DI so Native AOT JSON contexts and custom payload formats work seamlessly in outbox producers.
 - **Runtime engine performance and hardening:**
-  - Added opt-in worker prefetch (`JobsOptions.Advanced.PrefetchSlots`, defaulting to `0` so workers never over-claim beyond free executors by default; configurable up to `64` with stale hand-back and idle sweep), a lock-free O(1) in-flight job counter, timer-free `Task.Yield()` burst coalescing in `WorkerFinalizer` (zero `Task.Delay` timers), lightweight `AsyncWakeSignal`-based `InProcessWakeup`, unkeyed enqueue coalescing with provider-aware writer caps (keeping keyed enqueues isolated outside the batcher), lazy per-job deadline timers, zero-boxing row projections, chunked execution-fenced batched `MapAsync` child fan-out (`enqueue_jobs` parent execution fencing across PostgreSQL, SQL Server, and SQLite), execution-fenced single-seek replay preloads (`ListSucceededJobSteps`, `ListJobChildLatches`), and batched event retention sweeps.
+  - An ordinary step is one database write, the one that stores its success; it was two, a start and a record. A later execution still reads the job's steps once before its first step and answers the recorded ones from that read. An at-most-once step keeps its start and its record.
+  - A step's idempotency key is made from the job's UUID, the step's name and the count of the job's state resets, and for an at-most-once step also from the execution that started it. `ctx.ResetStateAsync` adds one to the count, kept as a `sys.reset` checkpoint of the new kind `reset` (70) that no read of a job's checkpoints lists, so every step after a reset has a new key, the same step in the same execution included; that step kept its key before.
+  - Added opt-in worker prefetch (`JobsOptions.Advanced.PrefetchSlots`, defaulting to `0` so workers never over-claim beyond free executors by default; configurable up to `64` with stale hand-back and idle sweep), a lock-free O(1) in-flight job counter, timer-free `Task.Yield()` burst coalescing in `WorkerFinalizer` (zero `Task.Delay` timers), lightweight `AsyncWakeSignal`-based `InProcessWakeup`, unkeyed enqueue coalescing with provider-aware writer caps (keeping keyed enqueues isolated outside the batcher), lazy per-job deadline timers, zero-boxing row projections, chunked execution-fenced batched `MapAsync` child fan-out (`enqueue_jobs` parent execution fencing across PostgreSQL, SQL Server, and SQLite), execution-fenced single-seek replay preloads (`GetJobStepState`, `ListJobChildLatches`), and batched event retention sweeps.
   - Unified `jobs_state -> jobs -> alerts` lock ordering across `RaiseAlert` and `AcquireLock`, and added 64-level JSON nesting-depth validation at the HTTP ingress boundary.
   - `JobsOptions.Advanced.SafetyPollInterval` accepts values down to 100 ms; the floor was 1 second. A worker that shares no wakeup with the process that enqueues finds new work at its next poll, so a shorter poll picks it up sooner and asks the database that much more often when idle. The default stays 1 second, and a failed claim or admission pass still waits at least a second before it tries again.
 - **Database provider optimizations:**
@@ -119,9 +127,27 @@ rc.17 re-cuts the baseline once more on the way to 1.0.0, which freezes the data
 - The build reads the durable names recorded by a method of an object constructed with the context: a helper method of a handler that takes `JobContext` in its constructor, or of a service built with it. It read only the methods handed the context as an argument, so those names were missing from the definition's manifest and a deploy reported nothing when one was removed.
 - A `subtraction` calendar whose `minus` is closed for good cuts nothing. It was closed itself, where a `union` passes over such a part.
 - The outbox quarantine alert is delivered again every `AlertReminderInterval` while the source holds quarantined rows. It was sent once, as a `manual` alert. It has the new kind `condition` (`AlertKindCode.Condition`, 50), for a state Acta watches and resolves itself; no recovery of the watching job closes such an alert.
+- Every operator view lists its columns in its table's order. `calendars_view` shows the calendar's definition (`definition_text`), `jobs_view` the job's event recording level, and `schedules_view` the anchor of an interval (`interval_anchor_at_utc`).
+- `jobs migrate` and `schema-pg.sql` install into a PostgreSQL schema a DBA made, by a login without the `CREATE` right on the database. `CREATE SCHEMA IF NOT EXISTS` asked for that right even where the schema existed.
+- On SQL Server, a schedule bound to a calendar matches the calendar's name exactly in every calendar operation. `schedules.expression` compared names without regard to case in a database with such a collation.
+- A calendar's content hash is lower-case hex, as every other stored hash is.
+- A handler's alert that repeats under its deduplication key at a higher severity is sent again, with a fresh delivery budget. The open alert took the new severity and was not sent, so a warning that turned critical reached nobody before the daily reminder.
+- Acta reads and writes the values of its own jobs, and a group wait's deadline, with its own JSON, whatever serializer the application registers. A custom naming policy changed the stored member names, and a Native AOT serializer with no metadata for those types failed the alert and retention jobs. The outbox summary and the parked outbox command are camelCase, as all other stored JSON is. The instants in these values are ISO 8601 UTC, named for the column each is compared with (`createdAtUtc`, `retentionUntilUtc`); they were .NET ticks, which nobody could read or write by hand.
+- The event of a failed attempt names the step or the signal that failed it in its details (`step`, `signal`). A restart reads the signal from there. It read it out of the English message.
+- A schedule whose expiry pauses it is not paused again by the occurrences its resume, or its timed pause's end, was to pass over: not when the job was still busy at the pause's end under `Skip`, and not when a changed calendar moved the schedule's next occurrence.
+- A deploy refused because a declared schedule has no next occurrence, as under a calendar closed for good, names the schedule and its job.
+- The health check does not read Degraded for a schedule that is late only because its own earlier job has not finished.
+- A job whose lease is lost while its setup repeats a failing read goes back to the queue uncharged. The setup repeated the read until the worker stopped, and the job held an executor.
+- A failed step is recorded when the attempt is cancelled as its body throws, as a successful one is. An at-most-once step was left `pending`, so its next execution read it as interrupted and lost the reason.
+- An outbox requeue or discard over many quarantined rows moves them in batches. One statement moved them all, and a large enough quarantine outlasted the command timeout on every pass.
+- With `PrefetchSlots` set, a job claimed for an executor that is free but whose last result is still being written is not handed back unrun as prefetched.
+- On SQL Server, a schema install or migration that loses a deadlock runs again. It failed the deploy.
+- A Slack alert escapes its runbook link, and the transport renews its connections, so it follows a change of the endpoint's address.
+- A rate limit's check for one shared rate passes over retired definitions. A retired one refused a new job on its meter, with an error that named an override that did not exist.
 - `definitions_view` shows a definition's tenant requirement, lane, default input, display name and description, and lists `manifest` and `input_template_json` after `result_format_name`, where the table has them. It showed none of the first five, and the last two came last.
 - On SQL Server, a lease renewal answers each execution a worker holds by its own execution number. A worker that held two attempts of one job could be told for one heartbeat that the stale one was renewed.
 - With `Acta.EntityFrameworkCore`, the context's transaction refuses a rollback to a savepoint with `InvalidOperationException` once a save has written staged jobs into it. The rollback undid the jobs' rows while Acta took them as written: the commit succeeded and `StagedJob.Ref` named a job that did not exist.
+- On SQL Server with `READ_COMMITTED_SNAPSHOT` off, three writes take a job's state row before its `jobs` row, as every other write does: a deploy's schedule registration and a definition override, for a recurring job's slot, and an enqueue that names parent jobs from outside a handler, which also locks the parents in id order. Each could hold the `jobs` row while it waited for the state row, and deadlock with a write that held the two the other way round; the server broke the deadlock and the write repeated or failed.
 
 ### Evidence
 
@@ -396,8 +422,9 @@ Tagged 2026-11-18. rc.14 gives every persisted code its final name and id before
 | alert delivery status | `retry-after` | `retrying` |
 | schedule evaluation status | `evaluation-error` | `failing` |
 | checkpoint kind | `child-latch` | `child` |
+| alert profile | `sys-critical` | `critical` |
 
-The C# members follow: `EventCode.JobInputUpdated`, `ScheduleFullBehaviorCode.Skip`, `OverdueDecisionCode.Skip`, `ScheduleExpireActionCode.Continue`, `FiringFailurePolicyCode.Pause`, `AlertProfileCode.OnFinalFailure`, `AlertDeliveryStatusCode.Retrying`, `ScheduleEvaluationStatusCode.Failing` and `CheckpointKindCode.Child`. What each does is unchanged: an expired occurrence is skipped under either expire action, and `Continue` and `Pause` say what the schedule does next.
+The C# members follow: `EventCode.JobInputUpdated`, `ScheduleFullBehaviorCode.Skip`, `OverdueDecisionCode.Skip`, `ScheduleExpireActionCode.Continue`, `FiringFailurePolicyCode.Pause`, `AlertProfileCode.OnFinalFailure`, `AlertProfileCode.Critical`, `AlertDeliveryStatusCode.Retrying`, `ScheduleEvaluationStatusCode.Failing` and `CheckpointKindCode.Child`. What each does is unchanged: an expired occurrence is skipped under either expire action, and `Continue` and `Pause` say what the schedule does next.
 
 **Rename `DefinitionTenantRequirementCode` to `TenantRequirementCode`**, in C# and in a client generated from the OpenAPI document, whose schema carries the name. Five code kinds lose their `job-` prefix with it and read `checkpoint-kind`, `checkpoint-status`, `definition-status`, `step-status` and `tenant-requirement`.
 
@@ -430,7 +457,7 @@ The C# members follow: `EventCode.JobInputUpdated`, `ScheduleFullBehaviorCode.Sk
 | Family | Ids |
 |---|---|
 | `JobPriorityCode` | `bulk` 10 (was 0), `critical` 90 (was 85) |
-| `AlertProfileCode` | `none` 10, `on-failure` 20, `info` 30, `on-final-failure` 40, `sys-critical` 50 (each was ten lower) |
+| `AlertProfileCode` | `none` 10, `on-failure` 20, `info` 30, `on-final-failure` 40, `critical` 50 (each was ten lower) |
 | `TenantRequirementCode` | `optional` 10, `required` 20, `forbidden` 30 (each was ten lower) |
 | `CheckpointStatusCode` | `succeeded` 100, `set` 110, `consumed` 120, `expired` 150, `failed` 200, `cancelled` 220 |
 | `AlertDeliveryStatusCode` | `suppressed` 150 (was 30) |
@@ -438,7 +465,7 @@ The C# members follow: `EventCode.JobInputUpdated`, `ScheduleFullBehaviorCode.Sk
 | `ScheduleStatusCode` | `orphaned` 240 (was 230) |
 | `MisfireStrategyCode` | `skip` 10, `catch-up-once` 20 (they changed places) |
 | `EntityCode` | 1 to 7, in code order |
-| `EventCode` | 1 to 48, in code order; a new event takes the next id |
+| `EventCode` | 1 to 49, in code order; a new event takes the next id |
 
 ### Additions
 

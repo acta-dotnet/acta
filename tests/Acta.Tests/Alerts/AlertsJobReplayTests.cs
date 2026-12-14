@@ -82,7 +82,6 @@ public sealed class AlertsJobReplayTests
                         .OrderBy(e => Skip(e).VariableName, StringComparer.Ordinal)
                         .Select(e => new GetAlertFloorRow(
                             Skip(e).VariableName,
-                            JobPayloadFormat.Json.Id,
                             JobPayload.Json(Skip(e).Record("test-ns", "invalid-event", "ArgumentException", "staged")).Data.ToArray()
                         ))
                         .ToArray();
@@ -103,7 +102,7 @@ public sealed class AlertsJobReplayTests
             }
         });
 
-    private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc.Ticks, e.ExecutionNumber);
+    private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc, e.ExecutionNumber);
 
     private static AlertableEvent Event(long id, AlertProfileCode profile) =>
         new(

@@ -92,8 +92,9 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-wait", JobPayload.None), ct);
 
+        // The step is written once, when it succeeds, so a body that suspends leaves no row.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(StepStatusCode.Pending, (await ReadStepsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Empty(await ReadStepsAsync(enqueued.JobId, ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "approval", JobPayload.None, ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));

@@ -218,24 +218,37 @@ internal sealed class OutboxRelay(
     {
         var verdicts = new List<GroupVerdict>();
         var valid = new List<(EnqueueJobRequest Request, OutboxGroup Group)>();
-        foreach (var (group, mismatched) in Coalesce(claimed).Select(SplitTenantMismatches))
+        foreach (var coalesced in Coalesce(claimed))
         {
-            if (mismatched is not null)
+            // The next row stands in for a malformed representative, so a malformed row is quarantined alone.
+            var rows = coalesced.Rows;
+            while (rows.Count > 0)
             {
-                verdicts.Add(new GroupVerdict(mismatched, GroupVerdictKind.Rejected, TenantMismatchMessage));
-            }
+                var representative = rows[0];
+                EnqueueJobRequest request;
+                try
+                {
+                    request = OutboxRequestReconstruction.ToRequest(representative, options.MaxInlinePayloadBytes, _maxJsonDepth);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Reconstruction does no I/O, so any throw is deterministic for this row: quarantine the row
+                    // instead of failing the batch, which the claim order would hand back every tick.
+                    verdicts.Add(
+                        new GroupVerdict(new OutboxGroup(representative, [representative]), GroupVerdictKind.Malformed, ex.Message)
+                    );
+                    rows = [.. rows.Skip(1)];
+                    continue;
+                }
 
-            try
-            {
-                valid.Add(
-                    (OutboxRequestReconstruction.ToRequest(group.Representative, options.MaxInlinePayloadBytes, _maxJsonDepth), group)
-                );
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // Reconstruction does no I/O, so any throw is deterministic for this row: quarantine the row
-                // instead of failing the batch, which the claim order would hand back every tick.
-                verdicts.Add(new GroupVerdict(group, GroupVerdictKind.Malformed, ex.Message));
+                // Tenants are compared with the row whose job the members join, never with one quarantined above.
+                var (group, mismatched) = SplitTenantMismatches(new OutboxGroup(representative, rows));
+                if (mismatched is not null)
+                {
+                    verdicts.Add(new GroupVerdict(mismatched, GroupVerdictKind.Rejected, TenantMismatchMessage));
+                }
+                valid.Add((request, group));
+                break;
             }
         }
 

@@ -12,7 +12,7 @@ public static class SqlServerMigrations
     /// separate tool; it deploys nothing, so the database gets its ledger row at its first deploy.
     /// </summary>
     public static Task<IReadOnlyList<string>> ApplyAsync(string connectionString, string schema = "acta", CancellationToken ct = default) =>
-        SqlServerSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, ct);
+        SqlServerSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, new SqlProviderOptions().Advanced.DeadlockRetryAttempts, ct);
 
     /// <summary>
     /// Creates the outbox table in the producer's database when it is missing, or repairs missing outbox indexes and
@@ -67,21 +67,21 @@ public static class SqlServerMigrations
                 input_format_id tinyint NOT NULL,
                 input varbinary(max) NULL,
                 idempotency_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-                correlation_key nvarchar(64) NULL,
+                correlation_key nvarchar(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 concurrency_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 lane_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 job_priority_code tinyint NULL,
-                next_run_at_utc datetime2 NULL,
+                next_run_at_utc datetime2(3) NULL,
                 delay_seconds int NULL,
                 tenant_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 meta nvarchar(max) NULL,
                 failure_message nvarchar(512) NULL,
-                created_at_utc datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                created_at_utc datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
                 outbox_status_code tinyint NOT NULL DEFAULT 10,
                 failure_count int NOT NULL DEFAULT 0,
-                next_attempt_at_utc datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                next_attempt_at_utc datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
                 claim_token uniqueidentifier NULL,
-                claim_until_utc datetime2 NULL,
+                claim_until_utc datetime2(3) NULL,
                 CONSTRAINT pk_{table} PRIMARY KEY (id),
                 CONSTRAINT uq_{table}_job_ref UNIQUE (job_ref),
                 CONSTRAINT ck_{table}_payload_pair CHECK (

@@ -1,9 +1,11 @@
 using System.Data;
+using System.Data.Common;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace Acta.Postgres;
 
@@ -257,16 +259,43 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                     await set.ExecuteNonQueryAsync(token);
                 },
                 CommitAsStatement: true,
-                VerifyAfterCommit: true
+                VerifyAfterCommit: true,
+                CreateSchemaAsync: (transaction, schema, token) => CreateSchemaAsync(connection, transaction, schema, token)
             ),
             PostgresServer.PostgreSql => new(
                 IsolationLevel.Unspecified,
                 PrepareAsync: null,
                 CommitAsStatement: true,
+                CreateSchemaAsync: (transaction, schema, token) => CreateSchemaAsync(connection, transaction, schema, token),
                 FinishAsync: (schema, token) => ApplyNativeSettingsAsync(connection, schema, token)
             ),
-            _ => new(IsolationLevel.Unspecified, PrepareAsync: null, CommitAsStatement: true),
+            _ => new(
+                IsolationLevel.Unspecified,
+                PrepareAsync: null,
+                CommitAsStatement: true,
+                CreateSchemaAsync: (transaction, schema, token) => CreateSchemaAsync(connection, transaction, schema, token)
+            ),
         };
+
+    /// <summary>
+    /// Creates the schema when it is missing. CREATE SCHEMA IF NOT EXISTS asks for the CREATE right on the database even
+    /// where the schema exists, which a role that installs into a schema a DBA made does not hold.
+    /// </summary>
+    private static async Task CreateSchemaAsync(NpgsqlConnection connection, DbTransaction transaction, string schema, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT to_regnamespace(@schema) IS NULL", connection, (NpgsqlTransaction)transaction)
+        {
+            CommandTimeout = SchemaMigrations.CommandTimeoutSeconds,
+        };
+        cmd.Parameters.Add(new NpgsqlParameter("schema", NpgsqlDbType.Text) { Value = schema });
+        if (!(bool)(await cmd.ExecuteScalarAsync(ct))!)
+        {
+            return;
+        }
+        cmd.Parameters.Clear();
+        cmd.CommandText = $"CREATE SCHEMA {schema}";
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
 
     /// <summary>The server that answers <paramref name="version"/> to <c>SELECT version()</c>.</summary>
     internal static PostgresServer ServerOf(string version) =>

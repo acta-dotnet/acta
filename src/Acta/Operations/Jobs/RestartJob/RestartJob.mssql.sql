@@ -278,9 +278,8 @@ BEGIN TRY
                 AND @recharged > 0;
         END;
 
-    -- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out
-    -- and the signal between the first quotes of its message ("The wait for signal 'name' ..."). A timeout the handler
-    -- went past ended nothing, so its expiry stays.
+    -- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out,
+    -- and the event's details name the signal. A timeout the handler went past ended nothing, so its expiry stays.
     IF @from_status IN (200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
         DELETE e
         FROM {{schema}}.checkpoints AS e WITH (FORCESEEK)
@@ -290,26 +289,22 @@ BEGIN TRY
             AND e.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
             AND e.checkpoint_name = (
                 SELECT TOP (1)
-                    CASE
-                        WHEN CHARINDEX('''', f.event_message, CHARINDEX('''', f.event_message) + 1) > CHARINDEX('''', f.event_message) + 1
-                            THEN SUBSTRING(
-                                f.event_message,
-                                CHARINDEX('''', f.event_message) + 1,
-                                CHARINDEX('''', f.event_message, CHARINDEX('''', f.event_message) + 1) - CHARINDEX('''', f.event_message) - 1
-                            ) COLLATE Latin1_General_100_BIN2_UTF8
-                    END
+                    CAST(JSON_VALUE(d.details, '$.signal') AS VARCHAR(128)) COLLATE Latin1_General_100_BIN2_UTF8
                 FROM {{schema}}.events AS f
                 JOIN {{schema}}.jobs_state AS r ON r.job_id = f.entity_id
+                -- Read as UTF-8, as jobs_view reads a payload: in a multi-byte code page another fact's text can end the JSON early.
+                CROSS APPLY (
+                    SELECT ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE Latin1_General_100_BIN2_UTF8, f.details) AS details
+                ) AS d
                 WHERE
                     f.entity_code = 4 /* EntityCode.Job */
                     AND f.entity_id = @p_job_id
                     AND f.event_code IN (13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
                     AND f.execution_number = r.execution_number
-                    -- Read as UTF-8, as jobs_view reads a payload: in a multi-byte code page another fact's text can end the JSON early.
-                    AND JSON_VALUE(
-                        ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE Latin1_General_100_BIN2_UTF8, f.details), '$.reason'
-                    ) = 'wait-timed-out'
-                    AND f.event_message LIKE 'The wait for signal ''%'
+                    -- Details of another format are not JSON, and reading them as JSON would fail the restart.
+                    AND CASE
+                        WHEN f.details_format_id = 1 /* JobPayloadFormat.Json */ THEN JSON_VALUE(d.details, '$.reason')
+                    END = 'wait-timed-out'
                 ORDER BY f.created_at_utc DESC, f.event_id DESC
             );
 
@@ -375,7 +370,7 @@ BEGIN TRY
         event_message, actor, details_format_id, details
     )
     VALUES (
-        20 /* EventCode.JobRestarted */, @now, @namespace_id,
+        19 /* EventCode.JobRestarted */, @now, @namespace_id,
         4 /* EntityCode.Job */, @p_job_id,
         @definition_id, @tenant_id, @lineage_root_job_id,
         @execution_number,

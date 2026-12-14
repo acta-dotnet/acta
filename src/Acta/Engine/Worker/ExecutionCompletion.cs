@@ -6,6 +6,12 @@ internal sealed record ExecutionCompletion(CompletionKind Outcome)
     /// <summary>Why the attempt ended as it did, from the <see cref="EventReason"/> vocabulary; null when nothing needs saying.</summary>
     public string? Reason { get; init; }
 
+    /// <summary>
+    /// What the failure names beside its reason, as JSON members to append after it: the signal whose wait timed out, which
+    /// a restart reads, and the step that failed. Names only, so the text needs no escaping.
+    /// </summary>
+    public string? ReasonFacts { get; init; }
+
     public string? ReasonMessage { get; init; }
 
     public byte ResultFormatId { get; init; }

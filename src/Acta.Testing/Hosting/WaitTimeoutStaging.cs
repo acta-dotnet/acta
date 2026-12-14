@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace Acta.Testing;
 
@@ -34,12 +33,8 @@ internal static class WaitTimeoutStaging
             return 0;
         }
 
-        // The bytes are written directly rather than through the payload serializer registry, because
-        // this helper holds a db session and nothing else, and JSON for a long is its invariant decimal
-        // digits either way. What the shortcut cannot see is a change of payload format on the sink, so
-        // the format id is checked rather than assumed: a mismatch means the sink moved and this write
-        // would quietly store bytes the runtime cannot read back.
-        var value = Encoding.UTF8.GetBytes(dueAtUtc.Ticks.ToString(CultureInfo.InvariantCulture));
+        // The row's format id was checked above and is left alone, so the bytes are the JSON the runtime reads back.
+        var value = JsonJobPayloadSerializer.Default.Serialize(DbParams.ToUtc(dueAtUtc)).Data.ToArray();
         foreach (var name in deadlines)
         {
             await TestStagingSql.ExecuteWriteAsync(
@@ -105,7 +100,7 @@ internal static class WaitTimeoutStaging
             {
                 throw new InvalidOperationException(
                     $"Group deadline '{deadline.CheckpointName}' on job {jobId} carries payload format {deadline.ValueFormatId}, not JSON. "
-                        + "The staging helper writes the deadline as JSON ticks and has to move with the sink that stores it."
+                        + "The staging helper writes the deadline as JSON and has to move with the sink that stores it."
                 );
             }
         }

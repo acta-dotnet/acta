@@ -18,6 +18,21 @@ BEGIN TRY
     -- Every read of a permanent table seeks its own keys, slots through ux_jobs_slot, so a registration never touches
     -- another namespace's rows (docs/sql-internals.md, "Locking reads seek").
 
+    -- The existing slots' state rows, in id order, before any statement below reads or writes their jobs rows
+    -- (docs/sql-internals.md, "Job lock order"): a deploy never holds a slot's jobs row while it waits for a state row.
+    DECLARE @slot_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
+    DECLARE @slots_locked INT;
+    INSERT INTO @slot_locks (job_id)
+    SELECT j.job_id
+    FROM @p_definitions AS d
+    INNER JOIN {{schema}}.jobs AS j WITH (INDEX (ux_jobs_slot), FORCESEEK) ON j.definition_id = d.definition_id
+    WHERE j.job_kind_code = 20 /* JobKindCode.Permanent */;
+
+    SELECT @slots_locked = COUNT(*)
+    FROM @slot_locks AS x
+    INNER JOIN {{schema}}.jobs_state AS r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = x.job_id
+    OPTION (FORCE ORDER, LOOP JOIN);
+
     -- The permanent jobs whose input this deploy changes, read before the update below overwrites it. An input write
     -- moves the job's version, as an input update does, so one checked against the version it read never lands unseen.
     DECLARE @input_changed TABLE (job_id BIGINT PRIMARY KEY);
@@ -34,18 +49,6 @@ BEGIN TRY
             OR DATALENGTH(j.input) <> DATALENGTH(d.input)
             OR j.input <> d.input
         );
-
-    -- The slot's event recording is the definition row's effective recording, read under the lock, so an override
-    -- committed after this worker read its catalog stands.
-    UPDATE j
-    SET
-        input_format_id = d.input_format_id,
-        input = d.input,
-        event_recording_code = jd.event_recording_code_effective
-    FROM {{schema}}.jobs AS j WITH (INDEX (ux_jobs_slot), FORCESEEK)
-    INNER JOIN @p_definitions AS d ON d.definition_id = j.definition_id
-    INNER JOIN {{schema}}.definitions AS jd WITH (FORCESEEK) ON jd.definition_id = d.definition_id
-    WHERE j.job_kind_code = 20 /* JobKindCode.Permanent */;
 
     -- The declaration's priority reaches a slot between firings; one an attempt or an operator holds keeps its own.
     UPDATE r
@@ -68,6 +71,19 @@ BEGIN TRY
         version = r.version + 1
     FROM {{schema}}.jobs_state AS r WITH (FORCESEEK)
     INNER JOIN @input_changed AS c ON c.job_id = r.job_id;
+
+    -- The slot's event recording is the definition row's effective recording, read under the lock, so an override
+    -- committed after this worker read its catalog stands.
+    -- It is written after the slot's state row (docs/sql-internals.md, "Job lock order").
+    UPDATE j
+    SET
+        input_format_id = d.input_format_id,
+        input = d.input,
+        event_recording_code = jd.event_recording_code_effective
+    FROM {{schema}}.jobs AS j WITH (INDEX (ux_jobs_slot), FORCESEEK)
+    INNER JOIN @p_definitions AS d ON d.definition_id = j.definition_id
+    INNER JOIN {{schema}}.definitions AS jd WITH (FORCESEEK) ON jd.definition_id = d.definition_id
+    WHERE j.job_kind_code = 20 /* JobKindCode.Permanent */;
 
     INSERT INTO {{schema}}.jobs (
         job_kind_code, job_ref, lineage_root_job_id, parent_job_id, correlation_key,
@@ -422,7 +438,7 @@ BEGIN TRY
         details_format_id, details
     )
     SELECT
-        36 /* EventCode.ScheduleOrphaned */, @now, @p_namespace_id,
+        35 /* EventCode.ScheduleOrphaned */, @now, @p_namespace_id,
         CASE WHEN js.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
         COALESCE(js.job_id, js.definition_id),
         js.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),

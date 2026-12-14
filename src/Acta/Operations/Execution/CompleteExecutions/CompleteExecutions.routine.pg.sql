@@ -7,6 +7,7 @@ CREATE OR REPLACE FUNCTION {{schema}}.complete_executions(
     p_results BYTEA[],
     p_event_codes SMALLINT[],
     p_reasons VARCHAR[],
+    p_reason_facts VARCHAR[],
     p_event_messages VARCHAR[],
     p_duration_ms INT4[],
     p_wait_ms INT4[],
@@ -63,11 +64,11 @@ BEGIN
             SELECT *
             FROM unnest(
                 p_job_ids, p_execution_numbers, p_succeeded, p_result_format_ids, p_results,
-                p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms, p_failure_counts, p_retention_seconds,
+                p_event_codes, p_reasons, p_reason_facts, p_event_messages, p_duration_ms, p_wait_ms, p_failure_counts, p_retention_seconds,
                 p_definition_ids, p_tenant_ids, p_event_recording_codes, p_alerts_enabled
             ) AS c (
                 job_id, execution_number, succeeded, result_format_id, result,
-                event_code, reason, event_message, duration_ms, wait_ms, failure_count, retention_seconds,
+                event_code, reason, reason_facts, event_message, duration_ms, wait_ms, failure_count, retention_seconds,
                 definition_id, tenant_id, event_recording_code, alerts_enabled
             )
         ),
@@ -105,7 +106,7 @@ BEGIN
             WHERE r.job_id = e.job_id
             RETURNING
                 r.job_id, r.execution_number, r.namespace_id, e.prior_failure_count,
-                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms,
+                c.event_code, c.reason, c.reason_facts, c.event_message, c.duration_ms, c.wait_ms,
                 c.definition_id, c.tenant_id, c.event_recording_code, c.alerts_enabled
         ),
         -- The attempt's own event under the recording gates and the alert overlay, as in the full path below; a plain
@@ -125,7 +126,7 @@ BEGIN
                 p_leased_by_worker_id, d.execution_number, d.duration_ms, d.wait_ms,
                 d.event_message,
                 CASE WHEN d.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
-                convert_to('{"reason":"' || d.reason || '"}', 'UTF8')
+                convert_to('{"reason":"' || d.reason || '"' || COALESCE(d.reason_facts, '') || '}', 'UTF8')
             FROM done d
             WHERE
                 d.event_recording_code = 20 /* EventRecordingCode.Audit */
@@ -370,7 +371,7 @@ BEGIN
 
     /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
        success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-       fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
+       fire keeps the recovery rule, or every idle tick would write. Details are fixed words and names, so the JSON needs no escaping. */
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,
         entity_code, entity_id,
@@ -388,10 +389,10 @@ BEGIN
         CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
         convert_to(x.details, 'UTF8')
     FROM unnest(
-        p_job_ids, p_execution_numbers, p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms,
+        p_job_ids, p_execution_numbers, p_event_codes, p_reasons, p_reason_facts, p_event_messages, p_duration_ms, p_wait_ms,
         p_reschedule_event_codes, p_handler_job_status_codes, p_final_job_status_codes, p_alerts_enabled
     ) AS c (
-        job_id, execution_number, event_code, reason, event_message, duration_ms, wait_ms,
+        job_id, execution_number, event_code, reason, reason_facts, event_message, duration_ms, wait_ms,
         reschedule_event_code, handler_job_status_code, final_job_status_code, alerts_enabled
     )
     CROSS JOIN LATERAL (
@@ -417,8 +418,8 @@ BEGIN
                 END || '"'
             WHEN c.event_code = 12 /* EventCode.JobExecutionYielded */
                 THEN ',"outcome":"' || CASE
-                    WHEN c.reschedule_event_code = 26 /* EventCode.JobSuspended */ THEN 'suspended'
-                    WHEN c.reschedule_event_code = 24 /* EventCode.JobSlept */ THEN 'slept'
+                    WHEN c.reschedule_event_code = 25 /* EventCode.JobSuspended */ THEN 'suspended'
+                    WHEN c.reschedule_event_code = 23 /* EventCode.JobSlept */ THEN 'slept'
                     WHEN c.reschedule_event_code IS NOT NULL THEN 'rescheduled'
                     WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 'paused'
                     ELSE 'cancelled'
@@ -426,7 +427,7 @@ BEGIN
         END AS head
     ) h
     CROSS JOIN LATERAL (
-        SELECT NULLIF('{' || substr(concat(h.head, ',"reason":"' || c.reason || '"'), 2) || '}', '{}') AS details
+        SELECT NULLIF('{' || substr(concat(h.head, ',"reason":"' || c.reason || '"', c.reason_facts), 2) || '}', '{}') AS details
     ) x
     WHERE
         c.job_id = ANY (v_done)
@@ -468,9 +469,12 @@ BEGIN
             CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
             convert_to(x.details, 'UTF8')
         FROM unnest(
-            p_job_ids, p_execution_numbers, p_reasons, p_event_messages,
+            p_job_ids, p_execution_numbers, p_reasons, p_reason_facts, p_event_messages,
             p_reschedule_event_codes, p_wait_signal_names, p_handler_job_status_codes, p_final_job_status_codes
-        ) AS c (job_id, execution_number, reason, event_message, reschedule_event_code, wait_signal_name, handler_job_status_code, final_job_status_code)
+        ) AS c (
+            job_id, execution_number, reason, reason_facts, event_message,
+            reschedule_event_code, wait_signal_name, handler_job_status_code, final_job_status_code
+        )
         CROSS JOIN LATERAL (
             SELECT r.job_id, r.execution_number, r.job_status_code
             FROM {{schema}}.jobs_state r
@@ -509,7 +513,7 @@ BEGIN
                 END
             )
         ) AS k (ord, event_code)
-        CROSS JOIN LATERAL (SELECT '{"reason":"' || c.reason || '"}' AS details) x
+        CROSS JOIN LATERAL (SELECT '{"reason":"' || c.reason || '"' || COALESCE(c.reason_facts, '') || '}' AS details) x
         WHERE c.job_id = ANY (v_done) AND j.event_recording_code = 20 /* EventRecordingCode.Audit */ AND k.event_code IS NOT NULL
         ORDER BY r.job_id, k.ord;
     END IF;
@@ -656,7 +660,7 @@ BEGIN
                 event_message, details_format_id, details
             )
             SELECT
-                23 /* EventCode.JobSignalRaised */, now(), s.namespace_id,
+                22 /* EventCode.JobSignalRaised */, now(), s.namespace_id,
                 4 /* EntityCode.Job */, s.parent_job_id,
                 s.definition_id, s.tenant_id, s.lineage_root_job_id,
                 s.parent_execution,
@@ -705,7 +709,7 @@ BEGIN
                 details_format_id, details
             )
             SELECT
-                21 /* EventCode.JobResumed */, now(), w.namespace_id,
+                20 /* EventCode.JobResumed */, now(), w.namespace_id,
                 4 /* EntityCode.Job */, w.parent_job_id,
                 w.definition_id, w.tenant_id, w.lineage_root_job_id,
                 w.parent_execution,
@@ -930,7 +934,7 @@ BEGIN
                     event_code, created_at_utc, namespace_id, entity_code, entity_id,
                     definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
                 SELECT
-                    38 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+                    37 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
                     p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
                 FROM policy_paused p

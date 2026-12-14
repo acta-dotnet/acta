@@ -222,11 +222,11 @@ sealed record Acta.AlertNotification
     System.String Title { get;init; }
     System.String? RunbookUrl { get;init; }
 enum Acta.AlertProfileCode : System.Byte
+    Critical = 50
     Info = 30
     None = 10
     OnFailure = 20
     OnFinalFailure = 40
-    SysCritical = 50
     Unspecified = 0
 static class Acta.AlertProfileCodeExtensions
     static Acta.AlertProfileCode FromCode(System.String code)
@@ -364,6 +364,7 @@ enum Acta.CheckpointKindCode : System.Byte
     Child = 50
     Firing = 60
     Progress = 40
+    Reset = 70
     Signal = 20
     Timer = 30
     Unspecified = 0
@@ -601,40 +602,40 @@ enum Acta.EventCode : System.Byte
     JobInputUpdated = 14
     JobNoteRecorded = 15
     JobPaused = 16
-    JobReprioritized = 18
-    JobRescheduled = 19
-    JobRestarted = 20
-    JobResumed = 21
-    JobSignalCleared = 22
-    JobSignalRaised = 23
-    JobSlept = 24
-    JobStateReset = 25
-    JobSuspended = 26
-    JobWaitExpired = 27
-    NamespaceDeployed = 28
-    NamespaceResumed = 29
-    NamespaceSuspended = 30
-    NamespaceUpdated = 31
-    OutboxDiscarded = 32
-    OutboxRequeued = 33
-    ScheduleAdmitted = 34
-    ScheduleEvaluationFailed = 35
-    ScheduleOrphaned = 36
-    SchedulePauseExpired = 37
-    SchedulePaused = 38
-    ScheduleRemoved = 50
+    JobReprioritized = 17
+    JobRescheduled = 18
+    JobRestarted = 19
+    JobResumed = 20
+    JobSignalCleared = 21
+    JobSignalRaised = 22
+    JobSlept = 23
+    JobStateReset = 24
+    JobSuspended = 25
+    JobWaitExpired = 26
+    NamespaceDeployed = 27
+    NamespaceResumed = 28
+    NamespaceSuspended = 29
+    NamespaceUpdated = 30
+    OutboxDiscarded = 31
+    OutboxRequeued = 32
+    ScheduleAdmitted = 33
+    ScheduleEvaluationFailed = 34
+    ScheduleOrphaned = 35
+    SchedulePauseExpired = 36
+    SchedulePaused = 37
+    ScheduleRemoved = 38
     ScheduleResumed = 39
     ScheduleRetimed = 40
     ScheduleSkipped = 41
     ScheduleTriggered = 42
-    ScheduleUpserted = 49
-    TenantResumed = 43
-    TenantSuspended = 44
-    TenantUpdated = 45
+    ScheduleUpserted = 43
+    TenantResumed = 44
+    TenantSuspended = 45
+    TenantUpdated = 46
     Unspecified = 0
-    WorkerDied = 46
-    WorkerStarted = 47
-    WorkerStopped = 48
+    WorkerDied = 47
+    WorkerStarted = 48
+    WorkerStopped = 49
 static class Acta.EventCodeExtensions
     static Acta.EventCode FromCode(System.String code)
     static Acta.EventCode FromId(System.Byte id)
@@ -1938,12 +1939,12 @@ sealed class Acta.ListJobCheckpointsResponse : Acta.IPagedResponse<Acta.ListJobC
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
 sealed class Acta.ListJobStepsItem
-    .ctor(System.String Name, Acta.StepStatusCode Status, System.String? FailureMessage, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 StartedExecutionNumber, System.Nullable<System.Int64> RecordedExecutionNumber, System.String IdempotencyKey)
+    .ctor(System.String Name, Acta.StepStatusCode Status, System.String? FailureMessage, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<System.Int64> StartedExecutionNumber, System.Nullable<System.Int64> RecordedExecutionNumber, System.String IdempotencyKey)
     Acta.StepStatusCode Status { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
     System.DateTime ModifiedAtUtc { get;init; }
-    System.Int64 StartedExecutionNumber { get;init; }
     System.Nullable<System.Int64> RecordedExecutionNumber { get;init; }
+    System.Nullable<System.Int64> StartedExecutionNumber { get;init; }
     System.String IdempotencyKey { get;init; }
     System.String Name { get;init; }
     System.String? FailureMessage { get;init; }

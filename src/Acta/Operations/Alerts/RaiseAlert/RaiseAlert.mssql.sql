@@ -78,6 +78,10 @@ BEGIN TRY
         channel_name = @p_channel_name,
         occurrence_count = ja.occurrence_count + 1,
         last_projected_execution_number = COALESCE(@p_source_execution_number, ja.last_projected_execution_number),
+        -- A repeat at a higher severity is sent as a first send is; any other repeat leaves the delivery as it stands.
+        delivery_status_code = CASE WHEN @p_alert_severity_code > ja.alert_severity_code THEN @p_delivery_status_code ELSE ja.delivery_status_code END,
+        retry_count = CASE WHEN @p_alert_severity_code > ja.alert_severity_code THEN 0 ELSE ja.retry_count END,
+        retry_after_utc = CASE WHEN @p_alert_severity_code > ja.alert_severity_code THEN NULL ELSE ja.retry_after_utc END,
         modified_at_utc = @now,
         version = ja.version + 1
     OUTPUT INSERTED.occurrence_count, INSERTED.last_projected_execution_number, INSERTED.alert_ref INTO @updated

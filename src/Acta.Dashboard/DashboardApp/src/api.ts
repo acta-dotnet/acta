@@ -840,18 +840,18 @@ export interface JobCheckpoint {
   executionNumber: number | null;
 }
 
-// One row of GET /jobs/{jobRef}/steps, which pages a job's steps newest first; status is the kebab StepStatusCode. A step
-// was created when it first started, in whichever execution got there first, and modified when it was last written,
-// possibly in a later execution. startedExecutionNumber is the execution that began the row and never changes;
-// recordedExecutionNumber the one that recorded its outcome, null while it is pending. idempotencyKey is the dashed
-// UUID the step's body is handed for its outside effect.
+// One row of GET /jobs/{jobRef}/steps, which pages a job's steps newest first; status is the kebab StepStatusCode. An
+// ordinary step is written once, when it succeeds: recordedExecutionNumber is that execution and startedExecutionNumber
+// is null. An at-most-once step is written when it starts: startedExecutionNumber is that execution and never changes,
+// and recordedExecutionNumber, the one that recorded its outcome, is null while it is pending. idempotencyKey is the
+// dashed UUID the step's body is handed for its outside effect.
 export interface JobStepItem {
   name: string;
   status: string;
   failureMessage: string | null;
   createdAtUtc: string;
   modifiedAtUtc: string;
-  startedExecutionNumber: number;
+  startedExecutionNumber: number | null;
   recordedExecutionNumber: number | null;
   idempotencyKey: string;
 }

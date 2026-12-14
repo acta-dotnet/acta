@@ -66,6 +66,7 @@ public sealed class CommandTextCompositionTests
         // bracket and apostrophe characters that would break out of any of those contexts, and runs
         // before the connection is opened.
         ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::EnsureDatabaseAndApplyAsync"] = (1, "database name, ValidateDatabaseName"),
+        ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::CreateSchemaAsync"] = (1, "schema, ValidateBareIdentifier"),
         ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::ApplyNativeStorageParametersAsync"] = (
             1,
             "schema and entity table names bare-identifier validated; numeric storage params from ActaSchema.PostgresStorageTables"

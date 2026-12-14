@@ -96,7 +96,12 @@ public sealed class MsSqlInstallGuardSpec
                     Task.Run(
                         () =>
                             i == 0
-                                ? SqlServerSchemaMigrator.EnsureDatabaseAndApplyAsync(database.ConnectionString, Schema, ct)
+                                ? SqlServerSchemaMigrator.EnsureDatabaseAndApplyAsync(
+                                    database.ConnectionString,
+                                    Schema,
+                                    retryAttempts: 1,
+                                    ct
+                                )
                                 : SqlServerMigrations.ApplyAsync(database.ConnectionString, Schema, ct),
                         ct
                     )

@@ -8,7 +8,9 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
 {
     public override string ProviderToolName => "pg";
 
-    public override string CreateSchemaStatement => $"CREATE SCHEMA IF NOT EXISTS {SchemaPlaceholder};";
+    // PostgreSQL asks for the CREATE right on the database before it looks whether the schema is there, so the installer
+    // looks first and the migration never asks (PostgresSchemaMigrator.CreateSchemaAsync).
+    public override string CreateSchemaStatement => $"-- The installer creates the schema {SchemaPlaceholder} when it is missing.";
 
     public override string? Terminator => null;
 

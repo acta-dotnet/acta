@@ -222,7 +222,7 @@ A key usually prevents the repeat, and a provider that forgets its keys can stil
 
 #### The step's idempotency key
 
-Every step body is handed the step: `step => ...`. `step.IdempotencyKey` is a key for the step's outside effect, and it stays the same for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began. It is new when the step's row is new in a later execution: after `ctx.ResetStateAsync` when the next firing runs, and after a failed at-most-once step is restarted. The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's UUID, the step's name, and the execution that started the step's row, so it fits a provider that takes only a UUID or caps a key near 36 characters. `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
+Every step body is handed the step: `step => ...`. `step.IdempotencyKey` is a key for the step's outside effect, and it stays the same until the job resets its state: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began. It is new after `ctx.ResetStateAsync`, and after a failed at-most-once step is restarted. The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's UUID, the step's name, and the count of the job's state resets, and for an at-most-once step also from the execution that started it, so it fits a provider that takes only a UUID or caps a key near 36 characters. `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
 
 ```csharp
 var charge = await ctx.RunStepAsync(
@@ -264,7 +264,7 @@ var chargeId = await ctx.RunStepAsync("charge-card", async step =>
 
 The lookup narrows the window and does not close it: an attempt whose lease expired can still be mid-call when the next one asks, and a provider that answers late can miss an effect it has.
 
-`ctx.ResetStateAsync` brings two limits. A reset followed by the same step inside one execution keeps the key, because the execution that starts the new row is the same one. An attempt killed after its reset runs again under new keys, because the retry's reset removes the rows the killed attempt started, so a provider that took the first call sees a second one under a new key. A charge in a job that resets its steps needs a business key. Runnable version: [`learn/200-durable-execution/225-step-idempotency-key`](../learn/200-durable-execution/225-step-idempotency-key/).
+`ctx.ResetStateAsync` brings one limit. Every reset gives the steps after it new keys, so an attempt killed after its reset runs again, resets again, and runs its steps under new keys: a provider that took the first call sees a second one under a new key. A charge in a job that resets its steps needs a business key. Runnable version: [`learn/200-durable-execution/225-step-idempotency-key`](../learn/200-durable-execution/225-step-idempotency-key/).
 
 #### At-most-once steps
 

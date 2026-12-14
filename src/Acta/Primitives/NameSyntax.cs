@@ -57,6 +57,9 @@ internal static class NameSyntax
             : canonical;
     }
 
+    /// <summary>Whether <paramref name="value"/> is already in the stored form of a name a handler records.</summary>
+    internal static bool IsStoredName(string value) => Problem(value, value, ExtendedMaxLength, reserveSystem: false) is null;
+
     private static readonly System.Buffers.SearchValues<char> s_ledgerNameChars = System.Buffers.SearchValues.Create(
         "abcdefghijklmnopqrstuvwxyz0123456789-"
     );

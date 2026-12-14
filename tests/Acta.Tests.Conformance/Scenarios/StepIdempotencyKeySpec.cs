@@ -6,17 +6,17 @@ using Xunit;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// Conformance for the step's idempotency key: a body is handed one key for as long as the step's row stands,
-/// so every pass through a started step sends the provider the key the first pass sent, and a row that is new in
-/// a later execution carries a new key. The step list reads back the key the last pass was handed. Two limits under
-/// <c>ResetStateAsync</c> are pinned as they are: a reset and the same step in one execution keep one key, and an attempt
-/// killed after its reset runs again under a new key.
+/// Conformance for the step's idempotency key: a body is handed one key until the job resets its state, so every pass
+/// through a step sends the provider the key the first pass sent, and a step run after a reset carries a new key. An
+/// at-most-once step a restart removed starts again under a new key too. The step list reads back the key the last pass
+/// was handed. One limit under <c>ResetStateAsync</c> is pinned as it is: an attempt killed after its reset runs again,
+/// resets again, and so runs its steps under a new key.
 /// </summary>
 [ConformanceSpec(
     "steps.idempotency-key",
-    "A step's idempotency key holds for as long as the step's row",
+    "A step's idempotency key holds until the job resets its state",
     Area = "Steps",
-    Contract = "A step keeps one idempotency key across a retry, a crash, a reclaim, a restart and a later firing, and a row new in a later execution has a new one."
+    Contract = "A step's idempotency key survives a retry, crash, reclaim, restart and later firing, and is new after a state reset or a failed at-most-once step's restart."
 )]
 [Deploys("job-step-key", "job-step-key-at-most-once", "job-step-key-period", "job-step-key-reset")]
 public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<StepIdempotencyKeySpec>>
@@ -95,7 +95,7 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(first, await ReadKeyAsync(enqueued.JobId, "charge", ct));
     }
 
-    [Fact(DisplayName = "A restart of a job that failed with its step started runs the step under the same key")]
+    [Fact(DisplayName = "A restart of a job that failed inside its step runs the step under the same key")]
     public async Task A_restart_keeps_the_key()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -152,9 +152,8 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(again, await ReadKeyAsync(enqueued.JobId, "charge", ct));
     }
 
-    // The documented limit: the row the reset removed is started again by the same execution, so the key is the same.
-    [Fact(DisplayName = "A reset followed by the same step inside one execution keeps the key")]
-    public async Task A_reset_and_the_step_in_one_execution_keep_the_key()
+    [Fact(DisplayName = "A reset followed by the same step inside one execution runs the step under a new key")]
+    public async Task A_reset_and_the_step_in_one_execution_give_a_new_key()
     {
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueAsync(new StepKeyPlan(ResetThenAgain: true), ct);
@@ -162,11 +161,12 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var (first, again) = Two(JobStepKeyProbes.BodyKeys[enqueued.JobId]);
-        Assert.Equal(first, again);
+        Assert.NotEqual(first, again);
+        Assert.Equal(again, await ReadKeyAsync(enqueued.JobId, "charge", ct));
     }
 
-    // The documented limit: the retry's reset removes the row the lost attempt started, so a provider that took the first
-    // call sees the second under a new key.
+    // The documented limit: the retry resets again, so a provider that took the first call sees the second under a new
+    // key.
     [Fact(DisplayName = "An attempt lost after its reset runs again under a new key")]
     public async Task An_attempt_lost_after_its_reset_runs_again_under_a_new_key()
     {

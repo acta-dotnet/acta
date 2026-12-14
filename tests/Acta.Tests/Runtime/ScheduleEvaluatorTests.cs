@@ -183,8 +183,8 @@ public class ScheduleEvaluatorTests
     [Fact]
     public void Under_Skip_a_pause_ending_on_a_busy_slot_with_an_occurrence_since_due_fires_that_one_alone()
     {
-        // Paused at 10:05 until 10:05:30. The pass at 10:06:00 ends the pause with 10:06 due as well and parks; the slot
-        // frees at that instant, where 10:05 is still inside its grace.
+        // Paused at 10:05 until 10:05:30. The pass at 10:06:00 ends the pause with 10:06 due as well, skips 10:05 and
+        // parks on 10:06; the slot frees at that instant.
         var paused = new ScheduleCursor(Utc(10, 5), ScheduleStatusCode.Paused, Utc(10, 5, 30));
 
         var ended = Evaluate(EveryMinute, paused, Utc(10, 6), capacity: AdmissionCapacity.Full);
@@ -192,9 +192,43 @@ public class ScheduleEvaluatorTests
 
         Assert.True(ended.PauseEnded);
         Assert.Equal(ScheduleEvaluationStatusCode.WaitingForCapacity, ended.Status);
-        Assert.Equal(Utc(10, 5), ended.NextOccurrenceAtUtc);
+        Assert.Equal((Utc(10, 5), Utc(10, 5)), (ended.SkippedFromUtc, ended.SkippedThroughUtc));
+        Assert.Equal(Utc(10, 6), ended.NextOccurrenceAtUtc);
         Assert.Equal(new AdmittedOccurrence(Utc(10, 6), Utc(10, 6)), freed.Admit);
-        Assert.Equal((Utc(10, 5), Utc(10, 5)), (freed.SkippedFromUtc, freed.SkippedThroughUtc));
+        Assert.Null(freed.SkippedFromUtc);
+    }
+
+    [Fact]
+    public void Under_Skip_a_pause_ending_on_a_busy_slot_leaves_no_occurrence_of_its_window_for_a_pausing_expiry()
+    {
+        // Paused at 10:05 until 10:05:30 under a two-minute expiry that pauses. The pass at 10:06:00 ends the pause on a
+        // busy slot with 10:06 due as well; the slot is still busy at 10:07, when 10:05 would be two minutes old.
+        var paused = new ScheduleCursor(Utc(10, 5), ScheduleStatusCode.Paused, Utc(10, 5, 30));
+        var expiry = TimeSpan.FromMinutes(2);
+
+        var ended = Evaluate(
+            EveryMinute,
+            paused,
+            Utc(10, 6),
+            capacity: AdmissionCapacity.Full,
+            expireAfter: expiry,
+            expireAction: ScheduleExpireActionCode.Pause
+        );
+        var parked = new ScheduleCursor(ended.NextOccurrenceAtUtc, ScheduleStatusCode.Active, null, ended.Status);
+        var busy = Evaluate(
+            EveryMinute,
+            parked,
+            Utc(10, 7),
+            capacity: AdmissionCapacity.Full,
+            expireAfter: expiry,
+            expireAction: ScheduleExpireActionCode.Pause
+        );
+
+        Assert.False(busy.PausedByExpiry);
+        Assert.Null(busy.ExpiredFromUtc);
+        Assert.Equal((Utc(10, 5), Utc(10, 5)), (ended.SkippedFromUtc, ended.SkippedThroughUtc));
+        // The occurrence it waits on is 10:06, so the expiry wakes it when 10:06 ages past the expiry.
+        Assert.Equal(Utc(10, 8), ended.NextEvaluationAtUtc);
     }
 
     [Fact]
@@ -350,25 +384,25 @@ public class ScheduleEvaluatorTests
         var start = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var end = new DateTime(2028, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-        Assert.Equal("C3555E02C9858FC7A8AF1FF3E1A18BB4BE9CA7A6B0269299219E7E70BD3167CC", TimingFingerprint.Compute(cron));
+        Assert.Equal("c3555e02c9858fc7a8af1ff3e1a18bb4be9ca7a6b0269299219e7e70bd3167cc", TimingFingerprint.Compute(cron));
         Assert.Equal(
-            "8B60D158EEDA43B8C2C8DBF186D761ABDB8E46DA0FDCED6CD84B96C9E7FB80ED",
+            "8b60d158eeda43b8c2c8dbf186d761abdb8e46da0fdced6cd84b96c9e7fb80ed",
             TimingFingerprint.Compute(cron with { StartAtUtc = start })
         );
         Assert.Equal(
-            "4133273D7CB21C85B99D4297B18B1267F3F469FC93728020F167819855CAC1B4",
+            "4133273d7cb21c85b99d4297b18b1267f3f469fc93728020f167819855cac1b4",
             TimingFingerprint.Compute(cron with { EndBeforeUtc = end })
         );
         Assert.Equal(
-            "3DB2A93CC847E10A0FA07C64B000145D667F37CBF48DAB41929D6EA5F9DDA60C",
+            "3db2a93cc847e10a0fa07c64b000145d667f37cbf48dab41929d6ea5f9dda60c",
             TimingFingerprint.Compute(cron with { StartAtUtc = start, EndBeforeUtc = end })
         );
         Assert.Equal(
-            "F3CB59FB80A761EB5B80AD894B13C77416BA0154E5C8CBCDB15DD4E04A8A1779",
+            "f3cb59fb80a761eb5b80ad894b13c77416ba0154e5c8cbcdb15dd4e04a8a1779",
             TimingFingerprint.Compute(new ScheduleTiming("5m", ScheduleExpressionKindCode.Interval, null, start))
         );
         Assert.Equal(
-            "073F4EB604513FF7565164DEC01A666ADE57E3C689D9E94312A0885060357192",
+            "073f4eb604513ff7565164dec01a666ade57e3c689d9e94312a0885060357192",
             TimingFingerprint.Compute(cron with { TimeZoneId = " ", AvailabilityCalendarName = "office" })
         );
     }
@@ -405,7 +439,7 @@ public class ScheduleEvaluatorTests
         );
         // Pinned: a bound enters the text only when set, so an unbounded timing's fingerprint, and every stored one, holds.
         Assert.Equal(
-            "C7F4A72B75D7F76C9FB9371607DD6346A5282F3D5AEBB274FBA11797E1B338BB",
+            "c7f4a72b75d7f76c9fb9371607dd6346a5282f3d5aebb274fba11797e1b338bb",
             TimingFingerprint.Compute(new ScheduleTiming("PT5M", ScheduleExpressionKindCode.Interval, null, Utc(9, 0)))
         );
     }
@@ -417,7 +451,7 @@ public class ScheduleEvaluatorTests
 
         // Pinned: the zone enters as its declared id, so every host hashes the declaration alike, whatever time-zone
         // data it reads for that zone, and a tzdata update retimes nothing.
-        Assert.Equal("C3555E02C9858FC7A8AF1FF3E1A18BB4BE9CA7A6B0269299219E7E70BD3167CC", TimingFingerprint.Compute(cron));
+        Assert.Equal("c3555e02c9858fc7a8af1ff3e1a18bb4be9ca7a6b0269299219e7e70bd3167cc", TimingFingerprint.Compute(cron));
 
         // The host is never asked: a zone it does not know hashes like any other id.
         Assert.NotEqual(TimingFingerprint.Compute(cron), TimingFingerprint.Compute(cron with { TimeZoneId = "Mars/Olympus-Mons" }));
@@ -712,6 +746,45 @@ public class ScheduleEvaluatorTests
         Assert.Equal((Utc(10, 5), Utc(10, 5)), (d.SkippedFromUtc, d.SkippedThroughUtc));
         Assert.Equal(Utc(10, 10), d.NextOccurrenceAtUtc);
         Assert.Equal(Utc(10, 10), d.NextEvaluationAtUtc);
+    }
+
+    [Theory]
+    [InlineData(ScheduleStatusCode.Active)]
+    [InlineData(ScheduleStatusCode.Paused)]
+    public void A_resume_and_a_pauses_end_hold_for_the_pass_that_decides_a_cursor_the_source_moved(ScheduleStatusCode status)
+    {
+        // Resumed, or paused until 10:07, with the cursor on 10:05, which the calendar no longer produces, under a two-minute expiry that pauses.
+        // The pass at 10:31 moves the cursor to 10:10; the pass after it decides 10:10 onward as the resume's first.
+        var tenMinutes = new ScheduleTiming("ten-minutes", ScheduleExpressionKindCode.Calendar, "UTC", null);
+        var resumed =
+            status == ScheduleStatusCode.Active
+                ? new ScheduleCursor(Utc(10, 5), status, null, ScheduleEvaluationStatusCode.Resumed)
+                : new ScheduleCursor(Utc(10, 5), status, Utc(10, 7));
+        var expiry = TimeSpan.FromMinutes(2);
+
+        var moved = Evaluate(
+            tenMinutes,
+            resumed,
+            Utc(10, 31),
+            expireAfter: expiry,
+            expireAction: ScheduleExpireActionCode.Pause,
+            calendar: new EveryTenMinutes()
+        );
+        var atMoved = new ScheduleCursor(moved.NextOccurrenceAtUtc, ScheduleStatusCode.Active, null, moved.Status);
+        var decided = Evaluate(
+            tenMinutes,
+            atMoved,
+            Utc(10, 31),
+            expireAfter: expiry,
+            expireAction: ScheduleExpireActionCode.Pause,
+            calendar: new EveryTenMinutes()
+        );
+
+        Assert.True(moved.SourceChanged);
+        Assert.Equal(Utc(10, 10), moved.NextOccurrenceAtUtc);
+        Assert.False(decided.PausedByExpiry);
+        Assert.Equal((Utc(10, 10), Utc(10, 20)), (decided.ExpiredFromUtc, decided.ExpiredThroughUtc));
+        Assert.Equal(new AdmittedOccurrence(Utc(10, 30), Utc(10, 30)), decided.Admit);
     }
 
     [Fact]

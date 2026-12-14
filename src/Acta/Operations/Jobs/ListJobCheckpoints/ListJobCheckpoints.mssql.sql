@@ -1,5 +1,5 @@
--- One keyset page of the job's slots by kind, then name. The scheduler's firing envelope is engine state, read by the
--- job detail's firing view, not a handler slot.
+-- One keyset page of the job's slots by kind, then name. The scheduler's firing envelope, read by the job detail's
+-- firing view, and the job's reset count are engine state, not handler slots.
 SELECT TOP (@p_take)
     c.checkpoint_kind_code AS kind,
     c.checkpoint_name,
@@ -13,7 +13,7 @@ SELECT TOP (@p_take)
 FROM {{schema}}.checkpoints c
 WHERE
     c.job_id = @p_job_id
-    AND c.checkpoint_kind_code <> 60 /* CheckpointKindCode.Firing */
+    AND c.checkpoint_kind_code NOT IN (60 /* CheckpointKindCode.Firing */, 70 /* CheckpointKindCode.Reset */)
     AND (
         @p_cursor_kind IS NULL
         OR c.checkpoint_kind_code > @p_cursor_kind
@@ -24,5 +24,7 @@ ORDER BY c.checkpoint_kind_code, c.checkpoint_name;
 SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
     SELECT COUNT(*)
     FROM {{schema}}.checkpoints c
-    WHERE c.job_id = @p_job_id AND c.checkpoint_kind_code <> 60 /* CheckpointKindCode.Firing */
+    WHERE
+        c.job_id = @p_job_id
+        AND c.checkpoint_kind_code NOT IN (60 /* CheckpointKindCode.Firing */, 70 /* CheckpointKindCode.Reset */)
 ) END;

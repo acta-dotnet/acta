@@ -103,7 +103,7 @@ internal static partial class CalendarDefinition
                 root.GetProperty("kind").GetString()!,
                 role,
                 canonical,
-                Convert.ToHexString(SHA256.HashData(canonical)),
+                Convert.ToHexStringLower(SHA256.HashData(canonical)),
                 compiled as IActaCalendar,
                 compiled as IActaAvailabilityCalendar
             );

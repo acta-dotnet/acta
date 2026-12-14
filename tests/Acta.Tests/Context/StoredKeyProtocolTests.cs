@@ -13,9 +13,9 @@ public sealed class StoredKeyProtocolTests
     private static readonly Guid Ref = Guid.Parse("7f3e2d1c-0b0a-4987-8654-3210fedcba98");
 
     [Fact]
-    public void An_occurrence_key_hashes_its_job_and_schedule_names_and_carries_the_instants_ticks() =>
+    public void An_occurrence_key_hashes_its_job_and_schedule_names_and_carries_the_instant() =>
         Assert.Equal(
-            "sys.occurrence.0d29692833ebd92d43603d80cfee3f2d.639312552000000000",
+            "sys.occurrence.0d29692833ebd92d43603d80cfee3f2d.2026-11-26T02:00:00.0000000Z",
             ScheduleAdmitter.OccurrenceKey("billing.reconcile-ledger", "nightly", new DateTime(2026, 11, 26, 2, 0, 0, DateTimeKind.Utc))
         );
 

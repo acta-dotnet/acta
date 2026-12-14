@@ -244,7 +244,7 @@ IF @action = 1 /* ControlAction.Applied */
             event_message, actor, details_format_id, details
         )
         SELECT
-            49 /* EventCode.ScheduleUpserted */, @now, @p_namespace_id,
+            43 /* EventCode.ScheduleUpserted */, @now, @p_namespace_id,
             CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
             COALESCE(s.job_id, s.definition_id),
             s.definition_id, s.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),

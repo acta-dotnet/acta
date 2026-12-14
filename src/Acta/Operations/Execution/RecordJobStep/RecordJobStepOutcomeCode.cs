@@ -12,8 +12,8 @@ internal enum RecordJobStepOutcomeCode : byte
     Failed = 3,
 
     /// <summary>
-    /// The version CAS matched no row: the step advanced under a concurrent execution of the same job,
-    /// so this attempt no longer owns it. Nothing was written.
+    /// Nothing was written, because this call no longer owns the step. The version CAS matched no row; or, for an
+    /// ordinary step's one write, a row already holds the name or the job reset its state since the body began.
     /// </summary>
     StaleVersion = 4,
 }

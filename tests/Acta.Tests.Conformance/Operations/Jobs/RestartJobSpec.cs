@@ -76,6 +76,21 @@ public sealed class RestartJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Null(cancelledState.RetentionUntilUtc);
     }
 
+    [Fact(DisplayName = "Restart passes over details that are not JSON on the event that ended the job")]
+    public async Task Restart_passes_over_details_of_another_format()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var job = await EnqueueAsync(ct);
+        await Services.GetRequiredService<CancelJobHandler>().CancelAsync(job, ControlInput("stop"), fence: null, walkRootJobId: null, ct);
+        await Db.From<EventEntity>()
+            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job && e.EventCode == EventCode.JobCancelled)
+            .UpdateOnlyAsync(() => new EventEntity { DetailsFormatId = JobPayloadFormat.Bytes.Id, Details = new byte[] { 0xff } }, ct);
+
+        var outcome = await Services.GetRequiredService<RestartJobHandler>().RestartAsync(job, ControlInput("again"), null, ct);
+
+        Assert.Equal(ControlAction.Applied, outcome.Action);
+    }
+
     [Fact(DisplayName = "Restart clears the stored result, and the next success stores its own")]
     public async Task Restart_clears_the_stored_result_until_the_next_success()
     {

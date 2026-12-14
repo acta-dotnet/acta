@@ -130,6 +130,7 @@ public sealed class StepFailureSpec : ActaRuntimeTestBase<ConformanceFixture, St
         Assert.Equal(JobStatusCode.Failed, job.Status);
         var failedEvent = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
         Assert.Equal(EventReason.NonRetryableException, EventDetail(failedEvent, "reason"));
+        Assert.Equal("always-fails", EventDetail(failedEvent, "step"));
         Assert.Equal(0, job.FailureCount);
     }
 

@@ -29,7 +29,7 @@ recorded AS (
         event_message, actor, details_format_id, details
     )
     SELECT
-        22 /* EventCode.JobSignalCleared */, now(), t.namespace_id,
+        21 /* EventCode.JobSignalCleared */, now(), t.namespace_id,
         4 /* EntityCode.Job */, t.job_id,
         t.definition_id, t.tenant_id, t.lineage_root_job_id,
         t.execution_number,

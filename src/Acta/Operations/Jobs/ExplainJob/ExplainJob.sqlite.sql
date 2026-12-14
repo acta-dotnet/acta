@@ -59,7 +59,7 @@ FROM (
     -- A restart ends what an earlier cancel explains: a cancel after it that recorded nothing has no reason.
     LEFT JOIN {{schema}}.events le
         ON
-            le.event_code <> 20 /* EventCode.JobRestarted */
+            le.event_code <> 19 /* EventCode.JobRestarted */
             AND le.event_id
             = (
                 SELECT e.event_id FROM {{schema}}.events e
@@ -69,7 +69,7 @@ FROM (
                     AND (
                         (
                             r.job_status_code = 220 /* JobStatusCode.Cancelled */
-                            AND e.event_code IN (8 /* EventCode.JobCancelled */, 20 /* EventCode.JobRestarted */)
+                            AND e.event_code IN (8 /* EventCode.JobCancelled */, 19 /* EventCode.JobRestarted */)
                         )
                         OR (
                             r.job_status_code <> 220 /* JobStatusCode.Cancelled */
@@ -108,7 +108,7 @@ FROM (
             AND e.execution_number > COALESCE((
                 SELECT MAX(rs.execution_number)
                 FROM {{schema}}.events rs
-                WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = @p_job_id AND rs.event_code = 20 /* EventCode.JobRestarted */
+                WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = @p_job_id AND rs.event_code = 19 /* EventCode.JobRestarted */
             ), 0)
         GROUP BY e.entity_id
     ) rc ON rc.job_id = j.job_id

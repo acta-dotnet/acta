@@ -96,6 +96,17 @@ internal static class AtMostOnceStepHandler
         await ctx.RunStepAsync(StepName, step => Task.FromException(carried!), atMostOnce: true);
     }
 
+    /// <summary>The charge, then an ordinary step of its name in the same execution, which reads the charge's record.</summary>
+    public static async Task RunThenOrdinaryAsync(JobContext ctx, CancellationToken ct)
+    {
+        await ChargeAsync(ctx, ct);
+        await ctx.RunStepAsync(StepName, step =>
+        {
+            BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
+            return Task.CompletedTask;
+        });
+    }
+
     public static async Task RunCaughtAsync(JobContext ctx, CancellationToken ct)
     {
         try
@@ -118,6 +129,7 @@ public sealed class AtMostOnceStepManifest : IJobManifest
     public const string CarriedWaitProbe = "at-most-once-carried-wait";
     public const string OutcomeUnknownProbe = "at-most-once-outcome-unknown";
     public const string NestedOutcomeUnknownProbe = "at-most-once-nested-outcome-unknown";
+    public const string ThenOrdinaryProbe = "at-most-once-then-ordinary";
 
     public static JobDescriptorManifest Descriptors { get; } =
         new(
@@ -129,6 +141,7 @@ public sealed class AtMostOnceStepManifest : IJobManifest
                 Probe(CaughtProbe, AtMostOnceStepHandler.RunCaughtAsync),
                 Probe(WaitInsideProbe, AtMostOnceStepHandler.RunWaitInsideAsync),
                 Probe(CarriedWaitProbe, AtMostOnceStepHandler.RunCarriedWaitAsync),
+                Probe(ThenOrdinaryProbe, AtMostOnceStepHandler.RunThenOrdinaryAsync),
             ]
         );
 
@@ -191,6 +204,19 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
             .GetRequiredService<ExecutionOperations>()
             .StartJobStepAsync(await ExecutingAsync(enqueued, ct), StepName, atMostOnce: true, ct);
         Assert.Equal(StartJobStepOutcomeCode.Invoke, start.Outcome);
+    }
+
+    [Fact(DisplayName = "An ordinary step named as an at-most-once step this execution finished reads its record")]
+    public async Task An_ordinary_step_after_an_at_most_once_step_of_its_name_reads_the_record()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, AtMostOnceStepManifest.ThenOrdinaryProbe, JobPayload.None),
+            ct
+        );
+
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(1, AtMostOnceStepHandler.BodyInvocations[enqueued.JobId]);
     }
 
     [Fact(DisplayName = "A pending step re-entered under at-most-once terminalizes Interrupted, version-idempotent")]

@@ -14,10 +14,10 @@ SELECT
     r.lane_position,
     j.parent_job_id,
     COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
-    j.schedule_id,
     root.job_ref AS lineage_root_job_ref,
     j.tenant_id,
     t.tenant_name,
+    j.schedule_id,
     {{decode:job-priority:r.job_priority_code}} AS job_priority,
     r.job_priority_code,
     CASE j.input_format_id
@@ -33,6 +33,8 @@ SELECT
             j.input_format_id = 1 /* JobPayloadFormat.Json */
             THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE Latin1_General_100_BIN2_UTF8, j.input)
     END AS input_text,
+    {{decode:event-recording:j.event_recording_code}} AS event_recording,
+    j.event_recording_code,
     CASE r.result_format_id
         WHEN 0 /* JobPayloadFormat.None */ THEN 'none'
         WHEN 1 /* JobPayloadFormat.Json */ THEN 'json'

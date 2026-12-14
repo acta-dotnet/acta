@@ -18,7 +18,7 @@ internal sealed class ExecutionOperations(
     ListChildJobsByNameHandler listChildJobsByName,
     ListJobChildLatchesHandler listJobChildLatches,
     ListStaleJobChildLatchesHandler listStaleJobChildLatches,
-    ListSucceededJobStepsHandler listSucceededJobSteps,
+    GetJobStepStateHandler getJobStepState,
     ArmOrConsumeJobSleepTimerHandler armOrConsumeJobSleepTimer,
     GetScheduleFiringHandler getScheduleFiring
 )
@@ -77,8 +77,9 @@ internal sealed class ExecutionOperations(
         startJobStep.HandleAsync(new StartJobStepCommand(fence, name, atMostOnce), ct);
 
     /// <summary>
-    /// Records an invoked step's outcome (store the result and mark Succeeded, or mark an at-most-once body's
-    /// failure Failed), guarded by the <c>ExpectedVersion</c> CAS.
+    /// Records a step's outcome. A step with no start is stored Succeeded in one write, only while no row holds its
+    /// name and the job's reset count is the command's. A started step's row takes the result, or an at-most-once
+    /// body's failure, at the command's <c>ExpectedVersion</c>.
     /// </summary>
     public Task<RecordJobStepResponse> RecordJobStepAsync(RecordJobStepCommand command, CancellationToken ct) =>
         recordJobStep.HandleAsync(command, ct);
@@ -128,11 +129,11 @@ internal sealed class ExecutionOperations(
     ) => listJobChildLatches.HandleAsync(new ListJobChildLatchesQuery(fence, names), ct);
 
     /// <summary>
-    /// Reads every succeeded step of a job under the attempt's execution fence so a replayed attempt resolves
-    /// completed steps without N step-start round-trips while refusing superseded attempts.
+    /// Reads every step row of a job and its reset count under the attempt's execution fence: what a later execution
+    /// answers its recorded steps from, and makes a step's key from. A superseded attempt is refused.
     /// </summary>
-    public Task<ListSucceededJobStepsResponse> ListSucceededJobStepsAsync(ExecutionFence fence, CancellationToken ct) =>
-        listSucceededJobSteps.HandleAsync(new ListSucceededJobStepsQuery(fence), ct);
+    public Task<GetJobStepStateResponse> GetJobStepStateAsync(ExecutionFence fence, CancellationToken ct) =>
+        getJobStepState.HandleAsync(new GetJobStepStateQuery(fence), ct);
 
     /// <summary>
     /// Maintenance backstop feed: finds Pending child-done latches in one namespace whose child

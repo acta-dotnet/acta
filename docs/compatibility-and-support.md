@@ -71,6 +71,10 @@ frozen, and a change to it is kept minimal ([naming conventions](../CONTRIBUTING
 | Changing a stored name's form or meaning | Not allowed |
 | Breaking a stored serialized contract | Not allowed |
 
+An outbox table lives in the producer's database and records no version. The script that creates it changes nothing where
+the table exists, and a 1.x release that adds to the table does so with a script of the same kind, which the producer's
+own migrations run.
+
 A routine body or a view body keeps the parameters, results and meaning the builds that share a database rely on
 ([provisioning, compatibility, and SQL access](./sql-internals.md#provisioning-compatibility-and-sql-access)), and the
 forms of stored names are in [architecture decisions](./architecture-decisions.md#storage-and-naming).

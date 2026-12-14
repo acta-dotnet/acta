@@ -17,6 +17,7 @@ INNER JOIN {{schema}}.definitions jd ON jd.definition_id = e.definition_id
 LEFT JOIN {{schema}}.jobs j ON j.job_id = e.entity_id
 WHERE
     e.namespace_id = @p_namespace_id
+    AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
     /* Cursored by (created_at_utc, execution_number, event_id), never by id alone: the stamp is set inside the writing
        transaction and the id at insert, so a slow writer commits a low stamp under a high id and an id cursor would
        step over its neighbour for good. Every alertable row is visible once its stamp is behind the horizon. */

@@ -3,7 +3,6 @@
 -- still enqueuing (docs/sql-internals.md, "Locking reads seek").
 SELECT
     c.checkpoint_name,
-    c.value_format_id,
     c.value
 FROM {{schema}}.definitions d WITH (FORCESEEK)
 INNER JOIN {{schema}}.jobs j WITH (INDEX (ux_jobs_slot), FORCESEEK)

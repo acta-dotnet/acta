@@ -518,7 +518,9 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
     private async Task<IReadOnlyList<DeliverableAlert>> DueAsync(CancellationToken ct)
     {
         var alerts = Services.GetRequiredService<AlertsOperations>();
-        return (await alerts.ListDeliverableAlertsAsync(TestNamespaceId, 50, new AlertsCursor(0L, 0L, 0L), after: null, ct)).Alerts;
+        return (
+            await alerts.ListDeliverableAlertsAsync(TestNamespaceId, 50, new AlertsCursor(DateTime.MinValue, 0L, 0L), after: null, ct)
+        ).Alerts;
     }
 
     private Task RaiseAlertAsync(

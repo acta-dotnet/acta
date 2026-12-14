@@ -214,13 +214,15 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
         SaveChangesCanceledAsync(eventData, cancellationToken);
 
     /// <summary>
-    /// EF Core reports a cancelled save here, never to <see cref="SaveChangesFailedAsync"/>. Jobs the save's own transaction
-    /// committed before a later hook failed are written, so they are accepted rather than left staged for a second write.
+    /// EF Core reports a cancelled save here, never to <see cref="SaveChangesFailedAsync"/>, and raises no event that ends
+    /// it. Jobs the save's own transaction committed before a later hook failed are written, so they are accepted rather
+    /// than left staged for a second write.
     /// </summary>
     public async Task SaveChangesCanceledAsync(DbContextEventData eventData, CancellationToken cancellationToken = default)
     {
         if (eventData.Context is { } db && Get(db) is { } pending)
         {
+            pending.Saving = false;
             var committed = pending.Committed;
             End(db, pending);
             if (committed is not null)

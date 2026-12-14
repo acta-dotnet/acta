@@ -49,6 +49,6 @@ internal static class TimingFingerprint
             text.Append("|E").Append(end.Ticks.ToString(c));
         }
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 }

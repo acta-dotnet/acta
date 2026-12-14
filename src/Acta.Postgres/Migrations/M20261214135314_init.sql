@@ -1,4 +1,4 @@
-CREATE SCHEMA IF NOT EXISTS {{schema}};
+-- The installer creates the schema {{schema}} when it is missing.
 
 -- alerts
 CREATE TABLE IF NOT EXISTS {{schema}}.alerts (
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.checkpoints (
     version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_checkpoints PRIMARY KEY (job_id, checkpoint_kind_code, checkpoint_name)
     , CONSTRAINT ck_checkpoints_value_pair CHECK ((value_format_id = 0 AND value IS NULL) OR (value_format_id <> 0 AND value IS NOT NULL))
-    , CONSTRAINT ck_checkpoints_kind_shape CHECK ((checkpoint_kind_code NOT IN (10, 40) OR (checkpoint_status_code IS NULL AND due_at_utc IS NULL)) AND (checkpoint_kind_code NOT IN (20, 30, 50, 60) OR checkpoint_status_code IS NOT NULL) AND (checkpoint_kind_code <> 30 OR due_at_utc IS NOT NULL))
+    , CONSTRAINT ck_checkpoints_kind_shape CHECK ((checkpoint_kind_code NOT IN (10, 40, 70) OR (checkpoint_status_code IS NULL AND due_at_utc IS NULL)) AND (checkpoint_kind_code NOT IN (20, 30, 50, 60) OR checkpoint_status_code IS NOT NULL) AND (checkpoint_kind_code <> 30 OR due_at_utc IS NOT NULL))
     , CONSTRAINT ck_checkpoints_value_format_id_byte CHECK (value_format_id BETWEEN 0 AND 255)
 );
 CREATE INDEX IF NOT EXISTS ix_checkpoints_pending_latches ON {{schema}}.checkpoints (job_id, checkpoint_name) WHERE checkpoint_kind_code = 50 AND checkpoint_status_code = 10;
@@ -349,7 +349,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.steps (
     failure_message varchar(512) NULL,
     result_format_id smallint NOT NULL,
     result bytea NULL,
-    started_execution_number bigint NOT NULL,
+    started_execution_number bigint NULL,
     recorded_execution_number bigint NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
@@ -912,6 +912,7 @@ CREATE OR REPLACE FUNCTION {{schema}}.complete_executions(
     p_results BYTEA[],
     p_event_codes SMALLINT[],
     p_reasons VARCHAR[],
+    p_reason_facts VARCHAR[],
     p_event_messages VARCHAR[],
     p_duration_ms INT4[],
     p_wait_ms INT4[],
@@ -968,11 +969,11 @@ BEGIN
             SELECT *
             FROM unnest(
                 p_job_ids, p_execution_numbers, p_succeeded, p_result_format_ids, p_results,
-                p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms, p_failure_counts, p_retention_seconds,
+                p_event_codes, p_reasons, p_reason_facts, p_event_messages, p_duration_ms, p_wait_ms, p_failure_counts, p_retention_seconds,
                 p_definition_ids, p_tenant_ids, p_event_recording_codes, p_alerts_enabled
             ) AS c (
                 job_id, execution_number, succeeded, result_format_id, result,
-                event_code, reason, event_message, duration_ms, wait_ms, failure_count, retention_seconds,
+                event_code, reason, reason_facts, event_message, duration_ms, wait_ms, failure_count, retention_seconds,
                 definition_id, tenant_id, event_recording_code, alerts_enabled
             )
         ),
@@ -1010,7 +1011,7 @@ BEGIN
             WHERE r.job_id = e.job_id
             RETURNING
                 r.job_id, r.execution_number, r.namespace_id, e.prior_failure_count,
-                c.event_code, c.reason, c.event_message, c.duration_ms, c.wait_ms,
+                c.event_code, c.reason, c.reason_facts, c.event_message, c.duration_ms, c.wait_ms,
                 c.definition_id, c.tenant_id, c.event_recording_code, c.alerts_enabled
         ),
         -- The attempt's own event under the recording gates and the alert overlay, as in the full path below; a plain
@@ -1030,7 +1031,7 @@ BEGIN
                 p_leased_by_worker_id, d.execution_number, d.duration_ms, d.wait_ms,
                 d.event_message,
                 CASE WHEN d.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
-                convert_to('{"reason":"' || d.reason || '"}', 'UTF8')
+                convert_to('{"reason":"' || d.reason || '"' || COALESCE(d.reason_facts, '') || '}', 'UTF8')
             FROM done d
             WHERE
                 d.event_recording_code = 20 /* EventRecordingCode.Audit */
@@ -1275,7 +1276,7 @@ BEGIN
 
     /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
        success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-       fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
+       fire keeps the recovery rule, or every idle tick would write. Details are fixed words and names, so the JSON needs no escaping. */
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,
         entity_code, entity_id,
@@ -1293,10 +1294,10 @@ BEGIN
         CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
         convert_to(x.details, 'UTF8')
     FROM unnest(
-        p_job_ids, p_execution_numbers, p_event_codes, p_reasons, p_event_messages, p_duration_ms, p_wait_ms,
+        p_job_ids, p_execution_numbers, p_event_codes, p_reasons, p_reason_facts, p_event_messages, p_duration_ms, p_wait_ms,
         p_reschedule_event_codes, p_handler_job_status_codes, p_final_job_status_codes, p_alerts_enabled
     ) AS c (
-        job_id, execution_number, event_code, reason, event_message, duration_ms, wait_ms,
+        job_id, execution_number, event_code, reason, reason_facts, event_message, duration_ms, wait_ms,
         reschedule_event_code, handler_job_status_code, final_job_status_code, alerts_enabled
     )
     CROSS JOIN LATERAL (
@@ -1322,8 +1323,8 @@ BEGIN
                 END || '"'
             WHEN c.event_code = 12 /* EventCode.JobExecutionYielded */
                 THEN ',"outcome":"' || CASE
-                    WHEN c.reschedule_event_code = 26 /* EventCode.JobSuspended */ THEN 'suspended'
-                    WHEN c.reschedule_event_code = 24 /* EventCode.JobSlept */ THEN 'slept'
+                    WHEN c.reschedule_event_code = 25 /* EventCode.JobSuspended */ THEN 'suspended'
+                    WHEN c.reschedule_event_code = 23 /* EventCode.JobSlept */ THEN 'slept'
                     WHEN c.reschedule_event_code IS NOT NULL THEN 'rescheduled'
                     WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 'paused'
                     ELSE 'cancelled'
@@ -1331,7 +1332,7 @@ BEGIN
         END AS head
     ) h
     CROSS JOIN LATERAL (
-        SELECT NULLIF('{' || substr(concat(h.head, ',"reason":"' || c.reason || '"'), 2) || '}', '{}') AS details
+        SELECT NULLIF('{' || substr(concat(h.head, ',"reason":"' || c.reason || '"', c.reason_facts), 2) || '}', '{}') AS details
     ) x
     WHERE
         c.job_id = ANY (v_done)
@@ -1373,9 +1374,12 @@ BEGIN
             CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
             convert_to(x.details, 'UTF8')
         FROM unnest(
-            p_job_ids, p_execution_numbers, p_reasons, p_event_messages,
+            p_job_ids, p_execution_numbers, p_reasons, p_reason_facts, p_event_messages,
             p_reschedule_event_codes, p_wait_signal_names, p_handler_job_status_codes, p_final_job_status_codes
-        ) AS c (job_id, execution_number, reason, event_message, reschedule_event_code, wait_signal_name, handler_job_status_code, final_job_status_code)
+        ) AS c (
+            job_id, execution_number, reason, reason_facts, event_message,
+            reschedule_event_code, wait_signal_name, handler_job_status_code, final_job_status_code
+        )
         CROSS JOIN LATERAL (
             SELECT r.job_id, r.execution_number, r.job_status_code
             FROM {{schema}}.jobs_state r
@@ -1414,7 +1418,7 @@ BEGIN
                 END
             )
         ) AS k (ord, event_code)
-        CROSS JOIN LATERAL (SELECT '{"reason":"' || c.reason || '"}' AS details) x
+        CROSS JOIN LATERAL (SELECT '{"reason":"' || c.reason || '"' || COALESCE(c.reason_facts, '') || '}' AS details) x
         WHERE c.job_id = ANY (v_done) AND j.event_recording_code = 20 /* EventRecordingCode.Audit */ AND k.event_code IS NOT NULL
         ORDER BY r.job_id, k.ord;
     END IF;
@@ -1561,7 +1565,7 @@ BEGIN
                 event_message, details_format_id, details
             )
             SELECT
-                23 /* EventCode.JobSignalRaised */, now(), s.namespace_id,
+                22 /* EventCode.JobSignalRaised */, now(), s.namespace_id,
                 4 /* EntityCode.Job */, s.parent_job_id,
                 s.definition_id, s.tenant_id, s.lineage_root_job_id,
                 s.parent_execution,
@@ -1610,7 +1614,7 @@ BEGIN
                 details_format_id, details
             )
             SELECT
-                21 /* EventCode.JobResumed */, now(), w.namespace_id,
+                20 /* EventCode.JobResumed */, now(), w.namespace_id,
                 4 /* EntityCode.Job */, w.parent_job_id,
                 w.definition_id, w.tenant_id, w.lineage_root_job_id,
                 w.parent_execution,
@@ -1835,7 +1839,7 @@ BEGIN
                     event_code, created_at_utc, namespace_id, entity_code, entity_id,
                     definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
                 SELECT
-                    38 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+                    37 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
                     p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
                 FROM policy_paused p
@@ -2740,7 +2744,7 @@ BEGIN
                 SELECT DISTINCT b.parent_job_id
                 FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
                 WHERE b.parent_job_id IS NOT NULL
-                ORDER BY b.parent_job_id DESC
+                ORDER BY b.parent_job_id
             ) p
             CROSS JOIN LATERAL (
                 SELECT 1
@@ -3282,7 +3286,7 @@ BEGIN
     IF v_was_dead THEN
         INSERT INTO {{schema}}.events (event_code, created_at_utc, namespace_id, worker_id, entity_code, entity_id)
         VALUES (
-            47 /* EventCode.WorkerStarted */, now(), v_namespace_id, p_leased_by_worker_id,
+            48 /* EventCode.WorkerStarted */, now(), v_namespace_id, p_leased_by_worker_id,
             7 /* EntityCode.Worker */, p_leased_by_worker_id
         );
     END IF;
@@ -3569,7 +3573,7 @@ BEGIN
             details_format_id,
             details)
         VALUES (
-            23 /* EventCode.JobSignalRaised */,
+            22 /* EventCode.JobSignalRaised */,
             v_now,
             v_namespace_id,
             4 /* EntityCode.Job */,
@@ -3610,7 +3614,7 @@ BEGIN
                 details_format_id,
                 details)
             VALUES (
-                21 /* EventCode.JobResumed */,
+                20 /* EventCode.JobResumed */,
                 v_now,
                 v_namespace_id,
                 4 /* EntityCode.Job */,
@@ -3872,7 +3876,7 @@ BEGIN
         details_format_id,
         details)
     SELECT
-        21 /* EventCode.JobResumed */,
+        20 /* EventCode.JobResumed */,
         now(),
         j.namespace_id,
         4 /* EntityCode.Job */,
@@ -4156,7 +4160,7 @@ BEGIN
                 event_code, created_at_utc, namespace_id, entity_code, entity_id,
                 definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
             SELECT
-                38 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+                37 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
                 p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                 1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
             FROM policy_paused p
@@ -4243,7 +4247,8 @@ CREATE OR REPLACE FUNCTION {{schema}}.record_job_step(
     p_result_format_id SMALLINT,
     p_result BYTEA,
     p_failure_message VARCHAR,
-    p_version BIGINT
+    p_version BIGINT,
+    p_reset_count BIGINT
 )
 RETURNS TABLE (
     outcome_code SMALLINT
@@ -4271,18 +4276,68 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- Only an at-most-once body records a failure, and the failure ends the step Failed.
-    UPDATE {{schema}}.steps a
-    SET
-        step_status_code = CASE WHEN p_succeeded THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
-        result_format_id = p_result_format_id,
-        result = p_result,
-        failure_message = p_failure_message,
-        recorded_execution_number = p_execution_number,
-        modified_at_utc = v_now,
-        version = a.version + 1
-    WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version
-    RETURNING 1 INTO v_updated;
+    IF p_version IS NULL THEN
+        -- An ordinary step has no start row, and this one write stores its success: only while no row holds the name,
+        -- and while the job's reset count is the one the body began under. A reset waits for the lock above, so the
+        -- count read here stands to commit.
+        INSERT INTO {{schema}}.steps (
+            job_id,
+            step_name,
+            step_status_code,
+            result_format_id,
+            result,
+            started_execution_number,
+            recorded_execution_number,
+            created_at_utc,
+            modified_at_utc,
+            version)
+        SELECT
+            p_job_id,
+            p_step_name,
+            100 /* StepStatusCode.Succeeded */,
+            p_result_format_id,
+            p_result,
+            NULL::BIGINT,
+            p_execution_number,
+            v_now,
+            v_now,
+            0
+        WHERE p_reset_count = COALESCE((
+            SELECT c.version
+            FROM {{schema}}.checkpoints c
+            WHERE
+                c.job_id = p_job_id
+                AND c.checkpoint_kind_code = 70 /* CheckpointKindCode.Reset */
+                AND c.checkpoint_name = 'sys.reset'
+        ), 0)
+        ON CONFLICT (job_id, step_name) DO NOTHING
+        RETURNING 1 INTO v_updated;
+    ELSE
+        -- Only an at-most-once body records a failure, and the failure ends the step Failed. The reset count is checked
+        -- here too: a reset removes the row, and a later start of the name makes another at the same version.
+        UPDATE {{schema}}.steps a
+        SET
+            step_status_code = CASE WHEN p_succeeded THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
+            result_format_id = p_result_format_id,
+            result = p_result,
+            failure_message = p_failure_message,
+            recorded_execution_number = p_execution_number,
+            modified_at_utc = v_now,
+            version = a.version + 1
+        WHERE
+            a.job_id = p_job_id
+            AND a.step_name = p_step_name
+            AND a.version = p_version
+            AND p_reset_count = COALESCE((
+                SELECT c.version
+                FROM {{schema}}.checkpoints c
+                WHERE
+                    c.job_id = p_job_id
+                    AND c.checkpoint_kind_code = 70 /* CheckpointKindCode.Reset */
+                    AND c.checkpoint_name = 'sys.reset'
+            ), 0)
+        RETURNING 1 INTO v_updated;
+    END IF;
 
     RETURN QUERY SELECT CASE
         WHEN v_updated IS NULL THEN 4 /* RecordJobStepOutcomeCode.StaleVersion */
@@ -4779,7 +4834,7 @@ BEGIN
             event_message, details_format_id, details
         )
         SELECT
-            27 /* EventCode.JobWaitExpired */, v_now, j.namespace_id,
+            26 /* EventCode.JobWaitExpired */, v_now, j.namespace_id,
             4 /* EntityCode.Job */, j.job_id,
             j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
             p_leased_by_worker_id, p_execution_number,
@@ -4830,8 +4885,6 @@ SELECT
     a.alert_severity_code,
     CASE a.alert_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'first-failure' WHEN 20 THEN 'threshold-reached' WHEN 30 THEN 'final-failure' WHEN 40 THEN 'manual' WHEN 50 THEN 'condition' END AS alert_kind,
     a.alert_kind_code,
-    CASE a.delivery_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'pending' WHEN 20 THEN 'retrying' WHEN 100 THEN 'delivered' WHEN 150 THEN 'suppressed' WHEN 200 THEN 'failed' END AS delivery_status,
-    a.delivery_status_code,
     a.title,
     a.alert_message,
     a.channel_name,
@@ -4839,6 +4892,8 @@ SELECT
     a.occurrence_count,
     a.resolved_at_utc,
     a.acknowledged_at_utc,
+    CASE a.delivery_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'pending' WHEN 20 THEN 'retrying' WHEN 100 THEN 'delivered' WHEN 150 THEN 'suppressed' WHEN 200 THEN 'failed' END AS delivery_status,
+    a.delivery_status_code,
     a.retry_count,
     a.retry_after_utc,
     a.created_at_utc,
@@ -4857,9 +4912,10 @@ SELECT
     c.version,
     CASE c.calendar_role_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'occurrence' WHEN 20 THEN 'availability' END AS calendar_role,
     c.calendar_role_code,
+    CASE WHEN c.definition_format_id = 1 /* JobPayloadFormat.Json */ THEN CONVERT_FROM(c.definition, 'UTF8') END AS definition_text,
+    c.content_hash,
     CASE c.calendar_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'draft' WHEN 20 THEN 'published' WHEN 150 THEN 'superseded' WHEN 240 THEN 'archived' END AS calendar_status,
     c.calendar_status_code,
-    c.content_hash,
     c.created_at_utc,
     c.published_at_utc,
     c.modified_at_utc
@@ -4872,9 +4928,9 @@ SELECT
     j.job_ref,
     ns.namespace_name,
     d.definition_name,
-    c.checkpoint_name,
-    CASE c.checkpoint_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'variable' WHEN 20 THEN 'signal' WHEN 30 THEN 'timer' WHEN 40 THEN 'progress' WHEN 50 THEN 'child' WHEN 60 THEN 'firing' END AS checkpoint_kind,
+    CASE c.checkpoint_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'variable' WHEN 20 THEN 'signal' WHEN 30 THEN 'timer' WHEN 40 THEN 'progress' WHEN 50 THEN 'child' WHEN 60 THEN 'firing' WHEN 70 THEN 'reset' END AS checkpoint_kind,
     c.checkpoint_kind_code,
+    c.checkpoint_name,
     CASE c.checkpoint_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'pending' WHEN 100 THEN 'succeeded' WHEN 110 THEN 'set' WHEN 120 THEN 'consumed' WHEN 150 THEN 'expired' WHEN 200 THEN 'failed' WHEN 220 THEN 'cancelled' END AS checkpoint_status,
     c.checkpoint_status_code,
     c.due_at_utc,
@@ -4946,7 +5002,7 @@ SELECT
     d.event_recording_code,
     d.event_recording_code_override,
     d.event_recording_code_effective,
-    CASE d.alert_profile_code_effective WHEN 0 THEN 'unspecified' WHEN 10 THEN 'none' WHEN 20 THEN 'on-failure' WHEN 30 THEN 'info' WHEN 40 THEN 'on-final-failure' WHEN 50 THEN 'sys-critical' END AS alert_profile_effective,
+    CASE d.alert_profile_code_effective WHEN 0 THEN 'unspecified' WHEN 10 THEN 'none' WHEN 20 THEN 'on-failure' WHEN 30 THEN 'info' WHEN 40 THEN 'on-final-failure' WHEN 50 THEN 'critical' END AS alert_profile_effective,
     d.alert_profile_code,
     d.alert_profile_code_override,
     d.alert_profile_code_effective,
@@ -4996,7 +5052,7 @@ SELECT
     CASE e.entity_code WHEN 0 THEN 'unspecified' WHEN 1 THEN 'alert' WHEN 2 THEN 'calendar' WHEN 3 THEN 'definition' WHEN 4 THEN 'job' WHEN 5 THEN 'namespace' WHEN 6 THEN 'tenant' WHEN 7 THEN 'worker' END AS entity,
     e.entity_code,
     e.entity_id,
-    CASE e.event_code WHEN 0 THEN 'unspecified' WHEN 1 THEN 'alert.acknowledged' WHEN 2 THEN 'alert.resolved' WHEN 3 THEN 'calendar.archived' WHEN 4 THEN 'calendar.draft-saved' WHEN 5 THEN 'calendar.published' WHEN 6 THEN 'definition.overrides-updated' WHEN 7 THEN 'definition.retired' WHEN 8 THEN 'job.cancelled' WHEN 9 THEN 'job.execution-failed' WHEN 10 THEN 'job.execution-orphaned' WHEN 11 THEN 'job.execution-succeeded' WHEN 12 THEN 'job.execution-yielded' WHEN 13 THEN 'job.failed' WHEN 14 THEN 'job.input-updated' WHEN 15 THEN 'job.note-recorded' WHEN 16 THEN 'job.paused' WHEN 18 THEN 'job.reprioritized' WHEN 19 THEN 'job.rescheduled' WHEN 20 THEN 'job.restarted' WHEN 21 THEN 'job.resumed' WHEN 22 THEN 'job.signal-cleared' WHEN 23 THEN 'job.signal-raised' WHEN 24 THEN 'job.slept' WHEN 25 THEN 'job.state-reset' WHEN 26 THEN 'job.suspended' WHEN 27 THEN 'job.wait-expired' WHEN 28 THEN 'namespace.deployed' WHEN 29 THEN 'namespace.resumed' WHEN 30 THEN 'namespace.suspended' WHEN 31 THEN 'namespace.updated' WHEN 32 THEN 'outbox.discarded' WHEN 33 THEN 'outbox.requeued' WHEN 34 THEN 'schedule.admitted' WHEN 35 THEN 'schedule.evaluation-failed' WHEN 36 THEN 'schedule.orphaned' WHEN 37 THEN 'schedule.pause-expired' WHEN 38 THEN 'schedule.paused' WHEN 39 THEN 'schedule.resumed' WHEN 40 THEN 'schedule.retimed' WHEN 41 THEN 'schedule.skipped' WHEN 42 THEN 'schedule.triggered' WHEN 43 THEN 'tenant.resumed' WHEN 44 THEN 'tenant.suspended' WHEN 45 THEN 'tenant.updated' WHEN 46 THEN 'worker.died' WHEN 47 THEN 'worker.started' WHEN 48 THEN 'worker.stopped' WHEN 49 THEN 'schedule.upserted' WHEN 50 THEN 'schedule.removed' END AS event,
+    CASE e.event_code WHEN 0 THEN 'unspecified' WHEN 1 THEN 'alert.acknowledged' WHEN 2 THEN 'alert.resolved' WHEN 3 THEN 'calendar.archived' WHEN 4 THEN 'calendar.draft-saved' WHEN 5 THEN 'calendar.published' WHEN 6 THEN 'definition.overrides-updated' WHEN 7 THEN 'definition.retired' WHEN 8 THEN 'job.cancelled' WHEN 9 THEN 'job.execution-failed' WHEN 10 THEN 'job.execution-orphaned' WHEN 11 THEN 'job.execution-succeeded' WHEN 12 THEN 'job.execution-yielded' WHEN 13 THEN 'job.failed' WHEN 14 THEN 'job.input-updated' WHEN 15 THEN 'job.note-recorded' WHEN 16 THEN 'job.paused' WHEN 17 THEN 'job.reprioritized' WHEN 18 THEN 'job.rescheduled' WHEN 19 THEN 'job.restarted' WHEN 20 THEN 'job.resumed' WHEN 21 THEN 'job.signal-cleared' WHEN 22 THEN 'job.signal-raised' WHEN 23 THEN 'job.slept' WHEN 24 THEN 'job.state-reset' WHEN 25 THEN 'job.suspended' WHEN 26 THEN 'job.wait-expired' WHEN 27 THEN 'namespace.deployed' WHEN 28 THEN 'namespace.resumed' WHEN 29 THEN 'namespace.suspended' WHEN 30 THEN 'namespace.updated' WHEN 31 THEN 'outbox.discarded' WHEN 32 THEN 'outbox.requeued' WHEN 33 THEN 'schedule.admitted' WHEN 34 THEN 'schedule.evaluation-failed' WHEN 35 THEN 'schedule.orphaned' WHEN 36 THEN 'schedule.pause-expired' WHEN 37 THEN 'schedule.paused' WHEN 38 THEN 'schedule.removed' WHEN 39 THEN 'schedule.resumed' WHEN 40 THEN 'schedule.retimed' WHEN 41 THEN 'schedule.skipped' WHEN 42 THEN 'schedule.triggered' WHEN 43 THEN 'schedule.upserted' WHEN 44 THEN 'tenant.resumed' WHEN 45 THEN 'tenant.suspended' WHEN 46 THEN 'tenant.updated' WHEN 47 THEN 'worker.died' WHEN 48 THEN 'worker.started' WHEN 49 THEN 'worker.stopped' END AS event,
     e.event_code,
     e.definition_id,
     d.definition_name,
@@ -5043,10 +5099,10 @@ SELECT
     r.lane_position,
     j.parent_job_id,
     COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
-    j.schedule_id,
     root.job_ref AS lineage_root_job_ref,
     j.tenant_id,
     t.tenant_name,
+    j.schedule_id,
     CASE r.job_priority_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'bulk' WHEN 50 THEN 'normal' WHEN 70 THEN 'high' WHEN 90 THEN 'critical' WHEN 100 THEN 'realtime' END AS job_priority,
     r.job_priority_code,
     CASE j.input_format_id
@@ -5056,6 +5112,8 @@ SELECT
         ELSE 'custom-' || j.input_format_id::TEXT
     END AS input_format,
     CASE WHEN j.input_format_id = 1 /* JobPayloadFormat.Json */ THEN CONVERT_FROM(j.input, 'UTF8') END AS input_text,
+    CASE j.event_recording_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'failures' WHEN 20 THEN 'audit' END AS event_recording,
+    j.event_recording_code,
     CASE r.result_format_id
         WHEN 0 /* JobPayloadFormat.None */ THEN 'none'
         WHEN 1 /* JobPayloadFormat.Json */ THEN 'json'
@@ -5091,18 +5149,15 @@ SELECT
     s.definition_id,
     d.definition_name,
     s.schedule_name,
-    CASE s.schedule_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'active' WHEN 30 THEN 'paused' WHEN 240 THEN 'orphaned' END AS schedule_status,
-    s.schedule_status_code,
+    CASE s.schedule_origin_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'declared' WHEN 20 THEN 'dynamic' END AS schedule_origin,
+    s.schedule_origin_code,
     s.expression,
     s.time_zone_id,
     CASE s.expression_kind_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'cron' WHEN 20 THEN 'interval' WHEN 30 THEN 'calendar' END AS expression_kind,
     s.expression_kind_code,
     CASE s.misfire_strategy_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'skip' WHEN 20 THEN 'catch-up-once' WHEN 30 THEN 'catch-up-latest' WHEN 40 THEN 'catch-up-all' END AS misfire_strategy,
     s.misfire_strategy_code,
-    st.next_occurrence_at_utc,
-    st.next_evaluation_at_utc,
-    CASE st.evaluation_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'scheduled' WHEN 20 THEN 'waiting-for-capacity' WHEN 30 THEN 'exhausted' WHEN 40 THEN 'failing' WHEN 50 THEN 'job-unavailable' WHEN 60 THEN 'resumed' END AS evaluation_status,
-    st.evaluation_status_code,
+    s.interval_anchor_at_utc,
     CASE d.scheduled_delivery_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'permanent' WHEN 20 THEN 'per-occurrence' END AS scheduled_delivery,
     d.scheduled_delivery_code,
     s.max_outstanding,
@@ -5114,15 +5169,6 @@ SELECT
     s.availability_calendar_name,
     s.start_at_utc,
     s.end_before_utc,
-    st.outstanding_count,
-    s.paused_until_utc,
-    s.description,
-    s.pause_message,
-    s.created_at_utc,
-    s.modified_at_utc,
-    s.version,
-    CASE s.schedule_origin_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'declared' WHEN 20 THEN 'dynamic' END AS schedule_origin,
-    s.schedule_origin_code,
     t.tenant_name,
     CASE
         WHEN s.input_format_id IS NULL THEN NULL
@@ -5131,7 +5177,20 @@ SELECT
         WHEN s.input_format_id = 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
         ELSE 'custom-' || s.input_format_id::TEXT
     END AS input_format,
-    CASE WHEN s.input_format_id = 1 /* JobPayloadFormat.Json */ THEN CONVERT_FROM(s.input, 'UTF8') END AS input_text
+    CASE WHEN s.input_format_id = 1 /* JobPayloadFormat.Json */ THEN CONVERT_FROM(s.input, 'UTF8') END AS input_text,
+    CASE s.schedule_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'active' WHEN 30 THEN 'paused' WHEN 240 THEN 'orphaned' END AS schedule_status,
+    s.schedule_status_code,
+    s.paused_until_utc,
+    st.next_occurrence_at_utc,
+    st.next_evaluation_at_utc,
+    CASE st.evaluation_status_code WHEN 0 THEN 'unspecified' WHEN 10 THEN 'scheduled' WHEN 20 THEN 'waiting-for-capacity' WHEN 30 THEN 'exhausted' WHEN 40 THEN 'failing' WHEN 50 THEN 'job-unavailable' WHEN 60 THEN 'resumed' END AS evaluation_status,
+    st.evaluation_status_code,
+    st.outstanding_count,
+    s.description,
+    s.pause_message,
+    s.created_at_utc,
+    s.modified_at_utc,
+    s.version
 FROM {{schema}}.schedules AS s
 JOIN {{schema}}.schedules_state AS st ON st.schedule_id = s.schedule_id
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = s.namespace_id
@@ -5204,5 +5263,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261214125750_init', {{content_hash}})
+VALUES ('M20261214135314_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

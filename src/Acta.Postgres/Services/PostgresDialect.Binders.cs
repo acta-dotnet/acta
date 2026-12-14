@@ -368,6 +368,7 @@ internal sealed partial class PostgresDialect
         var results = new byte[]?[count];
         var eventCodes = new short[count];
         var reasons = new string?[count];
+        var reasonFacts = new string?[count];
         var eventMessages = new string?[count];
         var durationMs = new int?[count];
         var waitMs = new int?[count];
@@ -396,6 +397,7 @@ internal sealed partial class PostgresDialect
             results[i] = c.ResultFormatId == JobPayloadFormat.None.Id ? null : DbParams.OwnedBytes(c.Result);
             eventCodes[i] = (short)c.EventCode;
             reasons[i] = c.Reason;
+            reasonFacts[i] = c.ReasonFacts;
             eventMessages[i] = c.EventMessage;
             durationMs[i] = c.DurationMs;
             waitMs[i] = c.WaitMs;
@@ -423,6 +425,7 @@ internal sealed partial class PostgresDialect
         AddArray(postgres, "@p_results", NpgsqlDbType.Bytea, results);
         AddArray(postgres, "@p_event_codes", NpgsqlDbType.Smallint, eventCodes);
         AddArray(postgres, "@p_reasons", NpgsqlDbType.Varchar, reasons);
+        AddArray(postgres, "@p_reason_facts", NpgsqlDbType.Varchar, reasonFacts);
         AddArray(postgres, "@p_event_messages", NpgsqlDbType.Varchar, eventMessages);
         AddArray(postgres, "@p_duration_ms", NpgsqlDbType.Integer, durationMs);
         AddArray(postgres, "@p_wait_ms", NpgsqlDbType.Integer, waitMs);

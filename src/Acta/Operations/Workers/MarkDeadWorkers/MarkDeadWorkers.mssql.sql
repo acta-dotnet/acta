@@ -28,7 +28,7 @@ BEGIN TRY
         entity_code,
         entity_id)
     SELECT
-        46 /* EventCode.WorkerDied */,
+        47 /* EventCode.WorkerDied */,
         SYSUTCDATETIME(),
         m.namespace_id,
         m.worker_id,

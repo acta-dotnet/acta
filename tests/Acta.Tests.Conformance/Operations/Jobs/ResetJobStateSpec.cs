@@ -59,6 +59,32 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.DoesNotContain(slots.Items, s => s.Kind == CheckpointKindCode.Firing);
     }
 
+    [Fact(DisplayName = "Each reset answers the job's reset count, one more than the last, and keeps its record")]
+    public async Task Reset_counts_the_job_resets_in_a_record_that_survives()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var job = await EnqueueAsync(ct);
+        await SeedSubstrateAsync(Db, job, ct);
+        var reset = Services.GetRequiredService<ResetJobStateHandler>();
+
+        var first = await reset.HandleAsync(new ResetJobStateCommand(job), ct);
+        var second = await reset.HandleAsync(new ResetJobStateCommand(job), ct);
+
+        Assert.Equal(1, first.ResetCount);
+        Assert.Equal(2, second.ResetCount);
+        var record = Assert.Single(
+            await Db.From<CheckpointEntity>().Where(c => c.JobId == job.JobId && c.Kind == CheckpointKindCode.Reset).ToListAsync(ct)
+        );
+        Assert.Equal("sys.reset", record.CheckpointName);
+        Assert.Equal(2, record.Version);
+        Assert.Null(record.Status);
+        Assert.Null(record.Value);
+        Assert.Equal(job.ExecutionNumber, record.ExecutionNumber);
+        // The handler-state read never lists it: the record is the engine's.
+        var slots = await Jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(JobLookup.ById(job.JobId)), ct);
+        Assert.DoesNotContain(slots.Items, s => s.Kind == CheckpointKindCode.Reset);
+    }
+
     [Fact(DisplayName = "One JobStateReset event is emitted with the job's ref as its actor and no reason")]
     public async Task Reset_emits_one_state_reset_event_with_job_actor()
     {
@@ -149,9 +175,11 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
     }
 
     private async Task<IEnumerable<CheckpointKindCode>> KindsLeftAsync(long jobId, CancellationToken ct) =>
-        (await Db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind != CheckpointKindCode.Firing).ToListAsync(ct)).Select(c =>
-            c.Kind
-        );
+        (
+            await Db.From<CheckpointEntity>()
+                .Where(c => c.JobId == jobId && c.Kind != CheckpointKindCode.Firing && c.Kind != CheckpointKindCode.Reset)
+                .ToListAsync(ct)
+        ).Select(c => c.Kind);
 
     // A job staged Executing, as a claim leaves it, so its handler-only writes pass the execution fence.
     private async Task<ExecutionFence> EnqueueAsync(CancellationToken ct)

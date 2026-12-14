@@ -89,8 +89,8 @@ public sealed partial class OpenApiContractTests
                 ActaOpenApiDocument.PathPattern("checkpointKind"),
                 null,
                 value => Takes(() => RouteKeys.CheckpointKind(value)),
-                // Every code of the family, written out: firing and unspecified are codes no value is served under.
-                ["variable", "signal", "timer", "progress", "child", "firing", "unspecified"]
+                // Every code of the family, written out: firing, reset and unspecified are codes no value is served under.
+                ["variable", "signal", "timer", "progress", "child", "firing", "reset", "unspecified"]
             ),
             new(
                 "checkpoint name",

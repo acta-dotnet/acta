@@ -72,7 +72,7 @@ public sealed class RetentionJobTests
     public async Task A_projector_behind_the_cutoffs_holds_back_jobs_and_events_and_nothing_else()
     {
         var read = Now.AddDays(-5);
-        var store = new Store(static _ => 0, projector: new AlertsCursor(read.Ticks, 1, 9));
+        var store = new Store(static _ => 0, projector: new AlertsCursor(read, 1, 9));
         await Job(store.Handler, new Clock()).SweepAsync(Sweep, TestContext.Current.CancellationToken);
 
         var window = Now.AddDays(-2);
@@ -82,7 +82,7 @@ public sealed class RetentionJobTests
     [Fact]
     public async Task A_projector_ahead_of_the_cutoffs_holds_back_nothing()
     {
-        var store = new Store(static _ => 0, projector: new AlertsCursor(Now.AddDays(1).Ticks, 1, 9));
+        var store = new Store(static _ => 0, projector: new AlertsCursor(Now.AddDays(1), 1, 9));
         await Job(store.Handler, new Clock()).SweepAsync(Sweep, TestContext.Current.CancellationToken);
 
         var window = Now.AddDays(-2);
@@ -93,8 +93,8 @@ public sealed class RetentionJobTests
     public async Task A_poison_skip_protects_only_its_own_job_without_dragging_the_namespace_cutoff_back()
     {
         var poisonStamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var skip = new PoisonAlertEvent(77, 901, poisonStamp.Ticks, 1);
-        var store = new Store(static _ => 0, projector: new AlertsCursor(Now.AddDays(1).Ticks, 1, 9), poison: [skip]);
+        var skip = new PoisonAlertEvent(77, 901, poisonStamp, 1);
+        var store = new Store(static _ => 0, projector: new AlertsCursor(Now.AddDays(1), 1, 9), poison: [skip]);
         await Job(store.Handler, new Clock()).SweepAsync(Sweep, TestContext.Current.CancellationToken);
 
         var window = Now.AddDays(-2);
@@ -107,13 +107,13 @@ public sealed class RetentionJobTests
     [Fact]
     public async Task A_projector_that_has_read_nothing_holds_back_every_job_and_event()
     {
-        var store = new Store(static _ => 1, projector: new AlertsCursor(0L, 0L, 0L));
+        var store = new Store(static _ => 1, projector: new AlertsCursor(DateTime.MinValue, 0L, 0L));
         var result = await Job(store.Handler, new Clock())
-            .SweepAsync(Sweep with { JobsCursor = new RetentionCursor(Now.AddDays(-5).Ticks, 500) }, TestContext.Current.CancellationToken);
+            .SweepAsync(Sweep with { JobsCursor = new RetentionCursor(Now.AddDays(-5), 500) }, TestContext.Current.CancellationToken);
 
         // The walk keeps the place it had, and every event batch is judged before the start of time.
         Assert.DoesNotContain(store.Calls, c => c.Stem == Jobs);
-        Assert.Equal(new RetentionCursor(Now.AddDays(-5).Ticks, 500), result.JobsCursor);
+        Assert.Equal(new RetentionCursor(Now.AddDays(-5), 500), result.JobsCursor);
         Assert.All(store.Calls.Where(c => c.Stem == Events), call => Assert.Equal(DateTime.MinValue, CutoffOf(call)));
     }
 
@@ -157,7 +157,7 @@ public sealed class RetentionJobTests
     [Fact]
     public async Task The_jobs_walk_continues_from_the_cursor_and_ends_with_the_expired_range()
     {
-        var (stored, later) = (new RetentionCursor(Now.AddDays(-70).Ticks, 70), new RetentionCursor(Now.AddDays(-5).Ticks, 500));
+        var (stored, later) = (new RetentionCursor(Now.AddDays(-70), 70), new RetentionCursor(Now.AddDays(-5), 500));
         var store = new Store(static _ => 1, call => After(call) == later ? null : later);
         var result = await Job(store.Handler, new Clock())
             .SweepAsync(Sweep with { JobsCursor = stored }, TestContext.Current.CancellationToken);
@@ -307,12 +307,12 @@ public sealed class RetentionJobTests
     }
 
     // A walk that never reaches the end of the expired range.
-    private static RetentionCursor? Later(BoundCall call) => new((After(call)?.Utc ?? Now.AddDays(-100)).AddDays(1).Ticks, 7);
+    private static RetentionCursor? Later(BoundCall call) => new((After(call)?.RetentionUntilUtc ?? Now.AddDays(-100)).AddDays(1), 7);
 
     // A walk starts at the start of time, which is no cursor.
     private static RetentionCursor? After(BoundCall call) =>
         call.Get(ActaSchema.Sql.PurgeAfterRetentionUtc) is var after && after > DateTime.MinValue
-            ? new RetentionCursor(after.Ticks, call.Get(ActaSchema.Sql.PurgeAfterJobId))
+            ? new RetentionCursor(after, call.Get(ActaSchema.Sql.PurgeAfterJobId))
             : null;
 
     // The locks delete names no namespace, and the lanes delete no cutoff.
@@ -360,10 +360,7 @@ public sealed class RetentionJobTests
                 return [];
             }
 
-            List<GetAlertFloorRow> rows =
-            [
-                new(AlertsCursor.VariableName, JobPayloadFormat.Json.Id, JobPayload.Json(projector).Data.ToArray()),
-            ];
+            List<GetAlertFloorRow> rows = [new(AlertsCursor.VariableName, JobPayload.Json(projector).Data.ToArray())];
             if (poison is { Count: > 0 })
             {
                 foreach (var skip in poison)
@@ -371,7 +368,6 @@ public sealed class RetentionJobTests
                     rows.Add(
                         new(
                             skip.VariableName,
-                            JobPayloadFormat.Json.Id,
                             JobPayload.Json(skip.Record("billing", "invalid-event", "ArgumentException", "staged")).Data.ToArray()
                         )
                     );
@@ -390,7 +386,7 @@ public sealed class RetentionJobTests
                 Jobs => new PurgeExpiredJobsResponse(
                     deleted,
                     next is not null ? next(call)
-                        : After(call) is null ? new RetentionCursor(Now.AddDays(-100).Ticks, 1000)
+                        : After(call) is null ? new RetentionCursor(Now.AddDays(-100), 1000)
                         : null
                 ),
                 Events => new PurgeExpiredEventsResponse(

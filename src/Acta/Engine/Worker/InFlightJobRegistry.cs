@@ -12,6 +12,7 @@ internal sealed class InFlightJobRegistry
 {
     private readonly ConcurrentDictionary<(long JobId, long ExecutionNumber), InFlightJob> _entries = new();
     private int _count;
+    private int _holdingPermit;
     private long _handlerEmaTicks = -1;
     private long _handlersFinished;
 
@@ -71,6 +72,10 @@ internal sealed class InFlightJobRegistry
         if (_entries.TryAdd(entry.Key, entry))
         {
             Interlocked.Increment(ref _count);
+            if (entry.HoldsPermit)
+            {
+                Interlocked.Increment(ref _holdingPermit);
+            }
             return true;
         }
         return false;
@@ -93,15 +98,33 @@ internal sealed class InFlightJobRegistry
     /// <summary>Returns <paramref name="entry"/>'s permit if it holds one, while the entry stays held.</summary>
     public void ReleasePermit(InFlightJob entry)
     {
-        if (entry.ReleasePermit())
+        if (TakePermit(entry))
         {
             Permits.Release();
         }
     }
 
+    /// <summary>
+    /// Takes <paramref name="entry"/>'s permit off it without returning it to <see cref="Permits"/>: true when it held
+    /// one, which the caller then returns or retires.
+    /// </summary>
+    public bool TakePermit(InFlightJob entry)
+    {
+        if (!entry.ReleasePermit())
+        {
+            return false;
+        }
+
+        Interlocked.Decrement(ref _holdingPermit);
+        return true;
+    }
+
     public InFlightJob[] Snapshot() => [.. _entries.Values];
 
     public int Count() => Volatile.Read(ref _count);
+
+    /// <summary>The entries an executor runs or will run: one whose write is still under way has given its permit back.</summary>
+    public int CountHoldingPermit() => Volatile.Read(ref _holdingPermit);
 
     public int Count(InFlightJobState state) => _entries.Values.Count(entry => entry.State == state);
 }

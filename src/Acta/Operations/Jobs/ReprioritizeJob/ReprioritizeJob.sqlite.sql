@@ -21,7 +21,7 @@ INSERT INTO {{schema}}.events (
     details_format_id,
     details)
 SELECT
-    18 /* EventCode.JobReprioritized */,
+    17 /* EventCode.JobReprioritized */,
     {{now}},
     j.namespace_id,
     4 /* EntityCode.Job */,

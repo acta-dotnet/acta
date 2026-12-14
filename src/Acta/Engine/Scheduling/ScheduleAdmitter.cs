@@ -371,12 +371,12 @@ internal sealed class ScheduleAdmitter(
 
     /// <summary>
     /// The key an automatic occurrence's root is inserted under, one root per schedule and nominal instant: the hash of
-    /// <c>{job name}/{schedule name}</c>, both canonical and neither holding a slash, and the instant's UTC ticks.
+    /// <c>{job name}/{schedule name}</c>, both canonical and neither holding a slash, and the instant in UTC as ISO 8601 with seven decimals.
     /// </summary>
     internal static string OccurrenceKey(string jobName, string scheduleName, DateTime occurrenceUtc) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"sys.occurrence.{JobContext.ShortHash($"{jobName}/{scheduleName}")}.{DbParams.ToUtc(occurrenceUtc).Ticks}"
+            $"sys.occurrence.{JobContext.ShortHash($"{jobName}/{scheduleName}")}.{DbParams.ToUtc(occurrenceUtc):O}"
         );
 
     private static ScheduleCursor Cursor(DueSchedule s) => new(s.NextOccurrenceAtUtc, s.Status, s.PausedUntilUtc, s.EvaluationStatus);

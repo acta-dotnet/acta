@@ -32,8 +32,8 @@ public enum AlertProfileCode : byte
     OnFinalFailure = 40,
 
     [Code(
-        "sys-critical",
-        "Reserved for Acta's own system jobs. Alerts at critical severity to the job's channel, or to the channel named default when the job declares none."
+        "critical",
+        "Alerts as on-failure does, every alert at critical severity. Acta's own jobs use it. Resolves on recovery, the job's next success."
     )]
-    SysCritical = 50,
+    Critical = 50,
 }

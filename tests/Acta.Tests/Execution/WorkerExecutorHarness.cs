@@ -44,7 +44,8 @@ internal sealed class WorkerExecutorHarness(
     JobStatusCode unmatchedRowStatus = JobStatusCode.Executing,
     byte[]? replayedStepResult = null,
     Type[]? doNotRetry = null,
-    JobKindCode jobKind = JobKindCode.Ordinary
+    JobKindCode jobKind = JobKindCode.Ordinary,
+    bool leaseLostOnFiringRead = false
 )
 {
     /// <summary>The step the default handler runs; asserted on by name in the ownership pins.</summary>
@@ -94,7 +95,7 @@ internal sealed class WorkerExecutorHarness(
     public long? AttemptCancelledAt { get; private set; }
 
     /// <summary>Whether the attempt ever reached <c>start_job_step</c>, i.e. whether the handler ran at all.</summary>
-    public bool HandlerRan => _store.StartedSteps.Count > 0;
+    public bool HandlerRan => _store.RecordedSteps > 0;
 
     /// <summary>The subset whose completion CAS matched a row; a NotOwner answer writes nothing.</summary>
     public IReadOnlyList<BoundCompletion> Applied => _store.Applied;
@@ -143,6 +144,7 @@ internal sealed class WorkerExecutorHarness(
         handler ??= static (ctx, _) => ctx.RunStepAsync(StepName, static step => Task.CompletedTask);
         _entry = new InFlightJob(Job(), leaseRunway: null, _workerCts.Token);
         _store.OnStepCompletion = cancelAttemptOnStepCompletion ? _entry.Cancel : null;
+        _store.OnFiringRead = leaseLostOnFiringRead ? _entry.Cancel : null;
         _locks.OnRateRequest =
             cancelAttemptDuringRateWait ? CancelAttempt
             : cancelWorkerDuringRateWait ? _workerCts.Cancel
@@ -352,7 +354,7 @@ internal sealed class WorkerExecutorHarness(
     // The real execution group over a scripted session. Only the calls one attempt makes are
     // answered; everything else throws so a future change that starts leaning on another call is
     // visible rather than silent.
-    /// <summary>A set <c>replayedStepResult</c> is what <c>start_job_step</c> answers: the step already succeeded with those JSON bytes.</summary>
+    /// <summary>A set <c>replayedStepResult</c> is the step's stored row: it already succeeded with those JSON bytes.</summary>
     private sealed class ScriptedExecutionStore(
         RecordJobStepOutcomeCode stepOutcome,
         CompleteExecutionsAction completionAction,
@@ -362,7 +364,7 @@ internal sealed class WorkerExecutorHarness(
     {
         private readonly List<BoundCompletion> _submitted = [];
         private readonly List<BoundCompletion> _applied = [];
-        private readonly List<string> _startedSteps = [];
+        private int _recordedSteps;
         private ServiceProvider? _services;
 
         public ExecutionOperations Execution => Services().GetRequiredService<ExecutionOperations>();
@@ -372,53 +374,64 @@ internal sealed class WorkerExecutorHarness(
 
         public IReadOnlyList<BoundCompletion> Submitted => _submitted;
         public IReadOnlyList<BoundCompletion> Applied => _applied;
-        public IReadOnlyList<string> StartedSteps => _startedSteps;
+
+        /// <summary>How many step records the attempt sent: a harness handler's step has no start, so its record shows it ran.</summary>
+        public int RecordedSteps => _recordedSteps;
 
         // Fires as record_job_step answers, so a test can model the heartbeat cancelling the attempt
         // token the instant the slot is proven stolen.
         public Action? OnStepCompletion { get; set; }
+
+        // Set, the firing read never answers: it fails after this has run, so a test can model a lease lost in an outage.
+        public Action? OnFiringRead { get; set; }
 
         private ServiceProvider Services() => _services ??= new ScriptedSession(Answer).Services();
 
         private object? Answer(BoundCall call) =>
             call.Stem switch
             {
-                "StartJobStep" => StartJobStep(call.Get(ActaSchema.Step.StepName)),
-                "RecordJobStep" => RecordJobStep(),
-                "CompleteExecutions" => BoundCompletion.Read(call).Select(Complete).ToList(),
-                // The deadline path cancels descendants, and a harness job has none.
-                "ListChildJobIds" => Array.Empty<long>(),
-                "ListSucceededJobSteps" => new ListSucceededJobStepsItem?[] { null },
-                "ListJobChildLatches" => new ListJobChildLatchesItem?[] { null },
-                // A permanent job's attempt reads its firing, and a harness job has none recorded.
-                "GetScheduleFiring" => null,
-                _ => throw new NotSupportedException(call.Stem),
-            };
-
-        private StartJobStepResponse StartJobStep(string name)
-        {
-            _startedSteps.Add(name);
-            return replayedStepResult is null
-                ? new StartJobStepResponse(
+                // Only an at-most-once step starts: a first start, which invokes the body.
+                "StartJobStep" => new StartJobStepResponse(
                     StartJobStepOutcomeCode.Invoke,
                     Version: 1,
                     ResultFormatId: 0,
                     Result: null,
                     FailureMessage: null,
-                    StartedExecutionNumber: 1
-                )
-                : new StartJobStepResponse(
-                    StartJobStepOutcomeCode.ReplaySuccess,
-                    Version: 1,
-                    JobPayloadFormat.Json.Id,
-                    replayedStepResult,
-                    FailureMessage: null,
-                    StartedExecutionNumber: 1
-                );
+                    StartedExecutionNumber: 3
+                ),
+                "RecordJobStep" => RecordJobStep(),
+                "CompleteExecutions" => BoundCompletion.Read(call).Select(Complete).ToList(),
+                // The deadline path cancels descendants, and a harness job has none.
+                "ListChildJobIds" => Array.Empty<long>(),
+                "GetJobStepState" => new (GetJobStepStateStep?, long)[]
+                {
+                    (
+                        replayedStepResult is null
+                            ? null
+                            : new GetJobStepStateStep(StepName, StepStatusCode.Succeeded, JobPayloadFormat.Json.Id, replayedStepResult),
+                        0
+                    ),
+                },
+                "ListJobChildLatches" => new ListJobChildLatchesItem?[] { null },
+                // A permanent job's attempt reads its firing, and a harness job has none recorded.
+                "GetScheduleFiring" => ReadFiring(),
+                _ => throw new NotSupportedException(call.Stem),
+            };
+
+        private object? ReadFiring()
+        {
+            if (OnFiringRead is null)
+            {
+                return null;
+            }
+
+            OnFiringRead();
+            throw new TimeoutException("The database did not answer.");
         }
 
         private RecordJobStepResponse RecordJobStep()
         {
+            _recordedSteps++;
             OnStepCompletion?.Invoke();
             return new RecordJobStepResponse(stepOutcome);
         }

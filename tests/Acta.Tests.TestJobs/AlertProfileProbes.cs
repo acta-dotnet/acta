@@ -46,10 +46,10 @@ public static class InfoAlertProbe
 }
 
 /// <summary>
-/// Always-failing probe with <c>MaxAttempts = 2</c> and <c>AlertProfile = SysCritical</c>. Both
+/// Always-failing probe with <c>MaxAttempts = 2</c> and <c>AlertProfile = Critical</c>. Both
 /// non-terminal and terminal failures emit alerts at Critical severity.
 /// </summary>
-public static class SysCriticalProbe
+public static class CriticalProbe
 {
     private static readonly ConcurrentDictionary<string, int> _attempts = new(StringComparer.Ordinal);
 
@@ -57,11 +57,11 @@ public static class SysCriticalProbe
 
     public static int Attempts(string jobNamespace) => _attempts.TryGetValue(jobNamespace, out var n) ? n : 0;
 
-    [Job("sys-critical-probe", MaxAttempts = 2, Backoff = "0s", AlertProfile = AlertProfileCode.SysCritical)]
+    [Job("critical-probe", MaxAttempts = 2, Backoff = "0s", AlertProfile = AlertProfileCode.Critical)]
     public static async Task Run(JobContext ctx, CancellationToken ct)
     {
         _attempts.AddOrUpdate(ctx.JobNamespace, 1, static (_, n) => n + 1);
         await Task.Yield();
-        throw new InvalidOperationException("sys-critical-probe always fails.");
+        throw new InvalidOperationException("critical-probe always fails.");
     }
 }

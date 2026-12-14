@@ -91,7 +91,7 @@ internal sealed class AlertsJob(
         "sys.alerts",
         Priority = JobPriorityCode.Realtime,
         EventRecording = EventRecordingCode.Failures,
-        AlertProfile = AlertProfileCode.SysCritical,
+        AlertProfile = AlertProfileCode.Critical,
         Backoff = SystemJobs.Backoff
     )]
     [Schedule("default", "* * * * *")]
@@ -142,10 +142,10 @@ internal sealed class AlertsJob(
 
         // Read before the replay, which never moves the cursor, so a replay that keeps failing cannot hide the lag. A
         // namespace's first pass has no cursor yet, so there is no wait to report.
-        var cursor = await ctx.GetVariableOrDefaultAsync(CursorVariableName, new AlertsCursor(0L, 0L, 0L));
-        if (cursor.Ticks > 0)
+        var cursor = await ctx.GetVariableOrDefaultAsync(CursorVariableName, new AlertsCursor(DateTime.MinValue, 0L, 0L));
+        if (cursor.CreatedAtUtc > DateTime.MinValue)
         {
-            metrics?.RecordAlertLag(ctx.JobNamespace, nowUtc - cursor.Utc);
+            metrics?.RecordAlertLag(ctx.JobNamespace, nowUtc - cursor.CreatedAtUtc);
         }
         await ReplaySkippedAsync(ctx, elapsed, ct);
 
@@ -181,8 +181,8 @@ internal sealed class AlertsJob(
             // come back short with rows still beyond it, and the next pass's read decides. Events newer than the horizon
             // are not a backlog this pass is behind on; the next pass picks them up once they age past it.
             var next =
-                events.Count > 0 ? new AlertsCursor(events[^1].CreatedAtUtc.Ticks, events[^1].ExecutionNumber, events[^1].EventId)
-                : horizonUtc > cursor.Utc ? cursor with { Ticks = horizonUtc.Ticks, ExecutionNumber = 0 }
+                events.Count > 0 ? new AlertsCursor(events[^1].CreatedAtUtc, events[^1].ExecutionNumber, events[^1].EventId)
+                : horizonUtc > cursor.CreatedAtUtc ? cursor with { CreatedAtUtc = horizonUtc, ExecutionNumber = 0 }
                 : cursor;
 
             // One write for all three parts: a stale writer past its lease can only ever put back a whole
@@ -268,7 +268,7 @@ internal sealed class AlertsJob(
                 }
             }
 
-            await ctx.DeleteVariableAsync(new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc.Ticks, e.ExecutionNumber).VariableName);
+            await ctx.DeleteVariableAsync(new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc, e.ExecutionNumber).VariableName);
             if (_log.IsEnabled(LogLevel.Information))
             {
                 var disposition =
@@ -296,7 +296,7 @@ internal sealed class AlertsJob(
     private async Task RecordProjectionSkipAsync(JobContext ctx, AlertableEvent e, AlertProjectionDataException exception)
     {
         var reason = exception.Reason;
-        var skip = new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc.Ticks, e.ExecutionNumber);
+        var skip = new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc, e.ExecutionNumber);
         var variableName = skip.VariableName;
         var detail = exception.Message.Truncate(ActaTextLimits.EventMessage)!;
         var durableRecord = skip.Record(ctx.JobNamespace, reason, exception.GetType().Name, detail);
@@ -331,9 +331,9 @@ internal sealed class AlertsJob(
             return;
         }
 
-        // SysCritical only raises the severity to Critical; the channel is uniform (the declared
-        // one, else the configured "default" log channel), so system-job failures sink to logs out of the box.
-        var system = profile == AlertProfileCode.SysCritical;
+        // The profile only raises the severity; the channel is uniform (the declared one, else the configured
+        // "default" log channel), so the failures of Acta's own jobs sink to logs out of the box.
+        var critical = profile == AlertProfileCode.Critical;
         var channel = e.AlertChannelName ?? DefaultChannelName;
 
         if (e.EventCode == EventCode.JobExecutionSucceeded)
@@ -352,7 +352,7 @@ internal sealed class AlertsJob(
 
         if (e.EventCode == EventCode.JobFailed)
         {
-            var severity = system
+            var severity = critical
                 ? AlertSeverityCode.Critical
                 : (profile == AlertProfileCode.Info ? AlertSeverityCode.Info : AlertSeverityCode.Error);
             await EmitAsync(ctx, e, channel, AlertKindCode.FinalFailure, severity, ct);
@@ -363,19 +363,19 @@ internal sealed class AlertsJob(
         }
 
         // Non-terminal failure (re-armed for retry, for the next occurrence, or back onto a wait whose
-        // timeout it had already resolved when its worker died). Only OnFailure and the system
-        // profile alert on these; OnFinalFailure / Info stay quiet until the terminal transition. An attempt
+        // timeout it had already resolved when its worker died). Only OnFailure and Critical
+        // alert on these; OnFinalFailure / Info stay quiet until the terminal transition. An attempt
         // the worker itself aborted under lease or lock pressure is an infrastructure retry, not the job
         // failing, and raises nothing until it spends the budget.
         if (
-            profile is not (AlertProfileCode.OnFailure or AlertProfileCode.SysCritical)
+            profile is not (AlertProfileCode.OnFailure or AlertProfileCode.Critical)
             || (e.EventCode == EventCode.JobExecutionFailed && e.Reason() == EventReason.AttemptAborted)
         )
         {
             return;
         }
 
-        var firstSeverity = system ? AlertSeverityCode.Critical : AlertSeverityCode.Warning;
+        var firstSeverity = critical ? AlertSeverityCode.Critical : AlertSeverityCode.Warning;
         var raise = await EmitAsync(ctx, e, channel, AlertKindCode.FirstFailure, firstSeverity, ct);
         // Escalate only when THIS event is the one the row just absorbed. An applied raise stamps the
         // incoming execution number as the row's mark, so on a first pass the extra condition changes nothing. A
@@ -391,7 +391,7 @@ internal sealed class AlertsJob(
                 e,
                 channel,
                 AlertKindCode.ThresholdReached,
-                system ? AlertSeverityCode.Critical : AlertSeverityCode.Error,
+                critical ? AlertSeverityCode.Critical : AlertSeverityCode.Error,
                 ct
             );
         }

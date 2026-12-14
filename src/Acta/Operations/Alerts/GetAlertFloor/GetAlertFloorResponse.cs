@@ -32,19 +32,19 @@ internal sealed class GetAlertFloorResponse
             return cutoffUtc;
         }
 
-        var ticks = Cursor.Ticks;
+        var floor = Cursor.CreatedAtUtc;
         foreach (var skip in Poison)
         {
-            ticks = Math.Min(ticks, skip.Ticks);
+            floor = skip.CreatedAtUtc < floor ? skip.CreatedAtUtc : floor;
         }
-        return new DateTime(ticks, DateTimeKind.Utc);
+        return floor;
     }
 
     /// <summary>
     /// The projector's cursor instant without dragging it back to undispositioned poison skips, so unrelated expired
     /// rows still purge while poison jobs are protected individually. <paramref name="cutoffUtc"/> when no projector runs.
     /// </summary>
-    public DateTime CursorFloor(DateTime cutoffUtc) => SlotFound ? Cursor.Utc : cutoffUtc;
+    public DateTime CursorFloor(DateTime cutoffUtc) => SlotFound ? Cursor.CreatedAtUtc : cutoffUtc;
 
     /// <summary>
     /// Distinct job ids owned by undispositioned poison skips as a JSON array of <c>{"job_id":...}</c> objects for

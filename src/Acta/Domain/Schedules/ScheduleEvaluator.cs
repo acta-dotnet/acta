@@ -103,9 +103,20 @@ internal static class ScheduleEvaluator
                 var still = NextOccurrenceCalculator.FirstAfter(source, source.Timing.IntervalAnchorAtUtc ?? next, next.AddTicks(-1));
                 if (still != next)
                 {
-                    // A cursor moved into a timed pause's window keeps the pause, so the pass that decides it has the window.
+                    // A cursor moved into a timed pause's window keeps the pause, so the pass that decides it has the
+                    // window; one moved to an occurrence already due keeps an operator's resume or the pause's end, so that
+                    // pass expires the stale backlog without pausing again.
                     var ended = pauseEnded && !(still < downtimeEndUtc);
-                    return Moved(still, now, ended, pausedByExpiry: false, skippedFrom: next, skippedThrough: next, sourceChanged: true);
+                    return Moved(
+                        still,
+                        now,
+                        ended,
+                        pausedByExpiry: false,
+                        skippedFrom: next,
+                        skippedThrough: next,
+                        sourceChanged: true,
+                        resumed: (ended || cursor.EvaluationStatus == ScheduleEvaluationStatusCode.Resumed) && still <= now
+                    );
                 }
             }
 
@@ -130,9 +141,10 @@ internal static class ScheduleEvaluator
                 next = remaining.Value;
             }
 
-            // Under Skip a timed pause whose window holds everything due skips it at the pass that ends it, whatever the
-            // slot can take: a schedule parked below is evaluated again as Active, with the pause gone and only the grace
-            // to judge by. With an occurrence since the pause due as well, that one is the latest and Skip fires no other.
+            // Under Skip a timed pause skips its window at the pass that ends it, whatever the slot can take: a schedule
+            // parked below is evaluated again as Active, with the pause gone and only the grace to judge by, and a pausing
+            // expiry ages the occurrence it waits on. With an occurrence since the pause due as well, a free slot fires
+            // that one, the latest, and no other.
             if (pauseEnded && policy.Misfire == MisfireStrategyCode.Skip && next < downtimeEndUtc)
             {
                 var through = LatestDue(source, next, downtimeEndUtc.AddTicks(-1)).Latest;
@@ -141,12 +153,17 @@ internal static class ScheduleEvaluator
                 {
                     return Moved(resumed, now, pauseEnded, pausedByExpiry, null, next, through, expiredFrom, expiredThrough);
                 }
+
+                if (capacity != AdmissionCapacity.Available)
+                {
+                    (skippedFrom, skippedThrough, next) = (next, through, resumed.Value);
+                }
             }
 
-            // Parked, the schedule keeps what the expiry decided and waits for the settlement or the operator that
-            // frees the slot; paused by the expiry, it waits for an operator instead. An expiry that pauses the schedule
-            // also wakes it when the waiting occurrence ages past the expiry, which is decided whatever the slot can
-            // take; one that continues is decided as a range when the slot frees.
+            // Parked, the schedule keeps what the expiry or a pause's end decided and waits for the settlement or the
+            // operator that frees the slot; paused by the expiry, it waits for an operator instead. An expiry that pauses
+            // the schedule also wakes it when the waiting occurrence ages past the expiry, which is decided whatever the
+            // slot can take; one that continues is decided as a range when the slot frees.
             if (capacity != AdmissionCapacity.Available)
             {
                 var parked =
@@ -155,8 +172,8 @@ internal static class ScheduleEvaluator
                         : ScheduleEvaluationStatusCode.JobUnavailable;
                 return new ScheduleEvaluation(
                     null,
-                    null,
-                    null,
+                    skippedFrom,
+                    skippedThrough,
                     expiredFrom,
                     expiredThrough,
                     next,
@@ -274,7 +291,8 @@ internal static class ScheduleEvaluator
         DateTime? skippedThrough = null,
         DateTime? expiredFrom = null,
         DateTime? expiredThrough = null,
-        bool sourceChanged = false
+        bool sourceChanged = false,
+        bool resumed = false
     ) =>
         new(
             admit,
@@ -286,7 +304,9 @@ internal static class ScheduleEvaluator
             pausedByExpiry ? null
                 : next < now ? now
                 : next,
-            next is null ? ScheduleEvaluationStatusCode.Exhausted : ScheduleEvaluationStatusCode.Scheduled,
+            next is null ? ScheduleEvaluationStatusCode.Exhausted
+                : resumed ? ScheduleEvaluationStatusCode.Resumed
+                : ScheduleEvaluationStatusCode.Scheduled,
             pauseEnded,
             pausedByExpiry,
             SourceChanged: sourceChanged

@@ -18,7 +18,7 @@ internal sealed class AlertRoutingCheck(
 )
 {
     /// <summary>
-    /// The one implicit channel: every alert (user or sys-critical) with no declared
+    /// The one implicit channel: every alert (an application's or Acta's own) with no declared
     /// AlertChannelName routes here, so failures deliver out of the box to the log transport
     /// without any operator config. Operators override it, or add more channels, via AddAlertChannel.
     /// </summary>

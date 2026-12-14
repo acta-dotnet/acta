@@ -25,15 +25,17 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
     internal static readonly Assembly ProviderAssembly = typeof(SqlServerSchemaMigrator).Assembly;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
 
+    private readonly int _retryAttempts = options.Advanced.DeadlockRetryAttempts;
+
     protected override Assembly DriverAssembly => typeof(SqlConnection).Assembly;
 
     protected override int CertifiedMajor => CertifiedDriverMajor;
 
     protected override Task<IReadOnlyList<string>> ApplyOnStartupAsync(string connectionString, string schemaName, CancellationToken ct) =>
-        EnsureDatabaseAndApplyAsync(connectionString, schemaName, ct);
+        EnsureDatabaseAndApplyAsync(connectionString, schemaName, _retryAttempts, ct);
 
     protected override Task<IReadOnlyList<string>> ApplyOnDeployAsync(string connectionString, string schemaName, CancellationToken ct) =>
-        ApplyToDatabaseAsync(connectionString, schemaName, ct);
+        ApplyToDatabaseAsync(connectionString, schemaName, _retryAttempts, ct);
 
     protected override Task PreflightOnStartupAsync(string connectionString, string schemaName, CancellationToken ct) =>
         PreflightAsync(connectionString, schemaName, ct);
@@ -46,6 +48,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
     public static async Task<IReadOnlyList<string>> EnsureDatabaseAndApplyAsync(
         string connectionString,
         string schemaName,
+        int retryAttempts,
         CancellationToken ct
     )
     {
@@ -88,7 +91,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
         {
             try
             {
-                return await ApplyToDatabaseAsync(connectionString, schemaName, ct);
+                return await ApplyToDatabaseAsync(connectionString, schemaName, retryAttempts, ct);
             }
             catch (SqlException ex) when (attempt < OpenAttempts && ex.Number is 4060 or 18456)
             {
@@ -116,8 +119,14 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
     /// <summary>
     /// The target-database step every SQL Server apply runs: open the database, run <see cref="InstallSql.SqlServerGuard"/>, apply. It opens
     /// nothing but the target, so it never needs master. Behind <c>SqlServerMigrations.ApplyAsync</c> and <c>jobs migrate</c>.
+    /// An apply chosen as a deadlock victim rolled back whole and runs again, up to <paramref name="retryAttempts"/> attempts.
     /// </summary>
-    internal static async Task<IReadOnlyList<string>> ApplyToDatabaseAsync(string connectionString, string schema, CancellationToken ct)
+    internal static async Task<IReadOnlyList<string>> ApplyToDatabaseAsync(
+        string connectionString,
+        string schema,
+        int retryAttempts,
+        CancellationToken ct
+    )
     {
         // Before anything opens, so a refused argument changes nothing.
         RequireDatabase(connectionString);
@@ -125,16 +134,25 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
 
         // Unpooled: after a rejected login the pool answers every open with the cached error for its blocking period, which
         // would outlast the development path's retry.
-        await using var conn = new SqlConnection(new SqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
-        await conn.OpenAsync(ct);
-        await using (var guard = conn.CreateCommand())
-        {
-            guard.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
-            guard.CommandText = InstallSql.SqlServerGuard;
-            await guard.ExecuteNonQueryAsync(ct);
-        }
+        var unpooled = new SqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString;
+        return await DeadlockRetry.RunAsync(
+            async token =>
+            {
+                await using var conn = new SqlConnection(unpooled);
+                await conn.OpenAsync(token);
+                await using (var guard = conn.CreateCommand())
+                {
+                    guard.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
+                    guard.CommandText = InstallSql.SqlServerGuard;
+                    await guard.ExecuteNonQueryAsync(token);
+                }
 
-        return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, InstallTransaction.Plain, ct);
+                return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, InstallTransaction.Plain, token);
+            },
+            new SqlServerDialect().IsTransientConflict,
+            retryAttempts,
+            ct
+        );
     }
 
     /// <summary>

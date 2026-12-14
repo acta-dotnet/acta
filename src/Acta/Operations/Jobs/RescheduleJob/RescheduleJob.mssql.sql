@@ -212,7 +212,7 @@ BEGIN TRY
         event_message, actor, details_format_id, details
     )
     VALUES (
-        19 /* EventCode.JobRescheduled */, @now, @namespace_id,
+        18 /* EventCode.JobRescheduled */, @now, @namespace_id,
         4 /* EntityCode.Job */, @p_job_id,
         @definition_id, @tenant_id, @lineage_root_job_id,
         @execution_number,

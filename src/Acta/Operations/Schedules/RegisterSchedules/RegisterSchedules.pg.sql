@@ -2,6 +2,18 @@
 -- The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock").
 SELECT FROM pg_advisory_xact_lock({{schedules_lock_key}}, @p_namespace_id) AS register_schedules_lock;
 
+-- The existing slots' state rows, in id order, before the upsert below writes their jobs rows (docs/sql-internals.md,
+-- "Job lock order"): a deploy never holds a slot's jobs row while it waits for a handler that holds the state row.
+SELECT
+FROM (
+    SELECT r.job_id
+    FROM {{schema}}.jobs AS j
+    INNER JOIN {{schema}}.jobs_state AS r ON r.job_id = j.job_id
+    WHERE j.definition_id = ANY(@p_d_definition_id) AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+    ORDER BY r.job_id
+    FOR UPDATE OF r
+) register_schedules_lock;
+
 -- The permanent jobs whose input this deploy changes, read before the upsert below overwrites it. An input write
 -- moves the job's version, as an input update does, so one checked against the version it read never lands unseen.
 SELECT FROM set_config('acta.register_schedules_input_changed', ARRAY(
@@ -402,7 +414,7 @@ recorded AS (
         details_format_id, details
     )
     SELECT
-        36 /* EventCode.ScheduleOrphaned */, now(), @p_namespace_id,
+        35 /* EventCode.ScheduleOrphaned */, now(), @p_namespace_id,
         CASE WHEN o.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
         COALESCE(o.job_id, o.definition_id),
         o.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),

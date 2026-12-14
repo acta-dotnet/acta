@@ -129,6 +129,7 @@ internal sealed partial class WorkerFinalizer
             RetentionSeconds: descriptor.JobRetentionSeconds
         )
         {
+            ReasonFacts = s.ReasonFacts,
             AlertsEnabled = AlertsJob.IsEnabled(descriptor.AlertProfile),
         };
 

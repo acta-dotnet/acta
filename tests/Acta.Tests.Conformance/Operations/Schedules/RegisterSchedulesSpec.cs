@@ -304,6 +304,39 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
         }
     }
 
+    [Fact(DisplayName = "A deploy waits for a slot's state row before it locks the slot's jobs row")]
+    public async Task A_deploy_takes_a_slots_state_row_before_its_jobs_row()
+    {
+        if (Db.Provider == DbProvider.Sqlite)
+        {
+            Assert.Skip("SQLite has one writer: a deploy never holds one row while it waits for another.");
+        }
+        var ct = TestContext.Current.CancellationToken;
+        var cursor = FloorSeconds(DateTime.UtcNow.AddHours(6));
+        var jobName = Unique("register-lock-order");
+        var defId = await CreateDefinitionAsync(jobName, ct);
+        await RegisterAsync(defId, jobName, [Slot("only", cursor)], ct);
+        var slotId = await SlotIdAsync(jobName, ct);
+
+        // A handler that starts a child holds the slot's state row and then asks for its jobs row.
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var holder = await connection.BeginTransactionAsync(ct);
+        await JobRowLock.TakeAsync(Db, holder, "jobs_state", slotId, noWait: false, ct);
+
+        var deploy = RegisterAsync(defId, jobName, [Slot("only", cursor)], ct);
+        // SQL Server's probe reads the whole batch's text, PostgreSQL's the waiting statement's, which names its lock.
+        var waiting = Db.Provider == DbProvider.SqlServer ? "@input_changed" : "register_schedules_lock";
+        await LockWaitProbe.WaitAsync(Db, waiting, LockWait.Row, deploy, holder, ct);
+        await using (var other = await Db.OpenConnectionAsync(ct))
+        await using (var free = await other.BeginTransactionAsync(ct))
+        {
+            await JobRowLock.TakeAsync(Db, free, "jobs", slotId, noWait: true, ct);
+        }
+
+        await holder.CommitAsync(ct);
+        await deploy;
+    }
+
     [Fact(DisplayName = "A deploy that changes a permanent job's input moves its version, and one that keeps it does not")]
     public async Task A_deploy_that_changes_the_slot_input_moves_its_version()
     {

@@ -190,6 +190,7 @@ public class EntitySchemaTests
                 "namespaces.deployment_version",
                 "namespaces.namespace_name",
                 "schedules.availability_calendar_name",
+                "schedules.expression",
                 "schedules.schedule_name",
                 "steps.step_name",
                 "tags.tag_name",

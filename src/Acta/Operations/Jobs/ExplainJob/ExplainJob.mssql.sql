@@ -66,7 +66,7 @@ FROM (
             AND (
                 (
                     r.job_status_code = 220 /* JobStatusCode.Cancelled */
-                    AND e.event_code IN (8 /* EventCode.JobCancelled */, 20 /* EventCode.JobRestarted */)
+                    AND e.event_code IN (8 /* EventCode.JobCancelled */, 19 /* EventCode.JobRestarted */)
                 )
                 OR (
                     r.job_status_code <> 220 /* JobStatusCode.Cancelled */
@@ -77,7 +77,7 @@ FROM (
     ) newest
     OUTER APPLY (
         SELECT newest.event_message, newest.actor, newest.details_format_id, newest.details
-        WHERE newest.event_code <> 20 /* EventCode.JobRestarted */
+        WHERE newest.event_code <> 19 /* EventCode.JobRestarted */
     ) le
     OUTER APPLY (
         SELECT TOP (1) e.worker_id
@@ -102,7 +102,7 @@ FROM (
             AND e.execution_number > COALESCE((
                 SELECT MAX(rs.execution_number)
                 FROM {{schema}}.events rs WITH (FORCESEEK (ix_events_entity_timeline (entity_code, entity_id)))
-                WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = @p_job_id AND rs.event_code = 20 /* EventCode.JobRestarted */
+                WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = @p_job_id AND rs.event_code = 19 /* EventCode.JobRestarted */
             ), 0)
         GROUP BY e.entity_id
     ) rc

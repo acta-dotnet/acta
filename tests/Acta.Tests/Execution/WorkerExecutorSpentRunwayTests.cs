@@ -24,4 +24,21 @@ public sealed class WorkerExecutorSpentRunwayTests
         Assert.Null(released.HandlerStatusCode);
         Assert.Contains("runway", released.EventMessage!, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task An_attempt_that_ends_while_its_setup_repeats_a_failing_read_goes_back_uncharged()
+    {
+        var harness = new WorkerExecutorHarness(maxAttempts: 1, jobKind: JobKindCode.Permanent, leaseLostOnFiringRead: true);
+
+        Assert.Equal(
+            RunOnceStatus.Rearmed,
+            await harness.RunAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)
+        );
+        Assert.False(harness.HandlerRan);
+
+        var released = harness.Completion;
+        Assert.Equal(CompletionKind.Rescheduled, released.Outcome);
+        Assert.Null(released.FailureCount);
+        Assert.Contains("setup failed", released.EventMessage!, StringComparison.Ordinal);
+    }
 }

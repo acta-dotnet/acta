@@ -91,7 +91,7 @@ INSERT INTO {{schema}}.events (
     details_format_id,
     details)
 SELECT
-    21 /* EventCode.JobResumed */,
+    20 /* EventCode.JobResumed */,
     j.namespace_id,
     4 /* EntityCode.Job */,
     j.job_id,
@@ -358,7 +358,7 @@ INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id, entity_code, entity_id,
     definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
 SELECT
-    38 /* EventCode.SchedulePaused */, {{now}}, p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+    37 /* EventCode.SchedulePaused */, {{now}}, p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
     p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
     1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}' AS BLOB)
 FROM temp._reclaim_policy_paused p;

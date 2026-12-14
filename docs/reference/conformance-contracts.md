@@ -163,7 +163,7 @@
 - **Guarantees:**
   - OnFinalFailure emits no alert on non-terminal failure then one FinalFailure Error on terminal
   - Info emits no alert on non-terminal failure then one FinalFailure at Info severity on terminal
-  - SysCritical emits Critical FirstFailure on non-terminal and Critical FinalFailure on terminal
+  - Critical emits Critical FirstFailure on non-terminal and Critical FinalFailure on terminal
   - A resolved OnFinalFailure FinalFailure stays resolved and the same key's next firing opens a second incident
 
 ### ThresholdReached fires once per incident at the exact occurrence
@@ -292,6 +292,7 @@
   - ResolveAlertAsync with a reason puts it on the alert.resolved event, after the alert's ref
   - Raising with a non-null unknown jobId throws ArgumentException, not a provider constraint error
   - Raising with a null jobId still inserts a job-less alert
+  - A repeat at a higher severity is sent again; one at the same or a lower severity is not
 
 ### A success resolves its job's open automatic failure alerts once
 - **Contract:** ResolveAlerts closes one job's open automatic failure alerts marked before the success's execution and stamps that execution number as the mark.
@@ -953,6 +954,7 @@
 - **Contract:** Restart revives a Failed or Cancelled job with failure_count reset, retention and the stored result cleared, and is Rejected from Executing.
 - **Guarantees:**
   - Restart revives Failed and Cancelled jobs resetting failure_count to 0 and clearing retention
+  - Restart passes over details that are not JSON on the event that ended the job
   - Restart clears the stored result, and the next success stores its own
   - Restart from Executing is Rejected and leaves the status unchanged
 
@@ -998,6 +1000,7 @@
 - **Contract:** Batch enqueues racing into one namespace all land without a deadlock, unlaned ones as Ready and laned ones in batch order behind their lane head.
 - **Guarantees:**
   - A batch row deduplicated against a producer that commits while the batch waits returns that producer's job
+  - A batch of children of two parents locks the parents in one order, whichever its rows name first
   - Four producers racing 1000-row unlaned batches into one namespace all land as Ready
   - Four producers racing 1000-row batches over shared lanes land in batch order behind one head per lane
 
@@ -1346,6 +1349,13 @@
   - A retire clears the next run of the delayed jobs it cancels
   - Crash recovery that spends the last attempt leaves the failed job no next run
 
+### The step state read is fenced to the executing attempt
+- **Contract:** Returns every step row of the job, a succeeded one with its payload, and the job's reset count under the attempt's fence, and refuses a superseded attempt.
+- **Guarantees:**
+  - Returns every step row of the job, the succeeded ones with their payloads, and omits other jobs' steps
+  - After a state reset the read answers the job's new reset count and only the steps recorded since
+  - A superseded replayed attempt is fenced out before preloaded succeeded steps are returned
+
 ### A job registers, enqueues, claims, executes, persists and reads back
 - **Contract:** A registered job enqueued through IJobs is claimed, executed and lands Succeeded with the canonical claim/start/finish timeline and a deserializable result.
 - **Guarantees:**
@@ -1431,12 +1441,6 @@
   - A Pending latch whose child row is gone is reported with no child status
   - A latch the child set when it landed is not reported
 
-### Succeeded steps preload is fenced to the executing attempt
-- **Contract:** Returns Succeeded steps of the job with payloads while the attempt holds its fence, omits non-succeeded and foreign steps, and refuses superseded attempts.
-- **Guarantees:**
-  - Returns succeeded steps with their payloads and omits pending, failed, and other jobs' steps
-  - A superseded replayed attempt is fenced out before preloaded succeeded steps are returned
-
 ### A failed one-shot retries to Ready until MaxAttempts then Fails
 - **Contract:** A failed one-shot re-arms to Ready bumping failure_count while attempts remain and lands Failed at MaxAttempts, and a success resets failure_count to 0.
 - **Guarantees:**
@@ -1445,18 +1449,23 @@
   - A retry within budget records the failed attempt and the re-arm at Audit, with one message, worker, and instant
   - A one-shot that throws twice and then succeeds reads no failures, and its success still counts as a recovery
 
-### Completing a step stores a success or fails an at-most-once step
-- **Contract:** A step completion stores a success, fails the step on an at-most-once body's failure, and writes nothing on a stale version.
+### Recording a step stores a success or fails an at-most-once step
+- **Contract:** Stores a step's success, in one write when it has no start, or an at-most-once failure, and writes nothing on a stale version, held name or old reset count.
 - **Guarantees:**
   - A success stores the result and marks the step Succeeded
   - An at-most-once body's failure ends the step Failed with its reason
   - A success or a failure carrying a stale version reports StaleVersion and writes nothing
+  - A success with no start stores the step in one write, with no started execution
+  - A success with no start reports StaleVersion and writes nothing when a row holds the name
+  - A success with no start is refused under a reset count the job has moved past
+  - A started step's record is refused once a reset removed its row and the name was started again
 
 ### Reset clears one job's substrate and emits an audit-gated state-reset event
 - **Contract:** Reset clears a job's substrate rows, leaves siblings and the scheduler's firing envelope intact, and emits one audit-gated state-reset event.
 - **Guarantees:**
   - Target job substrate is cleared while sibling jobs are left untouched
   - The scheduler's firing envelope survives a reset while every handler slot is cleared
+  - Each reset answers the job's reset count, one more than the last, and keeps its record
   - One JobStateReset event is emitted with the job's ref as its actor and no reason
   - Reset below Audit recording clears the rows but emits no event
   - A reset from an attempt that no longer holds the job is refused and clears nothing
@@ -2981,6 +2990,7 @@
   - A deploy that changes a schedule's timing reseeds its cursor after now and audits the retime; an edit of its text does not
   - A deploy that drops a schedule records schedule.orphaned, and one that brings it back schedule.retimed, below Audit too
   - A slot input with a format and no bytes registers and re-registers as a zero-length input, not NULL
+  - A deploy waits for a slot's state row before it locks the slot's jobs row
   - A deploy that changes a permanent job's input moves its version, and one that keeps it does not
 
 ### A permanent slot that re-arms itself runs again within the same firing
@@ -3242,6 +3252,7 @@
 - **Contract:** AtMostOnce runs the body 0 or 1 times: a re-entered pending step terminalizes Interrupted, and a wait inside the body is refused before it arms anything.
 - **Guarantees:**
   - A first invocation of an at-most-once step still runs the body (Invoke)
+  - An ordinary step named as an at-most-once step this execution finished reads its record
   - A pending step re-entered under at-most-once terminalizes Interrupted, version-idempotent
   - Uncaught StepInterruptedException fails the parent terminally without re-invoking the body
   - A body that throws OutcomeUnknownException ends the step as a crash does, and a restart does not run it again
@@ -3256,31 +3267,30 @@
   - Restarting a job whose step failed runs the step body again
   - Re-entering a failed step throws StepFailedException without invoking the body
 
-### A step row names the execution that started it and the one that recorded it
-- **Contract:** A step keeps the execution that inserted it and names the one that ended it, none while Pending, and a removed row starts again under the new execution.
+### A step row names the executions that recorded and, at most once, started it
+- **Contract:** An ordinary step's row names only the execution that recorded it, an at-most-once step's row the one that started it and, once ended, the one that ended it.
 - **Guarantees:**
-  - An ordinary step run again after a crash keeps the execution that started it, and the later one records it
-  - A step that succeeds in one execution is started and recorded by it, and the step list reads both
-  - A step whose body threw is run again by the retry, which records it under the execution that started it
+  - An ordinary step an attempt lost is recorded by the later execution, and a replay reads no started one
+  - A step that succeeds is one row its execution recorded, and the step list reads no started execution
+  - A step whose body threw leaves no row, and the retry that runs it again records it
   - An at-most-once step whose body fails is recorded Failed by the execution that started it
   - An at-most-once step re-entered is interrupted by the later execution, which reads the started one back
-  - A step whose result cannot be recorded stays started by its execution and recorded by none
+  - A step whose result cannot be recorded leaves no row
   - A restart removes a failed at-most-once step, and the next execution starts a new row under its own number
-  - A restart keeps a started step, and the execution after it records the step under the started number
-  - A step run again after a reset in a later execution is a new row started by that execution
+  - A step run again after a reset is a new row, recorded by the execution that ran it again
 
-### A step's idempotency key holds for as long as the step's row
-- **Contract:** A step keeps one idempotency key across a retry, a crash, a reclaim, a restart and a later firing, and a row new in a later execution has a new one.
+### A step's idempotency key holds until the job resets its state
+- **Contract:** A step's idempotency key survives a retry, crash, reclaim, restart and later firing, and is new after a state reset or a failed at-most-once step's restart.
 - **Guarantees:**
   - A body that failed after its effect is retried under the key it was first handed
   - Two discriminators give a step two keys of their own, and each holds across a retry
   - An attempt lost after its body ran and before the step was recorded is run again under the same key
   - A step whose attempt the recovery pass reclaims runs again under the same key
-  - A restart of a job that failed with its step started runs the step under the same key
+  - A restart of a job that failed inside its step runs the step under the same key
   - A per-period step a firing began and a later firing finishes keeps one key
   - A step a firing reset is a new row under a new key when the next firing runs it
   - A failed at-most-once step that a restart removes runs again under a new key
-  - A reset followed by the same step inside one execution keeps the key
+  - A reset followed by the same step inside one execution runs the step under a new key
   - An attempt lost after its reset runs again under a new key
 
 ### A step that returns null is done with no result and replays as null
@@ -3590,6 +3600,7 @@
 | `GetJobResult` | yes | yes | yes |
 | `GetJobStatus` | yes | yes | yes |
 | `GetJobStepResultOrDefault` | yes | yes | yes |
+| `GetJobStepState` | yes | yes | yes |
 | `GetJobVariableOrDefault` | yes | yes | yes |
 | `GetLedger` | yes | yes | yes |
 | `GetNamespace` | yes | yes | yes |
@@ -3633,7 +3644,6 @@
 | `ListScheduleStates` | yes | yes | yes |
 | `ListSchedules` | yes | yes | yes |
 | `ListStaleJobChildLatches` | yes | yes | yes |
-| `ListSucceededJobSteps` | yes | yes | yes |
 | `ListTags` | yes | yes | yes |
 | `ListTenants` | yes | yes | yes |
 | `ListWorkers` | yes | yes | yes |

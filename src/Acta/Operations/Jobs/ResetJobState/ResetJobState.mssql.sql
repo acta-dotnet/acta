@@ -10,7 +10,7 @@ BEGIN TRY
     DECLARE
         @status TINYINT, @namespace_id INT,
         @lineage_root_job_id BIGINT, @definition_id INT, @tenant_id INT, @execution_number BIGINT, @event_recording TINYINT,
-        @job_ref UNIQUEIDENTIFIER;
+        @job_ref UNIQUEIDENTIFIER, @reset_count BIGINT;
 
     SELECT
         @status = r.job_status_code,
@@ -31,19 +31,46 @@ BEGIN TRY
     OPTION (FORCE ORDER, LOOP JOIN);
 
     -- The reset clears nothing unless the attempt still holds the row, update-locked to commit (docs/sql-internals.md,
-    -- "Execution fence"); the answer says which.
+    -- "Execution fence"); it then answers no row.
     IF @status IS NULL
         BEGIN
 
             GOTO Finish;
         END;
 
-    -- The scheduler's firing envelope is not the handler's state and stays. A checkpoint another transaction holds is
-    -- passed (docs/sql-internals.md, "Step, checkpoint and rate locks"): its write lands after the reset.
+    -- The scheduler's firing envelope and the reset count are not the handler's state and stay. A checkpoint another
+    -- transaction holds is passed (docs/sql-internals.md, "Step, checkpoint and rate locks"): its write lands after
+    -- the reset.
     DELETE FROM {{schema}}.checkpoints WITH (READPAST, ROWLOCK)
-    WHERE job_id = @p_job_id AND checkpoint_kind_code <> 60 /* CheckpointKindCode.Firing */;
+    WHERE
+        job_id = @p_job_id
+        AND checkpoint_kind_code NOT IN (60 /* CheckpointKindCode.Firing */, 70 /* CheckpointKindCode.Reset */);
     DELETE FROM {{schema}}.steps
     WHERE job_id = @p_job_id;
+
+    -- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made from.
+    UPDATE {{schema}}.checkpoints
+    SET
+        execution_number = @execution_number,
+        modified_at_utc = @now,
+        @reset_count = version = version + 1
+    WHERE job_id = @p_job_id AND checkpoint_kind_code = 70 /* CheckpointKindCode.Reset */ AND checkpoint_name = 'sys.reset';
+
+    IF @@ROWCOUNT = 0
+        BEGIN
+            INSERT INTO {{schema}}.checkpoints (
+                job_id, checkpoint_kind_code, checkpoint_name,
+                value_format_id, execution_number,
+                created_at_utc, modified_at_utc, version
+            )
+            VALUES (
+                @p_job_id, 70 /* CheckpointKindCode.Reset */, 'sys.reset',
+                0 /* JobPayloadFormat.None */, @execution_number,
+                @now, @now, 1
+            );
+
+            SET @reset_count = 1;
+        END
 
     -- The job's own handler asked for the reset, so the job's ref is the actor.
     IF @event_recording = 20 /* EventRecordingCode.Audit */
@@ -56,7 +83,7 @@ BEGIN TRY
                 actor
             )
             VALUES (
-                25 /* EventCode.JobStateReset */, @now, @namespace_id,
+                24 /* EventCode.JobStateReset */, @now, @namespace_id,
                 4 /* EntityCode.Job */, @p_job_id,
                 @definition_id, @tenant_id, @lineage_root_job_id,
                 @execution_number,
@@ -66,7 +93,7 @@ BEGIN TRY
 
 Finish:
 
-    SELECT CASE WHEN @status IS NULL THEN 0 ELSE 1 END AS applied;
+    SELECT @reset_count AS reset_count WHERE @status IS NOT NULL;
 
     IF @entry_trancount = 0
         COMMIT TRANSACTION;

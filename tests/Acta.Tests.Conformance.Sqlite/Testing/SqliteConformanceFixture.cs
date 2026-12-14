@@ -26,7 +26,7 @@ public sealed partial class SqliteConformanceFixture : IConformanceFixture
         await using var c = new SqliteConnection(SqliteIntegrationSchema.BootstrappedConnectionString);
         await c.OpenAsync();
         await using var cmd = c.CreateCommand();
-        // table_xinfo (not table_info) so STORED generated columns are included; hidden=1 excludes
+        // table_xinfo (not table_info) so generated columns are included; hidden=1 excludes
         // only truly-hidden columns (none in this schema), keeping normal (0) and generated (2/3).
         cmd.CommandText = "SELECT name, \"notnull\" FROM pragma_table_xinfo(@t) WHERE hidden <> 1 ORDER BY name;";
         cmd.Parameters.AddWithValue("@t", Physical(schemaName, tableName));

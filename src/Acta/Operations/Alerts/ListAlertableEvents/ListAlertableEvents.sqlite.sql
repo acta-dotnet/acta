@@ -17,6 +17,7 @@ INNER JOIN {{schema}}.definitions jd ON jd.definition_id = e.definition_id
 LEFT JOIN {{schema}}.jobs j ON j.job_id = e.entity_id
 WHERE
     e.namespace_id = @p_namespace_id
+    AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
     /* Cursored by (created_at_utc, execution_number, event_id), never by id alone: one writer at a time makes SQLite
        immune to the commit-order race the other two providers have, but the walk is written once for all three.
        created_at_utc, and both instant parameters the dialect binds against it, are epoch milliseconds. */

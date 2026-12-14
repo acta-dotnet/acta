@@ -93,6 +93,16 @@ public sealed class SlackAlertFormatterTests
     }
 
     [Fact]
+    public void Markup_characters_in_the_runbook_url_are_escaped()
+    {
+        var notification = Notification(runbookUrl: "https://example.test/rb?a=1&b=<!channel>");
+
+        var fields = Assert.Single(SlackAlertFormatter.Build(notification).Attachments).Fields;
+
+        Assert.Equal("https://example.test/rb?a=1&amp;b=&lt;!channel&gt;", Assert.Single(fields, f => f.Title == "Runbook").Value);
+    }
+
+    [Fact]
     public void Markup_characters_in_the_title_and_message_are_escaped()
     {
         // A failure's own text reaches both: unescaped, "<!channel>" pings a whole channel and "<url|text>" hides a link.

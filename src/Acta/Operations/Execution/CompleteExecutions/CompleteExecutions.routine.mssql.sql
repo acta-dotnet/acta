@@ -13,7 +13,7 @@ BEGIN
             BEGIN TRANSACTION;
 
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
-        DECLARE @locked INT, @lanes BIT = 0, @children BIT = 0, @waits BIT = 0, @shapes BIT = 0, @recurring BIT = 0;
+        DECLARE @locked INT, @landed INT, @lanes BIT = 0, @children BIT = 0, @waits BIT = 0, @shapes BIT = 0, @recurring BIT = 0;
         DECLARE @rows TABLE (
             job_id BIGINT NOT NULL,
             execution_number BIGINT NOT NULL,
@@ -71,6 +71,7 @@ BEGIN
                     AND r.job_status_code = 50 /* JobStatusCode.Executing */
                     AND r.leased_by_worker_id = @p_leased_by_worker_id
                 OPTION (FORCE ORDER, LOOP JOIN);
+                SET @landed = @@ROWCOUNT;
 
                 /* The attempt's own event, gated as the full path's below, takes the job's definition, tenant and recording from
                    the claim, so it reads no jobs row; a plain job is a root, its own lineage root. A batch of first attempts that
@@ -99,7 +100,7 @@ BEGIN
                         @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
                         c.event_message,
                         CASE WHEN c.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
-                        CAST('{"reason":"' + c.reason + '"}' AS VARBINARY(MAX))
+                        CAST('{"reason":"' + c.reason + '"' + ISNULL(c.reason_facts, '') + '}' AS VARBINARY(MAX))
                     FROM @done d
                     INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
                     WHERE
@@ -368,8 +369,8 @@ BEGIN
                         END + '"'
                     WHEN c.event_code = 12 /* EventCode.JobExecutionYielded */
                         THEN ',"outcome":"' + CASE
-                            WHEN c.reschedule_event_code = 26 /* EventCode.JobSuspended */ THEN 'suspended'
-                            WHEN c.reschedule_event_code = 24 /* EventCode.JobSlept */ THEN 'slept'
+                            WHEN c.reschedule_event_code = 25 /* EventCode.JobSuspended */ THEN 'suspended'
+                            WHEN c.reschedule_event_code = 23 /* EventCode.JobSlept */ THEN 'slept'
                             WHEN c.reschedule_event_code IS NOT NULL THEN 'rescheduled'
                             WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 'paused'
                             ELSE 'cancelled'
@@ -377,7 +378,7 @@ BEGIN
                 END AS head
             ) h
             CROSS APPLY (
-                SELECT NULLIF(CONCAT('{', STUFF(CONCAT(h.head, ',"reason":"' + c.reason + '"'), 1, 1, ''), '}'), '{}') AS details
+                SELECT NULLIF(CONCAT('{', STUFF(CONCAT(h.head, ',"reason":"' + c.reason + '"', c.reason_facts), 1, 1, ''), '}'), '{}') AS details
             ) x
             WHERE
                 j.event_recording_code = 20 /* EventRecordingCode.Audit */
@@ -441,7 +442,7 @@ BEGIN
                         END
                     )
                 ) k (ord, event_code)
-                CROSS APPLY (SELECT '{"reason":"' + c.reason + '"}' AS details) x
+                CROSS APPLY (SELECT '{"reason":"' + c.reason + '"' + ISNULL(c.reason_facts, '') + '}' AS details) x
                 WHERE j.event_recording_code = 20 /* EventRecordingCode.Audit */ AND k.event_code IS NOT NULL
                 ORDER BY d.job_id, k.ord;
 
@@ -564,7 +565,7 @@ BEGIN
                         event_message, details_format_id, details
                     )
                     SELECT
-                        23 /* EventCode.JobSignalRaised */, @now, pj.namespace_id,
+                        22 /* EventCode.JobSignalRaised */, @now, pj.namespace_id,
                         4 /* EntityCode.Job */, p.parent_job_id,
                         pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id),
                         p.parent_execution,
@@ -619,7 +620,7 @@ BEGIN
                         details_format_id, details
                     )
                     SELECT
-                        21 /* EventCode.JobResumed */, @now, pj.namespace_id,
+                        20 /* EventCode.JobResumed */, @now, pj.namespace_id,
                         4 /* EntityCode.Job */, w.parent_job_id,
                         pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id),
                         w.parent_execution,
@@ -810,7 +811,7 @@ BEGIN
                                 event_code, created_at_utc, namespace_id, entity_code, entity_id,
                                 definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
                             SELECT
-                                38 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+                                37 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityCode.Job */, p.job_id,
                                 j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                                 1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
                             FROM @policy_paused p
@@ -865,31 +866,33 @@ BEGIN
                 END
             END
 
-        SELECT
-            c.job_id,
-            c.execution_number,
-            CASE
-                WHEN d.job_id IS NOT NULL THEN 1 /* CompleteExecutionsAction.Completed */
-                WHEN
-                    r.job_status_code IS NULL
-                    OR r.job_status_code IN (
-                        100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
-                    )
-                    THEN 3 /* CompleteExecutionsAction.AlreadyTerminal */
-                WHEN r.leased_by_worker_id IS NULL OR r.leased_by_worker_id <> @p_leased_by_worker_id
-                    THEN 2 /* CompleteExecutionsAction.NotOwner */
-                ELSE 3 /* CompleteExecutionsAction.AlreadyTerminal */
-            END AS action,
-            r.job_status_code AS final_job_status_code,
-            r.next_run_at_utc AS final_next_run_at_utc,
-            @now AS db_now,
-            CAST(COALESCE(d.parent_released, 0) AS TINYINT) AS parent_released,
-            CAST(COALESCE(d.lane_promoted, 0) AS TINYINT) AS lane_promoted
-        FROM @p_batch c
-        LEFT JOIN @done d ON d.job_id = c.job_id AND d.execution_number = c.execution_number
-        LEFT JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
-        -- A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes.
-        WHERE @p_plain = 0 OR d.job_id IS NULL;
+        -- A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes: no result
+        -- set when every one landed.
+        IF @p_plain = 0 OR @landed < (SELECT COUNT(*) FROM @p_batch)
+            SELECT
+                c.job_id,
+                c.execution_number,
+                CASE
+                    WHEN d.job_id IS NOT NULL THEN 1 /* CompleteExecutionsAction.Completed */
+                    WHEN
+                        r.job_status_code IS NULL
+                        OR r.job_status_code IN (
+                            100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                        )
+                        THEN 3 /* CompleteExecutionsAction.AlreadyTerminal */
+                    WHEN r.leased_by_worker_id IS NULL OR r.leased_by_worker_id <> @p_leased_by_worker_id
+                        THEN 2 /* CompleteExecutionsAction.NotOwner */
+                    ELSE 3 /* CompleteExecutionsAction.AlreadyTerminal */
+                END AS action,
+                r.job_status_code AS final_job_status_code,
+                r.next_run_at_utc AS final_next_run_at_utc,
+                @now AS db_now,
+                CAST(COALESCE(d.parent_released, 0) AS TINYINT) AS parent_released,
+                CAST(COALESCE(d.lane_promoted, 0) AS TINYINT) AS lane_promoted
+            FROM @p_batch c
+            LEFT JOIN @done d ON d.job_id = c.job_id AND d.execution_number = c.execution_number
+            LEFT JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
+            WHERE @p_plain = 0 OR d.job_id IS NULL;
 
         IF @entry_trancount = 0
             COMMIT TRANSACTION;

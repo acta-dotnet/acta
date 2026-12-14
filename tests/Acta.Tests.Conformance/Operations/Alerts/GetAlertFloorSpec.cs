@@ -61,7 +61,7 @@ public sealed class GetAlertFloorSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var byNamespace = await Alerts.GetAlertFloorAsync(NamespaceId, ct);
         Assert.True(byNamespace.SlotFound);
         Assert.Equal(9001, byNamespace.Cursor.EventId);
-        Assert.Equal(new PoisonAlertEvent(7001, job.JobId, 0L, 0L), Assert.Single(byNamespace.Poison));
+        Assert.Equal(new PoisonAlertEvent(7001, job.JobId, DateTime.MinValue, 0L), Assert.Single(byNamespace.Poison));
         Assert.Equal($"[{{\"event_id\":7001,\"job_id\":{job.JobId}}}]", byNamespace.PoisonJson());
     }
 

@@ -5,22 +5,27 @@ using System.Text;
 namespace Acta;
 
 /// <summary>
-/// The step a body runs for: its name, and an idempotency key for the step's outside effect. The key holds
-/// for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing that finishes
-/// the step. It is new when the row is new in a later execution: after <c>ResetStateAsync</c>, or after a failed
-/// at-most-once step is restarted. A reset has two limits. A reset followed by the same step in one execution keeps the
-/// key, so a provider answers the second effect as a repeat of the first. An attempt killed after its reset runs again
-/// under new keys, so a provider that took the first call sees a second one. Computing a key does no I/O.
+/// The step a body runs for: its name, and an idempotency key for the step's outside effect. The key holds until the
+/// step is recorded and for as long as its record stays: across a retry, a crash, a reclaim, a restart, and a later
+/// firing that finishes the step. It is new after <c>ResetStateAsync</c>, and after a failed at-most-once step is
+/// restarted. A reset has one limit: an attempt killed after its reset runs again and resets again, so its steps run
+/// under new keys and a provider that took the first call sees a second one. Computing a key does no I/O.
 /// </summary>
 public readonly record struct StepContext
 {
     private readonly JobRef _job;
+    private readonly long _resetCount;
     private readonly long _startedExecutionNumber;
 
-    internal StepContext(string name, JobRef job, long startedExecutionNumber)
+    /// <summary>
+    /// <paramref name="resetCount"/> is the job's count of state resets, and <paramref name="startedExecutionNumber"/>
+    /// the execution that started an at-most-once step's row, 0 for an ordinary step, which has no start.
+    /// </summary>
+    internal StepContext(string name, JobRef job, long resetCount, long startedExecutionNumber)
     {
         Name = name;
         _job = job;
+        _resetCount = resetCount;
         _startedExecutionNumber = startedExecutionNumber;
     }
 
@@ -30,8 +35,9 @@ public readonly record struct StepContext
     /// <summary>
     /// The key to send with the step's effect, such as Stripe's <c>RequestOptions.IdempotencyKey</c>, or to keep in a
     /// unique column of the step's own write: a UUID (version 8) in its dashed lowercase form, 36 characters, from the
-    /// job's UUID, the step's name, and the execution that started the step's row. A key from the business operation is
-    /// the stronger choice where one exists, since two jobs for one order have two step keys.
+    /// job's UUID, the step's name, the job's count of state resets, and, for an at-most-once step, the execution that
+    /// started it. A key from the business operation is the stronger choice where one exists, since two jobs for one
+    /// order have two step keys.
     /// </summary>
     public string IdempotencyKey => Key(discriminator: null);
 
@@ -49,19 +55,23 @@ public readonly record struct StepContext
     }
 
     /// <summary>
-    /// SHA-256 over the UTF-8 of <c>{job uuid}/{step name}/{started execution number}</c>, then <c>/{discriminator}</c>
-    /// when there is one, its first 16 bytes stamped as a version 8 UUID (RFC 9562). A stored key, so it never changes.
+    /// SHA-256 over the UTF-8 of <c>{job uuid}/{step name}/{reset count}/{started execution number}</c>, then
+    /// <c>/{discriminator}</c> when there is one, its first 16 bytes stamped as a version 8 UUID (RFC 9562). A stored
+    /// key, so it never changes.
     /// </summary>
     private string Key(string? discriminator)
     {
-        // At most 566 bytes: a uuid's 32 digits, three separators, a number of at most 19 digits, a name of at most 128
+        // At most 586 bytes: a uuid's 32 digits, four separators, two numbers of at most 19 digits, a name of at most 128
         // ASCII characters, and a discriminator of at most 128 UTF-16 code units, each at most three bytes of UTF-8.
         Span<byte> text = stackalloc byte[5 * NameSyntax.ExtendedMaxLength];
         _job.Value.TryFormat(text, out var length, "N");
         text[length++] = (byte)'/';
         length += Encoding.UTF8.GetBytes(Name, text[length..]);
         text[length++] = (byte)'/';
-        _startedExecutionNumber.TryFormat(text[length..], out var digits, provider: CultureInfo.InvariantCulture);
+        _resetCount.TryFormat(text[length..], out var digits, provider: CultureInfo.InvariantCulture);
+        length += digits;
+        text[length++] = (byte)'/';
+        _startedExecutionNumber.TryFormat(text[length..], out digits, provider: CultureInfo.InvariantCulture);
         length += digits;
         if (discriminator is not null)
         {

@@ -82,6 +82,8 @@ internal sealed class InFlightJob : IDisposable
     /// <summary>Whether this claim was prefetched ahead of busy executors and should hand back unrun on drain.</summary>
     public bool IsPrefetched { get; }
 
+    public bool HoldsPermit => Volatile.Read(ref _permit) == 1;
+
     /// <summary>Monotonic <see cref="Stopwatch"/> timestamp when this entry was claimed, for prefetch dwell enforcement.</summary>
     public long ClaimedAtTimestamp { get; }
 

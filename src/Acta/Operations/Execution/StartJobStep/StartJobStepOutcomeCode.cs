@@ -8,7 +8,7 @@ internal enum StartJobStepOutcomeCode : byte
     /// <summary>Run the body: a first start, whose call inserted the step.</summary>
     Invoke = 1,
 
-    /// <summary>Run the body again: an ordinary step started before with no success recorded.</summary>
+    /// <summary>Run the body again: a step started before with no success recorded, entered without the at-most-once switch.</summary>
     InvokeAgain = 2,
 
     /// <summary>Already succeeded; return the stored result without running the body.</summary>

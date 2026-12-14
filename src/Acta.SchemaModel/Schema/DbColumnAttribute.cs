@@ -66,8 +66,8 @@ internal sealed class DbColumnAttribute : Attribute
     /// <summary>
     /// SQL expression for a store-generated (computed) column; <c>null</c> = an ordinary column.
     /// References sibling snake_case column names and must be ANSI-portable (the same literal renders on
-    /// every provider). Generated columns are always STORED/PERSISTED and read-only: never bound on
-    /// INSERT/UPDATE, materialized by the DB, read back on SELECT. Mutually exclusive with
+    /// every provider). Generated columns are read-only: never bound on INSERT/UPDATE, read back on SELECT.
+    /// The servers store them; SQLite computes them on read. Mutually exclusive with
     /// <see cref="Default"/>.
     /// </summary>
     public string? Generated { get; init; }
