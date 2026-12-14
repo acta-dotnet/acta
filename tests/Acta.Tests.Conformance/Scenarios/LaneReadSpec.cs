@@ -51,7 +51,8 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         var page = await Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: "Orders"), ct);
 
-        Assert.Equal([follower.JobRef, head.JobRef], page.Items.Select(i => i.JobRef));
+        // Two jobs created in one millisecond list in either order.
+        Assert.Equal([head.JobRef, follower.JobRef], page.Items.Select(i => i.JobRef).ToHashSet());
         Assert.All(page.Items, i => Assert.Equal("orders", i.Lane));
     }
 

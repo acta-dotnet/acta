@@ -41,7 +41,7 @@ BEGIN TRY
     -- The scheduler's firing envelope and the reset count are not the handler's state and stay. A checkpoint another
     -- transaction holds is passed (docs/sql-internals.md, "Step, checkpoint and rate locks"): its write lands after
     -- the reset.
-    DELETE FROM {{schema}}.checkpoints WITH (READPAST, ROWLOCK)
+    DELETE FROM {{schema}}.checkpoints WITH (UPDLOCK, ROWLOCK, READPAST)
     WHERE
         job_id = @p_job_id
         AND checkpoint_kind_code NOT IN (60 /* CheckpointKindCode.Firing */, 70 /* CheckpointKindCode.Reset */);

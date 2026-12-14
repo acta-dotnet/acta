@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261214135314_init has no upgrade path: provision a new one.
+-- init migration other than M20261214175222_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261214135314_init')
+    WHERE name NOT IN ('M20261214175222_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261214135314_init =====
+-- ===== BEGIN M20261214175222_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -1284,7 +1284,7 @@ BEGIN
                 -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state.
                 -- READPAST skips any candidate a concurrent verb holds instead of inverting lock order.
                 FROM @candidates c
-                INNER JOIN acta.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK, READPAST) ON r.job_id = c.job_id
+                INNER JOIN acta.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, UPDLOCK, ROWLOCK, READPAST) ON r.job_id = c.job_id
                 OPTION (FORCE ORDER, LOOP JOIN);
 
                 SET @claimed_count = @@ROWCOUNT;
@@ -3652,7 +3652,7 @@ BEGIN
         UPDATE r
         SET lease_expires_at_utc = @new_expiry
         OUTPUT INSERTED.job_id, INSERTED.execution_number INTO @renewed (job_id, execution_number)
-        FROM acta.jobs_state r WITH (INDEX(pk_jobs_state), FORCESEEK, ROWLOCK, READPAST)
+        FROM acta.jobs_state r WITH (INDEX(pk_jobs_state), FORCESEEK, UPDLOCK, ROWLOCK, READPAST)
         INNER JOIN @seen m ON m.job_id = r.job_id AND m.execution_number = r.execution_number AND m.matched = 1
         WHERE
             r.leased_by_worker_id = @p_leased_by_worker_id
@@ -3665,7 +3665,7 @@ BEGIN
             BEGIN
                 UPDATE n
                 SET recovery_due_at_utc = DATEADD(SECOND, @p_recovery_interval_seconds, @now)
-                FROM acta.namespaces n WITH (ROWLOCK, READPAST)
+                FROM acta.namespaces n WITH (UPDLOCK, ROWLOCK, READPAST)
                 WHERE n.namespace_id = @namespace_id AND (n.recovery_due_at_utc IS NULL OR n.recovery_due_at_utc <= @now);
                 SET @recovery_claimed = CASE WHEN @@ROWCOUNT > 0 THEN 1 ELSE 0 END;
             END;
@@ -5674,11 +5674,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261214135314_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261214175222_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261214135314_init', NULL);
+VALUES ('M20261214175222_init', NULL);
 GO
--- ===== END M20261214135314_init =====
+-- ===== END M20261214175222_init =====
 GO
 COMMIT TRANSACTION;
 GO

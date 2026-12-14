@@ -25,7 +25,7 @@ BEGIN TRY
         AND (next_start_at_utc IS NULL OR next_start_at_utc <= @p_cutoff_utc)
     ORDER BY expires_at_utc;
     DELETE t
-    FROM {{schema}}.locks t WITH (READPAST, FORCESEEK (pk_locks (namespace_id, lock_kind_code, lock_key, slot)))
+    FROM {{schema}}.locks t WITH (UPDLOCK, ROWLOCK, READPAST, FORCESEEK (pk_locks (namespace_id, lock_kind_code, lock_key, slot)))
     INNER JOIN @lock_del d
         ON
             d.namespace_id = t.namespace_id

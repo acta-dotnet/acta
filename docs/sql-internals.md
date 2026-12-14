@@ -370,6 +370,11 @@ so three rules decide every read on SQL Server:
    change after the row is inserted, so the dirty read returns the committed name. The lists' lane filter
    reads only `ux_lanes_namespace_name`, which that update does not lock, so it neither waits nor skips.
 
+An update or a delete that skips held rows names `UPDLOCK` beside `READPAST`, so its read takes each row's lock or
+passes the row. Under optimized locking, which Azure SQL Database always runs and SQL Server 2025 offers, `READPAST`
+alone reads the row without a lock and then waits for it at the write. The claim, the lease renewal, the dead-worker
+mark, the lock sweep and the state reset each write so.
+
 A skipped row is one an application has not committed, which read-committed snapshot hides too, or one
 Acta itself is changing at that instant: a page or count can briefly miss it, in both modes.
 `READPAST` passes row locks only, so a statement that locks a whole page or table still holds these

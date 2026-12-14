@@ -238,13 +238,14 @@ internal static class LockWaitProbe
         await using var cmd = connection.CreateCommand();
         if (provider == DbProvider.SqlServer)
         {
-            // sp_getapplock waits on an APPLICATION resource, a row lock on a KEY; a waiting request's own text is then
-            // the lock procedure, so the batch is read from the session's input buffer.
+            // sp_getapplock waits on an APPLICATION resource, a row lock on a KEY, which under optimized locking follows
+            // the XACT that holds the row. A waiting request's own text is then the lock procedure, so the batch is read
+            // from the session's input buffer.
             cmd.CommandText =
                 "SELECT COUNT_BIG(*) FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_input_buffer(r.session_id, r.request_id) b "
                 + "WHERE r.session_id <> @@SPID AND r.wait_type LIKE 'LCK%' AND r.wait_resource LIKE @p_resource AND b.event_info LIKE @p_sql"
                 + (blockerSession is null ? "" : " AND r.blocking_session_id = @p_blocker");
-            AddParameter(cmd, "@p_resource", kind == LockWait.ApplicationLock ? "APPLICATION%" : "KEY%");
+            AddParameter(cmd, "@p_resource", kind == LockWait.ApplicationLock ? "APPLICATION%" : "%KEY: %");
         }
         else if (IntegrationConfig.PostgresServer == PgServer.CockroachDb)
         {

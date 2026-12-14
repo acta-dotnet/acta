@@ -8,7 +8,7 @@ BEGIN TRY
 
     DECLARE @marked TABLE (worker_id INT NOT NULL PRIMARY KEY, namespace_id INT NOT NULL);
 
-    UPDATE {{schema}}.workers WITH (ROWLOCK, READPAST)
+    UPDATE {{schema}}.workers WITH (UPDLOCK, ROWLOCK, READPAST)
     SET
         worker_status_code = 200 /* WorkerStatusCode.Dead */,
         modified_at_utc = SYSUTCDATETIME(),

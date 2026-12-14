@@ -207,7 +207,7 @@ BEGIN
                 -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state.
                 -- READPAST skips any candidate a concurrent verb holds instead of inverting lock order.
                 FROM @candidates c
-                INNER JOIN {{schema}}.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK, READPAST) ON r.job_id = c.job_id
+                INNER JOIN {{schema}}.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, UPDLOCK, ROWLOCK, READPAST) ON r.job_id = c.job_id
                 OPTION (FORCE ORDER, LOOP JOIN);
 
                 SET @claimed_count = @@ROWCOUNT;

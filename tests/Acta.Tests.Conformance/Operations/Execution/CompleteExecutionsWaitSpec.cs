@@ -127,6 +127,8 @@ public sealed class CompleteExecutionsWaitSpec : ActaRuntimeTestBase<Conformance
     private async Task<DateTime> DueAgoAsync(long jobId, TimeSpan ago, CancellationToken ct)
     {
         var due = DateTime.SpecifyKind(await Clock.GetUtcNowAsync(ct) - ago, DateTimeKind.Utc);
+        // Cut to the millisecond a ledger stores, since SQL Server would round it up and shorten the wait.
+        due = due.AddTicks(-(due.Ticks % TimeSpan.TicksPerMillisecond));
         await Db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET next_run_at_utc = @p_next WHERE job_id = @p_id",
             ct,

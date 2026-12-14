@@ -14,6 +14,9 @@ BEGIN TRY
     IF @lock_result < 0
         THROW 51205, 'ACTA:OUTBOX_LOCK:The outbox table lock was not granted (deadlock victim or cancelled).', 1;
 
+    -- Rounded as the stored instants are, up as often as down, so a row stamped due now is due to the next claim.
+    DECLARE @due_now DATETIME2(3) = SYSUTCDATETIME();
+
     /* Recover expired Claimed leases to Pending, then claim the next due batch and stamp one token + lease
        from the database clock. Both statements run in one source transaction so the claim sees the recovered
        rows. READPAST passes over a row a producer has not committed yet. */
@@ -22,7 +25,7 @@ BEGIN TRY
     UPDATE o
     SET outbox_status_code = 10 /* OutboxStatusCode.Pending */, claim_token = NULL, claim_until_utc = NULL
     FROM {{table_ref}} AS o WITH (FORCESEEK, ROWLOCK)
-    WHERE o.outbox_status_code = 20 /* OutboxStatusCode.Claimed */ AND o.claim_until_utc <= SYSUTCDATETIME();
+    WHERE o.outbox_status_code = 20 /* OutboxStatusCode.Claimed */ AND o.claim_until_utc <= @due_now;
 
     /* A laned row waits while an older row of its lane is Pending or Claimed (OutboxOperations.Source.ClaimAsync).
        The check skips a row a producer has not committed, which counts as absent, as under read-committed
@@ -32,7 +35,7 @@ BEGIN TRY
         FROM {{table_ref}} AS c WITH (UPDLOCK, READPAST, ROWLOCK, FORCESEEK)
         WHERE
             c.outbox_status_code = 10 /* OutboxStatusCode.Pending */
-            AND c.next_attempt_at_utc <= SYSUTCDATETIME()
+            AND c.next_attempt_at_utc <= @due_now
             AND (
                 c.lane_name IS NULL
                 OR NOT EXISTS (

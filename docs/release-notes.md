@@ -115,6 +115,8 @@ rc.17 re-cuts the baseline once more on the way to 1.0.0, which freezes the data
 ### Fixes
 
 - The dashboard shows a worker's executors as the most it may run. A worker left unset starts lower, and the pages named its ceiling as if it ran that many.
+- On Azure SQL Database, and on SQL Server 2025 with optimized locking on, the claim, the lease renewal, the dead-worker mark, the expired-lock sweep and the state reset skip a row another transaction holds, as they do elsewhere. The sweep and the reset waited for it there.
+- On SQL Server, an outbox claim takes a row whose due time is the current instant. The stored time is rounded to the millisecond, so a row requeued just before could wait for the relay's next pass.
 - A list filter refuses the code `unspecified` with a 400, and `InvalidQueryException` in code. No stored row carries it, so it answered an empty page.
 - `POST /v1/calendars/{jobNamespace}/{calendarName}/archive` takes a call with no body, as every control whose members are all optional does. It answered 415.
 - The OpenAPI documents state more of what the server refuses: the limits of a schedule upsert, the 512 characters of every `reasonMessage`, the shape of a job or worker ref in a filter, and the length of an idempotency or correlation key in one. `unspecified` is gone from their enums: no request may send it, and an answer holds it only for a code the host does not know, which a client reads as any code it does not know itself.

@@ -48,7 +48,7 @@ public sealed class ClaimJobsSkewSpec : ClaimSkewTestBase
             ("@p_job_id", expired.JobId)
         );
 
-        // Enqueued in claim order, each due on arrival.
+        // Enqueued in claim order, each a millisecond after the one before: rows due at one instant claim in either order.
         JobPriorityCode[] due =
         [
             JobPriorityCode.Critical,
@@ -61,9 +61,9 @@ public sealed class ClaimJobsSkewSpec : ClaimSkewTestBase
             JobPriorityCode.Bulk,
         ];
         var expected = new List<Guid> { expired.JobRef.Value };
-        foreach (var priority in due)
+        foreach (var (position, priority) in due.Index())
         {
-            expected.Add((await EnqueueAsync(priority, null, ct)).JobRef.Value);
+            expected.Add((await EnqueueAsync(priority, dbNow.AddSeconds(-30).AddMilliseconds(position), ct)).JobRef.Value);
         }
 
         var store = Services.GetRequiredService<ExecutionOperations>();

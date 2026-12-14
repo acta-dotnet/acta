@@ -118,7 +118,7 @@ BEGIN
         UPDATE r
         SET lease_expires_at_utc = @new_expiry
         OUTPUT INSERTED.job_id, INSERTED.execution_number INTO @renewed (job_id, execution_number)
-        FROM {{schema}}.jobs_state r WITH (INDEX(pk_jobs_state), FORCESEEK, ROWLOCK, READPAST)
+        FROM {{schema}}.jobs_state r WITH (INDEX(pk_jobs_state), FORCESEEK, UPDLOCK, ROWLOCK, READPAST)
         INNER JOIN @seen m ON m.job_id = r.job_id AND m.execution_number = r.execution_number AND m.matched = 1
         WHERE
             r.leased_by_worker_id = @p_leased_by_worker_id
@@ -131,7 +131,7 @@ BEGIN
             BEGIN
                 UPDATE n
                 SET recovery_due_at_utc = DATEADD(SECOND, @p_recovery_interval_seconds, @now)
-                FROM {{schema}}.namespaces n WITH (ROWLOCK, READPAST)
+                FROM {{schema}}.namespaces n WITH (UPDLOCK, ROWLOCK, READPAST)
                 WHERE n.namespace_id = @namespace_id AND (n.recovery_due_at_utc IS NULL OR n.recovery_due_at_utc <= @now);
                 SET @recovery_claimed = CASE WHEN @@ROWCOUNT > 0 THEN 1 ELSE 0 END;
             END;

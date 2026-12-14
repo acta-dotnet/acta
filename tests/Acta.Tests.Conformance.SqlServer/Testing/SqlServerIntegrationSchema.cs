@@ -111,6 +111,8 @@ public sealed class SqlServerIntegrationSchema : IIntegrationSchema
                 SqlConnection.ClearAllPools();
             }
 
+            await TurnOnOptimizedLockingAsync(conn);
+
             // Read the namespace id headroom before adding this run's own row, so a bootstrap that
             // is about to fail the check doesn't spend one more id on its way out.
             await ThrowIfNamespaceIdSpaceExhaustedAsync(conn);
@@ -119,6 +121,25 @@ public sealed class SqlServerIntegrationSchema : IIntegrationSchema
         }
 
         return connectionString;
+    }
+
+    /// <summary>
+    /// Turns optimized locking on where the server offers it as an option, SQL Server 2025 and later, so the suite covers
+    /// the locking Azure SQL Database always runs; the older majors cover the suite without it.
+    /// </summary>
+    private static async Task TurnOnOptimizedLockingAsync(SqlConnection conn)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            IF CAST(SERVERPROPERTY('ProductMajorVersion') AS INT) >= 17 AND DATABASEPROPERTYEX(DB_NAME(), 'IsOptimizedLockingOn') = 0
+            BEGIN
+                EXEC (N'ALTER DATABASE CURRENT SET ACCELERATED_DATABASE_RECOVERY = ON WITH ROLLBACK IMMEDIATE;');
+                EXEC (N'ALTER DATABASE CURRENT SET OPTIMIZED_LOCKING = ON WITH ROLLBACK IMMEDIATE;');
+            END
+            """;
+        await cmd.ExecuteNonQueryAsync();
+        // ROLLBACK IMMEDIATE ended the provisioning's pooled sessions; drop them so no spec draws a dead one.
+        SqlConnection.ClearAllPools();
     }
 
     /// <summary>
