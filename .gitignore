@@ -503,3 +503,7 @@ site/prototypes/
 
 # What a tutorial program under learn/tutorials leaves beside the folder it is run from
 acta-tutorial/
+
+# Working notes
+/PLAN.md
+/IDEAS.md
