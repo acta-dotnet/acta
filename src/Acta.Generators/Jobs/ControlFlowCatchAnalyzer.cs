@@ -34,6 +34,11 @@ internal sealed class ControlFlowCatchAnalyzer : DiagnosticAnalyzer
         "PauseAsync"
     );
 
+    /// <summary>The <c>JobContext</c> verbs that directly suspend or reschedule the attempt via <c>JobControlException</c>.</summary>
+    internal static readonly ImmutableHashSet<string> DelegateParkingVerbs = ParkingMethods
+        .Remove("RunStepAsync")
+        .Remove("RunWithLockAsync");
+
     private const string Message =
         "This catch can take the control flow a wait, sleep, reschedule or pause throws. Let it through with "
         + "'when (ex is not JobControlException)', or compensate with 'when (ctx.EndsJob(ex))'.";
@@ -72,6 +77,7 @@ internal sealed class ControlFlowCatchAnalyzer : DiagnosticAnalyzer
                 compilation.GetTypeByMetadataName("Acta.JobBehaviorDelegate")
             );
             start.RegisterOperationAction(rule.Analyze, OperationKind.Try);
+            start.RegisterOperationAction(rule.AnalyzeAnonymousFunction, OperationKind.AnonymousFunction);
         });
     }
 
@@ -117,6 +123,50 @@ internal sealed class ControlFlowCatchAnalyzer : DiagnosticAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(ManifestDiagnostics.CatchTakesControlFlow, location, Message));
             }
         }
+
+        public void AnalyzeAnonymousFunction(OperationAnalysisContext context)
+        {
+            var lambda = (IAnonymousFunctionOperation)context.Operation;
+            if (
+                EnclosingArgumentInvocation(lambda) is not { } wrapper
+                || IsJobContext(wrapper.TargetMethod.ContainingType)
+                || FirstDelegateParkingCall(lambda.Body) is not { } parkingCall
+            )
+            {
+                return;
+            }
+
+            var containerName = wrapper.TargetMethod.ContainingType?.Name;
+            var wrapperName =
+                wrapper.TargetMethod.MethodKind == MethodKind.DelegateInvoke
+                    ? (containerName is { Length: > 0 } ? containerName : "delegate")
+                : containerName is { Length: > 0 } ? $"{containerName}.{wrapper.TargetMethod.Name}"
+                : wrapper.TargetMethod.Name;
+            var message =
+                $"'{parkingCall.TargetMethod.Name}' throws JobControlException to suspend the job and must not run inside a delegate passed to '{wrapperName}'. "
+                + "Call it directly in the handler instead of inside an external retry or background wrapper.";
+            context.ReportDiagnostic(
+                Diagnostic.Create(ManifestDiagnostics.CatchTakesControlFlow, parkingCall.Syntax.GetLocation(), message)
+            );
+        }
+
+        private static IInvocationOperation? EnclosingArgumentInvocation(IAnonymousFunctionOperation lambda)
+        {
+            var current = lambda.Parent;
+            while (current is IDelegateCreationOperation or IConversionOperation or IParenthesizedOperation)
+            {
+                current = current.Parent;
+            }
+
+            return current is IArgumentOperation { Parent: IInvocationOperation invocation } ? invocation : null;
+        }
+
+        private IInvocationOperation? FirstDelegateParkingCall(IOperation body) =>
+            body.Descendants()
+                .OfType<IInvocationOperation>()
+                .FirstOrDefault(call =>
+                    IsJobContext(call.TargetMethod.ContainingType) && DelegateParkingVerbs.Contains(call.TargetMethod.Name)
+                );
 
         // A call on the context that can park, a helper handed the context as an argument or as an extension block's
         // receiver, or a pipeline behavior's next().

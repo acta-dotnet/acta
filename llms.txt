@@ -205,7 +205,7 @@ public static class ShippingHandlers
   result job's call answers `JobHandle<TResult>`. An enqueue that reads no result can pass the input alone, options
   included: `jobs.EnqueueAsync(new ShipOrder(orderId), o => o.IdempotencyKey(key))`. A handler may take several input parameters before `JobContext` and
   `CancellationToken`; they travel as one generated record, `ShippingJobs.{Job}Args`, whose parameter names
-  are stored JSON keys. Under Native AOT, declare the input record yourself and take it as the one parameter: the build fails with ACTA0107 otherwise, and a host without reflection refuses to start when a job's JSON input or result type is missing from the context.
+  are stored JSON keys. Under Native AOT, a host without reflection refuses to start when a job's JSON input or result type is missing from the context.
 - The handle follows the job without another lookup: `await handle.WaitAsync()` answers its outcome, `await handle.GetResultAsync<ShipmentLabel>()` returns the stored result
   and throws when there is none, and `await handle.TryGetResultAsync<ShipmentLabel>()` answers `(Found, Value)` for a result that may not exist yet; on the `JobHandle<TResult>` a generated call answers, drop the type argument.
   From a ref the same reads are on `IJobs`: `jobs.GetResultAsync<ShipmentLabel>(jobRef)`. Neither read waits.
@@ -393,7 +393,7 @@ would record success with the refusal in it, and a restart would never send agai
 | `Task.Delay` or `Thread.Sleep` | `await ctx.SleepAsync("cool-down", delay)` | delays hold a worker; durable sleep frees it and survives deploys |
 | calling an API directly in the body | `await ctx.RunStepAsync("charge", step => ...)` | a step records its outcome, so a retry does not repeat recorded work |
 | `catch { }` around the body | let it throw, or `await ctx.FailAsync(reason)` | swallowing turns a retryable failure into a silent success |
-| `catch (Exception)` around a wait, sleep or ctx call | `catch (Exception ex) when (ex is not JobControlException)`, or `when (ctx.EndsJob(ex))` to compensate | the call ends the attempt by throwing a `JobControlException` (a `finally` still runs); a handler that swallows it and returns fails at once, and `ACTA0151` warns at build time |
+| `catch (Exception)` or a third-party delegate wrapper around a wait, sleep or ctx call | `catch (Exception ex) when (ex is not JobControlException)`, `when (ctx.EndsJob(ex))` to compensate, and keep parking verbs outside third-party wrappers | the call ends the attempt by throwing a `JobControlException` (a `finally` still runs); a handler that swallows it and returns fails at once, and `ACTA0151` warns at build time |
 | polling a flag in a loop | `var r = await ctx.WaitSignalAsync("approved", timeout)` | polling burns a worker; a signal parks the job, and the timeout keeps it from parking forever |
 | enqueuing children and looping until they are done | `await ctx.WaitChildrenAsync([audit, receipt])` on the children you enqueued (a `TimeSpan` after them sets a deadline), or `MapAsync` when the children come from a list | the parent parks instead of occupying a worker |
 | `jobs.CallAsync` or `handle.WaitAsync()` on an injected `IJobs` inside a handler | `await ctx.CallChildAsync("label", ShippingJobs.PrintLabel(input))` (in these samples `print-label` returns a `ShipmentLabel`; in `docs/first-job.md` it returns nothing), or `EnqueueChildAsync` and a wait later | an `IJobs` wait holds the worker until the job ends or the wait times out, and each re-entry enqueues another job; a child call parks the job, and its name finds the same child |
@@ -411,9 +411,8 @@ job. `await ctx.WaitSignalAsync("shipped")` parks until the raise, and
 raised without one. A wait that can time out answers an outcome instead:
 `var r = await ctx.WaitSignalAsync<Shipped>("shipped", TimeSpan.FromDays(14));` returns a
 `SignalWaitOutcome<T>`, so branch on `r.TimedOut` and read `r.Value`, or call `r.ValueOrThrow()`
-(or `r.ThrowIfTimedOut()`, on either outcome) to fail the job at once when the deadline passed; it answers null for a raise that
-carried no value, and `r.HasValue`, like `r.TryGetValue(out var shipped)`, is true only for a raise that carried one. An outcome left
-unread lets the handler carry on past the deadline. The raising side is
+to fail the job at once when the deadline passed or when a presence-only raise carried no value (`SignalValueMissingException`; use `r.ThrowIfTimedOut()` and `r.Value` or `r.TryGetValue(out var shipped)` when a signal may carry no payload). An outcome left
+unread lets the handler carry on past the deadline (`ACTA0157` warns when a wait outcome is discarded without `_ =`). The raising side is
 `await jobs.RaiseSignalAsync(jobRef, "shipped", new Shipped(trackingId), ct)` on `IJobs`, and
 `jobs.As("alice")` in place of `jobs` names who raised it. It answers an `Action` (a `ControlAction`) and the job's `Status` after the call,
 so a job parked on the wait reads `Ready`: the raise re-armed it. `Applied` means stored, not taken: a name no wait

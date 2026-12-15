@@ -66,7 +66,7 @@ public sealed class SignalSuspendHandoffRaceChaosSpec : ActaRuntimeTestBase<Conf
             Assert.Equal(JobStatus.Executing, raise.Status);
         });
 
-        // The attempt asked to suspend - Rearmed is what a suspend reports - and the routine overruled
+        // The attempt asked to suspend - Suspended is what a signal wait reports - and the routine overruled
         // it off the checkpoint.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 

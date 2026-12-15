@@ -29,3 +29,4 @@ ACTA0153 | Acta | Error | Invalid [JobNamespace] name on the assembly or a class
 ACTA0154 | Acta | Error | A project with [Job] methods and no [JobNamespace] on its assembly or a job's class
 ACTA0155 | Acta | Error | A job's class without [JobNamespace] in a project whose assembly declares none, beside classes that do
 ACTA0156 | Acta | Error | Two namespaces of one project whose manifest type names differ at most in case
+ACTA0157 | Acta | Warning | An awaited or unawaited wait, child, or map call whose outcome is discarded without checking or throwing

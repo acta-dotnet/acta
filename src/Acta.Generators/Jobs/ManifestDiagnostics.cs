@@ -272,6 +272,16 @@ internal static class ManifestDiagnostics
         helpLinkUri: HelpBase + "acta0156"
     );
 
+    internal static readonly DiagnosticDescriptor DiscardedWaitOutcome = new(
+        id: "ACTA0157",
+        title: "Wait, child, and map outcomes should not be discarded",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0157"
+    );
+
     /// <summary>
     /// ACTA0101: duplicate [Job] name within the manifest.
     /// </summary>
@@ -408,7 +418,7 @@ internal static class ManifestDiagnostics
     public static DiagnosticRecord InvalidScheduleName(DiscoveredJob job, string scheduleName) =>
         new(
             InvalidSchedule,
-            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` is not a valid schedule name. Names are dotted kebab-case (`[a-z][a-z0-9-]*` segments joined by `.`), at most 128 chars; the `sys.` prefix is reserved for system schedules.",
+            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` is not a valid schedule name. Names use `[a-z0-9][a-z0-9_-]*` segments without trailing `-` or `_` joined by `.`, at most 128 chars; the `sys.` prefix is reserved for system schedules.",
             job.Location
         );
 

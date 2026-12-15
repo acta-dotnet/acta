@@ -1,8 +1,9 @@
 # Job-authoring diagnostics
 
 The `[Job]` source generator reports every problem it finds in a handler, a schedule, or a
-payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and two analyzers in the same
-package report a catch in handler code that can take Acta's control flow, and a recorded name that can never be valid. Each
+payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and the analyzers in the same
+package report a catch or delegate wrapper that can take Acta's control flow, a recorded name that can
+never be valid, and a discarded wait or child outcome. Each
 section below is one id: what the generator found, what to change, and the smallest example that
 clears it. The message you see in the build output names the exact member and variant; the id is
 the same for every variant of a section. An error stops the manifest from being generated for the
@@ -116,7 +117,7 @@ State what Acta keeps on the `[Job]`: a permanent job states `EventRecording`, a
 which makes a new job per firing, states `EventRecording` and `JobRetention`. Any value clears the warning.
 
 ```csharp
-[Job("sync-orders", EventRecording = EventRecording.Failures)]
+[Job("sync-orders", EventRecording = EventRecording.Failures, JobRetention = "1d")]
 [Schedule("every-5s", "PT5S")]
 public Task Sync(JobContext ctx, CancellationToken ct) => ...;
 ```
@@ -124,9 +125,9 @@ public Task Sync(JobContext ctx, CancellationToken ct) => ...;
 ## ACTA0121 <a id="acta0121"></a>
 
 **Invalid `[Schedule]` declaration.** The variants: a `[Schedule]` on a method without `[Job]`; a
-schedule name that is not dotted kebab-case or uses the reserved `sys.` prefix; the same schedule
-name twice on one job; a blank expression; a `Lane` on a scheduled job, since a permanent job
-never finishes and would hold the lane forever; a blank `Environments` entry.
+schedule name that breaks the data-name rule (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without
+leading or trailing `-` or `_`, max 128 chars) or uses the reserved `sys`/`sys.` name; the same schedule
+name twice on one job; a blank expression; a `Lane` on a scheduled job; a blank `Environments` entry.
 
 ```csharp
 [Job("nightly-close")]
@@ -161,10 +162,10 @@ Use a parameterless record for the input: `public sealed record NightlyClose;`.
 
 ## ACTA0125 <a id="acta0125"></a>
 
-**`MaxOutstanding` on a permanent definition.** A definition with the default `Permanent` delivery
-fires through one permanent job that holds one occurrence at a time, so its schedules allow exactly 1.
-Drop the argument, or declare `[Job(ScheduledDelivery = ScheduledDelivery.PerOccurrence)]` under a
-new job name, since delivery is immutable once deployed.
+**`MaxOutstanding` on a permanent definition.** A definition declared with
+`ScheduledDelivery = ScheduledDelivery.Permanent` fires through one permanent job that holds one occurrence at
+a time, so its schedules allow only 1. Drop the argument, or use the default `PerOccurrence` delivery
+under a new job name, since delivery is immutable once deployed.
 
 ## ACTA0126 <a id="acta0126"></a>
 
@@ -242,17 +243,25 @@ try { await next(); }
 finally { await outcomes.CloseAsync(runId); }
 ```
 
+The same `JobControlException` control flow breaks when a wait, sleep, `RescheduleAsync`, or
+`PauseAsync` runs inside a delegate passed to an external wrapper such as `Task.Run` or a retry
+library (`pollyPipeline.ExecuteAsync`): the wrapper treats the suspension as an exception or detaches
+it from the handler. Call those methods directly in the handler (or inside `ctx.RunWithLockAsync` /
+`ctx.RunStepAsync`) rather than inside an external delegate.
+
 ## ACTA0152 <a id="acta0152"></a>
 
-**A name a handler records can never be valid.** A step, variable, signal, timer, child or group name is dotted
-kebab, `[a-z][a-z0-9-]*` segments joined by `.`, at most 128 characters, and not `sys` or under `sys.`. A name that
-breaks the rule fails its job at once, on the first attempt, so the build refuses one it can already see is
-broken: a constant, or an interpolation whose own text is (a `/`, an `_`, an empty segment, a segment that starts
-with a digit), or a segment that opens with a number-typed hole (`$"batch.{n}"` with an `int n`), since a number
-never starts with a letter. A name built wholly at run time is checked only when the job runs.
+**A name a handler records can never be valid.** A step, variable, signal, timer, child or group name uses
+data-name syntax: `[a-z0-9][a-z0-9_-]*` segments joined by `.` without trailing `-` or `_`, at most 128
+characters, and not `sys` or under `sys.`. A name that breaks the rule fails its job at once, on the first
+attempt, so the build refuses one it can already see is broken: a constant or an interpolation whose own text
+contains forbidden characters (such as `/` or `@`), starts or ends a segment with `-` or `_`, has an empty
+segment, or uses `sys.` / `sys`. A name built wholly at run time is checked only when the job runs.
 
-Put a letter before an id that can start with a digit: `$"apply-{grantId}"`, `$"batch.n{n}"`,
-`$"plan.f{ctx.FiringId:N}"`.
+```csharp
+await ctx.RunStepAsync($"apply.{orderId}", ...);     // digit-leading segments and '_' are valid
+await ctx.SetVariableAsync($"item.{n}", value);      // avoid '/' or '@', or leading/trailing '-' or '_'
+```
 
 ## ACTA0153 <a id="acta0153"></a>
 
@@ -308,4 +317,24 @@ Rename all but one of the namespaces, so that each has a manifest of its own.
 ```csharp
 [JobNamespace("orders.eu")]                // OrdersEuJobs
 [JobNamespace("orders.eu-archive")]        // not "orders-eu", which also makes OrdersEuJobs
+```
+
+## ACTA0157 <a id="acta0157"></a>
+
+**A wait, child, or map outcome is discarded.** Bounded signal waits (`SignalWaitOutcome`,
+`SignalWaitOutcome<T>`), job/child waits (`JobOutcome`, `JobOutcome<TResult>`), group waits
+(`ChildrenWaitOutcome`), and maps (`MapOutcome<TKey>`, `MapOutcome<TKey, TResult>`) return their
+outcome instead of throwing when a wait expires or a child fails or cancels. Leaving the result
+unread lets execution continue past a failed child or timed-out signal without handling it.
+
+Inspect the returned outcome, call its escalation helper (`.ThrowIfTimedOut()`, `.ThrowIfFailed()`,
+`.ThrowIfAnyFailed()`, or `.ValueOrThrow()`), or assign to `_` to discard it explicitly:
+
+```csharp
+(await ctx.WaitSignalAsync("approved", TimeSpan.FromDays(7))).ThrowIfTimedOut();
+
+var joined = await ctx.WaitChildrenAsync([email, sms]);
+joined.ThrowIfAnyFailed();
+
+_ = await ctx.WaitSignalAsync("optional", TimeSpan.FromMinutes(1));
 ```

@@ -550,7 +550,7 @@ JobHandle<Receipt> job = await jobs.EnqueueAsync(BillingJobs.SendInvoice(invoice
 ```
 
 - The record is the job's `TIn`, stored as JSON: `{"invoiceId":"…","recipient":"billing@example.com"}`. The parameter names are its contract fields, so renaming one is a contract change; see [contract evolution](#contract-evolution).
-- Under Native AOT, declare the input record yourself and give the handler that one parameter. System.Text.Json's source generator never sees a type another generator emits, so it writes no metadata for the generated record (warning SYSLIB1030). The build stops on it with ACTA0107 where the AOT analyzer runs (`PublishAot` or `IsAotCompatible`), and a host that runs without reflection refuses to start and names the record.
+- Under Native AOT, the generator emits an AOT-safe `Utf8JsonReader`/`Utf8JsonWriter` converter for the generated argument record and exposes each parameter type for startup AOT metadata validation, so register the parameter types (not the generated record) on your `JsonSerializerContext`.
 - An interface parameter other than a collection such as `IReadOnlyList<T>` is rejected (ACTA0103): it reads as a dependency, and dependencies come from the constructor.
 - Such a handler cannot carry `[Schedule]` (ACTA0123), since a scheduled job, permanent or per-occurrence, seeds its input from a parameterless constructor the record lacks.
 
@@ -753,25 +753,25 @@ The generator reports these at build time. All are errors unless noted, and an e
 | `ACTA0104` | Duplicate input type within the manifest (warning); typed enqueue cannot resolve a unique route.                                                                                                                  |
 | `ACTA0105` | Invalid `[Job]` policy value (malformed duration, out-of-bounds retry knobs, undefined code, invalid lane, rate, or concurrency value).                                                                                                            |
 | `ACTA0106` | A job's generated member name (its call factory, or the argument record of a job taking several parameters) collides with another job's, or with `Descriptors`, the manifest type name, or an `object` member, once separators and case are ignored, such as `send-mail` and `sendmail` (warning); the colliding members are left out and dispatch is unaffected. |
-| `ACTA0107` | A handler taking several input parameters in a Native AOT build; declare the input record yourself and give the handler that one parameter. |
-| `ACTA0108` | A schedule faster than once a minute (warning); state `EventRecording`, and `JobRetention` on a per-occurrence job, to say the history it writes is intended. |
-| `ACTA0121` | Invalid `[Schedule]` declaration (no `[Job]`, bad or duplicate name, blank expression or environment, a definition that also declares a `Lane`).                                                                                                            |
-| `ACTA0122` | Invalid schedule expression; cron (Cronos dialect, 5 or 6 fields) or an interval of whole milliseconds, at least one second, and days at most, such as `5m` or `P1D`.                                                       |
-| `ACTA0123` | `[Schedule]` handler whose input has no accessible parameterless constructor, or that takes several input parameters.                                                                                            |
-| `ACTA0124` | Invalid `[Schedule]` policy value: `MaxOutstanding` below 1, or an undefined `FullBehavior` or `MisfireStrategy`. |
-| `ACTA0125` | `MaxOutstanding` other than 1 on a schedule of a `Permanent` definition, whose one permanent job holds one occurrence at a time. |
+| `ACTA0108` | A schedule faster than once a minute (warning); state `EventRecording`, and `JobRetention` on a `PerOccurrence` job (the default), to say the rows it writes are intended. |
+| `ACTA0121` | Invalid `[Schedule]` declaration (no `[Job]`, invalid or duplicate schedule name, blank expression or environment, a definition that also declares a `Lane`). |
+| `ACTA0122` | Invalid schedule expression; cron (Cronos dialect, 5 or 6 fields) or an interval of whole milliseconds, at least one second, and days at most, such as `5m` or `P1D`. |
+| `ACTA0123` | `[Schedule]` handler whose input has no accessible parameterless constructor, or that takes several input parameters. |
+| `ACTA0124` | Invalid `[Schedule]` policy value: `MaxOutstanding` below 1, an invalid or non-IANA `TimeZoneId`, or an undefined `FullBehavior` or `MisfireStrategy`. |
+| `ACTA0125` | `MaxOutstanding` other than 1 on a schedule of an opt-in `Permanent` definition, whose one permanent job holds one occurrence at a time. |
 | `ACTA0126` | Incomplete `[Schedule]` expiration: `ExpireAfter` without `ExpireAction` or the reverse, an `ExpireAfter` of zero, or an undefined `ExpireAction`. |
 | `ACTA0127` | Incomplete `[Schedule]` source: an expression and `Calendar` together or neither, or a blank or invalid `Calendar` or `Availability` name. Whether the catalog publishes the name is checked at a deploy. |
 | `ACTA0129` | Incomplete `[Schedule]` bounds: a `StartAtUtc` or `EndBeforeUtc` that is not a UTC instant written `yyyy-MM-ddTHH:mm:ssZ`, or a start not earlier than the end. |
 | `ACTA0131` | Invalid `[JobPayloadFormatDeclaration]` (reserved id, bad or duplicate name/id, not an `IJobPayloadSerializer`).                                                                                                  |
 | `ACTA0132` | Invalid `[Job]` payload-format usage (`Format` paired with `InputFormat`/`ResultFormat`, `ResultFormat` on a no-result handler, `none` or `bytes` on a handler taking several input parameters, or a name matching no built-in or declared format). |
 | `ACTA0142` | A duration written with an uppercase or calendar unit; durations use lowercase `ms`, `s`, `m`, `h`, or `d`. |
-| `ACTA0151` | A `catch` in handler code that can take Acta's control flow (a wait, a sleep, a reschedule or a pause ends the attempt by throwing); catch narrower, or rethrow `JobControlException`. |
+| `ACTA0151` | A `catch` in handler code, or a lambda passed to a third-party delegate wrapper, that can take Acta's control flow (a wait, a sleep, a reschedule or a pause ends the attempt by throwing); catch narrower, rethrow `JobControlException`, or call parking verbs outside external wrappers. |
 | `ACTA0152` | A step, variable, signal, timer, child or group name that can never be valid, so the job would fail on it at once. |
 | `ACTA0153` | Invalid `[JobNamespace]` name, on the assembly or a class; dotted kebab-case, at most 64 chars, `sys` and the `sys.` prefix reserved for the system namespace. No manifest is generated. |
 | `ACTA0154` | A project with a `[Job]` and no `[JobNamespace]`, on the assembly or a class. No manifest is generated. |
 | `ACTA0155` | A job whose class, the classes it is nested in, and the assembly declare no namespace, in a project where other classes do. No manifest is generated. |
 | `ACTA0156` | Two namespaces of one project whose manifests take one name once case is ignored, such as `a.b` and `a-b` (`ABJobs`). No manifest is generated. |
+| `ACTA0157` | A bounded signal or child wait outcome (`SignalWaitOutcome`, `JobOutcome`, `ChildrenWaitOutcome`, `MapOutcome`) is discarded without inspecting timeout/failure (`_ = await ...` silences intentionally). |
 
 Placement on anything but a method (for example a request DTO) is rejected by `[AttributeUsage(AttributeTargets.Method)]` at compile time, not by a diagnostic.
 

@@ -82,6 +82,74 @@ public sealed class ControlFlowCatchAnalyzerTests
         Assert.Single(await AnalyzeAsync(body: "try { await ctx.ApproveAsync(); } catch (Exception) { }", members: extension));
     }
 
+    [Theory]
+    [InlineData("await Wrapper.ExecuteAsync(async _ => await ctx.SleepAsync(\"nap\", TimeSpan.FromMinutes(1)));")]
+    [InlineData("await Wrapper.ExecuteAsync(async _ => await ctx.SleepUntilAsync(\"nap\", DateTimeOffset.UtcNow));")]
+    [InlineData("await Wrapper.ExecuteAsync(async _ => await ctx.WaitSignalAsync(\"approved\"));")]
+    [InlineData(
+        "await Wrapper.ExecuteAsync(async _ => await ctx.WaitChildAsync(new EnqueueJobResponse(1, JobRef.New(), EnqueueJobAction.Inserted)));"
+    )]
+    [InlineData(
+        "await Wrapper.ExecuteAsync(async token => _ = await ctx.CallChildAsync(\"ship\", new JobCall<string>(new JobContract(\"ns\", \"job\", JobPayloadFormat.Json), \"x\")));"
+    )]
+    [InlineData("await Wrapper.ExecuteAsync(async token => _ = await ctx.WaitChildrenAsync([]));")]
+    [InlineData("await Wrapper.ExecuteAsync(async token => _ = await ctx.MapAsync(\"grp\", new[] { 1 }, i => i, i => i));")]
+    [InlineData("await Wrapper.ExecuteAsync(async _ => await ctx.RescheduleAsync(TimeSpan.FromMinutes(1)));")]
+    [InlineData("await Wrapper.ExecuteAsync(async _ => await ctx.RescheduleUntilAsync(DateTimeOffset.UtcNow));")]
+    [InlineData("await Wrapper.ExecuteAsync(async _ => await ctx.PauseAsync());")]
+    [InlineData("await Task.Run(async () => await ctx.SleepAsync(\"nap\", TimeSpan.FromMinutes(1)));")]
+    [InlineData(
+        "await Wrapper.ExecuteAsync(async _ => await ctx.RunWithLockAsync(\"k\", async () => await ctx.SleepAsync(\"nap\", TimeSpan.FromMinutes(1))));"
+    )]
+    public async Task A_parking_verb_inside_an_external_delegate_wrapper_is_reported(string body)
+    {
+        const string wrapper = """
+            public static class Wrapper
+            {
+                public static Task ExecuteAsync(Func<CancellationToken, Task> action) => action(CancellationToken.None);
+            }
+            """;
+
+        Assert.Single(await AnalyzeAsync(body, members: wrapper));
+    }
+
+    [Theory]
+    [InlineData("await ctx.RunWithLockAsync(\"k\", async () => await ctx.SleepAsync(\"nap\", TimeSpan.FromMinutes(1)));")]
+    [InlineData("await ctx.RunStepAsync(\"s\", async step => await ctx.WaitSignalAsync(\"approved\"));")]
+    [InlineData("await Wrapper.ExecuteAsync(async _ => await ctx.SetVariableAsync(\"v\", 1));")]
+    [InlineData("await Task.Run(() => System.Linq.Enumerable.Where(new[] { 1, 2 }, x => x > 0));")]
+    [InlineData("Func<Task> local = async () => await ctx.WaitSignalAsync(\"approved\"); _ = local;")]
+    public async Task A_lambda_on_JobContext_or_without_a_parking_verb_is_quiet(string body)
+    {
+        const string wrapper = """
+            public static class Wrapper
+            {
+                public static Task ExecuteAsync(Func<CancellationToken, Task> action) => action(CancellationToken.None);
+            }
+            """;
+
+        Assert.Empty(await AnalyzeAsync(body, members: wrapper));
+    }
+
+    [Fact]
+    public async Task The_delegate_wrapper_report_names_the_parking_verb_and_wrapper()
+    {
+        const string wrapper = """
+            public static class PollyPipeline
+            {
+                public static Task ExecuteAsync(Func<CancellationToken, Task> action) => action(CancellationToken.None);
+            }
+            """;
+
+        var diagnostic = Assert.Single(
+            await AnalyzeAsync("await PollyPipeline.ExecuteAsync(async _ => await ctx.WaitSignalAsync(\"approved\"));", members: wrapper)
+        );
+        var message = diagnostic.GetMessage();
+        Assert.Contains("WaitSignalAsync", message, StringComparison.Ordinal);
+        Assert.Contains("JobControlException", message, StringComparison.Ordinal);
+        Assert.Contains("PollyPipeline.ExecuteAsync", message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Every_public_JobContext_method_is_classified_as_one_that_can_park_or_one_that_cannot()
     {
