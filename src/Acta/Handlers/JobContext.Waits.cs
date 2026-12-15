@@ -90,7 +90,7 @@ public abstract partial class JobContext
     /// <summary>
     /// Typed twin of <see cref="WaitSignalAsync(string, TimeSpan)"/>: <c>Value</c> is the raised
     /// payload, <c>default</c> on a timeout and on a presence-only raise, and <see cref="SignalWaitOutcome{T}.ValueOrThrow"/>
-    /// reads it or fails the job with the timeout.
+    /// reads it or throws when timed out or when a presence-only raise carried no value.
     /// </summary>
     public async Task<SignalWaitOutcome<T>> WaitSignalAsync<T>(string name, TimeSpan timeout)
     {

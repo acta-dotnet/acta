@@ -575,15 +575,15 @@ public sealed class CliCommandRunnerTests
             throw new NotSupportedException();
 
         /// <summary>The job carries no retained events; whether it still exists is the status read.</summary>
-        public Task<ListEventsResponse> ListEventsAsync(ListEventsQuery query, CancellationToken ct = default) =>
+        public Task<ListEventsResponse> ListEventsAsync(ListEventsQuery? query = null, CancellationToken ct = default) =>
             Task.FromResult(new ListEventsResponse([], null, false, 50, null));
 
-        public Task<GetOverviewResponse> GetOverviewAsync(GetOverviewQuery query, CancellationToken ct = default) =>
+        public Task<GetOverviewResponse> GetOverviewAsync(GetOverviewQuery? query = null, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
         Task<GetLedgerResponse?> ILedger.GetAsync(CancellationToken ct) => Task.FromResult<GetLedgerResponse?>(null);
 
-        Task<ListLedgersResponse> ILedger.ListAsync(ListLedgersQuery query, CancellationToken ct) => throw new NotSupportedException();
+        Task<ListLedgersResponse> ILedger.ListAsync(ListLedgersQuery? query, CancellationToken ct) => throw new NotSupportedException();
 
         GetLedgerResponse? ILedger.Current => null;
 
@@ -594,10 +594,20 @@ public sealed class CliCommandRunnerTests
         )
             where TInput : notnull => throw new NotSupportedException();
 
-        public Task<JobOutcome> CallAsync<TInput>(TInput input, JobExecutionOptions? options = null, CancellationToken ct = default)
+        public Task<JobOutcome> CallAsync<TInput>(
+            TInput input,
+            TimeSpan? timeout = null,
+            Action<JobEnqueueOptionsBuilder>? configure = null,
+            CancellationToken ct = default
+        )
             where TInput : notnull => throw new NotSupportedException();
 
-        public Task<JobOutcome> CallAsync<TInput>(JobCall<TInput> job, JobExecutionOptions? options = null, CancellationToken ct = default)
+        public Task<JobOutcome> CallAsync<TInput>(
+            JobCall<TInput> job,
+            TimeSpan? timeout = null,
+            Action<JobEnqueueOptionsBuilder>? configure = null,
+            CancellationToken ct = default
+        )
             where TInput : notnull => throw new NotSupportedException();
 
         public Task<JobHandle> EnqueueAsync<TInput>(
@@ -640,7 +650,8 @@ public sealed class CliCommandRunnerTests
 
         public Task<JobOutcome<TResult>> CallAsync<TInput, TResult>(
             JobCall<TInput, TResult> job,
-            JobExecutionOptions? options = null,
+            TimeSpan? timeout = null,
+            Action<JobEnqueueOptionsBuilder>? configure = null,
             CancellationToken ct = default
         )
             where TInput : notnull
@@ -683,6 +694,9 @@ public sealed class CliCommandRunnerTests
         public Task<TInput> GetInputAsync<TInput>(JobLookup job, CancellationToken ct = default)
             where TInput : notnull => throw new NotSupportedException();
 
+        public Task<(bool Found, TInput? Value)> TryGetInputAsync<TInput>(JobLookup job, CancellationToken ct = default)
+            where TInput : notnull => throw new NotSupportedException();
+
         /// <summary>The job produced no result; whether it still exists is the status read.</summary>
         public Task<GetJobResultResponse?> GetResultAsync(JobLookup job, CancellationToken ct = default) =>
             Task.FromResult<GetJobResultResponse?>(null);
@@ -703,8 +717,17 @@ public sealed class CliCommandRunnerTests
         public Task<T?> GetVariableOrDefaultAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
+        public Task<(bool Found, T? Value)> TryGetVariableAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public Task<TResult?> GetStepResultOrDefaultAsync<TResult>(JobLookup job, string name, CancellationToken ct = default) =>
             throw new NotSupportedException();
+
+        public Task<(bool Found, TResult? Value)> TryGetStepResultAsync<TResult>(
+            JobLookup job,
+            string name,
+            CancellationToken ct = default
+        ) => throw new NotSupportedException();
 
         public Task<(bool Found, TResult? Value)> TryGetResultAsync<TResult>(JobLookup job, CancellationToken ct = default) =>
             throw new NotSupportedException();

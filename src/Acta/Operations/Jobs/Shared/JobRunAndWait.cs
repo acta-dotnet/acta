@@ -1,27 +1,30 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 
 namespace Acta;
 
 /// <summary>
-/// <see cref="IJobs.WaitAsync"/> and <see cref="IJobs.CallAsync{TInput}(TInput, JobExecutionOptions, CancellationToken)"/> over the public operations: a run validates
-/// its wait options before anything is enqueued and enqueues, then both wait client-side for a terminal status. The
-/// budget is local monotonic time, not the Acta clock: the job keeps running after the caller stops waiting.
+/// <see cref="IJobs.WaitAsync"/> and
+/// <see cref="IJobs.CallAsync{TInput}(TInput, TimeSpan?, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/> over the
+/// public operations: a run validates its wait budget before anything is enqueued and enqueues, then both wait client-side
+/// for a terminal status. The budget is local monotonic time, not the Acta clock: the job keeps running after the caller
+/// stops waiting.
 /// </summary>
 internal static class JobRunAndWait
 {
-    private static readonly JobExecutionOptions Defaults = new();
+    private static readonly TimeSpan DefaultWaitTimeout = TimeSpan.FromSeconds(30);
 
     public static async Task<JobOutcome> RunAsync(
         IJobs jobs,
         IWorkerWakeup wakeup,
-        Func<JobExecutionOptions, EnqueueJobRequest> request,
-        JobExecutionOptions? options,
+        Func<EnqueueJobRequest> request,
+        TimeSpan? timeout,
         CancellationToken ct
     )
     {
-        options = Validated(options);
-        var enqueued = await jobs.EnqueueAsync(request(options), ct);
-        var wait = await AwaitAsync(jobs, wakeup, enqueued.JobId, options.WaitTimeout, options.PollInterval, ct);
+        var budget = ValidatedTimeout(timeout);
+        var enqueued = await jobs.EnqueueAsync(request(), ct);
+        var wait = await AwaitAsync(jobs, wakeup, enqueued.JobId, budget, ct);
         return Outcome(wait.Snapshot ?? throw Vanished(enqueued.JobRef), wait.TimedOut);
     }
 
@@ -30,28 +33,20 @@ internal static class JobRunAndWait
         IWorkerWakeup wakeup,
         JobRequestRouting routing,
         GetJobResultHandler getJobResult,
-        Func<JobExecutionOptions, EnqueueJobRequest> request,
-        JobExecutionOptions? options,
+        Func<EnqueueJobRequest> request,
+        TimeSpan? timeout,
         CancellationToken ct
     )
         where TResult : notnull
     {
-        options = Validated(options);
-        var enqueued = await jobs.EnqueueAsync(request(options), ct);
+        var budget = ValidatedTimeout(timeout);
+        var enqueued = await jobs.EnqueueAsync(request(), ct);
         var started = Stopwatch.GetTimestamp();
         while (true)
         {
-            var wait = await AwaitAsync(
-                jobs,
-                wakeup,
-                enqueued.JobId,
-                Remaining(options.WaitTimeout, started),
-                options.PollInterval,
-                ct,
-                ResultTypeCheck<TResult>(routing)
-            );
+            var wait = await AwaitAsync(jobs, wakeup, enqueued.JobId, Remaining(budget, started), ct, ResultTypeCheck<TResult>(routing));
             var snapshot = wait.Snapshot ?? throw Vanished(enqueued.JobRef);
-            var spent = Remaining(options.WaitTimeout, started) == TimeSpan.Zero;
+            var spent = Remaining(budget, started) == TimeSpan.Zero;
             if (await OutcomeAsync<TResult>(jobs, routing, getJobResult, snapshot, wait.TimedOut, spent, ct) is { } outcome)
             {
                 return outcome;
@@ -77,7 +72,7 @@ internal static class JobRunAndWait
         where TResult : notnull
     {
         var started = Stopwatch.GetTimestamp();
-        var budget = timeout ?? Defaults.WaitTimeout;
+        var budget = ValidatedTimeout(timeout);
         var (snapshot, timedOut) = await AwaitExistingAsync(jobs, wakeup, job, budget, ct, ResultTypeCheck<TResult>(routing));
         while (true)
         {
@@ -87,15 +82,7 @@ internal static class JobRunAndWait
                 return outcome;
             }
 
-            var wait = await AwaitAsync(
-                jobs,
-                wakeup,
-                snapshot.JobId,
-                Remaining(budget, started),
-                Defaults.PollInterval,
-                ct,
-                ResultTypeCheck<TResult>(routing)
-            );
+            var wait = await AwaitAsync(jobs, wakeup, snapshot.JobId, Remaining(budget, started), ct, ResultTypeCheck<TResult>(routing));
             (snapshot, timedOut) = (wait.Snapshot ?? throw Vanished(snapshot.JobRef), wait.TimedOut);
         }
     }
@@ -198,18 +185,14 @@ internal static class JobRunAndWait
         return (JobOutcome<TResult>.Empty(jobId, jobRef, now.JobName), now);
     }
 
-    private static JobExecutionOptions Validated(JobExecutionOptions? options)
+    private static TimeSpan ValidatedTimeout(TimeSpan? timeout)
     {
-        options ??= Defaults;
-        if (options.WaitTimeout <= TimeSpan.Zero)
+        var budget = timeout ?? DefaultWaitTimeout;
+        if (budget <= TimeSpan.Zero)
         {
-            throw new ArgumentOutOfRangeException(nameof(options), options.WaitTimeout, "WaitTimeout must be greater than zero.");
+            throw new ArgumentOutOfRangeException(nameof(timeout), budget, "The wait timeout must be greater than zero.");
         }
-        if (options.PollInterval <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), options.PollInterval, "PollInterval must be greater than zero.");
-        }
-        return options;
+        return budget;
     }
 
     /// <summary>
@@ -226,45 +209,30 @@ internal static class JobRunAndWait
         Action<GetJobResponse>? check = null
     )
     {
-        var budget = timeout ?? Defaults.WaitTimeout;
-        if (budget <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(timeout), budget, "The wait timeout must be greater than zero.");
-        }
+        var budget = ValidatedTimeout(timeout);
 
         var started = Stopwatch.GetTimestamp();
         var jobId = job is { Kind: JobLookupKind.JobId, JobRef.Ledger: null } ? job.JobId : (await jobs.GetIdAsync(job, ct))?.JobId;
         var remaining = budget - Stopwatch.GetElapsedTime(started);
-        var (snapshot, timedOut) = jobId is { } id
-            ? await AwaitAsync(jobs, wakeup, id, remaining, Defaults.PollInterval, ct, check)
-            : default;
+        var (snapshot, timedOut) = jobId is { } id ? await AwaitAsync(jobs, wakeup, id, remaining, ct, check) : default;
         return snapshot is not null ? (snapshot, timedOut) : throw new InvalidOperationException(job.NoJobMessage());
     }
 
     /// <summary>
     /// Between reads the wait sleeps on the job's completion channel, so a colocated or transported completion wake
-    /// ends it at once; without one, the poll interval is the discovery floor.
+    /// ends it at once; without one, bounded jittered backoff schedules the polls.
     /// </summary>
     private static async ValueTask<(GetJobResponse? Snapshot, bool TimedOut)> AwaitAsync(
         IJobs jobs,
         IWorkerWakeup wakeup,
         long jobId,
         TimeSpan waitTimeout,
-        TimeSpan pollInterval,
         CancellationToken ct,
         Action<GetJobResponse>? check = null
     )
     {
         var job = JobLookup.ById(jobId);
-        return await CompletionWait.AwaitAsync(
-            wakeup,
-            jobId,
-            ReadAsync,
-            static snapshot => snapshot.Status.IsFinished,
-            waitTimeout,
-            pollInterval,
-            ct
-        );
+        return await CompletionWait.AwaitAsync(wakeup, jobId, ReadAsync, static snapshot => snapshot.Status.IsFinished, waitTimeout, ct);
 
         async ValueTask<GetJobResponse?> ReadAsync(CancellationToken readCt)
         {
@@ -294,28 +262,28 @@ internal static class JobRunAndWait
 /// </summary>
 internal static class CompletionWait
 {
+    private static readonly int[] PollStepsMs = [50, 100, 250, 500, 1000];
+
     public static async ValueTask<(T? Snapshot, bool TimedOut)> AwaitAsync<T>(
         IWorkerWakeup wakeup,
         long jobId,
         Func<CancellationToken, ValueTask<T?>> read,
         Func<T, bool> isTerminal,
         TimeSpan waitTimeout,
-        TimeSpan pollInterval,
         CancellationToken ct
     )
         where T : class
     {
         var channel = WorkerWakeupChannel.JobCompletion(jobId);
         var start = Stopwatch.GetTimestamp();
+        var attempt = 0;
 
         while (true)
         {
             var remaining = waitTimeout - Stopwatch.GetElapsedTime(start);
             using var sleepCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var sleep =
-                remaining > TimeSpan.Zero
-                    ? wakeup.WaitAsync(channel, remaining < pollInterval ? remaining : pollInterval, sleepCts.Token).AsTask()
-                    : null;
+                remaining > TimeSpan.Zero ? wakeup.WaitAsync(channel, NextPollDelay(attempt, remaining), sleepCts.Token).AsTask() : null;
 
             T? snapshot;
             try
@@ -340,7 +308,17 @@ internal static class CompletionWait
             }
 
             await sleep;
+            attempt++;
         }
+    }
+
+    /// <summary>Bounded jittered poll delay for iteration <paramref name="attempt"/>, clamped to <paramref name="remaining"/>.</summary>
+    internal static TimeSpan NextPollDelay(int attempt, TimeSpan remaining)
+    {
+        var baseMs = PollStepsMs[Math.Clamp(attempt, 0, PollStepsMs.Length - 1)];
+        var jitterMs = baseMs / 10;
+        var delay = TimeSpan.FromMilliseconds(RandomNumberGenerator.GetInt32(baseMs - jitterMs, baseMs + jitterMs + 1));
+        return delay < remaining ? delay : remaining;
     }
 
     // Cancels a sleep the loop no longer needs and waits for it to retire its waiter.

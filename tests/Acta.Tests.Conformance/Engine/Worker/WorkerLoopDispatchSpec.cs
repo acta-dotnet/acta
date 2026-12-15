@@ -32,11 +32,8 @@ public sealed class WorkerLoopDispatchSpec : ActaRuntimeTestBase<ConformanceFixt
     private static readonly TimeSpan SafetyPoll = TimeSpan.FromSeconds(8);
 
     // The wake-speed fact's two knobs. The wait budget is a hang guard, not a measurement: one
-    // colocated add-numbers completes in milliseconds, so only a stalled suite gets near it. The poll
-    // interval then sits ABOVE that budget, which is the entire arrangement - no poll is reachable
-    // inside the wait, so the waiter ends on its JobCompletion wake or on the timeout and on nothing
-    // else. A poll interval under the budget would instead rescue a broken wake by discovering the
-    // already-finished row on the next poll, which is the shape this fact exists to rule out.
+    // colocated add-numbers completes in milliseconds, so only a stalled suite gets near it. The
+    // probe's completion sleep override sits ABOVE that budget so no poll is reachable inside the wait.
     private static readonly TimeSpan CompletionWait = SpecWaits.Gate;
 
     private static readonly TimeSpan PollBeyondThisWait = CompletionWait + TimeSpan.FromSeconds(30);
@@ -182,21 +179,16 @@ public sealed class WorkerLoopDispatchSpec : ActaRuntimeTestBase<ConformanceFixt
         using var loopCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var loop = await StartParkedLoopAsync(loopCts.Token, ct);
 
-        // PollInterval is longer than WaitTimeout, so the wait cannot reach a poll: the waiter is
+        // Override the completion sleep timeout above WaitTimeout so the wait cannot reach a poll: the waiter is
         // either woken by the colocated completion or it times out with the row long since finished.
-        // That leaves the wake as the only path to a non-timed-out wait, which is what the assertion
-        // below reads.
-        var outcome = await Jobs.CallAsync(
-            new AddNumbers(2, 3),
-            new JobExecutionOptions { PollInterval = PollBeyondThisWait, WaitTimeout = CompletionWait },
-            ct
-        );
+        _wakeup.JobCompletionTimeoutOverride = PollBeyondThisWait;
+        var outcome = await Jobs.CallAsync(new AddNumbers(2, 3), CompletionWait, ct: ct);
 
         await loopCts.CancelAsync();
         await loop;
 
         Assert.True(outcome.Succeeded, $"Execute outcome: timedOut={outcome.TimedOut}, status={outcome.Status}.");
-        // Not one completion wait fell through to its poll interval, so the colocated completion's
+        // Not one completion wait fell through to a poll timeout, so the colocated completion's
         // wake is what returned this call.
         Assert.DoesNotContain(WorkerWakeupWaitStatus.TimedOut, _wakeup.WaitsOn(WorkerWakeupChannelKind.JobCompletion));
     }

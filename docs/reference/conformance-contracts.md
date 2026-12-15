@@ -1186,8 +1186,8 @@
   - CallAsync reads the result of the execution it saw succeed, never an earlier one
   - A typed wait whose success is restarted before the result read keeps waiting instead of throwing
   - A typed wait that sees a restarted success on every read answers TimedOut at its budget
-  - CallAsync honors WaitTimeout when PollInterval exceeds it
-  - CallAsync rejects non-positive wait options before enqueue
+  - CallAsync clamps its backoff poll sleep to the remaining timeout
+  - CallAsync rejects non-positive wait timeouts before enqueue
 
 ## Execution
 
@@ -2149,6 +2149,7 @@
   - The typed read throws, naming the lookup, when no job matches
   - The typed read throws, naming the job, for a job that carries no input, which the raw read answers as null
   - The typed read refuses a registered job's input read as another type, naming both types
+  - TryGetInputAsync distinguishes present, absent, and no-input jobs while still checking the type
 
 ### ListJobSteps pages a job's steps newest first
 - **Contract:** ListJobSteps pages a job's steps newest first with status and attempt, each step once across pages, and an empty page for a job without a row.

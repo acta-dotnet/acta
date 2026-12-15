@@ -10,16 +10,16 @@ internal sealed class LedgerOperations(
     LedgerRegistry registry
 ) : ILedger
 {
-    public Task<ListEventsResponse> ListEventsAsync(ListEventsQuery query, CancellationToken ct = default) =>
-        listEvents.HandleAsync(query, ct);
+    public Task<ListEventsResponse> ListEventsAsync(ListEventsQuery? query = null, CancellationToken ct = default) =>
+        listEvents.HandleAsync(query ?? new ListEventsQuery(), ct);
 
-    public Task<GetOverviewResponse> GetOverviewAsync(GetOverviewQuery query, CancellationToken ct = default) =>
-        getOverview.HandleAsync(query, ct);
+    public Task<GetOverviewResponse> GetOverviewAsync(GetOverviewQuery? query = null, CancellationToken ct = default) =>
+        getOverview.HandleAsync(query ?? new GetOverviewQuery(), ct);
 
     public Task<GetLedgerResponse?> GetAsync(CancellationToken ct = default) => getLedger.HandleAsync(new GetLedgerQuery(null), ct);
 
-    public Task<ListLedgersResponse> ListAsync(ListLedgersQuery query, CancellationToken ct = default) =>
-        listLedgers.HandleAsync(query, ct);
+    public Task<ListLedgersResponse> ListAsync(ListLedgersQuery? query = null, CancellationToken ct = default) =>
+        listLedgers.HandleAsync(query ?? new ListLedgersQuery(), ct);
 
     public GetLedgerResponse? Current => registry.Current?.Ledger;
 

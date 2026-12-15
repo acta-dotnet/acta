@@ -78,7 +78,8 @@ internal sealed class FakeDefinitions : ActingFake<FakeDefinitions>, IDefinition
     Task<GetDefinitionPerformanceResponse?> IDefinitions.GetPerformanceAsync(GetDefinitionPerformanceQuery query, CancellationToken ct) =>
         GetPerformance(query, ct);
 
-    Task<ListDefinitionsResponse> IDefinitions.ListAsync(ListDefinitionsQuery query, CancellationToken ct) => List(query, ct);
+    Task<ListDefinitionsResponse> IDefinitions.ListAsync(ListDefinitionsQuery? query, CancellationToken ct) =>
+        List(query ?? new ListDefinitionsQuery(), ct);
 
     Task<GetDefinitionInputTemplateResponse?> IDefinitions.GetInputTemplateAsync(
         string jobNamespace,

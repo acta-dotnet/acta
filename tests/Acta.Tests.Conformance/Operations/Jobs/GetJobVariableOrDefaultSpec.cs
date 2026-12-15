@@ -27,10 +27,12 @@ public sealed class GetJobVariableOrDefaultSpec : ActaRuntimeTestBase<Conformanc
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal("done", await Jobs.GetVariableOrDefaultAsync<string>(enqueued.JobRef, "fetch.status", ct));
+        Assert.Equal((true, "done"), await Jobs.TryGetVariableAsync<string>(enqueued.JobRef, "fetch.status", ct));
         // Stored as Bytes: zero bytes decode as an empty array, where a JSON decode would fail.
         Assert.Equal(Array.Empty<byte>(), await Jobs.GetVariableOrDefaultAsync<byte[]>(enqueued.JobRef, "payload.empty-bytes", ct));
         // The name is trimmed and lowercased as the handler's own read canonicalizes it.
         Assert.Equal("done", await Jobs.GetVariableOrDefaultAsync<string>(enqueued.JobRef, " Fetch.Status ", ct));
+        Assert.Equal((true, "done"), await Jobs.TryGetVariableAsync<string>(enqueued.JobRef, " Fetch.Status ", ct));
     }
 
     [Fact(DisplayName = "A value-type variable reads back as stored")]
@@ -58,9 +60,11 @@ public sealed class GetJobVariableOrDefaultSpec : ActaRuntimeTestBase<Conformanc
 
         Assert.Null(await Jobs.GetVariableOrDefaultAsync<string>(enqueued.JobRef, "stage", ct));
         Assert.Equal(0, await Jobs.GetVariableOrDefaultAsync<int>(enqueued.JobRef, "stage", ct));
+        Assert.Equal((false, 0), await Jobs.TryGetVariableAsync<int>(enqueued.JobRef, "stage", ct));
         Assert.Null(await Jobs.GetVariableOrDefaultAsync<int?>(enqueued.JobRef, "stage", ct));
         Assert.Null(await Jobs.GetVariableOrDefaultAsync<string>(missing, "stage", ct));
         Assert.Equal(0, await Jobs.GetVariableOrDefaultAsync<int>(missing, "stage", ct));
+        Assert.Equal((false, 0), await Jobs.TryGetVariableAsync<int>(missing, "stage", ct));
     }
 
     [Fact(DisplayName = "Each job answers its own variable, never another job's variable of the same name")]

@@ -43,8 +43,8 @@ internal sealed class DefinitionsOperations(
         CancellationToken ct = default
     ) => getDefinitionPerformance.HandleAsync(query, ct);
 
-    public Task<ListDefinitionsResponse> ListAsync(ListDefinitionsQuery query, CancellationToken ct = default) =>
-        listDefinitions.HandleAsync(query, ct);
+    public Task<ListDefinitionsResponse> ListAsync(ListDefinitionsQuery? query = null, CancellationToken ct = default) =>
+        listDefinitions.HandleAsync(query ?? new ListDefinitionsQuery(), ct);
 
     public Task<GetDefinitionInputTemplateResponse?> GetInputTemplateAsync(
         string jobNamespace,

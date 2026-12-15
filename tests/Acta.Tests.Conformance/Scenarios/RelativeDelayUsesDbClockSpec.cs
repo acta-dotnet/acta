@@ -62,13 +62,9 @@ public sealed class RelativeDelayUsesDbClockSpec : ActaRuntimeTestBase<Conforman
         // (ToUniversalTime), not relabeled (SpecifyKind Utc). On a non-UTC machine relabeling stores the
         // wrong instant; the converted value is correct on every machine and time zone.
         var local = new DateTime(2030, 1, 1, 12, 0, 0, DateTimeKind.Local);
-        // JobExecutionOptions is the one options object a caller still passes whole, so the run-and-wait carries the instant;
-        // its wait times out long before 2030, and the row is what this reads.
-        var enqueued = await Jobs.CallAsync(
-            new AddNumbers(5, 6),
-            new JobExecutionOptions { NextRunAtUtc = local, WaitTimeout = TimeSpan.FromMilliseconds(50) },
-            ct
-        );
+        // CallAsync carries the instant through its configure callback; its wait times out long before 2030, and
+        // the row is what this reads.
+        var enqueued = await Jobs.CallAsync(new AddNumbers(5, 6), TimeSpan.FromMilliseconds(50), o => o.NextRunAt(local), ct);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
         Assert.Equal(local.ToUniversalTime(), job.NextRunAtUtc!.Value);

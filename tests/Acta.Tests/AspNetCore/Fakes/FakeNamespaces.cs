@@ -62,7 +62,8 @@ internal sealed class FakeNamespaces : ActingFake<FakeNamespaces>, INamespaces
 
     Task<GetNamespaceResponse?> INamespaces.GetAsync(string jobNamespace, CancellationToken ct) => Get(jobNamespace, ct);
 
-    Task<ListNamespacesResponse> INamespaces.ListAsync(ListNamespacesQuery query, CancellationToken ct) => List(query, ct);
+    Task<ListNamespacesResponse> INamespaces.ListAsync(ListNamespacesQuery? query, CancellationToken ct) =>
+        List(query ?? new ListNamespacesQuery(), ct);
 
     Task<SuspendNamespaceResponse> INamespaces.SuspendAsync(string jobNamespace, string? reasonMessage, CancellationToken ct) =>
         Suspend(jobNamespace, reasonMessage, Actor, ct);

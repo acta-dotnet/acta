@@ -18,7 +18,8 @@ internal sealed class FakeWorkers : IWorkers
 
     Task<GetWorkerResponse?> IWorkers.GetAsync(WorkerRef workerRef, CancellationToken ct) => Get(workerRef, ct);
 
-    Task<ListWorkersResponse> IWorkers.ListAsync(ListWorkersQuery query, CancellationToken ct) => List(query, ct);
+    Task<ListWorkersResponse> IWorkers.ListAsync(ListWorkersQuery? query, CancellationToken ct) =>
+        List(query ?? new ListWorkersQuery(), ct);
 
     private static readonly GetWorkerResponse Known = KnownWorker(stale: false);
 

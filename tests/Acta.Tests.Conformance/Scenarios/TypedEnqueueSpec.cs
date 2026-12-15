@@ -26,16 +26,11 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
 {
     protected override bool RunAsWorker => true;
 
-    // The WaitTimeout fact's two knobs, named so the assertions can quote them. The interval sits far
-    // above the wait budget, which is what makes "clamped or not" a visible difference. The budget is
-    // dead time - no worker runs in that fact, so nothing ends the wait early and the call can only
-    // return timed out - but it does not guarantee a wait was issued: the status round-trips are
-    // charged against the same budget, so a loaded runner can exhaust it before the loop sleeps once,
-    // which is why the fact retries. Every assertion holds at any budget value, so a bigger number
-    // would buy nothing but a slower suite.
-    private static readonly TimeSpan WaitTimeout = TimeSpan.FromMilliseconds(500);
+    // The WaitTimeout fact's knob, chosen strictly below the first backoff step (50ms - 10% = 45ms) so
+    // "clamped to remaining budget" is visible on the very first wait.
+    private static readonly TimeSpan WaitTimeout = TimeSpan.FromMilliseconds(25);
 
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultCallTimeout = TimeSpan.FromSeconds(30);
 
     private WakeupParkProbe _wakeup = null!;
 
@@ -179,11 +174,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         try
         {
-            var outcome = await Jobs.CallAsync(
-                TestJobsManifest.AddNumbers(new AddNumbers(4, 5)),
-                new JobExecutionOptions { WaitTimeout = TimeSpan.FromSeconds(60), PollInterval = TimeSpan.FromMilliseconds(100) },
-                ct
-            );
+            var outcome = await Jobs.CallAsync(TestJobsManifest.AddNumbers(new AddNumbers(4, 5)), TimeSpan.FromSeconds(60), ct: ct);
 
             Assert.True(outcome.Succeeded);
             Assert.Equal(9, outcome.ValueOrThrow().Sum);
@@ -227,16 +218,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         // The idempotency key lands the wait on the restarted job, whose second execution fails for good: the
         // wait answers that failure and never the first execution's "old".
-        var waiting = Jobs.CallAsync(
-            TestJobsManifest.OldThenFailingProbe(input),
-            new JobExecutionOptions
-            {
-                IdempotencyKey = key,
-                WaitTimeout = TimeSpan.FromSeconds(60),
-                PollInterval = TimeSpan.FromMilliseconds(100),
-            },
-            ct
-        );
+        var waiting = Jobs.CallAsync(TestJobsManifest.OldThenFailingProbe(input), TimeSpan.FromSeconds(60), o => o.IdempotencyKey(key), ct);
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(first, ct));
 
         var outcome = await waiting;
@@ -333,42 +315,27 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         }
     }
 
-    [Fact(DisplayName = "CallAsync honors WaitTimeout when PollInterval exceeds it")]
+    [Fact(DisplayName = "CallAsync clamps its backoff poll sleep to the remaining timeout")]
     public async Task ExecuteAndWaitAsync_returns_at_wait_timeout_when_poll_interval_is_longer()
     {
         var ct = TestContext.Current.CancellationToken;
 
         // No worker drives ticks, so the job never terminates and the only way out of the wait is the
-        // WaitTimeout. What the clamp does is decide how long each completion wait ASKS to sleep, and
-        // the probe reports exactly that: the fact is that no wait was issued for the poll interval,
-        // read off the call the loop made rather than inferred from how long this test took, which a
-        // loaded runner can stretch without the clamp being wrong. That same load can leave nothing to
-        // read: the budget also pays for the status round-trips, so a slow one exhausts it and the call
-        // times out before issuing a single wait. So the call is repeated until an attempt
-        // does issue one, and every assertion below reads that attempt's own values.
+        // timeout. Every completion wait must clamp the first backoff step (~50ms) down to WaitTimeout (25ms).
         IReadOnlyList<TimeSpan> requestedWaits = [];
         var elapsed = TimeSpan.Zero;
         for (var attempt = 0; attempt < 10 && requestedWaits.Count == 0; attempt++)
         {
             var issuedBefore = _wakeup.RequestedTimeoutsOn(WorkerWakeupChannelKind.JobCompletion).Count;
             var start = Stopwatch.GetTimestamp();
-            var outcome = await Jobs.CallAsync(
-                TestJobsManifest.AddNumbers(new AddNumbers(1, 2)),
-                new JobExecutionOptions { WaitTimeout = WaitTimeout, PollInterval = PollInterval },
-                ct
-            );
+            var outcome = await Jobs.CallAsync(TestJobsManifest.AddNumbers(new AddNumbers(1, 2)), WaitTimeout, ct: ct);
             elapsed = Stopwatch.GetElapsedTime(start);
 
-            // Not timing-sensitive at any load: nothing can complete this job, so timed out is the
-            // only outcome the call has.
             Assert.True(outcome.TimedOut);
 
             requestedWaits = [.. _wakeup.RequestedTimeoutsOn(WorkerWakeupChannelKind.JobCompletion).Skip(issuedBefore)];
         }
 
-        // Assert.All passes on an empty collection, so the clamp has to be shown to have been reached
-        // before it can be read: no completion wait issued at all means the wait took some other
-        // delay path and the clamp was never exercised, which is a regression rather than a pass.
         Assert.True(
             requestedWaits.Count > 0,
             "CallAsync issued no completion wait on any of 10 attempts, so the poll-interval clamp was never exercised."
@@ -376,31 +343,24 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.All(requestedWaits, requested =>
             Assert.True(
                 requested <= WaitTimeout,
-                $"a completion wait asked to sleep {requested} against a {WaitTimeout} WaitTimeout: the poll interval was not clamped."
+                $"a completion wait asked to sleep {requested} against a {WaitTimeout} timeout: the backoff sleep was not clamped."
             )
         );
 
-        // And that call did not sleep one either, which is the same statement about the call rather
-        // than about the waits inside it. The bound is the poll interval, so only the regression can
-        // trip it - no elapsed time a slow machine can produce is close.
-        Assert.True(elapsed < PollInterval, $"CallAsync took {elapsed} against a {WaitTimeout} WaitTimeout.");
+        Assert.True(elapsed < DefaultCallTimeout, $"CallAsync took {elapsed} against a {WaitTimeout} timeout.");
     }
 
-    [Fact(DisplayName = "CallAsync rejects non-positive wait options before enqueue")]
+    [Fact(DisplayName = "CallAsync rejects non-positive wait timeouts before enqueue")]
     public async Task ExecuteAndWaitAsync_rejects_non_positive_wait_options_before_enqueue()
     {
         var ct = TestContext.Current.CancellationToken;
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            Jobs.CallAsync(TestJobsManifest.AddNumbers(new AddNumbers(1, 1)), new JobExecutionOptions { WaitTimeout = TimeSpan.Zero }, ct)
+            Jobs.CallAsync(TestJobsManifest.AddNumbers(new AddNumbers(1, 1)), TimeSpan.Zero, ct: ct)
         );
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            Jobs.CallAsync(
-                TestJobsManifest.AddNumbers(new AddNumbers(1, 1)),
-                new JobExecutionOptions { PollInterval = TimeSpan.FromMilliseconds(-1) },
-                ct
-            )
+            Jobs.CallAsync(TestJobsManifest.AddNumbers(new AddNumbers(1, 1)), TimeSpan.FromMilliseconds(-1), ct: ct)
         );
     }
 }

@@ -44,7 +44,7 @@ public interface IDefinitions
     Task<GetDefinitionPerformanceResponse?> GetPerformanceAsync(GetDefinitionPerformanceQuery query, CancellationToken ct = default);
 
     /// <summary>List job definitions ordered by namespace then name, optionally filtered by namespace and status.</summary>
-    Task<ListDefinitionsResponse> ListAsync(ListDefinitionsQuery query, CancellationToken ct = default);
+    Task<ListDefinitionsResponse> ListAsync(ListDefinitionsQuery? query = null, CancellationToken ct = default);
 
     /// <summary>
     /// The input contract of a deployed job, as its deploy stored it with the definition: one database read, so a host

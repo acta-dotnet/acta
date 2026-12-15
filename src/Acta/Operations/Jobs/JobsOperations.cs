@@ -123,20 +123,31 @@ internal sealed class JobsOperations(
         CancellationToken ct = default
     ) => enqueueJobs.HandleAsync(new EnqueueJobsCommand(requests, transaction ?? throw new ArgumentNullException(nameof(transaction))), ct);
 
-    public Task<JobOutcome> CallAsync<TInput>(TInput input, JobExecutionOptions? options = null, CancellationToken ct = default)
-        where TInput : notnull => JobRunAndWait.RunAsync(this, wakeup, o => routing.FromInput(input, o), options, ct);
+    public Task<JobOutcome> CallAsync<TInput>(
+        TInput input,
+        TimeSpan? timeout = null,
+        Action<JobEnqueueOptionsBuilder>? configure = null,
+        CancellationToken ct = default
+    )
+        where TInput : notnull => JobRunAndWait.RunAsync(this, wakeup, () => routing.FromInput(input, Options(configure)), timeout, ct);
 
-    public Task<JobOutcome> CallAsync<TInput>(JobCall<TInput> job, JobExecutionOptions? options = null, CancellationToken ct = default)
-        where TInput : notnull => JobRunAndWait.RunAsync(this, wakeup, o => routing.FromCall(job, o), options, ct);
+    public Task<JobOutcome> CallAsync<TInput>(
+        JobCall<TInput> job,
+        TimeSpan? timeout = null,
+        Action<JobEnqueueOptionsBuilder>? configure = null,
+        CancellationToken ct = default
+    )
+        where TInput : notnull => JobRunAndWait.RunAsync(this, wakeup, () => routing.FromCall(job, Options(configure)), timeout, ct);
 
     public Task<JobOutcome<TResult>> CallAsync<TInput, TResult>(
         JobCall<TInput, TResult> job,
-        JobExecutionOptions? options = null,
+        TimeSpan? timeout = null,
+        Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
         where TInput : notnull
         where TResult : notnull =>
-        JobRunAndWait.RunAsync<TResult>(this, wakeup, routing, getJobResult, o => routing.FromCall(job, o), options, ct);
+        JobRunAndWait.RunAsync<TResult>(this, wakeup, routing, getJobResult, () => routing.FromCall(job, Options(configure)), timeout, ct);
 
     public Task<GetJobIdResponse?> GetIdAsync(JobLookup job, CancellationToken ct = default) =>
         getJobId.HandleAsync(new GetJobIdQuery(job), ct);
@@ -172,6 +183,17 @@ internal sealed class JobsOperations(
         await getJobInput.ReadAsync(job, ct) is { } row
             ? routing.DecodeInput<TInput>(row)
             : throw new InvalidOperationException(job.NoJobMessage());
+
+    public async Task<(bool Found, TInput? Value)> TryGetInputAsync<TInput>(JobLookup job, CancellationToken ct = default)
+        where TInput : notnull
+    {
+        if (await getJobInput.ReadAsync(job, ct) is not { Format.IsNone: false } row)
+        {
+            return (false, default);
+        }
+
+        return routing.DecodeInput<TInput>(row) is { } value ? (true, value) : (false, default);
+    }
 
     public Task<GetJobResultResponse?> GetResultAsync(JobLookup job, CancellationToken ct = default) =>
         getJobResult.HandleAsync(new GetJobResultQuery(job), ct);
@@ -209,14 +231,26 @@ internal sealed class JobsOperations(
     ) => getJobCheckpointValue.HandleAsync(new GetJobCheckpointValueQuery(job, kind, name), ct);
 
     public async Task<T?> GetVariableOrDefaultAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
-        await getJobVariableOrDefault.HandleAsync(new GetJobVariableOrDefaultQuery(job, name), ct) is { } variable
-            ? routing.Decode<T>(variable.Value)
-            : default;
+        (await TryGetVariableAsync<T>(job, name, ct)).Value;
+
+    public async Task<(bool Found, T? Value)> TryGetVariableAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
+        await getJobVariableOrDefault.HandleAsync(new GetJobVariableOrDefaultQuery(job, name), ct)
+            is { Value: { IsNone: false, IsJsonNull: false } payload }
+            ? (true, routing.Decode<T>(payload))
+            : (false, default);
 
     public async Task<TResult?> GetStepResultOrDefaultAsync<TResult>(JobLookup job, string name, CancellationToken ct = default) =>
-        await getJobStepResultOrDefault.HandleAsync(new GetJobStepResultOrDefaultQuery(job, name), ct) is { } step
-            ? routing.Decode<TResult>(step.Value)
-            : default;
+        (await TryGetStepResultAsync<TResult>(job, name, ct)).Value;
+
+    public async Task<(bool Found, TResult? Value)> TryGetStepResultAsync<TResult>(
+        JobLookup job,
+        string name,
+        CancellationToken ct = default
+    ) =>
+        await getJobStepResultOrDefault.HandleAsync(new GetJobStepResultOrDefaultQuery(job, name), ct)
+            is { Value: { IsNone: false, IsJsonNull: false } payload }
+            ? (true, routing.Decode<TResult>(payload))
+            : (false, default);
 
     public Task<ListJobStepsResponse> ListStepsAsync(ListJobStepsQuery query, CancellationToken ct = default) =>
         listJobSteps.HandleAsync(query, ct);

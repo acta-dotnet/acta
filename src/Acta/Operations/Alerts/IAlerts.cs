@@ -28,7 +28,7 @@ public interface IAlerts
     /// List alerts newest first, optionally filtered by namespace, job, resolution, acknowledgement,
     /// severity, and delivery status.
     /// </summary>
-    Task<ListAlertsResponse> ListAsync(ListAlertsQuery query, CancellationToken ct = default);
+    Task<ListAlertsResponse> ListAsync(ListAlertsQuery? query = null, CancellationToken ct = default);
 
     /// <summary>Point-read one alert by ref; null when it does not exist.</summary>
     Task<GetAlertResponse?> GetAsync(AlertRef alertRef, CancellationToken ct = default);

@@ -110,7 +110,8 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
     Task<TriggerScheduleResponse> ISchedules.TriggerAsync(ScheduleLookup schedule, string? reasonMessage, CancellationToken ct) =>
         Trigger(schedule, reasonMessage, Actor, ct);
 
-    Task<ListSchedulesResponse> ISchedules.ListAsync(ListSchedulesQuery query, CancellationToken ct) => List(query, ct);
+    Task<ListSchedulesResponse> ISchedules.ListAsync(ListSchedulesQuery? query, CancellationToken ct) =>
+        List(query ?? new ListSchedulesQuery(), ct);
 
     Task<PreviewScheduleResponse?> ISchedules.PreviewAsync(ScheduleLookup schedule, int count, CancellationToken ct) =>
         Preview(schedule, count, ct);

@@ -24,7 +24,7 @@ public interface ISchedules
     Task<TriggerScheduleResponse> TriggerAsync(ScheduleLookup schedule, string? reasonMessage = null, CancellationToken ct = default);
 
     /// <summary>List schedules next-run first, optionally filtered by namespace, name, and liveness.</summary>
-    Task<ListSchedulesResponse> ListAsync(ListSchedulesQuery query, CancellationToken ct = default);
+    Task<ListSchedulesResponse> ListAsync(ListSchedulesQuery? query = null, CancellationToken ct = default);
 
     /// <summary>
     /// Previews up to <paramref name="count"/> (clamped to [1, 50]) upcoming fire instants for the schedule identified

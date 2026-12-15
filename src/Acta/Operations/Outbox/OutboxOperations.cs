@@ -15,8 +15,8 @@ internal sealed class OutboxOperations(
     ConsumeOutboxSignalHandler consumeOutboxSignal
 ) : ActorOperations<OutboxOperations>, IOutbox
 {
-    public Task<ListOutboxSourcesResponse> ListSourcesAsync(ListOutboxSourcesQuery query, CancellationToken ct = default) =>
-        listOutboxSources.HandleAsync(query, ct);
+    public Task<ListOutboxSourcesResponse> ListSourcesAsync(ListOutboxSourcesQuery? query = null, CancellationToken ct = default) =>
+        listOutboxSources.HandleAsync(query ?? new ListOutboxSourcesQuery(), ct);
 
     public Task<ListQuarantinedOutboxResponse> ListQuarantinedAsync(ListQuarantinedOutboxQuery query, CancellationToken ct = default) =>
         listQuarantinedOutbox.HandleAsync(query, ct);

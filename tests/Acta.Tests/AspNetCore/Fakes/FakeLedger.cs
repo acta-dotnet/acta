@@ -25,9 +25,11 @@ internal sealed class FakeLedger : ILedger
 
     public GetLedgerResponse? Current { get; set; }
 
-    Task<ListEventsResponse> ILedger.ListEventsAsync(ListEventsQuery query, CancellationToken ct) => ListEvents(query, ct);
+    Task<ListEventsResponse> ILedger.ListEventsAsync(ListEventsQuery? query, CancellationToken ct) =>
+        ListEvents(query ?? new ListEventsQuery(), ct);
 
-    Task<GetOverviewResponse> ILedger.GetOverviewAsync(GetOverviewQuery query, CancellationToken ct) => GetOverview(query, ct);
+    Task<GetOverviewResponse> ILedger.GetOverviewAsync(GetOverviewQuery? query, CancellationToken ct) =>
+        GetOverview(query ?? new GetOverviewQuery(), ct);
 
     Task<GetLedgerResponse?> ILedger.GetAsync(CancellationToken ct) => Task.FromResult<GetLedgerResponse?>(null);
 
@@ -37,14 +39,15 @@ internal sealed class FakeLedger : ILedger
     /// <summary>The other ledgers this host has a line for, by name: the line's API URL, or null for one it reaches by its database.</summary>
     public SortedDictionary<string, string?> Lines { get; } = new(StringComparer.Ordinal);
 
-    Task<ListLedgersResponse> ILedger.ListAsync(ListLedgersQuery query, CancellationToken ct)
+    Task<ListLedgersResponse> ILedger.ListAsync(ListLedgersQuery? query, CancellationToken ct)
     {
+        var effective = query ?? new ListLedgersQuery();
         ListLedgersItem[] all =
         [
             new(Current?.LedgerName, IsHome: true, ApiUrl: null),
             .. Lines.Select(line => new ListLedgersItem(line.Key, IsHome: false, line.Value)),
         ];
-        var items = all.Skip(Hub ? 1 : 0).Where(item => query.LedgerName is null || item.LedgerName == query.LedgerName).ToList();
+        var items = all.Skip(Hub ? 1 : 0).Where(item => effective.LedgerName is null || item.LedgerName == effective.LedgerName).ToList();
         return Task.FromResult(new ListLedgersResponse(items, null, false, 50, null));
     }
 

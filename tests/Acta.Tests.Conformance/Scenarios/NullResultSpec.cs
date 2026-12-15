@@ -64,7 +64,8 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         // The call's idempotency key lands it on the job that already succeeded with no result.
         var outcome = await Jobs.CallAsync(
             TestJobsManifest.NullResult(new NullResultInput(1)),
-            new JobExecutionOptions { IdempotencyKey = key, WaitTimeout = SpecWaits.Gate },
+            SpecWaits.Gate,
+            o => o.IdempotencyKey(key),
             ct
         );
 

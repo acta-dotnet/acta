@@ -96,4 +96,18 @@ public sealed class GetJobInputSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Jobs.GetInputAsync<Echo>(handle.JobRef, ct));
         Assert.Contains($"takes '{typeof(AddNumbers).FullName}', not '{typeof(Echo).FullName}'", refused.Message, StringComparison.Ordinal);
     }
+
+    [Fact(DisplayName = "TryGetInputAsync distinguishes present, absent, and no-input jobs while still checking the type")]
+    public async Task TryGetInput_distinguishes_present_absent_and_no_input_while_checking_type()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var withInput = await Jobs.EnqueueAsync(new AddNumbers(4, 9), ct: ct);
+        var noInput = await Jobs.EnqueueAsync(TestJobsManifest.Cancellable(), ct: ct);
+        var missing = JobLookup.ById(long.MaxValue);
+
+        Assert.Equal((true, new AddNumbers(4, 9)), await Jobs.TryGetInputAsync<AddNumbers>(withInput.JobRef, ct));
+        Assert.Equal((false, null), await Jobs.TryGetInputAsync<AddNumbers>(noInput.JobRef, ct));
+        Assert.Equal((false, null), await Jobs.TryGetInputAsync<AddNumbers>(missing, ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await Jobs.TryGetInputAsync<Echo>(withInput.JobRef, ct));
+    }
 }

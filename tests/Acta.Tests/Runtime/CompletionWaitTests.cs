@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using Xunit;
 
@@ -5,19 +6,17 @@ namespace Acta.Tests.Runtime;
 
 /// <summary>
 /// The enqueue-and-wait loop against the in-process wakeup, no DB: a completion that commits while the
-/// status read is in flight still wakes the waiter, and a read that finds the job terminal leaves no
-/// sleep behind.
+/// status read is in flight still wakes the waiter, a read that finds the job terminal leaves no
+/// sleep behind, and fallback polls follow bounded jittered exponential backoff clamped to the budget.
 /// </summary>
 public sealed class CompletionWaitTests
 {
     private const long JobId = 42;
 
-    // Far beyond the budget, so no poll can rescue a missed wake.
-    private static readonly TimeSpan NoPoll = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan Budget = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// A missed wake sleeps the whole budget, so a wait that ends inside half of it never slept it out.
+    /// A missed wake sleeps or falls back repeatedly, so a wait that ends in one wake finishes well under half the budget.
     /// </summary>
     private static readonly TimeSpan UnderBudget = Budget / 2;
 
@@ -26,7 +25,7 @@ public sealed class CompletionWaitTests
     [Fact]
     public async Task A_completion_that_lands_during_the_read_wakes_the_waiter()
     {
-        var wakeup = new InProcessWakeup();
+        var wakeup = new RecordingWakeup();
         var reads = 0;
 
         // The first read sees the job running, and its completion commits and publishes before the read
@@ -50,13 +49,13 @@ public sealed class CompletionWaitTests
             Read,
             static s => s.Terminal,
             Budget,
-            NoPoll,
             TestContext.Current.CancellationToken
         );
 
         Assert.False(timedOut);
         Assert.True(snapshot!.Terminal);
         Assert.Equal(2, reads);
+        Assert.Equal([WorkerWakeupWaitStatus.Signaled], wakeup.Results);
         Assert.True(Stopwatch.GetElapsedTime(started) < UnderBudget, "the wait fell through to its budget");
     }
 
@@ -71,7 +70,6 @@ public sealed class CompletionWaitTests
             static _ => ValueTask.FromResult<Snapshot?>(new Snapshot(Terminal: true)),
             static s => s.Terminal,
             Budget,
-            NoPoll,
             TestContext.Current.CancellationToken
         );
 
@@ -93,8 +91,7 @@ public sealed class CompletionWaitTests
             JobId,
             static _ => ValueTask.FromResult<Snapshot?>(new Snapshot(Terminal: false)),
             static s => s.Terminal,
-            TimeSpan.FromMilliseconds(200),
-            TimeSpan.FromMilliseconds(50),
+            TimeSpan.FromMilliseconds(160),
             TestContext.Current.CancellationToken
         );
 
@@ -113,12 +110,95 @@ public sealed class CompletionWaitTests
             static _ => ValueTask.FromResult<Snapshot?>(null),
             static s => s.Terminal,
             Budget,
-            NoPoll,
             TestContext.Current.CancellationToken
         );
 
         Assert.False(timedOut);
         Assert.Null(snapshot);
         Assert.True(Stopwatch.GetElapsedTime(started) < UnderBudget, "a missing job spent the budget");
+    }
+
+    [Fact]
+    public async Task Unwoken_polls_follow_bounded_jittered_backoff()
+    {
+        var wakeup = new ImmediateTimeoutWakeup();
+        var reads = 0;
+
+        var (snapshot, timedOut) = await CompletionWait.AwaitAsync(
+            wakeup,
+            JobId,
+            _ => ValueTask.FromResult<Snapshot?>(new Snapshot(Terminal: ++reads == 6)),
+            static s => s.Terminal,
+            TimeSpan.FromSeconds(30),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(timedOut);
+        Assert.True(snapshot!.Terminal);
+        Assert.Equal(6, wakeup.RequestedTimeouts.Count);
+        Assert.InRange(wakeup.RequestedTimeouts[0].TotalMilliseconds, 45, 55);
+        Assert.InRange(wakeup.RequestedTimeouts[1].TotalMilliseconds, 90, 110);
+        Assert.InRange(wakeup.RequestedTimeouts[2].TotalMilliseconds, 225, 275);
+        Assert.InRange(wakeup.RequestedTimeouts[3].TotalMilliseconds, 450, 550);
+        Assert.InRange(wakeup.RequestedTimeouts[4].TotalMilliseconds, 900, 1100);
+        Assert.InRange(wakeup.RequestedTimeouts[5].TotalMilliseconds, 900, 1100);
+    }
+
+    [Theory]
+    [InlineData(0, 45, 55)]
+    [InlineData(1, 90, 110)]
+    [InlineData(2, 225, 275)]
+    [InlineData(3, 450, 550)]
+    [InlineData(4, 900, 1100)]
+    [InlineData(12, 900, 1100)]
+    public void NextPollDelay_steps_through_bounded_jittered_schedule(int attempt, int minMs, int maxMs)
+    {
+        for (var i = 0; i < 32; i++)
+        {
+            var delay = CompletionWait.NextPollDelay(attempt, TimeSpan.FromMinutes(1));
+            Assert.InRange(delay.TotalMilliseconds, minMs, maxMs);
+        }
+    }
+
+    [Fact]
+    public void NextPollDelay_clamps_to_remaining_budget()
+    {
+        var remaining = TimeSpan.FromMilliseconds(12);
+
+        for (var attempt = 0; attempt <= 6; attempt++)
+        {
+            Assert.Equal(remaining, CompletionWait.NextPollDelay(attempt, remaining));
+        }
+    }
+
+    private sealed class RecordingWakeup : IWorkerWakeup
+    {
+        private readonly InProcessWakeup _inner = new();
+
+        public ConcurrentQueue<WorkerWakeupWaitStatus> Results { get; } = [];
+
+        public ValueTask WakeAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, CancellationToken ct = default) =>
+            _inner.WakeAsync(channel, reason, ct);
+
+        public async ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct)
+        {
+            var status = await _inner.WaitAsync(channel, timeout, ct);
+            Results.Enqueue(status);
+            return status;
+        }
+    }
+
+    private sealed class ImmediateTimeoutWakeup : IWorkerWakeup
+    {
+        public List<TimeSpan> RequestedTimeouts { get; } = [];
+
+        public ValueTask WakeAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, CancellationToken ct = default) =>
+            ValueTask.CompletedTask;
+
+        public ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct)
+        {
+            RequestedTimeouts.Add(timeout);
+            return ValueTask.FromResult(WorkerWakeupWaitStatus.TimedOut);
+        }
     }
 }

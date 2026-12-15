@@ -786,7 +786,7 @@ public sealed class DashboardApiEndpointTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(
-            "is not kebab-case or dotted-kebab",
+            "is not a valid name",
             await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
             StringComparison.Ordinal
         );

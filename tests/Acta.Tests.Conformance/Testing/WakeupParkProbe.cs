@@ -27,6 +27,12 @@ internal sealed class WakeupParkProbe : IWorkerWakeup
     public Task Parked => _parked.Task;
 
     /// <summary>
+    /// Optional timeout override for <see cref="WorkerWakeupChannelKind.JobCompletion"/> sleeps so wake-speed specs can
+    /// rule out poll fallbacks without a public poll-interval knob.
+    /// </summary>
+    public TimeSpan? JobCompletionTimeoutOverride { get; set; }
+
+    /// <summary>
     /// How each completed wait on <paramref name="kind"/> ended, in completion order. A wait ended by
     /// cancellation (loop shutdown) never completes and is not reported.
     /// </summary>
@@ -61,7 +67,9 @@ internal sealed class WakeupParkProbe : IWorkerWakeup
             _parked.TrySetResult();
         }
 
-        var result = await _inner.WaitAsync(channel, timeout, ct);
+        var effectiveTimeout =
+            channel.Kind == WorkerWakeupChannelKind.JobCompletion && JobCompletionTimeoutOverride is { } floor ? floor : timeout;
+        var result = await _inner.WaitAsync(channel, effectiveTimeout, ct);
         _waits.Enqueue((channel.Kind, result, timeout));
         return result;
     }

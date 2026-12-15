@@ -43,8 +43,8 @@ internal sealed class SchedulesOperations(
         CancellationToken ct = default
     ) => triggerSchedule.HandleAsync(new TriggerScheduleCommand(schedule, reasonMessage, Actor), ct);
 
-    public Task<ListSchedulesResponse> ListAsync(ListSchedulesQuery query, CancellationToken ct = default) =>
-        listSchedules.HandleAsync(query, ct);
+    public Task<ListSchedulesResponse> ListAsync(ListSchedulesQuery? query = null, CancellationToken ct = default) =>
+        listSchedules.HandleAsync(query ?? new ListSchedulesQuery(), ct);
 
     public Task<PreviewScheduleResponse?> PreviewAsync(ScheduleLookup schedule, int count = 10, CancellationToken ct = default) =>
         previewSchedule.HandleAsync(new PreviewScheduleQuery(schedule, count), ct);

@@ -13,7 +13,7 @@ public interface ICalendars
     /// that version's status, and how many live schedules of active definitions name it in its scope. A query naming a namespace lists
     /// that namespace's families and the shared ones in <c>sys</c>; one naming none lists every namespace's.
     /// </summary>
-    Task<ListCalendarsResponse> ListAsync(ListCalendarsQuery query, CancellationToken ct = default);
+    Task<ListCalendarsResponse> ListAsync(ListCalendarsQuery? query = null, CancellationToken ct = default);
 
     /// <summary>
     /// Reads one family's head: its role, current and latest versions, and one version's status and definition JSON:

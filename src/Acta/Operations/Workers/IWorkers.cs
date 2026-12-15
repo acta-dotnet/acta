@@ -7,5 +7,5 @@ public interface IWorkers
     Task<GetWorkerResponse?> GetAsync(WorkerRef workerRef, CancellationToken ct = default);
 
     /// <summary>List workers most recently seen first, optionally filtered by namespace and status.</summary>
-    Task<ListWorkersResponse> ListAsync(ListWorkersQuery query, CancellationToken ct = default);
+    Task<ListWorkersResponse> ListAsync(ListWorkersQuery? query = null, CancellationToken ct = default);
 }

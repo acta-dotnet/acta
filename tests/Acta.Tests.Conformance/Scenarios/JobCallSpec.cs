@@ -22,11 +22,7 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
 {
     protected override bool RunAsWorker => true;
 
-    private static readonly JobExecutionOptions Wait = new()
-    {
-        WaitTimeout = TimeSpan.FromSeconds(60),
-        PollInterval = TimeSpan.FromMilliseconds(100),
-    };
+    private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(60);
 
     [Fact(DisplayName = "A call resolves its route without input-type inference and round-trips the typed result")]
     public async Task Call_resolves_its_route_and_round_trips_the_result()
@@ -116,8 +112,8 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
             new(8, "zeta")
         );
 
-        var typedOutcome = await DriveAsync(Jobs.CallAsync(TestJobsManifest.FormatInvoice(7, "zeta"), Wait, ct), ct);
-        var untypedOutcome = await DriveAsync(Jobs.CallAsync(untyped, Wait, ct), ct);
+        var typedOutcome = await DriveAsync(Jobs.CallAsync(TestJobsManifest.FormatInvoice(7, "zeta"), WaitTimeout, ct: ct), ct);
+        var untypedOutcome = await DriveAsync(Jobs.CallAsync(untyped, WaitTimeout, ct: ct), ct);
 
         Assert.Equal("zeta-7", typedOutcome.ValueOrThrow().Text);
         Assert.True(untypedOutcome.Succeeded);

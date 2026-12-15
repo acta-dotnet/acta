@@ -10,7 +10,7 @@ public interface INamespaces
     Task<GetNamespaceResponse?> GetAsync(string jobNamespace, CancellationToken ct = default);
 
     /// <summary>List registered namespaces alphabetically with their status, owner team, description, and version for the admin page.</summary>
-    Task<ListNamespacesResponse> ListAsync(ListNamespacesQuery query, CancellationToken ct = default);
+    Task<ListNamespacesResponse> ListAsync(ListNamespacesQuery? query = null, CancellationToken ct = default);
 
     /// <summary>Suspend a namespace by name (status-only, idempotent). Emits namespace.suspended.</summary>
     Task<SuspendNamespaceResponse> SuspendAsync(string jobNamespace, string? reasonMessage = null, CancellationToken ct = default);

@@ -256,16 +256,22 @@ public class JobRequestBuilderTests
     [Theory]
     [InlineData("env")]
     [InlineData("env.prod")]
+    [InlineData("env_prod")]
+    [InlineData("1042")]
+    [InlineData("charge.1042")]
+    [InlineData("item.0")]
+    [InlineData("customer_42")]
     [InlineData("com.acme.tier")]
     [InlineData("com.acta.priority")]
-    public void Tag_accepts_dotted_kebab_name(string name)
+    public void Tag_accepts_data_name(string name)
     {
         var built = JobRequestBuilder.Create(Ns, Name).Tag(name, "x").Build();
         Assert.Equal(name, built.Tags![0].Name);
     }
 
     [Theory]
-    [InlineData("env_prod")] // underscore segment
+    [InlineData("_env")] // leading underscore
+    [InlineData("env_")] // trailing underscore
     [InlineData("env..prod")] // empty middle segment
     [InlineData(".env")] // leading dot
     [InlineData("env.")] // trailing dot

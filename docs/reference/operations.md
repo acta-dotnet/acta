@@ -131,7 +131,13 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 
 `IJobs.GetHandleAsync` runs `GetJobId`.
 
+`IJobs.TryGetInputAsync` runs `GetJobInput`.
+
 `IJobs.TryGetResultAsync` runs `GetJobResult`.
+
+`IJobs.TryGetStepResultAsync` runs `GetJobStepResultOrDefault`.
+
+`IJobs.TryGetVariableAsync` runs `GetJobVariableOrDefault`.
 
 `IJobs.WaitAsync` runs `GetJob`, `GetJobId`, `GetJobResult`.
 

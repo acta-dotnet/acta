@@ -24,7 +24,7 @@ public interface ITenants
     Task<GetTenantResponse?> GetAsync(string tenantName, CancellationToken ct = default);
 
     /// <summary>List registered tenants ordered by tenant name ascending.</summary>
-    Task<ListTenantsResponse> ListAsync(ListTenantsQuery query, CancellationToken ct = default);
+    Task<ListTenantsResponse> ListAsync(ListTenantsQuery? query = null, CancellationToken ct = default);
 
     /// <summary>Suspend a registered tenant by name (status-only, idempotent). Emits tenant.suspended.</summary>
     Task<SuspendTenantResponse> SuspendAsync(string tenantName, string? reasonMessage = null, CancellationToken ct = default);

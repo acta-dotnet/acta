@@ -14,8 +14,8 @@ internal sealed class WorkersOperations(
     public Task<GetWorkerResponse?> GetAsync(WorkerRef workerRef, CancellationToken ct = default) =>
         getWorker.HandleAsync(new GetWorkerQuery(workerRef), ct);
 
-    public Task<ListWorkersResponse> ListAsync(ListWorkersQuery query, CancellationToken ct = default) =>
-        listWorkers.HandleAsync(query, ct);
+    public Task<ListWorkersResponse> ListAsync(ListWorkersQuery? query = null, CancellationToken ct = default) =>
+        listWorkers.HandleAsync(query ?? new ListWorkersQuery(), ct);
 
     /// <summary>
     /// Single bootstrap round trip: reads the namespace and, when this process's version may run there, appends a fresh

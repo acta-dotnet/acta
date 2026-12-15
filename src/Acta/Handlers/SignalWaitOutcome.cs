@@ -86,13 +86,14 @@ public sealed class SignalWaitOutcome<T>
     }
 
     /// <summary>
-    /// The raised payload, <c>default</c> for a presence-only raise, which an operator's raise without a value is; throws
-    /// <see cref="SignalWaitTimeoutException"/> when the wait timed out, which left uncaught fails the job at once.
+    /// The raised payload. Throws <see cref="SignalWaitTimeoutException"/> when the wait timed out and
+    /// <see cref="SignalValueMissingException"/> when the raise carried no value; left uncaught either fails the job at
+    /// once, since a replay reads the same checkpoint.
     /// </summary>
-    public T? ValueOrThrow()
+    public T ValueOrThrow()
     {
         ThrowIfTimedOut();
-        return Value;
+        return TryGetValue(out var value) ? value : throw new SignalValueMissingException(_name);
     }
 
     /// <summary>

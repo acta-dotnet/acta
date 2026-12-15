@@ -17,8 +17,8 @@ internal sealed class CalendarsOperations(
     CalendarSources sources
 ) : ActorOperations<CalendarsOperations>, ICalendars
 {
-    public Task<ListCalendarsResponse> ListAsync(ListCalendarsQuery query, CancellationToken ct = default) =>
-        listCalendars.HandleAsync(query, ct);
+    public Task<ListCalendarsResponse> ListAsync(ListCalendarsQuery? query = null, CancellationToken ct = default) =>
+        listCalendars.HandleAsync(query ?? new ListCalendarsQuery(), ct);
 
     public Task<GetCalendarResponse?> GetAsync(CalendarLookup calendar, long? version = null, CancellationToken ct = default) =>
         getCalendar.HandleAsync(new GetCalendarQuery(calendar, version), ct);

@@ -24,9 +24,28 @@ public sealed class OmittedArgumentCallsTests
         await jobs.EnqueueAsync(transaction, TestJobsManifest.AddNumbers(new AddNumbers(1, 2)));
         await jobs.ScheduleAsync(TestJobsManifest.AddNumbers(new AddNumbers(1, 2)), TimeSpan.FromMinutes(1));
         await jobs.ScheduleAsync(new AddNumbers(1, 2), TimeSpan.FromMinutes(1));
+        await jobs.CallAsync(new AddNumbers(1, 2));
+        await jobs.CallAsync(new AddNumbers(1, 2), TimeSpan.FromSeconds(5));
+        await jobs.CallAsync(new AddNumbers(1, 2), configure: o => o.IdempotencyKey("k"));
+        await jobs.CallAsync(TestJobsManifest.Cancellable());
         await jobs.CallAsync(TestJobsManifest.AddNumbers(new AddNumbers(1, 2)));
         await jobs.WaitAsync(JobLookup.ById(1));
         await jobs.WaitAsync<AddNumbersResult>(JobLookup.ById(1));
+        await jobs.TryGetInputAsync<AddNumbers>(JobLookup.ById(1));
+        await jobs.TryGetVariableAsync<int>(JobLookup.ById(1), "v");
+        await jobs.TryGetStepResultAsync<int>(JobLookup.ById(1), "s");
+        await jobs.ListAsync();
+        await jobs.Schedules.ListAsync();
+        await jobs.Definitions.ListAsync();
+        await jobs.Workers.ListAsync();
+        await jobs.Alerts.ListAsync();
+        await jobs.Tenants.ListAsync();
+        await jobs.Namespaces.ListAsync();
+        await jobs.Calendars.ListAsync();
+        await jobs.Ledger.ListEventsAsync();
+        await jobs.Ledger.GetOverviewAsync();
+        await jobs.Ledger.ListAsync();
+        await jobs.Outbox.ListSourcesAsync();
         await jobs.EnqueueJobsAsync([new EnqueueJobRequest("probe", "noop")]);
     }
 }

@@ -12,8 +12,8 @@ internal sealed class NamespacesOperations(
     public Task<GetNamespaceResponse?> GetAsync(string jobNamespace, CancellationToken ct = default) =>
         getNamespace.HandleAsync(new GetNamespaceQuery(jobNamespace), ct);
 
-    public Task<ListNamespacesResponse> ListAsync(ListNamespacesQuery query, CancellationToken ct = default) =>
-        listNamespaces.HandleAsync(query, ct);
+    public Task<ListNamespacesResponse> ListAsync(ListNamespacesQuery? query = null, CancellationToken ct = default) =>
+        listNamespaces.HandleAsync(query ?? new ListNamespacesQuery(), ct);
 
     public Task<SuspendNamespaceResponse> SuspendAsync(string jobNamespace, string? reasonMessage = null, CancellationToken ct = default) =>
         suspendNamespace.HandleAsync(new SuspendNamespaceCommand(jobNamespace, reasonMessage, Actor), ct);

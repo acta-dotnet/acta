@@ -353,13 +353,22 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     Task<TInput> IJobs.GetInputAsync<TInput>(JobLookup job, CancellationToken ct) => throw new NotSupportedException();
 
+    public Task<(bool Found, TInput? Value)> TryGetInputAsync<TInput>(JobLookup job, CancellationToken ct = default)
+        where TInput : notnull => throw new NotSupportedException();
+
     Task<(bool Found, TResult? Value)> IJobs.TryGetResultAsync<TResult>(JobLookup job, CancellationToken ct)
         where TResult : default => throw new NotSupportedException();
 
     Task<T?> IJobs.GetVariableOrDefaultAsync<T>(JobLookup job, string name, CancellationToken ct)
         where T : default => throw new NotSupportedException();
 
+    Task<(bool Found, T? Value)> IJobs.TryGetVariableAsync<T>(JobLookup job, string name, CancellationToken ct)
+        where T : default => throw new NotSupportedException();
+
     Task<TResult?> IJobs.GetStepResultOrDefaultAsync<TResult>(JobLookup job, string name, CancellationToken ct)
+        where TResult : default => throw new NotSupportedException();
+
+    Task<(bool Found, TResult? Value)> IJobs.TryGetStepResultAsync<TResult>(JobLookup job, string name, CancellationToken ct)
         where TResult : default => throw new NotSupportedException();
 
     Task<RaiseJobSignalResponse> IJobs.RaiseSignalAsync<T>(JobLookup job, string name, T value, CancellationToken ct) =>
@@ -396,15 +405,24 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
     Task<JobOutcome<TResult>> IJobs.WaitAsync<TResult>(JobLookup job, TimeSpan? timeout, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    Task<JobOutcome> IJobs.CallAsync<TInput>(TInput input, JobExecutionOptions? options, CancellationToken ct) =>
-        throw new NotSupportedException();
+    Task<JobOutcome> IJobs.CallAsync<TInput>(
+        TInput input,
+        TimeSpan? timeout,
+        Action<JobEnqueueOptionsBuilder>? configure,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
 
-    Task<JobOutcome> IJobs.CallAsync<TInput>(JobCall<TInput> job, JobExecutionOptions? options, CancellationToken ct) =>
-        throw new NotSupportedException();
+    Task<JobOutcome> IJobs.CallAsync<TInput>(
+        JobCall<TInput> job,
+        TimeSpan? timeout,
+        Action<JobEnqueueOptionsBuilder>? configure,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
 
     Task<JobOutcome<TResult>> IJobs.CallAsync<TInput, TResult>(
         JobCall<TInput, TResult> job,
-        JobExecutionOptions? options,
+        TimeSpan? timeout,
+        Action<JobEnqueueOptionsBuilder>? configure,
         CancellationToken ct
     ) => throw new NotSupportedException();
 

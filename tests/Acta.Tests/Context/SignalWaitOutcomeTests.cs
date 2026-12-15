@@ -28,33 +28,45 @@ public class SignalWaitOutcomeTests
         Assert.True(raisedZero.HasValue);
         Assert.True(raisedZero.TryGetValue(out var zero));
         Assert.Equal(0, zero);
+        Assert.Equal(0, raisedZero.ValueOrThrow());
         Assert.False(presenceOnly.HasValue);
         Assert.False(presenceOnly.TryGetValue(out _));
         Assert.Equal(0, presenceOnly.Value);
+        Assert.Equal("count", Assert.Throws<SignalValueMissingException>(() => presenceOnly.ValueOrThrow()).SignalName);
     }
 
     [Fact]
-    public void ValueOrThrow_answers_default_for_a_raise_without_a_value()
+    public void ValueOrThrow_throws_SignalValueMissingException_for_a_raise_without_a_value()
     {
-        // An operator's raise without a value is the default on the HTTP API, the dashboard, and the CLI, so reading it
-        // never throws.
+        // Presence-only raises carry no value: ThrowIfTimedOut and Value handle them without throwing,
+        // while ValueOrThrow requires a value and throws SignalValueMissingException.
         var outcome = SignalWaitOutcome<string>.Signalled("approval", hasValue: false, null);
 
         Assert.True(outcome.Received);
         Assert.False(outcome.HasValue);
         Assert.False(outcome.TryGetValue(out _));
-        Assert.Null(outcome.ValueOrThrow());
+        Assert.Null(outcome.Value);
         outcome.ThrowIfTimedOut();
+        var missing = Assert.Throws<SignalValueMissingException>(() => outcome.ValueOrThrow());
+        Assert.Equal("approval", missing.SignalName);
+        Assert.Contains("approval", missing.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_raise_that_decodes_to_null_has_no_value()
+    public void A_raise_that_decodes_to_null_has_no_value_and_ValueOrThrow_throws()
     {
         // A custom format can decode a raised payload to null, which holds no value.
         var outcome = SignalWaitOutcome<string>.Signalled("approval", hasValue: true, null);
 
         Assert.False(outcome.HasValue);
         Assert.False(outcome.TryGetValue(out _));
+        Assert.Equal("approval", Assert.Throws<SignalValueMissingException>(() => outcome.ValueOrThrow()).SignalName);
+    }
+
+    [Fact]
+    public void A_missing_signal_value_is_never_retried()
+    {
+        Assert.True(NonRetryableExceptions.IsBuiltIn(new SignalValueMissingException("approval")));
     }
 
     [Fact]

@@ -21,8 +21,8 @@ internal sealed class TenantsOperations(
     public Task<GetTenantResponse?> GetAsync(string tenantName, CancellationToken ct = default) =>
         getTenant.HandleAsync(new GetTenantQuery(tenantName), ct);
 
-    public Task<ListTenantsResponse> ListAsync(ListTenantsQuery query, CancellationToken ct = default) =>
-        listTenants.HandleAsync(query, ct);
+    public Task<ListTenantsResponse> ListAsync(ListTenantsQuery? query = null, CancellationToken ct = default) =>
+        listTenants.HandleAsync(query ?? new ListTenantsQuery(), ct);
 
     public Task<SuspendTenantResponse> SuspendAsync(string tenantName, string? reasonMessage = null, CancellationToken ct = default) =>
         suspendTenant.HandleAsync(new SuspendTenantCommand(tenantName, reasonMessage, Actor), ct);

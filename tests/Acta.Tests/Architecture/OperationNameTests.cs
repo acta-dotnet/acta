@@ -45,6 +45,9 @@ public sealed class OperationNameTests
     [
         // The enqueue under its parent's fence, which only a running handler holds.
         ("JobsOperations.EnqueueChildAsync", "EnqueueJob"),
+        // Tuple presence-and-value twins beside GetVariableOrDefaultAsync and GetStepResultOrDefaultAsync.
+        ("JobsOperations.TryGetStepResultAsync", "GetJobStepResultOrDefault"),
+        ("JobsOperations.TryGetVariableAsync", "GetJobVariableOrDefault"),
         // The installer lock under the database's outbox key instead of a schema's.
         ("SchemaOperations.AcquireOutboxLockAsync", "AcquireSchemaLock"),
     ];

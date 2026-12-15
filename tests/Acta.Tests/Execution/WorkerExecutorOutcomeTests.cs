@@ -215,6 +215,7 @@ public sealed class WorkerExecutorOutcomeTests
             new ChildGroupException([]),
             new JobWaitTimeoutException(7, JobRef.New()),
             new JobResultMissingException(7, JobRef.New()),
+            new SignalValueMissingException("approval"),
         ];
 
     [Theory]

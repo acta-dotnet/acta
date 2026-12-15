@@ -53,7 +53,8 @@ internal sealed class FakeOutbox : ActingFake<FakeOutbox>, IOutbox
         Task<DiscardOutboxResponse>
     > Discard { get; set; }
 
-    Task<ListOutboxSourcesResponse> IOutbox.ListSourcesAsync(ListOutboxSourcesQuery query, CancellationToken ct) => ListSources(query, ct);
+    Task<ListOutboxSourcesResponse> IOutbox.ListSourcesAsync(ListOutboxSourcesQuery? query, CancellationToken ct) =>
+        ListSources(query ?? new ListOutboxSourcesQuery(), ct);
 
     Task<ListQuarantinedOutboxResponse> IOutbox.ListQuarantinedAsync(ListQuarantinedOutboxQuery query, CancellationToken ct) =>
         ListQuarantined(query, ct);

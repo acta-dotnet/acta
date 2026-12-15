@@ -187,7 +187,8 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
 
     public Func<CalendarLookup, long?, string?, string?, CancellationToken, Task<ArchiveCalendarResponse>> Archive { get; set; }
 
-    Task<ListCalendarsResponse> ICalendars.ListAsync(ListCalendarsQuery query, CancellationToken ct) => List(query, ct);
+    Task<ListCalendarsResponse> ICalendars.ListAsync(ListCalendarsQuery? query, CancellationToken ct) =>
+        List(query ?? new ListCalendarsQuery(), ct);
 
     Task<GetCalendarResponse?> ICalendars.GetAsync(CalendarLookup calendar, long? version, CancellationToken ct) =>
         Get(calendar, version, ct);

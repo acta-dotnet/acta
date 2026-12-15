@@ -15,7 +15,7 @@ internal sealed class FakeTenants : ActingFake<FakeTenants>, ITenants
     {
         Register = (tenantName, displayName, description, _) =>
         {
-            NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+            NameSyntax.CanonicalizeDataName(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
             RegisterCalls.Add((tenantName, displayName, description));
             return Task.FromResult(
                 tenantName == "cust-001"
@@ -25,7 +25,7 @@ internal sealed class FakeTenants : ActingFake<FakeTenants>, ITenants
         };
         Get = static (tenantName, _) =>
         {
-            NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength);
+            NameSyntax.CanonicalizeDataName(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength);
             return Task.FromResult<GetTenantResponse?>(
                 tenantName == "cust-001"
                     ? new GetTenantResponse(1, "cust-001", "Acme", "Acme Corp", TenantStatus.Active, CreatedAtUtc, CreatedAtUtc, 0)
@@ -77,7 +77,8 @@ internal sealed class FakeTenants : ActingFake<FakeTenants>, ITenants
 
     Task<GetTenantResponse?> ITenants.GetAsync(string tenantName, CancellationToken ct) => Get(tenantName, ct);
 
-    Task<ListTenantsResponse> ITenants.ListAsync(ListTenantsQuery query, CancellationToken ct) => List(query, ct);
+    Task<ListTenantsResponse> ITenants.ListAsync(ListTenantsQuery? query, CancellationToken ct) =>
+        List(query ?? new ListTenantsQuery(), ct);
 
     Task<SuspendTenantResponse> ITenants.SuspendAsync(string tenantName, string? reasonMessage, CancellationToken ct) =>
         Suspend(tenantName, reasonMessage, Actor, ct);
@@ -102,7 +103,7 @@ internal sealed class FakeTenants : ActingFake<FakeTenants>, ITenants
         long? expectedVersion = null
     )
     {
-        _ = NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        _ = NameSyntax.CanonicalizeDataName(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
         if (tenantName == "missing")
         {
             return Task.FromResult(response(ControlAction.NotFound, null));

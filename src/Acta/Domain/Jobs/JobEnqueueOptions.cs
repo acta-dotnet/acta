@@ -5,7 +5,7 @@ namespace Acta;
 /// <see cref="EnqueueJobRequest"/>. Every member is optional; the job name, namespace, and payload format come from the
 /// generated manifest, through the input type's descriptor or the call.
 /// </summary>
-public class JobEnqueueOptions
+public sealed class JobEnqueueOptions
 {
     /// <summary>
     /// Namespace to enqueue into, in place of the one a generated call or a bare input's job goes to, the container's

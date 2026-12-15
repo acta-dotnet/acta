@@ -77,7 +77,7 @@ public class JobOutcome
 
 /// <summary>
 /// A <see cref="JobOutcome"/> with the job's typed <typeparamref name="TResult"/> result, from a typed wait
-/// (<see cref="IJobs.WaitAsync{TResult}"/>, <see cref="IJobs.CallAsync{TInput, TResult}(JobCall{TInput, TResult}, JobExecutionOptions, CancellationToken)"/>)
+/// (<see cref="IJobs.WaitAsync{TResult}"/>, <see cref="IJobs.CallAsync{TInput, TResult}(JobCall{TInput, TResult}, TimeSpan?, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>)
 /// or a typed <c>CallChildAsync</c>. A success need not carry one: a handler declared with an optional result, such as
 /// <c>Task&lt;Customer?&gt;</c>, that returns null stores none. <see cref="TryGetValue"/> reads an optional result.
 /// </summary>

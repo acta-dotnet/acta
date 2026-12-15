@@ -33,13 +33,18 @@ public interface IJobs
         where TInput : notnull;
 
     /// <summary>
-    /// Typed enqueue-and-wait without a result. Enqueues <paramref name="input"/>, then polls until the
-    /// Job reaches a terminal state or the wait budget elapses. The returned <see cref="JobOutcome"/>
+    /// Typed enqueue-and-wait without a result. Enqueues <paramref name="input"/>, then waits up to
+    /// <paramref name="timeout"/> (30 seconds when null) for a terminal state. The returned <see cref="JobOutcome"/>
     /// reports success, failure, cancellation, or timeout and is returned, never thrown (call
-    /// <see cref="JobOutcome.ThrowIfFailed"/> for the throwing path). A wait timeout stops the caller
-    /// awaiting; the Job keeps running on its worker.
+    /// <see cref="JobOutcome.ThrowIfFailed"/> for the throwing path). A wait timeout stops only the caller; the Job
+    /// keeps running on its worker.
     /// </summary>
-    Task<JobOutcome> CallAsync<TInput>(TInput input, JobExecutionOptions? options = null, CancellationToken ct = default)
+    Task<JobOutcome> CallAsync<TInput>(
+        TInput input,
+        TimeSpan? timeout = null,
+        Action<JobEnqueueOptionsBuilder>? configure = null,
+        CancellationToken ct = default
+    )
         where TInput : notnull;
 
     /// <summary>
@@ -103,10 +108,15 @@ public interface IJobs
 
     /// <summary>
     /// Enqueue-and-wait for a generated call; same waiting semantics as the typed
-    /// <see cref="CallAsync{TInput}(TInput, JobExecutionOptions, CancellationToken)"/>, with the job named rather
-    /// than inferred.
+    /// <see cref="CallAsync{TInput}(TInput, TimeSpan?, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>, with the
+    /// job named rather than inferred.
     /// </summary>
-    Task<JobOutcome> CallAsync<TInput>(JobCall<TInput> job, JobExecutionOptions? options = null, CancellationToken ct = default)
+    Task<JobOutcome> CallAsync<TInput>(
+        JobCall<TInput> job,
+        TimeSpan? timeout = null,
+        Action<JobEnqueueOptionsBuilder>? configure = null,
+        CancellationToken ct = default
+    )
         where TInput : notnull;
 
     /// <summary>
@@ -114,7 +124,8 @@ public interface IJobs
     /// </summary>
     Task<JobOutcome<TResult>> CallAsync<TInput, TResult>(
         JobCall<TInput, TResult> job,
-        JobExecutionOptions? options = null,
+        TimeSpan? timeout = null,
+        Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
         where TInput : notnull
@@ -254,6 +265,14 @@ public interface IJobs
         where TInput : notnull;
 
     /// <summary>
+    /// The job's stored input read as <typeparamref name="TInput"/> through the serializer of its own format, and whether
+    /// it exists: <c>Found</c> is false when no job matches or the job carries no input. Non-blocking point-in-time read.
+    /// Throws when this process registers the job's definition with an input type other than <typeparamref name="TInput"/>.
+    /// </summary>
+    Task<(bool Found, TInput? Value)> TryGetInputAsync<TInput>(JobLookup job, CancellationToken ct = default)
+        where TInput : notnull;
+
+    /// <summary>
     /// Fetch the result payload the job identified by <paramref name="job"/> stored, or <c>null</c> when it
     /// holds none (still running, failed, restarted, or a handler that declares no result or returned null). A job keeps one result: a
     /// recurring job's successful occurrence replaces the last one, and every claim and restart clears it.
@@ -293,6 +312,13 @@ public interface IJobs
     Task<T?> GetVariableOrDefaultAsync<T>(JobLookup job, string name, CancellationToken ct = default);
 
     /// <summary>
+    /// The variable the job's handler stored under <paramref name="name"/>, read as <typeparamref name="T"/>, and whether
+    /// it exists: <c>Found</c> tells a stored zero or false from an absent variable or missing job. Canonicalizes the name
+    /// as inside the job; a malformed name or one under <c>sys.</c> throws <see cref="ArgumentException"/>.
+    /// </summary>
+    Task<(bool Found, T? Value)> TryGetVariableAsync<T>(JobLookup job, string name, CancellationToken ct = default);
+
+    /// <summary>
     /// The result the job's step <paramref name="name"/> recorded, read as <typeparamref name="TResult"/> the way the step's replay
     /// reads it: <c>await jobs.GetStepResultOrDefaultAsync&lt;Receipt&gt;(jobRef, "charge-card", ct)</c>. Answers
     /// <c>default</c> until the step has succeeded with a result, and when no job matches, so read <c>int?</c> to tell a
@@ -300,6 +326,13 @@ public interface IJobs
     /// throws <see cref="ArgumentException"/>. Non-blocking point-in-time read.
     /// </summary>
     Task<TResult?> GetStepResultOrDefaultAsync<TResult>(JobLookup job, string name, CancellationToken ct = default);
+
+    /// <summary>
+    /// The result the job's step <paramref name="name"/> recorded, read as <typeparamref name="TResult"/>, and whether one
+    /// is stored: <c>Found</c> is true once the step succeeded with a result, telling a stored zero or false from absent.
+    /// Canonicalizes the name as inside the job; a malformed name or one under <c>sys.</c> throws <see cref="ArgumentException"/>.
+    /// </summary>
+    Task<(bool Found, TResult? Value)> TryGetStepResultAsync<TResult>(JobLookup job, string name, CancellationToken ct = default);
 
     /// <summary>
     /// One page of the steps recorded for <see cref="ListJobStepsQuery.Job"/>, most recently started first (two that

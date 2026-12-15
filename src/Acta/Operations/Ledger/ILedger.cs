@@ -8,10 +8,10 @@ namespace Acta;
 public interface ILedger
 {
     /// <summary>List audit events newest first, optionally scoped to a job, lineage, namespace, or event code.</summary>
-    Task<ListEventsResponse> ListEventsAsync(ListEventsQuery query, CancellationToken ct = default);
+    Task<ListEventsResponse> ListEventsAsync(ListEventsQuery? query = null, CancellationToken ct = default);
 
     /// <summary>One-shot dashboard health counters, optionally scoped to a namespace.</summary>
-    Task<GetOverviewResponse> GetOverviewAsync(GetOverviewQuery query, CancellationToken ct = default);
+    Task<GetOverviewResponse> GetOverviewAsync(GetOverviewQuery? query = null, CancellationToken ct = default);
 
     /// <summary>
     /// Which ledger this database is, or null when it had none, as before its first deploy, when this process read it.
@@ -25,7 +25,7 @@ public interface ILedger
     /// name. It reads the host's configuration and the ledger the host loaded, and connects to no other ledger. Asked
     /// through <see cref="IJobs.For"/> it answers the same list, the host's.
     /// </summary>
-    Task<ListLedgersResponse> ListAsync(ListLedgersQuery query, CancellationToken ct = default);
+    Task<ListLedgersResponse> ListAsync(ListLedgersQuery? query = null, CancellationToken ct = default);
 
     /// <summary>
     /// The ledger this process holds, with no read: what <see cref="GetAsync"/> answers once the process has loaded the

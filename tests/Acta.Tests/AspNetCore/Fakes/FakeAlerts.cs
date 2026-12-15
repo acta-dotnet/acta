@@ -57,7 +57,7 @@ internal sealed class FakeAlerts : ActingFake<FakeAlerts>, IAlerts
     Task<ResolveAlertResponse> IAlerts.ResolveAsync(AlertRef alertRef, string? reasonMessage, CancellationToken ct) =>
         Resolve(alertRef, reasonMessage, Actor, ct);
 
-    Task<ListAlertsResponse> IAlerts.ListAsync(ListAlertsQuery query, CancellationToken ct) => List(query, ct);
+    Task<ListAlertsResponse> IAlerts.ListAsync(ListAlertsQuery? query, CancellationToken ct) => List(query ?? new ListAlertsQuery(), ct);
 
     Task<GetAlertResponse?> IAlerts.GetAsync(AlertRef alertRef, CancellationToken ct) => Get(alertRef, ct);
 

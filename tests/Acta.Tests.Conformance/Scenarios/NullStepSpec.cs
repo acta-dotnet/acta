@@ -115,6 +115,7 @@ public sealed class NullStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         // The read by lookup answers the type's default for a step that recorded no result.
         Assert.Equal(0, await Jobs.GetStepResultOrDefaultAsync<int>(enqueued, "count", ct));
+        Assert.Equal((false, 0), await Jobs.TryGetStepResultAsync<int>(enqueued, "count", ct));
         Assert.Null(await Jobs.GetStepResultOrDefaultAsync<int?>(enqueued, "count", ct));
     }
 
