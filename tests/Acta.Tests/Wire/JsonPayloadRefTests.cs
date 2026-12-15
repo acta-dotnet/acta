@@ -38,8 +38,14 @@ public sealed partial class JsonPayloadRefTests
             (Job.Bare, Worker.Bare, Alert.Bare, (JobRef?)Job.Bare, (JobRef?)null),
             (read.Job, read.Worker, read.Alert, read.Maybe, read.None)
         );
+        Assert.Null(read.Job.Ledger);
+        Assert.Null(read.Worker.Ledger);
+        Assert.Null(read.Alert.Ledger);
+        Assert.Null(read.Maybe!.Value.Ledger);
         Assert.Equal([Job.Bare, Job.Bare], read.Jobs);
+        Assert.All(read.Jobs, item => Assert.Null(item.Ledger));
         Assert.Equal([Alert.Bare], read.Alerts);
+        Assert.Null(read.Alerts[0].Ledger);
     }
 
     [Theory]
@@ -50,12 +56,24 @@ public sealed partial class JsonPayloadRefTests
     {
         var json = Serializer(mode);
 
-        Assert.Equal(Job.Bare, RoundTrip(json, Job, $"\"{Job.Bare}\""));
-        Assert.Equal(Worker.Bare, RoundTrip(json, Worker, $"\"{Worker.Bare}\""));
-        Assert.Equal(Alert.Bare, RoundTrip(json, Alert, $"\"{Alert.Bare}\""));
-        Assert.Equal(Job.Bare, RoundTrip<JobRef?>(json, Job, $"\"{Job.Bare}\""));
-        Assert.Equal([Worker.Bare], RoundTrip<List<WorkerRef>>(json, [Worker], $"[\"{Worker.Bare}\"]"));
-        Assert.Equal([Alert.Bare], RoundTrip<AlertRef[]>(json, [Alert], $"[\"{Alert.Bare}\"]"));
+        var rtJob = RoundTrip(json, Job, $"\"{Job.Bare}\"");
+        Assert.Equal(Job.Bare, rtJob);
+        Assert.Null(rtJob.Ledger);
+        var rtWorker = RoundTrip(json, Worker, $"\"{Worker.Bare}\"");
+        Assert.Equal(Worker.Bare, rtWorker);
+        Assert.Null(rtWorker.Ledger);
+        var rtAlert = RoundTrip(json, Alert, $"\"{Alert.Bare}\"");
+        Assert.Equal(Alert.Bare, rtAlert);
+        Assert.Null(rtAlert.Ledger);
+        var rtMaybe = RoundTrip<JobRef?>(json, Job, $"\"{Job.Bare}\"");
+        Assert.Equal(Job.Bare, rtMaybe);
+        Assert.Null(rtMaybe!.Value.Ledger);
+        var rtWorkers = RoundTrip<List<WorkerRef>>(json, [Worker], $"[\"{Worker.Bare}\"]");
+        Assert.Equal([Worker.Bare], rtWorkers);
+        Assert.Null(rtWorkers[0].Ledger);
+        var rtAlerts = RoundTrip<AlertRef[]>(json, [Alert], $"[\"{Alert.Bare}\"]");
+        Assert.Equal([Alert.Bare], rtAlerts);
+        Assert.Null(rtAlerts[0].Ledger);
     }
 
     // An address already in a stored payload reads as that address.
@@ -75,8 +93,15 @@ public sealed partial class JsonPayloadRefTests
         var read = Serializer(mode).Deserialize<Refs>(stored);
 
         Assert.Equal((Job, Worker, Alert, (JobRef?)Job), (read.Job, read.Worker, read.Alert, read.Maybe));
+        Assert.Equal(Ledger, read.Job.Ledger);
+        Assert.Equal(Ledger, read.Worker.Ledger);
+        Assert.Equal(Ledger, read.Alert.Ledger);
+        Assert.Equal(Ledger, read.Maybe!.Value.Ledger);
         Assert.Equal([Job, Job.Bare], read.Jobs);
+        Assert.Equal(Ledger, read.Jobs[0].Ledger);
+        Assert.Null(read.Jobs[1].Ledger);
         Assert.Equal([Alert], read.Alerts);
+        Assert.Equal(Ledger, read.Alerts[0].Ledger);
     }
 
     // The attribute's converter, which the HTTP wire uses, prints the address: the payload serializer's converters win.
@@ -89,9 +114,15 @@ public sealed partial class JsonPayloadRefTests
     {
         var json = new JsonJobPayloadSerializer(ReflectionFree(app: null));
 
-        Assert.Equal(Job.Bare, RoundTrip(json, Job, $"\"{Job.Bare}\""));
-        Assert.Equal(Worker.Bare, RoundTrip(json, Worker, $"\"{Worker.Bare}\""));
-        Assert.Equal(Alert.Bare, RoundTrip(json, Alert, $"\"{Alert.Bare}\""));
+        var rtJob = RoundTrip(json, Job, $"\"{Job.Bare}\"");
+        Assert.Equal(Job.Bare, rtJob);
+        Assert.Null(rtJob.Ledger);
+        var rtWorker = RoundTrip(json, Worker, $"\"{Worker.Bare}\"");
+        Assert.Equal(Worker.Bare, rtWorker);
+        Assert.Null(rtWorker.Ledger);
+        var rtAlert = RoundTrip(json, Alert, $"\"{Alert.Bare}\"");
+        Assert.Equal(Alert.Bare, rtAlert);
+        Assert.Null(rtAlert.Ledger);
     }
 
     private static JsonJobPayloadSerializer Serializer(string mode) =>

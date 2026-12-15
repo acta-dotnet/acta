@@ -17,9 +17,9 @@ public readonly record struct JobRef(Guid Value, string? Ledger = null) : IEntit
 
     /// <summary>
     /// The ledger the ref is addressed to, or null for a bare ref: the ledger's name, lowercase. The constructor throws
-    /// <see cref="ArgumentException"/> for any other text. A bare ref never equals an addressed one; it equals that
-    /// one's <see cref="Bare"/>. A lookup by a ref addressed to another ledger throws
-    /// <see cref="LedgerMismatchException"/>.
+    /// <see cref="ArgumentException"/> for any other text. Equality compares <see cref="Value"/> regardless of ledger
+    /// address, while <see cref="Ledger"/> and <see cref="ToString"/> preserve the address. A lookup by a ref
+    /// addressed to another ledger throws <see cref="LedgerMismatchException"/>.
     /// </summary>
     public string? Ledger { get; } = EntityRefCodec.Ledger(Ledger);
 
@@ -33,6 +33,12 @@ public readonly record struct JobRef(Guid Value, string? Ledger = null) : IEntit
     public static JobRef New() => new(Guid.CreateVersion7());
 
     public override string ToString() => EntityRefCodec.Render(Prefix, Value, Ledger);
+
+    /// <summary>Two refs are equal when they identify the same job regardless of ledger address.</summary>
+    public bool Equals(JobRef other) => Value == other.Value;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Value.GetHashCode();
 
     /// <summary>
     /// The ref as its Guid, for a column of your own, a message, or a call that cannot carry <see cref="JobRef"/>;

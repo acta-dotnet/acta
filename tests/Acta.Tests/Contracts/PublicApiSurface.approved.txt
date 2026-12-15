@@ -244,7 +244,9 @@ sealed class Acta.AlertProfileJsonConverter : System.Text.Json.Serialization.Jso
 record struct Acta.AlertRef
     .ctor(System.Guid Value, System.String? Ledger = null)
     Acta.AlertRef Bare { get; }
+    System.Boolean Equals(Acta.AlertRef other)
     System.Guid Value { get;init; }
+    System.Int32 GetHashCode()
     System.String ToString()
     System.String? Ledger { get; }
     const System.String Prefix = "alr_"
@@ -1610,7 +1612,9 @@ sealed class Acta.JobPriorityJsonConverter : System.Text.Json.Serialization.Json
 record struct Acta.JobRef
     .ctor(System.Guid Value, System.String? Ledger = null)
     Acta.JobRef Bare { get; }
+    System.Boolean Equals(Acta.JobRef other)
     System.Guid Value { get;init; }
+    System.Int32 GetHashCode()
     System.String ToString()
     System.String? Ledger { get; }
     const System.String Prefix = "job_"
@@ -2826,7 +2830,9 @@ sealed class Acta.UpsertTagResponse : Acta.ITagMutationResponse
 record struct Acta.WorkerRef
     .ctor(System.Guid Value, System.String? Ledger = null)
     Acta.WorkerRef Bare { get; }
+    System.Boolean Equals(Acta.WorkerRef other)
     System.Guid Value { get;init; }
+    System.Int32 GetHashCode()
     System.String ToString()
     System.String? Ledger { get; }
     const System.String Prefix = "wrk_"

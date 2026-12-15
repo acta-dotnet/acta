@@ -177,20 +177,37 @@ public class JobRefTests
         Assert.Throws<ArgumentException>(() => new JobRef(GoldenGuid, ledger));
     }
 
-    /// <summary>Equality is of addresses: a bare ref is not the addressed one, and equals its bare form.</summary>
+    /// <summary>Equality compares the UUID alone regardless of ledger address, while preserving Ledger and ToString().</summary>
     [Fact]
-    public void A_bare_ref_equals_an_address_only_through_its_bare_form()
+    public void Equality_compares_by_value_regardless_of_ledger_address()
     {
         var bare = new JobRef(GoldenGuid);
         var eu = new JobRef(GoldenGuid, "eu");
+        var us = new JobRef(GoldenGuid, "us");
+        var other = new JobRef(Guid.CreateVersion7(), "eu");
 
-        Assert.NotEqual(bare, eu);
-        Assert.NotEqual(eu, new JobRef(GoldenGuid, "us"));
+        Assert.Equal(bare, eu);
+        Assert.Equal(eu, us);
+        Assert.True(bare == eu);
+        Assert.True(eu == us);
+        Assert.False(eu != us);
+        Assert.Equal(bare.GetHashCode(), eu.GetHashCode());
+        Assert.Equal(eu.GetHashCode(), us.GetHashCode());
+        Assert.NotEqual(eu, other);
+        Assert.True(eu != other);
+
         Assert.Equal(eu, JobRef.Parse(GoldenRef + "@eu"));
-        Assert.Equal(bare, eu.Bare);
+        Assert.Equal("eu", eu.Ledger);
+        Assert.Equal(GoldenRef + "@eu", eu.ToString());
         Assert.Null(eu.Bare.Ledger);
-        Assert.Equal(bare, bare.Bare);
+        Assert.Equal(GoldenRef, eu.Bare.ToString());
         Assert.Equal(GoldenGuid, (Guid)eu);
+
+        var set = new HashSet<JobRef> { eu, bare, us };
+        Assert.Single(set);
+        var map = new Dictionary<JobRef, string> { [eu] = "stored" };
+        Assert.Equal("stored", map[bare]);
+        Assert.Equal("stored", map[us]);
     }
 
     [Fact]

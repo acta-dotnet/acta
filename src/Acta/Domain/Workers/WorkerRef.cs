@@ -28,6 +28,12 @@ public readonly record struct WorkerRef(Guid Value, string? Ledger = null) : IEn
 
     public override string ToString() => EntityRefCodec.Render(Prefix, Value, Ledger);
 
+    /// <summary>Two refs are equal when they identify the same worker regardless of ledger address.</summary>
+    public bool Equals(WorkerRef other) => Value == other.Value;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Value.GetHashCode();
+
     /// <summary>
     /// Parse a worker ref, throwing <see cref="FormatException"/> on malformed input.
     /// </summary>

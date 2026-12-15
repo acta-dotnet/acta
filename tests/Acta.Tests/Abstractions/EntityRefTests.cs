@@ -248,16 +248,35 @@ public class EntityRefTests
     [Fact]
     public void Worker_and_alert_refs_carry_an_address()
     {
+        var bareWorker = new WorkerRef(GoldenGuid);
         Assert.True(WorkerRef.TryParse($"{WorkerRef.Prefix}{GoldenPayload}@eu", out var worker));
         Assert.Equal(new WorkerRef(GoldenGuid, "eu"), worker);
-        Assert.Equal(new WorkerRef(GoldenGuid), worker.Bare);
-        Assert.NotEqual(new WorkerRef(GoldenGuid), worker);
-        Assert.Equal(worker, JsonSerializer.Deserialize<WorkerRef>(JsonSerializer.Serialize(worker)));
+        Assert.Equal("eu", worker.Ledger);
+        Assert.Null(worker.Bare.Ledger);
+        Assert.Equal(bareWorker, worker);
+        Assert.True(bareWorker == worker);
+        Assert.True(worker == new WorkerRef(GoldenGuid, "us"));
+        Assert.Equal(bareWorker.GetHashCode(), worker.GetHashCode());
+        Assert.Single(new HashSet<WorkerRef> { worker, bareWorker, new(GoldenGuid, "us") });
+        Assert.Equal("ok", new Dictionary<WorkerRef, string> { [worker] = "ok" }[bareWorker]);
+        var roundTrippedWorker = JsonSerializer.Deserialize<WorkerRef>(JsonSerializer.Serialize(worker));
+        Assert.Equal(worker, roundTrippedWorker);
+        Assert.Equal("eu", roundTrippedWorker.Ledger);
 
+        var bareAlert = new AlertRef(GoldenGuid);
         Assert.True(AlertRef.TryParse($"{AlertRef.Prefix}{GoldenPayload}@eu", out var alert));
         Assert.Equal($"{AlertRef.Prefix}{GoldenPayload}@eu", alert.ToString());
-        Assert.Equal(new AlertRef(GoldenGuid), alert.Bare);
-        Assert.Equal(alert, JsonSerializer.Deserialize<AlertRef>(JsonSerializer.Serialize(alert)));
+        Assert.Equal("eu", alert.Ledger);
+        Assert.Null(alert.Bare.Ledger);
+        Assert.Equal(bareAlert, alert);
+        Assert.True(bareAlert == alert);
+        Assert.True(alert == new AlertRef(GoldenGuid, "us"));
+        Assert.Equal(bareAlert.GetHashCode(), alert.GetHashCode());
+        Assert.Single(new HashSet<AlertRef> { alert, bareAlert, new(GoldenGuid, "us") });
+        Assert.Equal("ok", new Dictionary<AlertRef, string> { [alert] = "ok" }[bareAlert]);
+        var roundTrippedAlert = JsonSerializer.Deserialize<AlertRef>(JsonSerializer.Serialize(alert));
+        Assert.Equal(alert, roundTrippedAlert);
+        Assert.Equal("eu", roundTrippedAlert.Ledger);
 
         Assert.False(WorkerRef.TryParse($"{WorkerRef.Prefix}{GoldenPayload}@EU", out _));
         Assert.False(AlertRef.TryParse($"{AlertRef.Prefix}{GoldenPayload}@", out _));

@@ -115,13 +115,13 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
 
         // A handler that raises an alert, resolves it by its key, starts a child, and resets its state.
         var probe = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "named-ledger-probe", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(probe, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(probe, ct));
         strays.AddRange(await StraysAsync("the probe", ct));
 
         // A handler's ordinary writes, which stay, each holding its own addressed ref typed: a step's result, a variable,
         // progress, a note's detail, a child's input and the job's result.
         var writes = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "named-ledger-writes", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(writes, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(writes, ct));
         strays.AddRange(await StraysAsync("the writes", ct));
 
         // A relay with one malformed row, which a requeue and then a discard by its address reach.
@@ -148,7 +148,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         var triggered = await Jobs.Schedules.TriggerAsync(new ScheduleLookup(TestNamespace, "named-ledger-scheduled", "daily"), ct: ct);
         Assert.Equal(ControlAction.Applied, triggered.Action);
         var root = await Jobs.GetIdAsync(triggered.JobRef!.Value, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(root!.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(root!.JobId, ct));
         strays.AddRange(await StraysAsync("the end", ct));
 
         // Stamping is on: what the engine handed the handler and the caller, what it logged, and what it reads back.
@@ -262,7 +262,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         );
     }
 
-    [Fact(DisplayName = "A ref a caller mints bare is not the address its enqueue answers, and is that address's bare ref")]
+    [Fact(DisplayName = "A ref a caller mints bare equals the address its enqueue answers by Value while keeping Ledger distinct")]
     public async Task A_minted_bare_ref_is_the_bare_form_of_the_enqueued_address()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -278,7 +278,9 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
                 ct
             );
 
-        Assert.NotEqual(minted, enqueued.JobRef);
+        Assert.Equal(minted, enqueued.JobRef);
+        Assert.NotEqual(minted.ToString(), enqueued.JobRef.ToString());
+        Assert.Null(minted.Ledger);
         Assert.Equal(minted, enqueued.JobRef.Bare);
         Assert.Equal(LedgerName, enqueued.JobRef.Ledger);
     }
@@ -354,7 +356,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
     {
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, NamespaceId, "sys.outbox", ct);
         await ChaosSpecHelpers.SetReadyAsync(Db, slotId, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
     }
 
     [GeneratedRegex("(?:job|wrk|alr|ldg)_[0-9a-fA-F]{32}@")]

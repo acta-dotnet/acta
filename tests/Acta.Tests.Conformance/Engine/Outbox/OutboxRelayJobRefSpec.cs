@@ -397,7 +397,7 @@ public sealed class OutboxRelayJobRefSpec : OutboxRelayIntegrationBase
 
     private async Task<List<(string Name, string? Value)>> TagsAsync(long jobId, CancellationToken ct) =>
         [
-            .. (await Db.From<TagEntity>().Where(t => t.EntityKind == EntityKind.Job && t.EntityId == jobId).ToListAsync(ct))
+            .. (await Db.From<TagEntity>().Where(t => t.EntityCode == EntityKind.Job && t.EntityId == jobId).ToListAsync(ct))
                 .Select(static t => (t.TagName, t.TagValue))
                 .OrderBy(static t => t.TagName, StringComparer.Ordinal),
         ];

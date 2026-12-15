@@ -2172,7 +2172,7 @@
 - **Guarantees:**
   - A tree, its failures' alerts, a handler's alert, reset and child, an outbox relay, an acknowledge and a trigger hand out addresses and store no address anywhere
   - On a named ledger a namespace's, tenant's, definition's and calendar's event subjects stay their names
-  - A ref a caller mints bare is not the address its enqueue answers, and is that address's bare ref
+  - A ref a caller mints bare equals the address its enqueue answers by Value while keeping Ledger distinct
 
 ### ListAlerts filter-matrix selects exactly matching rows per dimension
 - **Contract:** ListAlerts filters partition the alert rows to exactly the matching ids and exclude all non-matching ids for each filter dimension.

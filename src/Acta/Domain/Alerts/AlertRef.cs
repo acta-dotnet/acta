@@ -29,6 +29,12 @@ public readonly record struct AlertRef(Guid Value, string? Ledger = null) : IEnt
 
     public override string ToString() => EntityRefCodec.Render(Prefix, Value, Ledger);
 
+    /// <summary>Two refs are equal when they identify the same alert regardless of ledger address.</summary>
+    public bool Equals(AlertRef other) => Value == other.Value;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Value.GetHashCode();
+
     /// <summary>
     /// Parse an alert ref, throwing <see cref="FormatException"/> on malformed input.
     /// </summary>
