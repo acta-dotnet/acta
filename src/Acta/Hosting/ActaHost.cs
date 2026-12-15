@@ -64,14 +64,7 @@ public sealed class ActaHost : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(configure);
 
-        var services = new ServiceCollection();
-        services.AddActa(configure);
-        configureServices?.Invoke(services);
-        services.TryAddSingleton<ILoggerFactory, NullLoggerFactory>();
-        services.TryAdd(ServiceDescriptor.Singleton(typeof(ILogger<>), typeof(NullLogger<>)));
-        services.TryAddSingleton<IHostApplicationLifetime, StandaloneApplicationLifetime>();
-
-        var provider = services.BuildServiceProvider(validateScopes: true);
+        var provider = BuildServiceProvider(configure, configureServices);
         var lifetimeCts = new CancellationTokenSource();
         try
         {
@@ -91,6 +84,55 @@ public sealed class ActaHost : IAsyncDisposable
             await provider.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Applies pending Acta schema migrations and deploys declared worker catalogs for a standalone host, returning the
+    /// applied migrations and per-namespace outcomes, and throwing <see cref="ContractDriftException"/> when contract drift
+    /// under <see cref="ContractDriftMode.Fail"/> refuses it without <paramref name="force"/>.
+    /// </summary>
+    public static async Task<ActaDeployment> MigrateAsync(
+        Action<IActaBuilder> configure,
+        bool force = false,
+        Action<IServiceCollection>? configureServices = null,
+        CancellationToken ct = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+
+        await using var provider = BuildServiceProvider(configure, configureServices);
+        return await provider.MigrateActaAsync(force, ct);
+    }
+
+    /// <summary>
+    /// Checks migration-history preflight and deploys declared worker catalogs for a standalone host, returning the
+    /// per-namespace outcomes and throwing <see cref="ContractDriftException"/> when contract drift under
+    /// <see cref="ContractDriftMode.Fail"/> refuses it without <paramref name="force"/>.
+    /// </summary>
+    public static async Task<ActaDeployment> DeployAsync(
+        Action<IActaBuilder> configure,
+        bool force = false,
+        bool dryRun = false,
+        Action<IServiceCollection>? configureServices = null,
+        CancellationToken ct = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+
+        await using var provider = BuildServiceProvider(configure, configureServices);
+        return await provider.DeployActaAsync(force, dryRun, ct);
+    }
+
+    private static ServiceProvider BuildServiceProvider(Action<IActaBuilder> configure, Action<IServiceCollection>? configureServices)
+    {
+        var services = new ServiceCollection();
+        services.AddActa(configure);
+        configureServices?.Invoke(services);
+        services.TryAddSingleton<ILoggerFactory, NullLoggerFactory>();
+        services.TryAdd(ServiceDescriptor.Singleton(typeof(ILogger<>), typeof(NullLogger<>)));
+        services.TryAddSingleton<IHostApplicationLifetime, StandaloneApplicationLifetime>();
+
+        return services.BuildServiceProvider(validateScopes: true);
     }
 
     /// <summary>

@@ -631,7 +631,7 @@ The external outbox's table lives in the producer's database, so Acta never crea
 
 ### Deploying jobs
 
-`<app> jobs deploy` writes the job definitions and schedules of every namespace the host runs a worker for, and records the app's version there. It applies no migration and needs no DDL right, so the workers' login can run it; `jobs migrate` applies the schema and then runs the same deploy. The two verbs are the only way to deploy outside development, so a production host calls `j.AddCli()` ([Built-in control CLI](#built-in-control-cli)).
+`<app> jobs deploy` writes the job definitions and schedules of every namespace the host runs a worker for, and records the app's version there. It applies no migration and needs no DDL right, so the workers' login can run it; `jobs migrate` applies the schema and then runs the same deploy. Production deployments run those verbs with `j.AddCli()` ([Built-in control CLI](#built-in-control-cli)), or call `await host.MigrateActaAsync()` / `await host.DeployActaAsync()` programmatically from a migration runner without opting into CLI argument handling.
 
 ```
 $ dotnet MyApp.dll jobs deploy

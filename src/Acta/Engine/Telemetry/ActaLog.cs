@@ -393,12 +393,18 @@ internal static partial class ActaLog
     public static partial void WorkerLoopFaultedDuringDrain(ILogger log, Exception exception);
 
     [LoggerMessage(
-        Level = LogLevel.Information,
+        Level = LogLevel.Warning,
         Message = "Namespace ({ActaNamespace}): a deploy step has deployed it ({ActaDetail}), so this start under MigrateOnStartup writes no definition or schedule there. Run the app with 'jobs deploy' to deploy this build ("
             + ActaBuilder.CliVerbNeeds
             + ")."
     )]
     public static partial void StartupDeploySkipped(ILogger log, string actaNamespace, string actaDetail);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Namespace ({ActaNamespace}): deploy wrote changes ({ActaDetail}) while deployment version remained identical to the previous deploy; set JobsOptions.DeploymentVersion or SourceRevisionId so rolling workers and deploy gates can distinguish builds."
+    )]
+    public static partial void DeployChangedAtSameVersion(ILogger log, string actaNamespace, string actaDetail);
 
     [LoggerMessage(
         Level = LogLevel.Warning,

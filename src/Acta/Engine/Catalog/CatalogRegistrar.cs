@@ -33,7 +33,8 @@ internal sealed class CatalogRegistrar(
         IReadOnlyList<string> Undeclared,
         IReadOnlyList<ContractDrift> PayloadDrifts,
         IReadOnlyList<DurableNameDrift> NameDrifts,
-        IReadOnlyList<string> Paused
+        IReadOnlyList<string> Paused,
+        bool SchedulesChanged
     )> RegisterAsync(
         WorkerRegistration registration,
         int namespaceId,
@@ -77,14 +78,21 @@ internal sealed class CatalogRegistrar(
             }
         }
 
-        var paused = await ReconcileSchedulesAsync(ns, namespaceId, descriptorById, nowUtc, resolve, transaction, ct);
+        var (paused, schedulesChanged) = await ReconcileSchedulesAsync(ns, namespaceId, descriptorById, nowUtc, resolve, transaction, ct);
 
         var undeclared = storedContracts
             .Where(s => s.Status == DefinitionStatus.Active && !defIds.ContainsKey(s.DefinitionName))
             .Select(s => s.DefinitionName)
             .Order(StringComparer.Ordinal)
             .ToList();
-        return (registered, undeclared, contractDrifts, DurableNameDrift.Detect(registered.PreviousManifests, allDescriptors), paused);
+        return (
+            registered,
+            undeclared,
+            contractDrifts,
+            DurableNameDrift.Detect(registered.PreviousManifests, allDescriptors),
+            paused,
+            schedulesChanged
+        );
     }
 
     /// <summary>
@@ -418,7 +426,7 @@ internal sealed class CatalogRegistrar(
     /// are never touched. A retired definition the build no longer declares keeps its schedules as the retire left them.
     /// Answers the declared recurring jobs whose slot an operator's pause holds.
     /// </summary>
-    private async Task<List<string>> ReconcileSchedulesAsync(
+    private async Task<(List<string> Paused, bool Changed)> ReconcileSchedulesAsync(
         string namespaceName,
         int namespaceId,
         Dictionary<int, JobDescriptor> descriptorById,
@@ -509,6 +517,7 @@ internal sealed class CatalogRegistrar(
         // Nothing about the resolution is stored: the admitter resolves each name afresh at every evaluation.
         var definitions = new List<DefinitionSchedules>(inScope.Count);
         var paused = new List<string>();
+        var schedulesChanged = false;
 
         foreach (var defId in inScope.Order())
         {
@@ -526,6 +535,9 @@ internal sealed class CatalogRegistrar(
 
             var planned = ScheduleRegistrationPlan.Plan(declared, storedForDef, nowUtc, resolve);
             var slotSchedules = new List<SlotSchedule>(planned);
+            schedulesChanged |=
+                planned.Count != storedForDef.Count
+                || planned.Any(s => !storedForDef.TryGetValue(s.ScheduleName, out var e) || e.TimingFingerprint != s.TimingFingerprint);
 
             // Revive dynamic schedules that were unfingerprinted ('retired') when their definition was retired.
             if (storedDynamicByDefinition.TryGetValue(defId, out var dynamicForDef))
@@ -536,6 +548,7 @@ internal sealed class CatalogRegistrar(
                     {
                         continue;
                     }
+                    schedulesChanged = true;
                     var timing = DynamicTimingOf(dyn);
                     DateTime? next = null;
                     try
@@ -590,7 +603,7 @@ internal sealed class CatalogRegistrar(
         // definitions it is given, so with none it would write nothing.
         if (definitions.Count == 0)
         {
-            return paused;
+            return (paused, schedulesChanged);
         }
 
         // A C#-allocated public ref per slot, consumed only when the slot job row is freshly
@@ -602,7 +615,7 @@ internal sealed class CatalogRegistrar(
         }
 
         await _schedules.RegisterSchedulesAsync(new RegisterSchedulesCommand(namespaceId, definitions, slotRefs, transaction), ct);
-        return paused;
+        return (paused, schedulesChanged);
     }
 
     private static ScheduleTiming DynamicTimingOf(StoredScheduleState s) =>

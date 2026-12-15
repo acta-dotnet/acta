@@ -149,6 +149,12 @@ sealed class Acta.AcknowledgeAlertResponse : Acta.IAlertControlResponse
     Acta.ControlAction Action { get;init; }
     System.Nullable<System.DateTime> AcknowledgedAtUtc { get;init; }
     System.Nullable<System.DateTime> ResolvedAtUtc { get;init; }
+sealed record Acta.ActaDeployment
+    .ctor(Acta.GetLedgerResponse? Ledger, System.Boolean DryRun, System.Collections.Generic.IReadOnlyList<System.String> AppliedMigrations, System.Collections.Generic.IReadOnlyList<Acta.ActaNamespaceDeployment> Namespaces)
+    Acta.GetLedgerResponse? Ledger { get;init; }
+    System.Boolean DryRun { get;init; }
+    System.Collections.Generic.IReadOnlyList<Acta.ActaNamespaceDeployment> Namespaces { get;init; }
+    System.Collections.Generic.IReadOnlyList<System.String> AppliedMigrations { get;init; }
 abstract class Acta.ActaException : System.Exception
     protected .ctor(System.String? message)
     protected .ctor(System.String? message, System.Exception? innerException)
@@ -157,7 +163,26 @@ sealed class Acta.ActaHost : System.IAsyncDisposable
     System.IServiceProvider Services { get; }
     System.Threading.Tasks.Task StopAsync(System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.ValueTask DisposeAsync()
+    static System.Threading.Tasks.Task<Acta.ActaDeployment> DeployAsync(System.Action<Acta.IActaBuilder> configure, System.Boolean force = false, System.Boolean dryRun = false, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configureServices = null, System.Threading.CancellationToken ct = default)
+    static System.Threading.Tasks.Task<Acta.ActaDeployment> MigrateAsync(System.Action<Acta.IActaBuilder> configure, System.Boolean force = false, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configureServices = null, System.Threading.CancellationToken ct = default)
     static System.Threading.Tasks.Task<Acta.ActaHost> StartAsync(System.Action<Acta.IActaBuilder> configure, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configureServices = null, System.Threading.CancellationToken ct = default)
+static class Acta.ActaHostExtensions
+    static System.Threading.Tasks.Task<Acta.ActaDeployment> DeployActaAsync(this Microsoft.Extensions.Hosting.IHost host, System.Boolean force = false, System.Boolean dryRun = false, System.Threading.CancellationToken ct = default)
+    static System.Threading.Tasks.Task<Acta.ActaDeployment> DeployActaAsync(this System.IServiceProvider services, System.Boolean force = false, System.Boolean dryRun = false, System.Threading.CancellationToken ct = default)
+    static System.Threading.Tasks.Task<Acta.ActaDeployment> MigrateActaAsync(this Microsoft.Extensions.Hosting.IHost host, System.Boolean force = false, System.Threading.CancellationToken ct = default)
+    static System.Threading.Tasks.Task<Acta.ActaDeployment> MigrateActaAsync(this System.IServiceProvider services, System.Boolean force = false, System.Threading.CancellationToken ct = default)
+sealed record Acta.ActaNamespaceDeployment
+    .ctor(System.String NamespaceName, System.String DeploymentVersion, System.String? EnvironmentName, System.String? CurrentDeploymentVersion, System.Boolean IsOlder, System.Collections.Generic.IReadOnlyList<System.String> Added, System.Collections.Generic.IReadOnlyList<System.String> Changed, System.Int32 Unchanged, System.Collections.Generic.IReadOnlyList<System.String> Undeclared, System.Collections.Generic.IReadOnlyList<System.String> Paused)
+    System.Boolean IsOlder { get;init; }
+    System.Collections.Generic.IReadOnlyList<System.String> Added { get;init; }
+    System.Collections.Generic.IReadOnlyList<System.String> Changed { get;init; }
+    System.Collections.Generic.IReadOnlyList<System.String> Paused { get;init; }
+    System.Collections.Generic.IReadOnlyList<System.String> Undeclared { get;init; }
+    System.Int32 Unchanged { get;init; }
+    System.String DeploymentVersion { get;init; }
+    System.String NamespaceName { get;init; }
+    System.String? CurrentDeploymentVersion { get;init; }
+    System.String? EnvironmentName { get;init; }
 static class Acta.ActaServiceCollectionExtensions
     static Microsoft.Extensions.DependencyInjection.IHealthChecksBuilder AddActaHealthChecks(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Nullable<Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus> failureStatus = null, System.Collections.Generic.IEnumerable<System.String>? tags = null)
     static Microsoft.Extensions.DependencyInjection.IServiceCollection AddActa(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Acta.IActaBuilder> configure)

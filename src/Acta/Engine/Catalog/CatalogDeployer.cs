@@ -43,21 +43,33 @@ internal sealed class CatalogDeployer(
     /// </summary>
     public async Task DeployUnrecordedAsync(CancellationToken ct)
     {
-        var refused = (await DeployAsync(recorded: false, force: false, dryRun: false, ct)).Namespaces.Where(d => d.Refused).ToList();
-        if (refused.Count > 0)
+        var (_, namespaces) = await DeployAsync(recorded: false, force: false, dryRun: false, ct);
+        ThrowIfRefused(namespaces);
+    }
+
+    /// <summary>
+    /// Throws <see cref="ContractDriftException"/> when any namespace in <paramref name="namespaces"/> was refused
+    /// by <see cref="ContractDriftMode.Fail"/>.
+    /// </summary>
+    internal static void ThrowIfRefused(IReadOnlyList<NamespaceDeployment> namespaces)
+    {
+        var refused = namespaces.Where(d => d.Refused).ToList();
+        if (refused.Count == 0)
         {
-            var jobs = refused.Select(d =>
-                $"namespace '{d.NamespaceName}' for: "
-                + string.Join(
-                    ", ",
-                    d.PayloadDrifts.Select(p => p.JobName).Union(d.NameDrifts.Where(n => n.RemovalProven).Select(n => n.JobName))
-                )
-            );
-            throw new ContractDriftException(
-                $"Contract drift in {string.Join("; ", jobs)}: a payload contract changed or a durable name was removed. "
-                    + "The deploy is refused because ContractDriftMode is Fail; nothing was written."
-            );
+            return;
         }
+
+        var jobs = refused.Select(d =>
+            $"namespace '{d.NamespaceName}' for: "
+            + string.Join(
+                ", ",
+                d.PayloadDrifts.Select(p => p.JobName).Union(d.NameDrifts.Where(n => n.RemovalProven).Select(n => n.JobName))
+            )
+        );
+        throw new ContractDriftException(
+            $"Contract drift in {string.Join("; ", jobs)}: a payload contract changed or a durable name was removed. "
+                + "The deploy is refused because ContractDriftMode is Fail; nothing was written."
+        );
     }
 
     private async Task<(GetLedgerResponse? Ledger, IReadOnlyList<NamespaceDeployment> Namespaces)> DeployAsync(
@@ -75,7 +87,7 @@ internal sealed class CatalogDeployer(
             .Select(r => (Registration: r, Descriptors: CatalogRegistrar.CollectDescriptors(r, options.Value)))
             .ToList();
 
-        var (registered, deployed) = await session.RunInTransactionAsync(
+        var (registered, deployed, sameVersionChanges) = await session.RunInTransactionAsync(
             (transaction, token) => DeployOnceAsync(transaction, planned, version, recorded, force, token),
             attempt => Commits(attempt.Namespaces),
             ct
@@ -103,16 +115,33 @@ internal sealed class CatalogDeployer(
             }
         }
 
+        if (log.IsEnabled(LogLevel.Warning))
+        {
+            foreach (var change in sameVersionChanges)
+            {
+                var detail =
+                    $"version {change.Version}, added {change.AddedCount}, changed {change.ChangedCount}"
+                    + (change.SchedulesChanged ? ", schedules changed" : "");
+                ActaLog.DeployChangedAtSameVersion(log, change.NamespaceName, detail);
+            }
+        }
+
         return (registered.Ledger, deployed);
 
         bool Commits(IReadOnlyList<NamespaceDeployment> results) => !dryRun && !results.Any(d => d.Refused);
     }
 
+    private sealed record SameVersionChange(string NamespaceName, string Version, int AddedCount, int ChangedCount, bool SchedulesChanged);
+
     /// <summary>
     /// One attempt. The ledger comes first and its name is checked before anything else is written; the next statement
     /// takes every namespace's schedule lock, so two deploys that share a namespace run one after the other.
     /// </summary>
-    private async Task<(RegisterLedgerResponse Ledger, IReadOnlyList<NamespaceDeployment> Namespaces)> DeployOnceAsync(
+    private async Task<(
+        RegisterLedgerResponse Ledger,
+        IReadOnlyList<NamespaceDeployment> Namespaces,
+        IReadOnlyList<SameVersionChange> SameVersionChanges
+    )> DeployOnceAsync(
         DbTransaction transaction,
         List<(WorkerRegistration Registration, ImmutableArray<JobDescriptor> Descriptors)> planned,
         string version,
@@ -128,7 +157,7 @@ internal sealed class CatalogDeployer(
         registry.Check(registered.Ledger);
         if (planned.Count == 0)
         {
-            return (registered, []);
+            return (registered, [], []);
         }
 
         var environment = options.Value.EnvironmentName;
@@ -143,13 +172,14 @@ internal sealed class CatalogDeployer(
         var nowUtc = await clock.GetUtcNowAsync(transaction, ct);
 
         var results = new List<NamespaceDeployment>(planned.Count);
+        var sameVersionChanges = new List<SameVersionChange>();
         foreach (var (registration, descriptors) in planned)
         {
             var ns = registration.NamespaceName;
             var start = started[ns];
             if (!recorded && start.CurrentDeploymentVersion is { } deployedVersion)
             {
-                if (!string.Equals(deployedVersion, version, StringComparison.Ordinal) && log.IsEnabled(LogLevel.Information))
+                if (!string.Equals(deployedVersion, version, StringComparison.Ordinal) && log.IsEnabled(LogLevel.Warning))
                 {
                     var detail = $"version {deployedVersion}";
                     ActaLog.StartupDeploySkipped(log, ns, detail);
@@ -163,7 +193,7 @@ internal sealed class CatalogDeployer(
                 continue;
             }
 
-            var (definitions, undeclared, payloadDrifts, nameDrifts, paused) = await registrar.RegisterAsync(
+            var (definitions, undeclared, payloadDrifts, nameDrifts, paused, schedulesChanged) = await registrar.RegisterAsync(
                 registration,
                 start.NamespaceId,
                 descriptors,
@@ -172,6 +202,14 @@ internal sealed class CatalogDeployer(
                 transaction,
                 ct
             );
+            if (
+                recorded
+                && string.Equals(start.CurrentDeploymentVersion, version, StringComparison.Ordinal)
+                && (definitions.Added.Count > 0 || definitions.Changed.Count > 0 || schedulesChanged)
+            )
+            {
+                sameVersionChanges.Add(new(ns, version, definitions.Added.Count, definitions.Changed.Count, schedulesChanged));
+            }
             await deployments.RecordDeploymentAsync(
                 new(
                     transaction,
@@ -206,6 +244,6 @@ internal sealed class CatalogDeployer(
             );
         }
 
-        return (registered, results);
+        return (registered, results, sameVersionChanges);
     }
 }
