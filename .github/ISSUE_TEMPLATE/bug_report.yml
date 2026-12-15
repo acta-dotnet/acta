@@ -1,0 +1,69 @@
+name: Bug report
+description: Acta does something other than what its guide says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Your AI assistant can fill this in: the prompt is at [useacta.net/support](https://useacta.net/support#ask-ai).
+        Leave out secrets, connection strings and customer data. This page is public.
+        For a security problem, use the [private form](https://github.com/acta-dotnet/acta/security/advisories/new) instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Include the exception or the log lines, if there are any.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: The smallest example that shows it
+      description: A handler, its registration and the call that starts it are usually enough.
+      render: csharp
+    validations:
+      required: true
+  - type: input
+    id: acta-version
+    attributes:
+      label: Acta version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: dotnet-version
+    attributes:
+      label: .NET version
+      placeholder: 10.0
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      options:
+        - PostgreSQL
+        - SQL Server
+        - SQLite
+        - CockroachDB
+        - YugabyteDB
+    validations:
+      required: true
+  - type: input
+    id: database-version
+    attributes:
+      label: Database version
+    validations:
+      required: true
+  - type: textarea
+    id: explain
+    attributes:
+      label: Output of `jobs explain`
+      description: For a job that is stuck or failed, run `jobs explain <job-ref> --json` through your app. Remove anything private.
+      render: json

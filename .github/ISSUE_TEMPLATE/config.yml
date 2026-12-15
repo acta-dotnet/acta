@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Get help with Acta
+    url: https://useacta.net/support#ask-ai
+    about: For a question, ask your AI assistant first. This page has the prompt to paste.
+  - name: Report a security problem
+    url: https://github.com/acta-dotnet/acta/security/advisories/new
+    about: Report it privately. Please do not open a public issue.
