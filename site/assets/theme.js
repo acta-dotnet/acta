@@ -1,5 +1,5 @@
 // Every page loads this in its head: it sets the theme before the first paint, then wires the theme button, the
-// small-screen menu, the copy buttons that name what they copy, and December's snow.
+// small-screen menu, the copy buttons that name what they copy, the place in an article, and December's snow.
 (() => {
   const root = document.documentElement;
   const stored = (key) => {
@@ -72,8 +72,26 @@
       });
     }
 
+    const contents = document.querySelector('.article > .contents');
+    if (contents) follow(contents);
     if (season) snow();
   });
+
+  // An article's contents mark the section on the screen.
+  function follow(contents) {
+    const links = [...contents.querySelectorAll('a')];
+    const sections = links.map((link) => document.getElementById(link.hash.slice(1)));
+    let asked = 0;
+    const mark = () => {
+      asked = 0;
+      // The last section can be too short to reach the line, so it is marked once the article's end is on the screen.
+      const ended = contents.parentElement.getBoundingClientRect().bottom <= innerHeight;
+      const at = ended ? links.length - 1 : sections.findLastIndex((section) => section.getBoundingClientRect().top < innerHeight * 0.35);
+      links.forEach((link, i) => (i === at ? link.setAttribute('aria-current', 'location') : link.removeAttribute('aria-current')));
+    };
+    for (const event of ['scroll', 'resize']) addEventListener(event, () => (asked ||= requestAnimationFrame(mark)), { passive: true });
+    mark();
+  }
 
   function snow() {
     const calm = matchMedia('(prefers-reduced-motion: reduce)');

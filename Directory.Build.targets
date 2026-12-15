@@ -11,7 +11,7 @@
        reading it inside a package knows which Acta it describes. -->
   <PropertyGroup>
     <_LlmsTxt>$(MSBuildThisFileDirectory)llms.txt</_LlmsTxt>
-    <BeforePack>$(BeforePack);PackLlmsTxt</BeforePack>
+    <BeforePack>$(BeforePack);PackLlmsTxt;PackReadme</BeforePack>
   </PropertyGroup>
   <UsingTask
     TaskName="WriteStampedLlmsTxt"
@@ -50,6 +50,32 @@
     <WriteStampedLlmsTxt Stamp="$(_LlmsTxtStamp)." SourceFile="$(_LlmsTxt)" DestinationFile="$(_PackedLlmsTxt)" />
     <ItemGroup>
       <None Include="$(_PackedLlmsTxt)" Pack="true" PackagePath="\" Visible="false" />
+    </ItemGroup>
+  </Target>
+
+  <!-- nuget.org prints HTML as text, so the packed README leaves out the lines that centre its top on GitHub. -->
+  <UsingTask TaskName="WriteReadme" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SourceFile ParameterType="System.String" Required="true" />
+      <DestinationFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+        var lines = File.ReadLines(SourceFile).Where(line => !line.StartsWith("<", StringComparison.Ordinal));
+        Directory.CreateDirectory(Path.GetDirectoryName(DestinationFile));
+        File.WriteAllLines(DestinationFile, lines.SkipWhile(string.IsNullOrWhiteSpace));
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+  <Target Name="PackReadme">
+    <PropertyGroup>
+      <_PackedReadme>$([MSBuild]::NormalizePath('$(ProjectDir)', '$(IntermediateOutputPath)', 'README.md'))</_PackedReadme>
+    </PropertyGroup>
+    <WriteReadme SourceFile="$(MSBuildThisFileDirectory)README.md" DestinationFile="$(_PackedReadme)" />
+    <ItemGroup>
+      <None Include="$(_PackedReadme)" Pack="true" PackagePath="\" Visible="false" />
     </ItemGroup>
   </Target>
 

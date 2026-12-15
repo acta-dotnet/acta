@@ -113,6 +113,6 @@ public sealed class DocSampleDriftTests
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(["deliver-webhook", "ship-order"], names);
+        Assert.Equal(["deliver-webhook", "fulfill-order", "ship-order"], names);
     }
 }

@@ -29,10 +29,11 @@ internal sealed partial class LearnPages
                   <h1>{_text.Inline(tutorial.Title, tutorial.Dir)}</h1>
                   <p class="lede">{_text.Inline(tutorial.Lede, tutorial.Dir)}</p>
                   <p class="byline">{Esc(tutorial.Byline)}</p>
+                  <img class="head-picture" src="/assets/pictures/{tutorial.Name}.svg" alt="" />
                 </header>
                 <article class="article">
             {opening}{UnderOpening(tutorial, opening + parts)}      <nav class="contents" aria-labelledby="contents-title">
-                    <h2 id="contents-title">In this article</h2>
+                    <h2 id="contents-title">In this tutorial</h2>
                     <ol>{contents}</ol>
                   </nav>
             {parts}<div class="source-link"><p><a href="{Repository}/tree/main/{tutorial.Dir}">View complete source on GitHub</a></p>

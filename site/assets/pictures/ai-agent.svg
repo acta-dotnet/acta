@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="59 17 246 252">
+  <!-- The white outline keeps the dark lines visible on a dark page. -->
+  <filter id="o" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 14 -1"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <g filter="url(#o)">
+    <path d="M262 78A108 108 0 1 0 288 146" fill="none" stroke="#1f7a5e" stroke-width="11" stroke-linecap="round"/><path d="M268 34v48h-48" fill="none" stroke="#1f7a5e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M180 108V86" fill="none" stroke="#141414" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="180" cy="80" r="7" fill="#1f7a5e" stroke="#141414" stroke-width="3" stroke-linejoin="round"/><rect x="126" y="108" width="108" height="80" rx="20" fill="#cfeadd" stroke="#141414" stroke-width="3" stroke-linejoin="round"/><circle cx="158" cy="142" r="8" fill="#141414"/><circle cx="202" cy="142" r="8" fill="#141414"/><path d="M162 168h36" fill="none" stroke="#141414" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M126 138h-11v22h11M234 138h11v22h-11" fill="#1f7a5e" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+</svg>

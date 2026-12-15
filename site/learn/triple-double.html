@@ -42,6 +42,7 @@
         <a href="/learn" aria-current="true">Learn</a>
         <a href="/benchmark">Benchmark</a>
         <a href="/support">Support</a>
+        <a href="/share">Share</a>
       </nav>
       <div class="chrome-tools">
         <a class="icon-button" href="https://github.com/acta-dotnet/acta" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
@@ -57,6 +58,7 @@
             <a href="/learn" aria-current="true">Learn</a>
             <a href="/benchmark">Benchmark</a>
             <a href="/support">Support</a>
+            <a href="/share">Share</a>
           </nav>
         </details>
       </div>
@@ -69,6 +71,7 @@
       <h1>Survive a triple-double</h1>
       <p class="lede">Kill a worker in the middle of a job and watch another one finish it. A highlight clip, a push to a million phones and a record book entry each happen once.</p>
       <p class="byline">About 30 minutes · .NET 10 · embedded SQLite · no Docker</p>
+      <img class="head-picture" src="/assets/pictures/triple-double.svg" alt="" />
     </header>
     <article class="article">
 <figure class="listing"><figcaption><span class="file">Party.cs</span><button class="copy" type="button" aria-label="Copy Party.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> Acta;
@@ -102,7 +105,7 @@
 <p class="under-code"><a href="https://github.com/acta-dotnet/acta/tree/main/learn/tutorials/triple-double">View complete source on GitHub</a><span>Verified with every Acta release</span></p>
 <p class="ct-legend">The highlighted lines are where this code calls Acta. Point at anything with a dotted underline, or tap it, to see what it means.</p>
       <nav class="contents" aria-labelledby="contents-title">
-        <h2 id="contents-title">In this article</h2>
+        <h2 id="contents-title">In this tutorial</h2>
         <ol><li><a href="#one-job-with-three-steps">One job with three steps</a></li><li><a href="#kill-the-worker-between-two-steps">Kill the worker between two steps</a></li><li><a href="#kill-it-at-a-worse-moment-the-push-went-out-and-its-row-did-not">Kill it at a worse moment: the push went out, and its row did not</a></li><li><a href="#run-it">Run it</a></li><li><a href="#what-acta-promises-here-and-what-stays-yours">What Acta promises here, and what stays yours</a></li><li><a href="#build-it-yourself-in-an-empty-folder">Build it yourself in an empty folder</a></li><li><a href="#from-this-program-to-your-application">From this program to your application</a></li><li><a href="#where-to-go-next">Where to go next</a></li></ol>
       </nav>
 <section id="one-job-with-three-steps" aria-labelledby="one-job-with-three-steps-title">
@@ -268,7 +271,7 @@ The worker didn't make it. The party did.</code></pre></figure>
 <span class="f">cd</span> TripleDouble
 <span class="f">dotnet</span> add package Acta.Sqlite <span class="k">--prerelease</span></code></pre></figure>
 <p>Create <code>Party.cs</code> with the handler from the top of this page. Then replace <code>Program.cs</code> with the rest of the program. You can paste it without studying it: it starts the two workers of each game, holds the two kill points, and stands in for the video service, the push provider and the record book.</p>
-<details class="fold"><summary><b>Program.cs</b><span>132 lines. Open it to read it or copy it.</span></summary>
+<details class="fold"><summary><b>Program.cs</b><span>138 lines. Open it to read it or copy it.</span></summary>
 <figure class="listing"><figcaption><span class="file">Program.cs</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> System.Diagnostics;
 <span class="k">using</span> Acta;
 <span class="k">using</span> Acta.Sqlite;
@@ -285,7 +288,13 @@ The worker didn't make it. The party did.</code></pre></figure>
     <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> acta = <span class="k">await</span> <span class="t">ActaHost</span>.<span class="f">OpenSqliteAsync</span>(
         run.Database,
         j =&gt; j.<span class="f">AddWorker</span>&lt;<span class="t">TripleDoubleJobs</span>&gt;(),
-        services =&gt; services.<span class="f">AddSingleton</span>(run).<span class="f">AddSingleton</span>&lt;<span class="t">HighlightStudio</span>&gt;().<span class="f">AddSingleton</span>&lt;<span class="t">FanPushGateway</span>&gt;().<span class="f">AddSingleton</span>&lt;<span class="t">RecordBook</span>&gt;()
+        services =&gt;
+        {
+            services.<span class="f">AddSingleton</span>(run);
+            services.<span class="f">AddSingleton</span>&lt;<span class="t">HighlightStudio</span>&gt;();
+            services.<span class="f">AddSingleton</span>&lt;<span class="t">FanPushGateway</span>&gt;();
+            services.<span class="f">AddSingleton</span>&lt;<span class="t">RecordBook</span>&gt;();
+        }
     );
 
     <span class="c">// The game's id is the idempotency key, so worker 2's enqueue finds the job that worker 1 made.</span>
@@ -461,6 +470,7 @@ The worker didn't make it. The party did.</code></pre></figure>
           <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
           <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
           <a href="/support">Support Acta</a>
+          <a href="/share">Share Acta</a>
           <a class="footer-source" href="https://github.com/acta-dotnet/acta"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg>Source on GitHub</a>
         </nav>
       </div>

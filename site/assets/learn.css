@@ -1,8 +1,7 @@
 /* Learn: the index, a how-to, and a tutorial. Colours, type and panels come from site.css. */
 
 /* ---- the index ---- */
-.learn-head { padding-block: clamp(2rem, 5vw, 3.5rem) 0; }
-.learn-head h1 { max-width: none; font-size: clamp(2.2rem, 4.5vw, 3.8rem); }
+.learn-head h1 { max-width: none; }
 
 /* The four parts of Learn: titled paragraphs on a rule, as the site's facts are. */
 .doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 3rem; padding-block: 3rem 0; }
@@ -131,20 +130,21 @@ a.door:hover h2 { color: var(--link); }
 .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .status.checked { background: var(--wash); color: var(--link); }
 .status.proven { background: var(--run-wash); color: var(--run); }
-.program { text-decoration: none; }
-.program code { color: var(--subtle); font-size: .8rem; }
-.program:hover code { color: var(--link); }
+.program { color: var(--subtle); text-decoration: none; }
+.program code { color: inherit; font-size: .8rem; }
+.program:hover { color: var(--link); }
 
 .howto-body { display: grid; grid-template-columns: minmax(0, 1fr) 16.5rem; gap: 3.5rem; align-items: start; padding-block: 2.6rem 4rem; }
 .howto { min-width: 0; }
-.howto :is(p, li) { font-size: 1.03rem; line-height: 1.7; }
-.howto p { max-width: 46rem; margin-bottom: 1rem; }
-.howto .plain { max-width: 46rem; margin-bottom: 1.1rem; padding-left: 1.2rem; }
-.howto .plain li { margin-bottom: .4rem; }
-.step { margin-bottom: 2.8rem; }
-/* A step's number is one line tall and stands at the top of its heading, so the circle is level with the capitals of
-   the heading's first line and nothing below it moves when a font arrives. */
-.step h2 { display: flex; align-items: flex-start; gap: .8rem; max-width: none; margin-bottom: .8rem; font-size: clamp(1.4rem, 2.2vw, 1.75rem); line-height: 1.2; }
+.howto :is(p, li) { font-size: 1.03rem; line-height: 1.72; }
+.howto p { max-width: 68ch; margin-bottom: 1rem; }
+.howto .plain { max-width: 68ch; margin-bottom: 1.1rem; padding-left: 1.2rem; }
+.howto .plain li { margin-bottom: .45rem; }
+.howto :is(p, li) code { overflow-wrap: anywhere; }
+.step { margin-bottom: 2.6rem; }
+.step + .step { padding-top: 2rem; border-top: 1px solid var(--outline); }
+/* A step's number is one line tall and stands beside the heading's title. */
+.step h2 { display: flex; align-items: center; gap: .8rem; max-width: none; margin-bottom: .9rem; font-size: clamp(1.4rem, 2.2vw, 1.75rem); line-height: 1.2; }
 .step-n { flex: none; display: inline-grid; place-items: center; width: 2.3em; height: 2.3em; border-radius: 50%; background: var(--disc); color: var(--disc-ink); font: 500 .5em/1 var(--mono); letter-spacing: 0; }
 .plain-step h2 { padding-top: 1.7rem; border-top: 1px solid var(--outline); }
 /* A lab's notes: one line that opens in place. */
@@ -158,14 +158,16 @@ a.door:hover h2 { color: var(--link); }
 .howto .data-table td { font-size: .95rem; }
 
 /* A listing: a code panel whose tab names the file. */
-.listing { margin: 1.2rem 0 1.5rem; border: 1px solid var(--outline); border-radius: var(--r-panel); background: var(--code-bg); color: var(--ink); overflow: hidden; }
+.listing { margin: 1.2rem 0 1.5rem; border: 1px solid var(--outline); border-radius: var(--r-panel); background: var(--code-bg); box-shadow: 0 10px 28px -22px rgb(0 0 0 / .45); color: var(--ink); overflow: hidden; }
 .listing figcaption { display: flex; align-items: center; gap: .7rem; min-height: 42px; padding: 5px 10px 5px 16px; border-bottom: 1px solid var(--outline); background: var(--tint); color: var(--subtle); font-size: .8125rem; }
 .listing .file { color: var(--muted); }
 .listing .copy { margin-left: auto; text-decoration: none; }
 .listing .copy + .copy { margin-left: 0; }
-.listing.output pre { color: var(--muted); }
+.listing.output pre { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The lines a how-to is about: a band across the listing, with a bar at its left edge. */
 .hl { display: inline-block; min-width: calc(100% + 32px); margin: 0 -16px; padding: 0 16px; background: var(--wash); box-shadow: inset 3px 0 0 var(--accent); }
+.article .listing pre { padding: 15px 14px; font-size: .76rem; line-height: 1.65; }
+.article .listing .hl { min-width: calc(100% + 28px); margin: 0 -14px; padding: 0 14px; }
 
 .howto .proof { padding: .75rem 1rem; border-left: 2px solid var(--accent); background: var(--wash-soft); color: var(--muted); font-size: .95rem; }
 .howto .proof.proven { border-left-color: var(--run); background: var(--run-wash); }
@@ -187,12 +189,12 @@ a.door:hover h2 { color: var(--link); }
 .source-link { padding-top: 1.7rem; border-top: 1px solid var(--outline); }
 
 /* The topic's list beside the how-to. */
-.howto-rail { position: sticky; top: calc(var(--header) + 1.5rem); max-height: calc(100vh - var(--header) - 3rem); overflow-y: auto; padding-left: 1.4rem; border-left: 1px solid var(--outline); font-size: .9rem; }
-.rail-head { margin-bottom: .8rem; font-size: 1.05rem; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; }
+.howto-rail { position: sticky; top: calc(var(--header) + 1.4rem); max-height: calc(100vh - var(--header) - 2.4rem); overflow-y: auto; padding: .15rem 0 .8rem 1.35rem; border-left: 1px solid var(--outline); font-size: .84rem; }
+.rail-head { margin-bottom: .75rem; font-size: .98rem; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; }
 .rail-head a { color: var(--ink); text-decoration: none; }
 .rail-head a:hover { color: var(--link); }
-.howto-rail ol { margin-bottom: 1.3rem; padding: 0; list-style: none; }
-.howto-rail li a { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: .3rem; padding: .3rem 0; color: var(--muted); line-height: 1.4; text-decoration: none; }
+.howto-rail ol { margin-bottom: 1.2rem; padding: 0; list-style: none; }
+.howto-rail li a { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: .3rem; padding: .24rem 0; color: var(--muted); line-height: 1.38; text-decoration: none; }
 .howto-rail li a:hover { color: var(--link); }
 .howto-rail li[aria-current] a { color: var(--ink); font-weight: 700; }
 .rail-n { padding-top: .12rem; color: var(--subtle); font: 400 .72rem var(--mono); }
@@ -203,48 +205,84 @@ a.door:hover h2 { color: var(--link); }
 .rail-turn a { text-decoration: none; }
 .rail-turn a:hover { text-decoration: underline; }
 
-/* ---- a tutorial ---- */
-/* The article keeps the frame's left edge, so the title and every part share it: code takes the column, prose keeps a
-   readable measure. */
-.article { width: min(var(--frame), 100% - 2 * var(--gutter)); margin-inline: auto; padding-bottom: 4rem; }
+/* ---- a tutorial, an article ---- */
+/* It keeps the frame, and the title, prose, code and pictures share one column in it: both edges line up from the
+   title to the end. */
+.article { width: min(var(--frame), 100% - 2 * var(--gutter)); margin: 1.6rem auto 0; padding-bottom: 4rem; }
+.page-head:has(+ .article) h1 { margin-top: 1.5rem; }
+.page-head:has(+ .article) .lede { max-width: none; margin-top: 1.75rem; color: var(--ink); font-size: clamp(1.2rem, 1.8vw, 1.375rem); line-height: 1.5; letter-spacing: -.02em; }
 .byline { margin-top: 1.1rem; color: var(--subtle); font: 400 .72rem/1.65 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
-.contents { max-width: 50rem; margin: 2.4rem 0 1rem; padding: 1.2rem 1.4rem; border: 1px solid var(--outline); border-radius: var(--r-panel); background: var(--surface); }
-.article .contents h2 { margin: 0 0 .8rem; font-size: 1.05rem; letter-spacing: -.02em; }
-.contents ol { padding-left: 1.6rem; columns: 2; column-gap: 2.2rem; }
-.article .contents li { margin-bottom: .35rem; break-inside: avoid; font-size: .9rem; line-height: 1.4; }
+.byline.is-chips { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1.25rem; letter-spacing: 0; text-transform: none; }
+.byline-chip { display: inline-flex; align-items: center; padding: .26rem .62rem; border: 1px solid var(--outline); border-radius: var(--r-pill); background: var(--tint); color: var(--muted); font: 500 .72rem/1.2 var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+.byline-chip:first-child { border-color: color-mix(in srgb, var(--accent) 45%, var(--outline)); background: var(--pale); color: var(--link); font-weight: 600; }
+.contents { margin: 1.6rem 0 1rem; padding: 1.2rem 1.4rem; border: 1px solid var(--outline); border-radius: var(--r-panel); background: var(--surface); }
+.article .contents h2 { margin: 0 0 .75rem; font-size: 1.02rem; letter-spacing: -.02em; }
+.contents :is(ol, ul) { padding-left: 1.6rem; columns: 2; column-gap: 2.2rem; }
+.contents ul { padding-left: 0; list-style: none; }
+.article .contents li { margin-bottom: .3rem; break-inside: avoid; font-size: .86rem; line-height: 1.38; }
 .contents li::marker { color: var(--subtle); font: 400 .72rem var(--mono); }
 .contents a { color: var(--muted); text-decoration: none; }
 .contents a:hover { color: var(--link); }
-/* Where the screen has room beside the frame, the list stands in the left margin and follows the reader. The code
-   keeps its whole width. */
-@media (min-width: 1840px) {
+/* Where there is room, the contents stand beside the text and follow the reader: a green mark at their edge stands
+   beside the section on the screen (assets/theme.js). */
+.head-picture { display: none; }
+@media (min-width: 1041px) {
+  /* One picture a page, above the contents. It carries its own white outline, so it needs no ground in either theme. */
+  .page-head { position: relative; }
+  .head-picture { position: absolute; right: 0; bottom: .4rem; display: block; width: 14rem; height: 12.25rem; object-fit: contain; }
+  .article { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; column-gap: 3rem; }
+  .article > * { grid-column: 1; min-width: 0; }
+  .page-head:has(+ .article) .lede { max-width: calc(100% - 17rem); }
   .article > .contents {
-    float: left; position: sticky; top: calc(var(--header) + 1.5rem); width: 14rem; max-height: calc(100vh - var(--header) - 3rem);
-    margin: 1.4rem 0 0 calc(-14rem - var(--gutter)); padding: .2rem 1.4rem .2rem 0; overflow-y: auto;
-    border: 0; border-right: 1px solid var(--outline); border-radius: 0; background: none;
+    grid-area: 1 / 2 / span 99; align-self: start; position: sticky; top: calc(var(--header) + 1.4rem); max-height: calc(100vh - var(--header) - 2.4rem);
+    margin: 0; padding: .2rem 0 .8rem 1.15rem; overflow-y: auto; border: 0; border-radius: 0;
+    background: none; box-shadow: inset 1px 0 var(--outline);
   }
-  .contents ol { columns: 1; }
+  .article > .contents h2 { margin: 0 0 .7rem; color: var(--subtle); font: 500 .74rem/1.2 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+  .article > .contents li { margin-bottom: .28rem; font-size: .82rem; line-height: 1.38; }
+  .contents :is(ol, ul) { columns: 1; }
+  .contents a[aria-current] { color: var(--link); font-weight: 700; }
+  .contents li { position: relative; }
+  .contents li:has([aria-current])::before { content: ""; position: absolute; inset-block: -.1rem; left: -1.15rem; width: 2px; background: var(--accent); }
+  .contents ol li:has([aria-current])::before { left: -2.75rem; }
 }
-.article section { padding-top: 1.4rem; }
-.article h2 { max-width: none; margin: 2.2rem 0 1rem; font-size: clamp(1.6rem, 3vw, 2.05rem); line-height: 1.15; }
-.article section > h2 { display: flex; align-items: flex-start; gap: .8rem; }
-.article h3 { margin: 1.8rem 0 .6rem; font-size: 1.25rem; }
-.article :is(p, li) { font-size: 1.05rem; line-height: 1.75; }
-.article p { max-width: 50rem; margin-bottom: 1.15rem; }
+.article section { margin-top: 2.8rem; padding-top: 2.2rem; border-top: 1px solid var(--outline); }
+.article section:first-of-type { margin-top: 1.8rem; }
+.article h2 { max-width: none; margin: 2.9rem 0 1.4rem; font-size: clamp(1.6rem, 3vw, 2.05rem); line-height: 1.15; }
+.article section > h2 { display: flex; align-items: center; gap: .8rem; margin-top: 0; margin-bottom: 1.25rem; }
+.article .essay h2 { padding-top: 2.2rem; border-top: 1px solid var(--outline); }
+.article h3 { max-width: 68ch; margin: 2.4rem 0 .85rem; font-size: 1.22rem; }
+.article :is(p, li) { font-size: 1.04rem; line-height: 1.74; }
+.article p { max-width: 68ch; margin-bottom: 1.15rem; }
 /* A long name in the prose breaks where the line ends, so no part of a tutorial widens a phone's page. */
 .article :is(p, li) code { overflow-wrap: anywhere; }
-.article .plain { max-width: 50rem; margin-bottom: 1.2rem; padding-left: 1.2rem; }
+.article .plain { max-width: 68ch; margin-bottom: 1.15rem; padding-left: 1.2rem; }
 .article .plain li { margin-bottom: .5rem; }
+/* "Where to go next" as a 2-column card grid on tutorials. */
+#where-to-go-next ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; max-width: none; padding-left: 0; list-style: none; }
+#where-to-go-next ul li { margin: 0; padding: .85rem 1rem; border: 1px solid var(--outline); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: .92rem; line-height: 1.48; transition: border-color .14s, transform .14s, box-shadow .14s; }
+#where-to-go-next ul li:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 8px 20px -16px rgb(0 0 0 / .35); }
+#where-to-go-next ul li a { display: block; margin-bottom: .2rem; color: var(--ink); font-weight: 700; text-decoration: none; }
+#where-to-go-next ul li a:hover { color: var(--link); }
+#where-to-go-next .next-desc { display: block; }
+@media (max-width: 720px) {
+  #where-to-go-next ul { grid-template-columns: 1fr; }
+}
 /* A tutorial's drawing of its run stands at the width that makes its step names the size of a listing's code. */
 .article .drawing { display: block; width: 22.4rem; max-width: 100%; margin: 1.7rem 0 1.6rem; }
+.article .next-links { max-width: none; }
+.article .next-links + p { margin-top: 1.4rem; }
+.article .shot { margin: 1.6rem 0 1.8rem; }
+.article .shot img { width: 100%; height: auto; border: 1px solid var(--outline); border-radius: var(--r-panel); }
+.article .shot figcaption { margin-top: .6rem; color: var(--muted); font-size: .9rem; line-height: 1.55; }
 .article .fold { margin: 1.6rem 0 1.8rem; border-top: 1px solid var(--outline); }
 .article .fold[open] { padding-bottom: .2rem; }
 .article .source-link { margin-top: 2.6rem; }
 
 /* What a reader may do beside the page's main line. */
-.callout { max-width: 56rem; margin: 1.8rem 0; padding: 1.1rem 1.3rem; border-left: 2px solid var(--accent); border-radius: 0 var(--r-panel) var(--r-panel) 0; background: var(--tint); color: var(--muted); }
-.article .callout h3 { margin: 0 0 .5rem; color: var(--ink); font-size: 1.1rem; }
-.article .callout p { margin-bottom: .7rem; font-size: .98rem; }
+.callout { margin: 1.8rem 0; padding: 1.35rem 1.5rem; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--outline)); border-left: 3.5px solid var(--accent); border-radius: var(--r-panel); background: color-mix(in srgb, var(--pale) 35%, var(--surface)); color: var(--muted); }
+.article .callout h3 { max-width: none; margin: 0 0 .5rem; color: var(--ink); font-size: 1.1rem; }
+.article .callout p { margin-bottom: .75rem; font-size: .96rem; }
 .article .callout > :last-child { margin-bottom: 0; }
 /* What a query returns, as a result grid: column names as the query gives them, every value on one line. */
 .callout .table-scroll { margin: .9rem 0 1.1rem; }
@@ -252,9 +290,9 @@ a.door:hover h2 { color: var(--link); }
 .callout .data-table :is(th, td) { min-width: 0; padding: .5rem 1.8rem .5rem 0; font: 400 .84rem var(--mono); letter-spacing: 0; text-transform: none; white-space: nowrap; }
 
 /* Under a tutorial's opening code: where the whole program is, then what the marks in the listings mean. */
-.article .under-code { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.4rem; margin-bottom: .7rem; font-size: .95rem; }
+.article .under-code { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.4rem; max-width: none; margin-bottom: .7rem; font-size: .92rem; }
 .under-code span { color: var(--subtle); font-size: .88rem; }
-.under-code + .ct-legend { margin-bottom: 0; }
+.under-code + .ct-legend { max-width: none; margin-bottom: 0; font-size: .9rem; }
 
 @media (max-width: 1040px) {
   .howto-body { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
@@ -268,7 +306,7 @@ a.door:hover h2 { color: var(--link); }
   .entry-marks { grid-column: 2; padding-top: .3rem; }
   .ask-results > a, .next-links li, .choice-list li { grid-template-columns: minmax(0, 1fr); }
   .r-sec { text-align: left; }
-  .contents ol { columns: 1; }
+  .contents :is(ol, ul) { columns: 1; }
   .howto-find { flex: 1 1 100%; }
   .howto-find input { flex: 1; width: auto; }
 }

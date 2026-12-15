@@ -196,14 +196,10 @@
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
-  <!-- Pack the repo README into every library so nuget.org renders a description tab. The metadata
-       and the packed file are gated on the same condition so they cannot drift into an NU5039. -->
-  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)README.md')">
+  <!-- The repo README goes into every library, so nuget.org renders a description tab. PackReadme writes the packed copy. -->
+  <PropertyGroup>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)README.md')">
-    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
-  </ItemGroup>
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)src\package-icon.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>

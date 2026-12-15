@@ -6,7 +6,7 @@
   <title>Learn Acta · build a report service that survives a crash · Acta</title>
   <meta name="description" content="A first-time Acta tutorial for .NET developers. Build a small ASP.NET Core report service on embedded SQLite, watch a job retry, record progress with steps, kill the process, and see the same job finish after a restart." />
   <link rel="canonical" href="https://useacta.net/learn/first-project" />
-  <meta name="theme-color" content="#0B0E15" />
+  <meta name="theme-color" content="#ffffff" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="Learn Acta · build a report service that survives a crash" />
@@ -20,134 +20,61 @@
   <meta name="twitter:creator" content="@markovoncina" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-700.woff" as="font" type="font/woff" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <style>
-    /* Self-hosted latin subsets of the three families, preloaded and served immutable (see _headers),
-       so a reload paints them from cache with no swap and a first visit swaps them in as they land.
-       Fraunces and Plex Sans are variable files. */
-    @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/fraunces-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "Fraunces"; font-style: italic; font-weight: 400 500; font-display: swap; src: url(/assets/fonts/fraunces-italic-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-  </style>
   <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="stylesheet" href="/assets/learn.css" />
   <script src="/assets/theme.js"></script>
-  <style>
-    /* ---- long-form article ---- */
-    /* The same frame as every other page (.wrap), so the title and every section share one left edge: code,
-       figures, and screenshots take the full column, while prose keeps a readable measure. */
-    .article { max-width: 1328px; margin: 0 auto; padding: 0 var(--page-gutter) 2rem; }
-    .article p, .article ul.plain { max-width: 50rem; }
-    .byline { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin: 1.1rem 0 0; }
-
-    .contents { max-width: 50rem; margin: 2.4rem 0 1rem; padding: 1.2rem 1.4rem; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r-panel); }
-    .article .contents h2 { font-family: var(--mono); line-height: 1.4; font-size: 0.72rem; font-weight: 400; letter-spacing: 0.18em; text-transform: uppercase; color: var(--faint); margin: 0 0 0.8rem; }
-    .contents ol { margin: 0; padding-left: 1.4rem; columns: 2; column-gap: 2.2rem; font-size: 0.95rem; }
-    .contents li { margin: 0 0 0.35rem; break-inside: avoid; color: var(--faint); }
-    .contents a { color: var(--text); text-decoration: none; }
-    .contents a:hover { color: var(--verdi); text-decoration: underline; }
-    @media (max-width: 640px) { .contents ol { columns: 1; } }
-
-    /* The contents never shape the page. Where the screen has room beside the frame they become a rail in the left
-       margin that follows the reader; the article keeps the frame it has without them. */
-    @media (min-width: 1840px) {
-      .article > .contents {
-        float: left; width: 14rem; max-width: none; margin: 1.4rem 0 0 calc(-14rem - var(--page-gutter));
-        position: sticky; top: 4.2rem; max-height: calc(100vh - 5.5rem); overflow-y: auto;
-        background: none; border: 0; border-left: 1px solid var(--hair); border-radius: 0; padding: 0.2rem 0 0.2rem 1.2rem;
-      }
-      .contents ol { columns: 1; padding-left: 1.2rem; }
-    }
-
-    .article section { scroll-margin-top: 4rem; padding: 1.4rem 0 0; }
-    .article h2 {
-      font-size: clamp(1.6rem, 3vw, 2.05rem); line-height: 1.15;
-      margin: 2.2rem 0 1rem; max-width: none;
-    }
-    .article h3 { font-family: var(--serif); font-weight: 500; font-size: 1.25rem; margin: 1.8rem 0 0.6rem; }
-    .article p, .article li { font-size: 1.05rem; line-height: 1.75; }
-    .article p { margin: 0 0 1.15rem; }
-    .article p a, .article li a { color: var(--verdi); text-underline-offset: 3px; }
-    .article p a:hover, .article li a:hover { color: #6BE8C5; }
-    .article ul.plain { padding-left: 1.2rem; margin: 0 0 1.2rem; }
-    .article ul.plain li { margin: 0 0 0.5rem; }
-    .article strong { color: #fff; font-weight: 600; }
-
-    /* code listings: a panel whose tab names the file */
-    .listing { margin: 1.4rem 0 1.6rem; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r-panel); overflow: hidden; }
-    .listing figcaption {
-      display: flex; align-items: center; gap: 0.7rem; min-height: 2.6rem;
-      padding: 0.35rem 0.6rem 0.35rem 1.1rem; border-bottom: 1px solid var(--hair);
-      font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; color: var(--faint);
-    }
-    .listing figcaption::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--verdi); opacity: 0.8; }
-    .listing.output figcaption::before { background: var(--oxide); }
-    .listing figcaption .file { color: var(--text); letter-spacing: 0.02em; }
-    .listing figcaption .note { flex: 1; }
-    .listing .copy { margin-left: auto; min-height: 2rem; padding: 0.25rem 0.8rem; font-size: 0.68rem; }
-    .listing pre { padding: 1.1rem 1.2rem; font-size: 0.84rem; line-height: 1.65; }
-    .listing.output pre { color: #B9C4D4; }
-
-    .article .callout { max-width: 56rem; margin: 1.8rem 0; padding: 1.1rem 1.3rem; background: var(--panel-2); border-radius: 0 var(--r-panel) var(--r-panel) 0; }
-    .article .callout h3 { margin: 0 0 0.5rem; font-size: 1.1rem; }
-    .article .callout p { font-size: 0.98rem; margin: 0 0 0.7rem; }
-    .article .callout p:last-child { margin-bottom: 0; }
-
-    /* screenshots */
-    .shot { margin: 1.6rem 0 1.8rem; }
-    .shot a { display: block; border-radius: var(--r-panel); }
-    .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--hair); border-radius: var(--r-panel); }
-    .shot figcaption { margin-top: 0.6rem; font-size: 0.9rem; color: var(--muted); line-height: 1.55; }
-
-    .next-links { list-style: none; padding: 0; margin: 0 0 1.2rem; border-top: 1px solid var(--hair); }
-    .next-links li { padding: 0.9rem 0; border-bottom: 1px solid var(--hair-soft); font-size: 1rem; }
-    .next-links a { font-weight: 600; }
-    .next-links span { color: var(--muted); }
-
-    @media print {
-      body { font-size: 11pt; }
-      .article { max-width: none; padding: 0; }
-      .listing figcaption .file { color: #111; }
-      .listing, .callout, .shot { break-inside: avoid; }
-      .article strong { color: #000; }
-      .article p a::after { content: " (" attr(href) ")"; font-size: 0.85em; color: #555; }
-    }
-  </style>
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"TechArticle","headline":"Build a report service that survives a crash","description":"A first-time Acta tutorial: an ASP.NET Core report service on embedded SQLite with retries, durable steps, and crash recovery.","url":"https://useacta.net/learn/first-project","proficiencyLevel":"Beginner","inLanguage":"en","about":{"@type":"SoftwareSourceCode","name":"Acta","codeRepository":"https://github.com/acta-dotnet/acta"}}
   </script>
 </head>
 <body>
   <a class="skip-link" href="#content">Skip to content</a>
-  <div class="chrome">
+  <header class="chrome">
     <div class="wrap chrome-inner">
-    <a class="brand site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-    <span class="meta">Durable execution for .NET</span>
-    <nav aria-label="Primary links">
-      <a href="/start">Start</a>
-      <a href="/capabilities">Capabilities</a>
-      <a href="/benchmark">Benchmark</a>
-      <a href="/learn" aria-current="page">Learn</a>
-      <a href="/support">Support</a>
-      <a href="https://github.com/acta-dotnet/acta" class="gh" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
-    </nav>
-    <span class="header-appearance" data-theme-controls></span>
+      <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+      <nav class="primary" aria-label="Primary links">
+        <a href="/how-it-works">How it works</a>
+        <a href="/features">Features</a>
+        <a href="/learn" aria-current="true">Learn</a>
+        <a href="/benchmark">Benchmark</a>
+        <a href="/support">Support</a>
+        <a href="/share">Share</a>
+      </nav>
+      <div class="chrome-tools">
+        <a class="icon-button" href="https://github.com/acta-dotnet/acta" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+        <button type="button" class="icon-button" data-snow-toggle aria-label="Turn the December snowfall on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M3.5 10l3.5.5-1.5 3M20.5 10l-3.5.5 1.5 3"/></svg></button>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+        <a class="chrome-cta" href="/start">Get started</a>
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav aria-label="All pages">
+            <a href="/start">Get started</a>
+            <a href="/how-it-works">How it works</a>
+            <a href="/features">Features</a>
+            <a href="/learn" aria-current="true">Learn</a>
+            <a href="/benchmark">Benchmark</a>
+            <a href="/support">Support</a>
+            <a href="/share">Share</a>
+          </nav>
+        </details>
+      </div>
     </div>
-  </div>
+  </header>
 
   <main id="content">
     <header class="wrap page-head">
-      <p class="record"><a href="/learn" style="text-decoration:none">learn acta</a><span aria-hidden="true">/</span>the first project</p>
-      <h1>Build a report service that survives a crash.</h1>
+      <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#tutorials">tutorial</a></p>
+      <h1>Build a report service that survives a crash</h1>
       <p class="lede">In about an hour you will build a small ASP.NET Core application that generates sales reports in the background, watch a job fail and retry on its own, and then kill the process halfway through a report and see the same job finish after a restart. Along the way you will learn what Acta is, what each line of setup is for, and exactly what it does and does not promise.</p>
       <p class="byline">About an hour · .NET 10 · ASP.NET Core · embedded SQLite · no Docker</p>
+      <img class="head-picture" src="/assets/pictures/first-project.svg" alt="" />
     </header>
     <article class="article">
       <nav class="contents" aria-labelledby="contents-title">
-        <h2 id="contents-title">In this article</h2>
+        <h2 id="contents-title">In this tutorial</h2>
         <ol>
           <li><a href="#build">What you are going to build</a></li>
           <li><a href="#create">Create the project</a></li>
@@ -165,29 +92,28 @@
         </ol>
       </nav>
 
-
       <section id="build" aria-labelledby="build-title">
-        <h2 id="build-title">What you are going to build</h2>
+        <h2 id="build-title"><span class="step-n">1</span>What you are going to build</h2>
         <p>The project is a tiny report service called <code>Reports</code>. It exposes two endpoints: <code>POST /reports?month=2026-08</code> asks for a monthly sales report and returns immediately, and <code>GET /reports/{jobRef}</code> tells you how that request is doing and, when it is done, where the finished report is. The sales figures come from small CSV files in the project, and the report is a plain text file written next to them, so everything you need to see is on your own disk. There are no accounts, API keys, or cloud services involved.</p>
         <p>You need the <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 SDK</a>, a terminal, a browser, and <code>curl</code>, which ships with Windows 10 and later, macOS, and most Linux distributions. You should be comfortable reading C# and have seen an ASP.NET Core minimal API before. You do not need to know anything about job queues, workers, or durable execution. The code uses Acta's SQLite provider, so there is no database server to install.</p>
         <p>The app grows in three stages. First it generates a report. Then it copes with a report whose data has not arrived yet. Finally it records its progress so that a report interrupted by a crash picks up where the record says it left off. You will keep the same project and the same database the whole way through.</p>
       </section>
 
       <section id="create" aria-labelledby="create-title">
-        <h2 id="create-title">Create the project</h2>
+        <h2 id="create-title"><span class="step-n">2</span>Create the project</h2>
         <p>Start from the empty ASP.NET Core template and add two packages:</p>
         <figure class="listing">
           <figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy the project commands">Copy</button></figcaption>
-          <pre><code>dotnet new web -n Reports
-cd Reports
-dotnet add package Acta.Sqlite --prerelease
-dotnet add package Acta.Dashboard --prerelease</code></pre>
+          <pre><code><span class="f">dotnet</span> new web <span class="k">-n</span> Reports
+<span class="f">cd</span> Reports
+<span class="f">dotnet</span> add package Acta.Sqlite <span class="k">--prerelease</span>
+<span class="f">dotnet</span> add package Acta.Dashboard <span class="k">--prerelease</span></code></pre>
         </figure>
         <p><code>Acta.Sqlite</code> brings in everything that runs your jobs: the engine, the SQLite storage provider, a source generator that finds your job handlers at compile time, and analyzers that catch common mistakes as you type. <code>Acta.Dashboard</code> adds an operator dashboard and brings <code>Acta.AspNetCore</code>, the small JSON API it runs on; you will map both into your app with one call. The dashboard's web assets are embedded in the package, so there is nothing else to install or build.</p>
       </section>
 
       <section id="data" aria-labelledby="data-title">
-        <h2 id="data-title">Some sales to report on</h2>
+        <h2 id="data-title"><span class="step-n">3</span>Some sales to report on</h2>
         <p>Before any Acta code, the application needs something to do. Create a folder called <code>data</code> in the project and put August's sales export in it:</p>
         <figure class="listing">
           <figcaption><span class="file">data/sales-2026-08.csv</span><button class="copy" type="button" aria-label="Copy data/sales-2026-08.csv">Copy</button></figcaption>
@@ -202,62 +128,62 @@ dotnet add package Acta.Dashboard --prerelease</code></pre>
         <p>Next comes the part of the program that knows about sales and knows nothing about Acta. <code>SalesFiles</code> reads a month's CSV into totals, and writes those totals out as a text report. Add it to the project root:</p>
         <figure class="listing">
           <figcaption><span class="file">SalesFiles.cs</span><button class="copy" type="button" aria-label="Copy SalesFiles.cs">Copy</button></figcaption>
-          <pre><code>using System.Globalization;
-using System.Text;
+          <pre><code><span class="k">using</span> System.Globalization;
+<span class="k">using</span> System.Text;
 
-namespace Reports;
+<span class="k">namespace</span> Reports;
 
-public sealed record RegionTotal(string Region, decimal Amount);
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">RegionTotal</span>(<span class="k">string</span> Region, <span class="k">decimal</span> Amount);
 
-public sealed record SalesFigures(string Month, int Orders, decimal Total, List&lt;RegionTotal&gt; Regions);
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">SalesFigures</span>(<span class="k">string</span> Month, <span class="k">int</span> Orders, <span class="k">decimal</span> Total, <span class="t">List</span>&lt;<span class="t">RegionTotal</span>&gt; Regions);
 
-public sealed class SalesFiles(IWebHostEnvironment env)
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> <span class="t">SalesFiles</span>(<span class="t">IWebHostEnvironment</span> env)
 {
-    private string DataFolder =&gt; Path.Combine(env.ContentRootPath, "data");
-    private string ReportFolder =&gt; Path.Combine(env.ContentRootPath, "reports");
+    <span class="k">private</span> <span class="k">string</span> DataFolder =&gt; <span class="t">Path</span>.<span class="f">Combine</span>(env.ContentRootPath, <span class="s">&quot;data&quot;</span>);
+    <span class="k">private</span> <span class="k">string</span> ReportFolder =&gt; <span class="t">Path</span>.<span class="f">Combine</span>(env.ContentRootPath, <span class="s">&quot;reports&quot;</span>);
 
-    public static bool IsValidMonth(string month) =&gt;
-        DateOnly.TryParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+    <span class="k">public</span> <span class="k">static</span> <span class="k">bool</span> <span class="f">IsValidMonth</span>(<span class="k">string</span> month) =&gt;
+        <span class="t">DateOnly</span>.<span class="f">TryParseExact</span>(month, <span class="s">&quot;yyyy-MM&quot;</span>, <span class="t">CultureInfo</span>.InvariantCulture, <span class="t">DateTimeStyles</span>.None, <span class="k">out</span> _);
 
-    public async Task&lt;SalesFigures&gt; LoadAsync(string month, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> <span class="t">Task</span>&lt;<span class="t">SalesFigures</span>&gt; <span class="f">LoadAsync</span>(<span class="k">string</span> month, <span class="t">CancellationToken</span> ct)
     {
-        // Throws FileNotFoundException when this month's export has not arrived yet.
-        var lines = await File.ReadAllLinesAsync(Path.Combine(DataFolder, $"sales-{month}.csv"), ct);
+        <span class="c">// Throws FileNotFoundException when this month's export has not arrived yet.</span>
+        <span class="k">var</span> lines = <span class="k">await</span> <span class="t">File</span>.<span class="f">ReadAllLinesAsync</span>(<span class="t">Path</span>.<span class="f">Combine</span>(DataFolder, <span class="s">$&quot;</span><span class="s">sales-</span>{month}<span class="s">.csv</span><span class="s">&quot;</span>), ct);
 
-        var rows = lines
-            .Skip(1)
-            .Where(line =&gt; line.Length &gt; 0)
-            .Select(line =&gt; line.Split(','))
-            .Select(cells =&gt; new RegionTotal(cells[1], decimal.Parse(cells[2], CultureInfo.InvariantCulture)))
-            .ToList();
+        <span class="k">var</span> rows = lines
+            .<span class="f">Skip</span>(<span class="n">1</span>)
+            .<span class="f">Where</span>(line =&gt; line.Length &gt; <span class="n">0</span>)
+            .<span class="f">Select</span>(line =&gt; line.<span class="f">Split</span>(<span class="s">','</span>))
+            .<span class="f">Select</span>(cells =&gt; <span class="k">new</span> <span class="t">RegionTotal</span>(cells[<span class="n">1</span>], <span class="k">decimal</span>.<span class="f">Parse</span>(cells[<span class="n">2</span>], <span class="t">CultureInfo</span>.InvariantCulture)))
+            .<span class="f">ToList</span>();
 
-        var regions = rows
-            .GroupBy(row =&gt; row.Region)
-            .OrderBy(group =&gt; group.Key)
-            .Select(group =&gt; new RegionTotal(group.Key, group.Sum(row =&gt; row.Amount)))
-            .ToList();
+        <span class="k">var</span> regions = rows
+            .<span class="f">GroupBy</span>(row =&gt; row.Region)
+            .<span class="f">OrderBy</span>(group =&gt; group.Key)
+            .<span class="f">Select</span>(group =&gt; <span class="k">new</span> <span class="t">RegionTotal</span>(group.Key, group.<span class="f">Sum</span>(row =&gt; row.Amount)))
+            .<span class="f">ToList</span>();
 
-        return new SalesFigures(month, rows.Count, rows.Sum(row =&gt; row.Amount), regions);
+        <span class="k">return</span> <span class="k">new</span> <span class="t">SalesFigures</span>(month, rows.Count, rows.<span class="f">Sum</span>(row =&gt; row.Amount), regions);
     }
 
-    public async Task&lt;string&gt; WriteAsync(string fileName, SalesFigures figures, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> <span class="t">Task</span>&lt;<span class="k">string</span>&gt; <span class="f">WriteAsync</span>(<span class="k">string</span> fileName, <span class="t">SalesFigures</span> figures, <span class="t">CancellationToken</span> ct)
     {
-        var report = new StringBuilder()
-            .AppendLine($"Sales report for {figures.Month}")
-            .AppendLine($"Orders: {figures.Orders}")
-            .AppendLine($"Total:  {figures.Total.ToString("N2", CultureInfo.InvariantCulture)}")
-            .AppendLine();
-        foreach (var region in figures.Regions)
+        <span class="k">var</span> report = <span class="k">new</span> <span class="t">StringBuilder</span>()
+            .<span class="f">AppendLine</span>(<span class="s">$&quot;</span><span class="s">Sales report for </span>{figures.Month}<span class="s">&quot;</span>)
+            .<span class="f">AppendLine</span>(<span class="s">$&quot;</span><span class="s">Orders: </span>{figures.Orders}<span class="s">&quot;</span>)
+            .<span class="f">AppendLine</span>(<span class="s">$&quot;</span><span class="s">Total:  </span>{figures.Total.<span class="f">ToString</span>(<span class="s">&quot;N2&quot;</span>, <span class="t">CultureInfo</span>.InvariantCulture)}<span class="s">&quot;</span>)
+            .<span class="f">AppendLine</span>();
+        <span class="k">foreach</span> (<span class="k">var</span> region <span class="k">in</span> figures.Regions)
         {
-            report.AppendLine($"  {region.Region,-8}{region.Amount.ToString("N2", CultureInfo.InvariantCulture),12}");
+            report.<span class="f">AppendLine</span>(<span class="s">$&quot;</span><span class="s">  </span>{region.Region,-<span class="n">8</span>}{region.Amount.<span class="f">ToString</span>(<span class="s">&quot;N2&quot;</span>, <span class="t">CultureInfo</span>.InvariantCulture),<span class="n">12</span>}<span class="s">&quot;</span>);
         }
 
-        // Write to a temporary file, then move it into place. Running this twice leaves the same file.
-        Directory.CreateDirectory(ReportFolder);
-        var path = Path.Combine(ReportFolder, fileName);
-        await File.WriteAllTextAsync(path + ".tmp", report.ToString(), ct);
-        File.Move(path + ".tmp", path, overwrite: true);
-        return path;
+        <span class="c">// Write to a temporary file, then move it into place. Running this twice leaves the same file.</span>
+        <span class="t">Directory</span>.<span class="f">CreateDirectory</span>(ReportFolder);
+        <span class="k">var</span> path = <span class="t">Path</span>.<span class="f">Combine</span>(ReportFolder, fileName);
+        <span class="k">await</span> <span class="t">File</span>.<span class="f">WriteAllTextAsync</span>(path + <span class="s">&quot;.tmp&quot;</span>, report.<span class="f">ToString</span>(), ct);
+        <span class="t">File</span>.<span class="f">Move</span>(path + <span class="s">&quot;.tmp&quot;</span>, path, overwrite: <span class="k">true</span>);
+        <span class="k">return</span> path;
     }
 }</code></pre>
         </figure>
@@ -265,30 +191,35 @@ public sealed class SalesFiles(IWebHostEnvironment env)
       </section>
 
       <section id="job" aria-labelledby="job-title">
-        <h2 id="job-title">Describing the work: the job</h2>
+        <h2 id="job-title"><span class="step-n">4</span>Describing the work: the job</h2>
         <p>In Acta, a unit of background work is a <strong>job</strong>. A job has an input, which is the instruction written to the database, and a handler, which is the method that carries it out. Create <code>SalesReportJobs.cs</code>:</p>
         <figure class="listing">
           <figcaption><span class="file">SalesReportJobs.cs</span><span class="note">first version</span><button class="copy" type="button" aria-label="Copy SalesReportJobs.cs, first version">Copy</button></figcaption>
-          <pre><code>using Acta;
+          <pre><code><span class="k">using</span> Acta;
 
-namespace Reports;
+<span class="k">namespace</span> Reports;
 
-public sealed record MonthlySalesReport(string Month);
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">MonthlySalesReport</span>(<span class="k">string</span> Month);
 
-public sealed record ReportResult(string Month, int Orders, decimal Total, string File);
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">ReportResult</span>(<span class="k">string</span> Month, <span class="k">int</span> Orders, <span class="k">decimal</span> Total, <span class="k">string</span> File);
 
-public sealed class SalesReportJobs(SalesFiles files, ILogger&lt;SalesReportJobs&gt; log)
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> <span class="t">SalesReportJobs</span>(<span class="t">SalesFiles</span> files, <span class="t">ILogger</span>&lt;<span class="t">SalesReportJobs</span>&gt; log)
 {
-    [Job("monthly-sales-report")]
-    public async Task&lt;ReportResult&gt; Handle(MonthlySalesReport input, JobContext ctx, CancellationToken ct)
+    [<span class="t">Job</span>(<span class="ct" data-ct="job" tabindex="0"><span class="s">&quot;monthly-sales-report&quot;</span></span>)]
+    <span class="k">public</span> <span class="k">async</span> <span class="t">Task</span>&lt;<span class="t">ReportResult</span>&gt; <span class="f">Handle</span>(<span class="t">MonthlySalesReport</span> input, <span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
     {
-        log.LogInformation("{Job} execution {Execution}: building the {Month} report", ctx.JobRef, ctx.ExecutionNumber, input.Month);
+        log.<span class="f">LogInformation</span>(
+            <span class="s">&quot;{Job} execution {Execution}: building the {Month} report&quot;</span>,
+            ctx.JobRef,
+            ctx.ExecutionNumber,
+            input.Month
+        );
 
-        var figures = await files.LoadAsync(input.Month, ct);
-        var file = await files.WriteAsync($"sales-{input.Month}-{ctx.JobRef}.txt", figures, ct);
+        <span class="k">var</span> figures = <span class="k">await</span> files.<span class="f">LoadAsync</span>(input.Month, ct);
+        <span class="k">var</span> file = <span class="k">await</span> files.<span class="f">WriteAsync</span>(<span class="s">$&quot;</span><span class="s">sales-</span>{input.Month}<span class="s">-</span>{ctx.JobRef}<span class="s">.txt</span><span class="s">&quot;</span>, figures, ct);
 
-        log.LogInformation("{Job} wrote {File}", ctx.JobRef, file);
-        return new ReportResult(input.Month, figures.Orders, figures.Total, file);
+        log.<span class="f">LogInformation</span>(<span class="s">&quot;{Job} wrote {File}&quot;</span>, ctx.JobRef, file);
+        <span class="k">return</span> <span class="k">new</span> <span class="t">ReportResult</span>(input.Month, figures.Orders, figures.Total, file);
     }
 }</code></pre>
         </figure>
@@ -299,66 +230,66 @@ public sealed class SalesReportJobs(SalesFiles files, ILogger&lt;SalesReportJobs
       </section>
 
       <section id="wiring" aria-labelledby="wiring-title">
-        <h2 id="wiring-title">Wiring Acta into the application</h2>
+        <h2 id="wiring-title"><span class="step-n">5</span>Wiring Acta into the application</h2>
         <p>Now replace the template's <code>Program.cs</code> with this:</p>
         <figure class="listing">
           <figcaption><span class="file">Program.cs</span><span class="note">first version</span><button class="copy" type="button" aria-label="Copy Program.cs, first version">Copy</button></figcaption>
-          <pre><code>using Acta;
-using Acta.Dashboard;
-using Acta.Sqlite;
-using Reports;
+          <pre><code><span class="k">using</span> Acta;
+<span class="k">using</span> Acta.Dashboard;
+<span class="k">using</span> Acta.Sqlite;
+<span class="k">using</span> Reports;
 
-[assembly: JobNamespace("reports")]
+[<span class="k">assembly</span>: <span class="t">JobNamespace</span>(<span class="ct" data-ct="namespace" tabindex="0"><span class="s">&quot;reports&quot;</span></span>)]
 
-var builder = WebApplication.CreateBuilder(args);
+<span class="k">var</span> builder = <span class="t">WebApplication</span>.<span class="f">CreateBuilder</span>(args);
 
-builder.Services.AddSingleton&lt;SalesFiles&gt;();
+builder.Services.<span class="f">AddSingleton</span>&lt;<span class="t">SalesFiles</span>&gt;();
 
-builder.Services.AddActa(acta =&gt;
+builder.Services.<span class="f">AddActa</span>(acta =&gt;
 {
-    acta.UseSqlite(sqlite =&gt;
+    acta.<span class="f">UseSqlite</span>(sqlite =&gt;
     {
-        sqlite.ConnectionString = "Data Source=reports.db";
-        // A local-development convenience. In production, a deploy step runs "jobs migrate".
-        sqlite.MigrateOnStartup = builder.Environment.IsDevelopment();
+        sqlite.ConnectionString = <span class="s">&quot;Data Source=reports.db&quot;</span>;
+        <span class="c">// A local-development convenience. In production, a deploy step runs &quot;jobs migrate&quot;.</span>
+        sqlite.MigrateOnStartup = builder.Environment.<span class="f">IsDevelopment</span>();
     });
-    acta.AddWorker&lt;ReportsJobs&gt;();
+    acta.<span class="f">AddWorker</span>&lt;<span class="t">ReportsJobs</span>&gt;();
 });
 
-var app = builder.Build();
+<span class="k">var</span> app = builder.<span class="f">Build</span>();
 
-app.MapActa("/acta");
+app.<span class="f">MapActa</span>(<span class="s">&quot;/acta&quot;</span>);
 
-app.MapPost("/reports", async (string month, IJobs jobs, CancellationToken ct) =&gt;
+app.<span class="f">MapPost</span>(<span class="s">&quot;/reports&quot;</span>, <span class="k">async</span> (<span class="k">string</span> month, <span class="t">IJobs</span> jobs, <span class="t">CancellationToken</span> ct) =&gt;
 {
-    if (!SalesFiles.IsValidMonth(month))
+    <span class="k">if</span> (!<span class="t">SalesFiles</span>.<span class="f">IsValidMonth</span>(month))
     {
-        return Results.BadRequest("Ask for a month such as 2026-08.");
+        <span class="k">return</span> <span class="t">Results</span>.<span class="f">BadRequest</span>(<span class="s">&quot;Ask for a month such as 2026-08.&quot;</span>);
     }
 
-    var job = await jobs.EnqueueAsync(new MonthlySalesReport(month), ct: ct);
-    return Results.Accepted($"/reports/{job.JobRef}", new { job = job.JobRef.ToString() });
+    <span class="k">var</span> job = <span class="k">await</span> jobs.<span class="f">EnqueueAsync</span>(<span class="k">new</span> <span class="t">MonthlySalesReport</span>(month), ct: ct);
+    <span class="k">return</span> <span class="t">Results</span>.<span class="f">Accepted</span>(<span class="s">$&quot;</span><span class="s">/reports/</span>{job.JobRef}<span class="s">&quot;</span>, <span class="k">new</span> { job = job.JobRef.<span class="f">ToString</span>() });
 });
 
-app.MapGet("/reports/{jobRef}", async (JobRef jobRef, IJobs jobs, CancellationToken ct) =&gt;
+app.<span class="f">MapGet</span>(<span class="s">&quot;/reports/{jobRef}&quot;</span>, <span class="k">async</span> (<span class="t">JobRef</span> jobRef, <span class="t">IJobs</span> jobs, <span class="t">CancellationToken</span> ct) =&gt;
 {
-    if (await jobs.GetAsync(jobRef, ct) is not { } job)
+    <span class="k">if</span> (<span class="k">await</span> jobs.<span class="f">GetAsync</span>(jobRef, ct) <span class="k">is</span> <span class="k">not</span> { } job)
     {
-        return Results.NotFound();
+        <span class="k">return</span> <span class="t">Results</span>.<span class="f">NotFound</span>();
     }
 
-    var (_, report) = await jobs.TryGetResultAsync&lt;ReportResult&gt;(jobRef, ct);
-    return Results.Ok(new
+    <span class="k">var</span> (<span class="k">_</span>, report) = <span class="k">await</span> jobs.<span class="f">TryGetResultAsync</span>&lt;<span class="t">ReportResult</span>&gt;(jobRef, ct);
+    <span class="k">return</span> <span class="t">Results</span>.<span class="f">Ok</span>(<span class="k">new</span>
     {
-        job = job.JobRef.ToString(),
-        status = job.Status.ToString(),
+        job = job.JobRef.<span class="f">ToString</span>(),
+        status = job.Status.<span class="f">ToString</span>(),
         executions = job.ExecutionNumber,
         failures = job.FailureCount,
         report,
     });
 });
 
-app.Run();</code></pre>
+app.<span class="f">Run</span>();</code></pre>
         </figure>
         <p>Read it from the top. <code>AddActa</code> registers Acta with the host, and inside it <code>UseSqlite</code> says where the durable record lives: a file called <code>reports.db</code> in the project folder. Acta keeps its tables in that database, the same way it would keep them in your PostgreSQL or SQL Server database in a larger system. <code>MigrateOnStartup</code> lets the app create those tables itself the first time it runs. That is handy on your machine and inappropriate in production, where schema changes should come from a deployment step, so the line only switches it on in the Development environment that <code>dotnet run</code> uses.</p>
         <p>Two lines need the most explanation. The first is near the top of the file: <code>[assembly: JobNamespace("reports")]</code> puts every job in this project into an Acta <strong>namespace</strong> called <code>reports</code>. The second names <code>ReportsJobs</code>, a class you did not write. At build time, Acta's source generator finds every <code>[Job]</code> method in the project and generates a <strong>manifest</strong> listing them. It names the manifest after the namespace plus <code>Jobs</code>, so <code>reports</code> gives <code>ReportsJobs</code>, and it puts the class in the project's root namespace. That is why the file has <code>using Reports;</code>: <code>Program.cs</code> uses top-level statements, which live in the global namespace and would not otherwise see it.</p>
@@ -369,17 +300,17 @@ app.Run();</code></pre>
       </section>
 
       <section id="first-report" aria-labelledby="first-report-title">
-        <h2 id="first-report-title">The first report</h2>
-        <p>Start the app. The <code>--urls</code> switch pins the address so the commands in this article work as written; without it, the app uses the random port from <code>Properties/launchSettings.json</code>.</p>
+        <h2 id="first-report-title"><span class="step-n">6</span>The first report</h2>
+        <p>Start the app. The <code>--urls</code> switch pins the address so the commands in this tutorial work as written; without it, the app uses the random port from <code>Properties/launchSettings.json</code>.</p>
         <figure class="listing">
           <figcaption><span class="note">Terminal 1</span><button class="copy" type="button" aria-label="Copy the run command">Copy</button></figcaption>
-          <pre><code>dotnet run --urls http://localhost:5080</code></pre>
+          <pre><code><span class="f">dotnet</span> run <span class="k">--urls</span> http://localhost:5080</code></pre>
         </figure>
         <p>Among the startup lines you should see <code>Now listening on: http://localhost:5080</code>, and <code>Acta worker started in namespace (reports)</code> with its settings: that is the worker. A new <code>reports.db</code> file has appeared in the project folder.</p>
         <p>In a second terminal, ask for August. On Windows PowerShell, type <code>curl.exe</code> rather than <code>curl</code>, because <code>curl</code> there is an alias for a different command.</p>
         <figure class="listing">
           <figcaption><span class="note">Terminal 2</span><button class="copy" type="button" aria-label="Copy the report request">Copy</button></figcaption>
-          <pre><code>curl -i -X POST "http://localhost:5080/reports?month=2026-08"</code></pre>
+          <pre><code><span class="f">curl</span> <span class="k">-i</span> <span class="k">-X</span> POST <span class="s">&quot;http://localhost:5080/reports?month=2026-08&quot;</span></code></pre>
         </figure>
         <figure class="listing output">
           <figcaption><span class="note">Output from our test run (trimmed). Your job ref will differ.</span></figcaption>
@@ -387,25 +318,25 @@ app.Run();</code></pre>
 Content-Type: application/json; charset=utf-8
 Location: /reports/job_01a0de393cc576b59b82624fd7f94c11
 
-{"job":"job_01a0de393cc576b59b82624fd7f94c11"}</code></pre>
+{&quot;job&quot;:&quot;job_01a0de393cc576b59b82624fd7f94c11&quot;}</code></pre>
         </figure>
         <p>The request came back at once with a job ref. Use your own ref to ask how it went:</p>
         <figure class="listing">
           <figcaption><span class="note">Terminal 2, with your job ref</span><button class="copy" type="button" aria-label="Copy the status request">Copy</button></figcaption>
-          <pre><code>curl http://localhost:5080/reports/job_01a0de393cc576b59b82624fd7f94c11</code></pre>
+          <pre><code><span class="f">curl</span> http://localhost:5080/reports/job_01a0de393cc576b59b82624fd7f94c11</code></pre>
         </figure>
         <figure class="listing output">
           <figcaption><span class="note">Output from our test run, formatted for reading</span></figcaption>
           <pre><code>{
-  "job": "job_01a0de393cc576b59b82624fd7f94c11",
-  "status": "Succeeded",
-  "executions": 1,
-  "failures": 0,
-  "report": {
-    "month": "2026-08",
-    "orders": 6,
-    "total": 5426.50,
-    "file": "D:\\tmp\\acta-learn\\walk\\Reports\\reports\\sales-2026-08-job_01a0de393cc576b59b82624fd7f94c11.txt"
+  &quot;job&quot;: &quot;job_01a0de393cc576b59b82624fd7f94c11&quot;,
+  &quot;status&quot;: &quot;Succeeded&quot;,
+  &quot;executions&quot;: 1,
+  &quot;failures&quot;: 0,
+  &quot;report&quot;: {
+    &quot;month&quot;: &quot;2026-08&quot;,
+    &quot;orders&quot;: 6,
+    &quot;total&quot;: 5426.50,
+    &quot;file&quot;: &quot;D:\\tmp\\acta-learn\\walk\\Reports\\reports\\sales-2026-08-job_01a0de393cc576b59b82624fd7f94c11.txt&quot;
   }
 }</code></pre>
         </figure>
@@ -424,7 +355,7 @@ Total:  5,426.50
       </section>
 
       <section id="dashboard" aria-labelledby="dashboard-title">
-        <h2 id="dashboard-title">The job in the dashboard</h2>
+        <h2 id="dashboard-title"><span class="step-n">7</span>The job in the dashboard</h2>
         <p>Open <a href="http://localhost:5080/acta">http://localhost:5080/acta</a> in your browser. The Overview page summarises everything Acta knows about this database. Choose <strong>Jobs</strong> in the sidebar and you will see your report and two others:</p>
         <figure class="shot">
           <a href="/assets/learn-jobs.webp" title="Open the full-size screenshot"><img src="/assets/learn-jobs.webp" width="1600" height="520" loading="lazy" alt="The Acta dashboard Jobs page with three rows in the reports namespace: monthly-sales-report, Succeeded, with 1 execution, then sys.retention and sys.alerts, both Idle. A Read only chip sits above the page title." /></a>
@@ -439,17 +370,17 @@ Total:  5,426.50
       </section>
 
       <section id="retries" aria-labelledby="retries-title">
-        <h2 id="retries-title">When the data is late</h2>
+        <h2 id="retries-title"><span class="step-n">8</span>When the data is late</h2>
         <p>Real report services spend a surprising amount of time waiting for their inputs. Ask for September, whose export does not exist yet, and <code>LoadAsync</code> will throw <code>FileNotFoundException</code>.</p>
         <p>Acta treats an exception escaping the handler as a failed attempt and schedules another. How many attempts and how far apart is the job's <strong>retry policy</strong>. The defaults suit production: up to 15 attempts, starting a minute apart and doubling each time up to a day. For this tutorial they are far too patient, so give the job its own policy. Stop the app with Ctrl+C and change the attribute in <code>SalesReportJobs.cs</code>:</p>
         <figure class="listing">
           <figcaption><span class="file">SalesReportJobs.cs</span><span class="note">replace the [Job] line</span><button class="copy" type="button" aria-label="Copy the new Job attribute line">Copy</button></figcaption>
-          <pre><code>    [Job("monthly-sales-report", MaxAttempts = 10, Backoff = "10s")]</code></pre>
+          <pre><code>    [<span class="t">Job</span>(<span class="ct" data-ct="job" tabindex="0"><span class="s">&quot;monthly-sales-report&quot;</span></span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = <span class="n">10</span></span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;10s&quot;</span></span>)]</code></pre>
         </figure>
         <p><code>MaxAttempts = 10</code> allows ten consecutive failures before the job is marked Failed for good. <code>Backoff = "10s"</code> waits a fixed ten seconds between attempts. Backoff also accepts growing schedules such as <code>"1m..8h x2"</code>, one minute doubling up to eight hours, which is what you would choose for a real upstream dependency. Start the app again with the same <code>dotnet run</code> command, then request September:</p>
         <figure class="listing">
           <figcaption><span class="note">Terminal 2</span><button class="copy" type="button" aria-label="Copy the September request">Copy</button></figcaption>
-          <pre><code>curl -X POST "http://localhost:5080/reports?month=2026-09"</code></pre>
+          <pre><code><span class="f">curl</span> <span class="k">-X</span> POST <span class="s">&quot;http://localhost:5080/reports?month=2026-09&quot;</span></code></pre>
         </figure>
         <p>Terminal 1 now shows the handler starting, and a warning that the handler threw and that the job retries in ten seconds (the stack trace is logged at Debug). Ten seconds later the same thing happens with <code>execution 2</code>, then <code>execution 3</code>. Open the job in the dashboard:</p>
         <figure class="shot">
@@ -459,7 +390,7 @@ Total:  5,426.50
         <p>This is the page to learn to read. Ready with a next-run time means "waiting for the next attempt", not "stuck". The reason is the stored exception message, and "execution 4" with "4 consecutive failures, fails permanently at 10" says exactly how much patience is left. Open Activity, and the timeline lists every execution. The terminal tells the same story:</p>
         <figure class="listing">
           <figcaption><span class="note">Terminal 2, with your September job ref</span><button class="copy" type="button" aria-label="Copy the events command">Copy</button></figcaption>
-          <pre><code>dotnet run --no-build -- jobs events job_01a0de39d88773688d0471583be99b40 --take 2</code></pre>
+          <pre><code><span class="f">dotnet</span> run <span class="k">--no-build</span> -- jobs events job_01a0de39d88773688d0471583be99b40 <span class="k">--take</span> 2</code></pre>
         </figure>
         <figure class="listing output">
           <figcaption><span class="note">Output from our test run (trimmed)</span></figcaption>
@@ -467,10 +398,10 @@ Total:  5,426.50
 
 2026-09-26T14:59:28.381Z  job.rescheduled  worker wrk_01a0de39d64c7c59833aad068bd93bdc  exec 5
   message: Could not find file 'D:\tmp\acta-learn\walk\Reports\data\sales-2026-09.csv'.
-  details: {"reason":"unhandled-exception"}
+  details: {&quot;reason&quot;:&quot;unhandled-exception&quot;}
 2026-09-26T14:59:28.381Z  job.execution-failed  worker wrk_01a0de39d64c7c59833aad068bd93bdc  exec 5
   message: Could not find file 'D:\tmp\acta-learn\walk\Reports\data\sales-2026-09.csv'.
-  details: {"to":"ready","reason":"unhandled-exception"}</code></pre>
+  details: {&quot;to&quot;:&quot;ready&quot;,&quot;reason&quot;:&quot;unhandled-exception&quot;}</code></pre>
         </figure>
         <p>Now play the part of the upstream system and deliver the export. Create <code>data/sales-2026-09.csv</code> while the job is still retrying:</p>
         <figure class="listing">
@@ -486,41 +417,46 @@ Total:  5,426.50
       </section>
 
       <section id="steps" aria-labelledby="steps-title">
-        <h2 id="steps-title">Recording progress with steps</h2>
+        <h2 id="steps-title"><span class="step-n">9</span>Recording progress with steps</h2>
         <p>So far the handler is all-or-nothing. If an attempt dies halfway through, the next attempt starts from the top and does everything again. For this report that costs little, but real jobs are often a chain of expensive or externally visible operations: query a warehouse for ten minutes, render a PDF, upload it, email the finance team. Redoing the query because the upload failed is wasteful. Redoing the email is worse.</p>
         <p>Acta's answer is the <strong>step</strong>. <code>ctx.RunStepAsync("name", ...)</code> runs a piece of the handler and records its outcome in the database under that name. When the handler runs again for the same job, a step that already succeeded does not run its code; it returns the recorded result instead. Replace <code>SalesReportJobs.cs</code> with this version, which splits the work into two steps:</p>
         <figure class="listing">
           <figcaption><span class="file">SalesReportJobs.cs</span><span class="note">final version</span><button class="copy" type="button" aria-label="Copy SalesReportJobs.cs, final version">Copy</button></figcaption>
-          <pre><code>using Acta;
+          <pre><code><span class="k">using</span> Acta;
 
-namespace Reports;
+<span class="k">namespace</span> Reports;
 
-public sealed record MonthlySalesReport(string Month);
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">MonthlySalesReport</span>(<span class="k">string</span> Month);
 
-public sealed record ReportResult(string Month, int Orders, decimal Total, string File);
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">ReportResult</span>(<span class="k">string</span> Month, <span class="k">int</span> Orders, <span class="k">decimal</span> Total, <span class="k">string</span> File);
 
-public sealed class SalesReportJobs(SalesFiles files, ILogger&lt;SalesReportJobs&gt; log)
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> <span class="t">SalesReportJobs</span>(<span class="t">SalesFiles</span> files, <span class="t">ILogger</span>&lt;<span class="t">SalesReportJobs</span>&gt; log)
 {
-    [Job("monthly-sales-report", MaxAttempts = 10, Backoff = "10s")]
-    public async Task&lt;ReportResult&gt; Handle(MonthlySalesReport input, JobContext ctx, CancellationToken ct)
+    [<span class="t">Job</span>(<span class="ct" data-ct="job" tabindex="0"><span class="s">&quot;monthly-sales-report&quot;</span></span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = <span class="n">10</span></span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;10s&quot;</span></span>)]
+    <span class="k">public</span> <span class="k">async</span> <span class="t">Task</span>&lt;<span class="t">ReportResult</span>&gt; <span class="f">Handle</span>(<span class="t">MonthlySalesReport</span> input, <span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
     {
-        log.LogInformation("{Job} execution {Execution}: building the {Month} report", ctx.JobRef, ctx.ExecutionNumber, input.Month);
+        log.<span class="f">LogInformation</span>(
+            <span class="s">&quot;{Job} execution {Execution}: building the {Month} report&quot;</span>,
+            ctx.JobRef,
+            ctx.ExecutionNumber,
+            input.Month
+        );
 
-        var figures = await ctx.RunStepAsync("load-sales", async step =&gt;
+        <span class="k">var</span> figures = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="ct" data-ct="step" tabindex="0"><span class="s">&quot;load-sales&quot;</span></span>, <span class="k">async</span> step =&gt;
         {
-            log.LogInformation("{Job} loading sales for {Month}", ctx.JobRef, input.Month);
-            return await files.LoadAsync(input.Month, ct);
+            log.<span class="f">LogInformation</span>(<span class="s">&quot;{Job} loading sales for {Month}&quot;</span>, ctx.JobRef, input.Month);
+            <span class="k">return</span> <span class="k">await</span> files.<span class="f">LoadAsync</span>(input.Month, ct);
         });
 
-        var file = await ctx.RunStepAsync("write-report", async step =&gt;
+        <span class="k">var</span> file = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="ct" data-ct="step" tabindex="0"><span class="s">&quot;write-report&quot;</span></span>, <span class="k">async</span> step =&gt;
         {
-            // Demo only: a pause long enough to stop the app halfway. Delete it when you are done.
-            await Task.Delay(TimeSpan.FromSeconds(15), ct);
-            return await files.WriteAsync($"sales-{input.Month}-{ctx.JobRef}.txt", figures, ct);
+            <span class="c">// Demo only: a pause long enough to stop the app halfway. Delete it when you are done.</span>
+            <span class="k">await</span> <span class="t">Task</span>.<span class="f">Delay</span>(<span class="t">TimeSpan</span>.<span class="f">FromSeconds</span>(<span class="n">15</span>), ct);
+            <span class="k">return</span> <span class="k">await</span> files.<span class="f">WriteAsync</span>(<span class="s">$&quot;</span><span class="s">sales-</span>{input.Month}<span class="s">-</span>{ctx.JobRef}<span class="s">.txt</span><span class="s">&quot;</span>, figures, ct);
         });
 
-        log.LogInformation("{Job} wrote {File}", ctx.JobRef, file);
-        return new ReportResult(input.Month, figures.Orders, figures.Total, file);
+        log.<span class="f">LogInformation</span>(<span class="s">&quot;{Job} wrote {File}&quot;</span>, ctx.JobRef, file);
+        <span class="k">return</span> <span class="k">new</span> <span class="t">ReportResult</span>(input.Month, figures.Orders, figures.Total, file);
     }
 }</code></pre>
         </figure>
@@ -528,68 +464,68 @@ public sealed class SalesReportJobs(SalesFiles files, ILogger&lt;SalesReportJobs
         <p>One more change makes the crash demonstration quick. A worker proves it is alive by renewing its leases on a regular heartbeat, every 45 seconds by default, and a lease lasts four heartbeats, so a live worker can miss a few without losing its work. That is sensible in production and slow for a tutorial, so shorten the heartbeat in Development. Replace <code>Program.cs</code> with this final version, whose only change is the <code>if</code> block inside <code>AddActa</code>:</p>
         <figure class="listing">
           <figcaption><span class="file">Program.cs</span><span class="note">final version</span><button class="copy" type="button" aria-label="Copy Program.cs, final version">Copy</button></figcaption>
-          <pre><code>using Acta;
-using Acta.Dashboard;
-using Acta.Sqlite;
-using Reports;
+          <pre><code><span class="k">using</span> Acta;
+<span class="k">using</span> Acta.Dashboard;
+<span class="k">using</span> Acta.Sqlite;
+<span class="k">using</span> Reports;
 
-[assembly: JobNamespace("reports")]
+[<span class="k">assembly</span>: <span class="t">JobNamespace</span>(<span class="ct" data-ct="namespace" tabindex="0"><span class="s">&quot;reports&quot;</span></span>)]
 
-var builder = WebApplication.CreateBuilder(args);
+<span class="k">var</span> builder = <span class="t">WebApplication</span>.<span class="f">CreateBuilder</span>(args);
 
-builder.Services.AddSingleton&lt;SalesFiles&gt;();
+builder.Services.<span class="f">AddSingleton</span>&lt;<span class="t">SalesFiles</span>&gt;();
 
-builder.Services.AddActa(acta =&gt;
+builder.Services.<span class="f">AddActa</span>(acta =&gt;
 {
-    acta.UseSqlite(sqlite =&gt;
+    acta.<span class="f">UseSqlite</span>(sqlite =&gt;
     {
-        sqlite.ConnectionString = "Data Source=reports.db";
-        // A local-development convenience. In production, a deploy step runs "jobs migrate".
-        sqlite.MigrateOnStartup = builder.Environment.IsDevelopment();
+        sqlite.ConnectionString = <span class="s">&quot;Data Source=reports.db&quot;</span>;
+        <span class="c">// A local-development convenience. In production, a deploy step runs &quot;jobs migrate&quot;.</span>
+        sqlite.MigrateOnStartup = builder.Environment.<span class="f">IsDevelopment</span>();
     });
-    acta.AddWorker&lt;ReportsJobs&gt;();
+    acta.<span class="f">AddWorker</span>&lt;<span class="t">ReportsJobs</span>&gt;();
 
-    if (builder.Environment.IsDevelopment())
+    <span class="k">if</span> (builder.Environment.<span class="f">IsDevelopment</span>())
     {
-        // Notice a vanished process in seconds rather than minutes, so the restart demo is quick.
-        acta.ConfigureOptions(options =&gt; options.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(2));
+        <span class="c">// Notice a vanished process in seconds rather than minutes, so the restart demo is quick.</span>
+        acta.<span class="f">ConfigureOptions</span>(options =&gt; options.Advanced.HeartbeatInterval = <span class="t">TimeSpan</span>.<span class="f">FromSeconds</span>(<span class="n">2</span>));
     }
 });
 
-var app = builder.Build();
+<span class="k">var</span> app = builder.<span class="f">Build</span>();
 
-app.MapActa("/acta");
+app.<span class="f">MapActa</span>(<span class="s">&quot;/acta&quot;</span>);
 
-app.MapPost("/reports", async (string month, IJobs jobs, CancellationToken ct) =&gt;
+app.<span class="f">MapPost</span>(<span class="s">&quot;/reports&quot;</span>, <span class="k">async</span> (<span class="k">string</span> month, <span class="t">IJobs</span> jobs, <span class="t">CancellationToken</span> ct) =&gt;
 {
-    if (!SalesFiles.IsValidMonth(month))
+    <span class="k">if</span> (!<span class="t">SalesFiles</span>.<span class="f">IsValidMonth</span>(month))
     {
-        return Results.BadRequest("Ask for a month such as 2026-08.");
+        <span class="k">return</span> <span class="t">Results</span>.<span class="f">BadRequest</span>(<span class="s">&quot;Ask for a month such as 2026-08.&quot;</span>);
     }
 
-    var job = await jobs.EnqueueAsync(new MonthlySalesReport(month), ct: ct);
-    return Results.Accepted($"/reports/{job.JobRef}", new { job = job.JobRef.ToString() });
+    <span class="k">var</span> job = <span class="k">await</span> jobs.<span class="f">EnqueueAsync</span>(<span class="k">new</span> <span class="t">MonthlySalesReport</span>(month), ct: ct);
+    <span class="k">return</span> <span class="t">Results</span>.<span class="f">Accepted</span>(<span class="s">$&quot;</span><span class="s">/reports/</span>{job.JobRef}<span class="s">&quot;</span>, <span class="k">new</span> { job = job.JobRef.<span class="f">ToString</span>() });
 });
 
-app.MapGet("/reports/{jobRef}", async (JobRef jobRef, IJobs jobs, CancellationToken ct) =&gt;
+app.<span class="f">MapGet</span>(<span class="s">&quot;/reports/{jobRef}&quot;</span>, <span class="k">async</span> (<span class="t">JobRef</span> jobRef, <span class="t">IJobs</span> jobs, <span class="t">CancellationToken</span> ct) =&gt;
 {
-    if (await jobs.GetAsync(jobRef, ct) is not { } job)
+    <span class="k">if</span> (<span class="k">await</span> jobs.<span class="f">GetAsync</span>(jobRef, ct) <span class="k">is</span> <span class="k">not</span> { } job)
     {
-        return Results.NotFound();
+        <span class="k">return</span> <span class="t">Results</span>.<span class="f">NotFound</span>();
     }
 
-    var (_, report) = await jobs.TryGetResultAsync&lt;ReportResult&gt;(jobRef, ct);
-    return Results.Ok(new
+    <span class="k">var</span> (<span class="k">_</span>, report) = <span class="k">await</span> jobs.<span class="f">TryGetResultAsync</span>&lt;<span class="t">ReportResult</span>&gt;(jobRef, ct);
+    <span class="k">return</span> <span class="t">Results</span>.<span class="f">Ok</span>(<span class="k">new</span>
     {
-        job = job.JobRef.ToString(),
-        status = job.Status.ToString(),
+        job = job.JobRef.<span class="f">ToString</span>(),
+        status = job.Status.<span class="f">ToString</span>(),
         executions = job.ExecutionNumber,
         failures = job.FailureCount,
         report,
     });
 });
 
-app.Run();</code></pre>
+app.<span class="f">Run</span>();</code></pre>
         </figure>
         <p>With a two-second heartbeat the lease lasts eight seconds, and a dead process's jobs become reclaimable almost immediately. <code>SalesFiles.cs</code> and the CSV files stay as they are. That is the complete program.</p>
         <aside class="callout" aria-label="Sidebar: a failing step and the job's retries">
@@ -599,7 +535,7 @@ app.Run();</code></pre>
       </section>
 
       <section id="shutdown" aria-labelledby="shutdown-title">
-        <h2 id="shutdown-title">Ctrl+C is a polite request</h2>
+        <h2 id="shutdown-title"><span class="step-n">10</span>Ctrl+C is a polite request</h2>
         <p>Before crashing anything, see what a normal stop looks like. Start the app, request August again, and press Ctrl+C in Terminal 1 within a few seconds, while the report is in its fifteen-second pause:</p>
         <figure class="listing output">
           <figcaption><span class="note">Terminal 1 after Ctrl+C, from our test run (trimmed)</span></figcaption>
@@ -617,21 +553,21 @@ info: Reports.SalesReportJobs[0]
       </section>
 
       <section id="crash" aria-labelledby="crash-title">
-        <h2 id="crash-title">Pulling the plug</h2>
+        <h2 id="crash-title"><span class="step-n">11</span>Pulling the plug</h2>
         <p>Start the app once more and request September. Watch Terminal 1: a moment after <code>loading sales for 2026-09</code> appears, the first step has finished and the handler is inside the fifteen-second pause in <code>write-report</code>. Within that window, kill the process from Terminal 2 without giving it any chance to clean up:</p>
         <figure class="listing">
           <figcaption><span class="note">Windows PowerShell</span><button class="copy" type="button" aria-label="Copy the Windows kill command">Copy</button></figcaption>
-          <pre><code>Stop-Process -Name Reports -Force</code></pre>
+          <pre><code><span class="f">Stop-Process</span> <span class="k">-Name</span> Reports <span class="k">-Force</span></code></pre>
         </figure>
         <figure class="listing">
           <figcaption><span class="note">macOS or Linux</span><button class="copy" type="button" aria-label="Copy the macOS or Linux kill command">Copy</button></figcaption>
-          <pre><code>pkill -KILL -x Reports</code></pre>
+          <pre><code><span class="f">pkill</span> <span class="k">-KILL</span> <span class="k">-x</span> Reports</code></pre>
         </figure>
         <p>These end the <code>Reports</code> process immediately, the way a power cut or an out-of-memory kill would. <code>dotnet run</code> in Terminal 1 exits too. No shutdown code ran, no "I'm leaving" message was written anywhere, and the report file does not exist.</p>
         <p>With the application down, ask the database what it thinks is going on. Use the job ref that <code>POST</code> returned:</p>
         <figure class="listing">
           <figcaption><span class="note">Terminal 2, with your job ref</span><button class="copy" type="button" aria-label="Copy the explain command">Copy</button></figcaption>
-          <pre><code>dotnet run --no-build -- jobs explain job_01a0de3ba88d7865813e4d7d4a2826fb</code></pre>
+          <pre><code><span class="f">dotnet</span> run <span class="k">--no-build</span> -- jobs explain job_01a0de3ba88d7865813e4d7d4a2826fb</code></pre>
         </figure>
         <figure class="listing output">
           <figcaption><span class="note">Output from our test run, a few seconds after the kill</span></figcaption>
@@ -644,8 +580,8 @@ Worker:
 - Recovery should return it to Ready on its next pass.
 
 Durable work:
-- Step "load-sales" succeeded and will not rerun.
-- Step "write-report" has started and has no recorded success.
+- Step &quot;load-sales&quot; succeeded and will not rerun.
+- Step &quot;write-report&quot; has started and has no recorded success.
 
 Next actions:
 - Wait for crash recovery to reclaim the job on its next pass.
@@ -669,9 +605,8 @@ info: Reports.SalesReportJobs[0]
         <p>Now remove the <code>Task.Delay</code> line and its comment from <code>write-report</code>. Its work is done.</p>
       </section>
 
-
       <section id="your-app" aria-labelledby="your-app-title">
-        <h2 id="your-app-title">From tutorial to your application</h2>
+        <h2 id="your-app-title"><span class="step-n">12</span>From tutorial to your application</h2>
         <p>You have now used the everyday surface of Acta: an input and a <code>[Job]</code> handler, the generated manifest, <code>EnqueueAsync</code> to request work and the <code>JobHandle</code> it answers, <code>GetAsync</code> and <code>TryGetResultAsync</code> to read a job back by its ref, a retry policy, steps, and two ways to inspect it all. An existing application uses the same pieces. Keep your host and your database, add the provider package that matches it, register with your existing connection string, and move one piece of background work behind a <code>[Job]</code> attribute; its constructor can ask for your existing services.</p>
         <p>A few choices in this tutorial were made for a laptop and deserve a second look before real traffic arrives.</p>
         <ul class="plain">
@@ -685,7 +620,7 @@ info: Reports.SalesReportJobs[0]
       </section>
 
       <section id="next" aria-labelledby="next-title">
-        <h2 id="next-title">Further reading</h2>
+        <h2 id="next-title"><span class="step-n">13</span>Further reading</h2>
         <p>Next:</p>
         <ul class="next-links">
           <li><a href="/learn">The how-tos: one task at a time, from the first job to production</a></li>
@@ -697,72 +632,58 @@ info: Reports.SalesReportJobs[0]
         <p>If you would rather have your coding assistant add Acta to an existing project, point it at <a href="/start">useacta.net/start</a>, which has prompts written for that.</p>
       </section>
     </article>
-
-    <footer class="site-footer">
-      <div class="wrap">
-        <div class="footer-grid">
-          <div class="footer-about">
-            <a class="site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-            <p>Durable execution for .NET.</p>
-            <p>A library inside your application.<br />Durable state in your SQL database.</p>
-          </div>
-          <nav aria-label="Explore">
-            <p class="footer-head">Explore</p>
-            <a href="/how-it-works">How Acta works</a>
-            <a href="/capabilities">Capabilities</a>
-            <a href="/engine">Inside one worker</a>
-            <a href="/fleet">Workers and recovery</a>
-            <a href="/gates">Order and limits</a>
-            <a href="/benchmark">Benchmark and evidence</a>
-          </nav>
-          <nav aria-label="Learn">
-            <p class="footer-head">Learn</p>
-            <a href="/articles/what-you-can-do-with-acta">Articles</a>
-            <a href="/learn#tutorials">Tutorials</a>
-            <a href="/learn#how-tos">How-tos</a>
-            <a href="/hosting">Hosting</a>
-            <a href="/choosing">Choosing Acta</a>
-            <a href="/llms.txt">llms.txt for coding agents</a>
-          </nav>
-          <nav aria-label="Build">
-            <p class="footer-head">Build</p>
-            <a href="/start">Get started</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
-          </nav>
-          <div class="footer-release">
-            <p class="footer-head">Release</p>
-            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.17 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
-            <a href="/support">Support Acta</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
-            <a href="https://github.com/acta-dotnet/acta">Source on GitHub <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-        <div class="footer-bottom">
-          <p>Apache-2.0 · built in the open</p>
-          <span data-theme-controls></span>
-        </div>
-      </div>
-    </footer>
   </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about">
+          <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+          <p>Durable execution for .NET.</p>
+          <p>A library inside your application.<br />Durable state in your SQL database.</p>
+          <p class="word-origin"><b>acta</b>, n. pl., Latin: <i>the things that have been done; the official record of proceedings.</i></p>
+        </div>
+        <nav aria-label="Explore">
+          <p class="footer-head">Explore</p>
+          <a href="/how-it-works">How Acta works</a>
+          <a href="/features">Features</a>
+          <a href="/engine">Inside one worker</a>
+          <a href="/fleet">Workers and recovery</a>
+          <a href="/gates">Order and limits</a>
+          <a href="/benchmark">Benchmark and evidence</a>
+        </nav>
+        <nav aria-label="Learn">
+          <p class="footer-head">Learn</p>
+          <a href="/articles/what-you-can-do-with-acta">Articles</a>
+          <a href="/learn#tutorials">Tutorials</a>
+          <a href="/learn#how-tos">How-tos</a>
+          <a href="/hosting">Hosting</a>
+          <a href="/choosing">Choosing Acta</a>
+          <a href="/llms.txt">llms.txt for coding agents</a>
+        </nav>
+        <nav aria-label="Build">
+          <p class="footer-head">Build</p>
+          <a href="/start">Get started</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+        </nav>
+        <nav aria-label="Release">
+          <p class="footer-head">Release</p>
+          <a class="footer-version" href="https://github.com/acta-dotnet/acta/releases"><span class="release-dot" aria-hidden="true"></span>1.0.0-rc.17</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+          <a href="/support">Support Acta</a>
+          <a href="/share">Share Acta</a>
+          <a class="footer-source" href="https://github.com/acta-dotnet/acta"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg>Source on GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Apache-2.0, built in the open.</p>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+      </div>
+    </div>
+  </footer>
   <p class="sr-only" id="copy-status" aria-live="polite"></p>
-  <script>
-    const status = document.getElementById("copy-status");
-    for (const button of document.querySelectorAll(".listing .copy")) {
-      button.addEventListener("click", async () => {
-        const code = button.closest(".listing").querySelector("pre code");
-        try {
-          await navigator.clipboard.writeText(code.textContent);
-          button.textContent = "Copied";
-          status.textContent = "Copied to the clipboard.";
-        } catch {
-          button.textContent = "Select and copy";
-        }
-        setTimeout(() => { button.textContent = "Copy"; status.textContent = ""; }, 1600);
-      });
-    }
-  </script>
+  <script src="/assets/learn.js"></script>
 </body>
 </html>

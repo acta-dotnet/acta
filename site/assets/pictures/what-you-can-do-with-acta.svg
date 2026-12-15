@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 314 284" stroke-linecap="round" stroke-linejoin="round" stroke="#141414" stroke-width="4" fill="none">
+  <!-- The white outline keeps the dark lines visible on a dark page. -->
+  <filter id="o" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 14 -1"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <g filter="url(#o)">
+  <rect x="62" y="112" width="176" height="140" rx="14" fill="#cfeadd"/><path d="M136 112h30v140h-30z" fill="#1f7a5e"/>
+  <rect x="48" y="82" width="206" height="42" rx="12" fill="#cfeadd"/><path d="M136 82h30v42h-30z" fill="#1f7a5e"/>
+  <path d="M143 82c-28 12-44 34-52 64l21-9 11 19c5-29 15-52 33-72z" fill="#1f7a5e"/>
+  <path d="M140 70C126 34 98 12 76 20 46 32 58 80 136 82zM160 70c14-36 42-58 64-50 30 12 18 60-60 62z" fill="#1f7a5e"/>
+  <path d="M130 64c-12-19-32-30-42-24-11 8 8 24 42 24zM170 64c12-19 32-30 42-24 11 8-8 24-42 24z" fill="#fff"/>
+  <rect x="131" y="58" width="38" height="30" rx="9" fill="#1f7a5e"/>
+  <path d="M166 88c12 8 20 18 24 33" stroke-width="3.500"/>
+  <g transform="translate(206 162) rotate(-20)"><path d="M-29-26l15-17h28l15 17v62a8 8 0 0 1-8 8h-42a8 8 0 0 1-8-8z" fill="#fff"/><circle cy="-27" r="6" fill="#cfeadd" stroke-width="3.500"/><path d="M-5 2a11 11 0 1 0 0 17" stroke-width="5.500"/><path d="M9 0L5 22M18 0l-4 22M2 7h20M1 15h20" stroke-width="3.500"/></g>
+  <path d="M28 44l4 11 11 4-11 4-4 11-4-11-11-4 11-4zM268 26l4 11 11 4-11 4-4 11-4-11-11-4 11-4zM272 182l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#8fd9b8" stroke="none"/>
+  </g>
+</svg>
