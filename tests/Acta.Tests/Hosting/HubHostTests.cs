@@ -1,6 +1,7 @@
 using Acta.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Acta.Tests.Hosting;
@@ -88,16 +89,23 @@ public sealed class HubHostTests
     }
 
     [Fact]
-    public void A_hub_runs_no_worker()
+    public async Task A_hub_runs_no_worker()
     {
-        var refused = Assert.Throws<InvalidOperationException>(() =>
-            Declare(j =>
+        await using var provider = Declare(j =>
             {
                 Lines(j);
                 j.OverrideNamespace<TestJobs.TestJobsManifest>("payments").AddWorker<TestJobs.TestJobsManifest>();
             })
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+
+        var validation = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+        Assert.Contains(
+            "AddWorker for namespace 'payments' needs a ledger to run its jobs from",
+            validation.Message,
+            StringComparison.Ordinal
         );
 
+        var refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IDbSession>());
         Assert.StartsWith(
             "AddWorker for namespace 'payments' needs a ledger to run its jobs from",
             refused.Message,
@@ -110,10 +118,14 @@ public sealed class HubHostTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_hub_with_a_line_by_database_does_not_start(bool withApi)
+    public async Task A_hub_with_a_line_by_database_does_not_start(bool withApi)
     {
-        var refused = Assert.Throws<InvalidOperationException>(() =>
-            Declare(j =>
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.ConfigureContainer(
+            new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true })
+        );
+        Declare(
+            j =>
             {
                 Lines(j);
                 j.AddLedger("analytics", l =>
@@ -124,21 +136,30 @@ public sealed class HubHostTests
                         l.UseApi("https://analytics.internal/acta/api");
                     }
                 });
-            })
+            },
+            into: builder.Services
         );
+        using var host = builder.Build();
 
+        var validation = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(Ct));
+        Assert.Contains("AddLedger(\"analytics\", ...) reaches a ledger by its database", validation.Message, StringComparison.Ordinal);
+
+        var refused = Assert.Throws<InvalidOperationException>(() => host.Services.GetRequiredService<IDbSession>());
         Assert.StartsWith("AddLedger(\"analytics\", ...) reaches a ledger by its database", refused.Message, StringComparison.Ordinal);
         Assert.Contains("give the line l.UseApi(url) and no provider", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_host_with_only_lines_by_database_still_needs_its_own_provider()
+    public async Task A_host_with_only_lines_by_database_still_needs_its_own_provider()
     {
-        var refused = Assert.Throws<InvalidOperationException>(() =>
-            Declare(j => j.AddLedger("analytics", l => l.UseSqlite("Data Source=analytics.db")))
-        );
+        await using var provider = Declare(j => j.AddLedger("analytics", l => l.UseSqlite("Data Source=analytics.db")))
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
-        Assert.StartsWith("UseActa requires a durable provider.", refused.Message, StringComparison.Ordinal);
+        var validation = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+        Assert.Contains("AddActa requires a durable provider.", validation.Message, StringComparison.Ordinal);
+
+        var refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IDbSession>());
+        Assert.StartsWith("AddActa requires a durable provider.", refused.Message, StringComparison.Ordinal);
         Assert.Contains(
             "A host with no database of its own adds its ledgers with j.AddLedger(name, l => l.UseApi(url))",
             refused.Message,

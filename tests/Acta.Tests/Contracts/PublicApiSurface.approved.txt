@@ -1100,7 +1100,7 @@ interface Acta.IDefinitions
     System.Threading.Tasks.Task<Acta.RetireDefinitionResponse> RetireAsync(System.String jobNamespace, System.String jobName, System.Int64 expectedVersion, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.UpdateDefinitionOverridesResponse> UpdateOverridesAsync(System.String jobNamespace, System.String jobName, System.Int64 expectedVersion, Acta.DefinitionPolicyOverrides overrides, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
 interface Acta.IJobContextAccessor
-    Acta.JobContext? JobContext { get;set; }
+    Acta.JobContext? JobContext { get; }
 interface Acta.IJobControlResponse : Acta.IControlResponse
     System.Int64 JobId { get; }
     System.Nullable<Acta.JobStatus> Status { get; }

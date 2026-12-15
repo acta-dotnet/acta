@@ -13,5 +13,5 @@ public interface IJobContextAccessor
     /// <summary>
     /// The current attempt's context, or <c>null</c> when resolved outside a job execution.
     /// </summary>
-    JobContext? JobContext { get; set; }
+    JobContext? JobContext { get; }
 }

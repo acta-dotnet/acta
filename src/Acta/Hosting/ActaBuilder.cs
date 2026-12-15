@@ -4,12 +4,13 @@ using System.Text;
 using System.Text.Json.Serialization.Metadata;
 using Cronos;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Acta;
 
 /// <summary>
 /// Default <see cref="IActaBuilder"/> implementation. Constructed by
-/// <see cref="ActaServiceCollectionExtensions.UseActa"/>; never instantiated directly by
+/// <see cref="ActaServiceCollectionExtensions.AddActa"/>; never instantiated directly by
 /// consumer code.
 /// </summary>
 internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
@@ -20,13 +21,16 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     private readonly HashSet<Type> _pipelineBehaviorTypes = [];
     private readonly HashSet<Type> _doNotRetryTypes = [];
     private readonly Dictionary<string, LedgerBuilder> _ledgers = new(StringComparer.Ordinal);
+    private readonly List<ServiceDescriptor> _reconciledDescriptors = [];
+    private readonly List<ServiceDescriptor> _reconciledHostDescriptors = [];
+    private ServiceDescriptor? _workerHostDescriptor;
 
     public IServiceCollection Services { get; } = services;
 
     /// <summary>
     /// Workers declared via <c>AddWorker</c>, in declaration order, each under its manifest's override, whichever of the
     /// two calls came first, or else the namespace the manifest declares. Read by
-    /// <see cref="ActaServiceCollectionExtensions.UseActa"/> after the configure callback to fan out one
+    /// <see cref="ActaServiceCollectionExtensions.AddActa"/> after the configure callback to fan out one
     /// <c>WorkerRuntime</c> per worker; a second worker for one namespace throws here.
     /// </summary>
     internal IReadOnlyList<WorkerRegistration> Workers
@@ -62,25 +66,95 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
 
     /// <summary>
     /// Pipeline-behavior resolvers in registration order (outermost first). Read by
-    /// <see cref="ActaServiceCollectionExtensions.UseActa"/> to construct the per-worker
+    /// <see cref="ActaServiceCollectionExtensions.AddActa"/> to construct the per-worker
     /// <c>JobBehaviorPipeline</c>.
     /// </summary>
     internal IReadOnlyList<Func<IServiceProvider, IJobPipelineBehavior>> PipelineBehaviors => _pipelineBehaviors;
 
     /// <summary>
-    /// The exception types declared via <c>DoNotRetry</c>. Read by <see cref="ActaServiceCollectionExtensions.UseActa"/> to
+    /// The exception types declared via <c>DoNotRetry</c>. Read by <see cref="ActaServiceCollectionExtensions.AddActa"/> to
     /// build the <c>NonRetryableExceptions</c> every worker classifies with.
     /// </summary>
     internal IReadOnlyCollection<Type> DoNotRetryTypes => _doNotRetryTypes;
 
-    /// <summary>The ledgers declared via <c>AddLedger</c>, by name. Read by <see cref="ActaServiceCollectionExtensions.UseActa"/>.</summary>
+    /// <summary>The ledgers declared via <c>AddLedger</c>, by name. Read by <see cref="ActaServiceCollectionExtensions.AddActa"/>.</summary>
     internal IReadOnlyDictionary<string, LedgerBuilder> Ledgers => _ledgers;
 
-    /// <summary>Set by <see cref="AddCli"/> so <c>UseActa</c> never references the CLI types when the host does not opt in.</summary>
+    /// <summary>Set by <see cref="AddCli"/> so <c>AddActa</c> never references the CLI types when the host does not opt in.</summary>
     internal Func<IServiceCollection, ActaBuilder, bool, bool>? TryRegisterCli { get; private set; }
 
+    /// <summary>Current count of declared workers before a composable <c>AddActa</c> callback completes.</summary>
+    internal int WorkerCount => _workers.Count;
+
     /// <summary>What a message that names a <c>jobs</c> verb adds, since a host without <see cref="AddCli"/> starts its workers instead.</summary>
-    internal const string CliVerbNeeds = "the app calls AddCli() in UseActa for it";
+    internal const string CliVerbNeeds = "the app calls AddCli() in AddActa for it";
+
+    internal void TruncateWorkers(int count)
+    {
+        if (_workers.Count > count)
+        {
+            _workers.RemoveRange(count, _workers.Count - count);
+        }
+    }
+
+    internal void ReplaceReconciledDescriptors(IServiceCollection services, List<ServiceDescriptor> next)
+    {
+        foreach (var descriptor in _reconciledDescriptors)
+        {
+            services.Remove(descriptor);
+        }
+        _reconciledDescriptors.Clear();
+        foreach (var descriptor in next)
+        {
+            services.Add(descriptor);
+            _reconciledDescriptors.Add(descriptor);
+        }
+    }
+
+    internal int ClearReconciledHostDescriptors(IServiceCollection services)
+    {
+        var hostedServiceIndex = -1;
+        foreach (var descriptor in _reconciledHostDescriptors)
+        {
+            var index = services.IndexOf(descriptor);
+            if (index >= 0)
+            {
+                if (descriptor.ServiceType == typeof(IHostedService) && (hostedServiceIndex < 0 || index < hostedServiceIndex))
+                {
+                    hostedServiceIndex = index;
+                }
+                services.RemoveAt(index);
+            }
+        }
+        _reconciledHostDescriptors.Clear();
+        return hostedServiceIndex;
+    }
+
+    internal void SetReconciledHostDescriptors(IEnumerable<ServiceDescriptor> descriptors)
+    {
+        _reconciledHostDescriptors.Clear();
+        _reconciledHostDescriptors.AddRange(descriptors);
+    }
+
+    internal void EnsureWorkerHostDescriptor(IServiceCollection services)
+    {
+        if (_workerHostDescriptor is not null && services.Contains(_workerHostDescriptor))
+        {
+            return;
+        }
+        _workerHostDescriptor = ServiceDescriptor.Singleton<IHostedService, WorkerRuntimeHost>();
+        services.Add(_workerHostDescriptor);
+    }
+
+    internal void RemoveWorkerHostDescriptor(IServiceCollection services)
+    {
+        if (_workerHostDescriptor is null)
+        {
+            return;
+        }
+        services.Remove(_workerHostDescriptor);
+        _workerHostDescriptor = null;
+    }
 
     public IActaBuilder AddCli()
     {
@@ -174,7 +248,7 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     public IActaBuilder UseJsonPayloads(IJsonTypeInfoResolver resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
-        // Registered after UseActa's built-in json serializer; the registry is last-wins per format id.
+        // Registered after AddActa's built-in json serializer; the registry is last-wins per format id.
         Services.AddSingleton<IJobPayloadSerializer>(JsonJobPayloadSerializer.WithResolver(resolver));
         return this;
     }
@@ -321,7 +395,12 @@ internal sealed class WorkerBuilder : IWorkerBuilder
         Action<ScheduleOptions>? configure
     )
     {
-        scheduleName = NameSyntax.Canonicalize(scheduleName, nameof(scheduleName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        scheduleName = NameSyntax.CanonicalizeDataName(
+            scheduleName,
+            nameof(scheduleName),
+            NameSyntax.ExtendedMaxLength,
+            reserveSystem: true
+        );
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
 
         var trimmed = expression.Trim();
@@ -382,7 +461,12 @@ internal sealed class WorkerBuilder : IWorkerBuilder
         Action<ScheduleOptions>? configure
     )
     {
-        scheduleName = NameSyntax.Canonicalize(scheduleName, nameof(scheduleName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        scheduleName = NameSyntax.CanonicalizeDataName(
+            scheduleName,
+            nameof(scheduleName),
+            NameSyntax.ExtendedMaxLength,
+            reserveSystem: true
+        );
         calendarName = NameSyntax.Canonicalize(calendarName, nameof(calendarName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
         return AddScheduleCore(jobName, inputType, scheduleName, calendarName, ScheduleExpressionKind.Calendar, configure);
     }
@@ -411,6 +495,13 @@ internal sealed class WorkerBuilder : IWorkerBuilder
         {
             throw new ArgumentException(
                 $"Schedule '{scheduleName}' TimeZoneId '{timeZoneId}' holds a character outside printable ASCII. No time zone id does.",
+                nameof(configure)
+            );
+        }
+        if (!TimeZoneSyntax.IsValidIanaOrUtc(timeZoneId))
+        {
+            throw new ArgumentException(
+                $"Schedule '{scheduleName}' TimeZoneId '{timeZoneId}' is not a valid IANA time-zone id. Use \"UTC\" or an IANA zone id such as \"Europe/Ljubljana\".",
                 nameof(configure)
             );
         }

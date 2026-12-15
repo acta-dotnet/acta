@@ -522,7 +522,7 @@ internal sealed class WorkerExecutorHarness(
             : serviceType == typeof(JobsOperations) ? jobs
             : serviceType == typeof(IServiceScopeFactory) ? this
             : serviceType == typeof(WorkerWakeupPublisher) ? _wakeup
-            : serviceType == typeof(IJobContextAccessor) ? _accessor
+            : serviceType == typeof(JobContextAccessor) || serviceType == typeof(IJobContextAccessor) ? _accessor
             : serviceType == typeof(SignalsOperations) ? ScriptedSession.Unreachable.GetRequiredService<SignalsOperations>()
             : serviceType == typeof(AlertsOperations) ? ScriptedSession.Unreachable.GetRequiredService<AlertsOperations>()
             : null;

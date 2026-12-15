@@ -22,61 +22,70 @@ public static class ActaServiceCollectionExtensions
     internal static readonly AsyncLocal<Func<string[]?>?> CliArgsOverride = new();
 
     /// <summary>
-    /// Registers Acta core services and applies the builder callback. A durable provider must be
-    /// selected inside the callback (<c>j.UseSqlServer(...)</c>, <c>j.UsePostgres(...)</c>, or the
-    /// embedded single-node <c>j.UseSqlite(...)</c>); a missing provider fails fast with
-    /// <see cref="InvalidOperationException"/> on return. The one host that selects none is a hub: every
-    /// <c>AddLedger</c> line of its reaches a ledger by its API, and it runs no worker.
+    /// Registers Acta core services and applies the builder callback. May be called multiple times on the same
+    /// <see cref="IServiceCollection"/> in any order across modules; registrations accumulate on one shared builder. A
+    /// durable provider (<c>j.UseSqlServer(...)</c>, <c>j.UsePostgres(...)</c>, or <c>j.UseSqlite(...)</c>) or API-only
+    /// hub (<c>j.AddLedger(name, l =&gt; l.UseApi(url))</c>) is validated at startup and when resolving <c>IDbSession</c>.
     /// </summary>
     public static IServiceCollection AddActa(this IServiceCollection services, Action<IActaBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
-        // PeerLedgers is the mark of a finished call: every UseActa that returns registers it, a hub's included.
-        if (services.Any(descriptor => descriptor.ServiceType == typeof(PeerLedgers)))
+
+        var builder = FindBuilder(services);
+        if (builder is null)
         {
-            throw new InvalidOperationException(
-                "UseActa was already called on this service collection. Configure everything in one UseActa call."
-            );
+            builder = new ActaBuilder(services);
+            services.AddSingleton(builder);
+            AddRuntimeDefaults(services);
+            AddOperations(services);
+            AddEngineOperations(services);
+            AddExecutionServices(services);
+            AddSharedRegistrations(services, builder);
         }
 
-        AddRuntimeDefaults(services);
-        AddOperations(services);
-        AddEngineOperations(services);
-        AddExecutionServices(services);
-
-        var builder = new ActaBuilder(services);
+        var workersBefore = builder.WorkerCount;
         configure(builder);
 
-        // Fail fast at configuration time unless exactly one durable provider was selected. Official
-        // provider extensions reject conflicts before adding their provider-specific graph; this final
-        // check also protects internal/custom registrations that bypass those extensions.
+        // Reject multiple durable providers immediately so provider extensions and manual markers fail fast.
         var providerRegistrations = ActaProviderRegistration.FindAll(services);
-        // A hub: no provider, and a line that reaches a ledger by its API.
-        var hub = providerRegistrations.Count == 0 && builder.Ledgers.Values.Any(line => line.ApiUrl is not null);
-        if (providerRegistrations.Count == 0 && !hub)
-        {
-            throw new InvalidOperationException(
-                "UseActa requires a durable provider. Call j.UseSqlServer(...), j.UsePostgres(...), or j.UseSqlite(...) inside the configure callback. "
-                    + "A host with no database of its own adds its ledgers with j.AddLedger(name, l => l.UseApi(url)) instead."
-            );
-        }
         if (providerRegistrations.Count > 1)
         {
             throw new InvalidOperationException(
-                $"UseActa requires exactly one durable provider, but found {providerRegistrations.Count}: {string.Join(", ", providerRegistrations)}."
+                $"AddActa requires exactly one durable provider, but found {providerRegistrations.Count}: {string.Join(", ", providerRegistrations)}."
             );
         }
 
-        if (hub)
+        IReadOnlyList<WorkerRegistration> workers;
+        try
         {
-            AddHub(services, builder);
+            workers = builder.Workers;
+        }
+        catch
+        {
+            builder.TruncateWorkers(workersBefore);
+            throw;
         }
 
-        AddDeclared(services, builder, hub);
-        AddHost(services, builder, hub);
+        var hasProvider = providerRegistrations.Count == 1;
+        var hub = !hasProvider && builder.Ledgers.Values.Any(line => line.ApiUrl is not null);
+
+        ReconcileModeRegistrations(services, builder, workers, hasProvider);
+        ReconcileHostRegistrations(services, builder, hub);
 
         return services;
+    }
+
+    private static ActaBuilder? FindBuilder(IServiceCollection services)
+    {
+        for (var i = 0; i < services.Count; i++)
+        {
+            if (services[i].ServiceType == typeof(ActaBuilder) && services[i].ImplementationInstance is ActaBuilder builder)
+            {
+                return builder;
+            }
+        }
+        return null;
     }
 
     /// <summary>
@@ -108,33 +117,40 @@ public static class ActaServiceCollectionExtensions
             );
     }
 
-    /// <summary>
-    /// What stands in for a provider on a hub: a session that refuses every call, and the provider options and SQL
-    /// catalog the operations take at construction and never read through to a database.
-    /// </summary>
-    private static void AddHub(IServiceCollection services, ActaBuilder builder)
+    /// <summary>Validates that the host configured either one durable provider or a valid API-only hub.</summary>
+    internal static string? ValidateHostMode(ActaBuilder builder, int providerCount)
     {
+        if (providerCount > 1)
+        {
+            return $"AddActa requires exactly one durable provider, but found {providerCount}.";
+        }
+        if (providerCount == 1)
+        {
+            return null;
+        }
+
+        if (!builder.Ledgers.Values.Any(line => line.ApiUrl is not null))
+        {
+            return "AddActa requires a durable provider. Call j.UseSqlServer(...), j.UsePostgres(...), or j.UseSqlite(...) inside the configure callback. "
+                + "A host with no database of its own adds its ledgers with j.AddLedger(name, l => l.UseApi(url)) instead.";
+        }
+
         const string Fix =
             "Select the host's own provider with j.UseSqlServer(...), j.UsePostgres(...), or j.UseSqlite(...) inside the configure callback";
         if (builder.Ledgers.Values.FirstOrDefault(line => line.Provider is not null) is { } byDatabase)
         {
-            throw new InvalidOperationException(
-                $"AddLedger(\"{byDatabase.Name}\", ...) reaches a ledger by its database, and a host that selects no provider of its own "
-                    + $"reaches ledgers by their API alone. {Fix}, or give the line l.UseApi(url) and no provider."
-            );
+            return $"AddLedger(\"{byDatabase.Name}\", ...) reaches a ledger by its database, and a host that selects no provider of its own "
+                + $"reaches ledgers by their API alone. {Fix}, or give the line l.UseApi(url) and no provider.";
         }
 
-        if (builder.Workers is { Count: > 0 } workers)
+        var workers = builder.Workers;
+        if (workers.Count > 0)
         {
-            throw new InvalidOperationException(
-                $"AddWorker for namespace {string.Join(", ", workers.Select(worker => $"'{worker.NamespaceName}'"))} needs a ledger to "
-                    + $"run its jobs from, and this host selects no provider. {Fix}, or run the worker in the application that owns its ledger."
-            );
+            return $"AddWorker for namespace {string.Join(", ", workers.Select(worker => $"'{worker.NamespaceName}'"))} needs a ledger to "
+                + $"run its jobs from, and this host selects no provider. {Fix}, or run the worker in the application that owns its ledger.";
         }
 
-        services.AddSingleton<IDbSession, NoLedgerSession>();
-        services.AddSingleton(new SqlProviderOptions());
-        services.AddSingleton(new SqlResourceCatalog(typeof(SqlResourceCatalog).Assembly, "none", schema: null));
+        return null;
     }
 
     /// <summary>Options and their validation, the wake transport, recovery, and the payload serializers.</summary>
@@ -391,7 +407,8 @@ public static class ActaServiceCollectionExtensions
         // behaviors that can't take a JobContext method parameter): the runtime sets the accessor at
         // the top of each attempt scope; JobContext resolves from it. Scoped so concurrent executors,
         // each with its own attempt scope, never cross context.
-        services.TryAddScoped<IJobContextAccessor, JobContextAccessor>();
+        services.TryAddScoped<JobContextAccessor>();
+        services.TryAddScoped<IJobContextAccessor>(static sp => sp.GetRequiredService<JobContextAccessor>());
         services.TryAddScoped<JobContext>(sp =>
             sp.GetRequiredService<IJobContextAccessor>().JobContext
             ?? throw new InvalidOperationException(
@@ -401,13 +418,12 @@ public static class ActaServiceCollectionExtensions
     }
 
     /// <summary>
-    /// What the builder declared: alert channels and routing, the enqueue indexes and the JSON check of their types, the
-    /// pipeline, the non-retryable exceptions, the workers, and outbox relays.
+    /// Builder-backed singleton registrations registered once on the first <see cref="AddActa"/> call and evaluated
+    /// against the accumulated <paramref name="builder"/> state when resolved.
     /// </summary>
-    private static void AddDeclared(IServiceCollection services, ActaBuilder builder, bool hub)
+    private static void AddSharedRegistrations(IServiceCollection services, ActaBuilder builder)
     {
-        var workers = builder.Workers;
-        services.TryAddSingleton(new AlertChannelRegistry(workers));
+        services.TryAddSingleton(_ => new AlertChannelRegistry(builder.Workers));
 
         // Worker startup checks each namespace's alert routing against the declared channels.
         services.TryAddSingleton(sp => new AlertRoutingCheck(
@@ -435,24 +451,15 @@ public static class ActaServiceCollectionExtensions
                 sp.GetRequiredService<IDbSession>(),
                 sp.GetRequiredService<IActaClock>(),
                 options,
-                workers,
+                builder.Workers,
                 log
             );
         });
 
         // Every typed enqueue and read routes by the manifests the process has loaded, and by the ones this container
         // overrides or runs a worker for under the names it gives them.
-        var held = builder.Held;
-        // Registered on every host, so IJobs.For answers a host with no peer by naming what is registered: nothing.
-        var ledgers = builder.Ledgers;
-        services.AddSingleton(sp => new PeerLedgers(sp, ledgers));
-        if (!hub)
-        {
-            // The rules about the host's own ledger name, which a hub has none of.
-            services.AddSingleton<IValidateOptions<SqlProviderOptions>>(new LedgerLinesValidator(ledgers));
-        }
-
-        services.TryAddSingleton(sp => new JobRequestRouting(sp.GetRequiredService<IJobPayloadSerializerRegistry>(), held));
+        services.TryAddSingleton(sp => new PeerLedgers(sp, builder.Ledgers));
+        services.TryAddSingleton(sp => new JobRequestRouting(sp.GetRequiredService<IJobPayloadSerializerRegistry>(), builder.Held));
 
         // The reflection-off JSON check of every job a worker runs or this container routes to. It rides JobsOptions
         // validation because every host runs that as it starts, the CLI and the test host included.
@@ -463,52 +470,119 @@ public static class ActaServiceCollectionExtensions
                 sp
             ))
         );
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<JobsOptions>, ActaHostConfigurationValidator>(
+                sp => new ActaHostConfigurationValidator(builder, sp)
+            )
+        );
 
         // Each behavior type was registered scoped by AddPipelineBehavior; this singleton holds only
         // the order and never captures a scope, so per-attempt resolution runs against the attempt
         // scope inside JobBehaviorPipeline.Build.
-        services.AddSingleton(new JobBehaviorPipeline(builder.PipelineBehaviors.ToArray()));
-        services.AddSingleton(new NonRetryableExceptions([.. builder.DoNotRetryTypes]));
-
-        // One WorkerRuntime per declared worker: a process running several j.AddWorker(...) calls fans out
-        // one claim/dispatch/heartbeat trio per namespace. Each runtime binds the per-worker
-        // WorkerRegistration; the rest of each runtime's collaborators resolve as shared singletons.
-        foreach (var worker in workers)
-        {
-            services.AddSingleton(sp => new WorkerRuntime(sp, worker));
-        }
-
-        // Per-namespace outbox relay resolution: sys.outbox, executing under a namespace, resolves ITS
-        // registration + a source and relay service bound to it (schema/table/factory/threshold) from the
-        // declared workers. Registered only when a relay exists, so a non-relay process stays untouched.
-        if (workers.Any(w => w.Relay is not null))
-        {
-            services.AddSingleton(sp => new OutboxRelayRegistry(
-                workers,
-                sp.GetRequiredService<JobsOperations>,
-                sp.GetService<ILoggerFactory>(),
-                sp.GetService<IJobPayloadSerializerRegistry>()
-            ));
-        }
+        services.TryAddSingleton(_ => new JobBehaviorPipeline(builder.PipelineBehaviors.ToArray()));
+        services.TryAddSingleton(_ => new NonRetryableExceptions([.. builder.DoNotRetryTypes]));
     }
 
-    /// <summary>The process host: a CLI verb when the host opted in via <see cref="IActaBuilder.AddCli"/> and the command line asks for one, else the worker host.</summary>
-    private static void AddHost(IServiceCollection services, ActaBuilder builder, bool hub)
+    /// <summary>
+    /// Reconciles mode-dependent and per-worker registrations (provider fallbacks, ledger-line validation,
+    /// per-worker runtimes, and outbox relay registry) across composable <see cref="AddActa"/> calls.
+    /// </summary>
+    private static void ReconcileModeRegistrations(
+        IServiceCollection services,
+        ActaBuilder builder,
+        IReadOnlyList<WorkerRegistration> workers,
+        bool hasProvider
+    )
     {
-        // CLI mode: when opted in via AddCli() and started as `myapp jobs <verb> ...`, the CLI host replaces the
-        // worker host; WorkerRuntime singletons stay registered so the debug verb can run one job in-process.
-        if (builder.TryRegisterCli?.Invoke(services, builder, hub) == true)
+        var next = new List<ServiceDescriptor>();
+        if (!hasProvider)
         {
+            next.Add(
+                ServiceDescriptor.Singleton<IDbSession>(sp =>
+                    ValidateHostMode(builder, sp.GetServices<SelectedProvider>().Count()) is { } error
+                        ? throw new InvalidOperationException(error)
+                        : new NoLedgerSession()
+                )
+            );
+            next.Add(ServiceDescriptor.Singleton(new SqlProviderOptions()));
+            next.Add(ServiceDescriptor.Singleton(new SqlResourceCatalog(typeof(SqlResourceCatalog).Assembly, "none", schema: null)));
+        }
+        else
+        {
+            next.Add(ServiceDescriptor.Singleton<IValidateOptions<SqlProviderOptions>>(new LedgerLinesValidator(builder.Ledgers)));
+        }
+
+        foreach (var worker in workers)
+        {
+            var captured = worker;
+            next.Add(ServiceDescriptor.Singleton(sp => new WorkerRuntime(sp, captured)));
+        }
+
+        if (workers.Any(w => w.Relay is not null))
+        {
+            next.Add(
+                ServiceDescriptor.Singleton(sp => new OutboxRelayRegistry(
+                    builder.Workers,
+                    sp.GetRequiredService<JobsOperations>,
+                    sp.GetService<ILoggerFactory>(),
+                    sp.GetService<IJobPayloadSerializerRegistry>()
+                ))
+            );
+        }
+
+        builder.ReplaceReconciledDescriptors(services, next);
+    }
+
+    /// <summary>The process host: a CLI verb when opted in via <see cref="IActaBuilder.AddCli"/> and invoked with <c>jobs</c>, else the worker host.</summary>
+    private static void ReconcileHostRegistrations(IServiceCollection services, ActaBuilder builder, bool hub)
+    {
+        var firstHostedIndex = builder.ClearReconciledHostDescriptors(services);
+
+        if (builder.TryRegisterCli is not null)
+        {
+            var beforeCount = services.Count;
+            if (builder.TryRegisterCli.Invoke(services, builder, hub))
+            {
+                var added = new List<ServiceDescriptor>(services.Count - beforeCount);
+                for (var i = beforeCount; i < services.Count; i++)
+                {
+                    added.Add(services[i]);
+                }
+                // Keep only the CLI hosted service in its first position so later AddActa calls do not place it behind
+                // application hosted services, while leaving read-only PostConfigure at the end after application overrides.
+                if (firstHostedIndex >= 0 && firstHostedIndex < beforeCount)
+                {
+                    var insertAt = firstHostedIndex;
+                    foreach (var descriptor in added)
+                    {
+                        if (descriptor.ServiceType == typeof(IHostedService))
+                        {
+                            services.Remove(descriptor);
+                            services.Insert(insertAt++, descriptor);
+                        }
+                    }
+                }
+                builder.SetReconciledHostDescriptors(added);
+                builder.RemoveWorkerHostDescriptor(services);
+                return;
+            }
+        }
+
+        if (hub)
+        {
+            builder.RemoveWorkerHostDescriptor(services);
             return;
         }
 
-        if (!hub)
-        {
-            // The process host runs provider bootstrap once, then every worker's RunAsync; registered on every host
-            // with a provider, so an enqueue-only process (no workers) still bootstraps the schema before any
-            // enqueue resolves. A hub has no schema to bootstrap and no worker to run.
-            services.AddHostedService<WorkerRuntimeHost>();
-        }
+        builder.EnsureWorkerHostDescriptor(services);
+    }
+
+    private sealed class ActaHostConfigurationValidator(ActaBuilder builder, IServiceProvider sp) : IValidateOptions<JobsOptions>
+    {
+        public ValidateOptionsResult Validate(string? name, JobsOptions options) =>
+            ValidateHostMode(builder, sp.GetServices<SelectedProvider>().Count()) is { } error
+                ? ValidateOptionsResult.Fail(error)
+                : ValidateOptionsResult.Success;
     }
 
     private sealed class HostEnvironmentJobsOptionsPostConfigure(IHostEnvironment? environment) : IPostConfigureOptions<JobsOptions>

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -46,7 +47,7 @@ public sealed class ProviderRegistrationTests
     }
 
     [Fact]
-    public void UseActa_rejects_multiple_provider_markers_that_bypass_provider_extensions()
+    public void AddActa_rejects_multiple_provider_markers_that_bypass_provider_extensions()
     {
         var services = new ServiceCollection();
 
@@ -63,18 +64,29 @@ public sealed class ProviderRegistrationTests
     }
 
     [Fact]
-    public void A_second_UseActa_on_one_collection_throws_before_its_callback_runs()
+    public void A_second_AddActa_on_one_collection_composes_onto_the_same_builder()
     {
         var services = new ServiceCollection();
         services.AddActa(static builder => builder.UseSqlite(static _ => { }));
-        var registered = services.Count;
         var called = false;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => services.AddActa(_ => called = true));
+        services.AddActa(builder =>
+        {
+            called = true;
+            builder.DoNotRetry<ArgumentException>();
+        });
 
-        Assert.Contains("Configure everything in one UseActa call", exception.Message, StringComparison.Ordinal);
-        Assert.False(called);
-        Assert.Equal(registered, services.Count);
+        Assert.True(called);
+        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(ActaBuilder));
+        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IDbSession));
+        Assert.Single(services, descriptor =>
+            descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType == typeof(WorkerRuntimeHost)
+        );
+
+        using var built = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+        Assert.True(
+            built.GetRequiredService<NonRetryableExceptions>().Matches(new ArgumentException(), "any-job", attemptCancelled: false)
+        );
     }
 
     [Theory]
