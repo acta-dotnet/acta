@@ -54,7 +54,7 @@ public sealed class RecoveryPassTests
             [
                 new ReclaimStuckJobsRow(
                     JobId: 7,
-                    JobStatusCode.Failed,
+                    JobStatus.Failed,
                     ParentJobId: 8,
                     JobRef: Guid.CreateVersion7(),
                     LaneRepaired: false,
@@ -62,7 +62,7 @@ public sealed class RecoveryPassTests
                 ),
                 new ReclaimStuckJobsRow(
                     JobId: 11,
-                    JobStatusCode.Ready,
+                    JobStatus.Ready,
                     ParentJobId: null,
                     JobRef: Guid.CreateVersion7(),
                     LaneRepaired: false,
@@ -71,7 +71,7 @@ public sealed class RecoveryPassTests
             ],
             staleLatches:
             [
-                new ListStaleJobChildLatchesItem(ParentJobId: 9, ChildJobRef: Guid.CreateVersion7(), ChildStatus: JobStatusCode.Cancelled),
+                new ListStaleJobChildLatchesItem(ParentJobId: 9, ChildJobRef: Guid.CreateVersion7(), ChildStatus: JobStatus.Cancelled),
             ]
         );
         var log = new RecordingLog();
@@ -151,7 +151,7 @@ public sealed class RecoveryPassTests
                     .Range(1, count)
                     .Select(i => new ReclaimStuckJobsRow(
                         i,
-                        JobStatusCode.Ready,
+                        JobStatus.Ready,
                         ParentJobId: null,
                         JobRef: null,
                         LaneRepaired: false,
@@ -172,7 +172,7 @@ public sealed class RecoveryPassTests
             [
                 new ReclaimStuckJobsRow(
                     JobId: 12,
-                    JobStatusCode.Ready,
+                    JobStatus.Ready,
                     ParentJobId: null,
                     JobRef: null,
                     LaneRepaired: true,
@@ -253,9 +253,7 @@ public sealed class RecoveryPassTests
     // A raise that releases its parent applies and leaves it Ready; one that does not is rejected unwritten.
     private static SignalsOperations SignalStore(bool releases) =>
         new ScriptedSession(_ =>
-            releases
-                ? new RaiseJobSignalRow(ControlAction.Applied, JobStatusCode.Ready)
-                : new RaiseJobSignalRow(ControlAction.Rejected, null)
+            releases ? new RaiseJobSignalRow(ControlAction.Applied, JobStatus.Ready) : new RaiseJobSignalRow(ControlAction.Rejected, null)
         )
             .Services()
             .GetRequiredService<SignalsOperations>();

@@ -24,11 +24,11 @@ This release: **34 families**, **204 values**.
   - `230`, interruption;
   - `240`, retirement.
 - The same word has the same id in every status family.
-- A kind or policy family is spaced by ten from `10`; `JobPriorityCode` alone keeps wider bands.
-- `EventCode` and `EntityCode` are one run from `1`, sorted by code at the 1.0 freeze; a new member takes the highest id plus one.
+- A kind or policy family is spaced by ten from `10`; `JobPriority` alone keeps wider bands.
+- `EventCode` and `EntityKind` are one run from `1`, sorted by code at the 1.0 freeze; a new member takes the highest id plus one.
 - `255` is reserved and rejected in closed code families.
 
-Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCode` and `CheckpointKindCode` are ordered; application code reads every other family by member and must not compare its ids.
+Treat the arrangement as a reading aid. Only `JobPriority`, `AlertSeverity` and `CheckpointKind` are ordered; application code reads every other family by member and must not compare its ids.
 
 `JobPayloadFormat` is the one exception, a registry more than a family: its `0` is `none`, and consumer-defined formats may use IDs from `128` through `255`.
 
@@ -36,44 +36,44 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 
 | Family | Code kind | Backing |
 |---|---|---|
-| [`AlertDeliveryStatusCode`](#code-family-alertdeliverystatuscode) | `alert-delivery-status` | `byte` |
-| [`AlertKindCode`](#code-family-alertkindcode) | `alert-kind` | `byte` |
-| [`AlertProfileCode`](#code-family-alertprofilecode) | `alert-profile` | `byte` |
-| [`AlertSeverityCode`](#code-family-alertseveritycode) | `alert-severity` | `byte` |
-| [`CalendarRoleCode`](#code-family-calendarrolecode) | `calendar-role` | `byte` |
-| [`CalendarStatusCode`](#code-family-calendarstatuscode) | `calendar-status` | `byte` |
-| [`CheckpointKindCode`](#code-family-checkpointkindcode) | `checkpoint-kind` | `byte` |
-| [`CheckpointStatusCode`](#code-family-checkpointstatuscode) | `checkpoint-status` | `byte` |
-| [`DeadlineBehaviorCode`](#code-family-deadlinebehaviorcode) | `deadline-behavior` | `byte` |
-| [`DefinitionStatusCode`](#code-family-definitionstatuscode) | `definition-status` | `byte` |
-| [`EntityCode`](#code-family-entitycode) | `entity` | `byte` |
+| [`AlertDeliveryStatus`](#code-family-alertdeliverystatus) | `alert-delivery-status` | `byte` |
+| [`AlertKind`](#code-family-alertkind) | `alert-kind` | `byte` |
+| [`AlertProfile`](#code-family-alertprofile) | `alert-profile` | `byte` |
+| [`AlertSeverity`](#code-family-alertseverity) | `alert-severity` | `byte` |
+| [`CalendarRole`](#code-family-calendarrole) | `calendar-role` | `byte` |
+| [`CalendarStatus`](#code-family-calendarstatus) | `calendar-status` | `byte` |
+| [`CheckpointKind`](#code-family-checkpointkind) | `checkpoint-kind` | `byte` |
+| [`CheckpointStatus`](#code-family-checkpointstatus) | `checkpoint-status` | `byte` |
+| [`DeadlineBehavior`](#code-family-deadlinebehavior) | `deadline-behavior` | `byte` |
+| [`DefinitionStatus`](#code-family-definitionstatus) | `definition-status` | `byte` |
+| [`EntityKind`](#code-family-entitykind) | `entity` | `byte` |
 | [`EventCode`](#code-family-eventcode) | `event` | `byte` |
-| [`EventRecordingCode`](#code-family-eventrecordingcode) | `event-recording` | `byte` |
-| [`FiringFailurePolicyCode`](#code-family-firingfailurepolicycode) | `firing-failure-policy` | `byte` |
-| [`JobKindCode`](#code-family-jobkindcode) | `job-kind` | `byte` |
+| [`EventRecording`](#code-family-eventrecording) | `event-recording` | `byte` |
+| [`FiringFailurePolicy`](#code-family-firingfailurepolicy) | `firing-failure-policy` | `byte` |
+| [`JobKind`](#code-family-jobkind) | `job-kind` | `byte` |
 | [`JobPayloadFormat`](#code-family-jobpayloadformat) | `payload-format` | `byte` |
-| [`JobPriorityCode`](#code-family-jobprioritycode) | `job-priority` | `byte` |
-| [`JobStatusCode`](#code-family-jobstatuscode) | `job-status` | `byte` |
-| [`LockKindCode`](#code-family-lockkindcode) | `lock-kind` | `byte` |
-| [`MisfireStrategyCode`](#code-family-misfirestrategycode) | `misfire-strategy` | `byte` |
-| [`NamespaceStatusCode`](#code-family-namespacestatuscode) | `namespace-status` | `byte` |
-| [`OutboxStatusCode`](#code-family-outboxstatuscode) | `outbox-status` | `byte` |
-| [`OverdueDecisionCode`](#code-family-overduedecisioncode) | `overdue-decision` | `byte` |
-| [`ScheduleEvaluationStatusCode`](#code-family-scheduleevaluationstatuscode) | `schedule-evaluation-status` | `byte` |
-| [`ScheduleExpireActionCode`](#code-family-scheduleexpireactioncode) | `schedule-expire-action` | `byte` |
-| [`ScheduleExpressionKindCode`](#code-family-scheduleexpressionkindcode) | `schedule-expression-kind` | `byte` |
-| [`ScheduleFullBehaviorCode`](#code-family-schedulefullbehaviorcode) | `schedule-full-behavior` | `byte` |
-| [`ScheduleOriginCode`](#code-family-scheduleorigincode) | `schedule-origin` | `byte` |
-| [`ScheduleStatusCode`](#code-family-schedulestatuscode) | `schedule-status` | `byte` |
-| [`ScheduledDeliveryCode`](#code-family-scheduleddeliverycode) | `scheduled-delivery` | `byte` |
-| [`StepStatusCode`](#code-family-stepstatuscode) | `step-status` | `byte` |
-| [`TenantRequirementCode`](#code-family-tenantrequirementcode) | `tenant-requirement` | `byte` |
-| [`TenantStatusCode`](#code-family-tenantstatuscode) | `tenant-status` | `byte` |
-| [`WorkerStatusCode`](#code-family-workerstatuscode) | `worker-status` | `byte` |
+| [`JobPriority`](#code-family-jobprioritycode) | `job-priority` | `byte` |
+| [`JobStatus`](#code-family-jobstatuscode) | `job-status` | `byte` |
+| [`LockKind`](#code-family-lockkindcode) | `lock-kind` | `byte` |
+| [`MisfireStrategy`](#code-family-misfirestrategycode) | `misfire-strategy` | `byte` |
+| [`NamespaceStatus`](#code-family-namespacestatuscode) | `namespace-status` | `byte` |
+| [`OutboxStatus`](#code-family-outboxstatuscode) | `outbox-status` | `byte` |
+| [`OverdueDecision`](#code-family-overduedecisioncode) | `overdue-decision` | `byte` |
+| [`ScheduleEvaluationStatus`](#code-family-scheduleevaluationstatuscode) | `schedule-evaluation-status` | `byte` |
+| [`ScheduleExpireAction`](#code-family-scheduleexpireactioncode) | `schedule-expire-action` | `byte` |
+| [`ScheduleExpressionKind`](#code-family-scheduleexpressionkindcode) | `schedule-expression-kind` | `byte` |
+| [`ScheduleFullBehavior`](#code-family-schedulefullbehaviorcode) | `schedule-full-behavior` | `byte` |
+| [`ScheduleOrigin`](#code-family-scheduleorigincode) | `schedule-origin` | `byte` |
+| [`ScheduleStatus`](#code-family-schedulestatuscode) | `schedule-status` | `byte` |
+| [`ScheduledDelivery`](#code-family-scheduleddeliverycode) | `scheduled-delivery` | `byte` |
+| [`StepStatus`](#code-family-stepstatuscode) | `step-status` | `byte` |
+| [`TenantRequirement`](#code-family-tenantrequirementcode) | `tenant-requirement` | `byte` |
+| [`TenantStatus`](#code-family-tenantstatuscode) | `tenant-status` | `byte` |
+| [`WorkerStatus`](#code-family-workerstatuscode) | `worker-status` | `byte` |
 
 ## Codes
 
-### `AlertDeliveryStatusCode` · `alert-delivery-status` <a id="code-family-alertdeliverystatuscode"></a>
+### `AlertDeliveryStatus` · `alert-delivery-status` <a id="code-family-alertdeliverystatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -84,7 +84,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Suppressed` | 150 | `suppressed` | Intentionally not sent: the channel's policy on the sending process rejected delivery, or the alert was resolved before its send. | Active |
 | `Failed` | 200 | `failed` | Send attempt failed and the retry path is done with it; re-sent as a reminder while the incident stays unresolved. | Active |
 
-### `AlertKindCode` · `alert-kind` <a id="code-family-alertkindcode"></a>
+### `AlertKind` · `alert-kind` <a id="code-family-alertkind"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -95,7 +95,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Manual` | 40 | `manual` | Raised by a job's handler. | Active |
 | `Condition` | 50 | `condition` | A condition Acta watches holds, such as quarantined outbox rows; Acta resolves it when the condition ends. | Active |
 
-### `AlertProfileCode` · `alert-profile` <a id="code-family-alertprofilecode"></a>
+### `AlertProfile` · `alert-profile` <a id="code-family-alertprofile"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -106,7 +106,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `OnFinalFailure` | 40 | `on-final-failure` | Alerts on a final failure only: the retry budget is spent, the handler failed the job, an exception is not retryable, a step that runs at most once was interrupted, or a lost lease spent the budget. Resolves on recovery, the job's next success. A deadline cancels the job and so alerts under no profile. A permanent job never spends a budget, so use on-failure to hear about its failures. | Active |
 | `Critical` | 50 | `critical` | Alerts as on-failure does, every alert at critical severity. Acta's own jobs use it. Resolves on recovery, the job's next success. | Active |
 
-### `AlertSeverityCode` · `alert-severity` <a id="code-family-alertseveritycode"></a>
+### `AlertSeverity` · `alert-severity` <a id="code-family-alertseverity"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -116,7 +116,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Error` | 30 | `error` | A final failure, or an event that needs an operator's attention. | Active |
 | `Critical` | 40 | `critical` | The highest severity: raised by Acta's own system jobs, or by a handler that asks for it. Whether it pages depends on the channel it is routed to. | Active |
 
-### `CalendarRoleCode` · `calendar-role` <a id="code-family-calendarrolecode"></a>
+### `CalendarRole` · `calendar-role` <a id="code-family-calendarrole"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -124,7 +124,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Occurrence` | 10 | `occurrence` | A calendar whose instants are a schedule's occurrences. | Active |
 | `Availability` | 20 | `availability` | A calendar whose windows bound when a schedule's occurrences may fire. | Active |
 
-### `CalendarStatusCode` · `calendar-status` <a id="code-family-calendarstatuscode"></a>
+### `CalendarStatus` · `calendar-status` <a id="code-family-calendarstatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -134,7 +134,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Superseded` | 150 | `superseded` | A version that was current until a newer one was published; history still refers to it. | Active |
 | `Archived` | 240 | `archived` | The family's current version, retired; the family has no current version until another is published. | Active |
 
-### `CheckpointKindCode` · `checkpoint-kind` <a id="code-family-checkpointkindcode"></a>
+### `CheckpointKind` · `checkpoint-kind` <a id="code-family-checkpointkind"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -147,7 +147,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Firing` | 60 | `firing` | The record of one scheduled firing of a permanent job or of a per-occurrence job; pending while outstanding, then settled with the outcome. It survives a handler's state reset. | Active |
 | `Reset` | 70 | `reset` | The count of the job's state resets, one record per job that has reset its state; the row's version is the count. It survives a handler's state reset, which adds one to it. | Active |
 
-### `CheckpointStatusCode` · `checkpoint-status` <a id="code-family-checkpointstatuscode"></a>
+### `CheckpointStatus` · `checkpoint-status` <a id="code-family-checkpointstatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -160,7 +160,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Failed` | 200 | `failed` | The firing settled as a final failure; it stays the job's last outcome until the next firing replaces it. | Active |
 | `Cancelled` | 220 | `cancelled` | The firing settled by cancellation; it stays the job's last outcome until the next firing replaces it. | Active |
 
-### `DeadlineBehaviorCode` · `deadline-behavior` <a id="code-family-deadlinebehaviorcode"></a>
+### `DeadlineBehavior` · `deadline-behavior` <a id="code-family-deadlinebehavior"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -168,7 +168,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Strict` | 10 | `strict` | The engine cancels an overdue job when a worker would next run it, and schedules no retry past the deadline. | Active |
 | `Advisory` | 20 | `advisory` | The deadline is informational: the engine never ends the job for it, and the handler can read that it is overdue. | Active |
 
-### `DefinitionStatusCode` · `definition-status` <a id="code-family-definitionstatuscode"></a>
+### `DefinitionStatus` · `definition-status` <a id="code-family-definitionstatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -176,7 +176,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Active` | 10 | `active` | Enqueues are accepted and workers claim the definition's jobs. | Active |
 | `Retired` | 240 | `retired` | Enqueues are rejected. Only an operator retires a definition; one that a deploy stops declaring stays active. Retiring cancels the definition's ready, blocked, paused, and suspended jobs with the event reason definition-retired, and a permanent job goes idle unless it is paused; an executing job finishes its attempt, and one that would run again is cancelled with the same reason. | Active |
 
-### `EntityCode` · `entity` <a id="code-family-entitycode"></a>
+### `EntityKind` · `entity` <a id="code-family-entitykind"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -244,7 +244,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `WorkerStarted` | 48 | `worker.started` | A worker process registered and is active, or one marked dead heartbeated again. | Active |
 | `WorkerStopped` | 49 | `worker.stopped` | A worker process shut down cleanly. | Active |
 
-### `EventRecordingCode` · `event-recording` <a id="code-family-eventrecordingcode"></a>
+### `EventRecording` · `event-recording` <a id="code-family-eventrecording"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -252,7 +252,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Failures` | 10 | `failures` | Records every failed or orphaned attempt, a success that recovers from counted failures, a job freed from a stranded lane, a caller's pause, resume, restart, reschedule, reprioritize, input update, signal clear, or cancel, and a schedule's pause, pause end, trigger, or failing evaluation. Under an enabled alert profile, also a one-shot's success past its first attempt, which resolves its alert. | Active |
 | `Audit` | 20 | `audit` | Records every per-job event. The default for an application's jobs. | Active |
 
-### `FiringFailurePolicyCode` · `firing-failure-policy` <a id="code-family-firingfailurepolicycode"></a>
+### `FiringFailurePolicy` · `firing-failure-policy` <a id="code-family-firingfailurepolicy"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -260,7 +260,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Continue` | 10 | `continue` | Default. A firing that fails for good leaves the definition's schedules scheduled; the next occurrence fires. | Active |
 | `Pause` | 20 | `pause` | A firing that fails for good pauses every schedule of the definition with a pause message until an operator resumes them. | Active |
 
-### `JobKindCode` · `job-kind` <a id="code-family-jobkindcode"></a>
+### `JobKind` · `job-kind` <a id="code-family-jobkind"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -277,7 +277,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Json` | 1 | `json` | UTF-8 JSON; the format of every typed value except raw bytes, scalars included. | Active |
 | `Bytes` | 2 | `bytes` | Raw `byte[]` / `ReadOnlyMemory<byte>` passthrough. | Active |
 
-### `JobPriorityCode` · `job-priority` <a id="code-family-jobprioritycode"></a>
+### `JobPriority` · `job-priority` <a id="code-family-jobpriority"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -288,7 +288,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Critical` | 90 | `critical` | Critical priority; close-to-realtime operator workloads. | Active |
 | `Realtime` | 100 | `realtime` | Highest priority. | Active |
 
-### `JobStatusCode` · `job-status` <a id="code-family-jobstatuscode"></a>
+### `JobStatus` · `job-status` <a id="code-family-jobstatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -303,7 +303,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Failed` | 200 | `failed` | Ended in failure: its attempts are spent, an exception is not retryable, a step that runs at most once was interrupted, or its handler failed it. | Active |
 | `Cancelled` | 220 | `cancelled` | Ended by cancellation: by an operator, a caller, or its own handler, by a strict deadline, or because its definition was retired. | Active |
 
-### `LockKindCode` · `lock-kind` <a id="code-family-lockkindcode"></a>
+### `LockKind` · `lock-kind` <a id="code-family-lockkind"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -313,7 +313,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Rate` | 30 | `rate` | A rate limit's meter, one per rate name: the next free turn and the instant it next allows a start. | Active |
 | `Turn` | 40 | `turn` | The turn a rate limit gave a job that waits for it, one per job. | Active |
 
-### `MisfireStrategyCode` · `misfire-strategy` <a id="code-family-misfirestrategycode"></a>
+### `MisfireStrategy` · `misfire-strategy` <a id="code-family-misfirestrategy"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -323,7 +323,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `CatchUpLatest` | 30 | `catch-up-latest` | After downtime, fire once for the latest missed occurrence, however late, the earlier ones skipped, then resume from the next occurrence after now. | Active |
 | `CatchUpAll` | 40 | `catch-up-all` | After downtime, fire every missed occurrence in order, one per settlement, subject to the schedule's capacity. | Active |
 
-### `NamespaceStatusCode` · `namespace-status` <a id="code-family-namespacestatuscode"></a>
+### `NamespaceStatus` · `namespace-status` <a id="code-family-namespacestatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -331,7 +331,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Active` | 10 | `active` | Enqueues into the namespace are accepted. | Active |
 | `Suspended` | 20 | `suspended` | Enqueues into the namespace are rejected, a running job's child start included, and its schedules hold, the system jobs' too, until an operator resumes it. Jobs it already holds still run. | Active |
 
-### `OutboxStatusCode` · `outbox-status` <a id="code-family-outboxstatuscode"></a>
+### `OutboxStatus` · `outbox-status` <a id="code-family-outboxstatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -340,7 +340,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Claimed` | 20 | `claimed` | Leased by a relay claim; claim_token and claim_until_utc are set until the lease finalizes or expires. | Active |
 | `Quarantined` | 90 | `quarantined` | Excluded from normal claims after exhausting delivery policy or a non-recoverable contract error; requires an operator requeue or delete. | Active |
 
-### `OverdueDecisionCode` · `overdue-decision` <a id="code-family-overduedecisioncode"></a>
+### `OverdueDecision` · `overdue-decision` <a id="code-family-overduedecision"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -348,7 +348,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Refuse` | 10 | `refuse` | A publication with undecided overdue occurrences on a dependent schedule is rejected. | Active |
 | `Skip` | 20 | `skip` | The undecided overdue occurrences of the old version are recorded as skipped, and the new version's occurrences start after now. | Active |
 
-### `ScheduleEvaluationStatusCode` · `schedule-evaluation-status` <a id="code-family-scheduleevaluationstatuscode"></a>
+### `ScheduleEvaluationStatus` · `schedule-evaluation-status` <a id="code-family-scheduleevaluationstatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -360,7 +360,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `JobUnavailable` | 50 | `job-unavailable` | An occurrence is due but the permanent job is held, cancelled, or failed terminally; a job resume or restart wakes it. | Active |
 | `Resumed` | 60 | `resumed` | An operator resumed the schedule; its first evaluation decides the backlog under the misfire policy and expires the stale part without pausing again. | Active |
 
-### `ScheduleExpireActionCode` · `schedule-expire-action` <a id="code-family-scheduleexpireactioncode"></a>
+### `ScheduleExpireAction` · `schedule-expire-action` <a id="code-family-scheduleexpireaction"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -368,7 +368,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Continue` | 10 | `continue` | An occurrence older than the schedule's expiry when it is evaluated is skipped, audited with the reason expired, and the schedule moves on. | Active |
 | `Pause` | 20 | `pause` | An occurrence older than the schedule's expiry when it is evaluated is skipped, audited with the reason expired, and the schedule is paused with the reason until an operator resumes it. | Active |
 
-### `ScheduleExpressionKindCode` · `schedule-expression-kind` <a id="code-family-scheduleexpressionkindcode"></a>
+### `ScheduleExpressionKind` · `schedule-expression-kind` <a id="code-family-scheduleexpressionkind"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -377,7 +377,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Interval` | 20 | `interval` | An interval, in short form such as 5m or in ISO 8601 such as PT5M or P1D. | Active |
 | `Calendar` | 30 | `calendar` | A calendar the expression names; the schedule's occurrences come from that calendar. | Active |
 
-### `ScheduleFullBehaviorCode` · `schedule-full-behavior` <a id="code-family-schedulefullbehaviorcode"></a>
+### `ScheduleFullBehavior` · `schedule-full-behavior` <a id="code-family-schedulefullbehavior"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -385,7 +385,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Wait` | 10 | `wait` | Default. An occurrence of a full schedule stays undecided until a settlement frees capacity. | Active |
 | `Skip` | 20 | `skip` | An occurrence of a full schedule is skipped, audited, and the schedule moves on. | Active |
 
-### `ScheduleOriginCode` · `schedule-origin` <a id="code-family-scheduleorigincode"></a>
+### `ScheduleOrigin` · `schedule-origin` <a id="code-family-scheduleorigin"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -393,7 +393,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Declared` | 10 | `declared` | Declared in application code and reconciled on deploy. | Active |
 | `Dynamic` | 20 | `dynamic` | Created and managed at runtime; never modified or orphaned by deploy. | Active |
 
-### `ScheduleStatusCode` · `schedule-status` <a id="code-family-schedulestatuscode"></a>
+### `ScheduleStatus` · `schedule-status` <a id="code-family-schedulestatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -402,7 +402,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Paused` | 30 | `paused` | Paused, by an operator or by the engine under a firing failure policy or an expiry action; it does not fire until it is resumed, or until pausedUntilUtc passes when that is set. | Active |
 | `Orphaned` | 240 | `orphaned` | The application's code no longer declares the schedule; it cannot fire, be paused, or be resumed. | Active |
 
-### `ScheduledDeliveryCode` · `scheduled-delivery` <a id="code-family-scheduleddeliverycode"></a>
+### `ScheduledDelivery` · `scheduled-delivery` <a id="code-family-scheduleddeliverycode"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -410,7 +410,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Permanent` | 10 | `permanent` | Default. The definition's schedules fire one permanent job again and again. | Active |
 | `PerOccurrence` | 20 | `per-occurrence` | Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention. | Active |
 
-### `StepStatusCode` · `step-status` <a id="code-family-stepstatuscode"></a>
+### `StepStatus` · `step-status` <a id="code-family-stepstatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -420,7 +420,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Failed` | 200 | `failed` | An at-most-once step's body threw, so it does not run again; the job's handler receives the failure. | Active |
 | `Interrupted` | 230 | `interrupted` | A step that runs at most once was re-entered before it completed, so whether it ran is unknown; the job's handler receives the interruption. | Active |
 
-### `TenantRequirementCode` · `tenant-requirement` <a id="code-family-tenantrequirementcode"></a>
+### `TenantRequirement` · `tenant-requirement` <a id="code-family-tenantrequirement"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -429,7 +429,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Required` | 20 | `required` | Every enqueue must carry a tenant, by explicit TenantName or parent inheritance; a tenant-less enqueue is rejected. | Active |
 | `Forbidden` | 30 | `forbidden` | An explicit TenantName is rejected and a child never inherits its parent's tenant; rows always store tenant NULL. | Active |
 
-### `TenantStatusCode` · `tenant-status` <a id="code-family-tenantstatuscode"></a>
+### `TenantStatus` · `tenant-status` <a id="code-family-tenantstatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
@@ -437,7 +437,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Active` | 10 | `active` | Enqueues that name the tenant are accepted. | Active |
 | `Suspended` | 20 | `suspended` | New enqueues that name the tenant are rejected, while its admitted jobs keep running and may still start child jobs. It applies to enqueues that begin after the suspension commits, and an operator can resume the tenant. | Active |
 
-### `WorkerStatusCode` · `worker-status` <a id="code-family-workerstatuscode"></a>
+### `WorkerStatus` · `worker-status` <a id="code-family-workerstatus"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|

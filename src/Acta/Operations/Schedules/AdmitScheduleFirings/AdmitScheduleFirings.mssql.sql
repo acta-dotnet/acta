@@ -85,7 +85,7 @@ BEGIN TRY
     INSERT INTO @slots (job_id, valid)
     SELECT
         g.job_id,
-        CASE WHEN r.version = g.expected_job_version AND (g.admit = 0 OR r.job_status_code = 40 /* JobStatusCode.Idle */) THEN 1 ELSE 0 END
+        CASE WHEN r.version = g.expected_job_version AND (g.admit = 0 OR r.job_status_code = 40 /* JobStatus.Idle */) THEN 1 ELSE 0 END
     FROM @groups g
     INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = g.job_id
     WHERE g.job_id IS NOT NULL;
@@ -140,7 +140,7 @@ BEGIN TRY
         -- statement read the status, or waits for this transaction.
         AND EXISTS (
             SELECT 1 FROM {{schema}}.namespaces n
-            WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+            WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
         )
         -- A suspended tenant admits nothing: the schedule holds until the tenant resumes.
         AND (
@@ -149,7 +149,7 @@ BEGIN TRY
                 SELECT 1
                 FROM {{schema}}.schedules js WITH (FORCESEEK)
                 INNER JOIN {{schema}}.tenants t WITH (FORCESEEK) ON t.tenant_id = js.tenant_id
-                WHERE js.schedule_id = g.schedule_id AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+                WHERE js.schedule_id = g.schedule_id AND t.tenant_status_code <> 10 /* TenantStatus.Active */
             )
         );
 
@@ -180,7 +180,7 @@ BEGIN TRY
 
     UPDATE r
     SET
-        job_status_code = 10 /* JobStatusCode.Ready */,
+        job_status_code = 10 /* JobStatus.Ready */,
         next_run_at_utc = @now,
         failure_count = 0,
         modified_at_utc = @now,
@@ -197,7 +197,7 @@ BEGIN TRY
         job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id, tenant_id,
         input_format_id, input, event_recording_code, created_at_utc)
     SELECT
-        30 /* JobKindCode.Occurrence */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id, js.tenant_id,
+        30 /* JobKind.Occurrence */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id, js.tenant_id,
         COALESCE(js.input_format_id, jd.default_input_format_id),
         CASE WHEN js.input_format_id IS NOT NULL THEN js.input ELSE jd.default_input END,
         jd.event_recording_code_effective, @now
@@ -212,7 +212,7 @@ BEGIN TRY
         job_id, namespace_id, lane_id, job_status_code, job_priority_code, next_run_at_utc,
         execution_number, failure_count, retention_until_utc, modified_at_utc, version)
     SELECT
-        j.job_id, j.namespace_id, NULL, 10 /* JobStatusCode.Ready */, jd.job_priority_code_effective, @now,
+        j.job_id, j.namespace_id, NULL, 10 /* JobStatus.Ready */, jd.job_priority_code_effective, @now,
         0, 0, NULL, @now, 0
     FROM @groups g
     INNER JOIN @valid v ON v.ordinal = g.ordinal
@@ -225,7 +225,7 @@ BEGIN TRY
     -- an Idle slot; on a root it is the first. The JSON is ASCII by construction, so the VARCHAR cast is its UTF-8.
     UPDATE cp
     SET
-        checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
+        checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
         value_format_id = 1 /* JobPayloadFormat.Json */,
         value = CAST(CAST(g.envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)),
         execution_number = NULL,
@@ -236,14 +236,14 @@ BEGIN TRY
     INNER JOIN @valid v ON v.ordinal = g.ordinal
     WHERE
         g.admit = 1
-        AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+        AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
         AND cp.checkpoint_name = 'sys.firing';
 
     INSERT INTO {{schema}}.checkpoints (
         job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
         value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
     SELECT
-        COALESCE(g.job_id, root.job_id), 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
+        COALESCE(g.job_id, root.job_id), 60 /* CheckpointKind.Firing */, 'sys.firing', 10 /* CheckpointStatus.Pending */,
         1 /* JobPayloadFormat.Json */, CAST(CAST(g.envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)), NULL, @now, @now, 0
     FROM @groups g
     INNER JOIN @valid v ON v.ordinal = g.ordinal
@@ -255,7 +255,7 @@ BEGIN TRY
             FROM {{schema}}.checkpoints cp
             WHERE
                 cp.job_id = COALESCE(g.job_id, root.job_id)
-                AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+                AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
                 AND cp.checkpoint_name = 'sys.firing'
         );
 
@@ -291,7 +291,7 @@ BEGIN TRY
     -- An elapsed timed pause ends here, the one place the admitter touches the schedules row.
     UPDATE js
     SET
-        schedule_status_code = 10 /* ScheduleStatusCode.Active */,
+        schedule_status_code = 10 /* ScheduleStatus.Active */,
         paused_until_utc = NULL,
         pause_message = NULL,
         modified_at_utc = @now,
@@ -299,12 +299,12 @@ BEGIN TRY
     FROM {{schema}}.schedules js WITH (FORCESEEK)
     INNER JOIN @rows a ON a.schedule_id = js.schedule_id
     INNER JOIN @valid v ON v.ordinal = a.group_ordinal
-    WHERE a.pause_ended = 1 AND js.schedule_status_code = 30 /* ScheduleStatusCode.Paused */;
+    WHERE a.pause_ended = 1 AND js.schedule_status_code = 30 /* ScheduleStatus.Paused */;
 
     -- An occurrence that expired unadmitted under the Pause action stops the schedule for an operator.
     UPDATE js
     SET
-        schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+        schedule_status_code = 30 /* ScheduleStatus.Paused */,
         paused_until_utc = NULL,
         pause_message = 'Paused by the expiration policy: an occurrence expired unadmitted.',
         modified_at_utc = @now,
@@ -312,7 +312,7 @@ BEGIN TRY
     FROM {{schema}}.schedules js WITH (FORCESEEK)
     INNER JOIN @rows a ON a.schedule_id = js.schedule_id
     INNER JOIN @valid v ON v.ordinal = a.group_ordinal
-    WHERE a.expire_paused = 1 AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */;
+    WHERE a.expire_paused = 1 AND js.schedule_status_code = 10 /* ScheduleStatus.Active */;
 
     -- Decision evidence: an expired or skipped range and an admission at Audit, and from ordinal 4 on, at every level, a
     -- pause that ends, an expiry pause, a manual trigger, a failing evaluation. A slot's decisions hang on the slot, a
@@ -326,7 +326,7 @@ BEGIN TRY
     )
     SELECT
         k.event_code, @now, @p_namespace_id,
-        CASE WHEN k.on_job IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+        CASE WHEN k.on_job IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
         COALESCE(k.on_job, k.definition_id),
         k.definition_id, k.tenant_id, k.lineage_root_job_id,
         k.execution_number,
@@ -377,7 +377,7 @@ BEGIN TRY
         LEFT JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = g.job_id
         LEFT JOIN {{schema}}.jobs root WITH (FORCESEEK) ON root.job_ref = g.job_ref
     ) k
-    WHERE (k.event_recording_code = 20 /* EventRecordingCode.Audit */ OR k.ord >= 4) AND k.details IS NOT NULL
+    WHERE (k.event_recording_code = 20 /* EventRecording.Audit */ OR k.ord >= 4) AND k.details IS NOT NULL
     ORDER BY k.schedule_id, k.ord;
 
     SELECT g.ordinal, CAST(CASE WHEN v.ordinal IS NULL THEN 0 ELSE 1 END AS BIT) AS applied

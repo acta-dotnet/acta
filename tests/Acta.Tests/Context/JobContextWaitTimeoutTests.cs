@@ -102,7 +102,7 @@ public sealed class JobContextWaitTimeoutTests
 
         Assert.False(result.TimedOut);
         Assert.Equal((child.JobId, child.JobRef), (result.JobId, result.JobRef));
-        Assert.Equal(JobStatusCode.Succeeded, result.Status);
+        Assert.Equal(JobStatus.Succeeded, result.Status);
         Assert.Equal(["start:only", "wait:only"], ctx.Events);
     }
 
@@ -117,7 +117,7 @@ public sealed class JobContextWaitTimeoutTests
         // up on is still live. The outcome reports Cancelled, the status Acta drove the child to.
         Assert.True(result.TimedOut);
         Assert.False(result.Succeeded);
-        Assert.Equal((7L, JobStatusCode.Cancelled), (result.JobId, result.Status));
+        Assert.Equal((7L, JobStatus.Cancelled), (result.JobId, result.Status));
         Assert.Equal([$"wait:{Latch(7)}", "cancel:7"], ctx.Events);
     }
 

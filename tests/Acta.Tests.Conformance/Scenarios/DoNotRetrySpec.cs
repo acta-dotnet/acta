@@ -28,7 +28,7 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
         Assert.Equal(ActaRunStatus.Rearmed, await host.RunOnceAsync(enqueued, ct));
 
         var job = (await host.Jobs.GetAsync(enqueued, ct))!;
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.Equal(1, job.FailureCount);
         Assert.NotNull(job.NextRunAtUtc);
         var failed = Assert.Single(await EventsAsync(host, enqueued.JobId, EventCode.JobExecutionFailed, ct));
@@ -47,7 +47,7 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
         Assert.Equal(ActaRunStatus.Failed, await host.RunOnceAsync(enqueued, ct));
 
         var job = (await host.Jobs.GetAsync(enqueued, ct))!;
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.Null(job.NextRunAtUtc);
         var failed = Assert.Single(await EventsAsync(host, enqueued.JobId, EventCode.JobFailed, ct));
@@ -65,7 +65,7 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
         Assert.Equal(ActaRunStatus.Failed, await host.RunOnceAsync(enqueued, ct));
 
         var job = (await host.Jobs.GetAsync(enqueued, ct))!;
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         var failed = Assert.Single(await EventsAsync(host, enqueued.JobId, EventCode.JobFailed, ct));
         Assert.Equal(EventReason.NonRetryableException, EventDetail(failed, "reason"));
@@ -98,7 +98,7 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
 
         // Three attempts are allowed and one is made; the job lives on for its next firing.
         var job = (await host.Jobs.GetAsync(slot, ct))!;
-        Assert.Equal(JobStatusCode.Idle, job.Status);
+        Assert.Equal(JobStatus.Idle, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.Equal(1, job.ExecutionNumber);
         var failed = Assert.Single(await EventsAsync(host, job.JobId, EventCode.JobExecutionFailed, ct));
@@ -120,7 +120,7 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
         Assert.Equal(ActaRunStatus.Rearmed, await host.RunOnceAsync(enqueued, ct));
 
         var job = (await host.Jobs.GetAsync(enqueued, ct))!;
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.NotNull(job.NextRunAtUtc);
         Assert.Single(await EventsAsync(host, enqueued.JobId, EventCode.JobSlept, ct));
@@ -140,14 +140,14 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
         await host
             .Services.GetRequiredService<IDbSession>()
             .From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId && e.EventCode == code)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId && e.EventCode == code)
             .ToListAsync(ct);
 
     private static async Task<int> CountVariableAsync(IActaTestHost host, long jobId, string name, CancellationToken ct) =>
         await host
             .Services.GetRequiredService<IDbSession>()
             .From<CheckpointEntity>()
-            .Where(v => v.JobId == jobId && v.Kind == CheckpointKindCode.Variable && v.CheckpointName == name)
+            .Where(v => v.JobId == jobId && v.Kind == CheckpointKind.Variable && v.CheckpointName == name)
             .CountAsync(ct);
 
     private Task<IActaTestHost> StartHostAsync(Action<IActaBuilder> declare, CancellationToken ct) =>

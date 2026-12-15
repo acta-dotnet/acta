@@ -6,7 +6,7 @@ WITH owner AS (
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = @p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = @p_execution_number
         AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_worker_id
     FOR SHARE
@@ -31,7 +31,7 @@ SELECT
     now(),
     j.namespace_id,
     @p_worker_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,

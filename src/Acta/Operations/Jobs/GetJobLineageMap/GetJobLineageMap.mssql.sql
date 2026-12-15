@@ -86,7 +86,7 @@ SELECT
 FROM {{schema}}.checkpoints c WITH (NOLOCK)
 LEFT JOIN {{schema}}.jobs ch WITH (NOLOCK)
     ON
-        c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+        c.checkpoint_kind_code = 50 /* CheckpointKind.Child */
         AND ch.parent_job_id = c.job_id
         -- A seek on the child's ref, the latch name's tail, so no sibling row is read or waited on.
         AND ch.job_ref = TRY_CAST(

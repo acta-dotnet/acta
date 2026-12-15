@@ -53,7 +53,7 @@ public sealed class ExtendWorkerLeasesSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(definitions.Max(d => d.ModifiedAtUtc), answer.DefinitionsModifiedAtUtc);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Executing, job!.Status);
+        Assert.Equal(JobStatus.Executing, job!.Status);
         Assert.NotNull(job.LeaseExpiresAtUtc);
         Assert.True(job.LeaseExpiresAtUtc > leaseAfterClaim, "heartbeat should push the lease further out");
 
@@ -71,7 +71,7 @@ public sealed class ExtendWorkerLeasesSpec : ActaRuntimeTestBase<ConformanceFixt
             ).Reclaimed
         );
         var still = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Executing, still!.Status);
+        Assert.Equal(JobStatus.Executing, still!.Status);
         Assert.Equal(workerId, still.LeasedByWorkerId);
     }
 
@@ -87,12 +87,12 @@ public sealed class ExtendWorkerLeasesSpec : ActaRuntimeTestBase<ConformanceFixt
         // Recovery marked it dead while its database was out of reach; the process itself never stopped.
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == worker.Id)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Dead }, ct);
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatus.Dead }, ct);
         var workers = Services.GetRequiredService<WorkersOperations>();
         await workers.ExtendWorkerLeasesAsync(new ExtendWorkerLeasesCommand(worker.Id, leaseTtl, false, [], []), ct);
 
         var revived = await Db.From<WorkerEntity>().Where(w => w.Id == worker.Id).SingleOrDefaultAsync(ct);
-        Assert.Equal(WorkerStatusCode.Active, revived!.Status);
+        Assert.Equal(WorkerStatus.Active, revived!.Status);
         Assert.Equal(started + 1, await WorkerStartsAsync(worker.Id, ct));
 
         // A live worker's heartbeat is not a start.
@@ -102,7 +102,7 @@ public sealed class ExtendWorkerLeasesSpec : ActaRuntimeTestBase<ConformanceFixt
 
     private Task<int> WorkerStartsAsync(int workerId, CancellationToken ct) =>
         Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Worker && e.EntityId == workerId && e.EventCode == EventCode.WorkerStarted)
+            .Where(e => e.EntityCode == EntityKind.Worker && e.EntityId == workerId && e.EventCode == EventCode.WorkerStarted)
             .CountAsync(ct);
 
     [Fact(DisplayName = "The heartbeat leaves a claimed job's runtime version alone, and the job stays Executing")]
@@ -135,7 +135,7 @@ public sealed class ExtendWorkerLeasesSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(version, (await ReadJobAsync(enqueued.JobId, ct)).Version);
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Executing, snapshot!.Status);
+        Assert.Equal(JobStatus.Executing, snapshot!.Status);
     }
 
     [Fact(
@@ -183,10 +183,10 @@ public sealed class ExtendWorkerLeasesSpec : ActaRuntimeTestBase<ConformanceFixt
         await ChaosSpecHelpers.ExpireLeaseAsync(Db, lost.JobId, ct);
         Assert.Equal(1, await ChaosSpecHelpers.ReclaimAsync(Services, ns, ct));
         var reclaimed = await ReadJobAsync(lost.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, reclaimed.Status);
+        Assert.Equal(JobStatus.Ready, reclaimed.Status);
         Assert.Null(reclaimed.LeasedByWorkerId);
         Assert.Equal(1, reclaimed.FailureCount);
-        Assert.Equal(JobStatusCode.Executing, (await ReadJobAsync(held.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Executing, (await ReadJobAsync(held.JobId, ct)).Status);
     }
 
     /// <summary>

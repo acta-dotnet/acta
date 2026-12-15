@@ -15,13 +15,13 @@ BEGIN TRY
 
     UPDATE w
     SET
-        worker_status_code = 200 /* WorkerStatusCode.Dead */,
+        worker_status_code = 200 /* WorkerStatus.Dead */,
         modified_at_utc = SYSUTCDATETIME(),
         version = w.version + 1
     OUTPUT INSERTED.worker_id, INSERTED.namespace_id INTO @dead (worker_id, namespace_id)
     FROM {{schema}}.workers w WITH (ROWLOCK)
     INNER JOIN @gone g ON g.worker_id = w.worker_id
-    WHERE w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */);
+    WHERE w.worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */);
 
     INSERT INTO {{schema}}.events (
         event_code,
@@ -35,7 +35,7 @@ BEGIN TRY
         SYSUTCDATETIME(),
         d.namespace_id,
         d.worker_id,
-        7 /* EntityCode.Worker */,
+        7 /* EntityKind.Worker */,
         d.worker_id
     FROM @dead d;
 
@@ -47,10 +47,10 @@ BEGIN TRY
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = k.job_id
     INNER JOIN @gone g ON g.worker_id = r.leased_by_worker_id
     WHERE
-        r.job_status_code = 50 /* JobStatusCode.Executing */
+        r.job_status_code = 50 /* JobStatus.Executing */
         AND k.expires_at_utc > SYSUTCDATETIME()
         AND k.namespace_id = r.namespace_id
-        AND k.lock_kind_code IN (10 /* LockKindCode.Lock */, 20 /* LockKindCode.Concurrency */);
+        AND k.lock_kind_code IN (10 /* LockKind.Lock */, 20 /* LockKind.Concurrency */);
 
     -- Its leases lapse now, so the recovery pass that follows reclaims the jobs. A lease write bumps no version.
     UPDATE r
@@ -58,7 +58,7 @@ BEGIN TRY
     FROM {{schema}}.jobs_state r WITH (ROWLOCK)
     INNER JOIN @gone g ON g.worker_id = r.leased_by_worker_id
     WHERE
-        r.job_status_code = 50 /* JobStatusCode.Executing */
+        r.job_status_code = 50 /* JobStatus.Executing */
         AND r.lease_expires_at_utc >= SYSUTCDATETIME();
 
     IF @entry_trancount = 0

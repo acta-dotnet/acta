@@ -284,11 +284,11 @@ public sealed class ReserveRateSpec : ActaStorageTestBase<ConformanceFixture>
         return turn;
     }
 
-    private DbFrom<Acta.LockEntity> MeterRow(string meter) => Row(LockKindCode.Rate, meter, 0);
+    private DbFrom<Acta.LockEntity> MeterRow(string meter) => Row(LockKind.Rate, meter, 0);
 
-    private DbFrom<Acta.LockEntity> TurnRow(string meter, long jobId) => Row(LockKindCode.Turn, meter, jobId);
+    private DbFrom<Acta.LockEntity> TurnRow(string meter, long jobId) => Row(LockKind.Turn, meter, jobId);
 
-    private DbFrom<Acta.LockEntity> Row(LockKindCode kind, string meter, long slot)
+    private DbFrom<Acta.LockEntity> Row(LockKind kind, string meter, long slot)
     {
         var ns = TestNamespaceId;
         return Db.From<Acta.LockEntity>().Where(l => l.NamespaceId == ns && l.Kind == kind && l.Key == meter && l.Slot == slot);

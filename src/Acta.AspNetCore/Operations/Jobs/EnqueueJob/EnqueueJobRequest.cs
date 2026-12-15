@@ -31,7 +31,7 @@ internal sealed class EnqueueJobRequest
     public string? TenantName { get; init; }
 
     /// <summary>The job's priority; omitted, the job takes its definition's.</summary>
-    public JobPriorityCode? Priority { get; init; }
+    public JobPriority? Priority { get; init; }
 
     /// <summary>How many seconds to wait before the job first runs; send this or nextRunAtUtc, not both.</summary>
     public int? DelaySeconds { get; init; }
@@ -58,7 +58,7 @@ internal sealed class EnqueueJobRequest
         string? IdempotencyKey = null,
         string? CorrelationKey = null,
         string? TenantName = null,
-        JobPriorityCode? Priority = null,
+        JobPriority? Priority = null,
         int? DelaySeconds = null,
         DateTime? NextRunAtUtc = null,
         string? Lane = null,

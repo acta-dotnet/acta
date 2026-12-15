@@ -30,7 +30,7 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await Runtime.RunOnceAsync(enqueued, ct).WaitAsync(SpecWaits.Gate, ct);
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Cancelled, snapshot!.Status);
+        Assert.Equal(JobStatus.Cancelled, snapshot!.Status);
         Assert.Equal(0, snapshot.FailureCount);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
@@ -42,7 +42,7 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ran = await CheckpointAccess.GetAsync(
             Services.GetRequiredService<ExecutionOperations>(),
             new ExecutionFence(enqueued.JobId, 0, 0),
-            CheckpointKindCode.Variable,
+            CheckpointKind.Variable,
             "ran",
             ct
         );
@@ -58,7 +58,7 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await Runtime.RunOnceAsync(enqueued, ct).WaitAsync(SpecWaits.Gate, ct);
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Cancelled, snapshot!.Status);
+        Assert.Equal(JobStatus.Cancelled, snapshot!.Status);
         Assert.Equal(0, snapshot.FailureCount);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
@@ -77,14 +77,14 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         // A deadline is read at admission, and a job that waits is not claimed: nothing ends it while it waits.
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await Jobs.GetAsync(enqueued, ct))!.Status);
+        Assert.Equal(JobStatus.Suspended, (await Jobs.GetAsync(enqueued, ct))!.Status);
 
         // The raise only releases the job: it is the claim that follows that reads the deadline.
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct)).Status);
         await Runtime.RunOnceAsync(enqueued, ct).WaitAsync(SpecWaits.Gate, ct);
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Cancelled, snapshot!.Status);
+        Assert.Equal(JobStatus.Cancelled, snapshot!.Status);
         Assert.Equal(0, snapshot.FailureCount);
         Assert.Equal(2, snapshot.ExecutionNumber);
         Assert.False(await HasVariableAsync(enqueued.JobId, "ran-after", ct));
@@ -97,14 +97,14 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "deadline-strict-wait-probe", JobPayload.None), ct);
         await MakeOverdueAsync(enqueued.JobId, ct);
         await Runtime.RunOnceAsync(enqueued, ct).WaitAsync(SpecWaits.Gate, ct);
-        Assert.Equal(JobStatusCode.Cancelled, (await Jobs.GetAsync(enqueued, ct))!.Status);
+        Assert.Equal(JobStatus.Cancelled, (await Jobs.GetAsync(enqueued, ct))!.Status);
 
         // The deadline counts from the job's creation, so a restarted run would be cancelled again at admission: the
         // restart says so at once, and a new job is the way to try again.
         var restarted = await Jobs.RestartAsync(enqueued, ct: ct);
-        Assert.Equal((ControlAction.Rejected, JobStatusCode.Cancelled), (restarted.Action, restarted.Status));
+        Assert.Equal((ControlAction.Rejected, JobStatus.Cancelled), (restarted.Action, restarted.Status));
         var snapshot = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Cancelled, snapshot!.Status);
+        Assert.Equal(JobStatus.Cancelled, snapshot!.Status);
         Assert.Equal(1, snapshot.ExecutionNumber);
     }
 
@@ -118,14 +118,14 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await Runtime.RunOnceAsync(enqueued, ct).WaitAsync(SpecWaits.Gate, ct);
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Succeeded, snapshot!.Status);
+        Assert.Equal(JobStatus.Succeeded, snapshot!.Status);
         Assert.Equal(0, snapshot.FailureCount);
 
         // A read checks no fence, so any execution of the job reads its slot.
         var overdue = await CheckpointAccess.GetAsync(
             Services.GetRequiredService<ExecutionOperations>(),
             new ExecutionFence(enqueued.JobId, 0, 0),
-            CheckpointKindCode.Variable,
+            CheckpointKind.Variable,
             "overdue",
             ct
         );
@@ -140,7 +140,7 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await CheckpointAccess.GetAsync(
             Services.GetRequiredService<ExecutionOperations>(),
             new ExecutionFence(jobId, 0, 0),
-            CheckpointKindCode.Variable,
+            CheckpointKind.Variable,
             name,
             ct
         )

@@ -12,7 +12,7 @@ internal sealed record JobEnqueueValues(
     string NamespaceName,
     string JobName,
     JobPayload Input,
-    JobPriorityCode? PriorityOverride = null,
+    JobPriority? PriorityOverride = null,
     string? IdempotencyKey = null,
     string? CorrelationKey = null,
     string? ConcurrencyKey = null,

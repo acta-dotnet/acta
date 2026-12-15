@@ -511,7 +511,7 @@ public sealed class CliCommandRunnerTests
                     ? new GetJobResponse(
                         JobId: KnownJobId,
                         JobRef: KnownJobRef,
-                        Kind: JobKindCode.Ordinary,
+                        Kind: JobKind.Ordinary,
                         JobNamespace: "shop",
                         DefinitionId: 1,
                         JobName: "send-email",
@@ -528,8 +528,8 @@ public sealed class CliCommandRunnerTests
                         InputByteLength: null,
                         ResultFormatId: 0,
                         ResultByteLength: null,
-                        Status: JobStatusCode.Ready,
-                        Priority: JobPriorityCode.Normal,
+                        Status: JobStatus.Ready,
+                        Priority: JobPriority.Normal,
                         Lane: null,
                         BlockedBehindJobId: null,
                         BlockedBehindJobRef: null,
@@ -675,7 +675,7 @@ public sealed class CliCommandRunnerTests
             Task.FromResult<GetJobStatusResponse?>(
                 JobVanishedAfterResolve || job.Kind != JobLookupKind.JobId || job.JobId != KnownJobId
                     ? null
-                    : new GetJobStatusResponse(JobStatusCode.Ready)
+                    : new GetJobStatusResponse(JobStatus.Ready)
             );
 
         public Task<GetJobInputResponse?> GetInputAsync(JobLookup job, CancellationToken ct = default) => throw new NotSupportedException();
@@ -692,7 +692,7 @@ public sealed class CliCommandRunnerTests
 
         public Task<GetJobCheckpointValueResponse?> GetCheckpointValueAsync(
             JobLookup job,
-            CheckpointKindCode kind,
+            CheckpointKind kind,
             string name,
             CancellationToken ct = default
         ) => throw new NotSupportedException();
@@ -718,7 +718,7 @@ public sealed class CliCommandRunnerTests
         {
             Controls.Add(job);
             Actors.Add(_actor);
-            return Task.FromResult(new CancelJobResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Cancelled, 4));
+            return Task.FromResult(new CancelJobResponse(KnownJobId, ControlAction.Applied, JobStatus.Cancelled, 4));
         }
 
         public Task<PauseJobResponse> PauseAsync(
@@ -729,7 +729,7 @@ public sealed class CliCommandRunnerTests
         )
         {
             Actors.Add(_actor);
-            return Task.FromResult(new PauseJobResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Paused, 4));
+            return Task.FromResult(new PauseJobResponse(KnownJobId, ControlAction.Applied, JobStatus.Paused, 4));
         }
 
         public Task<ResumeJobResponse> ResumeAsync(
@@ -740,7 +740,7 @@ public sealed class CliCommandRunnerTests
         )
         {
             Actors.Add(_actor);
-            return Task.FromResult(new ResumeJobResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Ready, 4));
+            return Task.FromResult(new ResumeJobResponse(KnownJobId, ControlAction.Applied, JobStatus.Ready, 4));
         }
 
         public Task<RestartJobResponse> RestartAsync(
@@ -751,7 +751,7 @@ public sealed class CliCommandRunnerTests
         )
         {
             Actors.Add(_actor);
-            return Task.FromResult(new RestartJobResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Ready, 4));
+            return Task.FromResult(new RestartJobResponse(KnownJobId, ControlAction.Applied, JobStatus.Ready, 4));
         }
 
         public Task<RescheduleJobResponse> RescheduleAsync(
@@ -764,7 +764,7 @@ public sealed class CliCommandRunnerTests
 
         public Task<ReprioritizeJobResponse> ReprioritizeAsync(
             JobLookup job,
-            JobPriorityCode priority,
+            JobPriority priority,
             string? reasonMessage = null,
             long? expectedVersion = null,
             CancellationToken ct = default
@@ -791,13 +791,13 @@ public sealed class CliCommandRunnerTests
         {
             Signals.Add((name, value.Format.Id, value.IsNone ? null : value.Data.ToArray()));
             Actors.Add(_actor);
-            return Task.FromResult(new RaiseJobSignalResponse(1, SignalAction, JobStatusCode.Ready));
+            return Task.FromResult(new RaiseJobSignalResponse(1, SignalAction, JobStatus.Ready));
         }
 
         public Task<ClearJobSignalResponse> ClearSignalAsync(JobLookup job, string name, CancellationToken ct = default)
         {
             Actors.Add(_actor);
-            return Task.FromResult(new ClearJobSignalResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Ready));
+            return Task.FromResult(new ClearJobSignalResponse(KnownJobId, ControlAction.Applied, JobStatus.Ready));
         }
     }
 }

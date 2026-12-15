@@ -42,7 +42,7 @@ internal sealed class NamespaceEntity : IEntity<int>
     /// with a distinguishable error when the resolved namespace is not Active.
     /// </summary>
     [DbColumn("namespace_status_code")]
-    public NamespaceStatusCode Status { get; internal set; }
+    public NamespaceStatus Status { get; internal set; }
 
     /// <summary>
     /// The version of the app whose deploy last landed in the namespace, a row of <c>deployments</c>. NULL while no

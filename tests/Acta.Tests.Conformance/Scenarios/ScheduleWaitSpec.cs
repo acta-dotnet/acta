@@ -33,7 +33,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
         SkipOnSqlite();
         var ct = TestContext.Current.CancellationToken;
         var now = FloorSeconds(DateTime.UtcNow);
-        var (slotId, scheduleId) = await RegisterAsync(Unique("parked"), FiringFailurePolicyCode.Continue, now.AddMinutes(-1), ct);
+        var (slotId, scheduleId) = await RegisterAsync(Unique("parked"), FiringFailurePolicy.Continue, now.AddMinutes(-1), ct);
         var workerId = await LeaseInFlightAsync(slotId, ct);
         var plan = await PlanAsync(now, ct);
         Assert.False(Assert.Single(plan.Groups).Admit);
@@ -50,7 +50,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.True(Assert.Single((await admission).Groups).Applied);
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
         var member = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, member.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, member.EvaluationStatus);
         Assert.NotNull(member.NextEvaluationAtUtc);
     }
 
@@ -60,12 +60,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
         SkipOnSqlite();
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("paused");
-        var (slotId, scheduleId) = await RegisterAsync(
-            jobName,
-            FiringFailurePolicyCode.Pause,
-            FloorSeconds(DateTime.UtcNow.AddHours(6)),
-            ct
-        );
+        var (slotId, scheduleId) = await RegisterAsync(jobName, FiringFailurePolicy.Pause, FloorSeconds(DateTime.UtcNow.AddHours(6)), ct);
         var workerId = await LeaseInFlightAsync(slotId, ct);
         var until = FloorSeconds(DateTime.UtcNow.AddHours(1));
 
@@ -80,7 +75,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(ControlAction.Applied, (await pause).Action);
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal((ScheduleStatusCode.Paused, until, "maintenance"), (schedule.Status, schedule.PausedUntilUtc, schedule.PauseMessage));
+        Assert.Equal((ScheduleStatus.Paused, until, "maintenance"), (schedule.Status, schedule.PausedUntilUtc, schedule.PauseMessage));
         Assert.Equal(1, await CountEventsAsync(slotId, EventCode.SchedulePaused, ct));
     }
 
@@ -90,12 +85,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
         SkipOnSqlite();
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("resumed");
-        var (slotId, scheduleId) = await RegisterAsync(
-            jobName,
-            FiringFailurePolicyCode.Pause,
-            FloorSeconds(DateTime.UtcNow.AddHours(6)),
-            ct
-        );
+        var (slotId, scheduleId) = await RegisterAsync(jobName, FiringFailurePolicy.Pause, FloorSeconds(DateTime.UtcNow.AddHours(6)), ct);
         Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(jobName), ct: ct)).Action);
         var workerId = await LeaseInFlightAsync(slotId, ct);
 
@@ -110,7 +100,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(ControlAction.Applied, (await resume).Action);
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal((ScheduleStatusCode.Paused, null), (schedule.Status, schedule.PausedUntilUtc));
+        Assert.Equal((ScheduleStatus.Paused, null), (schedule.Status, schedule.PausedUntilUtc));
         Assert.Equal(2, await CountEventsAsync(slotId, EventCode.SchedulePaused, ct));
     }
 
@@ -128,7 +118,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
     /// <summary>One definition under <paramref name="policy"/> with one Skip schedule at <paramref name="cursor"/>: its slot and schedule.</summary>
     private async Task<(long SlotId, int ScheduleId)> RegisterAsync(
         string jobName,
-        FiringFailurePolicyCode policy,
+        FiringFailurePolicy policy,
         DateTime cursor,
         CancellationToken ct
     )
@@ -141,8 +131,8 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
-            Schedules: [new SlotSchedule("only", Cron5, null, MisfireStrategyCode.Skip, ScheduleExpressionKindCode.Cron, null, cursor)]
+            ScheduledDelivery: ScheduledDelivery.Permanent,
+            Schedules: [new SlotSchedule("only", Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor)]
         );
         var slotId = (await ScheduleTestOps.RegisterAsync(Services, [definition], ct))[defId];
         return (slotId, Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Config.Id);
@@ -168,7 +158,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, execution_number = @p_attempt, leased_by_worker_id = @p_worker, "
                 + "lease_expires_at_utc = @p_expires WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Executing),
+            ("@p_status", (byte)JobStatus.Executing),
             ("@p_attempt", Attempt),
             ("@p_worker", workerId),
             ("@p_expires", DateTime.UtcNow.AddMinutes(5)),
@@ -198,7 +188,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
                     null
                 )
                 {
-                    FinalStatus = JobStatusCode.Idle,
+                    FinalStatus = JobStatus.Idle,
                 },
                 ct
             );
@@ -225,12 +215,12 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

@@ -12,7 +12,7 @@ WITH named AS (
         @p_namespace_id <> 1 /* NameSyntax.SystemNamespaceId */
         AND nd.namespace_id = @p_namespace_id
         AND (
-            (ns.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */ AND ns.expression = @p_calendar_name)
+            (ns.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */ AND ns.expression = @p_calendar_name)
             OR ns.availability_calendar_name = @p_calendar_name
         )
     UNION ALL
@@ -23,7 +23,7 @@ WITH named AS (
     WHERE
         @p_namespace_id = 1 /* NameSyntax.SystemNamespaceId */
         AND (
-            (ss.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */ AND ss.expression = @p_calendar_name)
+            (ss.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */ AND ss.expression = @p_calendar_name)
             OR ss.availability_calendar_name = @p_calendar_name
         )
 )
@@ -64,6 +64,6 @@ INNER JOIN {{schema}}.definitions d WITH (FORCESEEK) ON d.definition_id = s.defi
 INNER JOIN {{schema}}.namespaces n WITH (FORCESEEK) ON n.namespace_id = s.namespace_id
 LEFT JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = s.job_id
 LEFT JOIN {{schema}}.checkpoints cp WITH (FORCESEEK)
-    ON cp.job_id = s.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */ AND cp.checkpoint_name = 'sys.firing'
-WHERE d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+    ON cp.job_id = s.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */ AND cp.checkpoint_name = 'sys.firing'
+WHERE d.definition_status_code <> 240 /* DefinitionStatus.Retired */
 ORDER BY s.schedule_id;

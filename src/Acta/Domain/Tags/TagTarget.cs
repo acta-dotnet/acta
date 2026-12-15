@@ -6,29 +6,29 @@ namespace Acta;
 /// </summary>
 public sealed class TagTarget
 {
-    private TagTarget(EntityCode entityCode, object lookup)
+    private TagTarget(EntityKind entityCode, object lookup)
     {
         EntityCode = entityCode;
         Lookup = lookup;
     }
 
-    internal EntityCode EntityCode { get; }
+    internal EntityKind EntityKind { get; }
     internal object Lookup { get; }
 
     public static TagTarget ForTenant(string tenantName) =>
-        new(EntityCode.Tenant, NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength));
+        new(EntityKind.Tenant, NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength));
 
     public static TagTarget ForNamespace(string jobNamespace) =>
-        new(EntityCode.Namespace, NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace)));
+        new(EntityKind.Namespace, NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace)));
 
     public static TagTarget ForDefinition(string jobNamespace, string jobName) =>
         new(
-            EntityCode.Definition,
+            EntityKind.Definition,
             (
                 NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace)),
                 NameSyntax.Canonicalize(jobName, nameof(jobName), NameSyntax.ExtendedMaxLength)
             )
         );
 
-    public static TagTarget ForJob(JobLookup job) => new(EntityCode.Job, job);
+    public static TagTarget ForJob(JobLookup job) => new(EntityKind.Job, job);
 }

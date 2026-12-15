@@ -37,11 +37,11 @@ internal sealed class CheckpointEntity : IEntity
     public long JobId { get; init; }
 
     /// <summary>
-    /// Which feature owns this checkpoint, one of <see cref="CheckpointKindCode"/>. Part of the composite PK, so identical
+    /// Which feature owns this checkpoint, one of <see cref="CheckpointKind"/>. Part of the composite PK, so identical
     /// names under different kinds never collide.
     /// </summary>
     [DbColumn("checkpoint_kind_code")]
-    public CheckpointKindCode Kind { get; init; }
+    public CheckpointKind Kind { get; init; }
 
     /// <summary>
     /// Checkpoint name. Dotted-kebab ASCII for user variables and signals; <c>sys.progress</c> for the
@@ -59,7 +59,7 @@ internal sealed class CheckpointEntity : IEntity
     /// <see cref="Kind"/> with <see cref="DueAtUtc"/> by <c>ck_checkpoints_kind_shape</c>.
     /// </summary>
     [DbColumn("checkpoint_status_code")]
-    public CheckpointStatusCode? Status { get; set; }
+    public CheckpointStatus? Status { get; set; }
 
     /// <summary>
     /// The named wait's absolute expiration: a timer's due instant, or a bounded signal / child wait's

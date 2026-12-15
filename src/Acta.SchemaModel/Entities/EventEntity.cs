@@ -2,7 +2,7 @@ namespace Acta;
 
 /// <summary>
 /// The append-only event history: what happened to an entity, named by <see cref="EventCode"/> and the
-/// <see cref="EntityCode"/>/<see cref="EntityId"/> subject pair, with a human <see cref="EventMessage"/> and a small
+/// <see cref="EntityKind"/>/<see cref="EntityId"/> subject pair, with a human <see cref="EventMessage"/> and a small
 /// encoded <see cref="Details"/> payload for the facts the code does not imply. Rows age out by
 /// <c>JobsOptions.Retention</c> against <see cref="CreatedAtUtc"/>; no foreign key binds the subject, because
 /// events outlive it, so the operations that write them keep them consistent.
@@ -100,7 +100,7 @@ internal sealed class EventEntity : IEntity<long>
 
     /// <summary>Kind of the subject the event is about; with <see cref="EntityId"/> it names one row of any table.</summary>
     [DbColumn("entity_code")]
-    public EntityCode EntityCode { get; init; }
+    public EntityKind EntityCode { get; init; }
 
     /// <summary>
     /// The subject's numeric identity. It stays a unique address after the subject row is gone, because identity

@@ -36,9 +36,7 @@ internal sealed partial class WorkerFinalizer
     /// instead of re-arming it. The worker clock, as at admission: deliberate and skew-guarded, not a DB read.
     /// </summary>
     internal static bool RetryPassesDeadline(JobDescriptor descriptor, TimeSpan? untilDeadline, int delaySeconds) =>
-        descriptor.DeadlineBehavior == DeadlineBehaviorCode.Strict
-        && untilDeadline is { } until
-        && until < TimeSpan.FromSeconds(delaySeconds);
+        descriptor.DeadlineBehavior == DeadlineBehavior.Strict && untilDeadline is { } until && until < TimeSpan.FromSeconds(delaySeconds);
 
     /// <summary>
     /// Whether a retryable failure ends the job for good, the rule <c>ctx.IsLastAttempt</c> reads: the budget has no
@@ -89,14 +87,14 @@ internal sealed partial class WorkerFinalizer
             FailureCount: null,
             retentionSeconds
         );
-        return job.Kind == JobKindCode.Permanent
+        return job.Kind == JobKind.Permanent
             ? command with
             {
-                FinalStatus = JobStatusCode.Cancelled,
+                FinalStatus = JobStatus.Cancelled,
             }
             : command with
             {
-                HandlerStatusCode = (byte)JobStatusCode.Cancelled,
+                HandlerStatusCode = (byte)JobStatus.Cancelled,
             };
     }
 
@@ -107,7 +105,7 @@ internal sealed partial class WorkerFinalizer
         (int Attempted, int DelaySeconds, bool InBudget) retry
     )
     {
-        var slot = job.Kind == JobKindCode.Permanent;
+        var slot = job.Kind == JobKind.Permanent;
         // Resolved once and passed on every completion shape; complete_executions stamps it onto
         // jobs_state.retention_until_utc only at a terminal landing (Succeeded/Failed/Cancelled) and ignores it on
         // re-arm / suspend / pause. The definition row is its one source: a worker's descriptor carries the row's
@@ -159,7 +157,7 @@ internal sealed partial class WorkerFinalizer
         {
             // An exception no retry can change fails the firing, not the job: the slot returns to Idle for its next
             // firing as a spent budget does, with the budget untouched. Only the handler's own fail stops the job.
-            return command with { EventCode = EventCode.JobExecutionFailed, FinalStatus = JobStatusCode.Idle };
+            return command with { EventCode = EventCode.JobExecutionFailed, FinalStatus = JobStatus.Idle };
         }
 
         if (s.HandlerStatusCode is { } handlerStatus)
@@ -167,13 +165,13 @@ internal sealed partial class WorkerFinalizer
             // Handler fail/cancel/pause: a deliberate terminal/hold decision; the whole Job stops. No result payload; budget
             // untouched. A slot takes the same landing through its final status, so completion settles its firing (Failed,
             // Cancelled) or keeps it outstanding under the hold (Paused, with the next run that marks it held).
-            var eventCode = handlerStatus == JobStatusCode.Failed ? EventCode.JobFailed : EventCode.JobExecutionYielded;
+            var eventCode = handlerStatus == JobStatus.Failed ? EventCode.JobFailed : EventCode.JobExecutionYielded;
             return slot
                 ? command with
                 {
                     EventCode = eventCode,
                     FinalStatus = handlerStatus,
-                    JobNextRunAtUtc = handlerStatus == JobStatusCode.Paused ? DateTime.UtcNow : null,
+                    JobNextRunAtUtc = handlerStatus == JobStatus.Paused ? DateTime.UtcNow : null,
                 }
                 : command with
                 {
@@ -193,7 +191,7 @@ internal sealed partial class WorkerFinalizer
                 {
                     ResultFormatId = s.ResultFormatId,
                     Result = s.Result,
-                    FinalStatus = JobStatusCode.Idle,
+                    FinalStatus = JobStatus.Idle,
                     FailureCount = 0,
                 };
             }
@@ -203,7 +201,7 @@ internal sealed partial class WorkerFinalizer
                 return command with
                 {
                     EventCode = EventCode.JobExecutionFailed,
-                    FinalStatus = JobStatusCode.Idle,
+                    FinalStatus = JobStatus.Idle,
                     FailureCount = retry.Attempted > 0 ? retry.Attempted : NextFailureCount(job.FailureCount),
                 };
             }
@@ -341,8 +339,8 @@ internal sealed partial class WorkerFinalizer
     /// </summary>
     private async Task WakeAsync(CompleteExecutionsRow complete, ClaimedJob job, CancellationToken ct)
     {
-        var terminal = complete.FinalJobStatusCode is { } finalStatus && ((JobStatusCode)finalStatus).IsFinished;
-        if (complete.FinalJobStatusCode == (byte)JobStatusCode.Ready)
+        var terminal = complete.FinalJobStatusCode is { } finalStatus && ((JobStatus)finalStatus).IsFinished;
+        if (complete.FinalJobStatusCode == (byte)JobStatus.Ready)
         {
             var wakeReason =
                 complete.FinalNextRunAtUtc is { } nextRun && nextRun > complete.DbNowUtc
@@ -364,8 +362,8 @@ internal sealed partial class WorkerFinalizer
 
         // It settled a firing (a slot back to Idle or stopped, a per-occurrence root finished) and so made the schedules
         // waiting on it due: this host's schedule admitter takes them now instead of at its safety poll.
-        var scheduled = job.Kind is JobKindCode.Permanent or JobKindCode.Occurrence;
-        if (scheduled && (terminal || complete.FinalJobStatusCode == (byte)JobStatusCode.Idle))
+        var scheduled = job.Kind is JobKind.Permanent or JobKind.Occurrence;
+        if (scheduled && (terminal || complete.FinalJobStatusCode == (byte)JobStatus.Idle))
         {
             await wakeupPublisher.WakeAsync(_admissionChannel, WorkerWakeupReason.WorkAvailable, ct);
         }

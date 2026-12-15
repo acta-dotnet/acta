@@ -66,13 +66,13 @@ internal sealed class GetScheduleTargetRow
     public readonly int ScheduleId;
     public readonly long? JobId;
     public readonly int NamespaceId;
-    public readonly NamespaceStatusCode NamespaceStatus;
+    public readonly NamespaceStatus NamespaceStatus;
     public readonly string ScheduleName;
     public readonly string Expression;
     public readonly string? TimeZoneId;
-    public readonly ScheduleExpressionKindCode ExpressionKind;
+    public readonly ScheduleExpressionKind ExpressionKind;
     public readonly DateTime? NextOccurrenceAtUtc;
-    public readonly ScheduleStatusCode Status;
+    public readonly ScheduleStatus Status;
     public readonly DateTime? PausedUntilUtc;
     public readonly long Version;
     public readonly int MaxOutstanding;
@@ -82,19 +82,19 @@ internal sealed class GetScheduleTargetRow
     public readonly string? AvailabilityCalendarName;
     public readonly DateTime? StartAtUtc;
     public readonly DateTime? EndBeforeUtc;
-    public readonly TenantStatusCode? TenantStatus;
+    public readonly TenantStatus? TenantStatus;
 
     public GetScheduleTargetRow(
         int ScheduleId,
         long? JobId,
         int NamespaceId,
-        NamespaceStatusCode NamespaceStatus,
+        NamespaceStatus NamespaceStatus,
         string ScheduleName,
         string Expression,
         string? TimeZoneId,
-        ScheduleExpressionKindCode ExpressionKind,
+        ScheduleExpressionKind ExpressionKind,
         DateTime? NextOccurrenceAtUtc,
-        ScheduleStatusCode Status,
+        ScheduleStatus Status,
         DateTime? PausedUntilUtc,
         long Version,
         int MaxOutstanding,
@@ -104,7 +104,7 @@ internal sealed class GetScheduleTargetRow
         string? AvailabilityCalendarName,
         DateTime? StartAtUtc,
         DateTime? EndBeforeUtc,
-        TenantStatusCode? TenantStatus
+        TenantStatus? TenantStatus
     )
     {
         this.ScheduleId = ScheduleId;

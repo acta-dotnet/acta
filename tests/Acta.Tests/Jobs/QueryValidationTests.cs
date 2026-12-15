@@ -13,10 +13,10 @@ public sealed class QueryValidationTests
     [Fact]
     public void A_code_filter_is_a_code_a_row_can_carry()
     {
-        QueryValidation.ValidateEnum<JobStatusCode>(null, "status");
-        QueryValidation.ValidateEnum<JobStatusCode>(JobStatusCode.Ready, "status");
-        Assert.Throws<InvalidQueryException>(() => QueryValidation.ValidateEnum<JobStatusCode>(JobStatusCode.Unspecified, "status"));
-        Assert.Throws<InvalidQueryException>(() => QueryValidation.ValidateEnum<JobStatusCode>((JobStatusCode)251, "status"));
+        QueryValidation.ValidateEnum<JobStatus>(null, "status");
+        QueryValidation.ValidateEnum<JobStatus>(JobStatus.Ready, "status");
+        Assert.Throws<InvalidQueryException>(() => QueryValidation.ValidateEnum<JobStatus>(JobStatus.Unspecified, "status"));
+        Assert.Throws<InvalidQueryException>(() => QueryValidation.ValidateEnum<JobStatus>((JobStatus)251, "status"));
     }
 
     [Fact]

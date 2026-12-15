@@ -33,7 +33,7 @@ public sealed class RecordJobNoteSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         await Runtime.RunOnceAsync(enqueued, ct);
 
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         var events = await Jobs.Ledger.ListEventsAsync(
             new ListEventsQuery(Job: enqueued.JobRef, EventCode: EventCode.JobNoteRecorded, PageSize: 50),
@@ -60,7 +60,7 @@ public sealed class RecordJobNoteSpec : ActaRuntimeTestBase<ConformanceFixture, 
         await Runtime.RunOnceAsync(enqueued, ct);
 
         var stored = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == enqueued.JobId)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == enqueued.JobId)
             .ToListAsync(ct);
         var finished = Assert.Single(stored, e => e.EventCode == EventCode.JobExecutionSucceeded);
         Assert.NotEqual(0, finished.WorkerId);

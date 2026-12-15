@@ -3,14 +3,14 @@ WITH checked AS (
     SELECT
         CASE
             WHEN ns.namespace_id IS NULL OR jd.definition_id IS NULL THEN 1
-            WHEN ns.namespace_status_code <> 10 /* NamespaceStatusCode.Active */ AND json_extract(r.value, '$.parent_job_id') IS NULL THEN 2
-            WHEN jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */ THEN 3
+            WHEN ns.namespace_status_code <> 10 /* NamespaceStatus.Active */ AND json_extract(r.value, '$.parent_job_id') IS NULL THEN 2
+            WHEN jd.definition_status_code <> 10 /* DefinitionStatus.Active */ THEN 3
             WHEN @p_parent_execution_number IS NOT NULL AND json_extract(r.value, '$.parent_job_id') IS NULL THEN 4
             WHEN
                 @p_parent_execution_number IS NOT NULL
                 AND (
                     pr.job_id IS NULL
-                    OR pr.job_status_code <> 50 /* JobStatusCode.Executing */
+                    OR pr.job_status_code <> 50 /* JobStatus.Executing */
                     OR pr.execution_number <> @p_parent_execution_number
                     OR pr.leased_by_worker_id IS NOT @p_parent_worker_id
                 )
@@ -21,19 +21,19 @@ WITH checked AS (
                 AND (
                     pr.job_id IS NULL
                     OR pr.job_status_code IN (
-                        100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                        100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
                     )
                 )
                 THEN 6
             WHEN json_extract(r.value, '$.tenant_name') IS NOT NULL AND t.tenant_id IS NULL THEN 7
-            WHEN json_extract(r.value, '$.tenant_name') IS NOT NULL AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */ THEN 8
+            WHEN json_extract(r.value, '$.tenant_name') IS NOT NULL AND t.tenant_status_code <> 10 /* TenantStatus.Active */ THEN 8
             WHEN
-                jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */
+                jd.tenant_requirement_code = 20 /* TenantRequirement.Required */
                 AND json_extract(r.value, '$.tenant_name') IS NULL
                 AND pj.tenant_id IS NULL
                 THEN 9
             WHEN
-                jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */
+                jd.tenant_requirement_code = 30 /* TenantRequirement.Forbidden */
                 AND json_extract(r.value, '$.tenant_name') IS NOT NULL
                 THEN 10
             WHEN
@@ -135,8 +135,8 @@ WHERE EXISTS (
     WHERE
         ar.lane_id = c.lane_id
         AND ar.job_status_code IN (
-            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-            30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+            30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
         )
 );
 -- end child-only
@@ -161,7 +161,7 @@ INSERT INTO {{schema}}.jobs (
     input_format_id, input, concurrency_key, event_recording_code
 )
 SELECT
-    10 /* JobKindCode.Ordinary */,
+    10 /* JobKind.Ordinary */,
     JSON_EXTRACT(r.value, '$.job_ref'),
     CASE WHEN pj.job_id IS NOT NULL THEN COALESCE(pj.lineage_root_job_id, pj.job_id) END,
     pj.job_id,
@@ -170,11 +170,11 @@ SELECT
     ns.namespace_id,
     jd.definition_id,
     CASE
-        WHEN jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+        WHEN jd.tenant_requirement_code = 30 /* TenantRequirement.Forbidden */ THEN NULL
         ELSE COALESCE(
             (
                 SELECT t.tenant_id FROM {{schema}}.tenants t
-                WHERE t.tenant_name = JSON_EXTRACT(r.value, '$.tenant_name') AND t.tenant_status_code = 10 /* TenantStatusCode.Active */
+                WHERE t.tenant_name = JSON_EXTRACT(r.value, '$.tenant_name') AND t.tenant_status_code = 10 /* TenantStatus.Active */
             ),
             pj.tenant_id
         )
@@ -203,7 +203,7 @@ ON CONFLICT (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL A
 -- row. A ref the caller supplied may name a job that already exists, and the tags and the answers leave that job as it is.
 INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
 SELECT
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     json_extract(t.value, '$.tag_name'),
     json_extract(t.value, '$.tag_value'),
@@ -285,13 +285,13 @@ SELECT
                         m.lane_id = l.lane_id
                         AND m.lane_id IS NOT NULL
                         AND m.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                            30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                            30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                         )
                 )
             )
-            THEN 15 /* JobStatusCode.Blocked */
-        ELSE 10 /* JobStatusCode.Ready */
+            THEN 15 /* JobStatus.Blocked */
+        ELSE 10 /* JobStatus.Ready */
     END,
     COALESCE(json_extract(r.value, '$.job_priority_code_override'), jd.job_priority_code_effective),
     COALESCE(

@@ -67,12 +67,12 @@ public sealed class RaiseAlertRefStabilitySpec : ActaStorageTestBase<Conformance
             Services,
             TestNamespace,
             JobIdValue,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             title,
             "message",
             channelName: "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey,
             ct
         );

@@ -50,7 +50,7 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         Assert.True(pass.Admitted >= 1, "the pass admitted nothing");
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Ready, slot.Status);
+        Assert.Equal(JobStatus.Ready, slot.Status);
         Assert.NotNull(slot.NextRunAtUtc);
         Assert.Equal(0, slot.FailureCount);
 
@@ -62,7 +62,7 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         var schedule = await ScheduleAsync(slotId, ct);
         Assert.Equal(occurrence.AddMinutes(5), schedule.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, schedule.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, schedule.EvaluationStatus);
     }
 
     [Fact(DisplayName = "A pass with nothing due admits nothing and reports the earliest next evaluation as its horizon")]
@@ -79,7 +79,7 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(0, pass.Stale);
         Assert.NotNull(pass.NextWakeUtc);
         Assert.True(pass.NextWakeUtc <= occurrence, "the horizon lies past a schedule's next evaluation");
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     [Fact(DisplayName = "An outstanding firing fills the slot: a later occurrence waits for capacity until settlement wakes it")]
@@ -92,24 +92,24 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         Clock.AdvanceTo(first);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
 
         // The next occurrence comes due while the first firing is still outstanding: the member parks on the slot.
         Clock.AdvanceTo(first.AddMinutes(5));
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         var waiting = await ScheduleAsync(slotId, ct);
-        Assert.Equal(ScheduleEvaluationStatusCode.WaitingForCapacity, waiting.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.WaitingForCapacity, waiting.EvaluationStatus);
         Assert.Null(waiting.NextEvaluationAtUtc);
         Assert.Equal(first.AddMinutes(5), waiting.NextOccurrenceAtUtc);
 
         // The attempt settles the firing, which wakes the member; the next pass admits the waiting occurrence.
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(slotId, ct));
         var woken = await ScheduleAsync(slotId, ct);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, woken.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, woken.EvaluationStatus);
         Assert.NotNull(woken.NextEvaluationAtUtc);
 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(first.AddMinutes(5), Assert.Single((await EnvelopeAsync(slotId, ct)).Contributors).OccurrenceAtUtc);
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(2, RecurringPingHandler.TriggersFor(TestNamespace).Count);
@@ -156,7 +156,7 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
         var occurrence = await ScheduleCursorAsync(slotId, ct);
         // A level where a schedule's decisions leave no event, and a zone no host knows, so the evaluation throws.
         await Db.ExecuteRawAsync(
-            $"UPDATE {{schema}}.jobs SET event_recording_code = {(int)EventRecordingCode.Failures} WHERE job_id = @p_id",
+            $"UPDATE {{schema}}.jobs SET event_recording_code = {(int)EventRecording.Failures} WHERE job_id = @p_id",
             ct,
             ("@p_id", slotId)
         );
@@ -178,7 +178,7 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
 
         var schedule = await ScheduleAsync(slotId, ct);
-        Assert.Equal(ScheduleEvaluationStatusCode.Failing, schedule.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Failing, schedule.EvaluationStatus);
         Assert.Equal(retry.AddMinutes(1), schedule.NextEvaluationAtUtc);
         var failed = Assert.Single(await FailedEventsAsync(slotId, ct));
         Assert.Contains("Nowhere/Unknown", failed.EventMessage);
@@ -203,7 +203,7 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
         Clock.AdvanceTo(occurrence.AddMinutes(1));
         var pass = await Runtime.AdmitOnceAsync(TestNamespace, ct);
 
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         var after = await ScheduleAsync(slotId, ct);
         Assert.Equal(occurrence, after.NextOccurrenceAtUtc);
         Assert.Equal(before.Cursor.Version, after.Cursor.Version);
@@ -226,15 +226,15 @@ public sealed class ScheduleAdmitterSpec : ActaRuntimeTestBase<ConformanceFixtur
 
     private async Task<IReadOnlyList<EventEntity>> FailedEventsAsync(long slotId, CancellationToken ct) =>
         await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == slotId && e.EventCode == EventCode.ScheduleEvaluationFailed)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == slotId && e.EventCode == EventCode.ScheduleEvaluationFailed)
             .ToListAsync(ct);
 
     private async Task<FiringEnvelope> EnvelopeAsync(long slotId, CancellationToken ct)
     {
         var firing = Assert.Single(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing).ToListAsync(ct)
+            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing).ToListAsync(ct)
         );
-        Assert.Equal(CheckpointStatusCode.Pending, firing.Status);
+        Assert.Equal(CheckpointStatus.Pending, firing.Status);
         var envelope = FiringEnvelope.FromJson(firing.Value);
         Assert.NotNull(envelope);
         return envelope;

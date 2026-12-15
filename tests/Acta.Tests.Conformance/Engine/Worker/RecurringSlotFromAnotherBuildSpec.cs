@@ -55,7 +55,7 @@ public sealed class RecurringSlotFromAnotherBuildSpec : ActaRuntimeTestBase<Conf
 
         // The firing settled and the slot is back where admission finds it, not finished like a one-shot.
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
     }
 }

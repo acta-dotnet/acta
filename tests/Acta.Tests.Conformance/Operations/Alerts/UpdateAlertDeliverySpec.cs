@@ -22,10 +22,10 @@ public sealed class UpdateAlertDeliverySpec : ActaStorageTestBase<ConformanceFix
         var ct = TestContext.Current.CancellationToken;
         var raised = await RaiseAsync(ct);
 
-        Assert.True(await SettleAsync(raised.Id, raised.Version, AlertDeliveryStatusCode.Retrying, 2, FutureInstant, ct));
+        Assert.True(await SettleAsync(raised.Id, raised.Version, AlertDeliveryStatus.Retrying, 2, FutureInstant, ct));
 
         var settled = await RowAsync(raised.Id, ct);
-        Assert.Equal(AlertDeliveryStatusCode.Retrying, settled.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Retrying, settled.DeliveryStatusCode);
         Assert.Equal(2, settled.RetryCount);
         Assert.Equal(FutureInstant, settled.RetryAfterUtc);
         Assert.Equal(raised.Version + 1, settled.Version);
@@ -42,15 +42,15 @@ public sealed class UpdateAlertDeliverySpec : ActaStorageTestBase<ConformanceFix
     {
         var ct = TestContext.Current.CancellationToken;
         var raised = await RaiseAsync(ct);
-        Assert.True(await SettleAsync(raised.Id, raised.Version, AlertDeliveryStatusCode.Delivered, 0, FutureInstant, ct));
+        Assert.True(await SettleAsync(raised.Id, raised.Version, AlertDeliveryStatus.Delivered, 0, FutureInstant, ct));
         var settled = await RowAsync(raised.Id, ct);
 
-        Assert.False(await SettleAsync(raised.Id, raised.Version, AlertDeliveryStatusCode.Delivered, 0, FutureInstant, ct));
-        Assert.False(await SettleAsync(raised.Id, settled.Version + 5, AlertDeliveryStatusCode.Failed, 9, null, ct));
+        Assert.False(await SettleAsync(raised.Id, raised.Version, AlertDeliveryStatus.Delivered, 0, FutureInstant, ct));
+        Assert.False(await SettleAsync(raised.Id, settled.Version + 5, AlertDeliveryStatus.Failed, 9, null, ct));
 
         var after = await RowAsync(raised.Id, ct);
         Assert.Equal(settled.Version, after.Version);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, after.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, after.DeliveryStatusCode);
         Assert.Equal(0, after.RetryCount);
         Assert.Equal(FutureInstant, after.RetryAfterUtc);
         Assert.Equal(settled.ModifiedAtUtc, after.ModifiedAtUtc);
@@ -61,7 +61,7 @@ public sealed class UpdateAlertDeliverySpec : ActaStorageTestBase<ConformanceFix
     {
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.False(await SettleAsync(long.MaxValue, 0, AlertDeliveryStatusCode.Delivered, 0, null, ct));
+        Assert.False(await SettleAsync(long.MaxValue, 0, AlertDeliveryStatus.Delivered, 0, null, ct));
     }
 
     [Fact(DisplayName = "A null retry instant clears the one a previous settle scheduled")]
@@ -69,12 +69,12 @@ public sealed class UpdateAlertDeliverySpec : ActaStorageTestBase<ConformanceFix
     {
         var ct = TestContext.Current.CancellationToken;
         var raised = await RaiseAsync(ct);
-        Assert.True(await SettleAsync(raised.Id, raised.Version, AlertDeliveryStatusCode.Retrying, 1, FutureInstant, ct));
+        Assert.True(await SettleAsync(raised.Id, raised.Version, AlertDeliveryStatus.Retrying, 1, FutureInstant, ct));
 
-        Assert.True(await SettleAsync(raised.Id, raised.Version + 1, AlertDeliveryStatusCode.Delivered, 0, null, ct));
+        Assert.True(await SettleAsync(raised.Id, raised.Version + 1, AlertDeliveryStatus.Delivered, 0, null, ct));
 
         var row = await RowAsync(raised.Id, ct);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, row.DeliveryStatusCode);
         Assert.Equal(0, row.RetryCount);
         Assert.Null(row.RetryAfterUtc);
         Assert.Equal(raised.Version + 2, row.Version);
@@ -83,7 +83,7 @@ public sealed class UpdateAlertDeliverySpec : ActaStorageTestBase<ConformanceFix
     private async Task<bool> SettleAsync(
         long alertId,
         long expectedVersion,
-        AlertDeliveryStatusCode status,
+        AlertDeliveryStatus status,
         int retryCount,
         DateTime? retryAfterUtc,
         CancellationToken ct
@@ -103,12 +103,12 @@ public sealed class UpdateAlertDeliverySpec : ActaStorageTestBase<ConformanceFix
             Services,
             TestNamespace,
             jobId: null,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             title: "settle me",
             message: "one delivery attempt",
             channelName: "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey: null,
             ct
         );

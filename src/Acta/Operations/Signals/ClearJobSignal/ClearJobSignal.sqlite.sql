@@ -19,7 +19,7 @@ SELECT
     21 /* EventCode.JobSignalCleared */,
     {{now}},
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -34,18 +34,18 @@ JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 JOIN {{schema}}.checkpoints c
     ON
         c.job_id = j.job_id
-        AND c.checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
+        AND c.checkpoint_kind_code = 20 /* CheckpointKind.Signal */
         AND c.checkpoint_name = @p_checkpoint_name
 WHERE
     j.job_id = @p_job_id
     AND r.job_status_code IN (
-        40 /* JobStatusCode.Idle */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+        40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
     );
 
 DELETE FROM {{schema}}.checkpoints
 WHERE
     job_id = @p_job_id
-    AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
+    AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */
     AND checkpoint_name = @p_checkpoint_name
     AND EXISTS (
         SELECT 1
@@ -53,7 +53,7 @@ WHERE
         WHERE
             r.job_id = @p_job_id
             AND r.job_status_code IN (
-                40 /* JobStatusCode.Idle */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
             )
     );
 
@@ -63,7 +63,7 @@ SELECT
         WHEN r.job_id IS NULL THEN 2 /* ControlAction.NotFound */
         WHEN changes() > 0 THEN 1 /* ControlAction.Applied */
         WHEN r.job_status_code IN (
-            40 /* JobStatusCode.Idle */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+            40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
         ) THEN 6 /* ControlAction.AlreadyInState */
         ELSE 3 /* ControlAction.Rejected */
     END AS action,

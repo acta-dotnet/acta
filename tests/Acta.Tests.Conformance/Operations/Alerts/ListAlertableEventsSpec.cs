@@ -27,7 +27,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
     {
         await base.AfterInitializeAsync();
         var ct = TestContext.Current.CancellationToken;
-        DefId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "alertable-def", AlertProfileCode.OnFailure, ct);
+        DefId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "alertable-def", AlertProfile.OnFailure, ct);
         (JobIdValue, JobRefValue) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
     }
 
@@ -40,7 +40,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         var otherNamespaceId = await Seeder.SeedJobNamespaceAsync(Unique("other-ns"), ct: ct);
 
         // A definition whose profile raises no automatic alert leaves nothing for the pass to project.
-        var silentDefId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "silent-def", AlertProfileCode.None, ct);
+        var silentDefId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "silent-def", AlertProfile.None, ct);
         await StageAsync(EventCode.JobFailed, EventReason.UnhandledException, Ms(13), ct, definitionId: silentDefId);
 
         long[] alertable =
@@ -61,7 +61,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         // A terminal failure's code on rows the read must still pass over: another subject kind and another
         // namespace, beside a note on the job.
         await StageAsync(EventCode.JobNoteRecorded, null, Ms(9), ct);
-        await StageAsync(EventCode.JobFailed, null, Ms(10), ct, entity: EntityCode.Definition);
+        await StageAsync(EventCode.JobFailed, null, Ms(10), ct, entity: EntityKind.Definition);
         await StageAsync(EventCode.JobFailed, null, Ms(11), ct, namespaceId: otherNamespaceId);
 
         var read = await ReadAsync(At(Start), Horizon, ct);
@@ -148,7 +148,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
                     {
                         AlertChannelName = "ops",
                         AlertChannelNameOverride = "pager",
-                        AlertProfileOverride = AlertProfileCode.OnFinalFailure,
+                        AlertProfileOverride = AlertProfile.OnFinalFailure,
                     },
                 ct
             );
@@ -161,7 +161,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         Assert.Equal(JobIdValue, row.JobId);
         Assert.Equal(JobRefValue, row.JobRef);
         Assert.Equal("alertable-def", row.JobName);
-        Assert.Equal(AlertProfileCode.OnFinalFailure, row.AlertProfile);
+        Assert.Equal(AlertProfile.OnFinalFailure, row.AlertProfile);
         Assert.Equal("pager", row.AlertChannelName);
         Assert.Equal(EventCode.JobFailed, row.EventCode);
         Assert.Equal(EventReason.NonRetryableException, row.Reason());
@@ -209,7 +209,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         string? reason,
         DateTime stampUtc,
         CancellationToken ct,
-        EntityCode entity = EntityCode.Job,
+        EntityKind entity = EntityKind.Job,
         int? namespaceId = null,
         int executionNumber = 1,
         long? jobId = null,
@@ -222,7 +222,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
                 EventCode = code,
                 NamespaceId = namespaceId ?? TestNamespaceId,
                 EntityCode = entity,
-                EntityId = entity == EntityCode.Job ? jobId ?? JobIdValue : DefId,
+                EntityId = entity == EntityKind.Job ? jobId ?? JobIdValue : DefId,
                 DefinitionId = definitionId ?? DefId,
                 ExecutionNumber = executionNumber,
                 EventMessage = "staged",

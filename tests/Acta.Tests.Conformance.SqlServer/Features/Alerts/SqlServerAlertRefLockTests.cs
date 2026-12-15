@@ -25,12 +25,12 @@ public sealed class SqlServerAlertRefLockTests : ActaStorageTestBase<SqlServerCo
             RaiseAlertCommand.Create(
                 TestNamespace,
                 null,
-                AlertSeverityCode.Warning,
-                AlertKindCode.Manual,
+                AlertSeverity.Warning,
+                AlertKind.Manual,
                 "held",
                 "held",
                 "default",
-                AlertDeliveryStatusCode.Pending,
+                AlertDeliveryStatus.Pending,
                 Unique("held"),
                 sourceExecutionNumber: null
             ),

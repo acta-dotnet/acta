@@ -121,7 +121,7 @@ public sealed class EnqueueJobsConcurrencySpec : ActaRuntimeTestBase<Conformance
         var ids = batches.SelectMany(b => b).ToList();
         Assert.Equal(Producers * batchesPerProducer * BatchSize, ids.Distinct().Count());
         var statuses = await StatusesAsync(ct);
-        Assert.All(ids, id => Assert.Equal(JobStatusCode.Ready, statuses[id].Status));
+        Assert.All(ids, id => Assert.Equal(JobStatus.Ready, statuses[id].Status));
         Assert.All(ids, id => Assert.Null(statuses[id].LaneId));
     }
 
@@ -157,8 +157,8 @@ public sealed class EnqueueJobsConcurrencySpec : ActaRuntimeTestBase<Conformance
         {
             Assert.NotNull(lane.Key);
             var ordered = lane.OrderBy(id => statuses[id].LanePosition).ToList();
-            Assert.Equal(JobStatusCode.Ready, statuses[ordered[0]].Status);
-            Assert.All(ordered.Skip(1), id => Assert.Equal(JobStatusCode.Blocked, statuses[id].Status));
+            Assert.Equal(JobStatus.Ready, statuses[ordered[0]].Status);
+            Assert.All(ordered.Skip(1), id => Assert.Equal(JobStatus.Blocked, statuses[id].Status));
         }
     }
 

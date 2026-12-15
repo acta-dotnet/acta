@@ -30,15 +30,15 @@ public sealed class ReprioritizeJobSpec : ActaRuntimeTestBase<ConformanceFixture
         );
         var before = await ReadJobAsync(enqueued.JobId, ct);
 
-        var result = await Jobs.As("spec-actor").ReprioritizeAsync(enqueued, JobPriorityCode.Critical, "ops", ct: ct);
+        var result = await Jobs.As("spec-actor").ReprioritizeAsync(enqueued, JobPriority.Critical, "ops", ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
-        Assert.Equal(JobStatusCode.Ready, result.Status);
+        Assert.Equal(JobStatus.Ready, result.Status);
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
         Assert.NotNull(snapshot);
-        Assert.Equal(JobStatusCode.Ready, snapshot!.Status);
-        Assert.Equal(JobPriorityCode.Critical, snapshot.Priority);
+        Assert.Equal(JobStatus.Ready, snapshot!.Status);
+        Assert.Equal(JobPriority.Critical, snapshot.Priority);
 
         var after = await ReadJobAsync(enqueued.JobId, ct);
         Assert.True(after.Version > before.Version);
@@ -54,16 +54,16 @@ public sealed class ReprioritizeJobSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
 
         var executingJob = await EnqueueAsync(ct);
-        await SetJobStatusAsync(Db, executingJob, (byte)JobStatusCode.Executing, ct);
+        await SetJobStatusAsync(Db, executingJob, (byte)JobStatus.Executing, ct);
 
-        var result = await Jobs.ReprioritizeAsync(JobLookup.ById(executingJob), JobPriorityCode.High, ct: ct);
+        var result = await Jobs.ReprioritizeAsync(JobLookup.ById(executingJob), JobPriority.High, ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
-        Assert.Equal(JobStatusCode.Executing, result.Status);
+        Assert.Equal(JobStatus.Executing, result.Status);
 
         var after = await ReadJobAsync(executingJob, ct);
-        Assert.Equal(JobStatusCode.Executing, after.Status);
-        Assert.Equal(JobPriorityCode.High, after.Priority);
+        Assert.Equal(JobStatus.Executing, after.Status);
+        Assert.Equal(JobPriority.High, after.Priority);
     }
 
     [Fact(DisplayName = "ReprioritizeAsync rejects a terminal job without mutating it")]
@@ -74,10 +74,10 @@ public sealed class ReprioritizeJobSpec : ActaRuntimeTestBase<ConformanceFixture
         var completedJob = (await EnqueueAndRunAsync("add-numbers", new AddNumbers(2, 3), ct)).JobId;
         var before = await ReadJobAsync(completedJob, ct);
 
-        var result = await Jobs.ReprioritizeAsync(JobLookup.ById(completedJob), JobPriorityCode.Bulk, ct: ct);
+        var result = await Jobs.ReprioritizeAsync(JobLookup.ById(completedJob), JobPriority.Bulk, ct: ct);
 
         Assert.Equal(ControlAction.Rejected, result.Action);
-        Assert.Equal(JobStatusCode.Succeeded, result.Status);
+        Assert.Equal(JobStatus.Succeeded, result.Status);
 
         var after = await ReadJobAsync(completedJob, ct);
         Assert.Equal(before.Version, after.Version);
@@ -88,14 +88,14 @@ public sealed class ReprioritizeJobSpec : ActaRuntimeTestBase<ConformanceFixture
     public async Task Reprioritize_unknown_is_notfound()
     {
         var ct = TestContext.Current.CancellationToken;
-        var result = await Jobs.ReprioritizeAsync(JobLookup.ById(999_999_999_999L), JobPriorityCode.High, ct: ct);
+        var result = await Jobs.ReprioritizeAsync(JobLookup.ById(999_999_999_999L), JobPriority.High, ct: ct);
         Assert.Equal(ControlAction.NotFound, result.Action);
     }
 
     [Theory(DisplayName = "ReprioritizeAsync refuses a priority that is not a band")]
-    [InlineData(JobPriorityCode.Unspecified)]
-    [InlineData((JobPriorityCode)60)]
-    public async Task Reprioritize_refuses_a_priority_that_is_not_a_band(JobPriorityCode priority)
+    [InlineData(JobPriority.Unspecified)]
+    [InlineData((JobPriority)60)]
+    public async Task Reprioritize_refuses_a_priority_that_is_not_a_band(JobPriority priority)
     {
         var ct = TestContext.Current.CancellationToken;
         var jobId = await EnqueueAsync(ct);
@@ -104,7 +104,7 @@ public sealed class ReprioritizeJobSpec : ActaRuntimeTestBase<ConformanceFixture
             await Jobs.ReprioritizeAsync(JobLookup.ById(jobId), priority, ct: ct)
         );
 
-        Assert.Equal(JobPriorityCode.Normal, (await ReadJobAsync(jobId, ct)).Priority);
+        Assert.Equal(JobPriority.Normal, (await ReadJobAsync(jobId, ct)).Priority);
     }
 
     private async Task<long> EnqueueAsync(CancellationToken ct)

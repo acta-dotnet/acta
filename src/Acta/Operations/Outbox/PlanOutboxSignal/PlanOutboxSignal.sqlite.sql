@@ -7,7 +7,7 @@ SET
     execution_number = NULL
 WHERE
     job_id = @p_job_id
-    AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
+    AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */
     AND checkpoint_name = @p_checkpoint_name
     AND value = @p_value
 RETURNING 1 AS planned;

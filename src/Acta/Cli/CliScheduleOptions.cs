@@ -8,11 +8,11 @@ internal sealed class CliScheduleOptions
     public readonly string? Expression;
     public readonly string? Calendar;
     public readonly string? TimeZoneId;
-    public readonly MisfireStrategyCode MisfireStrategy;
+    public readonly MisfireStrategy MisfireStrategy;
     public readonly int MaxOutstanding;
-    public readonly ScheduleFullBehaviorCode FullBehavior;
+    public readonly ScheduleFullBehavior FullBehavior;
     public readonly TimeSpan? ExpireAfter;
-    public readonly ScheduleExpireActionCode? ExpireAction;
+    public readonly ScheduleExpireAction? ExpireAction;
     public readonly string? Availability;
     public readonly DateTimeOffset? StartAtUtc;
     public readonly DateTimeOffset? EndBeforeUtc;
@@ -20,18 +20,18 @@ internal sealed class CliScheduleOptions
     public readonly string? InputJson;
     public readonly string? Description;
     public readonly string? JobName;
-    public readonly ScheduleOriginCode? Origin;
+    public readonly ScheduleOrigin? Origin;
     public readonly bool All;
 
     public CliScheduleOptions(
         string? Expression = null,
         string? Calendar = null,
         string? TimeZoneId = null,
-        MisfireStrategyCode MisfireStrategy = MisfireStrategyCode.Skip,
+        MisfireStrategy MisfireStrategy = MisfireStrategy.Skip,
         int MaxOutstanding = 1,
-        ScheduleFullBehaviorCode FullBehavior = ScheduleFullBehaviorCode.Wait,
+        ScheduleFullBehavior FullBehavior = ScheduleFullBehavior.Wait,
         TimeSpan? ExpireAfter = null,
-        ScheduleExpireActionCode? ExpireAction = null,
+        ScheduleExpireAction? ExpireAction = null,
         string? Availability = null,
         DateTimeOffset? StartAtUtc = null,
         DateTimeOffset? EndBeforeUtc = null,
@@ -39,7 +39,7 @@ internal sealed class CliScheduleOptions
         string? InputJson = null,
         string? Description = null,
         string? JobName = null,
-        ScheduleOriginCode? Origin = null,
+        ScheduleOrigin? Origin = null,
         bool All = false
     )
     {

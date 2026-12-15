@@ -63,7 +63,7 @@ public sealed class JobAttribute(string name) : Attribute
     /// <summary>
     /// Strict ordering on claim, with no aging or anti-starvation budget.
     /// </summary>
-    public JobPriorityCode Priority { get; init; } = JobPriorityCode.Normal;
+    public JobPriority Priority { get; init; } = JobPriority.Normal;
 
     /// <summary>
     /// Retry backoff policy, e.g. <c>"1m..8h x2 ~10%"</c>. Null = framework default.
@@ -89,7 +89,7 @@ public sealed class JobAttribute(string name) : Attribute
     /// How the engine treats a job past its <see cref="Deadline"/>. Default <c>Strict</c>. Only
     /// meaningful when <see cref="Deadline"/> is set.
     /// </summary>
-    public DeadlineBehaviorCode DeadlineBehavior { get; init; } = DeadlineBehaviorCode.Strict;
+    public DeadlineBehavior DeadlineBehavior { get; init; } = DeadlineBehavior.Strict;
 
     /// <summary>
     /// How long a finished job is kept before the retention sweep deletes it, in Acta duration syntax, e.g.
@@ -105,7 +105,7 @@ public sealed class JobAttribute(string name) : Attribute
     /// job and its schedules, and what an enabled alert profile reads. A job on a schedule faster than
     /// once a minute states it, or the build warns (ACTA0108).
     /// </summary>
-    public EventRecordingCode EventRecording { get; init; } = EventRecordingCode.Audit;
+    public EventRecording EventRecording { get; init; } = EventRecording.Audit;
 
     /// <summary>
     /// Whether jobs of this definition must, may, or must not carry a tenant. Persisted on the
@@ -113,7 +113,7 @@ public sealed class JobAttribute(string name) : Attribute
     /// tenant-less enqueue (explicit TenantName or parent inheritance both satisfy it), and
     /// <c>Forbidden</c> rejects an explicit TenantName and suppresses parent inheritance.
     /// </summary>
-    public TenantRequirementCode TenantRequirement { get; init; } = TenantRequirementCode.Optional;
+    public TenantRequirement TenantRequirement { get; init; } = TenantRequirement.Optional;
 
     /// <summary>
     /// Kebab-case payload format applied to both this Job's input and result bytes. Built-in formats
@@ -141,9 +141,9 @@ public sealed class JobAttribute(string name) : Attribute
 
     /// <summary>
     /// Automatic-alert profile; default <c>OnFailure</c> for user Jobs. The transition-to-severity
-    /// mapping lives in the <c>AlertProfileCode</c> code-family XML docs.
+    /// mapping lives in the <c>AlertProfile</c> code-family XML docs.
     /// </summary>
-    public AlertProfileCode AlertProfile { get; init; } = AlertProfileCode.OnFailure;
+    public AlertProfile AlertProfile { get; init; } = AlertProfile.OnFailure;
 
     /// <summary>
     /// What happens to a scheduled definition's schedules when a firing fails for good (its attempts are
@@ -151,14 +151,14 @@ public sealed class JobAttribute(string name) : Attribute
     /// next occurrence fires; <c>Pause</c> pauses every schedule of the definition with a pause
     /// message until an operator resumes them. Code-owned, with no operator override.
     /// </summary>
-    public FiringFailurePolicyCode FiringFailurePolicy { get; init; } = FiringFailurePolicyCode.Continue;
+    public FiringFailurePolicy FiringFailurePolicy { get; init; } = FiringFailurePolicy.Continue;
 
     /// <summary>
     /// How a schedule delivers this definition's work: <c>Permanent</c>, one permanent job the schedules fire
-    /// again and again; <c>PerOccurrence</c>, a fresh <see cref="JobKindCode.Occurrence"/> root per admitted
+    /// again and again; <c>PerOccurrence</c>, a fresh <see cref="JobKind.Occurrence"/> root per admitted
     /// occurrence, with its own state, retries, and retention. Immutable once registered: change it under a new job name.
     /// </summary>
-    public ScheduledDeliveryCode ScheduledDelivery { get; init; } = ScheduledDeliveryCode.Permanent;
+    public ScheduledDelivery ScheduledDelivery { get; init; } = ScheduledDelivery.Permanent;
 
     /// <summary>
     /// Operator-stable alert channel name to which this Job's alerts route.

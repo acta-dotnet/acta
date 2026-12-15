@@ -16,7 +16,7 @@ public sealed class MeterConsistencyCheckTests
         string name,
         string? rateName,
         string? effectiveRate,
-        DefinitionStatusCode status = DefinitionStatusCode.Active
+        DefinitionStatus status = DefinitionStatus.Active
     ) =>
         new(
             DefinitionName: name,
@@ -25,7 +25,7 @@ public sealed class MeterConsistencyCheckTests
             DefinitionHash: "hash",
             Status: status,
             Effective: new EffectiveJobPolicy(
-                JobPriorityCode.Normal,
+                JobPriority.Normal,
                 MaxAttempts: 15,
                 ConcurrencyLimit: null,
                 RateLimit: effectiveRate,
@@ -33,12 +33,12 @@ public sealed class MeterConsistencyCheckTests
                 Backoff: "1m..8h x2",
                 ExecutionTimeoutSeconds: 30,
                 DeadlineSeconds: 0,
-                DeadlineBehavior: DeadlineBehaviorCode.Strict,
+                DeadlineBehavior: DeadlineBehavior.Strict,
                 JobRetentionSeconds: 3600,
-                EventRecording: EventRecordingCode.Audit,
-                AlertProfile: AlertProfileCode.OnFailure,
-                FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                EventRecording: EventRecording.Audit,
+                AlertProfile: AlertProfile.OnFailure,
+                FiringFailurePolicy: FiringFailurePolicy.Continue,
+                ScheduledDelivery: ScheduledDelivery.Permanent,
                 AlertChannelName: null,
                 RunbookUrl: null
             )
@@ -76,7 +76,7 @@ public sealed class MeterConsistencyCheckTests
 
         MeterConsistencyCheck.Check(
             Namespace,
-            [Definition("charge", "stripe", "10/s", DefinitionStatusCode.Retired), Definition("invoice", "stripe", "5/s")],
+            [Definition("charge", "stripe", "10/s", DefinitionStatus.Retired), Definition("invoice", "stripe", "5/s")],
             logger
         );
 

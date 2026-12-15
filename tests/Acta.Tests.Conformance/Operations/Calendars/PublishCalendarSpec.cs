@@ -27,8 +27,8 @@ public sealed class PublishCalendarManifest : IJobManifest
                         ScheduleName: ScheduleName,
                         Expression: DaysCalendar,
                         TimeZoneId: null,
-                        MisfireStrategy: MisfireStrategyCode.CatchUpAll,
-                        ExpressionKind: ScheduleExpressionKindCode.Calendar,
+                        MisfireStrategy: MisfireStrategy.CatchUpAll,
+                        ExpressionKind: ScheduleExpressionKind.Calendar,
                         Description: null,
                         Environments: []
                     )
@@ -40,8 +40,8 @@ public sealed class PublishCalendarManifest : IJobManifest
                         ScheduleName: ScheduleName,
                         Expression: "* * * * *",
                         TimeZoneId: null,
-                        MisfireStrategy: MisfireStrategyCode.CatchUpAll,
-                        ExpressionKind: ScheduleExpressionKindCode.Cron,
+                        MisfireStrategy: MisfireStrategy.CatchUpAll,
+                        ExpressionKind: ScheduleExpressionKind.Cron,
                         Description: null,
                         Environments: [],
                         AvailabilityCalendarName: HoursCalendar
@@ -59,12 +59,12 @@ public sealed class PublishCalendarManifest : IJobManifest
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: static async (_, _, ctx, ct) =>
             {
                 await SlotHandler.Run(ctx, ct);
@@ -120,8 +120,8 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
     // second and third minute; the first draft creates the namespace, which no worker has run in yet.
     protected override async ValueTask BeforeWorkerStartAsync(CancellationToken ct)
     {
-        await PublishAsync(Days, CalendarRoleCode.Occurrence, Instants(1, 2, 3), ct);
-        await PublishAsync(Hours, CalendarRoleCode.Availability, Window(2, 4), ct);
+        await PublishAsync(Days, CalendarRole.Occurrence, Instants(1, 2, 3), ct);
+        await PublishAsync(Hours, CalendarRole.Availability, Window(2, 4), ct);
     }
 
     [Fact(DisplayName = "A schedule resolves the catalog's current version by name and fires its instants")]
@@ -136,12 +136,12 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         Clock.AdvanceTo(Start.AddMinutes(1).AddSeconds(30));
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(Start.AddMinutes(2), Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).NextOccurrenceAtUtc);
         var dependent = Assert.Single((await Calendars.ListDependentsAsync(new ListCalendarDependentsQuery(Days), ct)).Items, d =>
             d.JobName == PublishCalendarManifest.DaysJobName
         );
-        Assert.Equal(CalendarRoleCode.Occurrence, dependent.Binding);
+        Assert.Equal(CalendarRole.Occurrence, dependent.Binding);
     }
 
     [Fact(DisplayName = "A publication with no expected version retimes every bound schedule from the new version and audits the retime")]
@@ -152,7 +152,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         var before = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Clock.AdvanceTo(Start.AddSeconds(30));
 
-        var published = await PublishAsync(Days, CalendarRoleCode.Occurrence, Instants(10, 11), ct);
+        var published = await PublishAsync(Days, CalendarRole.Occurrence, Instants(10, 11), ct);
 
         Assert.Equal(2, published.Version);
         Assert.Null(published.Reason);
@@ -187,7 +187,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         );
         var versions = (await Calendars.ListVersionsAsync(new ListCalendarVersionsQuery(Days), ct)).Items;
         Assert.Equal([2, 1], versions.Select(v => v.Version));
-        Assert.Equal([CalendarStatusCode.Published, CalendarStatusCode.Superseded], versions.Select(v => v.Status));
+        Assert.Equal([CalendarStatus.Published, CalendarStatus.Superseded], versions.Select(v => v.Status));
     }
 
     [Fact(DisplayName = "A publication retimes a bound schedule whose versions are past 32 bits, fenced at those versions")]
@@ -204,7 +204,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         }
         Clock.AdvanceTo(Start.AddSeconds(30));
 
-        var published = await PublishAsync(Days, CalendarRoleCode.Occurrence, Instants(10, 11), ct);
+        var published = await PublishAsync(Days, CalendarRole.Occurrence, Instants(10, 11), ct);
 
         Assert.Contains(
             $"{TestNamespace}/{PublishCalendarManifest.DaysJobName}/{PublishCalendarManifest.ScheduleName}",
@@ -228,7 +228,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         var before = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Clock.AdvanceTo(Start.AddSeconds(30));
 
-        var published = await PublishAsync(Days, CalendarRoleCode.Occurrence, Instants(10, 11), ct);
+        var published = await PublishAsync(Days, CalendarRole.Occurrence, Instants(10, 11), ct);
 
         Assert.Equal(2, published.Version);
         Assert.Empty(published.RetimedSchedules);
@@ -246,10 +246,10 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, PublishCalendarManifest.DaysJobName, ct);
         // The first two instants pass with no admission pass: the schedule holds an undecided overdue occurrence.
         Clock.AdvanceTo(Start.AddMinutes(2).AddSeconds(30));
-        var draft = await Calendars.SaveDraftAsync(Days, CalendarRoleCode.Occurrence, Instants(20), 1, ct: ct);
+        var draft = await Calendars.SaveDraftAsync(Days, CalendarRole.Occurrence, Instants(20), 1, ct: ct);
         Assert.Equal(ControlAction.Applied, draft.Action);
 
-        var refused = await Calendars.PublishAsync(Days, 2, expectedCurrentVersion: 1, OverdueDecisionCode.Refuse, ct: ct);
+        var refused = await Calendars.PublishAsync(Days, 2, expectedCurrentVersion: 1, OverdueDecision.Refuse, ct: ct);
 
         Assert.Equal(ControlAction.Rejected, refused.Action);
         Assert.Contains(
@@ -257,9 +257,9 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
             refused.OverdueSchedules
         );
         Assert.Equal(Start.AddMinutes(1), Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).NextOccurrenceAtUtc);
-        Assert.Equal(CalendarStatusCode.Draft, (await Calendars.GetAsync(Days, 2, ct))!.ShownStatus);
+        Assert.Equal(CalendarStatus.Draft, (await Calendars.GetAsync(Days, 2, ct))!.ShownStatus);
 
-        var published = await Calendars.PublishAsync(Days, 2, expectedCurrentVersion: 1, OverdueDecisionCode.Skip, ct: ct);
+        var published = await Calendars.PublishAsync(Days, 2, expectedCurrentVersion: 1, OverdueDecision.Skip, ct: ct);
 
         Assert.Equal(ControlAction.Applied, published.Action);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
@@ -295,20 +295,18 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         // The publication lands first: it skips the occurrence and moves the cursor to the new version's instant.
         Assert.Equal(
             ControlAction.Applied,
-            (await Calendars.SaveDraftAsync(Days, CalendarRoleCode.Occurrence, Instants(20), 1, ct: ct)).Action
+            (await Calendars.SaveDraftAsync(Days, CalendarRole.Occurrence, Instants(20), 1, ct: ct)).Action
         );
         Assert.Equal(
             ControlAction.Applied,
-            (await Calendars.PublishAsync(Days, 2, expectedCurrentVersion: 1, OverdueDecisionCode.Skip, ct: ct)).Action
+            (await Calendars.PublishAsync(Days, 2, expectedCurrentVersion: 1, OverdueDecision.Skip, ct: ct)).Action
         );
 
         var late = await Services.GetRequiredService<AdmitScheduleFiringsHandler>().HandleAsync(plan, ct);
 
         Assert.False(Assert.Single(late.Groups).Applied);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
-        Assert.Empty(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing).ToListAsync(ct)
-        );
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Empty(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing).ToListAsync(ct));
         Assert.Equal(Start.AddMinutes(20), Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).NextOccurrenceAtUtc);
         Assert.Empty(await EventsAsync(slotId, EventCode.ScheduleAdmitted, ct));
     }
@@ -319,7 +317,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, PublishCalendarManifest.DaysJobName, ct);
         Clock.AdvanceTo(Start.AddSeconds(30));
-        var candidate = (await Calendars.SaveDraftAsync(Days, CalendarRoleCode.Occurrence, Instants(10, 11), 1, ct: ct)).Version!.Value;
+        var candidate = (await Calendars.SaveDraftAsync(Days, CalendarRole.Occurrence, Instants(10, 11), 1, ct: ct)).Version!.Value;
 
         // A plan read before a deploy bound the schedule to the family: the bound schedule is not in it.
         var dialect = Services.GetRequiredService<ISqlDialect>();
@@ -351,7 +349,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(
             ControlAction.Applied,
-            (await Calendars.SaveDraftAsync(Days, CalendarRoleCode.Occurrence, Instants(30), 1, ct: ct)).Action
+            (await Calendars.SaveDraftAsync(Days, CalendarRole.Occurrence, Instants(30), 1, ct: ct)).Action
         );
 
         var stale = await Calendars.PublishAsync(Days, 2, expectedCurrentVersion: 0, ct: ct);
@@ -368,10 +366,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
 
         // A family with only a draft has no current version, which the caller names as 0.
         var fresh = new CalendarLookup(TestNamespace, "spec.catalog-fresh");
-        Assert.Equal(
-            ControlAction.Applied,
-            (await Calendars.SaveDraftAsync(fresh, CalendarRoleCode.Occurrence, Instants(30), ct: ct)).Action
-        );
+        Assert.Equal(ControlAction.Applied, (await Calendars.SaveDraftAsync(fresh, CalendarRole.Occurrence, Instants(30), ct: ct)).Action);
         var unpublished = await Calendars.PublishAsync(fresh, 1, expectedCurrentVersion: 4, ct: ct);
         Assert.Equal(ControlAction.VersionConflict, unpublished.Action);
         Assert.Equal("The family has no published version; expect 0.", unpublished.Reason);
@@ -407,7 +402,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Contains((await Calendars.PreviewAsync(Days, 1, ct: ct))!.Schedules, s =>
             s.JobName == PublishCalendarManifest.DaysJobName && s.Overdue
         );
-        var overdue = await Calendars.PublishAsync(Days, 1, expectedCurrentVersion: 0, OverdueDecisionCode.Refuse, ct: ct);
+        var overdue = await Calendars.PublishAsync(Days, 1, expectedCurrentVersion: 0, OverdueDecision.Refuse, ct: ct);
 
         Assert.Equal((ControlAction.AlreadyInState, 1), (overdue.Action, overdue.Version));
         Assert.Empty(overdue.OverdueSchedules);
@@ -424,9 +419,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         Clock.AdvanceTo(Start.AddSeconds(30));
         for (var round = 0; round < 10; round++)
         {
-            var candidate = (await Calendars.SaveDraftAsync(Days, CalendarRoleCode.Occurrence, Instants(10 + round), ct: ct))
-                .Version!
-                .Value;
+            var candidate = (await Calendars.SaveDraftAsync(Days, CalendarRole.Occurrence, Instants(10 + round), ct: ct)).Version!.Value;
 
             // Both plans can read the candidate as a draft; the one applied second then finds it published.
             var publications = await CalendarTestOps.RaceAsync(
@@ -448,13 +441,13 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(
             ControlAction.Applied,
-            (await Calendars.SaveDraftAsync(Days, CalendarRoleCode.Occurrence, Instants(5, 6), 1, ct: ct)).Action
+            (await Calendars.SaveDraftAsync(Days, CalendarRole.Occurrence, Instants(5, 6), 1, ct: ct)).Action
         );
 
         var preview = await Calendars.PreviewAsync(Days, 2, fromUtc: Start, count: 10, ct: ct);
 
         Assert.NotNull(preview);
-        Assert.Equal(CalendarRoleCode.Occurrence, preview.Role);
+        Assert.Equal(CalendarRole.Occurrence, preview.Role);
         Assert.Equal(1, preview.CurrentVersion);
         Assert.Equal([Start.AddMinutes(5), Start.AddMinutes(6)], preview.OccurrencesUtc);
         Assert.Equal([Start.AddMinutes(1), Start.AddMinutes(2), Start.AddMinutes(3)], preview.CurrentOccurrencesUtc);
@@ -472,7 +465,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(Start.AddMinutes(2), Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).NextOccurrenceAtUtc);
         Clock.AdvanceTo(Start.AddSeconds(30));
 
-        var published = await PublishAsync(Hours, CalendarRoleCode.Availability, Window(6, 8), ct);
+        var published = await PublishAsync(Hours, CalendarRole.Availability, Window(6, 8), ct);
 
         Assert.Equal(2, published.Version);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
@@ -500,15 +493,15 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         var orphaned = Assert.Single(
             await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == defId && s.ScheduleName == "dropped").ToListAsync(ct)
         );
-        Assert.Equal(ScheduleStatusCode.Orphaned, orphaned.Status);
+        Assert.Equal(ScheduleStatus.Orphaned, orphaned.Status);
         var orphanedState = await OrphanStateAsync(orphaned.Id, ct);
         Clock.AdvanceTo(Start.AddSeconds(30));
 
-        var published = await PublishAsync(Hours, CalendarRoleCode.Availability, Window(6, 8), ct);
+        var published = await PublishAsync(Hours, CalendarRole.Availability, Window(6, 8), ct);
 
         // Paused, the schedule still follows the family: its cursor moves with the new version, and only a resume fires it.
         var paused = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Paused, paused.Status);
+        Assert.Equal(ScheduleStatus.Paused, paused.Status);
         Assert.Equal(Start.AddMinutes(6), paused.NextOccurrenceAtUtc);
         Assert.Contains(
             $"{TestNamespace}/{PublishCalendarManifest.OfficeJobName}/{PublishCalendarManifest.ScheduleName}",
@@ -516,12 +509,12 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         );
         Assert.DoesNotContain(published.RetimedSchedules, name => name.EndsWith("/dropped", StringComparison.Ordinal));
         var after = Assert.Single(await Db.From<ScheduleEntity>().Where(s => s.Id == orphaned.Id).ToListAsync(ct));
-        Assert.Equal((ScheduleStatusCode.Orphaned, orphaned.Version), (after.Status, after.Version));
+        Assert.Equal((ScheduleStatus.Orphaned, orphaned.Version), (after.Status, after.Version));
         // Its cursor lives on the state row, which a publication must not move either.
         Assert.Equal(orphanedState, await OrphanStateAsync(orphaned.Id, ct));
     }
 
-    private async Task<(DateTime? Next, DateTime? Evaluation, ScheduleEvaluationStatusCode Status, long Version)> OrphanStateAsync(
+    private async Task<(DateTime? Next, DateTime? Evaluation, ScheduleEvaluationStatus Status, long Version)> OrphanStateAsync(
         int scheduleId,
         CancellationToken ct
     )
@@ -546,7 +539,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         );
         Clock.AdvanceTo(Start.AddSeconds(30));
 
-        var draft = await Calendars.SaveDraftAsync(Hours, CalendarRoleCode.Availability, Window(6, 8), ct: ct);
+        var draft = await Calendars.SaveDraftAsync(Hours, CalendarRole.Availability, Window(6, 8), ct: ct);
         var refused = await Calendars.PublishAsync(Hours, draft.Version!.Value, ct: ct);
 
         Assert.Equal(ControlAction.Rejected, refused.Action);
@@ -560,7 +553,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
     // A deploy step's form: no expected version on either call.
     private async Task<PublishCalendarResponse> PublishAsync(
         CalendarLookup calendar,
-        CalendarRoleCode role,
+        CalendarRole role,
         string definition,
         CancellationToken ct
     )
@@ -584,7 +577,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
             .Select(c => (long)c.Id)
             .ToList();
         return await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Calendar && e.EventCode == EventCode.CalendarPublished && ids.Contains(e.EntityId))
+            .Where(e => e.EntityCode == EntityKind.Calendar && e.EventCode == EventCode.CalendarPublished && ids.Contains(e.EntityId))
             .ToListAsync(ct);
     }
 
@@ -605,9 +598,9 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         }
 
         var ids = slotIds.ToList();
-        var jobEvents = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && ids.Contains(e.EntityId)).CountAsync(ct);
+        var jobEvents = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && ids.Contains(e.EntityId)).CountAsync(ct);
         var calendarEvents = await Db.From<EventEntity>()
-            .Where(e => e.NamespaceId == namespaceId && e.EntityCode == EntityCode.Calendar)
+            .Where(e => e.NamespaceId == namespaceId && e.EntityCode == EntityKind.Calendar)
             .CountAsync(ct);
         lines.Add($"{jobEvents} job events, {calendarEvents} calendar events");
         return string.Join("\n", lines);
@@ -643,7 +636,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
 
     private async Task<IReadOnlyList<EventEntity>> EventsAsync(long jobId, EventCode code, CancellationToken ct) =>
         [
-            .. (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct)).Where(e =>
+            .. (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct)).Where(e =>
                 e.EventCode == code
             ),
         ];

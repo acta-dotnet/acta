@@ -19,7 +19,7 @@ public sealed class SuspendTenantSpec : ActaStorageTestBase<ConformanceFixture>
 
     private async Task<int> EventCountAsync(int tenantId, EventCode code, CancellationToken ct) =>
         await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Tenant && e.EntityId == tenantId && e.EventCode == code)
+            .Where(e => e.EntityCode == EntityKind.Tenant && e.EntityId == tenantId && e.EventCode == code)
             .CountAsync(ct);
 
     [Fact(DisplayName = "Suspending an active tenant applies, bumps version, and emits one tenant.suspended to sys")]
@@ -34,15 +34,15 @@ public sealed class SuspendTenantSpec : ActaStorageTestBase<ConformanceFixture>
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
         var after = await ReadTenantAsync(key, ct);
-        Assert.Equal(TenantStatusCode.Suspended, after!.Status);
+        Assert.Equal(TenantStatus.Suspended, after!.Status);
         Assert.True(after.Version > before!.Version);
         Assert.Equal(after.Version, outcome.Version);
         Assert.Equal(1, await EventCountAsync(id, EventCode.TenantSuspended, ct));
         var ev = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Tenant && e.EntityId == id && e.EventCode == EventCode.TenantSuspended)
+            .Where(e => e.EntityCode == EntityKind.Tenant && e.EntityId == id && e.EventCode == EventCode.TenantSuspended)
             .SingleOrDefaultAsync(ct);
         Assert.Equal(1, ev!.NamespaceId);
-        Assert.Equal((EntityCode.Tenant, (long)id), (ev.EntityCode, ev.EntityId));
+        Assert.Equal((EntityKind.Tenant, (long)id), (ev.EntityCode, ev.EntityId));
         Assert.Equal("op-1", ev.Actor);
         Assert.Null(EventDetail(ev, "actor"));
         Assert.Equal("hold", ev.EventMessage);

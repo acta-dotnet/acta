@@ -30,24 +30,24 @@ public sealed partial class CalendarDefinitionSchemaTests
         """;
 
     /// <summary>One definition per kind that uses every member the kind takes, with the role it compiles in.</summary>
-    private static readonly (string Kind, CalendarRoleCode Role, string Json)[] Cases =
+    private static readonly (string Kind, CalendarRole Role, string Json)[] Cases =
     [
-        ("weekly-availability", CalendarRoleCode.Availability, Weekly),
-        ("union", CalendarRoleCode.Availability, $$"""{"kind":"union","description":"Either.","of":[{{Weekly}}]}"""),
+        ("weekly-availability", CalendarRole.Availability, Weekly),
+        ("union", CalendarRole.Availability, $$"""{"kind":"union","description":"Either.","of":[{{Weekly}}]}"""),
         (
             "union",
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             """{"kind":"union","description":"Either.","of":[{"kind":"explicit-instants","instants":["2027-01-15T16:00:00Z"]}]}"""
         ),
-        ("intersection", CalendarRoleCode.Availability, $$"""{"kind":"intersection","description":"Both.","of":[{{Weekly}}]}"""),
+        ("intersection", CalendarRole.Availability, $$"""{"kind":"intersection","description":"Both.","of":[{{Weekly}}]}"""),
         (
             "subtraction",
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             $$"""{"kind":"subtraction","description":"Open but not closed.","from":{{Weekly}},"minus":{{Weekly}}}"""
         ),
         (
             "explicit-instants",
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             """
             {"kind":"explicit-instants","description":"Launch days.","timeZone":"schedule",
              "instants":["2027-01-15T16:00:00Z","2027-01-15T18:00:00+02:00","2027-01-16T09:30"]}
@@ -55,7 +55,7 @@ public sealed partial class CalendarDefinitionSchemaTests
         ),
         (
             "daily-local-time",
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             """
             {"kind":"daily-local-time","description":"Twice a day.","timeZone":"UTC","times":["09:00","17:30:15"],
              "days":["Monday","Tuesday"],"excludedDates":["2027-12-25"]}
@@ -63,7 +63,7 @@ public sealed partial class CalendarDefinitionSchemaTests
         ),
         (
             "business-day",
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             """
             {"kind":"business-day","description":"Month end.","timeZone":"UTC","select":"last","period":"month","nth":2,
              "businessDays":["Monday","Tuesday","Wednesday"],"holidays":["2027-12-27"],"time":"08:00"}
@@ -71,14 +71,14 @@ public sealed partial class CalendarDefinitionSchemaTests
         ),
         (
             "at-opening",
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             $$"""{"kind":"at-opening","description":"When the office opens.","availability":{{Weekly}}}"""
         ),
     ];
 
-    public static TheoryData<string, CalendarRoleCode, string> Examples()
+    public static TheoryData<string, CalendarRole, string> Examples()
     {
-        var examples = new TheoryData<string, CalendarRoleCode, string>();
+        var examples = new TheoryData<string, CalendarRole, string>();
         foreach (var (kind, role, json) in Cases)
         {
             examples.Add(kind, role, json);
@@ -139,7 +139,7 @@ public sealed partial class CalendarDefinitionSchemaTests
     /// </summary>
     [Theory]
     [MemberData(nameof(Examples))]
-    public async Task A_member_names_the_kinds_the_compiler_takes_it_on(string kind, CalendarRoleCode role, string example)
+    public async Task A_member_names_the_kinds_the_compiler_takes_it_on(string kind, CalendarRole role, string example)
     {
         var properties = (await Schemas.Value)[ActaOpenApiDocument.CalendarDefinitionSchema]!["properties"]!.AsObject();
         var definition = JsonNode.Parse(example)!.AsObject();
@@ -188,16 +188,16 @@ public sealed partial class CalendarDefinitionSchemaTests
     {
         var schemas = await Schemas.Value;
         const string Closed = """{"kind":"weekly-availability","dateOverrides":{"2027-01-01":[]}}""";
-        (string Kind, CalendarRoleCode Role, string Json)[] nested =
+        (string Kind, CalendarRole Role, string Json)[] nested =
         [
             (
                 "nested union",
-                CalendarRoleCode.Availability,
+                CalendarRole.Availability,
                 $$"""{"kind":"union","of":[{"kind":"intersection","of":[{{Closed}},{{Closed}}]},{{Closed}}]}"""
             ),
             (
                 "nested at-opening",
-                CalendarRoleCode.Occurrence,
+                CalendarRole.Occurrence,
                 $$"""
                 {"kind":"at-opening","availability":{"kind":"subtraction",
                  "from":{"kind":"intersection","of":[{{Closed}},{{Closed}}]},"minus":{"kind":"union","of":[{{Closed}}]} } }
@@ -245,18 +245,18 @@ public sealed partial class CalendarDefinitionSchemaTests
         {
             var inRule = JsonNode.Parse(Weekly)!.AsObject();
             inRule["weekly"]![0]![extra] = "x";
-            Assert.Contains($"$.weekly[0].{extra}: not a property of a weekly rule.", Problems(CalendarRoleCode.Availability, inRule));
+            Assert.Contains($"$.weekly[0].{extra}: not a property of a weekly rule.", Problems(CalendarRole.Availability, inRule));
             var inDates = JsonNode.Parse(Weekly)!.AsObject();
             inDates["excludedRanges"]![0]![extra] = "x";
             Assert.Contains(
                 $"$.excludedRanges[0].{extra}: not a property of an excluded range of dates.",
-                Problems(CalendarRoleCode.Availability, inDates)
+                Problems(CalendarRole.Availability, inDates)
             );
             var inInstants = JsonNode.Parse(Weekly)!.AsObject();
             inInstants["excludedRanges"]![1]![extra] = "x";
             Assert.Contains(
                 $"$.excludedRanges[1].{extra}: not a property of an excluded range of instants.",
-                Problems(CalendarRoleCode.Availability, inInstants)
+                Problems(CalendarRole.Availability, inInstants)
             );
         }
 
@@ -264,7 +264,7 @@ public sealed partial class CalendarDefinitionSchemaTests
         {
             var without = JsonNode.Parse(Weekly)!.AsObject();
             without["weekly"]![0]!.AsObject().Remove(member);
-            Assert.Contains($"$.weekly[0].{member}: required.", Problems(CalendarRoleCode.Availability, without));
+            Assert.Contains($"$.weekly[0].{member}: required.", Problems(CalendarRole.Availability, without));
         }
     }
 
@@ -281,7 +281,7 @@ public sealed partial class CalendarDefinitionSchemaTests
         return with;
     }
 
-    private static IReadOnlyList<string> Problems(CalendarRoleCode role, JsonObject definition)
+    private static IReadOnlyList<string> Problems(CalendarRole role, JsonObject definition)
     {
         try
         {

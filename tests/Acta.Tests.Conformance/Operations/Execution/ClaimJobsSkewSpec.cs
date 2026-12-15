@@ -35,30 +35,30 @@ public sealed class ClaimJobsSkewSpec : ClaimSkewTestBase
         // A parked wait carries no instant, so nothing but the claim's due test keeps it out of the due
         // Normal rows' band.
         await ParkManyAsync(ParkedRows, dbNow, ct);
-        await EnqueueManyAsync(DelayedRows, JobPriorityCode.High, dbNow.AddHours(1), ct);
+        await EnqueueManyAsync(DelayedRows, JobPriority.High, dbNow.AddHours(1), ct);
 
         // A Critical row whose bounded wait expired a minute ago: due before the Critical rows enqueued
         // due now, so it heads the claim.
-        var expired = await EnqueueAsync(JobPriorityCode.Critical, dbNow.AddDays(1), ct);
+        var expired = await EnqueueAsync(JobPriority.Critical, dbNow.AddDays(1), ct);
         await Db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_suspended, next_run_at_utc = @p_deadline WHERE job_id = @p_job_id",
             ct,
-            ("@p_suspended", (byte)JobStatusCode.Suspended),
+            ("@p_suspended", (byte)JobStatus.Suspended),
             ("@p_deadline", dbNow.AddMinutes(-1)),
             ("@p_job_id", expired.JobId)
         );
 
         // Enqueued in claim order, each a millisecond after the one before: rows due at one instant claim in either order.
-        JobPriorityCode[] due =
+        JobPriority[] due =
         [
-            JobPriorityCode.Critical,
-            JobPriorityCode.Critical,
-            JobPriorityCode.Normal,
-            JobPriorityCode.Normal,
-            JobPriorityCode.Normal,
-            JobPriorityCode.Bulk,
-            JobPriorityCode.Bulk,
-            JobPriorityCode.Bulk,
+            JobPriority.Critical,
+            JobPriority.Critical,
+            JobPriority.Normal,
+            JobPriority.Normal,
+            JobPriority.Normal,
+            JobPriority.Bulk,
+            JobPriority.Bulk,
+            JobPriority.Bulk,
         ];
         var expected = new List<Guid> { expired.JobRef.Value };
         foreach (var (position, priority) in due.Index())
@@ -77,7 +77,7 @@ public sealed class ClaimJobsSkewSpec : ClaimSkewTestBase
         Assert.Equal(expected.Chunk(Batch).Select(c => c.Order().ToArray()), batches);
 
         var horizon = Assert.NotNull(claimed.Horizon);
-        var high = await Db.From<JobStateEntity>().Where(r => r.NamespaceId == ns && r.Priority == JobPriorityCode.High).ToListAsync(ct);
+        var high = await Db.From<JobStateEntity>().Where(r => r.NamespaceId == ns && r.Priority == JobPriority.High).ToListAsync(ct);
         Assert.Equal(high.Min(r => r.NextRunAtUtc), horizon.NextReadyAtUtc);
     }
 }

@@ -95,7 +95,7 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
             Assert.Empty(await Db.From<JobStateEntity>().Where(r => r.Id == jobId).ToListAsync(ct));
             Assert.Empty(await Db.From<CheckpointEntity>().Where(c => c.JobId == jobId).ToListAsync(ct));
             Assert.Empty(await Db.From<StepEntity>().Where(s => s.JobId == jobId).ToListAsync(ct));
-            Assert.Empty(await Db.From<TagEntity>().Where(t => t.EntityCode == EntityCode.Job && t.EntityId == jobId).ToListAsync(ct));
+            Assert.Empty(await Db.From<TagEntity>().Where(t => t.EntityCode == EntityKind.Job && t.EntityId == jobId).ToListAsync(ct));
         }
     }
 

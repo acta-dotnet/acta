@@ -13,19 +13,19 @@ public sealed class DynamicScheduleOptions
     public string? TimeZoneId { get; set; }
 
     /// <summary>How missed occurrences are handled after downtime or capacity waits.</summary>
-    public MisfireStrategyCode MisfireStrategy { get; set; } = MisfireStrategyCode.Skip;
+    public MisfireStrategy MisfireStrategy { get; set; } = MisfireStrategy.Skip;
 
     /// <summary>Maximum concurrent unsettled occurrences; must be 1 for Permanent definitions.</summary>
     public int MaxOutstanding { get; set; } = 1;
 
     /// <summary>Whether due occurrences wait or skip while at <see cref="MaxOutstanding"/>.</summary>
-    public ScheduleFullBehaviorCode FullBehavior { get; set; } = ScheduleFullBehaviorCode.Wait;
+    public ScheduleFullBehavior FullBehavior { get; set; } = ScheduleFullBehavior.Wait;
 
     /// <summary>Optional positive whole-second age after which unadmitted occurrences expire; paired with <see cref="ExpireAction"/>.</summary>
     public TimeSpan? ExpireAfter { get; set; }
 
     /// <summary>Whether expiration continues or pauses the schedule; required iff <see cref="ExpireAfter"/> is set.</summary>
-    public ScheduleExpireActionCode? ExpireAction { get; set; }
+    public ScheduleExpireAction? ExpireAction { get; set; }
 
     /// <summary>Optional availability calendar name (dotted kebab-case) restricting open fire windows.</summary>
     public string? Availability { get; set; }

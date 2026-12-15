@@ -26,6 +26,6 @@ internal sealed class AcquireLockHandler(IDbSession session)
                 ct
             )
         );
-        return new AcquireLockResponse(rows.Count > 0 ? new LockToken(LockKindCode.Lock, command.Key, 0, holdToken) : null);
+        return new AcquireLockResponse(rows.Count > 0 ? new LockToken(LockKind.Lock, command.Key, 0, holdToken) : null);
     }
 }

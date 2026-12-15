@@ -55,10 +55,10 @@ public sealed class GetScheduleUpsertTargetSpec : ActaStorageTestBase<Conformanc
 
         Assert.NotNull(fresh);
         Assert.Equal(defId, fresh.DefinitionId);
-        Assert.Equal(DefinitionStatusCode.Active, fresh.DefinitionStatus);
-        Assert.Equal(ScheduledDeliveryCode.PerOccurrence, fresh.ScheduledDelivery);
+        Assert.Equal(DefinitionStatus.Active, fresh.DefinitionStatus);
+        Assert.Equal(ScheduledDelivery.PerOccurrence, fresh.ScheduledDelivery);
         Assert.Null(fresh.ScheduleId);
-        Assert.Equal(TenantStatusCode.Active, fresh.TenantStatus);
+        Assert.Equal(TenantStatus.Active, fresh.TenantStatus);
         Assert.InRange(DateTime.SpecifyKind(fresh.NowUtc, DateTimeKind.Utc), before.AddSeconds(-2), after.AddSeconds(2));
 
         var created = await Services
@@ -73,8 +73,8 @@ public sealed class GetScheduleUpsertTargetSpec : ActaStorageTestBase<Conformanc
         var existing = await ReadTargetAsync(TestNamespace, jobName, "s1", tenantName, ct);
         Assert.NotNull(existing);
         Assert.NotNull(existing.ScheduleId);
-        Assert.Equal(ScheduleOriginCode.Dynamic, existing.ScheduleOrigin);
-        Assert.Equal(ScheduleStatusCode.Active, existing.ScheduleStatus);
+        Assert.Equal(ScheduleOrigin.Dynamic, existing.ScheduleOrigin);
+        Assert.Equal(ScheduleStatus.Active, existing.ScheduleStatus);
     }
 
     private static JobDescriptor Def(string name) =>
@@ -86,12 +86,12 @@ public sealed class GetScheduleUpsertTargetSpec : ActaStorageTestBase<Conformanc
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

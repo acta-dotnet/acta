@@ -22,7 +22,7 @@ SELECT
     r.leased_by_worker_id,
     r.lease_expires_at_utc,
     -- An executing job past its lease, judged on the database clock: its holder stopped heartbeating.
-    CASE WHEN r.job_status_code = 50 /* JobStatusCode.Executing */ AND r.lease_expires_at_utc < {{now}} THEN 1 ELSE 0 END AS lease_lapsed,
+    CASE WHEN r.job_status_code = 50 /* JobStatus.Executing */ AND r.lease_expires_at_utc < {{now}} THEN 1 ELSE 0 END AS lease_lapsed,
     j.concurrency_key,
     r.retention_until_utc,
     j.created_at_utc,
@@ -51,12 +51,12 @@ LEFT JOIN {{schema}}.jobs hjob ON hjob.job_id = COALESCE(
         SELECT m.job_id
         FROM {{schema}}.jobs_state m
         WHERE
-            r.job_status_code = 15 /* JobStatusCode.Blocked */
+            r.job_status_code = 15 /* JobStatus.Blocked */
             AND m.lane_id = r.lane_id
             AND m.lane_id IS NOT NULL
             AND m.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                50 /* JobStatusCode.Executing */
+                10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                50 /* JobStatus.Executing */
             )
         ORDER BY m.lane_position
         LIMIT 1
@@ -65,12 +65,12 @@ LEFT JOIN {{schema}}.jobs hjob ON hjob.job_id = COALESCE(
         SELECT m.job_id
         FROM {{schema}}.jobs_state m
         WHERE
-            r.job_status_code = 15 /* JobStatusCode.Blocked */
+            r.job_status_code = 15 /* JobStatus.Blocked */
             AND m.lane_id = r.lane_id
             AND m.lane_id IS NOT NULL
             AND m.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
             )
             AND m.lane_position < r.lane_position
         ORDER BY m.lane_position

@@ -68,13 +68,13 @@ public sealed class RegisterSchedulesBoundsSpec : ActaStorageTestBase<Conformanc
         var ended = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Assert.Null(ended.NextOccurrenceAtUtc);
         Assert.Null(ended.NextEvaluationAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, ended.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Exhausted, ended.EvaluationStatus);
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.ScheduleRetimed, ct));
 
         await PlanAndRegisterAsync(defId, jobName, null, RegisteredAt.AddHours(1), ct);
         var extended = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Assert.Equal(RegisteredAt.AddMinutes(5), extended.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, extended.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, extended.EvaluationStatus);
         Assert.Equal(1, await CountEventsAsync(slotId, EventCode.ScheduleRetimed, ct));
     }
 
@@ -90,7 +90,7 @@ public sealed class RegisterSchedulesBoundsSpec : ActaStorageTestBase<Conformanc
 
         var row = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Assert.Equal(RegisteredAt.AddHours(1), row.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, row.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, row.EvaluationStatus);
     }
 
     [Fact(
@@ -111,7 +111,7 @@ public sealed class RegisterSchedulesBoundsSpec : ActaStorageTestBase<Conformanc
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.NotNull(result.JobRef);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Null(Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).NextOccurrenceAtUtc);
     }
 
@@ -135,8 +135,8 @@ public sealed class RegisterSchedulesBoundsSpec : ActaStorageTestBase<Conformanc
                 ScheduleName,
                 Cron5,
                 null,
-                MisfireStrategyCode.Skip,
-                ScheduleExpressionKindCode.Cron,
+                MisfireStrategy.Skip,
+                ScheduleExpressionKind.Cron,
                 null,
                 [],
                 StartAtUtc: startAtUtc,
@@ -148,7 +148,7 @@ public sealed class RegisterSchedulesBoundsSpec : ActaStorageTestBase<Conformanc
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Schedules: ScheduleRegistrationPlan.Plan(declared, storedForDef, RegisteredAt, t => new ScheduleSource(t, null, null))
         );
         var ids = await ScheduleTestOps.RegisterAsync(Services, [definition], ct);
@@ -164,12 +164,12 @@ public sealed class RegisterSchedulesBoundsSpec : ActaStorageTestBase<Conformanc
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

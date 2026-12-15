@@ -52,7 +52,7 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
 
             var job = await ReadJobAsync(enqueued.JobId, ct);
             Assert.Equal(attempt, job.FailureCount);
-            Assert.Equal(attempt < maxAttempts ? JobStatusCode.Ready : JobStatusCode.Failed, job.Status);
+            Assert.Equal(attempt < maxAttempts ? JobStatus.Ready : JobStatus.Failed, job.Status);
 
             // A terminal Failed landing must carry a retention deadline or purge never deletes it;
             // an in-budget re-arm leaves retention untouched.
@@ -81,7 +81,7 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
                     () =>
                         new JobStateEntity
                         {
-                            Status = JobStatusCode.Executing,
+                            Status = JobStatus.Executing,
                             FailureCount = staged,
                             LeasedByWorkerId = workerId,
                             LeaseExpiresAtUtc = DateTime.UtcNow.AddMinutes(-5),
@@ -93,7 +93,7 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
 
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Equal(32_767, slot.FailureCount);
         Assert.Equal(
             EventReason.LeaseExpired,
@@ -128,7 +128,7 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(1, reclaimed.Reclaimed);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.Null(job.LeasedByWorkerId);
         Assert.Null(job.LeaseExpiresAtUtc);
         Assert.Equal(1, job.FailureCount);
@@ -138,7 +138,7 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(workerId, reclaimEvent.WorkerId);
         Assert.Equal(claimed.ExecutionNumber, reclaimEvent.ExecutionNumber);
         Assert.Equal(EventReason.LeaseExpired, EventDetail(reclaimEvent, "reason"));
-        Assert.Equal(JobStatusCode.Ready.Code, EventDetail(reclaimEvent, "to"));
+        Assert.Equal(JobStatus.Ready.Code, EventDetail(reclaimEvent, "to"));
     }
 
     [Fact(DisplayName = "Live EXECUTING lease is not reclaimed: the job stays Executing with no LeaseExpired event")]
@@ -168,7 +168,7 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(0, result.Reclaimed);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Executing, job.Status);
+        Assert.Equal(JobStatus.Executing, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.NotNull(job.LeasedByWorkerId);
         Assert.NotNull(job.LeaseExpiresAtUtc);
@@ -207,7 +207,7 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
                 ct,
                 ("@p_due", DateTime.UtcNow.AddMinutes(-5)),
                 ("@p_job_id", enqueued.JobId),
-                ("@p_kind", (byte)CheckpointKindCode.Timer),
+                ("@p_kind", (byte)CheckpointKind.Timer),
                 ("@p_name", TimerName)
             )
         );
@@ -216,7 +216,7 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
 
         var reclaimed = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, reclaimed.Status);
+        Assert.Equal(JobStatus.Ready, reclaimed.Status);
         Assert.NotNull(reclaimed.NextRunAtUtc);
 
         // The reclaim owns the row now, so the stale worker's call is fenced out: writing NULL over a Ready row's
@@ -227,12 +227,12 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         );
 
         var after = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, after.Status);
+        Assert.Equal(JobStatus.Ready, after.Status);
         Assert.Equal(reclaimed.NextRunAtUtc, after.NextRunAtUtc);
         var timer = Assert.Single(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == enqueued.JobId && c.Kind == CheckpointKindCode.Timer).ToListAsync(ct)
+            await Db.From<CheckpointEntity>().Where(c => c.JobId == enqueued.JobId && c.Kind == CheckpointKind.Timer).ToListAsync(ct)
         );
-        Assert.Equal(CheckpointStatusCode.Pending, timer.Status);
+        Assert.Equal(CheckpointStatus.Pending, timer.Status);
     }
 
     private static async Task<int> WorkerIdAsync(IDbSession session, int ns, CancellationToken ct)

@@ -11,11 +11,11 @@ internal sealed class StoredScheduleState
     public readonly int DefinitionId;
     public readonly string ScheduleName;
     public readonly DateTime? NextOccurrenceAtUtc;
-    public readonly JobStatusCode? SlotStatus;
-    public readonly ScheduleExpressionKindCode? ExpressionKind;
+    public readonly JobStatus? SlotStatus;
+    public readonly ScheduleExpressionKind? ExpressionKind;
     public readonly DateTime? IntervalAnchorAtUtc;
     public readonly string? TimingFingerprint;
-    public readonly ScheduleOriginCode Origin;
+    public readonly ScheduleOrigin Origin;
     public readonly string? Expression;
     public readonly string? TimeZoneId;
     public readonly string? AvailabilityCalendarName;
@@ -26,11 +26,11 @@ internal sealed class StoredScheduleState
         int DefinitionId,
         string ScheduleName,
         DateTime? NextOccurrenceAtUtc,
-        JobStatusCode? SlotStatus = null,
-        ScheduleExpressionKindCode? ExpressionKind = null,
+        JobStatus? SlotStatus = null,
+        ScheduleExpressionKind? ExpressionKind = null,
         DateTime? IntervalAnchorAtUtc = null,
         string? TimingFingerprint = null,
-        ScheduleOriginCode Origin = ScheduleOriginCode.Declared,
+        ScheduleOrigin Origin = ScheduleOrigin.Declared,
         string? Expression = null,
         string? TimeZoneId = null,
         string? AvailabilityCalendarName = null,

@@ -67,7 +67,7 @@ public sealed class EnqueueJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         var jobRow = await ReadJobAsync(outcome.JobId, ct);
         Assert.Equal(outcome.JobId, jobRow.Id);
-        Assert.Equal(JobStatusCode.Ready, jobRow.Status);
+        Assert.Equal(JobStatus.Ready, jobRow.Status);
         Assert.Equal(namespaceId, jobRow.NamespaceId);
         Assert.Equal(idempotencyKey, jobRow.IdempotencyKey);
         Assert.Null(jobRow.LineageRootJobId);
@@ -75,11 +75,11 @@ public sealed class EnqueueJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         // Enqueue does not write events - the Job row's own creation columns are the
         // enqueue record. events rows appear only for state transitions (claim/start/finish/...).
         var enqueueEventCount = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == outcome.JobId)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == outcome.JobId)
             .CountAsync(ct);
         Assert.Equal(0, enqueueEventCount);
 
-        var tagRows = await Db.From<TagEntity>().Where(t => t.EntityCode == EntityCode.Job && t.EntityId == outcome.JobId).ToListAsync(ct);
+        var tagRows = await Db.From<TagEntity>().Where(t => t.EntityCode == EntityKind.Job && t.EntityId == outcome.JobId).ToListAsync(ct);
         Assert.Equal(2, tagRows.Count);
         Assert.Contains(tagRows, t => t.TagName == "env" && t.TagValue == "EU-West" && t.TagValueSearch == "EU-WEST");
         Assert.Contains(tagRows, t => t.TagName == "feature" && t.TagValue == "batch-enqueue");
@@ -118,13 +118,13 @@ public sealed class EnqueueJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         // Count only the enqueued jobs: the shared test manifest declares scheduled definitions, whose permanent
         // slots the deploy also created in this namespace.
-        var jobCount = await Db.From<JobEntity>().Where(j => j.NamespaceId == namespaceId && j.Kind == JobKindCode.Ordinary).CountAsync(ct);
+        var jobCount = await Db.From<JobEntity>().Where(j => j.NamespaceId == namespaceId && j.Kind == JobKind.Ordinary).CountAsync(ct);
         Assert.Equal(batchSize, jobCount);
 
         // No events rows on enqueue (see class-level summary). Filter to job-subject events so the
         // definition and worker events that the deploy and InitializeAsync emit don't pollute the count.
         var eventCount = await Db.From<EventEntity>()
-            .Where(e => e.NamespaceId == namespaceId && e.EntityCode == EntityCode.Job)
+            .Where(e => e.NamespaceId == namespaceId && e.EntityCode == EntityKind.Job)
             .CountAsync(ct);
         Assert.Equal(0, eventCount);
     }

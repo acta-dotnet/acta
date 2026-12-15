@@ -11,7 +11,7 @@ internal sealed class DefinitionSchedules
     public readonly int DefinitionId;
     public readonly byte InputFormatId;
     public readonly ReadOnlyMemory<byte> Input;
-    public readonly ScheduledDeliveryCode ScheduledDelivery;
+    public readonly ScheduledDelivery ScheduledDelivery;
     public readonly IReadOnlyList<SlotSchedule> Schedules;
 
     public DefinitionSchedules(
@@ -19,7 +19,7 @@ internal sealed class DefinitionSchedules
         int DefinitionId,
         byte InputFormatId,
         ReadOnlyMemory<byte> Input,
-        ScheduledDeliveryCode ScheduledDelivery,
+        ScheduledDelivery ScheduledDelivery,
         IReadOnlyList<SlotSchedule> Schedules
     )
     {

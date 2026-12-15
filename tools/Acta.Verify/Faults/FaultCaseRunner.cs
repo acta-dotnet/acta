@@ -156,12 +156,7 @@ internal static class FaultCaseRunner
                     )
                 );
                 checks.Add(
-                    new(
-                        "timer-consumed",
-                        input.Key,
-                        timer?.Status == CheckpointStatusCode.Consumed,
-                        "The resumed handler consumed the timer."
-                    )
+                    new("timer-consumed", input.Key, timer?.Status == CheckpointStatus.Consumed, "The resumed handler consumed the timer.")
                 );
             }
             else
@@ -170,7 +165,7 @@ internal static class FaultCaseRunner
                 var pid = await effects.WaitBarrierAsync(boundary, TimeSpan.FromSeconds(30), ct);
                 worker = workers.FirstOrDefault(w => w.Id == pid) ?? worker;
                 var inFlight = await jobs.GetAsync(root, ct);
-                var reached = pid == worker.Id && inFlight?.Status == JobStatusCode.Executing;
+                var reached = pid == worker.Id && inFlight?.Status == JobStatus.Executing;
                 if (!reached)
                 {
                     return CaseResult.Incomplete(

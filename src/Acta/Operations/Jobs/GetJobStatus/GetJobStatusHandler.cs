@@ -9,12 +9,12 @@ internal sealed class GetJobStatusHandler(GetJobIdHandler getJobId, IDbSession s
             : null;
 
     /// <summary>The status by id, or null when no row matches.</summary>
-    internal async ValueTask<JobStatusCode?> ReadAsync(long jobId, CancellationToken ct) =>
-        await session.QueryAsync<JobStatusCode?>(
+    internal async ValueTask<JobStatus?> ReadAsync(long jobId, CancellationToken ct) =>
+        await session.QueryAsync<JobStatus?>(
             "GetJobStatus",
             cmd => cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId),
             static async (reader, token) =>
-                await reader.ReadAsync(token) ? JobStatusCodeExtensions.FromId(reader.GetByteFromNumeric(0)) : (JobStatusCode?)null,
+                await reader.ReadAsync(token) ? JobStatusExtensions.FromId(reader.GetByteFromNumeric(0)) : (JobStatus?)null,
             ct
         );
 }

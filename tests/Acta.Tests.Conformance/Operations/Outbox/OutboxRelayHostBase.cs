@@ -57,7 +57,7 @@ public abstract class OutboxRelayHostBase : ActaRuntimeTestBase<ConformanceFixtu
             PriorityCode: null,
             CreatedAtUtc: when,
             NextAttemptAtUtc: when,
-            StatusCode: (byte)OutboxStatusCode.Quarantined,
+            StatusCode: (byte)OutboxStatus.Quarantined,
             FailureCount: 5
         );
         await Fixture.SeedOutboxRowAsync(SourceTable, row);

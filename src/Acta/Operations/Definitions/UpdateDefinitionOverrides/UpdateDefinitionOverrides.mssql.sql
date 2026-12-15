@@ -97,7 +97,7 @@ BEGIN TRY
     INSERT INTO @slot_locks (job_id)
     SELECT j.job_id
     FROM {{schema}}.jobs j WITH (FORCESEEK (ux_jobs_slot (definition_id)))
-    WHERE j.definition_id = @p_definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
+    WHERE j.definition_id = @p_definition_id AND j.job_kind_code = 20 /* JobKind.Permanent */;
 
     SELECT @slots_locked = COUNT(*)
     FROM @slot_locks x
@@ -117,8 +117,8 @@ BEGIN TRY
     INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
     WHERE
         j.definition_id = @p_definition_id
-        AND j.job_kind_code = 20 /* JobKindCode.Permanent */
-        AND js.job_status_code = 40 /* JobStatusCode.Idle */
+        AND j.job_kind_code = 20 /* JobKind.Permanent */
+        AND js.job_status_code = 40 /* JobStatus.Idle */
         AND js.job_priority_code <> jd.job_priority_code_effective;
 
     -- A recurring job's slot is one long-lived job, so it takes the new event recording here, at once, rather than at
@@ -130,7 +130,7 @@ BEGIN TRY
     INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
     WHERE
         j.definition_id = @p_definition_id
-        AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+        AND j.job_kind_code = 20 /* JobKind.Permanent */
         AND j.event_recording_code <> jd.event_recording_code_effective;
 
     INSERT INTO {{schema}}.events (
@@ -141,7 +141,7 @@ BEGIN TRY
     )
     VALUES (
         6 /* EventCode.DefinitionOverridesUpdated */, @now, @ns,
-        3 /* EntityCode.Definition */, @p_definition_id,
+        3 /* EntityKind.Definition */, @p_definition_id,
         @p_definition_id,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     );

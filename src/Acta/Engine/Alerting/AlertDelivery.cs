@@ -226,7 +226,7 @@ internal sealed class AlertDelivery(
     }
 
     private Task SuppressAsync(DeliverableAlert a, CancellationToken ct) =>
-        WriteSettlementAsync(a, AlertDeliveryStatusCode.Suppressed, a.RetryCount, retryAfterUtc: null, ct);
+        WriteSettlementAsync(a, AlertDeliveryStatus.Suppressed, a.RetryCount, retryAfterUtc: null, ct);
 
     private Task SettleAsync(DeliverableAlert a, AlertSendStatus outcome, AlertSettlementClock settlement, CancellationToken ct)
     {
@@ -240,7 +240,7 @@ internal sealed class AlertDelivery(
             // reminder, where one throw is enough to reach the cap - a reminder that goes terminal on its
             // first failure, having never once been retried. Each series starts with the whole curve.
             case AlertSendStatus.Delivered:
-                return WriteSettlementAsync(a, AlertDeliveryStatusCode.Delivered, retryCount: 0, ReminderAfter(a, nowUtc), ct);
+                return WriteSettlementAsync(a, AlertDeliveryStatus.Delivered, retryCount: 0, ReminderAfter(a, nowUtc), ct);
 
             case AlertSendStatus.Retryable:
                 var nextRetryCount = a.RetryCount + 1;
@@ -252,15 +252,15 @@ internal sealed class AlertDelivery(
                     // the cap on purpose: a Failed row's reminder gets one attempt per interval, because
                     // the retry curve belonged to the original send series and the transport already
                     // proved it needs more than a curve.
-                    return WriteSettlementAsync(a, AlertDeliveryStatusCode.Failed, nextRetryCount, nowUtc + reminderInterval, ct);
+                    return WriteSettlementAsync(a, AlertDeliveryStatus.Failed, nextRetryCount, nowUtc + reminderInterval, ct);
                 }
                 var delaySeconds = BackoffSchedule.ComputeDelaySeconds(nextRetryCount, RetryBackoff);
-                return WriteSettlementAsync(a, AlertDeliveryStatusCode.Retrying, nextRetryCount, nowUtc.AddSeconds(delaySeconds), ct);
+                return WriteSettlementAsync(a, AlertDeliveryStatus.Retrying, nextRetryCount, nowUtc.AddSeconds(delaySeconds), ct);
 
             // Permanent: no channel, or no transport for its kind. Same reasoning as the exhausted arm -
             // the send failed, so the row stays on the reminder cadence until the incident closes.
             default:
-                return WriteSettlementAsync(a, AlertDeliveryStatusCode.Failed, a.RetryCount, nowUtc + reminderInterval, ct);
+                return WriteSettlementAsync(a, AlertDeliveryStatus.Failed, a.RetryCount, nowUtc + reminderInterval, ct);
         }
     }
 
@@ -272,8 +272,7 @@ internal sealed class AlertDelivery(
     /// resolving it, so turning every ctx.AlertAsync into an unbounded daily nag would be Acta
     /// inventing a lifecycle it cannot see.
     /// </summary>
-    private DateTime? ReminderAfter(DeliverableAlert a, DateTime nowUtc) =>
-        a.Kind != AlertKindCode.Manual ? nowUtc + reminderInterval : null;
+    private DateTime? ReminderAfter(DeliverableAlert a, DateTime nowUtc) => a.Kind != AlertKind.Manual ? nowUtc + reminderInterval : null;
 
     /// <summary>
     /// Every settlement writes against the version the row carried at selection, and losing that compare-and-swap is
@@ -285,7 +284,7 @@ internal sealed class AlertDelivery(
     /// </summary>
     private async Task WriteSettlementAsync(
         DeliverableAlert a,
-        AlertDeliveryStatusCode status,
+        AlertDeliveryStatus status,
         int retryCount,
         DateTime? retryAfterUtc,
         CancellationToken ct

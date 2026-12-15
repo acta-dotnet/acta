@@ -60,7 +60,7 @@ internal static class ScheduleTestOps
         }
 
         var slot = await db.From<JobEntity>()
-            .Where(j => j.DefinitionId == definition.Id && j.Kind == JobKindCode.Permanent)
+            .Where(j => j.DefinitionId == definition.Id && j.Kind == JobKind.Permanent)
             .SingleOrDefaultAsync(ct);
         return slot?.Id;
     }
@@ -86,13 +86,13 @@ internal static class ScheduleTestOps
         foreach (var root in await db.From<JobEntity>().Where(j => j.ScheduleId == scheduleId).ToListAsync(ct))
         {
             var envelope = await db.From<CheckpointEntity>()
-                .Where(c => c.JobId == root.Id && c.Kind == CheckpointKindCode.Firing)
+                .Where(c => c.JobId == root.Id && c.Kind == CheckpointKind.Firing)
                 .SingleOrDefaultAsync(ct);
             var job = await db.From<JobStateEntity>().Where(r => r.Id == root.Id).SingleOrDefaultAsync(ct);
             Assert.NotNull(envelope);
             Assert.NotNull(job);
-            var finished = job.Status is JobStatusCode.Succeeded or JobStatusCode.Failed or JobStatusCode.Cancelled;
-            if (envelope.Status == CheckpointStatusCode.Pending)
+            var finished = job.Status is JobStatus.Succeeded or JobStatus.Failed or JobStatus.Cancelled;
+            if (envelope.Status == CheckpointStatus.Pending)
             {
                 pending++;
                 Assert.False(finished, $"Root {new JobRef(root.JobRef)} is {job.Status} with its firing envelope still Pending.");
@@ -111,10 +111,10 @@ internal sealed record ScheduleRow(ScheduleEntity Config, ScheduleStateEntity Cu
 {
     public string ScheduleName => Config.ScheduleName;
     public int DefinitionId => Config.DefinitionId;
-    public ScheduleStatusCode Status => Config.Status;
+    public ScheduleStatus Status => Config.Status;
     public DateTime? PausedUntilUtc => Config.PausedUntilUtc;
-    public ScheduleExpressionKindCode ExpressionKind => Config.ExpressionKind;
-    public MisfireStrategyCode MisfireStrategy => Config.MisfireStrategy;
+    public ScheduleExpressionKind ExpressionKind => Config.ExpressionKind;
+    public MisfireStrategy MisfireStrategy => Config.MisfireStrategy;
     public string Expression => Config.Expression;
     public string TimeZoneId => Config.TimeZoneId;
     public string? Description => Config.Description;
@@ -122,5 +122,5 @@ internal sealed record ScheduleRow(ScheduleEntity Config, ScheduleStateEntity Cu
     public long Version => Config.Version;
     public DateTime? NextOccurrenceAtUtc => Cursor.NextOccurrenceAtUtc;
     public DateTime? NextEvaluationAtUtc => Cursor.NextEvaluationAtUtc;
-    public ScheduleEvaluationStatusCode EvaluationStatus => Cursor.EvaluationStatus;
+    public ScheduleEvaluationStatus EvaluationStatus => Cursor.EvaluationStatus;
 }

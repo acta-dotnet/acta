@@ -7,9 +7,9 @@ WITH target AS (
 ),
 resumed AS (
     UPDATE {{schema}}.namespaces AS n
-    SET namespace_status_code = 10 /* NamespaceStatusCode.Active */, modified_at_utc = now(), version = n.version + 1
+    SET namespace_status_code = 10 /* NamespaceStatus.Active */, modified_at_utc = now(), version = n.version + 1
     FROM target t
-    WHERE n.namespace_id = t.namespace_id AND t.namespace_status_code <> 10 /* NamespaceStatusCode.Active */
+    WHERE n.namespace_id = t.namespace_id AND t.namespace_status_code <> 10 /* NamespaceStatus.Active */
     RETURNING n.namespace_id, n.version
 ),
 audit AS (
@@ -20,7 +20,7 @@ audit AS (
     )
     SELECT
         28 /* EventCode.NamespaceResumed */, now(), r.namespace_id,
-        5 /* EntityCode.Namespace */, r.namespace_id,
+        5 /* EntityKind.Namespace */, r.namespace_id,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     FROM resumed r
     RETURNING 1
@@ -30,7 +30,7 @@ FROM resumed r
 UNION ALL
 SELECT 6 /* ControlAction.AlreadyInState */::SMALLINT AS action, t.version AS version
 FROM target t
-WHERE t.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+WHERE t.namespace_status_code = 10 /* NamespaceStatus.Active */
 UNION ALL
 SELECT 2 /* ControlAction.NotFound */::SMALLINT AS action, NULL::BIGINT AS version
 WHERE NOT EXISTS (SELECT 1 FROM target);

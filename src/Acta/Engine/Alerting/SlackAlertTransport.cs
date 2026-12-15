@@ -84,9 +84,9 @@ internal static class SlackAlertFormatter
     {
         var (emoji, color) = n.Severity switch
         {
-            AlertSeverityCode.Critical => ("\U0001F6A8", "#b00020"),
-            AlertSeverityCode.Error => ("❌", "#d32f2f"),
-            AlertSeverityCode.Warning => ("⚠️", "#f9a825"),
+            AlertSeverity.Critical => ("\U0001F6A8", "#b00020"),
+            AlertSeverity.Error => ("❌", "#d32f2f"),
+            AlertSeverity.Warning => ("⚠️", "#f9a825"),
             _ => ("ℹ️", "#2962ff"),
         };
 

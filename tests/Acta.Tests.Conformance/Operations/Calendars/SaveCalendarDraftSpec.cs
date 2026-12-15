@@ -32,7 +32,7 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
             .As("op-1")
             .Calendars.SaveDraftAsync(
                 new CalendarLookup(TestNamespace, name),
-                CalendarRoleCode.Availability,
+                CalendarRole.Availability,
                 CalendarTestOps.AvailabilityDefinition,
                 0,
                 "first cut",
@@ -45,7 +45,7 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
         var row = Assert.Single(
             await Db.From<CalendarEntity>().Where(c => c.NamespaceId == TestNamespaceId && c.CalendarName == name).ToListAsync(ct)
         );
-        Assert.Equal((1, CalendarStatusCode.Draft, CalendarRoleCode.Availability), (row.Version, row.Status, row.Role));
+        Assert.Equal((1, CalendarStatus.Draft, CalendarRole.Availability), (row.Version, row.Status, row.Role));
         Assert.Equal(JobPayloadFormat.Json.Id, row.DefinitionFormatId);
         Assert.Equal(saved.ContentHash, row.ContentHash);
         Assert.Null(row.PublishedAtUtc);
@@ -55,7 +55,7 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
                 .Where(e => e.NamespaceId == TestNamespaceId && e.EventCode == EventCode.CalendarDraftSaved)
                 .ToListAsync(ct)
         );
-        Assert.Equal((EntityCode.Calendar, (long)row.Id), (ev.EntityCode, ev.EntityId));
+        Assert.Equal((EntityKind.Calendar, (long)row.Id), (ev.EntityCode, ev.EntityId));
         Assert.Equal("first cut", ev.EventMessage);
         Assert.Equal(name, EventDetail(ev, "calendar"));
         Assert.Equal("1", EventDetail(ev, "version"));
@@ -69,10 +69,10 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("pay-days"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
 
-        var second = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, Revision(2), 1, ct: ct);
-        var stale = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, Revision(3), 1, ct: ct);
+        var second = await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, Revision(2), 1, ct: ct);
+        var stale = await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, Revision(3), 1, ct: ct);
 
         Assert.Equal((ControlAction.Applied, 2), (second.Action, second.Version));
         Assert.Equal((ControlAction.VersionConflict, 2), (stale.Action, stale.Version));
@@ -89,9 +89,9 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("pay-days"));
 
-        var first = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, ct: ct);
-        var second = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, Revision(2), ct: ct);
-        var third = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, Revision(3), ct: ct);
+        var first = await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, ct: ct);
+        var second = await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, Revision(2), ct: ct);
+        var third = await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, Revision(3), ct: ct);
 
         Assert.Equal(
             [(ControlAction.Applied, 1), (ControlAction.Applied, 2), (ControlAction.Applied, 3)],
@@ -108,15 +108,15 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        var first = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
+        var first = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
         // The same content in another layout: the save compares the canonical JSON's hash.
         var relaid = CalendarTestOps.AvailabilityDefinition.Replace(",", ", ", StringComparison.Ordinal);
 
-        var unchanged = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, relaid, ct: ct);
-        var current = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, relaid, 1, ct: ct);
-        var stale = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, relaid, 0, ct: ct);
+        var unchanged = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, relaid, ct: ct);
+        var current = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, relaid, 1, ct: ct);
+        var stale = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, relaid, 0, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
-        var published = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, relaid, 7, ct: ct);
+        var published = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, relaid, 7, ct: ct);
 
         Assert.All([unchanged, current, stale, published], save =>
             Assert.Equal((ControlAction.AlreadyInState, 1, first.ContentHash), (save.Action, save.Version, save.ContentHash))
@@ -133,20 +133,14 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        var first = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
+        var first = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
         var revised = CalendarTestOps.Revised(CalendarTestOps.AvailabilityDefinition, 2);
-        var second = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, revised, ct: ct);
+        var second = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, revised, ct: ct);
         Assert.Equal((ControlAction.Applied, 2), (second.Action, second.Version));
 
-        var stale = await Calendars.SaveDraftAsync(
-            calendar,
-            CalendarRoleCode.Availability,
-            CalendarTestOps.AvailabilityDefinition,
-            1,
-            ct: ct
-        );
-        var again = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
+        var stale = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 1, ct: ct);
+        var again = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
 
         Assert.Equal((ControlAction.VersionConflict, 2), (stale.Action, stale.Version));
         Assert.Equal((ControlAction.Applied, 3, first.ContentHash), (again.Action, again.Version, again.ContentHash));
@@ -158,19 +152,14 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
         Assert.Equal(ControlAction.Applied, (await Calendars.ArchiveAsync(calendar, ct: ct)).Action);
 
-        var revived = await Calendars.SaveDraftAsync(
-            calendar,
-            CalendarRoleCode.Availability,
-            CalendarTestOps.AvailabilityDefinition,
-            ct: ct
-        );
+        var revived = await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
 
         Assert.Equal((ControlAction.Applied, 2), (revived.Action, revived.Version));
-        Assert.Equal(CalendarStatusCode.Draft, (await Calendars.GetAsync(calendar, 2, ct))!.ShownStatus);
+        Assert.Equal(CalendarStatus.Draft, (await Calendars.GetAsync(calendar, 2, ct))!.ShownStatus);
         Assert.Equal(2, (await DraftEventsAsync(calendar.CalendarName, ct)).Count);
     }
 
@@ -179,9 +168,9 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
 
-        var other = await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, 1, ct: ct);
+        var other = await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, 1, ct: ct);
 
         Assert.Equal(ControlAction.Rejected, other.Action);
         Assert.Contains("role is availability", Assert.Single(other.Problems), StringComparison.Ordinal);
@@ -197,7 +186,7 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
             """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Someday"],"windows":[["09:00","25:00"]]}]}""";
 
         var thrown = await Assert.ThrowsAsync<CalendarDefinitionException>(async () =>
-            await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, broken, ct: ct)
+            await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, broken, ct: ct)
         );
 
         Assert.True(thrown.Problems.Count >= 2, string.Join(" ", thrown.Problems));
@@ -225,7 +214,7 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
         }
 
         Task<SaveCalendarDraftResponse> SaveAsync(CalendarLookup calendar) =>
-            Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, ct: ct);
+            Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, ct: ct);
     }
 
     [Fact(
@@ -237,11 +226,11 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
         for (var round = 0; round < 10; round++)
         {
             var calendar = new CalendarLookup(TestNamespace, Unique($"pay-days-{round}"));
-            await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, ct: ct);
+            await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, ct: ct);
 
             var saves = await CalendarTestOps.RaceAsync(
-                () => Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, Revision(2), ct: ct),
-                () => Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, Revision(3), ct: ct)
+                () => Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, Revision(2), ct: ct),
+                () => Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, Revision(3), ct: ct)
             );
 
             Assert.All(saves, save => Assert.Equal(ControlAction.Applied, save.Action));
@@ -273,11 +262,11 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
         for (var round = 0; round < 10; round++)
         {
             var calendar = new CalendarLookup(TestNamespace, Unique($"pay-days-{round}"));
-            await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, ct: ct);
+            await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, ct: ct);
 
             var saves = await CalendarTestOps.RaceAsync(
-                () => Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, Revision(2), ct: ct),
-                () => Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, Revision(2), ct: ct)
+                () => Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, Revision(2), ct: ct),
+                () => Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, Revision(2), ct: ct)
             );
 
             Assert.Equal([ControlAction.Applied, ControlAction.AlreadyInState], saves.Select(save => save.Action).Order());
@@ -295,7 +284,7 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
 
         var created = await Calendars.SaveDraftAsync(
             new CalendarLookup(fresh, "pay-days"),
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             CalendarTestOps.OccurrenceDefinition,
             0,
             ct: ct
@@ -306,7 +295,7 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
             await Calendars.SaveDraftAsync(
                 new CalendarLookup(TestNamespace, "pay-days"),
-                CalendarRoleCode.Unspecified,
+                CalendarRole.Unspecified,
                 CalendarTestOps.OccurrenceDefinition,
                 0,
                 ct: ct
@@ -331,7 +320,7 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
         }
 
         var events = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Calendar && e.EventCode == EventCode.CalendarDraftSaved && ids.Contains(e.EntityId))
+            .Where(e => e.EntityCode == EntityKind.Calendar && e.EventCode == EventCode.CalendarDraftSaved && ids.Contains(e.EntityId))
             .ToListAsync(ct);
         return [.. events.InStampOrder()];
     }

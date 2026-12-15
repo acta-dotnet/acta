@@ -33,7 +33,7 @@ public sealed class ListJobCheckpointsSpec : ActaRuntimeTestBase<ConformanceFixt
         // The variable is written as a handler writes it, under the fence of an attempt the job stands executing.
         var variableValue = JobPayload.Json("stage-two");
         var fence = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct);
-        await CheckpointAccess.SetAsync(execution, fence, CheckpointKindCode.Variable, "fetch.status", variableValue, ct);
+        await CheckpointAccess.SetAsync(execution, fence, CheckpointKind.Variable, "fetch.status", variableValue, ct);
 
         var signalValue = JobPayload.Json(new AddNumbers(2, 3));
         await RaiseAsync(enqueued.JobId, "s.ready", signalValue, ct);
@@ -46,16 +46,16 @@ public sealed class ListJobCheckpointsSpec : ActaRuntimeTestBase<ConformanceFixt
 
         // Ordered by kind (Variable=10 before Signal=20) then name.
         var variable = items[0];
-        Assert.Equal(CheckpointKindCode.Variable, variable.Kind);
+        Assert.Equal(CheckpointKind.Variable, variable.Kind);
         Assert.Equal("fetch.status", variable.Name);
         Assert.Null(variable.Status);
         Assert.Equal(variableValue.Format.Id, variable.ValueFormatId);
         Assert.Equal((long)variableValue.Data.Length, variable.ValueByteLength);
 
         var signal = items[1];
-        Assert.Equal(CheckpointKindCode.Signal, signal.Kind);
+        Assert.Equal(CheckpointKind.Signal, signal.Kind);
         Assert.Equal("s.ready", signal.Name);
-        Assert.Equal(CheckpointStatusCode.Set, signal.Status);
+        Assert.Equal(CheckpointStatus.Set, signal.Status);
         Assert.Equal(signalValue.Format.Id, signal.ValueFormatId);
         Assert.Equal((long)signalValue.Data.Length, signal.ValueByteLength);
     }
@@ -73,8 +73,8 @@ public sealed class ListJobCheckpointsSpec : ActaRuntimeTestBase<ConformanceFixt
         const string text = "\"Zoë ✓ 日本語 😀\"";
         var wide = JobPayload.FromBytes(JobPayloadFormat.Json, System.Text.Encoding.UTF8.GetBytes(text));
         Assert.NotEqual(text.Length, wide.Data.Length);
-        await CheckpointAccess.SetAsync(execution, fence, CheckpointKindCode.Variable, "empty", JobPayload.Bytes([]), ct);
-        await CheckpointAccess.SetAsync(execution, fence, CheckpointKindCode.Variable, "wide", wide, ct);
+        await CheckpointAccess.SetAsync(execution, fence, CheckpointKind.Variable, "empty", JobPayload.Bytes([]), ct);
+        await CheckpointAccess.SetAsync(execution, fence, CheckpointKind.Variable, "wide", wide, ct);
         await RaiseAsync(enqueued.JobId, "s.wide", wide, ct);
 
         var items = (await Jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(JobLookup.ById(enqueued.JobId)), ct)).Items;
@@ -167,7 +167,7 @@ public sealed class ListJobCheckpointsSpec : ActaRuntimeTestBase<ConformanceFixt
         }
 
         Assert.Equal(["s.a", "s.b", "s.c", "future.a", "future.b"], seen.Select(item => item.Name));
-        Assert.Equal(CheckpointKindCode.Unspecified, seen[^1].Kind);
+        Assert.Equal(CheckpointKind.Unspecified, seen[^1].Kind);
     }
 
     private async Task RaiseAsync(long jobId, string name, JobPayload value, CancellationToken ct) =>
@@ -176,7 +176,7 @@ public sealed class ListJobCheckpointsSpec : ActaRuntimeTestBase<ConformanceFixt
             .RaiseJobSignalAsync(
                 new RaiseJobSignalCheckpoint(
                     jobId,
-                    CheckpointKindCode.Signal,
+                    CheckpointKind.Signal,
                     name,
                     value.Format.Id,
                     value.IsNone ? null : value.Data.ToArray(),

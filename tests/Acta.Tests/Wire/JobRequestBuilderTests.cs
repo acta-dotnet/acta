@@ -106,8 +106,8 @@ public class JobRequestBuilderTests
     [Fact]
     public void Priority_assigns_field()
     {
-        var built = JobRequestBuilder.Create(Ns, Name).Priority(JobPriorityCode.High).Build();
-        Assert.Equal(JobPriorityCode.High, built.Priority);
+        var built = JobRequestBuilder.Create(Ns, Name).Priority(JobPriority.High).Build();
+        Assert.Equal(JobPriority.High, built.Priority);
     }
 
     [Fact]

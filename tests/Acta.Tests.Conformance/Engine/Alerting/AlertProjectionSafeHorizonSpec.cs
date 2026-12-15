@@ -110,7 +110,7 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
         await RunAlertsWithoutAgingAsync(subject.JobId, ct);
 
         var incident = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertKindCode.FinalFailure, incident.Kind);
+        Assert.Equal(AlertKind.FinalFailure, incident.Kind);
         Assert.Equal(1, incident.OccurrenceCount);
         Assert.Equal(eventId, await ReadCursorAsync(subject.JobId, ct));
     }
@@ -152,7 +152,7 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
     public async Task Recovery_inside_the_horizon_holds_the_alert_it_will_resolve()
     {
         var ct = TestContext.Current.CancellationToken;
-        var subject = await SeedAlertingJobAsync(ct, AlertProfileCode.OnFailure);
+        var subject = await SeedAlertingJobAsync(ct, AlertProfile.OnFailure);
 
         // A failure that healed inside the lag: the failed attempt is behind the horizon and the retry that
         // succeeded is not, so the pass that raises the alert cannot read the success that resolves it yet.
@@ -170,8 +170,8 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
 
         // Raised and held. Sent here, it would report a retry of a job that had already succeeded.
         var raised = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertKindCode.FirstFailure, raised.Kind);
-        Assert.Equal(AlertDeliveryStatusCode.Pending, raised.DeliveryStatusCode);
+        Assert.Equal(AlertKind.FirstFailure, raised.Kind);
+        Assert.Equal(AlertDeliveryStatus.Pending, raised.DeliveryStatusCode);
         Assert.Null(raised.ResolvedAtUtc);
 
         await Task.Delay(TimeSpan.FromMilliseconds(10), ct);
@@ -181,14 +181,14 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
         // The pass that reaches the recovery resolves the incident, and Suppressed says it was never sent.
         var resolved = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
         Assert.NotNull(resolved.ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, resolved.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, resolved.DeliveryStatusCode);
     }
 
     [Fact(DisplayName = "A recovery inside the horizon under a lower id than its failure still holds the failure's alert unsent")]
     public async Task Recovery_under_a_lower_id_still_holds_the_alert()
     {
         var ct = TestContext.Current.CancellationToken;
-        var subject = await SeedAlertingJobAsync(ct, AlertProfileCode.OnFailure);
+        var subject = await SeedAlertingJobAsync(ct, AlertProfile.OnFailure);
         var failed = await StageFailureEventAsync(subject, executionNumber: 1, ct, EventCode.JobExecutionFailed);
         var recovered = await StageRecoveryEventAsync(subject, executionNumber: 2, ct);
         await StagedEvents.ReverseIdsAsync(
@@ -201,7 +201,7 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
         await RunAlertsWithoutAgingAsync(subject.JobId, ct);
 
         var raised = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Pending, raised.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Pending, raised.DeliveryStatusCode);
         Assert.Null(raised.ResolvedAtUtc);
     }
 
@@ -210,10 +210,7 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
     /// under it - the quietest alerting shape there is, so a single terminal-failure event means exactly
     /// one raise. The job doubles as the cursor's owner, standing in for the namespace's sys.alerts slot.
     /// </summary>
-    private async Task<AlertingSubject> SeedAlertingJobAsync(
-        CancellationToken ct,
-        AlertProfileCode profile = AlertProfileCode.OnFinalFailure
-    )
+    private async Task<AlertingSubject> SeedAlertingJobAsync(CancellationToken ct, AlertProfile profile = AlertProfile.OnFinalFailure)
     {
         var seeder = new ActaTestSeeder(Db);
         var definitionId = await seeder.SeedJobDefinitionAsync(NamespaceId, Unique("horizon-probe"), profile, ct);
@@ -244,7 +241,7 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
             {
                 EventCode = eventCode,
                 NamespaceId = NamespaceId,
-                EntityCode = EntityCode.Job,
+                EntityCode = EntityKind.Job,
                 EntityId = subject.JobId,
                 DefinitionId = subject.DefinitionId,
                 ExecutionNumber = executionNumber,
@@ -262,7 +259,7 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
             {
                 EventCode = EventCode.JobExecutionSucceeded,
                 NamespaceId = NamespaceId,
-                EntityCode = EntityCode.Job,
+                EntityCode = EntityKind.Job,
                 EntityId = subject.JobId,
                 DefinitionId = subject.DefinitionId,
                 ExecutionNumber = executionNumber,

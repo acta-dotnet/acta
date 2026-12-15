@@ -199,7 +199,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal([First], await ReadDeployedVersionsAsync(ns, ct));
         var definitions = await ReadDefinitionsAsync(ns, ct);
         Assert.Equal(3, definitions.Count);
-        Assert.All(definitions.Values, d => Assert.Equal(DefinitionStatusCode.Active, d.Status));
+        Assert.All(definitions.Values, d => Assert.Equal(DefinitionStatus.Active, d.Status));
         await ScheduleTestOps.SlotIdAsync(Db, ns, DeployFirstManifest.ScheduledJob, ct);
 
         var (againExitCode, againOutput, againError) = await RunAsync<DeployFirstManifest>(ns, First, ct, verb);
@@ -241,7 +241,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal([First, Second], await ReadDeployedVersionsAsync(ns, ct));
         var definitions = await ReadDefinitionsAsync(ns, ct);
         Assert.Equal(FirstAttempts + 1, definitions[DeployFirstManifest.ChangedJob].MaxAttempts);
-        Assert.Equal(DefinitionStatusCode.Active, definitions[DeployFirstManifest.DroppedJob].Status);
+        Assert.Equal(DefinitionStatus.Active, definitions[DeployFirstManifest.DroppedJob].Status);
         Assert.Contains(DeploySecondManifest.AddedJob, definitions.Keys);
 
         // Each definition names the version that introduced it; the one this deploy changed keeps the first.

@@ -44,9 +44,9 @@ public sealed partial class PurgeExpiredAlertsSpec : ActaRuntimeTestBase<Conform
 
         // Null deduplication keys always insert, so these land as three distinct rows: one settled
         // (Delivered) and two whose delivery never settled (Pending, Retrying).
-        await RaiseAlertAsync(AlertDeliveryStatusCode.Delivered, ct);
-        await RaiseAlertAsync(AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAlertAsync(AlertDeliveryStatusCode.Retrying, ct);
+        await RaiseAlertAsync(AlertDeliveryStatus.Delivered, ct);
+        await RaiseAlertAsync(AlertDeliveryStatus.Pending, ct);
+        await RaiseAlertAsync(AlertDeliveryStatus.Retrying, ct);
 
         // A day inside the window nothing goes, and neither count moves - which is also the negative behind
         // the maintenance pass's one warning: no undelivered row purged, nothing to warn about.
@@ -71,9 +71,9 @@ public sealed partial class PurgeExpiredAlertsSpec : ActaRuntimeTestBase<Conform
     {
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
-        await RaiseAlertAsync(AlertDeliveryStatusCode.Delivered, ct);
-        await RaiseAlertAsync(AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAlertAsync(AlertDeliveryStatusCode.Retrying, ct);
+        await RaiseAlertAsync(AlertDeliveryStatus.Delivered, ct);
+        await RaiseAlertAsync(AlertDeliveryStatus.Pending, ct);
+        await RaiseAlertAsync(AlertDeliveryStatus.Retrying, ct);
 
         await RetentionTestOps.PurgeAsync(Services, ns, WindowDays, 1000, 50, ct);
         Assert.Empty(_log.UndeliveredPurgedIn(TestNamespace));
@@ -99,7 +99,7 @@ public sealed partial class PurgeExpiredAlertsSpec : ActaRuntimeTestBase<Conform
 
         // Suppressed is what resolution leaves behind on a row that was never sent. It is a settled
         // delivery, so it must not be counted as undelivered too.
-        await RaiseAlertAsync(AlertDeliveryStatusCode.Suppressed, ct);
+        await RaiseAlertAsync(AlertDeliveryStatus.Suppressed, ct);
 
         var purged = await PurgeAlertsUntilGoneAsync(ns, ct);
 
@@ -148,11 +148,11 @@ public sealed partial class PurgeExpiredAlertsSpec : ActaRuntimeTestBase<Conform
 
         // The sibling of the Pending-arm fact, and the combination neither covered: unresolved, so the
         // partial unique index still holds the key, but delivered, so it is not counted as undelivered.
-        await RaiseIncidentAsync(key, ct, AlertDeliveryStatusCode.Delivered);
-        await RaiseIncidentAsync(key, ct, AlertDeliveryStatusCode.Delivered);
+        await RaiseIncidentAsync(key, ct, AlertDeliveryStatus.Delivered);
+        await RaiseIncidentAsync(key, ct, AlertDeliveryStatus.Delivered);
         var open = Assert.Single(await Db.From<AlertEntity>().Where(a => a.NamespaceId == ns).ToListAsync(ct));
         Assert.Null(open.ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, open.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, open.DeliveryStatusCode);
         Assert.Equal(2, open.OccurrenceCount);
 
         // Counted as settled and not as undelivered, so an operator reading the two counters is not told a
@@ -164,7 +164,7 @@ public sealed partial class PurgeExpiredAlertsSpec : ActaRuntimeTestBase<Conform
 
         // Aging out an unresolved row has to release the filtered unique identity however it was counted, or
         // the next failure on that key would find the identity taken by a row that no longer exists.
-        await RaiseIncidentAsync(key, ct, AlertDeliveryStatusCode.Delivered);
+        await RaiseIncidentAsync(key, ct, AlertDeliveryStatus.Delivered);
         var reopened = Assert.Single(await Db.From<AlertEntity>().Where(a => a.NamespaceId == ns).ToListAsync(ct));
         Assert.NotEqual(open.AlertRef, reopened.AlertRef);
         Assert.Equal(1, reopened.OccurrenceCount);
@@ -192,14 +192,14 @@ public sealed partial class PurgeExpiredAlertsSpec : ActaRuntimeTestBase<Conform
     private Task RaiseIncidentAsync(
         string deduplicationKey,
         CancellationToken ct,
-        AlertDeliveryStatusCode delivery = AlertDeliveryStatusCode.Pending
+        AlertDeliveryStatus delivery = AlertDeliveryStatus.Pending
     ) =>
         AlertTestOps.RaiseAsync(
             Services,
             TestNamespace,
             jobId: null,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             title: "t",
             message: "m",
             channelName: "default",
@@ -208,13 +208,13 @@ public sealed partial class PurgeExpiredAlertsSpec : ActaRuntimeTestBase<Conform
             ct
         );
 
-    private Task RaiseAlertAsync(AlertDeliveryStatusCode delivery, CancellationToken ct) =>
+    private Task RaiseAlertAsync(AlertDeliveryStatus delivery, CancellationToken ct) =>
         AlertTestOps.RaiseAsync(
             Services,
             TestNamespace,
             jobId: null,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             title: "t",
             message: "m",
             channelName: "default",

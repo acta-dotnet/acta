@@ -43,7 +43,7 @@ public static class CodeScheduleProbes
         return Task.CompletedTask;
     }
 
-    [Job("code-schedule-per-occurrence", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
+    [Job("code-schedule-per-occurrence", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
     public static Task RunPerOccurrence(CodeSchedulePerOccurrenceDto input, CancellationToken ct)
     {
         SeenTags.Enqueue(input.Tag);
@@ -66,7 +66,7 @@ public static class CodeScheduleProbes
     [Job("code-schedule-laned", Lane = "priority")]
     public static Task RunLaned(CancellationToken ct) => Task.CompletedTask;
 
-    [Job("code-schedule-tenant", TenantRequirement = TenantRequirementCode.Required)]
+    [Job("code-schedule-tenant", TenantRequirement = TenantRequirement.Required)]
     public static Task RunTenant(CancellationToken ct) => Task.CompletedTask;
 
     [Job("code-schedule-deadline", Deadline = "30m")]

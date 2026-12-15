@@ -59,28 +59,28 @@ found AS (
         j.definition_id, j.tenant_id, r.execution_number, j.schedule_id,
         -- A finished charged root runs again as a new firing of its schedule, charged to it again.
         j.schedule_id IS NOT NULL
-            AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+            AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
             AS recharge,
         CASE
             WHEN @p_expected_version IS NOT NULL AND r.version <> @p_expected_version THEN 5 /* ControlAction.VersionConflict */
-            WHEN r.job_status_code = 50 /* JobStatusCode.Executing */ THEN 3 /* ControlAction.Rejected */
+            WHEN r.job_status_code = 50 /* JobStatus.Executing */ THEN 3 /* ControlAction.Rejected */
             -- A job past its Strict deadline would be cancelled again at admission, so it is not restarted: a new job is.
-            WHEN j.job_kind_code <> 20 /* JobKindCode.Permanent */
-                AND d.deadline_behavior_code_effective = 10 /* DeadlineBehaviorCode.Strict */
+            WHEN j.job_kind_code <> 20 /* JobKind.Permanent */
+                AND d.deadline_behavior_code_effective = 10 /* DeadlineBehavior.Strict */
                 AND d.deadline_seconds_effective > 0
                 AND j.created_at_utc + d.deadline_seconds_effective * INTERVAL '1 second' <= now()
                 THEN 3 /* ControlAction.Rejected */
             -- A slot whose firing is still outstanding is not restarted around it; one with none restarts Idle, for admission.
-            WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ AND EXISTS (
+            WHEN j.job_kind_code = 20 /* JobKind.Permanent */ AND EXISTS (
                 SELECT 1
                 FROM {{schema}}.checkpoints cp
-                WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                    AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+                WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+                    AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
             ) THEN 3 /* ControlAction.Rejected */
             -- A finished laned job is not reactivated while an unfinished ancestor or descendant sits in its lane, the
             -- state the enqueue ancestor guard refuses.
             WHEN r.lane_id IS NOT NULL
-                AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                 AND EXISTS (
                     SELECT 1
                     FROM lineage c
@@ -88,8 +88,8 @@ found AS (
                     WHERE
                         lr.lane_id = r.lane_id
                         AND lr.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                            30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                            30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                         )
                 )
                 THEN 3 /* ControlAction.Rejected */
@@ -105,23 +105,23 @@ found AS (
                     o.lane_id = r.lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                     )
                     AND o.job_id <> @p_job_id
                     AND (
                         o.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                            50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                            50 /* JobStatus.Executing */
                         )
                         OR (
-                            r.job_status_code NOT IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                            r.job_status_code NOT IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                             AND o.lane_position < r.lane_position
                         )
                     )
-            ) THEN 15 /* JobStatusCode.Blocked */
-            WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ THEN 40 /* JobStatusCode.Idle */
-            ELSE 10 /* JobStatusCode.Ready */
+            ) THEN 15 /* JobStatus.Blocked */
+            WHEN j.job_kind_code = 20 /* JobKind.Permanent */ THEN 40 /* JobStatus.Idle */
+            ELSE 10 /* JobStatus.Ready */
         END AS to_status
     FROM {{schema}}.jobs_state r
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id
@@ -139,8 +139,8 @@ restart_job_lock AS (
     WHERE
         s.recharge
         AND s.action = 1 /* ControlAction.Applied */
-        AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-        AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
         AND st.outstanding_count < js.max_outstanding
     FOR UPDATE OF st
 )
@@ -166,16 +166,16 @@ DELETE FROM {{schema}}.checkpoints e
 USING json_to_recordset(current_setting('acta.restart_job_decision')::json) AS s (from_status SMALLINT, action SMALLINT)
 WHERE
     s.action = 1 /* ControlAction.Applied */
-    AND s.from_status IN (200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+    AND s.from_status IN (200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
     AND e.job_id = @p_job_id
-    AND e.checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
-    AND e.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
+    AND e.checkpoint_kind_code = 20 /* CheckpointKind.Signal */
+    AND e.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
     AND e.checkpoint_name = (
         SELECT convert_from(f.details, 'UTF8')::jsonb ->> 'signal'
         FROM {{schema}}.events f
         JOIN {{schema}}.jobs_state r ON r.job_id = f.entity_id
         WHERE
-            f.entity_code = 4 /* EntityCode.Job */
+            f.entity_code = 4 /* EntityKind.Job */
             AND f.entity_id = @p_job_id
             AND f.event_code IN (13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
             AND f.execution_number = r.execution_number
@@ -191,7 +191,7 @@ WHERE
 WITH recharged AS (
     UPDATE {{schema}}.checkpoints cp
     SET
-        checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
+        checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
         execution_number = NULL,
         modified_at_utc = now(),
         version = cp.version + 1
@@ -199,10 +199,10 @@ WITH recharged AS (
         schedule_id INT4, recharge BOOLEAN, action SMALLINT)
     WHERE
         cp.job_id = @p_job_id
-        AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+        AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
         AND cp.checkpoint_name = 'sys.firing'
         AND cp.checkpoint_status_code IN (
-            100 /* CheckpointStatusCode.Succeeded */, 200 /* CheckpointStatusCode.Failed */, 220 /* CheckpointStatusCode.Cancelled */
+            100 /* CheckpointStatus.Succeeded */, 200 /* CheckpointStatus.Failed */, 220 /* CheckpointStatus.Cancelled */
         )
         AND s.recharge
         AND s.action = 1 /* ControlAction.Applied */
@@ -220,7 +220,7 @@ UPDATE {{schema}}.jobs_state AS r
 SET
     job_status_code = s.to_status,
     failure_count = 0,
-    next_run_at_utc = CASE WHEN s.to_status = 40 /* JobStatusCode.Idle */ THEN NULL ELSE COALESCE(@p_next_run_at_utc, now()) END,
+    next_run_at_utc = CASE WHEN s.to_status = 40 /* JobStatus.Idle */ THEN NULL ELSE COALESCE(@p_next_run_at_utc, now()) END,
     leased_by_worker_id = NULL,
     lease_expires_at_utc = NULL,
     retention_until_utc = NULL,
@@ -241,7 +241,7 @@ FROM (
         parent_job_id BIGINT, latch_name VARCHAR(128), action SMALLINT) ON c.job_id = s.parent_job_id
     WHERE
         s.action = 1 /* ControlAction.Applied */
-        AND c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+        AND c.checkpoint_kind_code = 50 /* CheckpointKind.Child */
         AND c.checkpoint_name = s.latch_name
     FOR UPDATE OF c
 ) restart_job_lock;
@@ -250,7 +250,7 @@ FROM (
 -- parent's next replay waits for this job to land again instead of reading a result the restart cleared.
 UPDATE {{schema}}.checkpoints c
 SET
-    checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
+    checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
     value_format_id = 0 /* JobPayloadFormat.None */,
     value = NULL,
     execution_number = NULL,
@@ -261,15 +261,15 @@ FROM json_to_recordset(current_setting('acta.restart_job_decision')::json) AS s 
 WHERE
     s.action = 1 /* ControlAction.Applied */
     AND c.job_id = s.parent_job_id
-    AND c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+    AND c.checkpoint_kind_code = 50 /* CheckpointKind.Child */
     AND c.checkpoint_name = s.latch_name
-    AND c.checkpoint_status_code = 110 /* CheckpointStatusCode.Set */;
+    AND c.checkpoint_status_code = 110 /* CheckpointStatus.Set */;
 
 -- The members parked on the slot evaluate again now that it is Idle.
 UPDATE {{schema}}.schedules_state st
 SET
     next_evaluation_at_utc = now(),
-    evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+    evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
     modified_at_utc = now(),
     version = st.version + 1
 FROM {{schema}}.schedules js
@@ -278,15 +278,15 @@ WHERE
     st.schedule_id = js.schedule_id
     AND js.job_id = @p_job_id
     AND s.action = 1 /* ControlAction.Applied */
-    AND s.to_status = 40 /* JobStatusCode.Idle */
-    AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
+    AND s.to_status = 40 /* JobStatus.Idle */
+    AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
 -- A failed at-most-once step, whose body threw, runs again on the operator's say-so; an interrupted one stays,
 -- since only someone who reconciled its outcome can say it may run again.
 DELETE FROM {{schema}}.steps st
 WHERE
     st.job_id = @p_job_id
-    AND st.step_status_code = 200 /* StepStatusCode.Failed */
+    AND st.step_status_code = 200 /* StepStatus.Failed */
     AND EXISTS (
         SELECT 1
         FROM json_to_recordset(current_setting('acta.restart_job_decision')::json) AS s (action SMALLINT)
@@ -302,7 +302,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     19 /* EventCode.JobRestarted */, now(), s.namespace_id,
-    4 /* EntityCode.Job */, @p_job_id,
+    4 /* EntityKind.Job */, @p_job_id,
     s.definition_id, s.tenant_id, s.lineage_root_job_id,
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details

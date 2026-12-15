@@ -6,13 +6,13 @@ namespace Acta.Tests.Runtime;
 /// </summary>
 internal static class NativeSchedule
 {
-    public static DateTime? Next(string expression, string? timeZone, ScheduleExpressionKindCode kind, DateTime afterUtc) =>
+    public static DateTime? Next(string expression, string? timeZone, ScheduleExpressionKind kind, DateTime afterUtc) =>
         NextOccurrenceCalculator.Next(Source(expression, timeZone, kind), afterUtc);
 
     public static DateTime? FirstAfter(
         string expression,
         string? timeZone,
-        ScheduleExpressionKindCode kind,
+        ScheduleExpressionKind kind,
         DateTime anchorUtc,
         DateTime nowUtc
     ) => NextOccurrenceCalculator.FirstAfter(Source(expression, timeZone, kind), anchorUtc, nowUtc);
@@ -20,11 +20,11 @@ internal static class NativeSchedule
     public static IReadOnlyList<DateTime> Walk(
         string expression,
         string? timeZone,
-        ScheduleExpressionKindCode kind,
+        ScheduleExpressionKind kind,
         DateTime fromUtc,
         int count
     ) => NextOccurrenceCalculator.Walk(Source(expression, timeZone, kind), fromUtc, count);
 
-    private static ScheduleSource Source(string expression, string? timeZone, ScheduleExpressionKindCode kind) =>
+    private static ScheduleSource Source(string expression, string? timeZone, ScheduleExpressionKind kind) =>
         new(new ScheduleTiming(expression, kind, timeZone, null), null, null);
 }

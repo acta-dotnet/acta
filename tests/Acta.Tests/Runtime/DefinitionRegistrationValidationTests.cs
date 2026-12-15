@@ -24,12 +24,12 @@ public sealed class DefinitionRegistrationValidationTests
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: static async (_, _, _, _) =>
             {
                 await Task.CompletedTask;
@@ -56,7 +56,7 @@ public sealed class DefinitionRegistrationValidationTests
         string name,
         string? effectiveRate,
         string? rateName = null,
-        DefinitionStatusCode status = DefinitionStatusCode.Active
+        DefinitionStatus status = DefinitionStatus.Active
     ) =>
         new(
             DefinitionName: name,
@@ -72,7 +72,7 @@ public sealed class DefinitionRegistrationValidationTests
             DefinitionHash: "hash",
             Status: status,
             Effective: new EffectiveJobPolicy(
-                JobPriorityCode.Normal,
+                JobPriority.Normal,
                 MaxAttempts: 3,
                 ConcurrencyLimit: null,
                 RateLimit: effectiveRate,
@@ -80,12 +80,12 @@ public sealed class DefinitionRegistrationValidationTests
                 Backoff: JobDefinitionRegistration.DefaultBackoffExpression,
                 ExecutionTimeoutSeconds: JobDefinitionRegistration.DefaultExecutionTimeoutSeconds,
                 DeadlineSeconds: 0,
-                DeadlineBehavior: DeadlineBehaviorCode.Strict,
+                DeadlineBehavior: DeadlineBehavior.Strict,
                 JobRetentionSeconds: 3600,
-                EventRecording: EventRecordingCode.Audit,
-                AlertProfile: AlertProfileCode.None,
-                FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                EventRecording: EventRecording.Audit,
+                AlertProfile: AlertProfile.None,
+                FiringFailurePolicy: FiringFailurePolicy.Continue,
+                ScheduledDelivery: ScheduledDelivery.Permanent,
                 AlertChannelName: null,
                 RunbookUrl: null
             )
@@ -107,9 +107,9 @@ public sealed class DefinitionRegistrationValidationTests
     }
 
     [Theory]
-    [InlineData(EventRecordingCode.Unspecified)]
-    [InlineData((EventRecordingCode)42)]
-    public async Task A_recording_level_that_is_not_declarable_fails_registration(EventRecordingCode level)
+    [InlineData(EventRecording.Unspecified)]
+    [InlineData((EventRecording)42)]
+    public async Task A_recording_level_that_is_not_declarable_fails_registration(EventRecording level)
     {
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => RegisterAsync(Descriptor("silent") with { EventRecording = level }));
 
@@ -118,9 +118,9 @@ public sealed class DefinitionRegistrationValidationTests
     }
 
     [Theory]
-    [InlineData(JobPriorityCode.Unspecified)]
-    [InlineData((JobPriorityCode)60)]
-    public async Task A_priority_that_is_not_a_band_fails_registration(JobPriorityCode priority)
+    [InlineData(JobPriority.Unspecified)]
+    [InlineData((JobPriority)60)]
+    public async Task A_priority_that_is_not_a_band_fails_registration(JobPriority priority)
     {
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => RegisterAsync(Descriptor("unclaimed") with { Priority = priority }));
 
@@ -129,9 +129,9 @@ public sealed class DefinitionRegistrationValidationTests
     }
 
     [Theory]
-    [InlineData(AlertProfileCode.Unspecified)]
-    [InlineData((AlertProfileCode)42)]
-    public async Task An_alert_profile_that_is_not_declarable_fails_registration(AlertProfileCode profile)
+    [InlineData(AlertProfile.Unspecified)]
+    [InlineData((AlertProfile)42)]
+    public async Task An_alert_profile_that_is_not_declarable_fails_registration(AlertProfile profile)
     {
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => RegisterAsync(Descriptor("unheard") with { AlertProfile = profile }));
 
@@ -140,9 +140,9 @@ public sealed class DefinitionRegistrationValidationTests
     }
 
     [Theory]
-    [InlineData(TenantRequirementCode.Unspecified)]
-    [InlineData((TenantRequirementCode)42)]
-    public async Task A_tenant_requirement_that_is_not_declarable_fails_registration(TenantRequirementCode requirement)
+    [InlineData(TenantRequirement.Unspecified)]
+    [InlineData((TenantRequirement)42)]
+    public async Task A_tenant_requirement_that_is_not_declarable_fails_registration(TenantRequirement requirement)
     {
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
             RegisterAsync(Descriptor("unruled") with { TenantRequirement = requirement })
@@ -230,8 +230,8 @@ public sealed class DefinitionRegistrationValidationTests
                     "tick",
                     "0 * * * *",
                     null,
-                    MisfireStrategyCode.Skip,
-                    ScheduleExpressionKindCode.Cron,
+                    MisfireStrategy.Skip,
+                    ScheduleExpressionKind.Cron,
                     null,
                     []
                 ),
@@ -301,7 +301,7 @@ public sealed class DefinitionRegistrationValidationTests
     [Fact]
     public async Task A_retired_definition_does_not_hold_a_meter_at_its_rate_against_a_joining_definition()
     {
-        var stored = new[] { Stored("left", effectiveRate: "1/s", rateName: "stripe", status: DefinitionStatusCode.Retired) };
+        var stored = new[] { Stored("left", effectiveRate: "1/s", rateName: "stripe", status: DefinitionStatus.Retired) };
         var joining = Descriptor("right") with { RateLimit = "10/s", RateName = "stripe" };
 
         // The store fake rejects every call, so reaching it is the proof that the gate let it through.

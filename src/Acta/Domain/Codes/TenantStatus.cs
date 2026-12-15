@@ -1,0 +1,21 @@
+using System.Text.Json.Serialization;
+
+namespace Acta;
+
+/// <summary>Whether enqueues that name a tenant are accepted.</summary>
+[JsonConverter(typeof(TenantStatusJsonConverter))]
+[CodeKind("tenant-status")]
+public enum TenantStatus : byte
+{
+    [Code("unspecified", "Tenant status not recognized by this build; the row was written by a newer Acta.")]
+    Unspecified = 0,
+
+    [Code("active", "Enqueues that name the tenant are accepted.")]
+    Active = 10,
+
+    [Code(
+        "suspended",
+        "New enqueues that name the tenant are rejected, while its admitted jobs keep running and may still start child jobs. It applies to enqueues that begin after the suspension commits, and an operator can resume the tenant."
+    )]
+    Suspended = 20,
+}

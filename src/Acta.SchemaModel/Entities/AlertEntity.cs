@@ -100,14 +100,14 @@ internal sealed class AlertEntity : IEntity<long>
     /// rules and oncall pages.
     /// </summary>
     [DbColumn("alert_severity_code")]
-    public AlertSeverityCode SeverityCode { get; init; }
+    public AlertSeverity SeverityCode { get; init; }
 
     /// <summary>
-    /// What kind of alert this is (per the <see cref="AlertKindCode"/> taxonomy); informs triage flow. <c>Manual</c> is
+    /// What kind of alert this is (per the <see cref="AlertKind"/> taxonomy); informs triage flow. <c>Manual</c> is
     /// an alert a handler raised, and every other kind is one the engine raised.
     /// </summary>
     [DbColumn("alert_kind_code")]
-    public AlertKindCode Kind { get; init; }
+    public AlertKind Kind { get; init; }
 
     /// <summary>
     /// Short headline for delivery channels.
@@ -179,7 +179,7 @@ internal sealed class AlertEntity : IEntity<long>
     /// <c>Delivered</c> / <c>Failed</c> / <c>Retrying</c>).
     /// </summary>
     [DbColumn("delivery_status_code")]
-    public AlertDeliveryStatusCode DeliveryStatusCode { get; set; }
+    public AlertDeliveryStatus DeliveryStatusCode { get; set; }
 
     /// <summary>
     /// Attempts spent in the current send series, which is the delivery retry budget and not a lifetime

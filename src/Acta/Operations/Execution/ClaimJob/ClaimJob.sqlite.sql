@@ -8,13 +8,13 @@ FROM {{schema}}.jobs_state r
 WHERE
     r.job_id = @p_job_id
     AND r.namespace_id = @p_namespace_id
-    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
     AND r.next_run_at_utc IS NOT NULL
     AND r.next_run_at_utc <= {{now}};
 
 UPDATE {{schema}}.jobs_state
 SET
-    job_status_code = 50 /* JobStatusCode.Executing */,
+    job_status_code = 50 /* JobStatus.Executing */,
     execution_number = execution_number + 1,
     leased_by_worker_id = @p_leased_by_worker_id,
     lease_expires_at_utc = {{now}} + (@p_lease_ttl_seconds) * 1000,
@@ -24,7 +24,7 @@ SET
     version = version + 1
 WHERE
     job_id IN (SELECT job_id FROM temp._claimed_by_id)
-    AND job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */);
+    AND job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */);
 
 SELECT
     j.job_id,

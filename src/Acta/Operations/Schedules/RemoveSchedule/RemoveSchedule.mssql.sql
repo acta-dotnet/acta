@@ -44,7 +44,7 @@ BEGIN TRY
 
             IF @schedule_id IS NOT NULL
                 BEGIN
-                    IF @origin <> 20 /* ScheduleOriginCode.Dynamic */
+                    IF @origin <> 20 /* ScheduleOrigin.Dynamic */
                         SET @action = 3 /* ControlAction.Rejected */;
                     ELSE
                         BEGIN
@@ -59,7 +59,7 @@ BEGIN TRY
                             )
                             SELECT
                                 38 /* EventCode.ScheduleRemoved */, @now, @ns_id,
-                                CASE WHEN @job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+                                CASE WHEN @job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
                                 COALESCE(@job_id, @def_id),
                                 @def_id, @tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
                                 r.execution_number,

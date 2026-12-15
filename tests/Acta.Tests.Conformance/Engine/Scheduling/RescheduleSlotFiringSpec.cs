@@ -29,12 +29,12 @@ public sealed class RescheduleSlotManifest : IJobManifest
                     ResultType: null,
                     InputPayloadFormat: JobPayloadFormat.None,
                     ResultPayloadFormat: null,
-                    Priority: JobPriorityCode.Normal,
+                    Priority: JobPriority.Normal,
                     MaxAttempts: 3,
-                    EventRecording: EventRecordingCode.Audit,
-                    AlertProfile: AlertProfileCode.None,
-                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    EventRecording: EventRecording.Audit,
+                    AlertProfile: AlertProfile.None,
+                    FiringFailurePolicy: FiringFailurePolicy.Continue,
+                    ScheduledDelivery: ScheduledDelivery.Permanent,
                     Invoker: static async (_, _, ctx, ct) =>
                     {
                         await SlotHandler.Run(ctx, ct);
@@ -51,8 +51,8 @@ public sealed class RescheduleSlotManifest : IJobManifest
                             ScheduleName: ScheduleName,
                             Expression: "*/5 * * * *",
                             TimeZoneId: null,
-                            MisfireStrategy: MisfireStrategyCode.Skip,
-                            ExpressionKind: ScheduleExpressionKindCode.Cron,
+                            MisfireStrategy: MisfireStrategy.Skip,
+                            ExpressionKind: ScheduleExpressionKind.Cron,
                             Description: null,
                             Environments: []
                         ),
@@ -100,17 +100,17 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
     {
         var ct = TestContext.Current.CancellationToken;
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, RescheduleSlotManifest.JobName, ct);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
 
         var result = await Jobs.As("ops").RescheduleAsync(JobLookup.ById(slotId), reasonMessage: "run now", ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
-        Assert.Equal(JobStatusCode.Ready, result.Status);
+        Assert.Equal(JobStatus.Ready, result.Status);
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Ready, slot.Status);
+        Assert.Equal(JobStatus.Ready, slot.Status);
         Assert.NotNull(slot.NextRunAtUtc);
         var (status, firing) = await EnvelopeAsync(slotId, ct);
-        Assert.Equal(CheckpointStatusCode.Pending, status);
+        Assert.Equal(CheckpointStatus.Pending, status);
         Assert.Equal(FiringEnvelope.ManualKind, firing.Kind);
         Assert.Empty(firing.Contributors);
         var rescheduled = await ReadSingleEventAsync(slotId, EventCode.JobRescheduled, ct);
@@ -118,8 +118,8 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Null(EventDetail(rescheduled, "actor"));
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Succeeded, (await EnvelopeAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Succeeded, (await EnvelopeAsync(slotId, ct)).Status);
     }
 
     [Fact(DisplayName = "A Paused slot with no firing outstanding rescheduled to an instant fires at it with a manual envelope")]
@@ -128,17 +128,17 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, RescheduleSlotManifest.JobName, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(JobLookup.ById(slotId), ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Paused, (await ReadJobAsync(slotId, ct)).Status);
         var at = (await Clock.GetUtcNowAsync(ct)).AddMinutes(1);
 
         var result = await Jobs.RescheduleAsync(JobLookup.ById(slotId), at, ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Ready, slot.Status);
+        Assert.Equal(JobStatus.Ready, slot.Status);
         Assert.Equal(at, slot.NextRunAtUtc);
         var (status, firing) = await EnvelopeAsync(slotId, ct);
-        Assert.Equal(CheckpointStatusCode.Pending, status);
+        Assert.Equal(CheckpointStatus.Pending, status);
         Assert.Equal(FiringEnvelope.ManualKind, firing.Kind);
     }
 
@@ -150,16 +150,16 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         var occurrence = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).NextOccurrenceAtUtc!.Value;
         Clock.AdvanceTo(occurrence);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         var admitted = (await EnvelopeAsync(slotId, ct)).Firing;
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(JobLookup.ById(slotId), ct: ct)).Action);
 
         var result = await Jobs.RescheduleAsync(JobLookup.ById(slotId), ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         var (status, firing) = await EnvelopeAsync(slotId, ct);
-        Assert.Equal(CheckpointStatusCode.Pending, status);
+        Assert.Equal(CheckpointStatus.Pending, status);
         Assert.Equal(admitted.FiringId, firing.FiringId);
         Assert.Equal(FiringEnvelope.ScheduledKind, firing.Kind);
     }
@@ -171,9 +171,9 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, RescheduleSlotManifest.JobName, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.Namespaces.SuspendAsync(TestNamespace, ct: ct)).Action);
 
-        await AssertRejectedUnchangedAsync(slotId, JobStatusCode.Idle, ct);
+        await AssertRejectedUnchangedAsync(slotId, JobStatus.Idle, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(JobLookup.ById(slotId), ct: ct)).Action);
-        await AssertRejectedUnchangedAsync(slotId, JobStatusCode.Paused, ct);
+        await AssertRejectedUnchangedAsync(slotId, JobStatus.Paused, ct);
 
         // The suspension is the reason: resumed, the same reschedule fires.
         Assert.Equal(ControlAction.Applied, (await Jobs.Namespaces.ResumeAsync(TestNamespace, ct: ct)).Action);
@@ -215,7 +215,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         {
             cmd.Transaction = suspension;
             cmd.CommandText =
-                $"UPDATE {Db.Qualify("namespaces")} SET namespace_status_code = 20 /* NamespaceStatusCode.Suspended */ WHERE namespace_id = {TestNamespaceId}";
+                $"UPDATE {Db.Qualify("namespaces")} SET namespace_status_code = 20 /* NamespaceStatus.Suspended */ WHERE namespace_id = {TestNamespaceId}";
             Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
         }
 
@@ -224,7 +224,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         await suspension.CommitAsync(ct);
 
         Assert.Equal(ControlAction.Rejected, (await pending).Action);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Null(await FiringAsync(slotId, ct));
     }
 
@@ -247,7 +247,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
 
         Assert.Equal(ControlAction.Applied, (await reschedule).Action);
         Assert.Equal(ControlAction.Applied, (await suspend).Action);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(FiringEnvelope.ManualKind, (await EnvelopeAsync(slotId, ct)).Firing.Kind);
     }
 
@@ -258,7 +258,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
     private string SuspendSql => Db.Provider == DbProvider.SqlServer ? "@p_namespace_name" : "suspend_namespace_lock";
 
     /// <summary>A reschedule of the slot is rejected and changes nothing: no state, instant, version, firing, or event.</summary>
-    private async Task AssertRejectedUnchangedAsync(long slotId, JobStatusCode status, CancellationToken ct)
+    private async Task AssertRejectedUnchangedAsync(long slotId, JobStatus status, CancellationToken ct)
     {
         var before = await ReadJobAsync(slotId, ct);
         var events = await CountEventsAsync(slotId, EventCode.JobRescheduled, ct);
@@ -277,9 +277,9 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite runs one writer at a time, so no second transaction can hold the lock.");
 
     private Task<CheckpointEntity?> FiringAsync(long jobId, CancellationToken ct) =>
-        Db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Firing).SingleOrDefaultAsync(ct);
+        Db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Firing).SingleOrDefaultAsync(ct);
 
-    private async Task<(CheckpointStatusCode? Status, FiringEnvelope Firing)> EnvelopeAsync(long jobId, CancellationToken ct)
+    private async Task<(CheckpointStatus? Status, FiringEnvelope Firing)> EnvelopeAsync(long jobId, CancellationToken ct)
     {
         var checkpoint = await FiringAsync(jobId, ct);
         Assert.NotNull(checkpoint);

@@ -31,16 +31,16 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     private static SlotSchedule Slot(
         string name,
         DateTime? cursor,
-        MisfireStrategyCode misfire = MisfireStrategyCode.Skip,
+        MisfireStrategy misfire = MisfireStrategy.Skip,
         string? description = null
-    ) => new(name, Cron5, null, misfire, ScheduleExpressionKindCode.Cron, description, cursor);
+    ) => new(name, Cron5, null, misfire, ScheduleExpressionKind.Cron, description, cursor);
 
     private async Task<int> CreateDefinitionAsync(
         IDbSession db,
         ISqlDialect dialect,
         string jobName,
         CancellationToken ct,
-        EventRecordingCode recording = EventRecordingCode.Audit
+        EventRecording recording = EventRecording.Audit
     )
     {
         var map = await DefinitionTestOps.RegisterAsync(Services, TestNamespaceId, [Def(jobName) with { EventRecording = recording }], ct);
@@ -61,7 +61,7 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Schedules: schedules
         );
         await ScheduleTestOps.RegisterAsync(Services, [definition], ct);
@@ -83,16 +83,7 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var storedForDef = stored.Where(s => s.DefinitionId == defId).ToDictionary(s => s.ScheduleName, s => s, StringComparer.Ordinal);
         var declared = new[]
         {
-            new ScheduleDescriptor(
-                jobName,
-                "only",
-                Cron5,
-                null,
-                MisfireStrategyCode.Skip,
-                ScheduleExpressionKindCode.Cron,
-                description,
-                []
-            ),
+            new ScheduleDescriptor(jobName, "only", Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, description, []),
         };
         await RegisterAsync(
             db,
@@ -129,12 +120,12 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null
@@ -157,10 +148,10 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         var result = await Schedules.PauseAsync(Lookup(jobName, "late"), untilUtc: null, reasonMessage: "drain", ct: ct);
         Assert.Equal(ControlAction.Applied, result.Action);
-        Assert.Equal(ScheduleStatusCode.Paused, result.Status);
+        Assert.Equal(ScheduleStatus.Paused, result.Status);
 
         var paused = await ScheduleAsync(Db, jobName, "late", ct);
-        Assert.Equal(ScheduleStatusCode.Paused, paused.Status);
+        Assert.Equal(ScheduleStatus.Paused, paused.Status);
         Assert.Null(paused.PausedUntilUtc);
         Assert.Equal(late, paused.NextOccurrenceAtUtc); // a pause never moves the schedule's own cursor
         Assert.Null(paused.NextEvaluationAtUtc); // nothing timed ends an indefinite pause
@@ -168,7 +159,7 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var sibling = await ScheduleAsync(Db, jobName, "soon", ct);
         Assert.Equal(soon, sibling.NextEvaluationAtUtc);
         var slot = await SlotAsync(jobName, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
     }
 
@@ -187,23 +178,23 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         {
             var slot = await SlotAsync(jobName, ct);
-            Assert.Equal(JobStatusCode.Idle, slot.Status);
+            Assert.Equal(JobStatus.Idle, slot.Status);
             Assert.Null(slot.NextRunAtUtc);
         }
 
         var resumed = await Schedules.ResumeAsync(Lookup(jobName, "only"), ct: ct);
         Assert.Equal(ControlAction.Applied, resumed.Action);
-        Assert.Equal(ScheduleStatusCode.Active, resumed.Status);
+        Assert.Equal(ScheduleStatus.Active, resumed.Status);
 
         {
             var schedule = await ScheduleAsync(Db, jobName, "only", ct);
-            Assert.Equal(ScheduleStatusCode.Active, schedule.Status);
+            Assert.Equal(ScheduleStatus.Active, schedule.Status);
             Assert.Null(schedule.PausedUntilUtc);
-            Assert.Equal(ScheduleEvaluationStatusCode.Resumed, schedule.EvaluationStatus);
+            Assert.Equal(ScheduleEvaluationStatus.Resumed, schedule.EvaluationStatus);
             Assert.InRange(schedule.NextEvaluationAtUtc!.Value, now, now.AddMinutes(1));
 
             var slot = await SlotAsync(jobName, ct);
-            Assert.Equal(JobStatusCode.Idle, slot.Status);
+            Assert.Equal(JobStatus.Idle, slot.Status);
             Assert.Null(slot.NextRunAtUtc);
         }
     }
@@ -224,12 +215,12 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(until, result.PausedUntilUtc);
 
         var schedule = await ScheduleAsync(Db, jobName, "only", ct);
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         Assert.Equal(until, schedule.PausedUntilUtc);
         Assert.Equal(until, schedule.NextEvaluationAtUtc); // the admitter ends the pause at its expiry
 
         var slot = await SlotAsync(jobName, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
     }
 
@@ -282,7 +273,7 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         await ReReconcileAsync(db, dialect, defId, jobName, now, ct);
 
         var schedule = await ScheduleAsync(Db, jobName, "only", ct);
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         Assert.Equal(until, schedule.PausedUntilUtc);
         Assert.Equal(until, schedule.NextEvaluationAtUtc);
     }
@@ -306,7 +297,7 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         await RegisterAsync(db, dialect, defId, jobName, [], ct);
 
         var schedule = await ScheduleAsync(Db, jobName, "only", ct);
-        Assert.Equal(ScheduleStatusCode.Orphaned, schedule.Status);
+        Assert.Equal(ScheduleStatus.Orphaned, schedule.Status);
         Assert.Null(schedule.PausedUntilUtc);
         Assert.Null(schedule.NextOccurrenceAtUtc);
         Assert.Null(schedule.NextEvaluationAtUtc);
@@ -329,7 +320,7 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var again = await Schedules.PauseAsync(lookup, untilUtc: until, ct: ct);
         Assert.Equal(ControlAction.Applied, paused.Action);
         Assert.Equal(ControlAction.AlreadyInState, again.Action);
-        Assert.Equal((ScheduleStatusCode.Paused, until, paused.Version), (again.Status, again.PausedUntilUtc, again.Version));
+        Assert.Equal((ScheduleStatus.Paused, until, paused.Version), (again.Status, again.PausedUntilUtc, again.Version));
 
         // Another end is a change: the pause moves and is recorded.
         var moved = await Schedules.PauseAsync(lookup, untilUtc: until.AddMinutes(5), ct: ct);
@@ -339,7 +330,7 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var resumedAgain = await Schedules.ResumeAsync(lookup, ct: ct);
         Assert.Equal(ControlAction.Applied, resumed.Action);
         Assert.Equal(ControlAction.AlreadyInState, resumedAgain.Action);
-        Assert.Equal((ScheduleStatusCode.Active, resumed.Version), (resumedAgain.Status, resumedAgain.Version));
+        Assert.Equal((ScheduleStatus.Active, resumed.Version), (resumedAgain.Status, resumedAgain.Version));
 
         var events = await GetEventsByJobId.Run(Services, await SlotIdAsync(jobName, ct), ct);
         Assert.Equal(2, events.Count(e => e.EventCode == EventCode.SchedulePaused));
@@ -347,9 +338,9 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     }
 
     [Theory(DisplayName = "Pause and resume are recorded against the slot job at every recording level")]
-    [InlineData(EventRecordingCode.Audit)]
-    [InlineData(EventRecordingCode.Failures)]
-    public async Task Pause_and_resume_are_recorded_against_the_slot_job_at_every_recording_level(EventRecordingCode recording)
+    [InlineData(EventRecording.Audit)]
+    [InlineData(EventRecording.Failures)]
+    public async Task Pause_and_resume_are_recorded_against_the_slot_job_at_every_recording_level(EventRecording recording)
     {
         var ct = TestContext.Current.CancellationToken;
         var (db, dialect) = Store();

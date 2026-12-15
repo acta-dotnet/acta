@@ -54,9 +54,9 @@ public sealed class OutboxRelaySignalOverlapSpec : OutboxRelayIntegrationBase
         Assert.NotNull(await signals.GetOutboxSignalAsync(slotJobId, OutboxSignalNames.Requeue, ct));
         Assert.Equal((1, 0), await new OutboxSignalApplier(SourceStore, signals).ApplyAsync(slotJobId, ct));
         Assert.Null(await signals.GetOutboxSignalAsync(slotJobId, OutboxSignalNames.Requeue, ct));
-        Assert.Equal((byte)OutboxStatusCode.Pending, (await Fixture.ReadOutboxRowAsync(SourceTable, second.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(SourceTable, second.JobRef)).StatusCode);
 
-        var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == slotJobId).ToListAsync(ct);
+        var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == slotJobId).ToListAsync(ct);
         var applied = Assert.Single(events, e => e.EventMessage?.Contains("second command", StringComparison.Ordinal) == true);
         Assert.Contains(new JobRef(second.JobRef).ToString(), applied.EventMessage);
     }

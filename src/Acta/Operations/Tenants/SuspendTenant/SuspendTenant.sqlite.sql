@@ -20,20 +20,20 @@ SELECT
     45 /* EventCode.TenantSuspended */,
     {{now}},
     1,
-    6 /* EntityCode.Tenant */,
+    6 /* EntityKind.Tenant */,
     s.tenant_id,
     @p_event_message,
     @p_actor,
     @p_details_format_id,
     @p_details
 FROM temp._suspend_tenant s
-WHERE s.from_status <> 20 /* TenantStatusCode.Suspended */;
+WHERE s.from_status <> 20 /* TenantStatus.Suspended */;
 
 UPDATE {{schema}}.tenants
-SET tenant_status_code = 20 /* TenantStatusCode.Suspended */, modified_at_utc = {{now}}, version = version + 1
+SET tenant_status_code = 20 /* TenantStatus.Suspended */, modified_at_utc = {{now}}, version = version + 1
 WHERE
     tenant_name = @p_tenant_name
-    AND tenant_status_code <> 20 /* TenantStatusCode.Suspended */;
+    AND tenant_status_code <> 20 /* TenantStatus.Suspended */;
 
 UPDATE {{schema}}.schedules_state
 SET
@@ -46,18 +46,18 @@ WHERE
         SELECT js.schedule_id
         FROM temp._suspend_tenant s
         INNER JOIN {{schema}}.schedules js ON js.tenant_id = s.tenant_id
-        WHERE s.from_status <> 20 /* TenantStatusCode.Suspended */
+        WHERE s.from_status <> 20 /* TenantStatus.Suspended */
     );
 
 SELECT
     CASE
         WHEN s.tenant_id IS NULL THEN 2 /* ControlAction.NotFound */
-        WHEN s.from_status = 20 /* TenantStatusCode.Suspended */ THEN 6 /* ControlAction.AlreadyInState */
+        WHEN s.from_status = 20 /* TenantStatus.Suspended */ THEN 6 /* ControlAction.AlreadyInState */
         ELSE 1 /* ControlAction.Applied */
     END AS action,
     CASE
         WHEN s.tenant_id IS NULL THEN NULL
-        WHEN s.from_status = 20 /* TenantStatusCode.Suspended */ THEN s.from_version
+        WHEN s.from_status = 20 /* TenantStatus.Suspended */ THEN s.from_version
         ELSE s.from_version + 1
     END AS version
 FROM (SELECT 1) one

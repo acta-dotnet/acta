@@ -23,9 +23,9 @@ internal sealed class LockEntity : IEntity
     [DbColumn("namespace_id", DbKind.Int32)]
     public int NamespaceId { get; init; }
 
-    /// <summary>What the row is, one of <see cref="LockKindCode"/>. Part of the key, so keys of different kinds never collide.</summary>
+    /// <summary>What the row is, one of <see cref="LockKind"/>. Part of the key, so keys of different kinds never collide.</summary>
     [DbColumn("lock_kind_code")]
-    public LockKindCode Kind { get; init; }
+    public LockKind Kind { get; init; }
 
     /// <summary>
     /// The caller's key, kept exact and compared bytewise: a <c>RunWithLockAsync</c> key, a concurrency key, or a rate

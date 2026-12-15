@@ -38,7 +38,7 @@ BEGIN
     /* A checkpoint this call arms at or past its due is armed Expired, so a child landing after it cannot
        revive the wait, and the wait times out now. Only an instant can be due already: a length is
        positive, so a wait armed with one suspends once before it can expire. */
-    v_arm_state := CASE WHEN v_arm_due <= v_now THEN 150 /* CheckpointStatusCode.Expired */ ELSE 10 /* CheckpointStatusCode.Pending */ END;
+    v_arm_state := CASE WHEN v_arm_due <= v_now THEN 150 /* CheckpointStatus.Expired */ ELSE 10 /* CheckpointStatus.Pending */ END;
 
     /* The wait changes the checkpoint only while this attempt holds the job's row, share-locked to commit before the
        checkpoint's row, the order raise_job_signal and a child's landing take them in (docs/sql-internals.md,
@@ -47,7 +47,7 @@ BEGIN
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = p_execution_number
         AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR SHARE;
@@ -106,23 +106,23 @@ BEGIN
     /* A wait this call armed is not resolved further, which keeps one armed with a length suspending once on all
        three providers; mssql and sqlite reach that by construction. */
     IF v_armed = 1 THEN
-        IF v_arm_state = 150 /* CheckpointStatusCode.Expired */ THEN
+        IF v_arm_state = 150 /* CheckpointStatus.Expired */ THEN
             v_outcome := 3 /* WaitJobSignalOutcomeCode.TimedOut */;
             v_expired_due := v_arm_due;
         END IF;
-    ELSIF v_state = 110 /* CheckpointStatusCode.Set */ THEN
+    ELSIF v_state = 110 /* CheckpointStatus.Set */ THEN
         RETURN QUERY SELECT
             2 /* WaitJobSignalOutcomeCode.ContinueSet */::SMALLINT,
             v_fmt,
             v_val;
         RETURN;
-    ELSIF v_state = 150 /* CheckpointStatusCode.Expired */ THEN
+    ELSIF v_state = 150 /* CheckpointStatus.Expired */ THEN
         v_outcome := 3 /* WaitJobSignalOutcomeCode.TimedOut */;
-    ELSIF v_state = 10 /* CheckpointStatusCode.Pending */ AND v_due IS NOT NULL AND v_due <= v_now THEN
+    ELSIF v_state = 10 /* CheckpointStatus.Pending */ AND v_due IS NOT NULL AND v_due <= v_now THEN
 
         UPDATE {{schema}}.checkpoints js
         SET
-            checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */,
+            checkpoint_status_code = 150 /* CheckpointStatus.Expired */,
             execution_number = p_execution_number,
             modified_at_utc = v_now,
             version = js.version + 1
@@ -130,7 +130,7 @@ BEGIN
 
         v_outcome := 3 /* WaitJobSignalOutcomeCode.TimedOut */;
         v_expired_due := v_due;
-    ELSIF v_state = 10 /* CheckpointStatusCode.Pending */ AND v_due IS NULL AND v_arm_due IS NOT NULL THEN
+    ELSIF v_state = 10 /* CheckpointStatus.Pending */ AND v_due IS NULL AND v_arm_due IS NOT NULL THEN
 
         UPDATE {{schema}}.checkpoints js
         SET
@@ -143,10 +143,10 @@ BEGIN
             js.job_id = p_job_id
             AND js.checkpoint_kind_code = p_checkpoint_kind_code
             AND js.checkpoint_name = p_checkpoint_name
-            AND js.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+            AND js.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
             AND js.due_at_utc IS NULL;
 
-        IF v_arm_state = 150 /* CheckpointStatusCode.Expired */ THEN
+        IF v_arm_state = 150 /* CheckpointStatus.Expired */ THEN
             v_outcome := 3 /* WaitJobSignalOutcomeCode.TimedOut */;
             v_expired_due := v_arm_due;
         END IF;
@@ -163,12 +163,12 @@ BEGIN
         )
         SELECT
             26 /* EventCode.JobWaitExpired */, v_now, j.namespace_id,
-            4 /* EntityCode.Job */, j.job_id,
+            4 /* EntityKind.Job */, j.job_id,
             j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
             p_leased_by_worker_id, p_execution_number,
             'The wait for '
             || CASE
-                WHEN p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+                WHEN p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
                     THEN 'child ' || COALESCE('''' || ch.idempotency_key || '''', 'job_' || substr(p_checkpoint_name, 11))
                 ELSE 'signal ''' || p_checkpoint_name || ''''
             END || ' expired.',
@@ -176,7 +176,7 @@ BEGIN
             convert_to(
                 -- Only a child wait whose child is still stored carries its ref.
                 json_strip_nulls(json_build_object(
-                    'kind', CASE WHEN p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ THEN 'child' ELSE 'signal' END,
+                    'kind', CASE WHEN p_checkpoint_kind_code = 50 /* CheckpointKind.Child */ THEN 'child' ELSE 'signal' END,
                     'name', COALESCE(ch.idempotency_key, p_checkpoint_name),
                     'child', 'job_' || replace(ch.job_ref::text, '-', ''),
                     'dueAtUtc', to_char(v_expired_due AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
@@ -187,10 +187,10 @@ BEGIN
         -- A seek on the child's ref, the latch name's tail, so no sibling row is read.
         LEFT JOIN {{schema}}.jobs ch
             ON
-                p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+                p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
                 AND ch.job_ref = substring(p_checkpoint_name FROM '^sys\.child\.([0-9a-f]{32})$')::uuid
                 AND ch.parent_job_id = j.job_id
-        WHERE j.job_id = p_job_id AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
+        WHERE j.job_id = p_job_id AND j.event_recording_code = 20 /* EventRecording.Audit */;
     END IF;
 
     RETURN QUERY SELECT

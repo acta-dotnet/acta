@@ -4,7 +4,7 @@
 SELECT job_ref
 FROM {{table_ref}} WITH (FORCESEEK)
 WHERE
-    outbox_status_code = 90 /* OutboxStatusCode.Quarantined */
+    outbox_status_code = 90 /* OutboxStatus.Quarantined */
     AND (
         @p_job_refs IS NULL
         OR job_ref IN (SELECT CAST(value AS UNIQUEIDENTIFIER) FROM OPENJSON(@p_job_refs))

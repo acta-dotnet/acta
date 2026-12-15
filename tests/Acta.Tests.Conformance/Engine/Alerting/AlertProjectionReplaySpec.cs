@@ -42,7 +42,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         await OrphanOneAttemptAsync(slotId, ct);
         await RunAlertsAsync(slotId, ct);
         var opened = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertKindCode.FirstFailure, opened.Kind);
+        Assert.Equal(AlertKind.FirstFailure, opened.Kind);
         Assert.Equal(slotId, opened.JobId);
         Assert.Equal(1, opened.OccurrenceCount);
         Assert.Null(opened.ResolvedAtUtc);
@@ -68,7 +68,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         Assert.Equal(resolved.ResolvedAtUtc, closed.ResolvedAtUtc);
         Assert.Equal(1, closed.OccurrenceCount);
         var fresh = Assert.Single(rows, a => a.Id != opened.Id);
-        Assert.Equal(AlertKindCode.FirstFailure, fresh.Kind);
+        Assert.Equal(AlertKind.FirstFailure, fresh.Kind);
         Assert.Null(fresh.ResolvedAtUtc);
         Assert.Equal(1, fresh.OccurrenceCount);
         Assert.NotEqual(opened.AlertRef, fresh.AlertRef);
@@ -93,7 +93,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         await RunAlertsAsync(slotId, ct);
         var projected = (await ReadAlertsAsync(NamespaceId, ct)).OrderBy(a => a.LastProjectedExecutionNumber).ToList();
         Assert.Equal(2, projected.Count);
-        Assert.All(projected, a => Assert.Equal(AlertKindCode.FirstFailure, a.Kind));
+        Assert.All(projected, a => Assert.Equal(AlertKind.FirstFailure, a.Kind));
         Assert.All(projected, a => Assert.Equal(slotId, a.JobId));
         Assert.All(projected, a => Assert.Equal(1, a.OccurrenceCount));
         Assert.NotNull(projected[0].ResolvedAtUtc);
@@ -136,8 +136,8 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         await RunAlertsPinnedAsync(slotId, alertFailureThreshold: 1, ct);
         var opened = await ReadAlertsAsync(NamespaceId, ct);
         Assert.Equal(2, opened.Count);
-        Assert.Single(opened, a => a.Kind == AlertKindCode.FirstFailure);
-        Assert.Single(opened, a => a.Kind == AlertKindCode.ThresholdReached);
+        Assert.Single(opened, a => a.Kind == AlertKind.FirstFailure);
+        Assert.Single(opened, a => a.Kind == AlertKind.ThresholdReached);
 
         // The success closes both, stamping its own - newer - id on each.
         await SucceedOneFireAsync(slotId, ct);
@@ -182,8 +182,8 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
 
         await RunAlertsPinnedAsync(slotId, alertFailureThreshold: 3, ct);
         var alerts = await ReadAlertsAsync(NamespaceId, ct);
-        Assert.Equal(3, Assert.Single(alerts, a => a.Kind == AlertKindCode.FirstFailure).OccurrenceCount);
-        var threshold = Assert.Single(alerts, a => a.Kind == AlertKindCode.ThresholdReached);
+        Assert.Equal(3, Assert.Single(alerts, a => a.Kind == AlertKind.FirstFailure).OccurrenceCount);
+        var threshold = Assert.Single(alerts, a => a.Kind == AlertKind.ThresholdReached);
         Assert.Equal(1, threshold.OccurrenceCount);
         Assert.Equal(crossingExecution, threshold.LastProjectedExecutionNumber);
 
@@ -199,7 +199,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         // first because inflation is the failure this fact exists to catch: under a bare
         // count-equals-threshold condition all three replayed raises re-fired, the first one minted
         // the row blaming the wrong event, and the other two inflated it to 3.
-        var recovered = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKindCode.ThresholdReached);
+        var recovered = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKind.ThresholdReached);
         Assert.Equal(1, recovered.OccurrenceCount);
         Assert.Equal(crossingExecution, recovered.LastProjectedExecutionNumber);
 
@@ -209,14 +209,14 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         Assert.Equal(1, await ForgetAlertsCursorAsync(slotId, ct));
         await RunAlertsPinnedAsync(slotId, alertFailureThreshold: 3, ct);
         var afterSecondReplay = await ReadAlertsAsync(NamespaceId, ct);
-        var settled = Assert.Single(afterSecondReplay, a => a.Kind == AlertKindCode.ThresholdReached);
+        var settled = Assert.Single(afterSecondReplay, a => a.Kind == AlertKind.ThresholdReached);
         Assert.Equal(recovered.Id, settled.Id);
         Assert.Equal(1, settled.OccurrenceCount);
         Assert.Equal(crossingExecution, settled.LastProjectedExecutionNumber);
         Assert.Equal(recovered.Version, settled.Version);
 
         // The FirstFailure row rode through both replays untouched as well.
-        Assert.Equal(3, Assert.Single(afterSecondReplay, a => a.Kind == AlertKindCode.FirstFailure).OccurrenceCount);
+        Assert.Equal(3, Assert.Single(afterSecondReplay, a => a.Kind == AlertKind.FirstFailure).OccurrenceCount);
     }
 
     private Task<long> SlotIdAsync(CancellationToken ct) => AlertTestOps.RecurringSlotIdAsync(Services, TestNamespace, JobName, ct);
@@ -235,7 +235,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         await Db.From<JobStateEntity>().Where(r => r.Id == slotId).UpdateOnlyAsync(() => new JobStateEntity { FailureCount = 0 }, ct);
         await OrphanOneAttemptAsync(slotId, ct);
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Ready, slot.Status);
+        Assert.Equal(JobStatus.Ready, slot.Status);
     }
 
     /// <summary>
@@ -250,7 +250,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         Assert.Equal(before + 1, RecurringPingHandler.TriggersFor(TestNamespace).Count);
 
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Equal(0, slot.FailureCount);
     }
 
@@ -258,7 +258,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
     // targeting the projector's real checkpoint even if the projector renames it.
     private Task<int> ForgetAlertsCursorAsync(long slotId, CancellationToken ct) =>
         Db.From<CheckpointEntity>()
-            .Where(v => v.JobId == slotId && v.Kind == CheckpointKindCode.Variable && v.CheckpointName == AlertsJob.CursorVariableName)
+            .Where(v => v.JobId == slotId && v.Kind == CheckpointKind.Variable && v.CheckpointName == AlertsJob.CursorVariableName)
             .DeleteAsync(ct);
 
     private Task RunAlertsAsync(long cursorOwnerJobId, CancellationToken ct) =>

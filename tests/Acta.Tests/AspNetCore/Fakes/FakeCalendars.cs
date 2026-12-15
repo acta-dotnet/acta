@@ -43,14 +43,14 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
             return Task.FromResult(
                 Known(calendar, version)
                     ? new PreviewCalendarResponse(
-                        CalendarRoleCode.Availability,
+                        CalendarRole.Availability,
                         version,
                         1,
                         [],
                         [],
                         [new(At, At.AddHours(version == 1 ? 8 : 3))],
                         [new(At, At.AddHours(8))],
-                        [new("billing", "send-invoice", "morning-run", CalendarRoleCode.Availability, ScheduleStatusCode.Active, false)],
+                        [new("billing", "send-invoice", "morning-run", CalendarRole.Availability, ScheduleStatus.Active, false)],
                         1,
                         0
                     )
@@ -135,7 +135,7 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
 
     public List<(
         CalendarLookup Calendar,
-        CalendarRoleCode Role,
+        CalendarRole Role,
         string Definition,
         long? ExpectedLatestVersion,
         string? Reason,
@@ -146,7 +146,7 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
         CalendarLookup Calendar,
         long CandidateVersion,
         long? ExpectedCurrentVersion,
-        OverdueDecisionCode Overdue,
+        OverdueDecision Overdue,
         string? Reason,
         string? Actor
     )> Publications { get; } = [];
@@ -165,7 +165,7 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
 
     public Func<
         CalendarLookup,
-        CalendarRoleCode,
+        CalendarRole,
         string,
         long?,
         string?,
@@ -178,7 +178,7 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
         CalendarLookup,
         long,
         long?,
-        OverdueDecisionCode,
+        OverdueDecision,
         string?,
         string?,
         CancellationToken,
@@ -200,7 +200,7 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
 
     Task<SaveCalendarDraftResponse> ICalendars.SaveDraftAsync(
         CalendarLookup calendar,
-        CalendarRoleCode role,
+        CalendarRole role,
         string definition,
         long? expectedLatestVersion,
         string? reasonMessage,
@@ -220,7 +220,7 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
         CalendarLookup calendar,
         long candidateVersion,
         long? expectedCurrentVersion,
-        OverdueDecisionCode overdue,
+        OverdueDecision overdue,
         string? reasonMessage,
         CancellationToken ct
     ) => Publish(calendar, candidateVersion, expectedCurrentVersion, overdue, reasonMessage, Actor, ct);
@@ -238,11 +238,11 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
         new(
             calendar.JobNamespace,
             calendar.CalendarName,
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             1,
             2,
             shownVersion,
-            shownVersion == 1 ? CalendarStatusCode.Published : CalendarStatusCode.Draft,
+            shownVersion == 1 ? CalendarStatus.Published : CalendarStatus.Draft,
             shownVersion == 1 ? OfficeHoursDefinition : MorningsDefinition
         );
 
@@ -256,29 +256,22 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
 
     private static readonly IReadOnlyList<ListCalendarDependentsItem> Dependents =
     [
-        new(
-            "billing",
-            "send-invoice",
-            "morning-run",
-            CalendarRoleCode.Availability,
-            ScheduleStatusCode.Active,
-            ScheduledDeliveryCode.Permanent
-        ),
+        new("billing", "send-invoice", "morning-run", CalendarRole.Availability, ScheduleStatus.Active, ScheduledDelivery.Permanent),
     ];
 
     private static readonly IReadOnlyList<ListCalendarVersionsItem> Versions =
     [
-        new(2, CalendarStatusCode.Draft, "hash-2", At, null, At),
-        new(1, CalendarStatusCode.Published, "hash-1", At, At, At),
+        new(2, CalendarStatus.Draft, "hash-2", At, null, At),
+        new(1, CalendarStatus.Published, "hash-1", At, At, At),
     ];
 
     private static readonly ListCalendarsItem OfficeHours = new(
         "billing",
         "office-hours",
-        CalendarRoleCode.Availability,
+        CalendarRole.Availability,
         1,
         2,
-        CalendarStatusCode.Draft,
+        CalendarStatus.Draft,
         At,
         At,
         1
@@ -287,10 +280,10 @@ internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
     private static readonly ListCalendarsItem Holidays = new(
         "sys",
         "holidays",
-        CalendarRoleCode.Occurrence,
+        CalendarRole.Occurrence,
         1,
         1,
-        CalendarStatusCode.Published,
+        CalendarStatus.Published,
         At,
         At,
         0

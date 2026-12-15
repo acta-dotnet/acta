@@ -223,7 +223,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             Applied((await Jobs.UpdateInputAsync(forPause, JobPayload.Json(new AddNumbers(9, 9)), ct: t)).Action, "input update")
         );
         await other.Check("reprioritize", async t =>
-            Applied((await Jobs.ReprioritizeAsync(forPause, JobPriorityCode.High, ct: t)).Action, "reprioritize")
+            Applied((await Jobs.ReprioritizeAsync(forPause, JobPriority.High, ct: t)).Action, "reprioritize")
         );
         await other.Check("restart", async t => Applied((await Jobs.RestartAsync(completed, ct: t)).Action, "restart"));
         await other.ReleaseAsync(ct);
@@ -246,7 +246,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         var followed = new CalendarLookup(TestNamespace, Unique("followed"));
         await PublishCalendarAsync(Services, followed, ct);
         await Db.ExecuteRawAsync(
-            $"UPDATE {{schema}}.schedules SET expression_kind_code = {(int)ScheduleExpressionKindCode.Calendar}, expression = @p_name WHERE job_id = @p_id",
+            $"UPDATE {{schema}}.schedules SET expression_kind_code = {(int)ScheduleExpressionKind.Calendar}, expression = @p_name WHERE job_id = @p_id",
             ct,
             ("@p_name", followed.CalendarName),
             ("@p_id", await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, "recurring-ping", ct))
@@ -368,7 +368,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             Assert.True(await Jobs.GetVariableOrDefaultAsync<bool>(waiting.JobRef, "ran.before", t))
         );
         await other.Check("read a job's checkpoint value", async t =>
-            Assert.NotNull(await Jobs.GetCheckpointValueAsync(waiting.JobRef, CheckpointKindCode.Variable, "ran.before", t))
+            Assert.NotNull(await Jobs.GetCheckpointValueAsync(waiting.JobRef, CheckpointKind.Variable, "ran.before", t))
         );
         await other.Check("map a job's lineage", async t => Assert.NotNull(await Jobs.GetLineageMapAsync(parent, ct: t)));
         var definitions = Services.GetRequiredService<IJobs>().Definitions;
@@ -459,9 +459,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
     /// <summary>Runs the test namespace until <paramref name="job"/> is terminal, children and retries included.</summary>
     private async Task RunToEndAsync(EnqueueJobResponse job, CancellationToken ct)
     {
-        while (
-            (await Jobs.GetStatusAsync(job, ct))?.Status is not (JobStatusCode.Succeeded or JobStatusCode.Failed or JobStatusCode.Cancelled)
-        )
+        while ((await Jobs.GetStatusAsync(job, ct))?.Status is not (JobStatus.Succeeded or JobStatus.Failed or JobStatus.Cancelled))
         {
             if (await Runtime.RunOnceAsync(TestNamespace, ct) == RunOnceStatus.NothingClaimed)
             {
@@ -476,12 +474,12 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             services,
             jobNamespace,
             jobId,
-            AlertSeverityCode.Error,
-            AlertKindCode.Manual,
+            AlertSeverity.Error,
+            AlertKind.Manual,
             "isolation",
             "isolation spec",
             "log",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             AlertKey(jobId),
             ct
         );
@@ -516,7 +514,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         var at = DateTime.UtcNow.Date.AddDays(30 + latestVersion).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
         var draft = await calendars.SaveDraftAsync(
             calendar,
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             "{\"kind\":\"explicit-instants\",\"instants\":[\"" + at + "Z\"]}",
             latestVersion,
             ct: ct
@@ -569,7 +567,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             var job = await jobs.EnqueueAsync(request, ct);
             for (
                 var tick = 0;
-                tick < 10 && (await jobs.GetStatusAsync(job, ct))?.Status is not (JobStatusCode.Succeeded or JobStatusCode.Failed);
+                tick < 10 && (await jobs.GetStatusAsync(job, ct))?.Status is not (JobStatus.Succeeded or JobStatus.Failed);
                 tick++
             )
             {
@@ -740,9 +738,9 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             );
         }
         updates.Add(
-            $"UPDATE {Target("tags")} SET tag_value = tag_value WHERE (entity_code = 5 /* EntityCode.Namespace */ AND entity_id = {namespaceId})"
-                + $" OR (entity_code = 3 /* EntityCode.Definition */ AND entity_id IN (SELECT d.definition_id FROM {schema}.definitions d WHERE d.namespace_id = {namespaceId}))"
-                + $" OR (entity_code = 4 /* EntityCode.Job */ AND entity_id IN {ofNamespace})"
+            $"UPDATE {Target("tags")} SET tag_value = tag_value WHERE (entity_code = 5 /* EntityKind.Namespace */ AND entity_id = {namespaceId})"
+                + $" OR (entity_code = 3 /* EntityKind.Definition */ AND entity_id IN (SELECT d.definition_id FROM {schema}.definitions d WHERE d.namespace_id = {namespaceId}))"
+                + $" OR (entity_code = 4 /* EntityKind.Job */ AND entity_id IN {ofNamespace})"
         );
 
         var held = 0;

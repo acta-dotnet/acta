@@ -9,11 +9,11 @@ namespace Acta;
 public sealed class JobFailedException : ActaException
 {
     /// <summary>A job that terminated as <paramref name="terminalStatus"/>.</summary>
-    public JobFailedException(long jobId, JobRef jobRef, JobStatusCode terminalStatus)
+    public JobFailedException(long jobId, JobRef jobRef, JobStatus terminalStatus)
         : this(jobId, jobRef, terminalStatus, failureMessage: null) { }
 
     /// <summary>A job that terminated as <paramref name="terminalStatus"/>, with the message it failed with when known.</summary>
-    internal JobFailedException(long jobId, JobRef jobRef, JobStatusCode terminalStatus, string? failureMessage)
+    internal JobFailedException(long jobId, JobRef jobRef, JobStatus terminalStatus, string? failureMessage)
         : base(
             failureMessage is null
                 ? $"Job {jobRef.Bare} terminated as {terminalStatus}."
@@ -27,5 +27,5 @@ public sealed class JobFailedException : ActaException
 
     public long JobId { get; }
     public JobRef JobRef { get; }
-    public JobStatusCode TerminalStatus { get; }
+    public JobStatus TerminalStatus { get; }
 }

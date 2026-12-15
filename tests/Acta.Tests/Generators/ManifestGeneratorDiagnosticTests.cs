@@ -774,7 +774,7 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Equal(
             $"`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `{interval}`, {count} times a year, and every firing writes "
                 + "events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which events to keep, "
-                + "for example `EventRecording = EventRecordingCode.Failures`.",
+                + "for example `EventRecording = EventRecording.Failures`.",
             warning.GetMessage()
         );
         AssertEmitted(result, "sync");
@@ -820,7 +820,7 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Equal(
             "`[Schedule(\"tick\")]` on `[Job(\"sync\")]` has the cron `*/5 * * * * *`, which can fire more than once a minute, and "
                 + "every firing writes events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which "
-                + "events to keep, for example `EventRecording = EventRecordingCode.Failures`.",
+                + "events to keep, for example `EventRecording = EventRecording.Failures`.",
             Assert.Single(Of(result, "ACTA0108")).GetMessage()
         );
         AssertEmitted(result, "sync");
@@ -846,9 +846,9 @@ public class ManifestGeneratorDiagnosticTests
     // A permanent job reuses one job row, so its events are what a firing adds: stating EventRecording, whatever its value,
     // silences the warning.
     [Theory]
-    [InlineData("[Job(\"sync\", EventRecording = EventRecordingCode.Failures)]")]
-    [InlineData("[Job(\"sync\", EventRecording = EventRecordingCode.Audit)]")]
-    [InlineData("[Job(\"sync\", EventRecording = EventRecordingCode.Audit, ScheduledDelivery = ScheduledDeliveryCode.Permanent)]")]
+    [InlineData("[Job(\"sync\", EventRecording = EventRecording.Failures)]")]
+    [InlineData("[Job(\"sync\", EventRecording = EventRecording.Audit)]")]
+    [InlineData("[Job(\"sync\", EventRecording = EventRecording.Audit, ScheduledDelivery = ScheduledDelivery.Permanent)]")]
     public void A_permanent_job_that_states_its_event_recording_is_silent(string job)
     {
         var result = RunGenerator(FrequentSource(job, "[Schedule(\"tick\", \"PT5S\")]", "[Schedule(\"tock\", \"*/5 * * * * *\")]"));
@@ -862,7 +862,7 @@ public class ManifestGeneratorDiagnosticTests
     {
         var result = RunGenerator(
             FrequentSource(
-                "[Job(\"sync\", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence, EventRecording = EventRecordingCode.Failures)]",
+                "[Job(\"sync\", ScheduledDelivery = ScheduledDelivery.PerOccurrence, EventRecording = EventRecording.Failures)]",
                 "[Schedule(\"tick\", \"PT5S\")]"
             )
         );
@@ -870,7 +870,7 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Equal(
             "`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `PT5S`, 6,307,200 times a year, and every firing makes a new "
                 + "job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, "
-                + "for example `EventRecording = EventRecordingCode.Failures, JobRetention = \"1d\"`.",
+                + "for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`.",
             Assert.Single(Of(result, "ACTA0108")).GetMessage()
         );
         AssertEmitted(result, "sync");
@@ -878,13 +878,13 @@ public class ManifestGeneratorDiagnosticTests
 
     [Theory]
     [InlineData("JobRetention = \"1d\"", 1)]
-    [InlineData("EventRecording = EventRecordingCode.Audit, JobRetention = \"90d\"", 0)]
-    [InlineData("EventRecording = EventRecordingCode.Failures, JobRetention = null", 0)]
+    [InlineData("EventRecording = EventRecording.Audit, JobRetention = \"90d\"", 0)]
+    [InlineData("EventRecording = EventRecording.Failures, JobRetention = null", 0)]
     public void A_per_occurrence_job_is_silent_only_when_it_states_both(string arguments, int warnings)
     {
         var result = RunGenerator(
             FrequentSource(
-                $"[Job(\"sync\", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence, {arguments})]",
+                $"[Job(\"sync\", ScheduledDelivery = ScheduledDelivery.PerOccurrence, {arguments})]",
                 "[Schedule(\"tick\", \"PT5S\", MaxOutstanding = 2)]"
             )
         );
@@ -1187,7 +1187,7 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("[Job(\"huge-iso\", Deadline = \"PT300000000H\")]")]
     [InlineData("[Job(\"huge-iso\", JobRetention = \"PT300000000H\")]")]
     [InlineData(
-        "[Job(\"huge-iso\")] [Schedule(\"tick\", \"0 * * * *\", ExpireAfter = \"PT300000000H\", ExpireAction = ScheduleExpireActionCode.Continue)]"
+        "[Job(\"huge-iso\")] [Schedule(\"tick\", \"0 * * * *\", ExpireAfter = \"PT300000000H\", ExpireAction = ScheduleExpireAction.Continue)]"
     )]
     public void An_iso_duration_too_long_for_a_timespan_errors_ACTA0105_instead_of_crashing(string attributes)
     {
@@ -1209,12 +1209,12 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Theory]
-    [InlineData("Priority = (JobPriorityCode)42")]
-    [InlineData("Priority = JobPriorityCode.Unspecified")]
-    [InlineData("AlertProfile = (AlertProfileCode)42")]
-    [InlineData("AlertProfile = AlertProfileCode.Unspecified")]
-    [InlineData("TenantRequirement = (TenantRequirementCode)42")]
-    [InlineData("TenantRequirement = TenantRequirementCode.Unspecified")]
+    [InlineData("Priority = (JobPriority)42")]
+    [InlineData("Priority = JobPriority.Unspecified")]
+    [InlineData("AlertProfile = (AlertProfile)42")]
+    [InlineData("AlertProfile = AlertProfile.Unspecified")]
+    [InlineData("TenantRequirement = (TenantRequirement)42")]
+    [InlineData("TenantRequirement = TenantRequirement.Unspecified")]
     public void An_undeclarable_policy_value_errors_ACTA0105(string policy)
     {
         var result = RunGenerator(
@@ -1234,8 +1234,8 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Theory]
-    [InlineData("(FiringFailurePolicyCode)42")]
-    [InlineData("FiringFailurePolicyCode.Unspecified")]
+    [InlineData("(FiringFailurePolicy)42")]
+    [InlineData("FiringFailurePolicy.Unspecified")]
     public void An_undeclarable_firing_failure_policy_errors_ACTA0105(string policy)
     {
         var result = RunGenerator(
@@ -1264,7 +1264,7 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("pausing", FiringFailurePolicy = FiringFailurePolicyCode.Pause)]
+                [Job("pausing", FiringFailurePolicy = FiringFailurePolicy.Pause)]
                 public static void Pausing() { }
 
                 [Job("continuing")]
@@ -1275,13 +1275,13 @@ public class ManifestGeneratorDiagnosticTests
 
         Assert.Empty(result.Diagnostics);
         var source = Assert.Single(result.GeneratedTrees).ToString();
-        Assert.Contains("FiringFailurePolicy: global::Acta.FiringFailurePolicyCode.Pause,", source);
-        Assert.Contains("FiringFailurePolicy: global::Acta.FiringFailurePolicyCode.Continue,", source);
+        Assert.Contains("FiringFailurePolicy: global::Acta.FiringFailurePolicy.Pause,", source);
+        Assert.Contains("FiringFailurePolicy: global::Acta.FiringFailurePolicy.Continue,", source);
     }
 
     [Theory]
-    [InlineData("(EventRecordingCode)42")]
-    [InlineData("EventRecordingCode.Unspecified")]
+    [InlineData("(EventRecording)42")]
+    [InlineData("EventRecording.Unspecified")]
     public void An_undeclarable_event_recording_errors_ACTA0105(string level)
     {
         var result = RunGenerator(
@@ -1301,8 +1301,8 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Theory]
-    [InlineData("(ScheduledDeliveryCode)42")]
-    [InlineData("ScheduledDeliveryCode.Unspecified")]
+    [InlineData("(ScheduledDelivery)42")]
+    [InlineData("ScheduledDelivery.Unspecified")]
     public void An_undeclarable_scheduled_delivery_errors_ACTA0105(string delivery)
     {
         var result = RunGenerator(
@@ -1331,7 +1331,7 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("per-occurrence", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
+                [Job("per-occurrence", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
                 public static void PerOccurrence() { }
 
                 [Job("permanent")]
@@ -1342,8 +1342,8 @@ public class ManifestGeneratorDiagnosticTests
 
         Assert.Empty(result.Diagnostics);
         var source = Assert.Single(result.GeneratedTrees).ToString();
-        Assert.Contains("ScheduledDelivery: global::Acta.ScheduledDeliveryCode.PerOccurrence,", source);
-        Assert.Contains("ScheduledDelivery: global::Acta.ScheduledDeliveryCode.Permanent,", source);
+        Assert.Contains("ScheduledDelivery: global::Acta.ScheduledDelivery.PerOccurrence,", source);
+        Assert.Contains("ScheduledDelivery: global::Acta.ScheduledDelivery.Permanent,", source);
     }
 
     [Fact]
@@ -1357,7 +1357,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("good-policy", MaxAttempts = 3, Backoff = "1s..2m x2 ~20%",
-                    ExecutionTimeout = "10m", Priority = JobPriorityCode.High)]
+                    ExecutionTimeout = "10m", Priority = JobPriority.High)]
                 public static void Run() { }
             }
             """
@@ -1494,7 +1494,7 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("[Job(\"no-timeout\", ExecutionTimeout = \"never\")]")]
     [InlineData("[Job(\"no-deadline\", Deadline = \"never\")]")]
     [InlineData(
-        "[Job(\"no-expiry\")] [Schedule(\"tick\", \"0 * * * *\", ExpireAfter = \"never\", ExpireAction = ScheduleExpireActionCode.Continue)]"
+        "[Job(\"no-expiry\")] [Schedule(\"tick\", \"0 * * * *\", ExpireAfter = \"never\", ExpireAction = ScheduleExpireAction.Continue)]"
     )]
     public void Never_is_refused_for_every_duration_but_JobRetention_ACTA0105(string attributes)
     {
@@ -1630,7 +1630,7 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("no-capacity", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
+                [Job("no-capacity", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
                 [Schedule("tick", "0 * * * *", MaxOutstanding = {{maxOutstanding}})]
                 public static void Run() { }
             }
@@ -1642,8 +1642,8 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Theory]
-    [InlineData("(ScheduleFullBehaviorCode)42")]
-    [InlineData("ScheduleFullBehaviorCode.Unspecified")]
+    [InlineData("(ScheduleFullBehavior)42")]
+    [InlineData("ScheduleFullBehavior.Unspecified")]
     public void An_undeclarable_full_behavior_errors_ACTA0124(string behavior)
     {
         var result = RunGenerator(
@@ -1653,7 +1653,7 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("bad-full-behavior", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
+                [Job("bad-full-behavior", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
                 [Schedule("tick", "0 * * * *", FullBehavior = {{behavior}})]
                 public static void Run() { }
             }
@@ -1665,7 +1665,7 @@ public class ManifestGeneratorDiagnosticTests
 
     [Theory]
     [InlineData("")]
-    [InlineData(", ScheduledDelivery = ScheduledDeliveryCode.Permanent")]
+    [InlineData(", ScheduledDelivery = ScheduledDelivery.Permanent")]
     public void Max_outstanding_above_one_on_a_permanent_definition_errors_ACTA0125(string delivery)
     {
         var result = RunGenerator(
@@ -1696,8 +1696,8 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("per-occurrence", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-                [Schedule("tick", "0 * * * *", MaxOutstanding = 3, FullBehavior = ScheduleFullBehaviorCode.Skip)]
+                [Job("per-occurrence", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
+                [Schedule("tick", "0 * * * *", MaxOutstanding = 3, FullBehavior = ScheduleFullBehavior.Skip)]
                 public static void PerOccurrence() { }
 
                 [Job("permanent")]
@@ -1710,9 +1710,9 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Empty(result.Diagnostics);
         var source = Assert.Single(result.GeneratedTrees).ToString();
         Assert.Contains("MaxOutstanding: 3,", source);
-        Assert.Contains("FullBehavior: global::Acta.ScheduleFullBehaviorCode.Skip,", source);
+        Assert.Contains("FullBehavior: global::Acta.ScheduleFullBehavior.Skip,", source);
         Assert.Contains("MaxOutstanding: 1,", source);
-        Assert.Contains("FullBehavior: global::Acta.ScheduleFullBehaviorCode.Wait,", source);
+        Assert.Contains("FullBehavior: global::Acta.ScheduleFullBehavior.Wait,", source);
     }
 
     // ACTA0124 for the misfire strategy; ACTA0126: an expiration is an ExpireAfter and an ExpireAction together, or neither
@@ -1729,20 +1729,20 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("catch-up", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-                [Schedule("tick", "0 * * * *", MisfireStrategy = MisfireStrategyCode.{{strategy}})]
+                [Job("catch-up", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
+                [Schedule("tick", "0 * * * *", MisfireStrategy = MisfireStrategy.{{strategy}})]
                 public static void Run() { }
             }
             """
         );
 
         Assert.Empty(result.Diagnostics);
-        Assert.Contains($"MisfireStrategy: global::Acta.MisfireStrategyCode.{strategy},", Assert.Single(result.GeneratedTrees).ToString());
+        Assert.Contains($"MisfireStrategy: global::Acta.MisfireStrategy.{strategy},", Assert.Single(result.GeneratedTrees).ToString());
     }
 
     [Theory]
-    [InlineData("(MisfireStrategyCode)42")]
-    [InlineData("MisfireStrategyCode.Unspecified")]
+    [InlineData("(MisfireStrategy)42")]
+    [InlineData("MisfireStrategy.Unspecified")]
     public void An_undeclarable_misfire_strategy_errors_ACTA0124(string strategy)
     {
         var result = RunGenerator(
@@ -1772,8 +1772,8 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("expiring", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-                [Schedule("tick", "0 * * * *", ExpireAfter = "1h", ExpireAction = ScheduleExpireActionCode.Continue)]
+                [Job("expiring", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
+                [Schedule("tick", "0 * * * *", ExpireAfter = "1h", ExpireAction = ScheduleExpireAction.Continue)]
                 public static void Expiring() { }
 
                 [Job("lasting")]
@@ -1786,16 +1786,16 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Empty(result.Diagnostics);
         var source = Assert.Single(result.GeneratedTrees).ToString();
         Assert.Contains("ExpireAfterSeconds: 3600,", source);
-        Assert.Contains("ExpireAction: global::Acta.ScheduleExpireActionCode.Continue,", source);
+        Assert.Contains("ExpireAction: global::Acta.ScheduleExpireAction.Continue,", source);
         Assert.Contains("ExpireAfterSeconds: null,", source);
-        Assert.Contains("ExpireAction: global::Acta.ScheduleExpireActionCode.Unspecified,", source);
+        Assert.Contains("ExpireAction: global::Acta.ScheduleExpireAction.Unspecified,", source);
     }
 
     [Theory]
     [InlineData("ExpireAfter = \"1h\"")]
-    [InlineData("ExpireAction = ScheduleExpireActionCode.Pause")]
-    [InlineData("ExpireAfter = \"0s\", ExpireAction = ScheduleExpireActionCode.Continue")]
-    [InlineData("ExpireAfter = \"PT1H\", ExpireAction = (ScheduleExpireActionCode)42")]
+    [InlineData("ExpireAction = ScheduleExpireAction.Pause")]
+    [InlineData("ExpireAfter = \"0s\", ExpireAction = ScheduleExpireAction.Continue")]
+    [InlineData("ExpireAfter = \"PT1H\", ExpireAction = (ScheduleExpireAction)42")]
     public void A_partial_or_out_of_range_expiration_errors_ACTA0126(string expiration)
     {
         var result = RunGenerator(
@@ -1826,7 +1826,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("expiring")]
-                [Schedule("tick", "0 * * * *", ExpireAfter = "soon", ExpireAction = ScheduleExpireActionCode.Continue)]
+                [Schedule("tick", "0 * * * *", ExpireAfter = "soon", ExpireAction = ScheduleExpireAction.Continue)]
                 public static void Run() { }
             }
             """
@@ -1862,7 +1862,7 @@ public class ManifestGeneratorDiagnosticTests
         AssertCompilesCleanly(compilation);
         var source = Assert.Single(result.GeneratedTrees).ToString();
         Assert.Contains("Expression: \"pay-days\",", source);
-        Assert.Contains("ExpressionKind: global::Acta.ScheduleExpressionKindCode.Calendar,", source);
+        Assert.Contains("ExpressionKind: global::Acta.ScheduleExpressionKind.Calendar,", source);
         Assert.Contains("AvailabilityCalendarName: null)", source);
         Assert.DoesNotContain("Origin:", source);
         Assert.DoesNotContain("Version:", source);
@@ -1890,7 +1890,7 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Empty(result.Diagnostics);
         AssertCompilesCleanly(compilation);
         var source = Assert.Single(result.GeneratedTrees).ToString();
-        Assert.Contains("ExpressionKind: global::Acta.ScheduleExpressionKindCode.Cron,", source);
+        Assert.Contains("ExpressionKind: global::Acta.ScheduleExpressionKind.Cron,", source);
         Assert.Contains("AvailabilityCalendarName: \"office-hours\")", source);
     }
 
@@ -2694,8 +2694,8 @@ public class ManifestGeneratorDiagnosticTests
         );
 
         var manifest = Assert.Single(result.GeneratedTrees).ToString();
-        Assert.Contains("MisfireStrategy: global::Acta.MisfireStrategyCode.Skip", manifest);
-        Assert.DoesNotContain("MisfireStrategyCode.CatchUpOnce", manifest);
+        Assert.Contains("MisfireStrategy: global::Acta.MisfireStrategy.Skip", manifest);
+        Assert.DoesNotContain("MisfireStrategy.CatchUpOnce", manifest);
     }
 
     [Fact]
@@ -2730,14 +2730,14 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("catch-up-job")]
-                [Schedule("nightly", "0 0 * * *", MisfireStrategy = MisfireStrategyCode.CatchUpOnce)]
+                [Schedule("nightly", "0 0 * * *", MisfireStrategy = MisfireStrategy.CatchUpOnce)]
                 public static void Run() { }
             }
             """
         );
 
         var manifest = Assert.Single(result.GeneratedTrees).ToString();
-        Assert.Contains("MisfireStrategy: global::Acta.MisfireStrategyCode.CatchUpOnce", manifest);
+        Assert.Contains("MisfireStrategy: global::Acta.MisfireStrategy.CatchUpOnce", manifest);
     }
 
     // Deadline policy: [Job] Deadline and DeadlineBehavior flow through to the emitted descriptor
@@ -2752,7 +2752,7 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("deadline-gen-probe", Deadline = "5h", DeadlineBehavior = DeadlineBehaviorCode.Advisory)]
+                [Job("deadline-gen-probe", Deadline = "5h", DeadlineBehavior = DeadlineBehavior.Advisory)]
                 public static void Run() { }
             }
             """
@@ -2761,7 +2761,7 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Empty(result.Diagnostics);
         var manifest = Assert.Single(result.GeneratedTrees).ToString();
         Assert.Contains("DeadlineSeconds = 18000,", manifest);
-        Assert.Contains("DeadlineBehavior = (global::Acta.DeadlineBehaviorCode)20,", manifest);
+        Assert.Contains("DeadlineBehavior = (global::Acta.DeadlineBehavior)20,", manifest);
     }
 
     [Fact]

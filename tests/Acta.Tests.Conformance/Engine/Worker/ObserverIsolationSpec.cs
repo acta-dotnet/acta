@@ -69,7 +69,7 @@ public sealed class ObserverIsolationSpec : ActaRuntimeTestBase<ConformanceFixtu
                 ct
             );
             await SpecWaits.UntilAsync(
-                async () => (await ReadJobAsync(job.JobId, ct)).Status == JobStatusCode.Succeeded,
+                async () => (await ReadJobAsync(job.JobId, ct)).Status == JobStatus.Succeeded,
                 "the worker made no progress in time",
                 ct
             );

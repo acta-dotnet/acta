@@ -37,7 +37,7 @@ public sealed class RegisterDefinitionsRetentionSpec : ActaRuntimeTestBase<Confo
         )!.JobRetentionSeconds;
 
     /// <summary>Runs <paramref name="land"/> between two database-clock reads and asserts the job's stamp lies <paramref name="retention"/> past them.</summary>
-    private async Task AssertLandsAsync(long jobId, TimeSpan retention, JobStatusCode status, Func<Task> land, CancellationToken ct)
+    private async Task AssertLandsAsync(long jobId, TimeSpan retention, JobStatus status, Func<Task> land, CancellationToken ct)
     {
         var before = await NowAsync(ct);
         await land();
@@ -63,7 +63,7 @@ public sealed class RegisterDefinitionsRetentionSpec : ActaRuntimeTestBase<Confo
         await AssertLandsAsync(
             enqueued.JobId,
             Knob,
-            JobStatusCode.Succeeded,
+            JobStatus.Succeeded,
             async () => Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct)),
             ct
         );
@@ -96,10 +96,10 @@ public sealed class RegisterDefinitionsRetentionSpec : ActaRuntimeTestBase<Confo
             TimeSpan.FromSeconds(int.MaxValue),
             landing switch
             {
-                "worker" or "worker, laned" => JobStatusCode.Succeeded,
+                "worker" or "worker, laned" => JobStatus.Succeeded,
                 // One attempt, so the reclaim of its lapsed lease fails the job.
-                "reclaim" => JobStatusCode.Failed,
-                _ => JobStatusCode.Cancelled,
+                "reclaim" => JobStatus.Failed,
+                _ => JobStatus.Cancelled,
             },
             async () =>
             {

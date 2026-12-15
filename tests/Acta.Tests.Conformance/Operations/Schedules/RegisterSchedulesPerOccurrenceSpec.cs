@@ -30,26 +30,26 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         var defId = await CreateDefinitionAsync(jobName, ct);
         var cursor = FloorSeconds(DateTime.UtcNow.AddHours(6));
 
-        var slots = await RegisterAsync(defId, [Slot("only", cursor, 3, ScheduleFullBehaviorCode.Skip)], ct);
+        var slots = await RegisterAsync(defId, [Slot("only", cursor, 3, ScheduleFullBehavior.Skip)], ct);
 
         Assert.DoesNotContain(defId, slots.Keys);
         Assert.Null(await ScheduleTestOps.TrySlotIdAsync(Db, TestNamespaceId, jobName, ct));
         var (config, state) = await ScheduleAsync(defId, "only", ct);
         Assert.Null(config.JobId);
         Assert.Equal(3, config.MaxOutstanding);
-        Assert.Equal(ScheduleFullBehaviorCode.Skip, config.FullBehavior);
+        Assert.Equal(ScheduleFullBehavior.Skip, config.FullBehavior);
         Assert.Equal(0, state.OutstandingCount);
         Assert.Equal(cursor, state.NextOccurrenceAtUtc);
 
         // A changed capacity registers in place, and a schedule the next start drops is orphaned through its definition.
-        await RegisterAsync(defId, [Slot("only", cursor, 5, ScheduleFullBehaviorCode.Wait), Slot("other", cursor)], ct);
+        await RegisterAsync(defId, [Slot("only", cursor, 5, ScheduleFullBehavior.Wait), Slot("other", cursor)], ct);
         (config, _) = await ScheduleAsync(defId, "only", ct);
         Assert.Equal(5, config.MaxOutstanding);
-        Assert.Equal(ScheduleFullBehaviorCode.Wait, config.FullBehavior);
+        Assert.Equal(ScheduleFullBehavior.Wait, config.FullBehavior);
 
         await RegisterAsync(defId, [Slot("other", cursor)], ct);
         (config, state) = await ScheduleAsync(defId, "only", ct);
-        Assert.Equal(ScheduleStatusCode.Orphaned, config.Status);
+        Assert.Equal(ScheduleStatus.Orphaned, config.Status);
         Assert.Null(state.NextOccurrenceAtUtc);
         Assert.Null((await ScheduleAsync(defId, "other", ct)).Config.JobId);
     }
@@ -64,28 +64,28 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         var defId = await CreateDefinitionAsync(jobName, ct);
         var expiring = Slot("only", FloorSeconds(DateTime.UtcNow.AddHours(6))) with
         {
-            MisfireStrategy = MisfireStrategyCode.CatchUpAll,
+            MisfireStrategy = MisfireStrategy.CatchUpAll,
             ExpireAfterSeconds = 3600,
-            ExpireAction = ScheduleExpireActionCode.Continue,
+            ExpireAction = ScheduleExpireAction.Continue,
         };
 
         await RegisterAsync(defId, [expiring], ct);
         var (config, _) = await ScheduleAsync(defId, "only", ct);
-        Assert.Equal(MisfireStrategyCode.CatchUpAll, config.MisfireStrategy);
+        Assert.Equal(MisfireStrategy.CatchUpAll, config.MisfireStrategy);
         Assert.Equal(3600, config.ExpireAfterSeconds);
-        Assert.Equal(ScheduleExpireActionCode.Continue, config.ExpireAction);
+        Assert.Equal(ScheduleExpireAction.Continue, config.ExpireAction);
 
         // Registering the same plan again writes nothing.
         await RegisterAsync(defId, [expiring], ct);
         Assert.Equal(config.Version, (await ScheduleAsync(defId, "only", ct)).Config.Version);
 
-        var paused = expiring with { ExpireAfterSeconds = 60, ExpireAction = ScheduleExpireActionCode.Pause };
+        var paused = expiring with { ExpireAfterSeconds = 60, ExpireAction = ScheduleExpireAction.Pause };
         await RegisterAsync(defId, [paused], ct);
         var (changed, _) = await ScheduleAsync(defId, "only", ct);
         Assert.Equal(config.Id, changed.Id);
         Assert.Equal(config.Version + 1, changed.Version);
         Assert.Equal(60, changed.ExpireAfterSeconds);
-        Assert.Equal(ScheduleExpireActionCode.Pause, changed.ExpireAction);
+        Assert.Equal(ScheduleExpireAction.Pause, changed.ExpireAction);
 
         await RegisterAsync(defId, [expiring with { ExpireAfterSeconds = null, ExpireAction = null }], ct);
         (changed, _) = await ScheduleAsync(defId, "only", ct);
@@ -123,9 +123,9 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         Assert.Null((await ScheduleAsync(defId, "only", ct)).State.NextOccurrenceAtUtc);
         await RegisterAsync(defId, [retimed, Slot("other", planned)], ct);
         var (back, state) = await ScheduleAsync(defId, "only", ct);
-        Assert.Equal(ScheduleStatusCode.Active, back.Status);
+        Assert.Equal(ScheduleStatus.Active, back.Status);
         Assert.Equal(planned, state.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, state.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, state.EvaluationStatus);
     }
 
     [Fact(DisplayName = "A plan copied before the last occurrence was admitted never writes it back over the exhausted cursor")]
@@ -148,7 +148,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
                         {
                             NextOccurrenceAtUtc = null,
                             NextEvaluationAtUtc = null,
-                            EvaluationStatus = ScheduleEvaluationStatusCode.Exhausted,
+                            EvaluationStatus = ScheduleEvaluationStatus.Exhausted,
                         },
                     ct
                 )
@@ -164,7 +164,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         Assert.Equal("described", same.Description);
         Assert.Null(state.NextOccurrenceAtUtc);
         Assert.Null(state.NextEvaluationAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, state.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Exhausted, state.EvaluationStatus);
     }
 
     [Fact(
@@ -188,7 +188,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
                         new ScheduleStateEntity
                         {
                             NextEvaluationAtUtc = null,
-                            EvaluationStatus = ScheduleEvaluationStatusCode.WaitingForCapacity,
+                            EvaluationStatus = ScheduleEvaluationStatus.WaitingForCapacity,
                             OutstandingCount = 1,
                         },
                     ct
@@ -198,12 +198,12 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         await RegisterAsync(defId, [Slot("only", cursor) with { Description = "described" }], ct);
         var (_, state) = await ScheduleAsync(defId, "only", ct);
         Assert.Null(state.NextEvaluationAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.WaitingForCapacity, state.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.WaitingForCapacity, state.EvaluationStatus);
 
         await RegisterAsync(defId, [Slot("only", cursor, maxOutstanding: 2)], ct);
         (_, state) = await ScheduleAsync(defId, "only", ct);
         Assert.NotNull(state.NextEvaluationAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, state.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, state.EvaluationStatus);
         Assert.Equal(cursor, state.NextOccurrenceAtUtc);
         Assert.Equal(1, state.OutstandingCount);
     }
@@ -211,14 +211,14 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
     [Theory(
         DisplayName = "A declaration that changes the expiry wakes a schedule parked under the old one, cursor kept; one an operator paused stays asleep"
     )]
-    [InlineData(ScheduleEvaluationStatusCode.WaitingForCapacity)]
-    [InlineData(ScheduleEvaluationStatusCode.JobUnavailable)]
-    public async Task A_changed_expiry_wakes_a_parked_schedule(ScheduleEvaluationStatusCode parked)
+    [InlineData(ScheduleEvaluationStatus.WaitingForCapacity)]
+    [InlineData(ScheduleEvaluationStatus.JobUnavailable)]
+    public async Task A_changed_expiry_wakes_a_parked_schedule(ScheduleEvaluationStatus parked)
     {
         var ct = TestContext.Current.CancellationToken;
         var defId = await CreateDefinitionAsync(Unique("roots"), ct);
         var cursor = FloorSeconds(DateTime.UtcNow.AddMinutes(-5));
-        var hourly = Slot("timed", cursor) with { ExpireAfterSeconds = 3600, ExpireAction = ScheduleExpireActionCode.Pause };
+        var hourly = Slot("timed", cursor) with { ExpireAfterSeconds = 3600, ExpireAction = ScheduleExpireAction.Pause };
         await RegisterAsync(defId, [Slot("plain", cursor), hourly, Slot("held", cursor)], ct);
 
         // Parked with nothing to wake it, parked with the wake its hour-long expiry set, and parked under an operator's pause.
@@ -230,7 +230,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
             1,
             await Db.From<ScheduleEntity>()
                 .Where(s => s.Id == held)
-                .UpdateOnlyAsync(() => new ScheduleEntity { Status = ScheduleStatusCode.Paused }, ct)
+                .UpdateOnlyAsync(() => new ScheduleEntity { Status = ScheduleStatus.Paused }, ct)
         );
         var before = (await ScheduleAsync(defId, "held", ct)).State.Version;
 
@@ -238,13 +238,13 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         await RegisterAsync(defId, [Slot("plain", cursor), hourly, Slot("held", cursor)], ct);
         Assert.Null((await ScheduleAsync(defId, "plain", ct)).State.NextEvaluationAtUtc);
 
-        var minute = Slot("plain", cursor) with { ExpireAfterSeconds = 60, ExpireAction = ScheduleExpireActionCode.Pause };
+        var minute = Slot("plain", cursor) with { ExpireAfterSeconds = 60, ExpireAction = ScheduleExpireAction.Pause };
         await RegisterAsync(defId, [minute, hourly with { ExpireAfterSeconds = 60 }, minute with { ScheduleName = "held" }], ct);
 
         foreach (var name in new[] { "plain", "timed" })
         {
             var (_, woken) = await ScheduleAsync(defId, name, ct);
-            Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, woken.EvaluationStatus);
+            Assert.Equal(ScheduleEvaluationStatus.Scheduled, woken.EvaluationStatus);
             Assert.NotNull(woken.NextEvaluationAtUtc);
             Assert.True(woken.NextEvaluationAtUtc < cursor.AddHours(1), $"{name} kept a wake an hour past its cursor.");
             Assert.Equal(cursor, woken.NextOccurrenceAtUtc);
@@ -253,7 +253,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
 
         var (config, asleep) = await ScheduleAsync(defId, "held", ct);
         Assert.Equal(60, config.ExpireAfterSeconds);
-        Assert.Equal(ScheduleStatusCode.Paused, config.Status);
+        Assert.Equal(ScheduleStatus.Paused, config.Status);
         Assert.Equal(parked, asleep.EvaluationStatus);
         Assert.Null(asleep.NextEvaluationAtUtc);
         Assert.Equal(before, asleep.Version);
@@ -327,9 +327,9 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         Assert.Null(target.JobId);
 
         Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(lookup, reasonMessage: "hold", ct: ct)).Action);
-        Assert.Equal(ScheduleStatusCode.Paused, (await ScheduleAsync(defId, "only", ct)).Config.Status);
+        Assert.Equal(ScheduleStatus.Paused, (await ScheduleAsync(defId, "only", ct)).Config.Status);
         Assert.Equal(ControlAction.Applied, (await Schedules.ResumeAsync(lookup, ct: ct)).Action);
-        Assert.Equal(ScheduleStatusCode.Active, (await ScheduleAsync(defId, "only", ct)).Config.Status);
+        Assert.Equal(ScheduleStatus.Active, (await ScheduleAsync(defId, "only", ct)).Config.Status);
         Assert.Equal(ControlAction.Applied, (await Schedules.TriggerAsync(lookup, ct: ct)).Action);
         var root = Assert.Single(await Db.From<JobEntity>().Where(j => j.ScheduleId == config.Id).ToListAsync(ct));
         Assert.StartsWith("sys.manual.", root.IdempotencyKey, StringComparison.Ordinal);
@@ -338,7 +338,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         long definitionEntityId = defId;
         var audited = (
             await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Definition && e.EntityId == definitionEntityId)
+                .Where(e => e.EntityKind == EntityKind.Definition && e.EntityId == definitionEntityId)
                 .ToListAsync(ct)
         )
             .Where(e => e.EventCode is EventCode.SchedulePaused or EventCode.ScheduleResumed or EventCode.ScheduleTriggered)
@@ -363,7 +363,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
             Schedules: schedules
         );
 
@@ -382,9 +382,8 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         string name,
         DateTime cursor,
         int maxOutstanding = 1,
-        ScheduleFullBehaviorCode fullBehavior = ScheduleFullBehaviorCode.Wait
-    ) =>
-        new(name, Cron5, null, MisfireStrategyCode.Skip, ScheduleExpressionKindCode.Cron, null, cursor, null, maxOutstanding, fullBehavior);
+        ScheduleFullBehavior fullBehavior = ScheduleFullBehavior.Wait
+    ) => new(name, Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor, null, maxOutstanding, fullBehavior);
 
     private static JobDescriptor Def(string name) =>
         new(
@@ -395,12 +394,12 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

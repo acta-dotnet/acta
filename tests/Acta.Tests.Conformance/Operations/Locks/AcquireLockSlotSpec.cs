@@ -37,8 +37,8 @@ public sealed class AcquireLockSlotSpec : ActaStorageTestBase<ConformanceFixture
             (await locks.AcquireLockSlotAsync(TestNamespaceId, key, limit: 3, TimeSpan.FromSeconds(60), ownerJobId: -2, ct)).Token
         );
 
-        Assert.Equal((LockKindCode.Concurrency, key, 0L), (first.Kind, first.Key, first.Slot));
-        Assert.Equal((LockKindCode.Concurrency, key, 1L), (second.Kind, second.Key, second.Slot));
+        Assert.Equal((LockKind.Concurrency, key, 0L), (first.Kind, first.Key, first.Slot));
+        Assert.Equal((LockKind.Concurrency, key, 1L), (second.Kind, second.Key, second.Slot));
         var row = await ReadOneAsync(key, first.Slot, ct);
         Assert.Equal(-1L, row.JobId);
         Assert.Equal(first.HoldToken, row.HoldToken);
@@ -139,7 +139,7 @@ public sealed class AcquireLockSlotSpec : ActaStorageTestBase<ConformanceFixture
     {
         var ns = TestNamespaceId;
         return Db.From<Acta.LockEntity>()
-            .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Concurrency && l.Key == key && l.Slot == slot)
+            .Where(l => l.NamespaceId == ns && l.Kind == LockKind.Concurrency && l.Key == key && l.Slot == slot)
             .SingleOrDefaultAsync(ct);
     }
 

@@ -41,8 +41,8 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
             )
         );
         await Assert.ThrowsAsync<InvalidOperationException>(() => new OutboxSignalApplier(SourceStore, crashing).ApplyAsync(slotJobId, ct));
-        Assert.Equal((byte)OutboxStatusCode.Pending, (await Fixture.ReadOutboxRowAsync(SourceTable, first.JobRef)).StatusCode);
-        Assert.Equal((byte)OutboxStatusCode.Pending, (await Fixture.ReadOutboxRowAsync(SourceTable, second.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(SourceTable, first.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(SourceTable, second.JobRef)).StatusCode);
 
         var later = EchoRow(Unique("replay-later"), status: 90, failureCount: 5);
         await Fixture.SeedOutboxRowAsync(SourceTable, later);
@@ -50,7 +50,7 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
         Assert.Equal((2, 0), await new OutboxSignalApplier(SourceStore, signals).ApplyAsync(slotJobId, ct));
 
         Assert.Null(await signals.GetOutboxSignalAsync(slotJobId, OutboxSignalNames.Requeue, ct));
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, later.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, later.JobRef)).StatusCode);
         var evidence = Assert.Single(await SlotEventsAsync(slotJobId, ct));
         Assert.StartsWith("2 row(s): [", evidence.EventMessage, StringComparison.Ordinal);
         Assert.Contains(new JobRef(first.JobRef).ToString(), evidence.EventMessage, StringComparison.Ordinal);
@@ -85,7 +85,7 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
         Assert.Equal((0, 1), await new OutboxSignalApplier(SourceStore, signals).ApplyAsync(slotJobId, ct));
         var evidence = Assert.Single(await SlotEventsAsync(slotJobId, ct));
         Assert.Equal($"first row - 1 row(s): [{new JobRef(first.JobRef)}]", evidence.EventMessage);
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, second.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, second.JobRef)).StatusCode);
     }
 
     [Fact(DisplayName = "A stale command no pass has planned is replaced by a newer one")]
@@ -120,7 +120,7 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
         Assert.Equal((0, 0), await new OutboxSignalApplier(SourceStore, signals).ApplyAsync(slotJobId, ct));
 
         Assert.Null(await signals.GetOutboxSignalAsync(slotJobId, OutboxSignalNames.Requeue, ct));
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, row.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, row.JobRef)).StatusCode);
         Assert.Equal("Malformed operator command discarded unapplied.", Assert.Single(await SlotEventsAsync(slotJobId, ct)).EventMessage);
     }
 
@@ -156,12 +156,12 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
         release.SetResult();
         Assert.Equal((0, 0), await stale);
 
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, later.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, later.JobRef)).StatusCode);
         Assert.Single(await SlotEventsAsync(slotJobId, ct));
     }
 
     private async Task<IReadOnlyList<EventEntity>> SlotEventsAsync(long slotJobId, CancellationToken ct) =>
-        await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == slotJobId).ToListAsync(ct);
+        await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == slotJobId).ToListAsync(ct);
 
     // Admits a new command as an operator's park does, with every pending command past the worker-dead window.
     private Task<ParkOutboxSignalResponse> AdmitAsync(

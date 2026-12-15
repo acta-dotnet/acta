@@ -6,7 +6,7 @@ SELECT
     failure_count, failure_message AS last_error, created_at_utc
 FROM {{table_ref}}
 WHERE
-    outbox_status_code = 90 /* OutboxStatusCode.Quarantined */
+    outbox_status_code = 90 /* OutboxStatus.Quarantined */
     AND (@p_after_job_ref IS NULL OR lower(replace(job_ref, '-', '')) > lower(replace(@p_after_job_ref, '-', '')))
 /* The dashless lower-case form on both order and cursor: a producer may stage an id in either case, with or
    without its dashes, and the raw text would interleave those spellings. */

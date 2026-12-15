@@ -9,13 +9,7 @@ namespace Acta.Tests.Conformance.Testing;
 /// </summary>
 internal static class CheckpointExecutionStaging
 {
-    public static async Task CreditAsync(
-        IDbSession db,
-        long jobId,
-        CheckpointKindCode kind,
-        CancellationToken ct,
-        long executionNumber = 1
-    ) =>
+    public static async Task CreditAsync(IDbSession db, long jobId, CheckpointKind kind, CancellationToken ct, long executionNumber = 1) =>
         Assert.True(
             await db.From<CheckpointEntity>()
                 .Where(c => c.JobId == jobId && c.Kind == kind)

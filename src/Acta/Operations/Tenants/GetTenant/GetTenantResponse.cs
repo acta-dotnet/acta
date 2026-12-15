@@ -19,7 +19,7 @@ public sealed class GetTenantResponse
     public string? Description { get; init; }
 
     /// <summary>The tenant's status.</summary>
-    public TenantStatusCode Status { get; init; }
+    public TenantStatus Status { get; init; }
 
     /// <summary>When the row was created, in UTC.</summary>
     public DateTime CreatedAtUtc { get; init; }
@@ -35,7 +35,7 @@ public sealed class GetTenantResponse
         string TenantName,
         string? DisplayName,
         string? Description,
-        TenantStatusCode Status,
+        TenantStatus Status,
         DateTime CreatedAtUtc,
         DateTime ModifiedAtUtc,
         long Version

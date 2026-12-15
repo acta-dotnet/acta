@@ -99,7 +99,7 @@ BEGIN TRY
             INNER JOIN {{schema}}.jobs rj WITH (FORCESEEK) ON rj.job_id = l.lineage_root_job_id
             WHERE
                 l.lineage_root_job_id IS NOT NULL
-                AND rj.job_kind_code <> 20 /* JobKindCode.Permanent */
+                AND rj.job_kind_code <> 20 /* JobKind.Permanent */
                 AND NOT EXISTS (
                     SELECT 1
                     FROM @ancestors seen
@@ -113,10 +113,10 @@ BEGIN TRY
                 INNER JOIN {{schema}}.jobs_state ar WITH (FORCESEEK) ON ar.job_id = a.ancestor_job_id
                 WHERE
                     a.candidate_job_id = l.job_id
-                    AND (a.is_direct = 1 OR a.job_kind_code <> 20 /* JobKindCode.Permanent */)
+                    AND (a.is_direct = 1 OR a.job_kind_code <> 20 /* JobKind.Permanent */)
                     AND (
                         ar.job_status_code NOT IN (
-                            100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                            100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
                         )
                         OR ar.retention_until_utc IS NULL
                         OR ar.retention_until_utc >= @cutoff_utc
@@ -133,7 +133,7 @@ BEGIN TRY
     INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, READPAST, FORCESEEK) ON r.job_id = k.job_id
     INNER JOIN {{schema}}.jobs j WITH (UPDLOCK, READPAST, FORCESEEK) ON j.job_id = r.job_id
     WHERE
-        r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+        r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         AND r.retention_until_utc IS NOT NULL
         AND r.retention_until_utc < @cutoff_utc
         -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still
@@ -152,7 +152,7 @@ BEGIN TRY
             WHERE
                 s.job_id = j.job_id
                 AND s.job_id IS NOT NULL
-                AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
         )
     OPTION (FORCE ORDER, LOOP JOIN);
 
@@ -169,14 +169,14 @@ BEGIN TRY
         SELECT a.job_id
         FROM @alert_seen s
         INNER JOIN {{schema}}.alerts a WITH (FORCESEEK (pk_alerts (alert_id))) ON a.alert_id = s.alert_id
-        WHERE a.delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */)
+        WHERE a.delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
     );
 
     -- Each delete below seeks its rows by job id: an unhinted plan can scan
     -- the whole child table under update locks
     -- (docs/sql-internals.md, "Foreign keys in set-based writes").
     DELETE t FROM {{schema}}.tags t WITH (FORCESEEK (pk_tags (entity_code, entity_id)))
-    INNER JOIN @job_del d ON t.entity_code = 4 /* EntityCode.Job */ AND t.entity_id = d.job_id;
+    INNER JOIN @job_del d ON t.entity_code = 4 /* EntityKind.Job */ AND t.entity_id = d.job_id;
 
     /* The jobs' settled alerts go with them, so no alert outlives its job: the held job rows let none join since the ids
        were read. Each identity row is locked before its row (docs/sql-internals.md, "Alert lock order"), and the delete

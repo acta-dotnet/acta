@@ -35,11 +35,11 @@ internal sealed class PauseJobHandler(GetJobIdHandler getJobId, IDbSession sessi
 internal sealed class PauseJobRow
 {
     public readonly ControlAction Action;
-    public readonly JobStatusCode? Status;
+    public readonly JobStatus? Status;
     public readonly long? Version;
     public readonly bool LanePromoted;
 
-    public PauseJobRow(ControlAction Action, JobStatusCode? Status, long? Version, bool LanePromoted)
+    public PauseJobRow(ControlAction Action, JobStatus? Status, long? Version, bool LanePromoted)
     {
         this.Action = Action;
         this.Status = Status;

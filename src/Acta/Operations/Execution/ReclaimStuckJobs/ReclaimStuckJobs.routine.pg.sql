@@ -67,14 +67,14 @@ BEGIN
                     m.lane_id = w.lane_id
                     AND m.lane_id IS NOT NULL
                     AND m.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                     )
                 ORDER BY m.lane_position
                 LIMIT 1
             ) h
             WHERE
-                h.job_status_code = 15 /* JobStatusCode.Blocked */
+                h.job_status_code = 15 /* JobStatus.Blocked */
                 AND NOT EXISTS (
                     SELECT 1
                     FROM {{schema}}.jobs_state o
@@ -82,8 +82,8 @@ BEGIN
                         o.lane_id = w.lane_id
                         AND o.lane_id IS NOT NULL
                         AND o.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                            50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                            50 /* JobStatus.Executing */
                         )
                 )
             ORDER BY w.ord
@@ -101,7 +101,7 @@ BEGIN
         SELECT r.job_id, r.leased_by_worker_id AS worker_id
         FROM {{schema}}.jobs_state r
         WHERE
-            r.job_status_code = 50 /* JobStatusCode.Executing */
+            r.job_status_code = 50 /* JobStatus.Executing */
             -- ix_jobs_state_worker_inflight's filter restated: a partial index serves only a query that states it.
             AND r.leased_by_worker_id IS NOT NULL
             AND r.lease_expires_at_utc < now()
@@ -162,7 +162,7 @@ BEGIN
             FROM {{schema}}.jobs_state r
             WHERE
                 r.job_id = ANY (v_batch)
-                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.lease_expires_at_utc < now()
                 AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
         )
@@ -186,13 +186,13 @@ BEGIN
                 m.lane_id = v_lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
             LIMIT 1;
 
-            EXIT WHEN v_head_status IS DISTINCT FROM 15 /* JobStatusCode.Blocked */;
+            EXIT WHEN v_head_status IS DISTINCT FROM 15 /* JobStatus.Blocked */;
             EXIT WHEN EXISTS (
                 SELECT 1
                 FROM {{schema}}.jobs_state o
@@ -200,20 +200,20 @@ BEGIN
                     o.lane_id = v_lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
             );
 
             UPDATE {{schema}}.jobs_state pr
             SET
-                job_status_code = 10 /* JobStatusCode.Ready */,
+                job_status_code = 10 /* JobStatus.Ready */,
                 next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
                 modified_at_utc = now(),
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id
-                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */
+                AND pr.job_status_code = 15 /* JobStatus.Blocked */
             RETURNING pr.job_id AS promoted_job_id INTO v_promoted_id;
 
             IF v_promoted_id IS NOT NULL THEN
@@ -240,7 +240,7 @@ BEGIN
         20 /* EventCode.JobResumed */,
         now(),
         j.namespace_id,
-        4 /* EntityCode.Job */,
+        4 /* EntityKind.Job */,
         j.job_id,
         j.definition_id,
         j.tenant_id,
@@ -274,20 +274,20 @@ BEGIN
                 FROM {{schema}}.checkpoints c
                 WHERE
                     c.job_id = r.job_id
-                    AND c.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-                    AND c.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
+                    AND c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
+                    AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
                     AND c.due_at_utc = r.next_run_at_utc
             ) AS wait_resolved,
             -- A slot's spent budget returns it to Idle with its firing settled Failed, never to Failed itself.
-            j.job_kind_code = 20 /* JobKindCode.Permanent */ AS is_slot,
-            jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */ AS pause_on_fail
+            j.job_kind_code = 20 /* JobKind.Permanent */ AS is_slot,
+            jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
+                AND jd.definition_status_code = 10 /* DefinitionStatus.Active */ AS pause_on_fail
         FROM {{schema}}.jobs_state r
         INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
         INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
         WHERE
             r.job_id = ANY (v_batch)
-            AND r.job_status_code = 50 /* JobStatusCode.Executing */
+            AND r.job_status_code = 50 /* JobStatus.Executing */
             AND r.lease_expires_at_utc < now()
             AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
         FOR UPDATE OF r SKIP LOCKED
@@ -299,10 +299,10 @@ BEGIN
         UPDATE {{schema}}.jobs_state r
         SET
             job_status_code = CASE
-                WHEN s.wait_resolved THEN 20 /* JobStatusCode.Suspended */
+                WHEN s.wait_resolved THEN 20 /* JobStatus.Suspended */
                 WHEN s.new_failure_count >= s.max_attempts
-                    THEN CASE WHEN s.is_slot THEN 40 /* JobStatusCode.Idle */ ELSE 200 /* JobStatusCode.Failed */ END
-                ELSE 10 /* JobStatusCode.Ready */ END,
+                    THEN CASE WHEN s.is_slot THEN 40 /* JobStatus.Idle */ ELSE 200 /* JobStatus.Failed */ END
+                ELSE 10 /* JobStatus.Ready */ END,
             failure_count = CASE WHEN s.wait_resolved
                 THEN r.failure_count
                 ELSE s.new_failure_count END,
@@ -344,10 +344,10 @@ BEGIN
             details_format_id,
             details)
         SELECT
-            CASE WHEN r.new_status = 200 /* JobStatusCode.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
+            CASE WHEN r.new_status = 200 /* JobStatus.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
             now(),
             r.namespace_id,
-            4 /* EntityCode.Job */,
+            4 /* EntityKind.Job */,
             r.job_id,
             r.definition_id,
             r.tenant_id,
@@ -356,15 +356,15 @@ BEGIN
             r.execution_number,
             /* Suspended is reachable only through the resolved-wait arm above, so the landed status is
                what tells the two messages apart. */
-            CASE WHEN r.new_status = 20 /* JobStatusCode.Suspended */
+            CASE WHEN r.new_status = 20 /* JobStatus.Suspended */
                 THEN 'Worker lease expired while an expired wait was resolving; re-armed on the same deadline with no attempt charged.'
                 ELSE 'Worker lease expired; reclaimed by crash recovery.' END,
             1 /* JobPayloadFormat.Json */,
             convert_to(
                 CASE r.new_status
-                    WHEN 200 /* JobStatusCode.Failed */ THEN '{"reason":"lease-expired"}'
-                    WHEN 40 /* JobStatusCode.Idle */ THEN '{"reason":"lease-expired","to":"idle"}'
-                    WHEN 20 /* JobStatusCode.Suspended */ THEN '{"reason":"lease-expired","to":"suspended"}'
+                    WHEN 200 /* JobStatus.Failed */ THEN '{"reason":"lease-expired"}'
+                    WHEN 40 /* JobStatus.Idle */ THEN '{"reason":"lease-expired","to":"idle"}'
+                    WHEN 20 /* JobStatus.Suspended */ THEN '{"reason":"lease-expired","to":"suspended"}'
                     ELSE '{"reason":"lease-expired","to":"ready"}'
                 END,
                 'UTF8'
@@ -377,22 +377,22 @@ BEGIN
     settled AS (
         UPDATE {{schema}}.checkpoints cp
         SET
-            checkpoint_status_code = 200 /* CheckpointStatusCode.Failed */,
+            checkpoint_status_code = 200 /* CheckpointStatus.Failed */,
             execution_number = NULL,
             modified_at_utc = now(),
             version = cp.version + 1
         FROM reclaimed r
         WHERE
             cp.job_id = r.job_id
-            AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+            AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
             AND cp.checkpoint_name = 'sys.firing'
-            AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
-            AND (r.new_status = 40 /* JobStatusCode.Idle */ OR (r.new_status = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
+            AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
+            AND (r.new_status = 40 /* JobStatus.Idle */ OR (r.new_status = 200 /* JobStatus.Failed */ AND r.schedule_id IS NOT NULL))
         RETURNING r.schedule_id
     )
     SELECT
         COALESCE(array_agg(r.job_id), ARRAY[]::BIGINT []),
-        COALESCE(array_agg(r.job_id) FILTER (WHERE r.new_status = 40 /* JobStatusCode.Idle */), ARRAY[]::BIGINT []),
+        COALESCE(array_agg(r.job_id) FILTER (WHERE r.new_status = 40 /* JobStatus.Idle */), ARRAY[]::BIGINT []),
         COALESCE(
             (SELECT array_agg(x.schedule_id) FROM settled x WHERE x.schedule_id IS NOT NULL),
             ARRAY[]::INT4 []
@@ -401,7 +401,7 @@ BEGIN
             array_agg(r.job_id) FILTER (
                 WHERE
                     r.pause_on_fail
-                    AND (r.new_status = 40 /* JobStatusCode.Idle */ OR (r.new_status = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
+                    AND (r.new_status = 40 /* JobStatus.Idle */ OR (r.new_status = 200 /* JobStatus.Failed */ AND r.schedule_id IS NOT NULL))
             ),
             ARRAY[]::BIGINT []
         ),
@@ -439,7 +439,7 @@ BEGIN
         WITH policy_paused AS (
             UPDATE {{schema}}.schedules js
             SET
-                schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+                schedule_status_code = 30 /* ScheduleStatus.Paused */,
                 paused_until_utc = NULL,
                 pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
                 modified_at_utc = now(),
@@ -459,7 +459,7 @@ BEGIN
             ) f
             WHERE
                 ((f.schedule_id IS NOT NULL AND js.schedule_id = f.schedule_id) OR (f.schedule_id IS NULL AND js.job_id = f.job_id))
-                AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+                AND js.schedule_status_code = 10 /* ScheduleStatus.Active */
                 AND f.rn = 1
             RETURNING
                 js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
@@ -475,8 +475,8 @@ BEGIN
                 next_evaluation_at_utc = CASE
                     WHEN k.paused THEN NULL
                     WHEN
-                        (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */))
-                        OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */)
+                        (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                        OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
                         THEN now()
                     ELSE st.next_evaluation_at_utc
                 END,
@@ -484,10 +484,10 @@ BEGIN
                     WHEN
                         NOT k.paused
                         AND (
-                            (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */))
-                            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */)
+                            (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
                         )
-                        THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
+                        THEN 10 /* ScheduleEvaluationStatus.Scheduled */
                     ELSE st.evaluation_status_code
                 END,
                 modified_at_utc = now(),
@@ -512,7 +512,7 @@ BEGIN
                 AND (
                     k.released > 0
                     OR k.paused
-                    OR (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */))
+                    OR (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
                 )
             RETURNING 1
         ),
@@ -521,7 +521,7 @@ BEGIN
                 event_code, created_at_utc, namespace_id, entity_code, entity_id,
                 definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
             SELECT
-                37 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+                37 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityKind.Job */, p.job_id,
                 p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                 1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
             FROM policy_paused p
@@ -553,13 +553,13 @@ BEGIN
                 m.lane_id = v_lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
             LIMIT 1;
 
-            EXIT WHEN v_head_status IS DISTINCT FROM 15 /* JobStatusCode.Blocked */;
+            EXIT WHEN v_head_status IS DISTINCT FROM 15 /* JobStatus.Blocked */;
             EXIT WHEN EXISTS (
                 SELECT 1
                 FROM {{schema}}.jobs_state o
@@ -567,20 +567,20 @@ BEGIN
                     o.lane_id = v_lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
             );
 
             UPDATE {{schema}}.jobs_state pr
             SET
-                job_status_code = 10 /* JobStatusCode.Ready */,
+                job_status_code = 10 /* JobStatus.Ready */,
                 next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
                 modified_at_utc = now(),
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id
-                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */
+                AND pr.job_status_code = 15 /* JobStatus.Blocked */
             RETURNING pr.job_id AS promoted_job_id INTO v_promoted_id;
 
             EXIT WHEN v_promoted_id IS NOT NULL;
@@ -588,7 +588,7 @@ BEGIN
     END LOOP;
 
     RETURN QUERY
-    SELECT x.job_id, 10 /* JobStatusCode.Ready */::SMALLINT, NULL::BIGINT, NULL::UUID, 1::SMALLINT, NULL::INT4
+    SELECT x.job_id, 10 /* JobStatus.Ready */::SMALLINT, NULL::BIGINT, NULL::UUID, 1::SMALLINT, NULL::INT4
     FROM unnest(v_repaired) AS x (job_id);
 
     -- A full batch answers the last row it read, its job and its worker, so the next call reads on past it.

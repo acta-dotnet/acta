@@ -98,8 +98,8 @@ public class JobContextDeadlineTests
             where T : default => throw new NotSupportedException();
 
         private protected override Task<AlertRef> RaiseAlertCoreAsync(
-            AlertKindCode kindCode,
-            AlertSeverityCode severityCode,
+            AlertKind kindCode,
+            AlertSeverity severityCode,
             string title,
             string message,
             string? channelName,

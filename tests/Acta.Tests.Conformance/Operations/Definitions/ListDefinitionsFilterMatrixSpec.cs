@@ -29,12 +29,12 @@ public sealed class ListDefinitionsFilterMatrixSpec : ActaRuntimeTestBase<Confor
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null
@@ -63,14 +63,14 @@ public sealed class ListDefinitionsFilterMatrixSpec : ActaRuntimeTestBase<Confor
         // Retire def-a the way the operator verb leaves it; registration never writes Retired.
         await Db.From<DefinitionEntity>()
             .Where(d => d.Id == defAId)
-            .UpdateOnlyAsync(() => new DefinitionEntity { Status = DefinitionStatusCode.Retired }, ct);
+            .UpdateOnlyAsync(() => new DefinitionEntity { Status = DefinitionStatus.Retired }, ct);
 
         var activeIds = new HashSet<int> { defBId };
         var retiredIds = new HashSet<int> { defAId };
 
         // Active filter: only def-b, exact set + total, def-a excluded
         var activePage = await queries.Definitions.ListAsync(
-            new ListDefinitionsQuery(JobNamespace: nsName, Status: DefinitionStatusCode.Active, IncludeTotal: true),
+            new ListDefinitionsQuery(JobNamespace: nsName, Status: DefinitionStatus.Active, IncludeTotal: true),
             ct
         );
         Assert.Equal(activeIds, [.. activePage.Items.Select(d => d.DefinitionId)]);
@@ -79,7 +79,7 @@ public sealed class ListDefinitionsFilterMatrixSpec : ActaRuntimeTestBase<Confor
 
         // Retired filter: only def-a, def-b excluded
         var retiredPage = await queries.Definitions.ListAsync(
-            new ListDefinitionsQuery(JobNamespace: nsName, Status: DefinitionStatusCode.Retired),
+            new ListDefinitionsQuery(JobNamespace: nsName, Status: DefinitionStatus.Retired),
             ct
         );
         Assert.Equal(retiredIds, [.. retiredPage.Items.Select(d => d.DefinitionId)]);

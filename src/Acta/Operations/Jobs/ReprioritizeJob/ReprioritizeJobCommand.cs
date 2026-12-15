@@ -4,12 +4,12 @@ namespace Acta;
 internal sealed class ReprioritizeJobCommand
 {
     public readonly JobLookup Job;
-    public readonly JobPriorityCode Priority;
+    public readonly JobPriority Priority;
     public readonly string? ReasonMessage;
     public readonly string? Actor;
     public readonly long? ExpectedVersion;
 
-    public ReprioritizeJobCommand(JobLookup Job, JobPriorityCode Priority, string? ReasonMessage, string? Actor, long? ExpectedVersion)
+    public ReprioritizeJobCommand(JobLookup Job, JobPriority Priority, string? ReasonMessage, string? Actor, long? ExpectedVersion)
     {
         this.Job = Job;
         this.Priority = Priority;

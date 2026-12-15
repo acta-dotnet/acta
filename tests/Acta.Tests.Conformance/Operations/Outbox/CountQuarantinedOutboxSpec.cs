@@ -31,13 +31,13 @@ public sealed class CountQuarantinedOutboxSpec : OutboxSpecBase
             TableName,
             DueRow(Unique("claimed")) with
             {
-                StatusCode = (byte)OutboxStatusCode.Claimed,
+                StatusCode = (byte)OutboxStatus.Claimed,
                 ClaimToken = Guid.NewGuid(),
                 ClaimUntilUtc = DateTime.UtcNow.AddMinutes(5),
             }
         );
-        await Fixture.SeedOutboxRowAsync(TableName, DueRow(Unique("stuck-a"), status: (byte)OutboxStatusCode.Quarantined));
-        await Fixture.SeedOutboxRowAsync(TableName, DueRow(Unique("stuck-b"), status: (byte)OutboxStatusCode.Quarantined));
+        await Fixture.SeedOutboxRowAsync(TableName, DueRow(Unique("stuck-a"), status: (byte)OutboxStatus.Quarantined));
+        await Fixture.SeedOutboxRowAsync(TableName, DueRow(Unique("stuck-b"), status: (byte)OutboxStatus.Quarantined));
 
         Assert.Equal(2L, await Store.CountQuarantinedAsync(ct));
     }

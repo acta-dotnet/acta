@@ -38,7 +38,7 @@ public static class ChaosProbes
     public static void Fail(long jobId) =>
         Gates.GetOrAdd(jobId, static _ => new Gate()).Release.TrySetException(new InvalidOperationException("Failed by the test."));
 
-    [Job("chaos-counting", EventRecording = EventRecordingCode.Audit)]
+    [Job("chaos-counting", EventRecording = EventRecording.Audit)]
     public static Task Counting(JobContext ctx, CancellationToken ct)
     {
         CountingInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
@@ -46,7 +46,7 @@ public static class ChaosProbes
     }
 
     // Counting with a result, for a fact that must see the one run's result land as well as count it.
-    [Job("chaos-counting-result", EventRecording = EventRecordingCode.Audit)]
+    [Job("chaos-counting-result", EventRecording = EventRecording.Audit)]
     public static Task<string> CountingResult(JobContext ctx, CancellationToken ct)
     {
         CountingInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
@@ -57,7 +57,7 @@ public static class ChaosProbes
     /// Holds its executor on the gate under the framework's five-minute timeout, so only the fact ends the attempt: a
     /// shorter timeout lets a loaded runner's slow steps time the attempt out first.
     /// </summary>
-    [Job("chaos-holding", EventRecording = EventRecordingCode.Audit)]
+    [Job("chaos-holding", EventRecording = EventRecording.Audit)]
     public static async Task Holding(JobContext ctx, CancellationToken ct)
     {
         CountingInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
@@ -74,7 +74,7 @@ public static class ChaosProbes
         }
     }
 
-    [Job("chaos-step-before-complete", EventRecording = EventRecordingCode.Audit)]
+    [Job("chaos-step-before-complete", EventRecording = EventRecording.Audit)]
     public static async Task<string> StepBeforeComplete(JobContext ctx, CancellationToken ct)
     {
         await ctx.RunStepAsync("durable-side-effect", async step =>

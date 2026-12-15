@@ -26,10 +26,6 @@ internal static class JobControl
     public static ValueTask WakeWorkersIfAsync(WorkerWakeupPublisher wakeup, bool newWork, CancellationToken ct) =>
         newWork ? wakeup.WakeAsync(WorkerWakeupChannel.AllWorkerNamespaces, WorkerWakeupReason.WorkAvailable, ct) : ValueTask.CompletedTask;
 
-    public static ValueTask WakeIfReadyAsync(
-        WorkerWakeupPublisher wakeup,
-        ControlAction action,
-        JobStatusCode? status,
-        CancellationToken ct
-    ) => WakeWorkersIfAsync(wakeup, action == ControlAction.Applied && status == JobStatusCode.Ready, ct);
+    public static ValueTask WakeIfReadyAsync(WorkerWakeupPublisher wakeup, ControlAction action, JobStatus? status, CancellationToken ct) =>
+        WakeWorkersIfAsync(wakeup, action == ControlAction.Applied && status == JobStatus.Ready, ct);
 }

@@ -12,7 +12,7 @@ SELECT FROM set_config(
                     FROM {{schema}}.jobs_state r
                     WHERE
                         r.job_id = @p_job_id
-                        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                        AND r.job_status_code = 50 /* JobStatus.Executing */
                         AND r.execution_number = @p_execution_number
                         AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
                     FOR SHARE

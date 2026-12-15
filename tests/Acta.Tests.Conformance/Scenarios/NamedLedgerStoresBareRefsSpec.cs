@@ -186,7 +186,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         );
         refs.AddRange(
             events
-                .Where(e => e.Entity is EntityCode.Job or EntityCode.Worker or EntityCode.Alert)
+                .Where(e => e.Entity is EntityKind.Job or EntityKind.Worker or EntityKind.Alert)
                 .Select(e => ($"{e.EventCode}'s subject", e.Subject))
         );
         refs.AddRange(events.SelectMany(e => new[] { e.JobRef, e.LineageRootJobRef }).Select(r => ("an event", r?.ToString())));
@@ -194,9 +194,9 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         refs.AddRange(_logged.Refs.Select(field => ($"the log's {field.Name}", (string?)field.Value)));
         Assert.Contains(_logged.Refs, field => field.Name == "ActaJobRef" && field.Value == probe.JobRef.ToString());
         Assert.Contains(_logged.Refs, field => field.Name == "ActaAlertRef");
-        Assert.Contains(events, e => e.Entity == EntityCode.Job && e.Subject is not null);
-        Assert.Contains(events, e => e.Entity == EntityCode.Worker && e.Subject is not null);
-        Assert.Contains(events, e => e.Entity == EntityCode.Alert && e.Subject is not null);
+        Assert.Contains(events, e => e.Entity == EntityKind.Job && e.Subject is not null);
+        Assert.Contains(events, e => e.Entity == EntityKind.Worker && e.Subject is not null);
+        Assert.Contains(events, e => e.Entity == EntityKind.Alert && e.Subject is not null);
         var bare = refs.Where(r => r.Ref is not null && !r.Ref.EndsWith("@" + LedgerName, StringComparison.Ordinal)).ToList();
         Assert.True(
             bare.Count == 0,
@@ -238,7 +238,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         var calendar = Unique("named-hours");
         var saved = await Jobs.Calendars.SaveDraftAsync(
             new CalendarLookup(TestNamespace, calendar),
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             CalendarTestOps.AvailabilityDefinition,
             ct: ct
         );
@@ -250,7 +250,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         );
         Assert.Equal(
             tenantName,
-            await SubjectAsync(new ListEventsQuery(Entity: EntityCode.Tenant, EntityId: tenantId, EventCode: EventCode.TenantSuspended), ct)
+            await SubjectAsync(new ListEventsQuery(Entity: EntityKind.Tenant, EntityId: tenantId, EventCode: EventCode.TenantSuspended), ct)
         );
         Assert.Equal(
             $"{TestNamespace}/echo",

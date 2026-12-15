@@ -54,7 +54,7 @@ public sealed class ListWorkersFilterMatrixSpec : ActaRuntimeTestBase<Conformanc
         var (_, wDeadId) = await WorkerTestOps.StartAsync(Services, TestNamespace, "test", null, "host-d", "v1", null, null, 1002, 1, ct);
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == wDeadId)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Dead }, ct);
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatus.Dead }, ct);
 
         // Expected sets: ids captured at seed time, independent of the filter under test
         var activeIds = new HashSet<int> { wRuntimeId };
@@ -68,11 +68,11 @@ public sealed class ListWorkersFilterMatrixSpec : ActaRuntimeTestBase<Conformanc
         // makes the Active partition deterministic.
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == wRuntimeId)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Active, ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5) }, ct);
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatus.Active, ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5) }, ct);
 
         // Active filter: exact set + total, Stopped and Dead excluded
         var activePage = await queries.Workers.ListAsync(
-            new ListWorkersQuery(JobNamespace: TestNamespace, Status: WorkerStatusCode.Active, IncludeTotal: true),
+            new ListWorkersQuery(JobNamespace: TestNamespace, Status: WorkerStatus.Active, IncludeTotal: true),
             ct
         );
         Assert.Equal(activeIds, [.. activePage.Items.Select(w => w.WorkerId)]);
@@ -82,7 +82,7 @@ public sealed class ListWorkersFilterMatrixSpec : ActaRuntimeTestBase<Conformanc
 
         // Stopped filter: exact set, Active and Dead excluded
         var stoppedPage = await queries.Workers.ListAsync(
-            new ListWorkersQuery(JobNamespace: TestNamespace, Status: WorkerStatusCode.Stopped),
+            new ListWorkersQuery(JobNamespace: TestNamespace, Status: WorkerStatus.Stopped),
             ct
         );
         Assert.Equal(stoppedIds, [.. stoppedPage.Items.Select(w => w.WorkerId)]);
@@ -90,10 +90,7 @@ public sealed class ListWorkersFilterMatrixSpec : ActaRuntimeTestBase<Conformanc
         Assert.Empty(stoppedPage.Items.Select(w => w.WorkerId).Intersect(deadIds));
 
         // Dead filter: exact set, Active and Stopped excluded
-        var deadPage = await queries.Workers.ListAsync(
-            new ListWorkersQuery(JobNamespace: TestNamespace, Status: WorkerStatusCode.Dead),
-            ct
-        );
+        var deadPage = await queries.Workers.ListAsync(new ListWorkersQuery(JobNamespace: TestNamespace, Status: WorkerStatus.Dead), ct);
         Assert.Equal(deadIds, [.. deadPage.Items.Select(w => w.WorkerId)]);
         Assert.Empty(deadPage.Items.Select(w => w.WorkerId).Intersect(activeIds));
         Assert.Empty(deadPage.Items.Select(w => w.WorkerId).Intersect(stoppedIds));

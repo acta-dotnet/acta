@@ -5,7 +5,7 @@ WHERE NOT EXISTS (
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = @p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = @p_execution_number
         AND r.leased_by_worker_id = @p_leased_by_worker_id
 );
@@ -19,7 +19,7 @@ INSERT INTO {{schema}}.steps (
 )
 SELECT
     @p_job_id, @p_step_name,
-    CASE WHEN @p_succeeded THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
+    CASE WHEN @p_succeeded THEN 100 /* StepStatus.Succeeded */ ELSE 200 /* StepStatus.Failed */ END,
     @p_result_format_id, @p_result, @p_failure_message, NULL, @p_execution_number
 WHERE
     @p_reset_count = COALESCE((
@@ -27,7 +27,7 @@ WHERE
         FROM {{schema}}.checkpoints c
         WHERE
             c.job_id = @p_job_id
-            AND c.checkpoint_kind_code = 70 /* CheckpointKindCode.Reset */
+            AND c.checkpoint_kind_code = 70 /* CheckpointKind.Reset */
             AND c.checkpoint_name = 'sys.reset'
     ), 0)
     AND (

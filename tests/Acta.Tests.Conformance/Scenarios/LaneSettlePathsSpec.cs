@@ -39,7 +39,7 @@ public sealed class LaneSettlePathsSpec : ActaRuntimeTestBase<ConformanceFixture
         // One attempt already spent of lane-doomed's two, and its lease long gone: the reclaim charges
         // the second and fails the head for good.
         await Db.ExecuteRawAsync(
-            "UPDATE {schema}.jobs_state SET job_status_code = 50 /* JobStatusCode.Executing */, leased_by_worker_id = @p_worker, "
+            "UPDATE {schema}.jobs_state SET job_status_code = 50 /* JobStatus.Executing */, leased_by_worker_id = @p_worker, "
                 + "lease_expires_at_utc = @p_expires, failure_count = 1 WHERE job_id = @p_id",
             ct,
             ("@p_worker", JobStateStaging.StagedWorkerId),
@@ -49,8 +49,8 @@ public sealed class LaneSettlePathsSpec : ActaRuntimeTestBase<ConformanceFixture
 
         await RecoverySweep.ReclaimAtLeastOneAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], ct);
 
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(head.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(head.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "Retiring the head's definition cancels the head and promotes a member of another definition")]
@@ -59,15 +59,15 @@ public sealed class LaneSettlePathsSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var head = await Jobs.EnqueueAsync(Request("lane-step", new LaneStep("orders", "a"), "orders"), ct);
         var next = await Jobs.EnqueueAsync(Request("lane-defined", new LaneDefinedStep("b"), "orders"), ct);
-        Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(next.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await ReadJobAsync(next.JobId, ct)).Status);
 
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, "lane-step", ct);
         Assert.NotNull(definition);
         var retired = await Jobs.As("tester").Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "retired", ct);
 
         Assert.Equal(ControlAction.Applied, retired.Action);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(head.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(head.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A completion that promotes a member wakes the namespace's claim loops")]
@@ -120,12 +120,12 @@ public sealed class LaneSettlePathsSpec : ActaRuntimeTestBase<ConformanceFixture
         var parent = await Jobs.EnqueueAsync(Request("lane-step", new LaneStep("", "p"), lane: null), ct);
         await Jobs.EnqueueAsync(Request("lane-step", new LaneStep("orders", "child"), "orders") with { ParentJobId = parent.JobId }, ct);
         var waiting = await Jobs.EnqueueAsync(Request("lane-step", new LaneStep("orders", "w"), "orders"), ct);
-        Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(waiting.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await ReadJobAsync(waiting.JobId, ct)).Status);
 
         var before = _wakeups.Published.Count;
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(parent, ct: ct)).Action);
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(waiting.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(waiting.JobId, ct)).Status);
         Assert.Contains(_wakeups.Published.Skip(before), IsWorkAvailable);
     }
 

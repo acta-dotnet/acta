@@ -19,7 +19,7 @@ BEGIN TRY
     BEGIN
         INSERT INTO {{schema}}.tenants
             (tenant_name, display_name, description, tenant_status_code, created_at_utc, modified_at_utc, version)
-        VALUES (@p_tenant_name, @p_display_name, @p_description, 10 /* TenantStatusCode.Active */, @now, @now, 0);
+        VALUES (@p_tenant_name, @p_display_name, @p_description, 10 /* TenantStatus.Active */, @now, @now, 0);
         SET @tenant_id = CAST(SCOPE_IDENTITY() AS INT);
         SET @action = 1 /* ControlAction.Applied */;
     END;

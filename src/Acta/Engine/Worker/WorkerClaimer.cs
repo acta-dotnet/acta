@@ -84,7 +84,7 @@ internal sealed class WorkerClaimer(
             var prefetchArmed = 0;
             var targetPrefetch = 0;
             var prefetchCooldownUntil = 0L;
-            (DateTime FromUtc, JobPriorityCode Band)? claimFrom = null;
+            (DateTime FromUtc, JobPriority Band)? claimFrom = null;
             var headClaimedAt = Stopwatch.GetTimestamp();
             var headClaimInterval = MinHeadClaimInterval;
             if (_log.IsEnabled(LogLevel.Information))
@@ -506,7 +506,7 @@ internal sealed class WorkerClaimer(
     internal static TimeSpan NextHeadClaimInterval(
         TimeSpan interval,
         IReadOnlyList<ClaimedJob> claimed,
-        (DateTime FromUtc, JobPriorityCode Band) watermark
+        (DateTime FromUtc, JobPriority Band) watermark
     )
     {
         foreach (var job in claimed)
@@ -528,7 +528,7 @@ internal sealed class WorkerClaimer(
     /// and a late commit waits for nothing. A latest instant within the margin of DateTime.MinValue starts at the head too: no
     /// instant lies a margin before it.
     /// </summary>
-    internal static (DateTime FromUtc, JobPriorityCode Band)? NextClaimFrom(IReadOnlyList<ClaimedJob> claimed, int asked)
+    internal static (DateTime FromUtc, JobPriority Band)? NextClaimFrom(IReadOnlyList<ClaimedJob> claimed, int asked)
     {
         if (claimed.Count == 0 || claimed.Count < asked)
         {

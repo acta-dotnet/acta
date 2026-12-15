@@ -38,11 +38,11 @@ public sealed class SignalStepWakeChaosSpec : ActaRuntimeTestBase<ConformanceFix
         // --- 1. Raise the signal before any waiter exists; the job stays Ready.
         var raise = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Applied, raise.Action);
-        Assert.Equal(JobStatusCode.Ready, raise.Status);
+        Assert.Equal(JobStatus.Ready, raise.Status);
 
         // --- 2. One tick reads the pre-set signal and completes without suspending.
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
         Assert.Single(events, e => e.EventCode == EventCode.JobSignalRaised);
@@ -58,12 +58,12 @@ public sealed class SignalStepWakeChaosSpec : ActaRuntimeTestBase<ConformanceFix
 
         // --- 1. First tick creates the waiter and suspends the job.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Suspended, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         // --- 2. Raising the signal resumes the job; the next tick completes it.
         var raise = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Applied, raise.Action);
-        Assert.Equal(JobStatusCode.Ready, raise.Status);
+        Assert.Equal(JobStatus.Ready, raise.Status);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var events = (await GetEventsByJobId.Run(Services, enqueued.JobId, ct)).ToList();
@@ -90,12 +90,12 @@ public sealed class SignalStepWakeChaosSpec : ActaRuntimeTestBase<ConformanceFix
 
         // --- 2. The step is Failed (no read operation, read the row).
         var step = Assert.Single(await Db.From<StepEntity>().Where(a => a.JobId == enqueued.JobId).ToListAsync(ct));
-        Assert.Equal(StepStatusCode.Failed, step.Status);
+        Assert.Equal(StepStatus.Failed, step.Status);
 
         // --- 3. The parent is Failed at once: an uncaught step failure is non-retryable.
         var job = await Jobs.GetAsync(enqueued, ct);
         Assert.NotNull(job);
-        Assert.Equal(JobStatusCode.Failed, job!.Status);
+        Assert.Equal(JobStatus.Failed, job!.Status);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
         var failed = Assert.Single(events, e => e.EventCode == EventCode.JobFailed);
@@ -115,7 +115,7 @@ public sealed class SignalStepWakeChaosSpec : ActaRuntimeTestBase<ConformanceFix
         // --- 1. Enqueue wakes the loop, then we drop the wake to force the poll path.
         var enqueued = await ChaosSpecHelpers.EnqueueNoPayloadAsync(Jobs, TestNamespace, "chaos-counting", ct);
         Assert.True(_wakeup.WakeCount > 0);
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         // --- 2. The safety poll claims and completes the job without a delivered wake. The
         // discriminator is the JobCompletion wake, published only after the terminal completion
@@ -134,6 +134,6 @@ public sealed class SignalStepWakeChaosSpec : ActaRuntimeTestBase<ConformanceFix
 
         await loopCts.CancelAsync();
         await loop;
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 }

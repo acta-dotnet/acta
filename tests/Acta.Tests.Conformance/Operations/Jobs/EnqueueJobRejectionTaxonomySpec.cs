@@ -106,7 +106,7 @@ public sealed class EnqueueJobRejectionTaxonomySpec : ActaRuntimeTestBase<Confor
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         await Db.From<DefinitionEntity>()
             .Where(d => d.NamespaceId == ns && d.DefinitionName == "add-numbers")
-            .UpdateOnlyAsync(() => new DefinitionEntity { Status = DefinitionStatusCode.Retired }, ct);
+            .UpdateOnlyAsync(() => new DefinitionEntity { Status = DefinitionStatus.Retired }, ct);
         var ex = await Assert.ThrowsAsync<EnqueueRejectedException>(async () => await Jobs.EnqueueAsync(Request(), ct));
         Assert.Equal(EnqueueRejectionReason.DefinitionRetired, ex.Reason);
         Assert.IsAssignableFrom<DbException>(ex.InnerException);

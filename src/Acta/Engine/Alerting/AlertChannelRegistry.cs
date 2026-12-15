@@ -40,7 +40,7 @@ internal sealed class AlertChannelRegistry
             AlertTransportKinds.Log,
             Endpoint: "default",
             Enabled: true,
-            AlertSeverityCode.Info
+            AlertSeverity.Info
         );
     }
 }

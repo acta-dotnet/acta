@@ -10,10 +10,10 @@ internal sealed class GetScheduleTargetResponse
     public readonly int ScheduleId;
     public readonly long? JobId;
     public readonly int NamespaceId;
-    public readonly NamespaceStatusCode NamespaceStatus;
+    public readonly NamespaceStatus NamespaceStatus;
     public readonly DateTime NowUtc;
     public readonly string ScheduleName;
-    public readonly ScheduleStatusCode Status;
+    public readonly ScheduleStatus Status;
     public readonly DateTime? PausedUntilUtc;
     public readonly DateTime? NextOccurrenceAtUtc;
     public readonly long Version;
@@ -21,16 +21,16 @@ internal sealed class GetScheduleTargetResponse
     public readonly int OutstandingCount;
     public readonly long StateVersion;
     public readonly ScheduleTiming Timing;
-    public readonly TenantStatusCode? TenantStatus;
+    public readonly TenantStatus? TenantStatus;
 
     public GetScheduleTargetResponse(
         int ScheduleId,
         long? JobId,
         int NamespaceId,
-        NamespaceStatusCode NamespaceStatus,
+        NamespaceStatus NamespaceStatus,
         DateTime NowUtc,
         string ScheduleName,
-        ScheduleStatusCode Status,
+        ScheduleStatus Status,
         DateTime? PausedUntilUtc,
         DateTime? NextOccurrenceAtUtc,
         long Version,
@@ -38,7 +38,7 @@ internal sealed class GetScheduleTargetResponse
         int OutstandingCount,
         long StateVersion,
         ScheduleTiming Timing,
-        TenantStatusCode? TenantStatus = null
+        TenantStatus? TenantStatus = null
     )
     {
         this.ScheduleId = ScheduleId;

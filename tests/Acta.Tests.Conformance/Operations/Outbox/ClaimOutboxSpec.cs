@@ -23,9 +23,9 @@ public sealed class ClaimOutboxSpec : OutboxSpecBase
         var ct = TestContext.Current.CancellationToken;
         // One due instant for all three, so only the staging order separates them.
         var due = DateTime.UtcNow.AddMinutes(-5);
-        var low = DueRow(Unique("low"), priority: (byte)JobPriorityCode.Bulk) with { CreatedAtUtc = due, NextAttemptAtUtc = due };
-        var normal = DueRow(Unique("normal"), priority: (byte)JobPriorityCode.Normal) with { CreatedAtUtc = due, NextAttemptAtUtc = due };
-        var high = DueRow(Unique("high"), priority: (byte)JobPriorityCode.Realtime) with { CreatedAtUtc = due, NextAttemptAtUtc = due };
+        var low = DueRow(Unique("low"), priority: (byte)JobPriority.Bulk) with { CreatedAtUtc = due, NextAttemptAtUtc = due };
+        var normal = DueRow(Unique("normal"), priority: (byte)JobPriority.Normal) with { CreatedAtUtc = due, NextAttemptAtUtc = due };
+        var high = DueRow(Unique("high"), priority: (byte)JobPriority.Realtime) with { CreatedAtUtc = due, NextAttemptAtUtc = due };
         await Fixture.SeedOutboxRowAsync(TableName, low);
         await Fixture.SeedOutboxRowAsync(TableName, normal);
         await Fixture.SeedOutboxRowAsync(TableName, high);
@@ -37,12 +37,12 @@ public sealed class ClaimOutboxSpec : OutboxSpecBase
         Assert.Equal(low.JobRef, one.JobRef);
 
         var claimedState = await Fixture.ReadOutboxRowAsync(TableName, low.JobRef);
-        Assert.Equal((byte)OutboxStatusCode.Claimed, claimedState.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Claimed, claimedState.StatusCode);
         Assert.NotNull(claimedState.ClaimToken);
         Assert.True(claimedState.ClaimUntilUtc > before, "lease is stamped from the database clock into the future");
 
-        Assert.Equal((byte)OutboxStatusCode.Pending, (await Fixture.ReadOutboxRowAsync(TableName, normal.JobRef)).StatusCode);
-        Assert.Equal((byte)OutboxStatusCode.Pending, (await Fixture.ReadOutboxRowAsync(TableName, high.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(TableName, normal.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(TableName, high.JobRef)).StatusCode);
     }
 
     [Fact(DisplayName = "The row due earliest claims first")]
@@ -59,7 +59,7 @@ public sealed class ClaimOutboxSpec : OutboxSpecBase
 
         var one = Assert.Single(claimed);
         Assert.Equal(older.JobRef, one.JobRef);
-        Assert.Equal((byte)OutboxStatusCode.Pending, (await Fixture.ReadOutboxRowAsync(TableName, newer.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(TableName, newer.JobRef)).StatusCode);
     }
 
     [Fact(DisplayName = "Two claims split the backlog disjointly and never double claim a row")]
@@ -131,6 +131,6 @@ public sealed class ClaimOutboxSpec : OutboxSpecBase
 
         var one = Assert.Single(claimed);
         Assert.Equal(due.JobRef, one.JobRef);
-        Assert.Equal((byte)OutboxStatusCode.Pending, (await Fixture.ReadOutboxRowAsync(TableName, future.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(TableName, future.JobRef)).StatusCode);
     }
 }

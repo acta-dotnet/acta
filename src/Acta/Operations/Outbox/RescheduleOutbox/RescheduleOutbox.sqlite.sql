@@ -3,7 +3,7 @@
    subquery columns are r_-prefixed so unqualified target columns resolve to the outbox table under UPDATE FROM. */
 UPDATE {{table_ref}}
 SET
-    outbox_status_code = 10 /* OutboxStatusCode.Pending */,
+    outbox_status_code = 10 /* OutboxStatus.Pending */,
     claim_token = NULL,
     claim_until_utc = NULL,
     failure_count = r.r_failure_count,
@@ -20,4 +20,4 @@ FROM (
 WHERE
     lower(replace(job_ref, '-', '')) = lower(replace(r.r_job_ref, '-', ''))
     AND claim_token = @p_claim_token COLLATE NOCASE
-    AND outbox_status_code = 20 /* OutboxStatusCode.Claimed */;
+    AND outbox_status_code = 20 /* OutboxStatus.Claimed */;

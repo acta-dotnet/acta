@@ -140,11 +140,11 @@ public sealed class FacadeReadValidationTests
     public async Task Undefined_enum_filter_values_throw()
     {
         await Assert.ThrowsAsync<InvalidQueryException>(async () =>
-            await ListJobs().HandleAsync(new ListJobsQuery(Status: (JobStatusCode)99), Ct)
+            await ListJobs().HandleAsync(new ListJobsQuery(Status: (JobStatus)99), Ct)
         );
 
         await Assert.ThrowsAsync<InvalidQueryException>(async () =>
-            await ListAlerts().HandleAsync(new ListAlertsQuery(SeverityAtLeast: (AlertSeverityCode)200), Ct)
+            await ListAlerts().HandleAsync(new ListAlertsQuery(SeverityAtLeast: (AlertSeverity)200), Ct)
         );
     }
 

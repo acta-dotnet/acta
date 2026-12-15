@@ -36,7 +36,7 @@ public sealed class RelativeDelayUsesDbClockSpec : ActaRuntimeTestBase<Conforman
         var after = await Services.GetRequiredService<IActaClock>().GetUtcNowAsync(ct);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.NotNull(job.NextRunAtUtc);
         Assert.InRange(job.NextRunAtUtc!.Value, before.AddSeconds(59), after.AddSeconds(61));
     }

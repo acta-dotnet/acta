@@ -22,7 +22,7 @@ internal static class RaiseChildLatch
         SignalsOperations signals,
         Guid childJobRef,
         long parentJobId,
-        JobStatusCode childStatus,
+        JobStatus childStatus,
         CancellationToken ct
     )
     {
@@ -31,7 +31,7 @@ internal static class RaiseChildLatch
         var outcome = await signals.RaiseJobSignalAsync(
             new RaiseJobSignalCheckpoint(
                 parentJobId,
-                CheckpointKindCode.Child,
+                CheckpointKind.Child,
                 Name(childJobRef),
                 JobPayloadFormat.Json.Id,
                 envelope,
@@ -41,6 +41,6 @@ internal static class RaiseChildLatch
             ),
             ct
         );
-        return outcome.Action == ControlAction.Applied && outcome.Status == JobStatusCode.Ready;
+        return outcome.Action == ControlAction.Applied && outcome.Status == JobStatus.Ready;
     }
 }

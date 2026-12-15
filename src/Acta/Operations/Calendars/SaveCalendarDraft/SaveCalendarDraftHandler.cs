@@ -70,8 +70,8 @@ internal sealed class SaveCalendarDraftHandler(IDbSession session)
             ct
         );
 
-    private static CalendarRoleCode Known(CalendarRoleCode role) =>
-        role is CalendarRoleCode.Occurrence or CalendarRoleCode.Availability
+    private static CalendarRole Known(CalendarRole role) =>
+        role is CalendarRole.Occurrence or CalendarRole.Availability
             ? role
             : throw new ArgumentOutOfRangeException(nameof(role), role, "A calendar's role is Occurrence or Availability.");
 
@@ -110,16 +110,10 @@ internal sealed class SaveCalendarDraftRow
     public readonly ControlAction Action;
     public readonly int? Version;
     public readonly string? ContentHash;
-    public readonly CalendarRoleCode? FamilyRole;
+    public readonly CalendarRole? FamilyRole;
     public readonly string? ClashNamespace;
 
-    public SaveCalendarDraftRow(
-        ControlAction Action,
-        int? Version,
-        string? ContentHash,
-        CalendarRoleCode? FamilyRole,
-        string? ClashNamespace
-    )
+    public SaveCalendarDraftRow(ControlAction Action, int? Version, string? ContentHash, CalendarRole? FamilyRole, string? ClashNamespace)
     {
         this.Action = Action;
         this.Version = Version;

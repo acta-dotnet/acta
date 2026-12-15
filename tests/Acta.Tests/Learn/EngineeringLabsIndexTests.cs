@@ -212,7 +212,7 @@ public sealed partial class EngineeringLabsIndexTests
         Assert.DoesNotContain("prints ONCE", durableStep, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("--fail-child", childJobs, StringComparison.Ordinal);
         Assert.Contains("snapshot.Status.IsFinished", childJobs, StringComparison.Ordinal);
-        Assert.DoesNotContain("GetStatusAsync(outcome) != JobStatusCode.Succeeded", childJobs, StringComparison.Ordinal);
+        Assert.DoesNotContain("GetStatusAsync(outcome) != JobStatus.Succeeded", childJobs, StringComparison.Ordinal);
 
         Assert.DoesNotContain("DateTime.UtcNow", scheduleMisfire, StringComparison.Ordinal);
         Assert.Contains("CorrelationKey: runId", tenantScope, StringComparison.Ordinal);

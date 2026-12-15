@@ -45,7 +45,7 @@ internal sealed class CancelDefinitionJobsHandler(IDbSession session, WorkerWake
             await wakeupPublisher.WakeAsync(WorkerWakeupChannel.JobCompletion(jobId), WorkerWakeupReason.JobFinished, ct);
             if (
                 row is { ParentJobId: { } parent, JobRef: { } jobRef }
-                && await RaiseChildLatch.Run(signals, jobRef, parent, JobStatusCode.Cancelled, ct)
+                && await RaiseChildLatch.Run(signals, jobRef, parent, JobStatus.Cancelled, ct)
             )
             {
                 released = true;

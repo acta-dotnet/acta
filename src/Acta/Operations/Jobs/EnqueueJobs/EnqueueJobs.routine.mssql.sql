@@ -109,13 +109,13 @@ BEGIN
         IF @plain = 1
             BEGIN
                 -- Plain batch: no parents, no tenants, no lanes. Skip @resolved, @lanes, @parents, and tenant lookups.
-                IF EXISTS (SELECT 1 FROM @routes WHERE ns_status <> 10 /* NamespaceStatusCode.Active */)
+                IF EXISTS (SELECT 1 FROM @routes WHERE ns_status <> 10 /* NamespaceStatus.Active */)
                     THROW 50005, 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.', 1;
 
-                IF EXISTS (SELECT 1 FROM @routes WHERE def_status <> 10 /* DefinitionStatusCode.Active */)
+                IF EXISTS (SELECT 1 FROM @routes WHERE def_status <> 10 /* DefinitionStatus.Active */)
                     THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
 
-                IF EXISTS (SELECT 1 FROM @routes WHERE def_tenant_req = 20 /* TenantRequirementCode.Required */)
+                IF EXISTS (SELECT 1 FROM @routes WHERE def_tenant_req = 20 /* TenantRequirement.Required */)
                     THROW 50007,
                     'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: one or more rows target a definition that requires a tenant and carry none.',
                     1;
@@ -152,7 +152,7 @@ BEGIN
                                 created_at_utc
                             )
                             VALUES (
-                                10 /* JobKindCode.Ordinary */, src.job_ref, NULL, NULL,
+                                10 /* JobKind.Ordinary */, src.job_ref, NULL, NULL,
                                 NULL, src.correlation_key,
                                 src.ns_id, src.def_id, NULL,
                                 src.input_format_id, src.input,
@@ -206,7 +206,7 @@ BEGIN
                                 created_at_utc
                             )
                             VALUES (
-                                10 /* JobKindCode.Ordinary */, src.job_ref, NULL, NULL,
+                                10 /* JobKind.Ordinary */, src.job_ref, NULL, NULL,
                                 src.idempotency_key, src.correlation_key,
                                 src.ns_id, src.def_id, NULL,
                                 src.input_format_id, src.input,
@@ -225,7 +225,7 @@ BEGIN
                 SELECT
                     i.job_id,
                     rt.ns_id,
-                    10 /* JobStatusCode.Ready */,
+                    10 /* JobStatus.Ready */,
                     COALESCE(b.job_priority_code_override, rt.def_priority),
                     COALESCE(b.next_run_at_utc, DATEADD(SECOND, COALESCE(b.delay_seconds, 0), @now)),
                     0,
@@ -244,7 +244,7 @@ BEGIN
                 IF @p_has_tags = 1
                     INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
                     SELECT
-                        4 /* EntityCode.Job */,
+                        4 /* EntityKind.Job */,
                         i.job_id,
                         t.tag_name,
                         t.tag_value,
@@ -316,13 +316,13 @@ BEGIN
                         SELECT 1
                         FROM @resolved r
                         INNER JOIN @p_batch b ON b.ordinal = r.ordinal
-                        WHERE r.ns_status <> 10 /* NamespaceStatusCode.Active */ AND b.parent_job_id IS NULL
+                        WHERE r.ns_status <> 10 /* NamespaceStatus.Active */ AND b.parent_job_id IS NULL
                     )
                     BEGIN
                         THROW 50005, 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.', 1;
                     END;
 
-                IF EXISTS (SELECT 1 FROM @routes WHERE def_status <> 10 /* DefinitionStatusCode.Active */)
+                IF EXISTS (SELECT 1 FROM @routes WHERE def_status <> 10 /* DefinitionStatus.Active */)
                     BEGIN
                         THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
                     END;
@@ -466,7 +466,7 @@ BEGIN
                             FROM {{schema}}.jobs_state fr WITH (UPDLOCK, ROWLOCK, FORCESEEK)
                             WHERE
                                 fr.job_id = @fence_parent_id
-                                AND fr.job_status_code = 50 /* JobStatusCode.Executing */
+                                AND fr.job_status_code = 50 /* JobStatus.Executing */
                                 AND fr.execution_number = @p_parent_execution_number
                                 AND fr.leased_by_worker_id = @p_parent_worker_id
                         )
@@ -512,7 +512,7 @@ BEGIN
                         INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
                         WHERE
                             b.parent_job_id IS NOT NULL
-                            AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                            AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                         OPTION (FORCE ORDER, LOOP JOIN);
 
                         IF (
@@ -554,7 +554,7 @@ BEGIN
                         IF
                             EXISTS (
                                 SELECT 1 FROM @resolved r JOIN {{schema}}.tenants t ON t.tenant_id = r.tenant_id
-                                WHERE t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+                                WHERE t.tenant_status_code <> 10 /* TenantStatus.Active */
                             )
                             BEGIN
                                 THROW 50006, 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.', 1;
@@ -579,7 +579,7 @@ BEGIN
                         INNER JOIN @p_batch b ON b.ordinal = r.ordinal
                         LEFT JOIN @parents p ON p.ordinal = b.ordinal
                         WHERE
-                            r.def_tenant_req = 20 /* TenantRequirementCode.Required */
+                            r.def_tenant_req = 20 /* TenantRequirement.Required */
                             AND r.tenant_id IS NULL
                             AND p.tenant_id IS NULL
                     )
@@ -595,7 +595,7 @@ BEGIN
                         FROM @resolved r
                         INNER JOIN @p_batch b ON b.ordinal = r.ordinal
                         WHERE
-                            r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */
+                            r.def_tenant_req = 30 /* TenantRequirement.Forbidden */
                             AND b.tenant_name IS NOT NULL
                     )
                     BEGIN
@@ -654,8 +654,8 @@ BEGIN
                         WHERE
                             ar.lane_id = c.lane_id
                             AND ar.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                             )
                         -- A lineage has no depth bound, so neither has the walk.
                         OPTION (MAXRECURSION 0);
@@ -681,7 +681,7 @@ BEGIN
                         r.ns_id,
                         r.def_id,
                         CASE
-                            WHEN r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+                            WHEN r.def_tenant_req = 30 /* TenantRequirement.Forbidden */ THEN NULL
                             ELSE COALESCE(r.tenant_id, p.tenant_id)
                         END AS tenant_id,
                         b.input_format_id,
@@ -706,7 +706,7 @@ BEGIN
                         created_at_utc
                     )
                     VALUES (
-                        10 /* JobKindCode.Ordinary */, src.job_ref, src.lineage_root_job_id, src.parent_job_id,
+                        10 /* JobKind.Ordinary */, src.job_ref, src.lineage_root_job_id, src.parent_job_id,
                         src.idempotency_key, src.correlation_key,
                         src.ns_id, src.def_id, src.tenant_id,
                         src.input_format_id, src.input,
@@ -725,7 +725,7 @@ BEGIN
                     SELECT
                         i.job_id,
                         r.ns_id,
-                        10 /* JobStatusCode.Ready */,
+                        10 /* JobStatus.Ready */,
                         COALESCE(b.job_priority_code_override, r.def_priority),
                         COALESCE(b.next_run_at_utc, DATEADD(SECOND, COALESCE(b.delay_seconds, 0), @now)),
                         0,
@@ -785,8 +785,8 @@ BEGIN
                                 x.lane_id = r.lane_id
                                 AND x.lane_id IS NOT NULL
                                 AND x.job_status_code IN (
-                                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                                 )
                         );
 
@@ -802,8 +802,8 @@ BEGIN
                             r.lane_id,
                             r.lane_position,
                             CASE
-                                WHEN r.lane_id IS NULL OR r.lane_head = 1 THEN 10 /* JobStatusCode.Ready */
-                                ELSE 15 /* JobStatusCode.Blocked */
+                                WHEN r.lane_id IS NULL OR r.lane_head = 1 THEN 10 /* JobStatus.Ready */
+                                ELSE 15 /* JobStatus.Blocked */
                             END,
                             COALESCE(b.job_priority_code_override, r.def_priority),
                             COALESCE(b.next_run_at_utc, DATEADD(SECOND, COALESCE(b.delay_seconds, 0), @now)),
@@ -821,7 +821,7 @@ BEGIN
                 IF @p_has_tags = 1
                     INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
                     SELECT
-                        4 /* EntityCode.Job */,
+                        4 /* EntityKind.Job */,
                         i.job_id,
                         t.tag_name,
                         t.tag_value,

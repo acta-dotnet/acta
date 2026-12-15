@@ -40,12 +40,12 @@ public sealed class RollingNextBuildManifest : IJobManifest
                     ResultType: null,
                     InputPayloadFormat: JobPayloadFormat.None,
                     ResultPayloadFormat: null,
-                    Priority: JobPriorityCode.Normal,
+                    Priority: JobPriority.Normal,
                     MaxAttempts: 2,
-                    EventRecording: EventRecordingCode.Audit,
-                    AlertProfile: AlertProfileCode.OnFailure,
-                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    EventRecording: EventRecording.Audit,
+                    AlertProfile: AlertProfile.OnFailure,
+                    FiringFailurePolicy: FiringFailurePolicy.Continue,
+                    ScheduledDelivery: ScheduledDelivery.Permanent,
                     Invoker: static async (_, _, ctx, ct) =>
                     {
                         await RollingOnlyHandler.Run(ctx, ct);
@@ -113,21 +113,21 @@ public sealed class RollingDeploySpec : ActaRuntimeTestBase<ConformanceFixture, 
             TestNamespace,
             async () =>
                 Runtime.UnsupportedDefinitionIdsSnapshot.Contains(newDefinitionId)
-                && (await ReadJobAsync(shared.JobId, ct)).Status == JobStatusCode.Succeeded
-                && (await ReadJobAsync(oldOnly.JobId, ct)).Status == JobStatusCode.Succeeded,
+                && (await ReadJobAsync(shared.JobId, ct)).Status == JobStatus.Succeeded
+                && (await ReadJobAsync(oldOnly.JobId, ct)).Status == JobStatus.Succeeded,
             ct
         );
         await AssertPassedOverAsync(Runtime, newOnly.JobId, ct);
 
         var handedBack = await ReadJobAsync(newOnly.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, handedBack.Status);
+        Assert.Equal(JobStatus.Ready, handedBack.Status);
         Assert.Equal(0, handedBack.FailureCount);
         Assert.Null(handedBack.LeasedByWorkerId);
 
         // Deploying a manifest that omits a definition does not retire it: the old build is
         // still running, and its jobs are still enqueueable and claimable.
         var oldOnlyDefinition = await ReadDefinitionAsync(OldOnlyJob, ct);
-        Assert.Equal(DefinitionStatusCode.Active, oldOnlyDefinition.Status);
+        Assert.Equal(DefinitionStatus.Active, oldOnlyDefinition.Status);
 
         // --- 3. The build that carries the handler runs the handed-back job, no retry spent, and
         // hands back the other way: a job of the definition it omitted is not its work either.
@@ -144,7 +144,7 @@ public sealed class RollingDeploySpec : ActaRuntimeTestBase<ConformanceFixture, 
         await AssertPassedOverAsync(newRuntime, oldOnlyAgain.JobId, ct);
 
         var handedBackToOld = await ReadJobAsync(oldOnlyAgain.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, handedBackToOld.Status);
+        Assert.Equal(JobStatus.Ready, handedBackToOld.Status);
         Assert.Equal(0, handedBackToOld.FailureCount);
         Assert.Null(handedBackToOld.LeasedByWorkerId);
 
@@ -166,7 +166,7 @@ public sealed class RollingDeploySpec : ActaRuntimeTestBase<ConformanceFixture, 
             TestNamespace,
             async () =>
                 rollbackRuntime.UnsupportedDefinitionIdsSnapshot.Contains(newDefinitionId)
-                && (await ReadJobAsync(rolledBackOld.JobId, ct)).Status == JobStatusCode.Succeeded,
+                && (await ReadJobAsync(rolledBackOld.JobId, ct)).Status == JobStatus.Succeeded,
             ct
         );
         await AssertPassedOverAsync(rollbackRuntime, strandedNew.JobId, ct);
@@ -174,7 +174,7 @@ public sealed class RollingDeploySpec : ActaRuntimeTestBase<ConformanceFixture, 
         // The definition the new build's deploy omitted is untouched by that deploy, so the rolled-back
         // process runs its job under exactly the policy the old build deployed in the first place.
         var afterRollback = await ReadDefinitionAsync(OldOnlyJob, ct);
-        Assert.Equal(DefinitionStatusCode.Active, afterRollback.Status);
+        Assert.Equal(DefinitionStatus.Active, afterRollback.Status);
         Assert.Equal(oldOnlyDefinition.DefinitionHash, afterRollback.DefinitionHash);
         Assert.Equal(oldOnlyDefinition.MaxAttemptsEffective, afterRollback.MaxAttemptsEffective);
         Assert.Equal(oldOnlyDefinition.BackoffEffective, afterRollback.BackoffEffective);
@@ -182,7 +182,7 @@ public sealed class RollingDeploySpec : ActaRuntimeTestBase<ConformanceFixture, 
         // The job only the withdrawn build could run waits where it is: Ready, budget-neutral,
         // and excluded from the process that cannot run it, rather than bouncing once a second.
         var stranded = await ReadJobAsync(strandedNew.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, stranded.Status);
+        Assert.Equal(JobStatus.Ready, stranded.Status);
         Assert.Equal(0, stranded.FailureCount);
 
         // --- 5. The stranded row waits until an operator says so. Retiring the definition the fleet
@@ -192,7 +192,7 @@ public sealed class RollingDeploySpec : ActaRuntimeTestBase<ConformanceFixture, 
             .Definitions.RetireAsync(TestNamespace, NewJob, newOnlyDefinition.Version, "rolled back", ct);
         Assert.Equal(ControlAction.Applied, retire.Action);
 
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(strandedNew.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(strandedNew.JobId, ct)).Status);
         var cancelEvent = await ReadLatestEventAsync(strandedNew.JobId, EventCode.JobCancelled, ct);
         Assert.Equal(EventReason.DefinitionRetired, EventDetail(cancelEvent, "reason"));
 
@@ -217,7 +217,7 @@ public sealed class RollingDeploySpec : ActaRuntimeTestBase<ConformanceFixture, 
     /// re-armed a safety-poll interval out, so the first ticks legitimately claim nothing.
     /// </summary>
     private Task RunUntilSucceededAsync(WorkerRuntime runtime, long jobId, CancellationToken ct) =>
-        TickUntilAsync(runtime, TestNamespace, async () => (await ReadJobAsync(jobId, ct)).Status == JobStatusCode.Succeeded, ct);
+        TickUntilAsync(runtime, TestNamespace, async () => (await ReadJobAsync(jobId, ct)).Status == JobStatus.Succeeded, ct);
 
     private async Task<DefinitionEntity> ReadDefinitionAsync(string jobName, CancellationToken ct)
     {

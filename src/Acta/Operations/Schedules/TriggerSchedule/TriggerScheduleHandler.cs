@@ -28,7 +28,7 @@ internal sealed class TriggerScheduleHandler(
                 return NotFound;
             }
 
-            if (target.NamespaceStatus != NamespaceStatusCode.Active)
+            if (target.NamespaceStatus != NamespaceStatus.Active)
             {
                 return Answer(ControlAction.Rejected, target);
             }
@@ -39,9 +39,9 @@ internal sealed class TriggerScheduleHandler(
             }
 
             if (
-                target.Status == ScheduleStatusCode.Paused
+                target.Status == ScheduleStatus.Paused
                 || target.OutstandingCount >= target.MaxOutstanding
-                || (target.TenantStatus is { } tenantStatus && tenantStatus != TenantStatusCode.Active)
+                || (target.TenantStatus is { } tenantStatus && tenantStatus != TenantStatus.Active)
             )
             {
                 return Answer(ControlAction.Rejected, target);

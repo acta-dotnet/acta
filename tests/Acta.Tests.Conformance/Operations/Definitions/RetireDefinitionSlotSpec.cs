@@ -39,7 +39,7 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
         Assert.Null(slot.RetentionUntilUtc);
     }
@@ -67,7 +67,7 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var slotId = await AlertTestOps.RecurringSlotIdAsync(Services, TestNamespace, "recurring-ping", ct);
         Assert.Equal(ControlAction.Applied, (await RetireAsync("recurring-ping", ct)).Action);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.All(await ScheduleTestOps.ReadAsync(Db, slotId, ct), s =>
         {
             Assert.Null(s.NextOccurrenceAtUtc);
@@ -77,14 +77,14 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
         var comeback = DateTime.UtcNow;
         await StartBuildAsync("comeback", ct);
 
-        Assert.Equal(DefinitionStatusCode.Active, (await Jobs.Definitions.GetAsync(TestNamespace, "recurring-ping", ct))!.Status);
+        Assert.Equal(DefinitionStatus.Active, (await Jobs.Definitions.GetAsync(TestNamespace, "recurring-ping", ct))!.Status);
         Assert.Equal(slotId, await AlertTestOps.RecurringSlotIdAsync(Services, TestNamespace, "recurring-ping", ct));
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         var resumed = await ScheduleTestOps.ReadAsync(Db, slotId, ct);
         Assert.All(resumed, s =>
         {
             Assert.NotEqual("retired", s.Config.TimingFingerprint);
-            Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, s.EvaluationStatus);
+            Assert.Equal(ScheduleEvaluationStatus.Scheduled, s.EvaluationStatus);
             Assert.InRange(s.NextOccurrenceAtUtc!.Value, comeback.AddSeconds(-5), comeback.AddMinutes(6));
         });
 
@@ -93,7 +93,7 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal(resumed.Select(s => s.Version), (await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Select(s => s.Version));
         await MakeDueAsync(slotId, ct);
         Assert.Equal(1, (await Runtime.AdmitOnceAsync(TestNamespace, ct)).Admitted);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(0, (await Runtime.AdmitOnceAsync(TestNamespace, ct)).Admitted);
     }
 
@@ -108,32 +108,32 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
         await MakeDueAsync(slotId, ct);
         Assert.Equal(1, (await Runtime.AdmitOnceAsync(TestNamespace, ct)).Admitted);
         var admitted = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing)
+            .Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing)
             .SingleOrDefaultAsync(ct);
         Assert.Null(admitted!.ExecutionNumber);
-        await CheckpointExecutionStaging.CreditAsync(Db, slotId, CheckpointKindCode.Firing, ct);
+        await CheckpointExecutionStaging.CreditAsync(Db, slotId, CheckpointKind.Firing, ct);
         Assert.Equal(ControlAction.Applied, (await RetireAsync("recurring-ping", ct)).Action);
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
         var envelope = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing)
+            .Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing)
             .SingleOrDefaultAsync(ct);
-        Assert.Equal(CheckpointStatusCode.Cancelled, envelope!.Status);
+        Assert.Equal(CheckpointStatus.Cancelled, envelope!.Status);
         Assert.Null(envelope.ExecutionNumber);
 
         // An operator's pause holds across a retire and a comeback, and so does a cancel.
         await StartBuildAsync("comeback", ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(JobLookup.ById(slotId), ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await RetireAsync("recurring-ping", ct)).Action);
-        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Paused, (await ReadJobAsync(slotId, ct)).Status);
         await StartBuildAsync("comeback-paused", ct);
-        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Paused, (await ReadJobAsync(slotId, ct)).Status);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(JobLookup.ById(slotId), ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await RetireAsync("recurring-ping", ct)).Action);
         await StartBuildAsync("comeback-cancelled", ct);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     [Fact(DisplayName = "A retired definition's slot refuses a manual firing until a build that carries the definition deploys")]
@@ -144,18 +144,18 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal(ControlAction.Applied, (await RetireAsync("recurring-ping", ct)).Action);
 
         Assert.Equal(ControlAction.Rejected, (await Jobs.RescheduleAsync(JobLookup.ById(slotId), ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.JobRescheduled, ct));
         Assert.Equal(
             0,
             await Db.From<CheckpointEntity>()
-                .Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing && c.Status == CheckpointStatusCode.Pending)
+                .Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing && c.Status == CheckpointStatus.Pending)
                 .CountAsync(ct)
         );
 
         await StartBuildAsync("comeback", ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.RescheduleAsync(JobLookup.ById(slotId), ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     [Fact(
@@ -176,15 +176,15 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
         };
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(EventReason.DefinitionRetired, EventDetail(await ReadSingleEventAsync(slotId, EventCode.JobCancelled, ct), "reason"));
         var envelope = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing)
+            .Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing)
             .SingleOrDefaultAsync(ct);
-        Assert.Equal(CheckpointStatusCode.Cancelled, envelope!.Status);
+        Assert.Equal(CheckpointStatus.Cancelled, envelope!.Status);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(JobLookup.ById(slotId), ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     /// <summary>Another build coming up in the test namespace: its deploy writes the definitions and their schedules, then its worker starts.</summary>

@@ -6,7 +6,7 @@ SELECT
     failure_count, failure_message AS last_error, created_at_utc
 FROM {{table_ref}}
 WHERE
-    outbox_status_code = 90 /* OutboxStatusCode.Quarantined */
+    outbox_status_code = 90 /* OutboxStatus.Quarantined */
     AND (@p_after_job_ref IS NULL OR job_ref > @p_after_job_ref)
 ORDER BY job_ref ASC
 LIMIT @p_page_size;

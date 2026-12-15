@@ -20,7 +20,7 @@ BEGIN TRY
     -- Seeks by key, so a producer's uncommitted rows never hold it up (docs/sql-internals.md, "Locking reads seek").
     UPDATE o
     SET
-        outbox_status_code = 10 /* OutboxStatusCode.Pending */,
+        outbox_status_code = 10 /* OutboxStatus.Pending */,
         claim_token = NULL,
         claim_until_utc = NULL,
         failure_count = r.failure_count,
@@ -36,7 +36,7 @@ BEGIN TRY
             failure_message NVARCHAR(512) '$.failure_message'
         ) AS r
         ON o.job_ref = r.job_ref
-    WHERE o.claim_token = @p_claim_token AND o.outbox_status_code = 20 /* OutboxStatusCode.Claimed */;
+    WHERE o.claim_token = @p_claim_token AND o.outbox_status_code = 20 /* OutboxStatus.Claimed */;
 
     IF @entry_trancount = 0
         COMMIT TRANSACTION;

@@ -25,12 +25,12 @@ public sealed class GetAlertRefByDeduplicationKeySpec : ActaStorageTestBase<Conf
             Services,
             TestNamespace,
             null,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             "t",
             "m",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             "lookup-key",
             ct
         );

@@ -17,7 +17,7 @@ public sealed class JobStepsEndpointTests
 
     private static readonly ListJobStepsItem Ship = new(
         "ship",
-        StepStatusCode.Failed,
+        StepStatus.Failed,
         "Carrier timed out.",
         StartedAtUtc.AddMinutes(1),
         StartedAtUtc.AddMinutes(2),
@@ -28,7 +28,7 @@ public sealed class JobStepsEndpointTests
 
     private static readonly ListJobStepsItem Charge = new(
         "charge",
-        StepStatusCode.Succeeded,
+        StepStatus.Succeeded,
         null,
         StartedAtUtc,
         StartedAtUtc,

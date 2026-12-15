@@ -99,8 +99,8 @@ public abstract class OutboxRelayIntegrationBase : ActaRuntimeTestBase<Conforman
                 {
                     Id = slotJobId,
                     NamespaceId = NamespaceId,
-                    Status = JobStatusCode.Ready,
-                    Priority = JobPriorityCode.Critical,
+                    Status = JobStatus.Ready,
+                    Priority = JobPriority.Critical,
                     // Ready carries its due instant the way register_schedules writes the real
                     // slot row; ck_jobs_state_ready_due rejects the pair otherwise.
                     NextRunAtUtc = DateTime.UtcNow,

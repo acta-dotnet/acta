@@ -8,13 +8,13 @@ namespace Acta;
 public sealed class ListJobCheckpointsItem
 {
     /// <summary>The checkpoint's kind: variable, signal, timer, progress, or child.</summary>
-    public CheckpointKindCode Kind { get; init; }
+    public CheckpointKind Kind { get; init; }
 
     /// <summary>The checkpoint's name, unique within its job and kind.</summary>
     public string Name { get; init; }
 
     /// <summary>Pending, set, or expired for a signal or a child, pending or consumed for a timer; null for a kind that has none, such as a variable.</summary>
-    public CheckpointStatusCode? Status { get; init; }
+    public CheckpointStatus? Status { get; init; }
 
     /// <summary>When a bounded wait expires or a timer is due, in UTC; null otherwise.</summary>
     public DateTime? DueAtUtc { get; init; }
@@ -35,9 +35,9 @@ public sealed class ListJobCheckpointsItem
     public long? ExecutionNumber { get; init; }
 
     public ListJobCheckpointsItem(
-        CheckpointKindCode Kind,
+        CheckpointKind Kind,
         string Name,
-        CheckpointStatusCode? Status,
+        CheckpointStatus? Status,
         DateTime? DueAtUtc,
         byte ValueFormatId,
         long? ValueByteLength,

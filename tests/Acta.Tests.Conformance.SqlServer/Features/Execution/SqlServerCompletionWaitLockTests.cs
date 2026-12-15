@@ -25,7 +25,7 @@ public sealed class SqlServerCompletionWaitLockTests
         var (workerId, claimed) = await ClaimAsync(ct);
         var wait = await Signals.WaitJobSignalAsync(
             new ExecutionFence(claimed.JobId, claimed.ExecutionNumber, workerId),
-            CheckpointKindCode.Signal,
+            CheckpointKind.Signal,
             "go",
             null,
             null,
@@ -44,9 +44,9 @@ public sealed class SqlServerCompletionWaitLockTests
                 + " VALUES (@p_job_id, @p_kind, @p_name, @p_status, 0)",
             ct,
             ("@p_job_id", claimed.JobId),
-            ("@p_kind", (byte)CheckpointKindCode.Child),
+            ("@p_kind", (byte)CheckpointKind.Child),
             ("@p_name", "gp"),
-            ("@p_status", (byte)CheckpointStatusCode.Pending)
+            ("@p_status", (byte)CheckpointStatus.Pending)
         );
         // The landing stays open until the fact ends, so an insert that waited on it would never return.
         var first = await Task.WhenAny(insert, Task.Delay(SpecWaits.Gate, ct));
@@ -66,14 +66,14 @@ public sealed class SqlServerCompletionWaitLockTests
 
         var input = new JobControlInput("op", null, null);
         var raise = Signals.RaiseJobSignalAsync(
-            new RaiseJobSignalCheckpoint(claimed.JobId, CheckpointKindCode.Signal, "go", 0, null, input),
+            new RaiseJobSignalCheckpoint(claimed.JobId, CheckpointKind.Signal, "go", 0, null, input),
             ct
         );
         var first = await Task.WhenAny(raise, Task.Delay(TimeSpan.FromSeconds(1), ct));
         await hold.CommitAsync(ct);
 
         Assert.True(first != raise, "the raise did not wait for the open landing");
-        Assert.Equal(JobStatusCode.Ready, (await raise).Status);
+        Assert.Equal(JobStatus.Ready, (await raise).Status);
     }
 
     private async Task<(int WorkerId, ClaimedJob Claimed)> ClaimAsync(CancellationToken ct)

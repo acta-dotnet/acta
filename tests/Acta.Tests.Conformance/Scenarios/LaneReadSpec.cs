@@ -33,7 +33,7 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal("orders", headRead!.Lane);
         Assert.Null(headRead.BlockedBehindJobRef);
         Assert.Equal("orders", followerRead!.Lane);
-        Assert.Equal(JobStatusCode.Blocked, followerRead.Status);
+        Assert.Equal(JobStatus.Blocked, followerRead.Status);
         Assert.Equal(head.JobRef, followerRead.BlockedBehindJobRef);
         Assert.Equal(head.JobId, followerRead.BlockedBehindJobId);
         Assert.Null(looseRead!.Lane);

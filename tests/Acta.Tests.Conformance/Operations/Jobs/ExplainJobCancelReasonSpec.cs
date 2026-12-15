@@ -27,7 +27,7 @@ public sealed class ExplainJobCancelReasonSpec : ActaRuntimeTestBase<Conformance
         Assert.Equal(ControlAction.Applied, (await Jobs.As("alice").CancelAsync(job, "duplicate order", ct: ct)).Action);
         var explanation = Assert.IsType<ExplainJobResponse>(await Jobs.ExplainAsync(job, ct));
 
-        Assert.Equal(JobStatusCode.Cancelled, explanation.Status);
+        Assert.Equal(JobStatus.Cancelled, explanation.Status);
         Assert.Equal("duplicate order (by alice)", explanation.Reason);
     }
 
@@ -42,7 +42,7 @@ public sealed class ExplainJobCancelReasonSpec : ActaRuntimeTestBase<Conformance
         Assert.Equal(ControlAction.Applied, (await Jobs.As("alice").CancelAsync(job, "duplicate order", ct: ct)).Action);
         var explanation = Assert.IsType<ExplainJobResponse>(await Jobs.ExplainAsync(job, ct));
 
-        Assert.Equal(JobStatusCode.Cancelled, explanation.Status);
+        Assert.Equal(JobStatus.Cancelled, explanation.Status);
         Assert.Equal("duplicate order (by alice)", explanation.Reason);
     }
 
@@ -65,7 +65,7 @@ public sealed class ExplainJobCancelReasonSpec : ActaRuntimeTestBase<Conformance
         Assert.Equal(ControlAction.Applied, (await Jobs.As("bob").CancelAsync(parent, "duplicate order", ct: ct)).Action);
         var explanation = Assert.IsType<ExplainJobResponse>(await Jobs.ExplainAsync(child, ct));
 
-        Assert.Equal(JobStatusCode.Cancelled, explanation.Status);
+        Assert.Equal(JobStatus.Cancelled, explanation.Status);
         Assert.Null(explanation.Reason);
     }
 
@@ -85,7 +85,7 @@ public sealed class ExplainJobCancelReasonSpec : ActaRuntimeTestBase<Conformance
         Assert.Equal(ControlAction.Applied, (await Jobs.As("alice").CancelAsync(parent, "duplicate order", ct: ct)).Action);
         var explanation = Assert.IsType<ExplainJobResponse>(await Jobs.ExplainAsync(child, ct));
 
-        Assert.Equal(JobStatusCode.Cancelled, explanation.Status);
+        Assert.Equal(JobStatus.Cancelled, explanation.Status);
         Assert.Null(explanation.Reason);
     }
 }

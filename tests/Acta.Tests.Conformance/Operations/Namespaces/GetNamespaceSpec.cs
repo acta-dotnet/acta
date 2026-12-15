@@ -40,7 +40,7 @@ public sealed class GetNamespaceSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.NotNull(row);
         Assert.Equal(TestNamespaceId, row!.NamespaceId);
         Assert.Equal(TestNamespace, row.JobNamespace);
-        Assert.Equal(NamespaceStatusCode.Active, row.Status);
+        Assert.Equal(NamespaceStatus.Active, row.Status);
         Assert.Equal("platform-team", row.OwnerTeam);
         Assert.Equal("detail read", row.Description);
         Assert.Equal(updated.Version, row.Version);
@@ -72,7 +72,7 @@ public sealed class GetNamespaceSpec : ActaStorageTestBase<ConformanceFixture>
 
         Assert.NotNull(row);
         Assert.Equal(TestNamespaceId, row!.NamespaceId);
-        Assert.Equal(NamespaceStatusCode.Suspended, row.Status);
+        Assert.Equal(NamespaceStatus.Suspended, row.Status);
     }
 
     [Fact(DisplayName = "The seeded sys namespace resolves as id 1")]

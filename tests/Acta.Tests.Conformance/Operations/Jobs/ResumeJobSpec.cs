@@ -36,8 +36,8 @@ public sealed class ResumeJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
         // A past next run takes db_now, so both ends of the window are read from that clock.
         var tBefore = (await NowAsync(ct)).AddSeconds(-1);
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.ResumeAsync(delayed, ct: ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.ResumeAsync(due, ct: ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.ResumeAsync(delayed, ct: ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.ResumeAsync(due, ct: ct)).Status);
         var tAfter = (await NowAsync(ct)).AddSeconds(1);
 
         Assert.Equal(dueAt, (await ReadJobAsync(delayed.JobId, ct)).NextRunAtUtc);
@@ -55,7 +55,7 @@ public sealed class ResumeJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var wakesAt = (await ReadJobAsync(sleeping.JobId, ct)).NextRunAtUtc;
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(sleeping, ct: ct)).Action);
 
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.ResumeAsync(sleeping, ct: ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.ResumeAsync(sleeping, ct: ct)).Status);
 
         Assert.Equal(wakesAt, (await ReadJobAsync(sleeping.JobId, ct)).NextRunAtUtc);
     }
@@ -72,11 +72,11 @@ public sealed class ResumeJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(raised, ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(waiting, ct: ct)).Action);
         // A raise on a paused job stores the signal and leaves the job Paused.
-        Assert.Equal(JobStatusCode.Paused, (await Jobs.RaiseSignalAsync(raised, "go", JobPayload.None, ct: ct)).Status);
+        Assert.Equal(JobStatus.Paused, (await Jobs.RaiseSignalAsync(raised, "go", JobPayload.None, ct: ct)).Status);
 
         var tBefore = (await NowAsync(ct)).AddSeconds(-1);
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.ResumeAsync(raised, ct: ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.ResumeAsync(waiting, ct: ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.ResumeAsync(raised, ct: ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.ResumeAsync(waiting, ct: ct)).Status);
         var tAfter = (await NowAsync(ct)).AddSeconds(1);
 
         Assert.InRange((await ReadJobAsync(raised.JobId, ct)).NextRunAtUtc!.Value, tBefore, tAfter);
@@ -85,7 +85,7 @@ public sealed class ResumeJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(1, await CountVariableAsync(raised.JobId, "ran.after", ct));
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(waiting, ct));
         var suspended = await ReadJobAsync(waiting.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, suspended.Status);
+        Assert.Equal(JobStatus.Suspended, suspended.Status);
         Assert.Equal(timeoutAt, suspended.NextRunAtUtc);
     }
 }

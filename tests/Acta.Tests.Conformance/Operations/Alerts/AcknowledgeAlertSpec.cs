@@ -30,12 +30,12 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
             Services,
             TestNamespace,
             enqueued.JobId,
-            AlertSeverityCode.Info,
-            AlertKindCode.Manual,
+            AlertSeverity.Info,
+            AlertKind.Manual,
             "ack-resolve-spec alert",
             "ack-resolve-spec message",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -69,7 +69,7 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
             .Where(e => e.LineageRootJobId == jobId && e.EventCode == EventCode.AlertAcknowledged)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(evt);
-        Assert.Equal(EntityCode.Alert, evt!.EntityCode);
+        Assert.Equal(EntityKind.Alert, evt!.EntityCode);
         Assert.Equal("spec-actor", evt.Actor);
         Assert.Null(EventDetail(evt, "actor"));
         Assert.Contains($"alert {alertRef}", evt.EventMessage);
@@ -114,7 +114,7 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
                 await store.UpdateAlertDeliveryAsync(
                     row.Id,
                     row.Version,
-                    AlertDeliveryStatusCode.Delivered,
+                    AlertDeliveryStatus.Delivered,
                     retryCount: 0,
                     retryAfterUtc: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
                     ct

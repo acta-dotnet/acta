@@ -7,7 +7,7 @@ namespace Acta;
 public sealed class PreviewCalendarResponse
 {
     /// <summary>The calendar family's role, which says how schedules use it.</summary>
-    public CalendarRoleCode Role { get; init; }
+    public CalendarRole Role { get; init; }
 
     /// <summary>The number of the version previewed.</summary>
     public long Version { get; init; }
@@ -37,7 +37,7 @@ public sealed class PreviewCalendarResponse
     public long OverdueTotal { get; init; }
 
     public PreviewCalendarResponse(
-        CalendarRoleCode Role,
+        CalendarRole Role,
         long Version,
         long? CurrentVersion,
         IReadOnlyList<DateTime> OccurrencesUtc,
@@ -75,10 +75,10 @@ public sealed class PreviewCalendarItem
     public string ScheduleName { get; init; }
 
     /// <summary>The role in which the schedule names the family.</summary>
-    public CalendarRoleCode Binding { get; init; }
+    public CalendarRole Binding { get; init; }
 
     /// <summary>The schedule's status.</summary>
-    public ScheduleStatusCode Status { get; init; }
+    public ScheduleStatus Status { get; init; }
 
     /// <summary>Whether the schedule's next occurrence, as the version in force placed it, is already due. A publication that retimes the schedule refuses while it is, or skips it, as its overdueDecision says.</summary>
     public bool Overdue { get; init; }
@@ -87,8 +87,8 @@ public sealed class PreviewCalendarItem
         string JobNamespace,
         string JobName,
         string ScheduleName,
-        CalendarRoleCode Binding,
-        ScheduleStatusCode Status,
+        CalendarRole Binding,
+        ScheduleStatus Status,
         bool Overdue
     )
     {

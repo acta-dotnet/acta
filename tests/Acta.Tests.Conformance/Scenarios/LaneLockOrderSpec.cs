@@ -55,9 +55,9 @@ public sealed class LaneLockOrderSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var second = await pending;
         await younger.CommitAsync(ct);
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(first.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(first.JobId, ct)).Status);
         var follower = await Jobs.GetAsync(second, ct);
-        Assert.Equal(JobStatusCode.Blocked, follower!.Status);
+        Assert.Equal(JobStatus.Blocked, follower!.Status);
         Assert.Equal(first.JobRef, follower.BlockedBehindJobRef);
     }
 
@@ -88,7 +88,7 @@ public sealed class LaneLockOrderSpec : ActaRuntimeTestBase<ConformanceFixture, 
             await Task.WhenAll(completion, enqueue);
 
             Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
-            Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync((await enqueue).JobId, ct)).Status);
+            Assert.Equal(JobStatus.Ready, (await ReadJobAsync((await enqueue).JobId, ct)).Status);
         }
     }
 
@@ -111,7 +111,7 @@ public sealed class LaneLockOrderSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
             Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
             Assert.Equal(ControlAction.Applied, (await cancel).Action);
-            Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(last.JobId, ct)).Status);
+            Assert.Equal(JobStatus.Ready, (await ReadJobAsync(last.JobId, ct)).Status);
         }
     }
 
@@ -145,11 +145,11 @@ public sealed class LaneLockOrderSpec : ActaRuntimeTestBase<ConformanceFixture, 
             {
                 var page = await Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: lane), ct);
                 var unfinished = page
-                    .Items.Where(i => i.Status is JobStatusCode.Ready or JobStatusCode.Blocked)
+                    .Items.Where(i => i.Status is JobStatus.Ready or JobStatus.Blocked)
                     .OrderBy(i => positions[i.JobId])
                     .ToList();
-                Assert.Equal(JobStatusCode.Ready, unfinished[0].Status);
-                Assert.All(unfinished.Skip(1), i => Assert.Equal(JobStatusCode.Blocked, i.Status));
+                Assert.Equal(JobStatus.Ready, unfinished[0].Status);
+                Assert.All(unfinished.Skip(1), i => Assert.Equal(JobStatus.Blocked, i.Status));
             }
         }
     }
@@ -190,9 +190,9 @@ public sealed class LaneLockOrderSpec : ActaRuntimeTestBase<ConformanceFixture, 
         {
             var detail = (await Jobs.GetAsync(child, ct))!;
             Assert.Equal("defined-lane", detail.Lane);
-            Assert.Equal(JobStatusCode.Blocked, detail.Status);
+            Assert.Equal(JobStatus.Blocked, detail.Status);
         }
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(head.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(head.JobId, ct)).Status);
     }
 
     private Task<Func<Task<CompleteExecutionsRow>>> StartedAsync(EnqueueJobResponse job, CancellationToken ct) =>

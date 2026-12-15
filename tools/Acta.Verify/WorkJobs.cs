@@ -48,7 +48,7 @@ public sealed class WorkHandler(EffectClient effects)
     [Job("retained-work", MaxAttempts = 4, Backoff = "1s..1s")]
     public Task<string> RunRetained(WorkInput input, JobContext ctx, CancellationToken ct) => Run(input, ctx, ct);
 
-    [Job("work", MaxAttempts = 4, Backoff = "1s..1s", EventRecording = EventRecordingCode.Audit)]
+    [Job("work", MaxAttempts = 4, Backoff = "1s..1s", EventRecording = EventRecording.Audit)]
     public async Task<string> Run(WorkInput input, JobContext ctx, CancellationToken ct)
     {
         if (input.Witness)

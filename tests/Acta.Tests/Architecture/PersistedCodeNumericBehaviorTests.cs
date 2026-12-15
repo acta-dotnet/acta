@@ -10,7 +10,7 @@ public sealed class PersistedCodeNumericBehaviorTests
     public void Production_code_does_not_order_persisted_enum_members()
     {
         var root = IntegrationConfig.FindRepoRoot();
-        var enumNames = typeof(JobStatusCode)
+        var enumNames = typeof(JobStatus)
             .Assembly.GetTypes()
             .Where(type => type.IsEnum && type.GetCustomAttributes(typeof(CodeKindAttribute), false).Length != 0)
             .Select(type => Regex.Escape(type.Name))

@@ -74,7 +74,7 @@ public sealed class ListJobChildLatchesSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(JobPayloadFormat.Json.Id, latch.ValueFormatId);
         Assert.NotNull(latch.Value);
         var (status, _, _) = ChildOutcomeEnvelope.Parse(latch.Value);
-        Assert.Equal(JobStatusCode.Succeeded, status);
+        Assert.Equal(JobStatus.Succeeded, status);
 
         // Requesting only pending or absent names returns empty while preserving the execution fence.
         Assert.Empty(

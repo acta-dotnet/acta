@@ -41,7 +41,7 @@ BEGIN TRY
         ELSE 1 /* DefinitionOverrideAction.Applied */
     END;
 
-    IF @action = 1 /* DefinitionOverrideAction.Applied */ AND @existing_status <> 240 /* DefinitionStatusCode.Retired */
+    IF @action = 1 /* DefinitionOverrideAction.Applied */ AND @existing_status <> 240 /* DefinitionStatus.Retired */
     BEGIN
         -- The definitions stamp, taken after the lock (docs/sql-internals.md, "Schedule lock").
         SELECT @stamp = CASE WHEN MAX(d.modified_at_utc) >= DATEADD(millisecond, -1, SYSUTCDATETIME()) THEN DATEADD(millisecond, 1, MAX(d.modified_at_utc)) ELSE SYSUTCDATETIME() END
@@ -49,7 +49,7 @@ BEGIN TRY
         WHERE d.namespace_id = @ns;
         UPDATE {{schema}}.definitions
         SET
-            definition_status_code = 240 /* DefinitionStatusCode.Retired */,
+            definition_status_code = 240 /* DefinitionStatus.Retired */,
             modified_at_utc = @stamp,
             version = version + 1
         WHERE definition_id = @p_definition_id;
@@ -64,34 +64,34 @@ BEGIN TRY
         INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK) ON r.job_id = j.job_id
         WHERE
             j.definition_id = @p_definition_id
-            AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+            AND j.job_kind_code = 20 /* JobKind.Permanent */
             AND r.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */, 30 /* JobStatusCode.Paused */
+                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */
             );
 
         UPDATE r
         SET
-            job_status_code = 40 /* JobStatusCode.Idle */,
+            job_status_code = 40 /* JobStatus.Idle */,
             next_run_at_utc = NULL,
             modified_at_utc = @now,
             version = r.version + 1
         FROM {{schema}}.jobs_state r WITH (FORCESEEK)
         INNER JOIN @slots sl ON sl.job_id = r.job_id
-        WHERE r.job_status_code IN (10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */);
+        WHERE r.job_status_code IN (10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */);
 
         -- The slot's outstanding firing settles with the retire. A slot holds no schedule's capacity, so no count moves.
         UPDATE cp
         SET
-            checkpoint_status_code = 220 /* CheckpointStatusCode.Cancelled */,
+            checkpoint_status_code = 220 /* CheckpointStatus.Cancelled */,
             execution_number = NULL,
             modified_at_utc = @now,
             version = cp.version + 1
         FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
         INNER JOIN @slots sl ON sl.job_id = cp.job_id
         WHERE
-            cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+            cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
             AND cp.checkpoint_name = 'sys.firing'
-            AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */;
+            AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */;
 
         UPDATE st
         SET
@@ -99,7 +99,7 @@ BEGIN TRY
 
             next_evaluation_at_utc = NULL,
 
-            evaluation_status_code = 30 /* ScheduleEvaluationStatusCode.Exhausted */,
+            evaluation_status_code = 30 /* ScheduleEvaluationStatus.Exhausted */,
 
             version = st.version + 1,
             modified_at_utc = @now
@@ -132,7 +132,7 @@ BEGIN TRY
             7 /* EventCode.DefinitionRetired */,
             @now,
             @ns,
-            3 /* EntityCode.Definition */,
+            3 /* EntityKind.Definition */,
             @p_definition_id,
             @p_definition_id,
             @p_event_message,

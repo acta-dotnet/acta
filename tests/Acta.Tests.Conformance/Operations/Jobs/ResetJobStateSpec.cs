@@ -50,13 +50,13 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         await AssertSubstrateCountsAsync(Db, job.JobId, 0, ct);
         var firing = Assert.Single(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == job.JobId && c.Kind == CheckpointKindCode.Firing).ToListAsync(ct)
+            await Db.From<CheckpointEntity>().Where(c => c.JobId == job.JobId && c.Kind == CheckpointKind.Firing).ToListAsync(ct)
         );
         Assert.Equal("sys.firing", firing.CheckpointName);
-        Assert.Equal(CheckpointStatusCode.Pending, firing.Status);
+        Assert.Equal(CheckpointStatus.Pending, firing.Status);
         // The handler-state read never lists it either: the envelope is the scheduler's, shown by the firing view.
         var slots = await Jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(JobLookup.ById(job.JobId)), ct);
-        Assert.DoesNotContain(slots.Items, s => s.Kind == CheckpointKindCode.Firing);
+        Assert.DoesNotContain(slots.Items, s => s.Kind == CheckpointKind.Firing);
     }
 
     [Fact(DisplayName = "Each reset answers the job's reset count, one more than the last, and keeps its record")]
@@ -73,7 +73,7 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(1, first.ResetCount);
         Assert.Equal(2, second.ResetCount);
         var record = Assert.Single(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == job.JobId && c.Kind == CheckpointKindCode.Reset).ToListAsync(ct)
+            await Db.From<CheckpointEntity>().Where(c => c.JobId == job.JobId && c.Kind == CheckpointKind.Reset).ToListAsync(ct)
         );
         Assert.Equal("sys.reset", record.CheckpointName);
         Assert.Equal(2, record.Version);
@@ -82,7 +82,7 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(job.ExecutionNumber, record.ExecutionNumber);
         // The handler-state read never lists it: the record is the engine's.
         var slots = await Jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(JobLookup.ById(job.JobId)), ct);
-        Assert.DoesNotContain(slots.Items, s => s.Kind == CheckpointKindCode.Reset);
+        Assert.DoesNotContain(slots.Items, s => s.Kind == CheckpointKind.Reset);
     }
 
     [Fact(DisplayName = "One JobStateReset event is emitted with the job's ref as its actor and no reason")]
@@ -108,7 +108,7 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         var job = await EnqueueAsync(ct);
         await SeedSubstrateAsync(Db, job, ct);
-        await SetEventRecordingAsync(Db, job.JobId, (byte)EventRecordingCode.Failures, ct);
+        await SetEventRecordingAsync(Db, job.JobId, (byte)EventRecording.Failures, ct);
 
         await Services.GetRequiredService<ResetJobStateHandler>().HandleAsync(new ResetJobStateCommand(job), ct);
 
@@ -152,7 +152,7 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
         await using (var lockRow = holder.CreateCommand())
         {
             lockRow.Transaction = hold;
-            var row = $"job_id = @id AND checkpoint_kind_code = {(byte)CheckpointKindCode.Signal} AND checkpoint_name = 's.test'";
+            var row = $"job_id = @id AND checkpoint_kind_code = {(byte)CheckpointKind.Signal} AND checkpoint_name = 's.test'";
             lockRow.CommandText =
                 Db.Provider == DbProvider.SqlServer
                     ? $"SELECT checkpoint_name FROM {Db.Qualify("checkpoints")} WITH (UPDLOCK, ROWLOCK) WHERE {row}"
@@ -170,14 +170,14 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
             .WaitAsync(SpecWaits.Gate, ct);
         await hold.RollbackAsync(ct);
 
-        Assert.Equal([CheckpointKindCode.Signal], await KindsLeftAsync(job.JobId, ct));
+        Assert.Equal([CheckpointKind.Signal], await KindsLeftAsync(job.JobId, ct));
         Assert.Equal(0, await Db.From<StepEntity>().Where(a => a.JobId == job.JobId).CountAsync(ct));
     }
 
-    private async Task<IEnumerable<CheckpointKindCode>> KindsLeftAsync(long jobId, CancellationToken ct) =>
+    private async Task<IEnumerable<CheckpointKind>> KindsLeftAsync(long jobId, CancellationToken ct) =>
         (
             await Db.From<CheckpointEntity>()
-                .Where(c => c.JobId == jobId && c.Kind != CheckpointKindCode.Firing && c.Kind != CheckpointKindCode.Reset)
+                .Where(c => c.JobId == jobId && c.Kind != CheckpointKind.Firing && c.Kind != CheckpointKind.Reset)
                 .ToListAsync(ct)
         ).Select(c => c.Kind);
 
@@ -200,25 +200,18 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
                 + " VALUES (@p_job_id, @p_kind, @p_name, @p_status, 1, @p_value)",
             ct,
             ("@p_job_id", job.JobId),
-            ("@p_kind", (byte)CheckpointKindCode.Firing),
+            ("@p_kind", (byte)CheckpointKind.Firing),
             ("@p_name", "sys.firing"),
-            ("@p_status", (byte)CheckpointStatusCode.Pending),
+            ("@p_status", (byte)CheckpointStatus.Pending),
             ("@p_value", "{}"u8.ToArray())
         );
         var execution = Services.GetRequiredService<ExecutionOperations>();
-        await CheckpointAccess.SetAsync(execution, job, CheckpointKindCode.Variable, "v.test", JobPayload.Json("x"), ct);
+        await CheckpointAccess.SetAsync(execution, job, CheckpointKind.Variable, "v.test", JobPayload.Json("x"), ct);
         await execution.ArmOrConsumeJobSleepTimerAsync(new ArmOrConsumeJobSleepTimerCommand(job, "t.test", 60, null), ct);
         await Services
             .GetRequiredService<SignalsOperations>()
             .RaiseJobSignalAsync(
-                new RaiseJobSignalCheckpoint(
-                    job.JobId,
-                    CheckpointKindCode.Signal,
-                    "s.test",
-                    0,
-                    null,
-                    new JobControlInput("op", null, "seed")
-                ),
+                new RaiseJobSignalCheckpoint(job.JobId, CheckpointKind.Signal, "s.test", 0, null, new JobControlInput("op", null, "seed")),
                 ct
             );
 
@@ -228,7 +221,7 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
             ct,
             ("@p_job_id", job.JobId),
             ("@p_name", "a.test"),
-            ("@p_state", (byte)StepStatusCode.Succeeded)
+            ("@p_state", (byte)StepStatus.Succeeded)
         );
     }
 
@@ -237,15 +230,15 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
         // One checkpoint per seeded kind (variable, timer, signal); expected scales per kind.
         Assert.Equal(
             expected,
-            await db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Variable).CountAsync(ct)
+            await db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Variable).CountAsync(ct)
         );
         Assert.Equal(
             expected,
-            await db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Timer).CountAsync(ct)
+            await db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Timer).CountAsync(ct)
         );
         Assert.Equal(
             expected,
-            await db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Signal).CountAsync(ct)
+            await db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Signal).CountAsync(ct)
         );
         Assert.Equal(expected, await db.From<StepEntity>().Where(a => a.JobId == jobId).CountAsync(ct));
     }

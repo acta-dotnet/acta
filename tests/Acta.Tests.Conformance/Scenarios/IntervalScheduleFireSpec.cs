@@ -36,12 +36,12 @@ public sealed class IntervalPingManifest : IJobManifest
                     ResultType: null,
                     InputPayloadFormat: JobPayloadFormat.None,
                     ResultPayloadFormat: null,
-                    Priority: JobPriorityCode.Normal,
+                    Priority: JobPriority.Normal,
                     MaxAttempts: 2,
-                    EventRecording: EventRecordingCode.Audit,
-                    AlertProfile: AlertProfileCode.OnFailure,
-                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    EventRecording: EventRecording.Audit,
+                    AlertProfile: AlertProfile.OnFailure,
+                    FiringFailurePolicy: FiringFailurePolicy.Continue,
+                    ScheduledDelivery: ScheduledDelivery.Permanent,
                     Invoker: static async (_, _, ctx, ct) =>
                     {
                         await IntervalPingHandler.Run(ctx, ct);
@@ -58,8 +58,8 @@ public sealed class IntervalPingManifest : IJobManifest
                             ScheduleName: PingScheduleName,
                             Expression: "PT30S",
                             TimeZoneId: null,
-                            MisfireStrategy: MisfireStrategyCode.Skip,
-                            ExpressionKind: ScheduleExpressionKindCode.Interval,
+                            MisfireStrategy: MisfireStrategy.Skip,
+                            ExpressionKind: ScheduleExpressionKind.Interval,
                             Description: null,
                             Environments: []
                         ),
@@ -123,7 +123,7 @@ public sealed class IntervalScheduleFireSpec : ActaRuntimeTestBase<ConformanceFi
 
         // The slot is back to Idle with no cursor of its own; the schedule carries the next occurrence.
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
         Assert.Equal(1, slot.ExecutionNumber);
 
@@ -211,6 +211,6 @@ public sealed class IntervalScheduleFireSpec : ActaRuntimeTestBase<ConformanceFi
     {
         Clock.AdvanceTo(nowUtc);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
     }
 }

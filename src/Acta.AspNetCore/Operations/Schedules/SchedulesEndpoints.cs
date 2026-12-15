@@ -23,7 +23,7 @@ internal static class SchedulesEndpoints
                 PageSize: query.Int("pageSize"),
                 Cursor: query.Text("cursor"),
                 IncludeTotal: query.Bool("includeTotal") ?? false,
-                Origin: query.Code("origin", ScheduleOriginCodeExtensions.FromCode),
+                Origin: query.Code("origin", ScheduleOriginExtensions.FromCode),
                 TenantName: query.Text("tenantName")
             ),
             static (call, query) => call.Jobs.Schedules.ListAsync(query, call.Ct),

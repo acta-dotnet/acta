@@ -75,7 +75,7 @@ public sealed class ListOutboxSourcesStatusSpec : OutboxRelayHostBase
 
         var alert = Assert.Single((await Jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace), ct)).Items);
         Assert.Equal(
-            (AlertKindCode.Condition, AlertSeverityCode.Critical, "on-call", 2, (DateTime?)null),
+            (AlertKind.Condition, AlertSeverity.Critical, "on-call", 2, (DateTime?)null),
             (alert.Kind, alert.Severity, alert.ChannelName, alert.OccurrenceCount, alert.ResolvedAtUtc)
         );
         Assert.StartsWith(
@@ -117,7 +117,7 @@ public sealed class ListOutboxSourcesStatusSpec : OutboxRelayHostBase
                 PriorityCode: null,
                 CreatedAtUtc: now,
                 NextAttemptAtUtc: now,
-                StatusCode: (byte)OutboxStatusCode.Pending,
+                StatusCode: (byte)OutboxStatus.Pending,
                 FailureCount: 0
             )
         );

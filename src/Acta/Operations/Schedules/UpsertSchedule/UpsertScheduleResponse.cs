@@ -10,7 +10,7 @@ public sealed class UpsertScheduleResponse : IScheduleControlResponse
     public bool Created { get; init; }
 
     /// <summary>The schedule's status after the call; null when not found or rejected.</summary>
-    public ScheduleStatusCode? Status { get; init; }
+    public ScheduleStatus? Status { get; init; }
 
     /// <summary>When a timed pause ends, in UTC; null when not paused or paused indefinitely.</summary>
     public DateTime? PausedUntilUtc { get; init; }
@@ -27,7 +27,7 @@ public sealed class UpsertScheduleResponse : IScheduleControlResponse
     public UpsertScheduleResponse(
         ControlAction Action,
         bool Created,
-        ScheduleStatusCode? Status,
+        ScheduleStatus? Status,
         DateTime? PausedUntilUtc,
         DateTime? NextOccurrenceAtUtc,
         long? Version,

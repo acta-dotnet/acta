@@ -15,7 +15,7 @@ public sealed record EnqueueJobRequest(
     string? IdempotencyKey = null,
     string? CorrelationKey = null,
     string? ConcurrencyKey = null,
-    JobPriorityCode? Priority = null,
+    JobPriority? Priority = null,
     DateTime? NextRunAtUtc = null,
     int? DelaySeconds = null,
     IReadOnlyList<TagInput>? Tags = null,

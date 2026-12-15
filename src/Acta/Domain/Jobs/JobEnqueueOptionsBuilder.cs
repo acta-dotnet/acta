@@ -13,7 +13,7 @@ public sealed class JobEnqueueOptionsBuilder
     private string? _correlationKey;
     private string? _concurrencyKey;
     private string? _lane;
-    private JobPriorityCode? _priority;
+    private JobPriority? _priority;
     private DateTime? _nextRunAtUtc;
     private int? _delaySeconds;
     private long? _parentId;
@@ -93,7 +93,7 @@ public sealed class JobEnqueueOptionsBuilder
     /// <summary>
     /// Claim-order priority override for this row only.
     /// </summary>
-    public JobEnqueueOptionsBuilder Priority(JobPriorityCode priority)
+    public JobEnqueueOptionsBuilder Priority(JobPriority priority)
     {
         _priority = priority;
         return this;

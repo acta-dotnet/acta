@@ -19,7 +19,7 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
 [Deploys("add-numbers")]
 public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ListEventsSubjectSpec>>
 {
-    private async Task<ListEventsItem> SingleEventAsync(ListEventsQuery query, EntityCode entity, CancellationToken ct)
+    private async Task<ListEventsItem> SingleEventAsync(ListEventsQuery query, EntityKind entity, CancellationToken ct)
     {
         var listed = Assert.Single((await Jobs.Ledger.ListEventsAsync(query, ct)).Items);
         Assert.Equal(entity, listed.Entity);
@@ -38,7 +38,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(Job: enqueued.JobRef, EventCode: EventCode.JobCancelled),
-            EntityCode.Job,
+            EntityKind.Job,
             ct
         );
 
@@ -67,7 +67,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(Worker: workerRef, EventCode: EventCode.WorkerStarted),
-            EntityCode.Worker,
+            EntityKind.Worker,
             ct
         );
 
@@ -83,12 +83,12 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
             Services,
             TestNamespace,
             enqueued.JobId,
-            AlertSeverityCode.Info,
-            AlertKindCode.Manual,
+            AlertSeverity.Info,
+            AlertKind.Manual,
             "subject alert",
             "subject message",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -97,7 +97,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(JobNamespace: TestNamespace, EventCode: EventCode.AlertAcknowledged),
-            EntityCode.Alert,
+            EntityKind.Alert,
             ct
         );
 
@@ -111,7 +111,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
         var name = Unique("subject-hours");
         var saved = await Jobs.Calendars.SaveDraftAsync(
             new CalendarLookup(TestNamespace, name),
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             CalendarTestOps.AvailabilityDefinition,
             ct: ct
         );
@@ -119,7 +119,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(JobNamespace: TestNamespace, EventCode: EventCode.CalendarDraftSaved),
-            EntityCode.Calendar,
+            EntityKind.Calendar,
             ct
         );
 
@@ -145,7 +145,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(JobNamespace: TestNamespace, EventCode: EventCode.DefinitionOverridesUpdated),
-            EntityCode.Definition,
+            EntityKind.Definition,
             ct
         );
 
@@ -164,7 +164,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(JobNamespace: TestNamespace, EventCode: EventCode.NamespaceUpdated),
-            EntityCode.Namespace,
+            EntityKind.Namespace,
             ct
         );
 
@@ -180,8 +180,8 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Equal(ControlAction.Applied, (await Jobs.As("op-1").Tenants.SuspendAsync(tenantName, "hold", ct)).Action);
 
         var listed = await SingleEventAsync(
-            new ListEventsQuery(Entity: EntityCode.Tenant, EntityId: tenantId, EventCode: EventCode.TenantSuspended),
-            EntityCode.Tenant,
+            new ListEventsQuery(Entity: EntityKind.Tenant, EntityId: tenantId, EventCode: EventCode.TenantSuspended),
+            EntityKind.Tenant,
             ct
         );
 
@@ -197,8 +197,8 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
         await RetentionTestOps.ExpireJobAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], enqueued.JobId, ct);
 
         var listed = await SingleEventAsync(
-            new ListEventsQuery(Entity: EntityCode.Job, EntityId: enqueued.JobId, EventCode: EventCode.JobCancelled),
-            EntityCode.Job,
+            new ListEventsQuery(Entity: EntityKind.Job, EntityId: enqueued.JobId, EventCode: EventCode.JobCancelled),
+            EntityKind.Job,
             ct
         );
 

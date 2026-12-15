@@ -89,9 +89,9 @@ internal sealed class AlertsJob(
     /// </summary>
     [Job(
         "sys.alerts",
-        Priority = JobPriorityCode.Realtime,
-        EventRecording = EventRecordingCode.Failures,
-        AlertProfile = AlertProfileCode.Critical,
+        Priority = JobPriority.Realtime,
+        EventRecording = EventRecording.Failures,
+        AlertProfile = AlertProfile.Critical,
         Backoff = SystemJobs.Backoff
     )]
     [Schedule("default", "* * * * *")]
@@ -125,7 +125,7 @@ internal sealed class AlertsJob(
     /// Whether a profile raises alerts on its own. <c>None</c> raises nothing, and neither does a profile a newer
     /// Acta wrote, which this build reads as <c>Unspecified</c> and cannot act on.
     /// </summary>
-    internal static bool IsEnabled(AlertProfileCode profile) => profile is not (AlertProfileCode.None or AlertProfileCode.Unspecified);
+    internal static bool IsEnabled(AlertProfile profile) => profile is not (AlertProfile.None or AlertProfile.Unspecified);
 
     /// <summary>
     /// One bounded drain per invocation, until the backlog, the batch cap, or the budget runs out. The cursor is
@@ -333,7 +333,7 @@ internal sealed class AlertsJob(
 
         // The profile only raises the severity; the channel is uniform (the declared one, else the configured
         // "default" log channel), so the failures of Acta's own jobs sink to logs out of the box.
-        var critical = profile == AlertProfileCode.Critical;
+        var critical = profile == AlertProfile.Critical;
         var channel = e.AlertChannelName ?? DefaultChannelName;
 
         if (e.EventCode == EventCode.JobExecutionSucceeded)
@@ -352,10 +352,8 @@ internal sealed class AlertsJob(
 
         if (e.EventCode == EventCode.JobFailed)
         {
-            var severity = critical
-                ? AlertSeverityCode.Critical
-                : (profile == AlertProfileCode.Info ? AlertSeverityCode.Info : AlertSeverityCode.Error);
-            await EmitAsync(ctx, e, channel, AlertKindCode.FinalFailure, severity, ct);
+            var severity = critical ? AlertSeverity.Critical : (profile == AlertProfile.Info ? AlertSeverity.Info : AlertSeverity.Error);
+            await EmitAsync(ctx, e, channel, AlertKind.FinalFailure, severity, ct);
             // The job failed for good, so the incidents that say it is still retrying are superseded. The resolve
             // closes only alerts an earlier attempt moved, so the final-failure alert this event just raised stays open.
             await _alerts.ResolveAlertsAsync(ctx.NamespaceId, e.JobId, e.ExecutionNumber, ct);
@@ -368,15 +366,15 @@ internal sealed class AlertsJob(
         // the worker itself aborted under lease or lock pressure is an infrastructure retry, not the job
         // failing, and raises nothing until it spends the budget.
         if (
-            profile is not (AlertProfileCode.OnFailure or AlertProfileCode.Critical)
+            profile is not (AlertProfile.OnFailure or AlertProfile.Critical)
             || (e.EventCode == EventCode.JobExecutionFailed && e.Reason() == EventReason.AttemptAborted)
         )
         {
             return;
         }
 
-        var firstSeverity = critical ? AlertSeverityCode.Critical : AlertSeverityCode.Warning;
-        var raise = await EmitAsync(ctx, e, channel, AlertKindCode.FirstFailure, firstSeverity, ct);
+        var firstSeverity = critical ? AlertSeverity.Critical : AlertSeverity.Warning;
+        var raise = await EmitAsync(ctx, e, channel, AlertKind.FirstFailure, firstSeverity, ct);
         // Escalate only when THIS event is the one the row just absorbed. An applied raise stamps the
         // incoming execution number as the row's mark, so on a first pass the extra condition changes nothing. A
         // replay-held raise returns the STORED count - already at the threshold - with a newer mark;
@@ -386,14 +384,7 @@ internal sealed class AlertsJob(
         // no-op when the pre-crash emit landed - or a correct single-source recovery when it did not.
         if (raise.OccurrenceCount == _failureThreshold && raise.LastProjectedExecutionNumber == e.ExecutionNumber)
         {
-            await EmitAsync(
-                ctx,
-                e,
-                channel,
-                AlertKindCode.ThresholdReached,
-                critical ? AlertSeverityCode.Critical : AlertSeverityCode.Error,
-                ct
-            );
+            await EmitAsync(ctx, e, channel, AlertKind.ThresholdReached, critical ? AlertSeverity.Critical : AlertSeverity.Error, ct);
         }
     }
 
@@ -401,8 +392,8 @@ internal sealed class AlertsJob(
         JobContext ctx,
         AlertableEvent e,
         string channel,
-        AlertKindCode reason,
-        AlertSeverityCode severity,
+        AlertKind reason,
+        AlertSeverity severity,
         CancellationToken ct
     )
     {
@@ -426,7 +417,7 @@ internal sealed class AlertsJob(
                 title,
                 message,
                 channel,
-                AlertDeliveryStatusCode.Pending,
+                AlertDeliveryStatus.Pending,
                 deduplicationKey,
                 // The projecting event's execution number: the raise increments and re-stamps only for a
                 // later attempt than the row's mark, and refuses to open an incident behind a mark this
@@ -456,19 +447,19 @@ internal sealed class AlertsJob(
     /// An automatic incident's identity: the job's ref, so each job of a definition opens its own row and a success
     /// resolves only its own, then the kind and the event's reason, so repeated failures of one job collapse onto one row.
     /// </summary>
-    internal static string AutomaticKey(Guid jobRef, AlertKindCode kind, string? reason) =>
+    internal static string AutomaticKey(Guid jobRef, AlertKind kind, string? reason) =>
         $"auto:{new JobRef(jobRef)}:{kind.Code}:{reason ?? "none"}";
 
-    internal static (string Title, string Message) Render(AlertableEvent e, AlertKindCode reason)
+    internal static (string Title, string Message) Render(AlertableEvent e, AlertKind reason)
     {
         var reasonText = (e.EventMessage ?? e.Reason() ?? "no reason recorded").TrimEnd();
         // A failure message that already ends its sentence, as an exception message often does, keeps its own stop.
         var reasonSentence = reasonText is [.., '.' or '!' or '?'] ? reasonText : reasonText + ".";
         return reason switch
         {
-            AlertKindCode.FinalFailure => ($"Job '{e.JobName}' failed", $"Terminal failure: {reasonSentence}"),
-            AlertKindCode.FirstFailure => ($"Job '{e.JobName}' attempt failed", $"Attempt failed: {reasonSentence} Retrying."),
-            AlertKindCode.ThresholdReached => (
+            AlertKind.FinalFailure => ($"Job '{e.JobName}' failed", $"Terminal failure: {reasonSentence}"),
+            AlertKind.FirstFailure => ($"Job '{e.JobName}' attempt failed", $"Attempt failed: {reasonSentence} Retrying."),
+            AlertKind.ThresholdReached => (
                 $"Job '{e.JobName}' failing repeatedly",
                 $"Repeated failures since this incident opened: {reasonSentence}"
             ),

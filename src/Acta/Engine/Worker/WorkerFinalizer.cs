@@ -352,7 +352,7 @@ internal sealed partial class WorkerFinalizer(
             {
                 Reason = EventReason.DefinitionRetired,
                 ReasonMessage = "The job's definition is retired, so the job does not run again.",
-                HandlerStatusCode = JobStatusCode.Cancelled,
+                HandlerStatusCode = JobStatus.Cancelled,
                 DurationMs = planned.Completion.DurationMs,
             };
             planned = new(entry, retired, Retire(entry.Claim, retired, retentionSeconds), RunOnceStatus.Completed);
@@ -416,11 +416,11 @@ internal sealed partial class WorkerFinalizer(
         {
             EventReason.DefinitionRetired => "the job's definition is retired, so the job is cancelled",
             EventReason.DeadlineExceeded => "a retry would pass the job's deadline, so the job is cancelled",
-            EventReason.NonRetryableException or EventReason.WaitTimedOut when planned.Row.FinalStatus == JobStatusCode.Idle =>
+            EventReason.NonRetryableException or EventReason.WaitTimedOut when planned.Row.FinalStatus == JobStatus.Idle =>
                 $"{thrown.GetType().Name} is never retried, so the firing failed and the job is idle until its next firing",
             EventReason.NonRetryableException or EventReason.WaitTimedOut =>
                 $"{thrown.GetType().Name} is never retried, so the job failed for good",
-            _ when planned.Row.FinalStatus == JobStatusCode.Idle =>
+            _ when planned.Row.FinalStatus == JobStatus.Idle =>
                 $"attempt {attempt} spent the firing's budget, so the job is idle until its next firing",
             _ => $"attempt {attempt} spent the budget, so the job failed for good",
         };
@@ -452,7 +452,7 @@ internal sealed partial class WorkerFinalizer(
                 Outcome = CompletionKind.Cancelled,
                 Reason = EventReason.DeadlineExceeded,
                 ReasonMessage = "Next retry would exceed the job deadline.",
-                HandlerStatusCode = JobStatusCode.Cancelled,
+                HandlerStatusCode = JobStatus.Cancelled,
             };
         }
 
@@ -516,7 +516,7 @@ internal sealed partial class WorkerFinalizer(
                 // above already raised this job's own latch in-routine). A first try that committed and lost its
                 // answer reads back Cancelled, and the walk is idempotent, so it runs then too; a crash before the
                 // walk leaves the descendants to an operator cancel of this job, which walks them again.
-                if (completion.HandlerStatusCode == JobStatusCode.Cancelled && !retired && (landed || complete.IsCancelled))
+                if (completion.HandlerStatusCode == JobStatus.Cancelled && !retired && (landed || complete.IsCancelled))
                 {
                     if (apart)
                     {

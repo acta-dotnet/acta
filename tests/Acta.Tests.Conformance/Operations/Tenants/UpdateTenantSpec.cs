@@ -19,7 +19,7 @@ public sealed class UpdateTenantSpec : ActaStorageTestBase<ConformanceFixture>
 
     private async Task<int> EventCountAsync(int id, CancellationToken ct) =>
         await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Tenant && e.EntityId == id && e.EventCode == EventCode.TenantUpdated)
+            .Where(e => e.EntityCode == EntityKind.Tenant && e.EntityId == id && e.EventCode == EventCode.TenantUpdated)
             .CountAsync(ct);
 
     [Fact(DisplayName = "A matching version writes both fields, bumps version, and emits tenant.updated")]

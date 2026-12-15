@@ -50,10 +50,10 @@ SELECT FROM set_config('acta.purge_expired_jobs_eligible', ARRAY(
             INNER JOIN {{schema}}.jobs_state ar ON ar.job_id = c.ancestor_job_id
             WHERE
                 c.candidate_job_id = k.job_id
-                AND (c.is_direct OR c.job_kind_code <> 20 /* JobKindCode.Permanent */)
+                AND (c.is_direct OR c.job_kind_code <> 20 /* JobKind.Permanent */)
                 AND (
                     ar.job_status_code NOT IN (
-                        100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                        100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
                     )
                     OR ar.retention_until_utc IS NULL
                     OR ar.retention_until_utc >= @p_cutoff_utc
@@ -65,10 +65,10 @@ SELECT FROM set_config('acta.purge_expired_jobs_eligible', ARRAY(
             INNER JOIN {{schema}}.jobs rj ON rj.job_id = rs.job_id
             WHERE
                 rs.job_id = j.lineage_root_job_id
-                AND rj.job_kind_code <> 20 /* JobKindCode.Permanent */
+                AND rj.job_kind_code <> 20 /* JobKind.Permanent */
                 AND (
                     rs.job_status_code NOT IN (
-                        100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                        100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
                     )
                     OR rs.retention_until_utc IS NULL
                     OR rs.retention_until_utc >= @p_cutoff_utc
@@ -84,7 +84,7 @@ SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(SELECT purge_expired
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id
     WHERE
         r.job_id = ANY (current_setting('acta.purge_expired_jobs_eligible')::BIGINT[])
-        AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+        AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         AND r.retention_until_utc IS NOT NULL
         AND r.retention_until_utc < @p_cutoff_utc
         -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still
@@ -97,19 +97,19 @@ SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(SELECT purge_expired
         AND NOT EXISTS (
             SELECT 1 FROM {{schema}}.schedules s
             JOIN {{schema}}.definitions d ON d.definition_id = j.definition_id
-            WHERE s.job_id = j.job_id AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */)
+            WHERE s.job_id = j.job_id AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */)
         -- A job stays while an alert of it is undelivered: the failure it reports has reached nobody yet.
         AND NOT EXISTS (
             SELECT 1 FROM {{schema}}.alerts a
             WHERE a.job_id = j.job_id
-              AND a.delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */))
+              AND a.delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */))
     FOR UPDATE OF r, j SKIP LOCKED
 ) purge_expired_jobs_lock)::TEXT, true);
 
 -- Each delete takes the batch as one array and seeks its rows by job id.
 DELETE FROM {{schema}}.tags
 WHERE
-    entity_code = 4 /* EntityCode.Job */
+    entity_code = 4 /* EntityKind.Job */
     AND entity_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
 -- The job's settled alerts go with it, so no alert outlives its job (docs/sql-internals.md, "Alert lock order").
 DELETE FROM {{schema}}.alerts a WHERE a.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);

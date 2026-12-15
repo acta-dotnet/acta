@@ -21,7 +21,7 @@ internal sealed class ActaTestSeeder(IDbSession db)
                 {
                     NamespaceName = name,
                     OwnerTeam = ownerTeam,
-                    Status = NamespaceStatusCode.Active,
+                    Status = NamespaceStatus.Active,
                     CreatedAtUtc = now,
                     ModifiedAtUtc = now,
                 },
@@ -39,7 +39,7 @@ internal sealed class ActaTestSeeder(IDbSession db)
     public async Task<int> SeedJobDefinitionAsync(
         int namespaceId,
         string name = "test-def",
-        AlertProfileCode alertProfile = AlertProfileCode.None,
+        AlertProfile alertProfile = AlertProfile.None,
         CancellationToken ct = default
     )
     {
@@ -50,7 +50,7 @@ internal sealed class ActaTestSeeder(IDbSession db)
                 {
                     NamespaceId = namespaceId,
                     DefinitionName = name,
-                    Status = DefinitionStatusCode.Active,
+                    Status = DefinitionStatus.Active,
                     DefinitionHash = "test-hash",
                     CreatedDeploymentVersion = "test",
                     InputTypeName = "TestInput",
@@ -58,16 +58,16 @@ internal sealed class ActaTestSeeder(IDbSession db)
                     InputFormatName = "json",
                     ResultFormatId = 0,
                     ResultFormatName = "json",
-                    Priority = JobPriorityCode.Normal,
+                    Priority = JobPriority.Normal,
                     MaxAttempts = 1,
                     Backoff = "1m..8h",
                     ExecutionTimeoutSeconds = 30,
                     DeadlineSeconds = 0,
-                    DeadlineBehavior = DeadlineBehaviorCode.Advisory,
+                    DeadlineBehavior = DeadlineBehavior.Advisory,
                     JobRetentionSeconds = 3600,
-                    EventRecording = EventRecordingCode.Failures,
+                    EventRecording = EventRecording.Failures,
                     AlertProfile = alertProfile,
-                    TenantRequirement = TenantRequirementCode.Optional,
+                    TenantRequirement = TenantRequirement.Optional,
                     CreatedAtUtc = now,
                     ModifiedAtUtc = now,
                     Manifest = DurableNameManifest.AllUnknown,
@@ -102,7 +102,7 @@ internal sealed class ActaTestSeeder(IDbSession db)
                     // null varbinary parameter, which SQL Server cannot implicitly type).
                     InputFormatId = 1,
                     Input = [0],
-                    EventRecording = EventRecordingCode.Failures,
+                    EventRecording = EventRecording.Failures,
                     CreatedAtUtc = DateTime.UtcNow,
                 },
                 ct

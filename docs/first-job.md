@@ -374,7 +374,7 @@ public sealed class ShippingTests : IAsyncLifetime
     public async Task A_shipped_order_has_a_typed_label()
     {
         var job = await _host.Jobs.EnqueueAsync(ShippingJobs.ShipOrder(new ShipOrder(1042)), ct: Ct);
-        Assert.Equal(JobStatusCode.Ready, (await job.GetStatusAsync(Ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await job.GetStatusAsync(Ct))?.Status);
 
         Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(job, Ct));
 
@@ -407,7 +407,7 @@ public sealed class ShippingTests : IAsyncLifetime
 
         var why = await job.ExplainAsync(Ct);
         Assert.NotNull(why);
-        Assert.Equal(JobStatusCode.Failed, why.Status);
+        Assert.Equal(JobStatus.Failed, why.Status);
         Assert.Contains("Printer offline", why.Reason ?? "");
     }
 
@@ -419,7 +419,7 @@ public sealed class ShippingTests : IAsyncLifetime
         var outcome = await job.WaitAsync(TimeSpan.FromMilliseconds(50), Ct);
 
         Assert.True(outcome.TimedOut);
-        Assert.Equal(JobStatusCode.Ready, (await job.GetStatusAsync(Ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await job.GetStatusAsync(Ct))?.Status);
         Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(job, Ct));
     }
 
@@ -432,7 +432,7 @@ public sealed class ShippingTests : IAsyncLifetime
 
         Assert.Equal(ControlAction.Applied, cancelled.Action);
         Assert.Equal(ActaRunStatus.NothingClaimed, await _host.RunOnceAsync(job, Ct));
-        Assert.Equal(JobStatusCode.Cancelled, (await job.GetStatusAsync(Ct))?.Status);
+        Assert.Equal(JobStatus.Cancelled, (await job.GetStatusAsync(Ct))?.Status);
     }
 }
 ```

@@ -41,5 +41,5 @@ internal sealed class CompleteExecutionsRow
     }
 
     /// <summary>True when the row after the call is Cancelled.</summary>
-    public bool IsCancelled => FinalJobStatusCode == (byte)JobStatusCode.Cancelled;
+    public bool IsCancelled => FinalJobStatusCode == (byte)JobStatus.Cancelled;
 }

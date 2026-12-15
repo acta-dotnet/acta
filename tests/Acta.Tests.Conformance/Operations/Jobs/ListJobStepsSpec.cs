@@ -49,7 +49,7 @@ public sealed class ListJobStepsSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         Assert.Equal(3, seen.Count);
         Assert.Equal(3, seen.Select(step => step.Name).Distinct().Count());
-        Assert.All(seen, step => Assert.Equal(StepStatusCode.Pending, step.Status));
+        Assert.All(seen, step => Assert.Equal(StepStatus.Pending, step.Status));
         // Newest first: each step was created no later than the one listed before it.
         Assert.True(seen.Zip(seen.Skip(1)).All(pair => pair.First.CreatedAtUtc >= pair.Second.CreatedAtUtc));
     }

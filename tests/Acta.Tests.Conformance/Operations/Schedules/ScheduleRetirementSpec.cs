@@ -44,15 +44,15 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
         var workerId = await LeaseInFlightAsync(slotId, ct);
 
         await RetireAsync(jobName, ct);
-        Assert.Equal(JobStatusCode.Executing, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Executing, (await ReadJobAsync(slotId, ct)).Status);
 
         var result = await CompleteAsync(slotId, workerId, ct);
 
         Assert.Equal(CompleteExecutionsAction.Completed, result.Action);
-        Assert.Equal((byte)JobStatusCode.Idle, result.FinalJobStatusCode);
+        Assert.Equal((byte)JobStatus.Idle, result.FinalJobStatusCode);
         Assert.Null(result.FinalNextRunAtUtc);
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
 
         var after = await ScheduleTestOps.ReadAsync(Db, slotId, ct);
@@ -74,7 +74,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("retired-fail");
-        var defId = await CreateDefinitionAsync(jobName, ct, FiringFailurePolicyCode.Pause);
+        var defId = await CreateDefinitionAsync(jobName, ct, FiringFailurePolicy.Pause);
         await RegisterAsync(defId, jobName, [Slot("only", FloorSeconds(DateTime.UtcNow.AddHours(6)))], ct);
         var slotId = await SlotIdAsync(jobName, ct);
         var workerId = await LeaseInFlightAsync(slotId, ct);
@@ -86,7 +86,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
         // would outlive the retire: a redeploy would bring the schedule back paused, and it would never fire.
         Assert.Equal(CompleteExecutionsAction.Completed, result.Action);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Active, schedule.Status);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
         Assert.Null(schedule.PauseMessage);
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.SchedulePaused, ct));
     }
@@ -135,7 +135,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
 
         Assert.Equal(ControlAction.NotFound, paused.Action);
         var after = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Active, after.Status);
+        Assert.Equal(ScheduleStatus.Active, after.Status);
         Assert.Equal(before.Version + 1, after.Version);
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.SchedulePaused, ct));
     }
@@ -160,7 +160,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
 
         Assert.Equal(ControlAction.NotFound, triggered.Action);
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.ScheduleTriggered, ct));
     }
@@ -184,7 +184,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
             "UPDATE {schema}.schedules SET schedule_status_code = @p_status, paused_until_utc = @p_until, version = version + 1 "
                 + "WHERE job_id = @p_id AND schedule_name = @p_name",
             ct,
-            ("@p_status", (byte)ScheduleStatusCode.Paused),
+            ("@p_status", (byte)ScheduleStatus.Paused),
             ("@p_until", DbValueCoercion.Coerce(untilUtc, typeof(DateTime), Db.Provider)),
             ("@p_id", slotId),
             ("@p_name", scheduleName)
@@ -200,7 +200,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, execution_number = @p_attempt, leased_by_worker_id = @p_worker, "
                 + "lease_expires_at_utc = @p_expires WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Executing),
+            ("@p_status", (byte)JobStatus.Executing),
             ("@p_attempt", Attempt),
             ("@p_worker", worker.Id),
             ("@p_expires", DateTime.UtcNow.AddMinutes(5)),
@@ -229,7 +229,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
                     null
                 )
                 {
-                    FinalStatus = JobStatusCode.Idle,
+                    FinalStatus = JobStatus.Idle,
                 },
                 ct
             );
@@ -243,7 +243,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
     private async Task<int> CreateDefinitionAsync(
         string jobName,
         CancellationToken ct,
-        FiringFailurePolicyCode policy = FiringFailurePolicyCode.Continue
+        FiringFailurePolicy policy = FiringFailurePolicy.Continue
     )
     {
         var map = await DefinitionTestOps.RegisterAsync(
@@ -262,7 +262,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Schedules: schedules
         );
         await ScheduleTestOps.RegisterAsync(Services, [definition], ct);
@@ -275,7 +275,7 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
     private static DateTime FloorSeconds(DateTime t) => new(t.Ticks - (t.Ticks % TimeSpan.TicksPerSecond), t.Kind);
 
     private static SlotSchedule Slot(string name, DateTime cursor) =>
-        new(name, Cron5, null, MisfireStrategyCode.Skip, ScheduleExpressionKindCode.Cron, null, cursor);
+        new(name, Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor);
 
     private static JobDescriptor Def(string name) =>
         new(
@@ -286,12 +286,12 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

@@ -35,8 +35,8 @@ BEGIN
         DECLARE @expired_due DATETIME2(3) = NULL;
         DECLARE @arm_due DATETIME2(3) = COALESCE(@p_due_at_utc, DATEADD(SECOND, @p_timeout_seconds, @now));
         DECLARE @arm_state TINYINT = CASE
-            WHEN @arm_due <= @now THEN 150 /* CheckpointStatusCode.Expired */
-            ELSE 10 /* CheckpointStatusCode.Pending */
+            WHEN @arm_due <= @now THEN 150 /* CheckpointStatus.Expired */
+            ELSE 10 /* CheckpointStatus.Pending */
         END;
 
         DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'{{schema}}.checkpoint:', @p_job_id, N':', @p_checkpoint_kind_code, N':', @p_checkpoint_name);
@@ -53,7 +53,7 @@ BEGIN
             FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
             WHERE
                 r.job_id = @p_job_id
-                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.execution_number = @p_execution_number
                 AND r.leased_by_worker_id = @p_leased_by_worker_id
         )
@@ -67,21 +67,21 @@ BEGIN
         FROM {{schema}}.checkpoints WITH (UPDLOCK)
         WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name;
 
-        IF @state = 110 /* CheckpointStatusCode.Set */
+        IF @state = 110 /* CheckpointStatus.Set */
             BEGIN
                 SET @outcome = 2 /* WaitJobSignalOutcomeCode.ContinueSet */;
             END
-        ELSE IF @state = 150 /* CheckpointStatusCode.Expired */
+        ELSE IF @state = 150 /* CheckpointStatus.Expired */
             BEGIN
                 SET @outcome = 3 /* WaitJobSignalOutcomeCode.TimedOut */;
                 SET @fmt = 0 /* JobPayloadFormat.None */;
                 SET @val = NULL;
             END
-        ELSE IF @state = 10 /* CheckpointStatusCode.Pending */ AND @due IS NOT NULL AND @due <= @now
+        ELSE IF @state = 10 /* CheckpointStatus.Pending */ AND @due IS NOT NULL AND @due <= @now
             BEGIN
                 UPDATE {{schema}}.checkpoints
                 SET
-                    checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */,
+                    checkpoint_status_code = 150 /* CheckpointStatus.Expired */,
                     execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
@@ -105,13 +105,13 @@ BEGIN
                             @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, @arm_state, @arm_due,
                             0 /* JobPayloadFormat.None */, NULL, @p_execution_number, @now, @now, 0
                         );
-                        IF @arm_state = 150 /* CheckpointStatusCode.Expired */
+                        IF @arm_state = 150 /* CheckpointStatus.Expired */
                             BEGIN
                                 SET @outcome = 3 /* WaitJobSignalOutcomeCode.TimedOut */;
                                 SET @expired_due = @arm_due;
                             END
                     END
-                ELSE IF @state = 10 /* CheckpointStatusCode.Pending */ AND @due IS NULL AND @arm_due IS NOT NULL
+                ELSE IF @state = 10 /* CheckpointStatus.Pending */ AND @due IS NULL AND @arm_due IS NOT NULL
                     BEGIN
                         UPDATE {{schema}}.checkpoints
                         SET
@@ -122,9 +122,9 @@ BEGIN
                             version = version + 1
                         WHERE
                             job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name
-                            AND checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+                            AND checkpoint_status_code = 10 /* CheckpointStatus.Pending */
                             AND due_at_utc IS NULL;
-                        IF @arm_state = 150 /* CheckpointStatusCode.Expired */
+                        IF @arm_state = 150 /* CheckpointStatus.Expired */
                             BEGIN
                                 SET @outcome = 3 /* WaitJobSignalOutcomeCode.TimedOut */;
                                 SET @expired_due = @arm_due;
@@ -145,12 +145,12 @@ BEGIN
             )
             SELECT
                 26 /* EventCode.JobWaitExpired */, @now, j.namespace_id,
-                4 /* EntityCode.Job */, j.job_id,
+                4 /* EntityKind.Job */, j.job_id,
                 j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
                 @p_leased_by_worker_id, @p_execution_number,
                 N'The wait for '
                 + CASE
-                    WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+                    WHEN @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
                         THEN N'child ' + COALESCE(
                             N'''' + ch.idempotency_key COLLATE DATABASE_DEFAULT + N'''',
                             N'job_' + SUBSTRING(@p_checkpoint_name, 11, 32)
@@ -160,7 +160,7 @@ BEGIN
                 1 /* JobPayloadFormat.Json */,
                 CAST(
                     '{"kind":"'
-                    + CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ THEN 'child' ELSE 'signal' END
+                    + CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */ THEN 'child' ELSE 'signal' END
                     + '","name":"'
                     -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes: the cast names a UTF-8 collation, or
                     -- a key outside the database's code page is lost. It also writes a slash as \/, which the other
@@ -180,7 +180,7 @@ BEGIN
             FROM {{schema}}.jobs j
             LEFT JOIN {{schema}}.jobs ch
                 ON
-                    @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+                    @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
                     AND ch.parent_job_id = j.job_id
                     -- A seek on the child's ref, the latch name's tail, so no sibling row is read or waited on.
                     AND ch.job_ref = TRY_CAST(
@@ -188,7 +188,7 @@ BEGIN
                         + SUBSTRING(@p_checkpoint_name, 23, 4) + '-' + SUBSTRING(@p_checkpoint_name, 27, 4) + '-'
                         + SUBSTRING(@p_checkpoint_name, 31, 12) AS UNIQUEIDENTIFIER
                     )
-            WHERE j.job_id = @p_job_id AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
+            WHERE j.job_id = @p_job_id AND j.event_recording_code = 20 /* EventRecording.Audit */;
 
         SELECT
             @outcome AS outcome_code,

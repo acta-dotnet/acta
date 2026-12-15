@@ -42,7 +42,7 @@ public sealed class CompleteExecutionsKindMatrixSpec : ActaRuntimeTestBase<Confo
             .CompleteAsync(-workerId, CompletionTestOps.Landing(claimed), ct);
 
         Assert.Equal(CompleteExecutionsAction.NotOwner, result.Action);
-        Assert.Equal(JobStatusCode.Executing, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Executing, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(0, await AttemptEventsAsync(enqueued.JobId, ct));
     }
 
@@ -67,7 +67,7 @@ public sealed class CompleteExecutionsKindMatrixSpec : ActaRuntimeTestBase<Confo
         );
 
         // Baseline: Succeeded with exactly one attempt event.
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         var finishedBefore = await AttemptEventsAsync(enqueued.JobId, ct);
         Assert.Equal(1, finishedBefore);
 
@@ -75,7 +75,7 @@ public sealed class CompleteExecutionsKindMatrixSpec : ActaRuntimeTestBase<Confo
         var result2 = await Services.GetRequiredService<ExecutionOperations>().CompleteAsync(workerId, req, ct);
 
         Assert.Equal(CompleteExecutionsAction.AlreadyTerminal, result2.Action);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         // Event count must be unchanged: no second attempt event.
         Assert.Equal(finishedBefore, await AttemptEventsAsync(enqueued.JobId, ct));
     }
@@ -124,7 +124,7 @@ public sealed class CompleteExecutionsKindMatrixSpec : ActaRuntimeTestBase<Confo
             .CompleteAsync(worker1Id, CompletionTestOps.Landing(claimed1), ct);
 
         Assert.Equal(CompleteExecutionsAction.NotOwner, result.Action);
-        Assert.Equal(JobStatusCode.Executing, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Executing, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         // Count unchanged: the stale attempt wrote no additional attempt event.
         Assert.Equal(finishedBefore, await AttemptEventsAsync(enqueued.JobId, ct));
     }

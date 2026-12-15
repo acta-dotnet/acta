@@ -122,17 +122,17 @@ internal sealed class GetJobLineageMapHandler(GetJobIdHandler getJobId, IDbSessi
     {
         foreach (var c in checkpoints)
         {
-            if (c.Kind == CheckpointKindCode.Signal && c.Status == CheckpointStatusCode.Pending)
+            if (c.Kind == CheckpointKind.Signal && c.Status == CheckpointStatus.Pending)
             {
-                return new GetJobLineageMapWait(CheckpointKindCode.Signal, c.CheckpointName, c.DueAtUtc);
+                return new GetJobLineageMapWait(CheckpointKind.Signal, c.CheckpointName, c.DueAtUtc);
             }
         }
         foreach (var c in checkpoints)
         {
-            if (c.Kind == CheckpointKindCode.Child && c.Status == CheckpointStatusCode.Pending)
+            if (c.Kind == CheckpointKind.Child && c.Status == CheckpointStatus.Pending)
             {
                 return new GetJobLineageMapWait(
-                    CheckpointKindCode.Child,
+                    CheckpointKind.Child,
                     c.ChildName ?? c.CheckpointName,
                     c.DueAtUtc,
                     c.ChildJobRef,
@@ -142,9 +142,9 @@ internal sealed class GetJobLineageMapHandler(GetJobIdHandler getJobId, IDbSessi
         }
         foreach (var c in checkpoints)
         {
-            if (c.Kind == CheckpointKindCode.Timer && c.Status == CheckpointStatusCode.Pending)
+            if (c.Kind == CheckpointKind.Timer && c.Status == CheckpointStatus.Pending)
             {
-                return new GetJobLineageMapWait(CheckpointKindCode.Timer, c.CheckpointName, c.DueAtUtc);
+                return new GetJobLineageMapWait(CheckpointKind.Timer, c.CheckpointName, c.DueAtUtc);
             }
         }
         return null;
@@ -181,9 +181,9 @@ internal sealed class GetJobLineageMapRows
 internal sealed class GetJobLineageMapStepRow
 {
     public readonly string StepName;
-    public readonly StepStatusCode Status;
+    public readonly StepStatus Status;
 
-    public GetJobLineageMapStepRow(string StepName, StepStatusCode Status)
+    public GetJobLineageMapStepRow(string StepName, StepStatus Status)
     {
         this.StepName = StepName;
         this.Status = Status;
@@ -194,17 +194,17 @@ internal sealed class GetJobLineageMapStepRow
 [DbProjection]
 internal sealed class GetJobLineageMapCheckpointRow
 {
-    public readonly CheckpointKindCode Kind;
+    public readonly CheckpointKind Kind;
     public readonly string CheckpointName;
-    public readonly CheckpointStatusCode? Status;
+    public readonly CheckpointStatus? Status;
     public readonly DateTime? DueAtUtc;
     public readonly JobRef? ChildJobRef;
     public readonly string? ChildName;
 
     public GetJobLineageMapCheckpointRow(
-        CheckpointKindCode Kind,
+        CheckpointKind Kind,
         string CheckpointName,
-        CheckpointStatusCode? Status,
+        CheckpointStatus? Status,
         DateTime? DueAtUtc,
         JobRef? ChildJobRef = null,
         string? ChildName = null

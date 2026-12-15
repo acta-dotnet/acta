@@ -277,7 +277,7 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
         var outcome = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
         Assert.Equal(child.Id, outcome.ChildJobId);
-        Assert.Equal(JobStatusCode.Failed, outcome.Status);
+        Assert.Equal(JobStatus.Failed, outcome.Status);
         Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
 
         Assert.NotEqual(RunOnceStatus.Completed, await Runtime.RunOnceAsync(late, ct));

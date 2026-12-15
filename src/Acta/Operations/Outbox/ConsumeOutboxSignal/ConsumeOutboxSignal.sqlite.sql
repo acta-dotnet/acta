@@ -20,7 +20,7 @@ SELECT
     @p_event_code,
     {{now}},
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -39,7 +39,7 @@ WHERE
         FROM {{schema}}.checkpoints c
         WHERE
             c.job_id = @p_job_id
-            AND c.checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
+            AND c.checkpoint_kind_code = 20 /* CheckpointKind.Signal */
             AND c.checkpoint_name = @p_checkpoint_name
             AND c.value = @p_value
     );
@@ -47,7 +47,7 @@ WHERE
 DELETE FROM {{schema}}.checkpoints
 WHERE
     job_id = @p_job_id
-    AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
+    AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */
     AND checkpoint_name = @p_checkpoint_name
     AND value = @p_value
 RETURNING 1 AS consumed;

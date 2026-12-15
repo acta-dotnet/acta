@@ -44,7 +44,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var after = await clock.GetUtcNowAsync(ct);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.Null(job.LeasedByWorkerId);
         Assert.Equal(0, job.FailureCount);
         Assert.NotNull(job.NextRunAtUtc);
@@ -84,10 +84,10 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var timers = await ReadTimersAsync(enqueued.JobId, ct);
         var nap = Assert.Single(timers);
         Assert.Equal("nap", nap.CheckpointName);
-        Assert.Equal(CheckpointStatusCode.Pending, nap.Status);
+        Assert.Equal(CheckpointStatus.Pending, nap.Status);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.Null(job.LeasedByWorkerId);
         Assert.Equal(nap.DueAtUtc, job.NextRunAtUtc);
 
@@ -128,7 +128,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var timer = Assert.Single(await ReadTimersAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Pending, timer.Status);
+        Assert.Equal(CheckpointStatus.Pending, timer.Status);
         Assert.Equal(originalDue, timer.DueAtUtc);
     }
 
@@ -148,10 +148,10 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var timer = Assert.Single(await ReadTimersAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Consumed, timer.Status);
+        Assert.Equal(CheckpointStatus.Consumed, timer.Status);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, job.Status);
+        Assert.Equal(JobStatus.Succeeded, job.Status);
         Assert.Null(job.NextRunAtUtc);
         Assert.Equal(1, await CountVariableAsync(enqueued.JobId, "ran.after", ct));
     }
@@ -170,9 +170,9 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         // Consuming the timer clears the running row's next run; the re-arm's completion sets the new one.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
-        Assert.Equal(CheckpointStatusCode.Consumed, Assert.Single(await ReadTimersAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Consumed, Assert.Single(await ReadTimersAsync(enqueued.JobId, ct)).Status);
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.True(job.NextRunAtUtc > DateTime.UtcNow.AddMinutes(5));
     }
 
@@ -185,7 +185,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Empty(await ReadTimersAsync(enqueued.JobId, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(1, await CountVariableAsync(enqueued.JobId, "ran.after", ct));
     }
 
@@ -221,12 +221,12 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var timers = await ReadTimersAsync(enqueued.JobId, ct);
         var only = Assert.Single(timers);
         Assert.Equal("already-pending", only.CheckpointName);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     private async Task<IReadOnlyList<CheckpointEntity>> ReadTimersAsync(long jobId, CancellationToken ct)
     {
-        return await Db.From<CheckpointEntity>().Where(t => t.JobId == jobId && t.Kind == CheckpointKindCode.Timer).ToListAsync(ct);
+        return await Db.From<CheckpointEntity>().Where(t => t.JobId == jobId && t.Kind == CheckpointKind.Timer).ToListAsync(ct);
     }
 
     private static Task SetJobNextRunAsync(IDbSession db, long jobId, DateTime nextRun, CancellationToken ct) =>
@@ -240,7 +240,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
     private static Task SetTimerDueAsync(IDbSession db, long jobId, string name, DateTime due, CancellationToken ct) =>
         db.ExecuteRawAsync(
             "UPDATE {schema}.checkpoints SET due_at_utc = @p_due"
-                + " WHERE job_id = @p_id AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND checkpoint_name = @p_name",
+                + " WHERE job_id = @p_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND checkpoint_name = @p_name",
             ct,
             ("@p_due", due),
             ("@p_id", jobId),

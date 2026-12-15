@@ -168,12 +168,12 @@ internal static class ManifestSourceWriter
             ? "null"
             : PayloadFormatExpression(j.ResultPayloadFormatName, customFormatById);
         sb.AppendLine($"                    ResultPayloadFormat: {resultFormatExpr},");
-        sb.AppendLine($"                    Priority: global::Acta.JobPriorityCode.{j.PriorityName},");
+        sb.AppendLine($"                    Priority: global::Acta.JobPriority.{j.PriorityName},");
         sb.AppendLine($"                    MaxAttempts: {j.MaxAttempts},");
-        sb.AppendLine($"                    EventRecording: global::Acta.EventRecordingCode.{j.EventRecordingName},");
-        sb.AppendLine($"                    AlertProfile: global::Acta.AlertProfileCode.{j.AlertProfileName},");
-        sb.AppendLine($"                    FiringFailurePolicy: global::Acta.FiringFailurePolicyCode.{j.FiringFailurePolicyName},");
-        sb.AppendLine($"                    ScheduledDelivery: global::Acta.ScheduledDeliveryCode.{j.ScheduledDeliveryName},");
+        sb.AppendLine($"                    EventRecording: global::Acta.EventRecording.{j.EventRecordingName},");
+        sb.AppendLine($"                    AlertProfile: global::Acta.AlertProfile.{j.AlertProfileName},");
+        sb.AppendLine($"                    FiringFailurePolicy: global::Acta.FiringFailurePolicy.{j.FiringFailurePolicyName},");
+        sb.AppendLine($"                    ScheduledDelivery: global::Acta.ScheduledDelivery.{j.ScheduledDeliveryName},");
         sb.AppendLine($"                    Invoker: {dispatch}.Invoke_{dispatchSuffix},");
         sb.AppendLine($"                    DeserializeInput: {dispatch}.DeserializeInput_{dispatchSuffix},");
         var serExpr = j.ResultType is null ? "null" : $"{dispatch}.SerializeResult_{dispatchSuffix}";
@@ -209,7 +209,7 @@ internal static class ManifestSourceWriter
     private static IEnumerable<string> PolicyLines(DiscoveredJob j) =>
         new[]
         {
-            j.TenantRequirementId != 10 ? $"TenantRequirement = (global::Acta.TenantRequirementCode){j.TenantRequirementId}," : null,
+            j.TenantRequirementId != 10 ? $"TenantRequirement = (global::Acta.TenantRequirement){j.TenantRequirementId}," : null,
             j.ConcurrencyLimit is { } concurrencyLimit ? $"ConcurrencyLimit = {concurrencyLimit}," : null,
             StringPolicyLine("RateLimit", j.RateLimit),
             StringPolicyLine("RateName", j.RateName),
@@ -217,7 +217,7 @@ internal static class ManifestSourceWriter
             StringPolicyLine("Backoff", j.Backoff),
             j.ExecutionTimeoutSeconds is { } timeout ? $"ExecutionTimeoutSeconds = {timeout}," : null,
             j.DeadlineSeconds is { } deadline ? $"DeadlineSeconds = {deadline}," : null,
-            j.DeadlineBehaviorId != 10 ? $"DeadlineBehavior = (global::Acta.DeadlineBehaviorCode){j.DeadlineBehaviorId}," : null,
+            j.DeadlineBehaviorId != 10 ? $"DeadlineBehavior = (global::Acta.DeadlineBehavior){j.DeadlineBehaviorId}," : null,
             j.JobRetentionSeconds is { } retention ? $"JobRetentionSeconds = {retention}," : null,
             StringPolicyLine("AlertChannelName", j.AlertChannelName),
             StringPolicyLine("RunbookUrl", j.RunbookUrl),
@@ -301,17 +301,17 @@ internal static class ManifestSourceWriter
             sb.AppendLine($"                            ScheduleName: {FormatString(s.ScheduleName)},");
             sb.AppendLine($"                            Expression: {FormatString(s.Expression)},");
             sb.AppendLine($"                            TimeZoneId: {LitOrNull(s.TimeZoneId)},");
-            sb.AppendLine($"                            MisfireStrategy: global::Acta.MisfireStrategyCode.{s.MisfireStrategyName},");
-            sb.AppendLine($"                            ExpressionKind: global::Acta.ScheduleExpressionKindCode.{s.ExpressionKindName},");
+            sb.AppendLine($"                            MisfireStrategy: global::Acta.MisfireStrategy.{s.MisfireStrategyName},");
+            sb.AppendLine($"                            ExpressionKind: global::Acta.ScheduleExpressionKind.{s.ExpressionKindName},");
             sb.AppendLine($"                            Description: {LitOrNull(s.Description)},");
             sb.AppendLine($"                            Environments: {envExpr},");
             sb.AppendLine($"                            MaxOutstanding: {s.MaxOutstanding},");
-            sb.AppendLine($"                            FullBehavior: global::Acta.ScheduleFullBehaviorCode.{s.FullBehaviorName},");
+            sb.AppendLine($"                            FullBehavior: global::Acta.ScheduleFullBehavior.{s.FullBehaviorName},");
             sb.AppendLine(
                 $"                            ExpireAfterSeconds: {s.ExpireAfterSeconds?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null"},"
             );
             sb.AppendLine(
-                $"                            ExpireAction: global::Acta.ScheduleExpireActionCode.{s.ExpireActionName ?? "Unspecified"},"
+                $"                            ExpireAction: global::Acta.ScheduleExpireAction.{s.ExpireActionName ?? "Unspecified"},"
             );
             sb.Append($"                            AvailabilityCalendarName: {LitOrNull(s.AvailabilityName)}");
             AppendBound(sb, "StartAtUtc", s.StartAtUtc);

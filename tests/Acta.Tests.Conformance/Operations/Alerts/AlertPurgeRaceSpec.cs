@@ -71,11 +71,11 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var request = new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2)));
         var jobs = (await Jobs.EnqueueJobsAsync([request, request], ct)).Jobs;
         var (expired, kept) = (jobs[0], jobs[1]);
-        await JobStateStaging.SetStatusAsync(Db, expired.JobId, JobStatusCode.Failed, ct);
-        await JobStateStaging.SetStatusAsync(Db, kept.JobId, JobStatusCode.Failed, ct);
+        await JobStateStaging.SetStatusAsync(Db, expired.JobId, JobStatus.Failed, ct);
+        await JobStateStaging.SetStatusAsync(Db, kept.JobId, JobStatus.Failed, ct);
         await ExpireAsync(expired.JobId, ct);
         var key = $"race:moved:{expired.JobId}";
-        await RaiseAsync(expired.JobId, AlertKindCode.FirstFailure, ct, AlertDeliveryStatusCode.Delivered, key);
+        await RaiseAsync(expired.JobId, AlertKind.FirstFailure, ct, AlertDeliveryStatus.Delivered, key);
         var alert = Assert.Single(await Db.From<AlertEntity>().Where(a => a.DeduplicationKey == key).ToListAsync(ct));
 
         // A deduplicated raise moves the open alert to the job that raised it, under that job's row alone. This is that
@@ -123,13 +123,13 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var store = Services.GetRequiredService<AlertsOperations>();
-        var ids = await TerminalJobsWithAlertsAsync(round: 0, ct, AlertDeliveryStatusCode.Delivered);
+        var ids = await TerminalJobsWithAlertsAsync(round: 0, ct, AlertDeliveryStatus.Delivered);
 
         // Each pair is a job past its retention and one that stays, and the expired one holds an alert on a key they share.
         var pairs = ids.Chunk(2).Select(p => (Expired: p[0], Kept: p[1], Key: $"race:pair:{p[0]}")).ToList();
         foreach (var (expired, _, key) in pairs)
         {
-            await RaiseAsync(expired, AlertKindCode.FirstFailure, ct, AlertDeliveryStatusCode.Delivered, key);
+            await RaiseAsync(expired, AlertKind.FirstFailure, ct, AlertDeliveryStatus.Delivered, key);
             await ExpireAsync(expired, ct);
         }
 
@@ -137,7 +137,7 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var racers = new List<Task>();
         foreach (var (expired, kept, key) in pairs)
         {
-            racers.Add(Run(start, () => RaiseRepeatedlyAsync(expired, ct, AlertDeliveryStatusCode.Delivered), ct));
+            racers.Add(Run(start, () => RaiseRepeatedlyAsync(expired, ct, AlertDeliveryStatus.Delivered), ct));
             racers.Add(Run(start, () => store.ResolveAlertsAsync(ns, expired, long.MaxValue, ct), ct));
             racers.Add(Run(start, () => RaiseSharedAsync(kept, key, ct), ct));
         }
@@ -167,7 +167,7 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var last = 0;
         for (var i = 0; i < RaisesPerJob; i++)
         {
-            var count = (await RaiseAsync(jobId, AlertKindCode.FirstFailure, ct, AlertDeliveryStatusCode.Delivered, key)).OccurrenceCount;
+            var count = (await RaiseAsync(jobId, AlertKind.FirstFailure, ct, AlertDeliveryStatus.Delivered, key)).OccurrenceCount;
             Assert.True(i == 0 || count == last + 1, $"the alert job {jobId} had taken started over at {count} after {last}");
             last = count;
         }
@@ -188,17 +188,13 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         );
 
     // A raise that loses to the sweep meets a missing job and is refused; any other failure fails the fact.
-    private async Task RaiseRepeatedlyAsync(
-        long jobId,
-        CancellationToken ct,
-        AlertDeliveryStatusCode delivery = AlertDeliveryStatusCode.Pending
-    )
+    private async Task RaiseRepeatedlyAsync(long jobId, CancellationToken ct, AlertDeliveryStatus delivery = AlertDeliveryStatus.Pending)
     {
         for (var i = 0; i < RaisesPerJob; i++)
         {
             try
             {
-                var kind = i % 2 == 0 ? AlertKindCode.FirstFailure : AlertKindCode.FinalFailure;
+                var kind = i % 2 == 0 ? AlertKind.FirstFailure : AlertKind.FinalFailure;
                 await RaiseAsync(jobId, kind, ct, delivery);
             }
             catch (ArgumentException)
@@ -210,16 +206,16 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
     private Task<RaiseAlertResponse> RaiseAsync(
         long jobId,
-        AlertKindCode kind,
+        AlertKind kind,
         CancellationToken ct,
-        AlertDeliveryStatusCode delivery = AlertDeliveryStatusCode.Pending,
+        AlertDeliveryStatus delivery = AlertDeliveryStatus.Pending,
         string? key = null
     ) =>
         AlertTestOps.RaiseAsync(
             Services,
             TestNamespace,
             jobId,
-            AlertSeverityCode.Warning,
+            AlertSeverity.Warning,
             kind,
             "race",
             "race",
@@ -232,7 +228,7 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
     private async Task<List<long>> TerminalJobsWithAlertsAsync(
         int round,
         CancellationToken ct,
-        AlertDeliveryStatusCode delivery = AlertDeliveryStatusCode.Pending
+        AlertDeliveryStatus delivery = AlertDeliveryStatus.Pending
     )
     {
         var outcomes = (
@@ -249,12 +245,12 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         await Db.ExecuteRawAsync(
             $"UPDATE {{schema}}.jobs_state SET job_status_code = @p_status WHERE job_id IN ({string.Join(", ", ids)})",
             ct,
-            ("@p_status", (byte)JobStatusCode.Failed)
+            ("@p_status", (byte)JobStatus.Failed)
         );
         foreach (var id in ids)
         {
-            await RaiseAsync(id, AlertKindCode.FirstFailure, ct, delivery);
-            await RaiseAsync(id, AlertKindCode.FinalFailure, ct, delivery);
+            await RaiseAsync(id, AlertKind.FirstFailure, ct, delivery);
+            await RaiseAsync(id, AlertKind.FinalFailure, ct, delivery);
         }
         return ids;
     }

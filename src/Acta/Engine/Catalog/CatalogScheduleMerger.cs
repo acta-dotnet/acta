@@ -171,11 +171,11 @@ internal static class CatalogScheduleMerger
                             + $"{schedule.MaxOutstanding}, which must be at least 1."
                     );
                 }
-                if (schedule.MaxOutstanding != 1 && descriptor.ScheduledDelivery == ScheduledDeliveryCode.Permanent)
+                if (schedule.MaxOutstanding != 1 && descriptor.ScheduledDelivery == ScheduledDelivery.Permanent)
                 {
                     throw new InvalidOperationException(
                         $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares MaxOutstanding "
-                            + $"{schedule.MaxOutstanding}, which requires ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence "
+                            + $"{schedule.MaxOutstanding}, which requires ScheduledDelivery = ScheduledDelivery.PerOccurrence "
                             + "(permanent delivery allows only MaxOutstanding = 1)."
                     );
                 }
@@ -192,7 +192,7 @@ internal static class CatalogScheduleMerger
 
                     RequireKnown(descriptor, schedule, nameof(ScheduleDescriptor.ExpireAction), schedule.ExpireAction);
                 }
-                else if (schedule.ExpireAction != ScheduleExpireActionCode.Unspecified)
+                else if (schedule.ExpireAction != ScheduleExpireAction.Unspecified)
                 {
                     throw new InvalidOperationException(
                         $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares ExpireAction "
@@ -200,7 +200,7 @@ internal static class CatalogScheduleMerger
                     );
                 }
 
-                if (schedule.ExpressionKind == ScheduleExpressionKindCode.Interval)
+                if (schedule.ExpressionKind == ScheduleExpressionKind.Interval)
                 {
                     TimeSpan span;
                     try
@@ -224,7 +224,7 @@ internal static class CatalogScheduleMerger
                         );
                     }
                 }
-                else if (schedule.ExpressionKind == ScheduleExpressionKindCode.Cron)
+                else if (schedule.ExpressionKind == ScheduleExpressionKind.Cron)
                 {
                     try
                     {

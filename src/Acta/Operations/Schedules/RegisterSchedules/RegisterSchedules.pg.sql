@@ -9,7 +9,7 @@ FROM (
     SELECT r.job_id
     FROM {{schema}}.jobs AS j
     INNER JOIN {{schema}}.jobs_state AS r ON r.job_id = j.job_id
-    WHERE j.definition_id = ANY(@p_d_definition_id) AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+    WHERE j.definition_id = ANY(@p_d_definition_id) AND j.job_kind_code = 20 /* JobKind.Permanent */
     ORDER BY r.job_id
     FOR UPDATE OF r
 ) register_schedules_lock;
@@ -19,7 +19,7 @@ FROM (
 SELECT FROM set_config('acta.register_schedules_input_changed', ARRAY(
     SELECT j.job_id
     FROM unnest(@p_d_definition_id, @p_d_input_format_id, @p_d_input) AS d(definition_id, input_format_id, input)
-    INNER JOIN {{schema}}.jobs AS j ON j.definition_id = d.definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+    INNER JOIN {{schema}}.jobs AS j ON j.definition_id = d.definition_id AND j.job_kind_code = 20 /* JobKind.Permanent */
     WHERE j.input_format_id <> d.input_format_id OR j.input IS DISTINCT FROM d.input
 )::text, true);
 
@@ -44,7 +44,7 @@ upserted AS (
         event_recording_code,
         created_at_utc)
     SELECT
-        20 /* JobKindCode.Permanent */,
+        20 /* JobKind.Permanent */,
         d.job_ref,
         NULL,
         NULL,
@@ -61,9 +61,9 @@ upserted AS (
     FROM defs AS d
     INNER JOIN {{schema}}.definitions AS jd ON jd.definition_id = d.definition_id
     -- A PerOccurrence definition has no slot: each admitted occurrence is a root of its own.
-    WHERE d.scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
+    WHERE d.scheduled_delivery_code = 10 /* ScheduledDelivery.Permanent */
     ORDER BY d.definition_id
-    ON CONFLICT (definition_id) WHERE job_kind_code = 20 /* JobKindCode.Permanent */
+    ON CONFLICT (definition_id) WHERE job_kind_code = 20 /* JobKind.Permanent */
     DO UPDATE SET
         input_format_id = EXCLUDED.input_format_id,
         input = EXCLUDED.input,
@@ -86,7 +86,7 @@ INSERT INTO {{schema}}.jobs_state (
 SELECT
     sl.slot_id,
     @p_namespace_id,
-    40 /* JobStatusCode.Idle */,
+    40 /* JobStatus.Idle */,
     jd.job_priority_code_effective,
     NULL,
     0,
@@ -107,7 +107,7 @@ ON CONFLICT (job_id) DO UPDATE SET
     version = {{schema}}.jobs_state.version + 1
 WHERE
     -- The declaration's priority reaches a slot between firings; one an attempt or an operator holds keeps its own.
-    {{schema}}.jobs_state.job_status_code = 40 /* JobStatusCode.Idle */
+    {{schema}}.jobs_state.job_status_code = 40 /* JobStatus.Idle */
     AND {{schema}}.jobs_state.job_priority_code IS DISTINCT FROM EXCLUDED.job_priority_code;
 
 UPDATE {{schema}}.jobs_state AS r
@@ -128,7 +128,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     40 /* EventCode.ScheduleRetimed */, now(), @p_namespace_id,
-    4 /* EntityCode.Job */, s.job_id,
+    4 /* EntityKind.Job */, s.job_id,
     s.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
@@ -138,10 +138,10 @@ INNER JOIN {{schema}}.jobs AS j ON j.job_id = s.job_id
 INNER JOIN {{schema}}.jobs_state AS r ON r.job_id = s.job_id
 WHERE
     (
-        s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
-        AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */)
+        s.schedule_origin_code = 10 /* ScheduleOrigin.Declared */
+        AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatus.Orphaned */)
     )
-    OR (s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */ AND s.timing_fingerprint = 'retired');
+    OR (s.schedule_origin_code = 20 /* ScheduleOrigin.Dynamic */ AND s.timing_fingerprint = 'retired');
 
 -- A schedule with no slot records its retime against its definition.
 INSERT INTO {{schema}}.events (
@@ -152,7 +152,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     40 /* EventCode.ScheduleRetimed */, now(), @p_namespace_id,
-    3 /* EntityCode.Definition */, s.definition_id,
+    3 /* EntityKind.Definition */, s.definition_id,
     s.definition_id, s.tenant_id,
     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint) AS src(definition_id, schedule_name, timing_fingerprint)
@@ -161,10 +161,10 @@ WHERE
     s.job_id IS NULL
     AND (
         (
-            s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
-            AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */)
+            s.schedule_origin_code = 10 /* ScheduleOrigin.Declared */
+            AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatus.Orphaned */)
         )
-        OR (s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */ AND s.timing_fingerprint = 'retired')
+        OR (s.schedule_origin_code = 20 /* ScheduleOrigin.Dynamic */ AND s.timing_fingerprint = 'retired')
     );
 
 -- The cursor is written on a retime, from the plan, on a comeback from orphaning, and when reviving retired dynamic
@@ -173,11 +173,11 @@ UPDATE {{schema}}.schedules_state AS st
 SET
     next_occurrence_at_utc = src.next_occurrence_at_utc,
     next_evaluation_at_utc = CASE
-        WHEN s.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN s.paused_until_utc
-        WHEN tn.tenant_status_code IS NOT NULL AND tn.tenant_status_code <> 10 /* TenantStatusCode.Active */ THEN NULL
+        WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc
+        WHEN tn.tenant_status_code IS NOT NULL AND tn.tenant_status_code <> 10 /* TenantStatus.Active */ THEN NULL
         ELSE src.next_occurrence_at_utc
     END,
-    evaluation_status_code = CASE WHEN src.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatusCode.Exhausted */ ELSE 10 /* ScheduleEvaluationStatusCode.Scheduled */ END,
+    evaluation_status_code = CASE WHEN src.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
     version = st.version + 1,
     modified_at_utc = now()
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint, @p_s_next_occurrence_at_utc)
@@ -188,13 +188,13 @@ WHERE
     st.schedule_id = s.schedule_id
     AND (
         (
-            s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+            s.schedule_origin_code = 10 /* ScheduleOrigin.Declared */
             AND (
                 s.timing_fingerprint <> src.timing_fingerprint
-                OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
+                OR s.schedule_status_code = 240 /* ScheduleStatus.Orphaned */
             )
         )
-        OR (s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */ AND s.timing_fingerprint = 'retired')
+        OR (s.schedule_origin_code = 20 /* ScheduleOrigin.Dynamic */ AND s.timing_fingerprint = 'retired')
     );
 
 -- A parked schedule waits for a settlement, or for the wake its pausing expiry set. A declaration that changes its
@@ -203,7 +203,7 @@ WHERE
 UPDATE {{schema}}.schedules_state AS st
 SET
     next_evaluation_at_utc = now(),
-    evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+    evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
     version = st.version + 1,
     modified_at_utc = now()
 FROM unnest(
@@ -215,9 +215,9 @@ AS src(
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 WHERE
     st.schedule_id = s.schedule_id
-    AND s.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
-    AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */)
-    AND s.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+    AND s.schedule_origin_code = 10 /* ScheduleOrigin.Declared */
+    AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */)
+    AND s.schedule_status_code = 10 /* ScheduleStatus.Active */
     AND (
         s.max_outstanding <> src.max_outstanding
         OR s.full_behavior_code <> src.full_behavior_code
@@ -240,8 +240,8 @@ SET
     availability_calendar_name = src.availability_calendar_name,
     start_at_utc = src.start_at_utc,
     end_before_utc = src.end_before_utc,
-    schedule_status_code = CASE WHEN tgt.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
-        THEN 10 /* ScheduleStatusCode.Active */ ELSE tgt.schedule_status_code END,
+    schedule_status_code = CASE WHEN tgt.schedule_status_code = 240 /* ScheduleStatus.Orphaned */
+        THEN 10 /* ScheduleStatus.Active */ ELSE tgt.schedule_status_code END,
     description = src.description,
     modified_at_utc = now(),
     version = tgt.version + 1
@@ -260,9 +260,9 @@ AS src(
 INNER JOIN {{schema}}.schedules AS cur ON cur.definition_id = src.definition_id AND cur.schedule_name = src.schedule_name
 WHERE
     tgt.schedule_id = cur.schedule_id
-    AND tgt.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
+    AND tgt.schedule_origin_code = 10 /* ScheduleOrigin.Declared */
     AND (
-        tgt.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
+        tgt.schedule_status_code = 240 /* ScheduleStatus.Orphaned */
         OR tgt.expression IS DISTINCT FROM src.expression
         OR tgt.time_zone_id IS DISTINCT FROM src.time_zone_id
         OR tgt.expression_kind_code IS DISTINCT FROM src.expression_kind_code
@@ -290,7 +290,7 @@ FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint)
 WHERE
     tgt.definition_id = src.definition_id
     AND tgt.schedule_name = src.schedule_name
-    AND tgt.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */
+    AND tgt.schedule_origin_code = 20 /* ScheduleOrigin.Dynamic */
     AND tgt.timing_fingerprint = 'retired';
 
 INSERT INTO {{schema}}.schedules (
@@ -323,7 +323,7 @@ SELECT
     sl.slot_id,
     src.definition_id,
     src.schedule_name,
-    10 /* ScheduleOriginCode.Declared */,
+    10 /* ScheduleOrigin.Declared */,
     src.expression,
     src.time_zone_id,
     src.expression_kind_code,
@@ -337,7 +337,7 @@ SELECT
     src.availability_calendar_name,
     src.start_at_utc,
     src.end_before_utc,
-    10 /* ScheduleStatusCode.Active */,
+    10 /* ScheduleStatus.Active */,
     NULL,
     src.description,
     now(),
@@ -374,7 +374,7 @@ SELECT
     @p_namespace_id,
     src.next_occurrence_at_utc,
     src.next_occurrence_at_utc,
-    CASE WHEN src.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatusCode.Exhausted */ ELSE 10 /* ScheduleEvaluationStatusCode.Scheduled */ END,
+    CASE WHEN src.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
     0,
     0,
     now()
@@ -386,15 +386,15 @@ ON CONFLICT (schedule_id) DO NOTHING;
 WITH orphaned AS (
     UPDATE {{schema}}.schedules AS js
     SET
-        schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */,
+        schedule_status_code = 240 /* ScheduleStatus.Orphaned */,
         paused_until_utc = NULL,
         pause_message = NULL,
         modified_at_utc = now(),
         version = js.version + 1
     WHERE
         js.definition_id = ANY(@p_d_definition_id)
-        AND js.schedule_origin_code = 10 /* ScheduleOriginCode.Declared */
-        AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
+        AND js.schedule_origin_code = 10 /* ScheduleOrigin.Declared */
+        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
         AND NOT EXISTS (
             SELECT 1
             FROM unnest(@p_s_definition_id, @p_s_schedule_name) AS src(definition_id, schedule_name)
@@ -415,7 +415,7 @@ recorded AS (
     )
     SELECT
         35 /* EventCode.ScheduleOrphaned */, now(), @p_namespace_id,
-        CASE WHEN o.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+        CASE WHEN o.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
         COALESCE(o.job_id, o.definition_id),
         o.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
         COALESCE(r.execution_number, 0),
@@ -431,7 +431,7 @@ SET
 
     next_evaluation_at_utc = NULL,
 
-    evaluation_status_code = 30 /* ScheduleEvaluationStatusCode.Exhausted */,
+    evaluation_status_code = 30 /* ScheduleEvaluationStatus.Exhausted */,
 
     version = st.version + 1,
     modified_at_utc = now()

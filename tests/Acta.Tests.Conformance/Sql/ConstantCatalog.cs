@@ -25,7 +25,7 @@ public static partial class ConstantCatalog
     private static Dictionary<string, int> BuildCodes()
     {
         var constants = new Dictionary<string, int>(StringComparer.Ordinal);
-        AddEnums(constants, typeof(JobStatusCode).Assembly);
+        AddEnums(constants, typeof(JobStatus).Assembly);
         AddConstant(constants, $"{nameof(JobPayloadFormat)}.{nameof(JobPayloadFormat.None)}", JobPayloadFormat.None.Id);
         AddConstant(constants, $"{nameof(JobPayloadFormat)}.{nameof(JobPayloadFormat.Json)}", JobPayloadFormat.Json.Id);
         AddConstant(constants, $"{nameof(JobPayloadFormat)}.{nameof(JobPayloadFormat.Bytes)}", JobPayloadFormat.Bytes.Id);

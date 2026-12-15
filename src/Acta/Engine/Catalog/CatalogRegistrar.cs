@@ -80,7 +80,7 @@ internal sealed class CatalogRegistrar(
         var paused = await ReconcileSchedulesAsync(ns, namespaceId, descriptorById, nowUtc, resolve, transaction, ct);
 
         var undeclared = storedContracts
-            .Where(s => s.Status == DefinitionStatusCode.Active && !defIds.ContainsKey(s.DefinitionName))
+            .Where(s => s.Status == DefinitionStatus.Active && !defIds.ContainsKey(s.DefinitionName))
             .Select(s => s.DefinitionName)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -209,7 +209,7 @@ internal sealed class CatalogRegistrar(
                 }
 
                 var readsZone =
-                    schedule.ExpressionKind is ScheduleExpressionKindCode.Cron or ScheduleExpressionKindCode.Calendar
+                    schedule.ExpressionKind is ScheduleExpressionKind.Cron or ScheduleExpressionKind.Calendar
                     || schedule.AvailabilityCalendarName is not null;
                 if (!readsZone || string.IsNullOrWhiteSpace(schedule.TimeZoneId))
                 {
@@ -300,14 +300,14 @@ internal sealed class CatalogRegistrar(
             if (
                 descriptor.DeadlineSeconds is not null
                 && !descriptor.Schedules.IsDefaultOrEmpty
-                && descriptor.ScheduledDelivery == ScheduledDeliveryCode.Permanent
+                && descriptor.ScheduledDelivery == ScheduledDelivery.Permanent
             )
             {
                 throw new InvalidOperationException(
                     $"Job '{descriptor.JobName}' declares Deadline together with a schedule and permanent delivery. "
                         + "A deadline anchors to job creation, and a permanent job is created once and lives forever, so "
                         + "the combination would cancel the job instead of bounding a firing. Declare "
-                        + "ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence for a deadline per occurrence."
+                        + "ScheduledDelivery = ScheduledDelivery.PerOccurrence for a deadline per occurrence."
                 );
             }
         }
@@ -390,7 +390,7 @@ internal sealed class CatalogRegistrar(
     {
         foreach (var descriptor in descriptors)
         {
-            if (descriptor.TenantRequirement == TenantRequirementCode.Required && !descriptor.Schedules.IsDefaultOrEmpty)
+            if (descriptor.TenantRequirement == TenantRequirement.Required && !descriptor.Schedules.IsDefaultOrEmpty)
             {
                 throw new InvalidOperationException(
                     $"Job '{descriptor.JobName}' declares TenantRequirement = Required together with a schedule. "
@@ -425,7 +425,7 @@ internal sealed class CatalogRegistrar(
         var storedDynamicByDefinition = new Dictionary<int, Dictionary<string, StoredScheduleState>>();
         foreach (var s in stored)
         {
-            if (s.Origin == ScheduleOriginCode.Dynamic)
+            if (s.Origin == ScheduleOrigin.Dynamic)
             {
                 if (!storedDynamicByDefinition.TryGetValue(s.DefinitionId, out var dynamicByName))
                 {
@@ -540,7 +540,7 @@ internal sealed class CatalogRegistrar(
                             dyn.ScheduleName,
                             timing.Expression,
                             timing.TimeZoneId,
-                            MisfireStrategyCode.Skip,
+                            MisfireStrategy.Skip,
                             timing.ExpressionKind,
                             null,
                             next,
@@ -556,7 +556,7 @@ internal sealed class CatalogRegistrar(
             // Registration leaves a held slot as it stands; every deploy that commits says so.
             var slot = storedForDef.Values.FirstOrDefault()
                 ?? (storedDynamicByDefinition.TryGetValue(defId, out var dynMap) ? dynMap.Values.FirstOrDefault() : null);
-            if ((declared.Count > 0 || storedDynamicByDefinition.ContainsKey(defId)) && slot?.SlotStatus == JobStatusCode.Paused)
+            if ((declared.Count > 0 || storedDynamicByDefinition.ContainsKey(defId)) && slot?.SlotStatus == JobStatus.Paused)
             {
                 paused.Add(descriptor.JobName);
             }
@@ -597,7 +597,7 @@ internal sealed class CatalogRegistrar(
     private static ScheduleTiming DynamicTimingOf(StoredScheduleState s) =>
         new(
             s.Expression!,
-            s.ExpressionKind ?? ScheduleExpressionKindCode.Cron,
+            s.ExpressionKind ?? ScheduleExpressionKind.Cron,
             s.TimeZoneId,
             s.IntervalAnchorAtUtc is { } a ? DateTime.SpecifyKind(a, DateTimeKind.Utc) : null,
             s.AvailabilityCalendarName,

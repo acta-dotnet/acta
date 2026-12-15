@@ -8,7 +8,7 @@ namespace Acta;
 /// </summary>
 public sealed record ListNamespacesQuery(
     string? NameContains = null,
-    NamespaceStatusCode? Status = null,
+    NamespaceStatus? Status = null,
     int? PageSize = null,
     string? Cursor = null,
     bool IncludeTotal = false,

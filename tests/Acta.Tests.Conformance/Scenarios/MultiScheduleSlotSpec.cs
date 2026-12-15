@@ -36,12 +36,12 @@ public sealed class MultiScheduleSlotManifest : IJobManifest
                     ResultType: null,
                     InputPayloadFormat: JobPayloadFormat.None,
                     ResultPayloadFormat: null,
-                    Priority: JobPriorityCode.Normal,
+                    Priority: JobPriority.Normal,
                     MaxAttempts: 2,
-                    EventRecording: EventRecordingCode.Audit,
-                    AlertProfile: AlertProfileCode.OnFailure,
-                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    EventRecording: EventRecording.Audit,
+                    AlertProfile: AlertProfile.OnFailure,
+                    FiringFailurePolicy: FiringFailurePolicy.Continue,
+                    ScheduledDelivery: ScheduledDelivery.Permanent,
                     Invoker: static async (_, _, ctx, ct) =>
                     {
                         await MultiSchedulePingHandler.Run(ctx, ct);
@@ -58,8 +58,8 @@ public sealed class MultiScheduleSlotManifest : IJobManifest
                             ScheduleName: FastScheduleName,
                             Expression: "PT30S",
                             TimeZoneId: null,
-                            MisfireStrategy: MisfireStrategyCode.Skip,
-                            ExpressionKind: ScheduleExpressionKindCode.Interval,
+                            MisfireStrategy: MisfireStrategy.Skip,
+                            ExpressionKind: ScheduleExpressionKind.Interval,
                             Description: null,
                             Environments: []
                         ),
@@ -68,8 +68,8 @@ public sealed class MultiScheduleSlotManifest : IJobManifest
                             ScheduleName: SlowScheduleName,
                             Expression: "PT50S",
                             TimeZoneId: null,
-                            MisfireStrategy: MisfireStrategyCode.Skip,
-                            ExpressionKind: ScheduleExpressionKindCode.Interval,
+                            MisfireStrategy: MisfireStrategy.Skip,
+                            ExpressionKind: ScheduleExpressionKind.Interval,
                             Description: null,
                             Environments: []
                         ),
@@ -127,7 +127,7 @@ public sealed class MultiScheduleSlotSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Equal(T0 + Slow, await ScheduleCursorAsync(slotId, SlowName, ct));
 
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
     }
 
@@ -147,7 +147,7 @@ public sealed class MultiScheduleSlotSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Equal(T0 + Slow, await ScheduleCursorAsync(slotId, SlowName, ct)); // T0+50s: not due, not advanced
 
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Equal(1, slot.ExecutionNumber);
     }
 
@@ -169,7 +169,7 @@ public sealed class MultiScheduleSlotSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Equal(T0 + TimeSpan.FromSeconds(100), await ScheduleCursorAsync(slotId, SlowName, ct));
 
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Equal(1, slot.ExecutionNumber);
     }
 
@@ -186,9 +186,9 @@ public sealed class MultiScheduleSlotSpec : ActaRuntimeTestBase<ConformanceFixtu
     private async Task<IReadOnlyList<string>> ContributorsAsync(long slotId, CancellationToken ct)
     {
         var firing = Assert.Single(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing).ToListAsync(ct)
+            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing).ToListAsync(ct)
         );
-        Assert.Equal(CheckpointStatusCode.Pending, firing.Status);
+        Assert.Equal(CheckpointStatus.Pending, firing.Status);
         var envelope = FiringEnvelope.FromJson(firing.Value);
         Assert.NotNull(envelope);
         return [.. envelope.Contributors.Select(c => c.ScheduleName)];
@@ -199,6 +199,6 @@ public sealed class MultiScheduleSlotSpec : ActaRuntimeTestBase<ConformanceFixtu
     {
         Clock.AdvanceTo(nowUtc);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
     }
 }

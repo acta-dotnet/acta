@@ -37,12 +37,12 @@ INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
 INNER JOIN {{schema}}.namespaces n ON n.namespace_id = s.namespace_id
 LEFT JOIN {{schema}}.jobs_state r ON r.job_id = s.job_id
 LEFT JOIN {{schema}}.checkpoints cp
-    ON cp.job_id = s.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */ AND cp.checkpoint_name = 'sys.firing'
+    ON cp.job_id = s.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */ AND cp.checkpoint_name = 'sys.firing'
 WHERE
     (s.namespace_id = @p_namespace_id OR @p_namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
     AND (
-        (s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */ AND s.expression = @p_calendar_name)
+        (s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */ AND s.expression = @p_calendar_name)
         OR s.availability_calendar_name = @p_calendar_name
     )
-    AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+    AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
 ORDER BY s.schedule_id;

@@ -66,6 +66,6 @@ public sealed class PlanOutboxSignalSpec : ActaStorageTestBase<ConformanceFixtur
 
     private async Task<IReadOnlyList<CheckpointEntity>> RowsAsync(long jobId, CancellationToken ct) =>
         await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Signal && c.CheckpointName == OutboxSignalNames.Requeue)
+            .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Signal && c.CheckpointName == OutboxSignalNames.Requeue)
             .ToListAsync(ct);
 }

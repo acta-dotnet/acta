@@ -122,7 +122,7 @@ public sealed class NullStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     private async Task AssertDoneWithNoResultAsync(long jobId, CancellationToken ct)
     {
         var step = Assert.Single(await Db.From<StepEntity>().Where(s => s.JobId == jobId).ToListAsync(ct));
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Equal(0, step.ResultFormatId);
         Assert.Null(step.Result);
     }

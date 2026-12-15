@@ -98,12 +98,12 @@ public sealed class MessageTruncatorTests
         var command = RaiseAlertCommand.Create(
             "test-ns",
             jobId: 1,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             title: "Job 'x' failed",
             message: $"Terminal failure: {reason}.",
             channelName: "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey: null,
             sourceExecutionNumber: 1
         );

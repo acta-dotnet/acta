@@ -69,11 +69,11 @@ internal sealed class CalendarSources(ListCurrentCalendarsHandler families, GetC
     private ScheduleSource Source(int namespaceId, Dictionary<string, int> read, ScheduleTiming timing)
     {
         var occurrence =
-            timing.ExpressionKind == ScheduleExpressionKindCode.Calendar
-                ? Resolve(namespaceId, read, timing.Expression, CalendarRoleCode.Occurrence)
+            timing.ExpressionKind == ScheduleExpressionKind.Calendar
+                ? Resolve(namespaceId, read, timing.Expression, CalendarRole.Occurrence)
                 : default;
         var availability = timing.AvailabilityCalendarName is { } name
-            ? Resolve(namespaceId, read, name, CalendarRoleCode.Availability)
+            ? Resolve(namespaceId, read, name, CalendarRole.Availability)
             : default;
         return new(timing, occurrence.Calendar?.Calendar, availability.Calendar?.Availability)
         {
@@ -87,7 +87,7 @@ internal sealed class CalendarSources(ListCurrentCalendarsHandler families, GetC
         int namespaceId,
         Dictionary<string, int> read,
         string name,
-        CalendarRoleCode role
+        CalendarRole role
     )
     {
         if (!read.TryGetValue(name, out var version))

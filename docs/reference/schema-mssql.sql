@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261214175222_init has no upgrade path: provision a new one.
+-- init migration other than M20261215122758_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261214175222_init')
+    WHERE name NOT IN ('M20261215122758_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261214175222_init =====
+-- ===== BEGIN M20261215122758_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -801,7 +801,7 @@ BEGIN
                     FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
                     WHERE
                         r.job_id = @p_job_id
-                        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                        AND r.job_status_code = 50 /* JobStatus.Executing */
                         AND r.execution_number = @p_execution_number
                         AND r.leased_by_worker_id = @p_leased_by_worker_id
                 )
@@ -981,7 +981,7 @@ BEGIN
         FROM acta.jobs_state WITH (UPDLOCK, ROWLOCK)
         WHERE
             job_id = @p_job_id
-            AND job_status_code = 50 /* JobStatusCode.Executing */
+            AND job_status_code = 50 /* JobStatus.Executing */
             AND execution_number = @p_execution_number
             AND leased_by_worker_id = @p_leased_by_worker_id;
 
@@ -994,25 +994,25 @@ BEGIN
         FROM acta.checkpoints
         WHERE
             job_id = @p_job_id
-            AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */
+            AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */
             AND checkpoint_name = @p_checkpoint_name;
 
-        IF @existing_state = 10 /* CheckpointStatusCode.Pending */ AND @existing_due > @now
+        IF @existing_state = 10 /* CheckpointStatus.Pending */ AND @existing_due > @now
             BEGIN
 
                 SET @outcome = 1 /* ArmOrConsumeJobSleepTimerOutcomeCode.Suspend */;
                 SET @result_due = @existing_due;
             END
-        ELSE IF @existing_state = 10 /* CheckpointStatusCode.Pending */
+        ELSE IF @existing_state = 10 /* CheckpointStatus.Pending */
             BEGIN
 
                 UPDATE acta.checkpoints
                 SET
-                    checkpoint_status_code = 120 /* CheckpointStatusCode.Consumed */,
+                    checkpoint_status_code = 120 /* CheckpointStatus.Consumed */,
                     execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
-                WHERE job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND checkpoint_name = @p_checkpoint_name;
+                WHERE job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND checkpoint_name = @p_checkpoint_name;
 
                 /* Only the worker still executing may clear the instant. A reclaimed row is Ready again
                    on an instant the reclaim owns, and ck_jobs_state_ready_due requires Ready to keep one. */
@@ -1021,7 +1021,7 @@ BEGIN
                     next_run_at_utc = NULL,
                     modified_at_utc = @now,
                     version = version + 1
-                WHERE job_id = @p_job_id AND job_status_code = 50 /* JobStatusCode.Executing */;
+                WHERE job_id = @p_job_id AND job_status_code = 50 /* JobStatus.Executing */;
 
                 SET @outcome = 2 /* ArmOrConsumeJobSleepTimerOutcomeCode.Continue */;
             END
@@ -1039,8 +1039,8 @@ BEGIN
             EXISTS (
                 SELECT 1 FROM acta.checkpoints
                 WHERE
-                    job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND checkpoint_status_code = 10
-            /* CheckpointStatusCode.Pending */
+                    job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND checkpoint_status_code = 10
+            /* CheckpointStatus.Pending */
             )
             BEGIN
                 SET @outcome = 3 /* ArmOrConsumeJobSleepTimerOutcomeCode.Reject */;
@@ -1052,7 +1052,7 @@ BEGIN
                     created_at_utc, modified_at_utc, version
                 )
                 VALUES (
-                    @p_job_id, 30 /* CheckpointKindCode.Timer */, @p_checkpoint_name, 10 /* CheckpointStatusCode.Pending */, @due,
+                    @p_job_id, 30 /* CheckpointKind.Timer */, @p_checkpoint_name, 10 /* CheckpointStatus.Pending */, @due,
                     @p_execution_number, @now, @now, 0
                 );
 
@@ -1119,11 +1119,11 @@ BEGIN
 
         DECLARE @candidates TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
         DECLARE
-            @band_realtime TINYINT = 100 /* JobPriorityCode.Realtime */,
-            @band_critical TINYINT = 90 /* JobPriorityCode.Critical */,
-            @band_high TINYINT = 70 /* JobPriorityCode.High */,
-            @band_normal TINYINT = 50 /* JobPriorityCode.Normal */,
-            @band_bulk TINYINT = 10 /* JobPriorityCode.Bulk */;
+            @band_realtime TINYINT = 100 /* JobPriority.Realtime */,
+            @band_critical TINYINT = 90 /* JobPriority.Critical */,
+            @band_high TINYINT = 70 /* JobPriority.High */,
+            @band_normal TINYINT = 50 /* JobPriority.Normal */,
+            @band_bulk TINYINT = 10 /* JobPriority.Bulk */;
 
         /* Five per-band TOP seeks joined by UNION ALL in descending priority order: under MAXDOP 1,
            Concatenation + outer TOP pulls bands lazily and stops as soon as @p_claim_limit rows are
@@ -1139,7 +1139,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_realtime
                     AND @band_realtime >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -1162,7 +1162,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_critical
                     AND @band_critical >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -1185,7 +1185,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_high
                     AND @band_high >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -1208,7 +1208,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_normal
                     AND @band_normal >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -1231,7 +1231,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_bulk
                     AND @band_bulk >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -1265,7 +1265,7 @@ BEGIN
             BEGIN
                 UPDATE r
                 SET
-                    job_status_code = 50 /* JobStatusCode.Executing */,
+                    job_status_code = 50 /* JobStatus.Executing */,
                     execution_number = r.execution_number + 1,
                     leased_by_worker_id = @p_leased_by_worker_id,
                     lease_expires_at_utc = @lease_expires,
@@ -1357,7 +1357,7 @@ BEGIN
                             WHERE
                                 r.namespace_id = @p_namespace_id
                                 AND r.job_priority_code = b.job_priority_code
-                                AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                                AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                                 AND r.next_run_at_utc IS NOT NULL
                                 AND (
                                     @excluded_count = 0
@@ -1433,7 +1433,7 @@ BEGIN
             BEGIN
                 UPDATE r
                 SET
-                    job_status_code = CASE WHEN c.succeeded = 1 THEN 100 /* JobStatusCode.Succeeded */ ELSE 200 /* JobStatusCode.Failed */ END,
+                    job_status_code = CASE WHEN c.succeeded = 1 THEN 100 /* JobStatus.Succeeded */ ELSE 200 /* JobStatus.Failed */ END,
                     next_run_at_utc = NULL,
                     failure_count = COALESCE(c.failure_count, r.failure_count),
                     leased_by_worker_id = NULL,
@@ -1453,7 +1453,7 @@ BEGIN
                 INNER JOIN acta.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON r.job_id = c.job_id
                 WHERE
                     r.execution_number = c.execution_number
-                    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                    AND r.job_status_code = 50 /* JobStatus.Executing */
                     AND r.leased_by_worker_id = @p_leased_by_worker_id
                 OPTION (FORCE ORDER, LOOP JOIN);
                 SET @landed = @@ROWCOUNT;
@@ -1466,7 +1466,7 @@ BEGIN
                     FROM @done d
                     INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
                     WHERE
-                        c.event_recording_code = 20 /* EventRecordingCode.Audit */
+                        c.event_recording_code = 20 /* EventRecording.Audit */
                         OR c.event_code = 13 /* EventCode.JobFailed */
                         OR d.execution_number > 1
                         OR d.prior_failure_count > 0
@@ -1480,7 +1480,7 @@ BEGIN
                     )
                     SELECT
                         c.event_code, @now, d.namespace_id,
-                        4 /* EntityCode.Job */, d.job_id,
+                        4 /* EntityKind.Job */, d.job_id,
                         c.definition_id, c.tenant_id, d.job_id,
                         @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
                         c.event_message,
@@ -1489,9 +1489,9 @@ BEGIN
                     FROM @done d
                     INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
                     WHERE
-                        c.event_recording_code = 20 /* EventRecordingCode.Audit */
+                        c.event_recording_code = 20 /* EventRecording.Audit */
                         OR (
-                            c.event_recording_code = 10 /* EventRecordingCode.Failures */
+                            c.event_recording_code = 10 /* EventRecording.Failures */
                             AND (
                                 c.event_code = 13 /* EventCode.JobFailed */
                                 OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
@@ -1574,7 +1574,7 @@ BEGIN
                         INSERT INTO @checkpoint_locks (name)
                         SELECT CONCAT(N'acta.checkpoint:', c.job_id, N':', k.kind_code, N':', c.wait_signal_name)
                         FROM @p_batch c
-                        CROSS JOIN (VALUES (20 /* CheckpointKindCode.Signal */), (50 /* CheckpointKindCode.Child */)) k (kind_code)
+                        CROSS JOIN (VALUES (20 /* CheckpointKind.Signal */), (50 /* CheckpointKind.Child */)) k (kind_code)
                         WHERE c.wait_signal_name IS NOT NULL
                         UNION
                         SELECT CONCAT(N'acta.checkpoint:', x.parent_job_id, N':50:', x.latch_name)
@@ -1596,13 +1596,13 @@ BEGIN
                 -- while SqlDataRecord keeps non-ASCII UTF-8 signal names lossless on the TDS wire.
                 IF @waits = 1
                     UPDATE x
-                    SET sig_state = COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatusCode.Set */), sig_due = s.due_at_utc
+                    SET sig_state = COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatus.Set */), sig_due = s.due_at_utc
                     FROM @rows x
                     INNER JOIN @p_batch c ON c.job_id = x.job_id AND c.execution_number = x.execution_number AND c.wait_signal_name IS NOT NULL
                     LEFT JOIN acta.checkpoints s WITH (UPDLOCK, FORCESEEK)
                         ON
                             s.job_id = x.job_id
-                            AND s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
+                            AND s.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
                             AND s.checkpoint_name = c.wait_signal_name
                     OPTION (FORCE ORDER, LOOP JOIN);
 
@@ -1634,7 +1634,7 @@ BEGIN
                 SET
                     job_status_code = CASE WHEN s.shaped = 1 THEN r.job_status_code ELSE s.to_status END,
                     next_run_at_utc = CASE
-                        WHEN s.to_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */) THEN NULL
+                        WHEN s.to_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */) THEN NULL
                         ELSE r.next_run_at_utc
                     END,
                     failure_count = COALESCE(c.failure_count, r.failure_count),
@@ -1642,7 +1642,7 @@ BEGIN
                     lease_expires_at_utc = CASE WHEN s.shaped = 1 THEN r.lease_expires_at_utc END,
                     retention_until_utc = CASE
                         WHEN
-                            s.to_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                            s.to_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                             AND c.retention_seconds IS NOT NULL
                             THEN DATEADD(SECOND, c.retention_seconds, @now)
                         ELSE r.retention_until_utc
@@ -1659,13 +1659,13 @@ BEGIN
                 INNER JOIN @p_batch c ON c.job_id = x.job_id AND c.execution_number = x.execution_number
                 CROSS APPLY (
                     SELECT CASE
-                        WHEN c.wait_signal_name IS NOT NULL AND x.sig_state = 110 /* CheckpointStatusCode.Set */ THEN 10 /* JobStatusCode.Ready */
-                        WHEN c.wait_signal_name IS NOT NULL THEN 20 /* JobStatusCode.Suspended */
-                        WHEN c.reschedule_event_code IS NOT NULL THEN 10 /* JobStatusCode.Ready */
+                        WHEN c.wait_signal_name IS NOT NULL AND x.sig_state = 110 /* CheckpointStatus.Set */ THEN 10 /* JobStatus.Ready */
+                        WHEN c.wait_signal_name IS NOT NULL THEN 20 /* JobStatus.Suspended */
+                        WHEN c.reschedule_event_code IS NOT NULL THEN 10 /* JobStatus.Ready */
                         WHEN c.handler_job_status_code IS NOT NULL THEN c.handler_job_status_code
                         WHEN c.final_job_status_code IS NOT NULL THEN c.final_job_status_code
-                        WHEN c.succeeded = 1 THEN 100 /* JobStatusCode.Succeeded */
-                        ELSE 200 /* JobStatusCode.Failed */
+                        WHEN c.succeeded = 1 THEN 100 /* JobStatus.Succeeded */
+                        ELSE 200 /* JobStatus.Failed */
                     END AS to_status,
                     CASE
                         WHEN c.reschedule_event_code IS NOT NULL OR c.handler_job_status_code IS NOT NULL OR c.final_job_status_code IS NOT NULL THEN 1
@@ -1674,7 +1674,7 @@ BEGIN
                 ) s
                 WHERE
                     r.execution_number = x.execution_number
-                    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                    AND r.job_status_code = 50 /* JobStatus.Executing */
                     AND r.leased_by_worker_id = @p_leased_by_worker_id
                 OPTION (FORCE ORDER);
             END;
@@ -1687,12 +1687,12 @@ BEGIN
                 leased_by_worker_id = NULL,
                 lease_expires_at_utc = NULL,
                 next_run_at_utc = CASE
-                    WHEN c.wait_signal_name IS NOT NULL AND x.sig_state = 110 /* CheckpointStatusCode.Set */ THEN @now
+                    WHEN c.wait_signal_name IS NOT NULL AND x.sig_state = 110 /* CheckpointStatus.Set */ THEN @now
                     WHEN c.wait_signal_name IS NOT NULL THEN x.sig_due
                     WHEN c.reschedule_event_code IS NOT NULL
                         THEN COALESCE(c.reschedule_resume_at_utc, DATEADD(SECOND, c.reschedule_delay_seconds, @now))
                     -- A handler's pause keeps a next run, which marks it held with its firing outstanding.
-                    WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN @now
+                    WHEN c.handler_job_status_code = 30 /* JobStatus.Paused */ THEN @now
                     ELSE NULL
                 END
             FROM @done d
@@ -1721,7 +1721,7 @@ BEGIN
                     WHERE c.final_job_status_code IS NOT NULL;
                 END
 
-            /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
+            /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a one-shot's
                success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
                fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
             INSERT INTO acta.events (
@@ -1733,7 +1733,7 @@ BEGIN
             )
             SELECT
                 c.event_code, @now, j.namespace_id,
-                4 /* EntityCode.Job */, d.job_id,
+                4 /* EntityKind.Job */, d.job_id,
                 j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
                 @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
                 -- A yield carries no sentence: the job's event below says what the job did.
@@ -1747,17 +1747,17 @@ BEGIN
                 SELECT CASE
                     WHEN c.event_code = 9 /* EventCode.JobExecutionFailed */
                         THEN ',"to":"' + CASE d.job_status_code
-                            WHEN 10 /* JobStatusCode.Ready */ THEN 'ready'
-                            WHEN 20 /* JobStatusCode.Suspended */ THEN 'suspended'
-                            WHEN 30 /* JobStatusCode.Paused */ THEN 'paused'
-                            WHEN 40 /* JobStatusCode.Idle */ THEN 'idle'
+                            WHEN 10 /* JobStatus.Ready */ THEN 'ready'
+                            WHEN 20 /* JobStatus.Suspended */ THEN 'suspended'
+                            WHEN 30 /* JobStatus.Paused */ THEN 'paused'
+                            WHEN 40 /* JobStatus.Idle */ THEN 'idle'
                         END + '"'
                     WHEN c.event_code = 12 /* EventCode.JobExecutionYielded */
                         THEN ',"outcome":"' + CASE
                             WHEN c.reschedule_event_code = 25 /* EventCode.JobSuspended */ THEN 'suspended'
                             WHEN c.reschedule_event_code = 23 /* EventCode.JobSlept */ THEN 'slept'
                             WHEN c.reschedule_event_code IS NOT NULL THEN 'rescheduled'
-                            WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 'paused'
+                            WHEN c.handler_job_status_code = 30 /* JobStatus.Paused */ THEN 'paused'
                             ELSE 'cancelled'
                         END + '"'
                 END AS head
@@ -1766,9 +1766,9 @@ BEGIN
                 SELECT NULLIF(CONCAT('{', STUFF(CONCAT(h.head, ',"reason":"' + c.reason + '"', c.reason_facts), 1, 1, ''), '}'), '{}') AS details
             ) x
             WHERE
-                j.event_recording_code = 20 /* EventRecordingCode.Audit */
+                j.event_recording_code = 20 /* EventRecording.Audit */
                 OR (
-                    j.event_recording_code = 10 /* EventRecordingCode.Failures */
+                    j.event_recording_code = 10 /* EventRecording.Failures */
                     AND (
                         c.event_code IN (9 /* EventCode.JobExecutionFailed */, 13 /* EventCode.JobFailed */)
                         OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
@@ -1792,7 +1792,7 @@ BEGIN
                 )
                 SELECT
                     k.event_code, @now, j.namespace_id,
-                    4 /* EntityCode.Job */, d.job_id,
+                    4 /* EntityKind.Job */, d.job_id,
                     j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
                     @p_leased_by_worker_id, d.execution_number,
                     c.event_message,
@@ -1807,28 +1807,28 @@ BEGIN
                         1,
                         -- A slot held by its handler, or cancelled by it; a settled firing needs no shape event beside the attempt's.
                         CASE c.final_job_status_code
-                            WHEN 30 /* JobStatusCode.Paused */ THEN 16 /* EventCode.JobPaused */
-                            WHEN 220 /* JobStatusCode.Cancelled */ THEN 8 /* EventCode.JobCancelled */
+                            WHEN 30 /* JobStatus.Paused */ THEN 16 /* EventCode.JobPaused */
+                            WHEN 220 /* JobStatus.Cancelled */ THEN 8 /* EventCode.JobCancelled */
                         END
                     ),
                     (
                         2,
                         -- A wait whose signal had already arrived landed Ready and re-armed nothing.
                         CASE
-                            WHEN c.reschedule_event_code IS NOT NULL AND NOT (c.wait_signal_name IS NOT NULL AND d.job_status_code = 10 /* JobStatusCode.Ready */)
+                            WHEN c.reschedule_event_code IS NOT NULL AND NOT (c.wait_signal_name IS NOT NULL AND d.job_status_code = 10 /* JobStatus.Ready */)
                                 THEN c.reschedule_event_code
                         END
                     ),
                     (
                         3,
                         CASE
-                            WHEN c.handler_job_status_code = 220 /* JobStatusCode.Cancelled */ THEN 8 /* EventCode.JobCancelled */
-                            WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN 16 /* EventCode.JobPaused */
+                            WHEN c.handler_job_status_code = 220 /* JobStatus.Cancelled */ THEN 8 /* EventCode.JobCancelled */
+                            WHEN c.handler_job_status_code = 30 /* JobStatus.Paused */ THEN 16 /* EventCode.JobPaused */
                         END
                     )
                 ) k (ord, event_code)
                 CROSS APPLY (SELECT '{"reason":"' + c.reason + '"' + ISNULL(c.reason_facts, '') + '}' AS details) x
-                WHERE j.event_recording_code = 20 /* EventRecordingCode.Audit */ AND k.event_code IS NOT NULL
+                WHERE j.event_recording_code = 20 /* EventRecording.Audit */ AND k.event_code IS NOT NULL
                 ORDER BY d.job_id, k.ord;
 
             -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only a
@@ -1866,7 +1866,7 @@ BEGIN
                                     + N',"executionNumber":' + CAST(d.execution_number AS NVARCHAR(20))
                                     -- A failed landing carries its message, so the parent's outcome can say why.
                                     + CASE
-                                        WHEN d.job_status_code = 200 /* JobStatusCode.Failed */ AND c.event_message IS NOT NULL
+                                        WHEN d.job_status_code = 200 /* JobStatus.Failed */ AND c.event_message IS NOT NULL
                                             THEN N',"failureMessage":"' + STRING_ESCAPE(c.event_message, 'json') + N'"'
                                         ELSE N''
                                     END
@@ -1886,8 +1886,8 @@ BEGIN
                             )
                             + N' '
                             + CASE d.job_status_code
-                                WHEN 100 /* JobStatusCode.Succeeded */ THEN N'succeeded'
-                                WHEN 200 /* JobStatusCode.Failed */ THEN N'failed'
+                                WHEN 100 /* JobStatus.Succeeded */ THEN N'succeeded'
+                                WHEN 200 /* JobStatus.Failed */ THEN N'failed'
                                 ELSE N'cancelled'
                             END + COALESCE(N': ' + c.event_message, N'.'),
                             512
@@ -1898,13 +1898,13 @@ BEGIN
                     INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
                     WHERE
                         d.parent_job_id IS NOT NULL
-                        AND d.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+                        AND d.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
 
                     UPDATE p
                     SET latch_state = s.checkpoint_status_code
                     FROM #parents p
                     LEFT JOIN acta.checkpoints s WITH (UPDLOCK, FORCESEEK)
-                        ON s.job_id = p.parent_job_id AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ AND s.checkpoint_name = p.latch_name
+                        ON s.job_id = p.parent_job_id AND s.checkpoint_kind_code = 50 /* CheckpointKind.Child */ AND s.checkpoint_name = p.latch_name
                     OPTION (FORCE ORDER, LOOP JOIN);
 
                     UPDATE p
@@ -1918,7 +1918,7 @@ BEGIN
                        the latch too, for a restart to read, and is not woken; a parent that is gone has no status. */
                     UPDATE s
                     SET
-                        checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
+                        checkpoint_status_code = 110 /* CheckpointStatus.Set */,
                         value_format_id = 1 /* JobPayloadFormat.Json */,
                         value = p.envelope,
                         execution_number = NULL,
@@ -1926,16 +1926,16 @@ BEGIN
                         version = s.version + 1
                     FROM #parents p
                     INNER JOIN acta.checkpoints s WITH (FORCESEEK)
-                        ON s.job_id = p.parent_job_id AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ AND s.checkpoint_name = p.latch_name
-                    WHERE p.latch_state <> 150 /* CheckpointStatusCode.Expired */;
+                        ON s.job_id = p.parent_job_id AND s.checkpoint_kind_code = 50 /* CheckpointKind.Child */ AND s.checkpoint_name = p.latch_name
+                    WHERE p.latch_state <> 150 /* CheckpointStatus.Expired */;
 
                     INSERT INTO acta.checkpoints (
                         job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value,
                         execution_number, created_at_utc, modified_at_utc, version
                     )
                     SELECT
-                        p.parent_job_id, 50 /* CheckpointKindCode.Child */, p.latch_name,
-                        110 /* CheckpointStatusCode.Set */, 1 /* JobPayloadFormat.Json */, p.envelope,
+                        p.parent_job_id, 50 /* CheckpointKind.Child */, p.latch_name,
+                        110 /* CheckpointStatus.Set */, 1 /* JobPayloadFormat.Json */, p.envelope,
                         NULL, @now, @now, 0
                     FROM #parents p
                     WHERE p.latch_state IS NULL AND p.parent_status IS NOT NULL
@@ -1951,11 +1951,11 @@ BEGIN
                     )
                     SELECT
                         22 /* EventCode.JobSignalRaised */, @now, pj.namespace_id,
-                        4 /* EntityCode.Job */, p.parent_job_id,
+                        4 /* EntityKind.Job */, p.parent_job_id,
                         pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id),
                         p.parent_execution,
                         CASE
-                            WHEN p.latch_state = 150 /* CheckpointStatusCode.Expired */
+                            WHEN p.latch_state = 150 /* CheckpointStatus.Expired */
                                 THEN CAST(LEFT(
                                     COALESCE(p.event_message + N' ', N'') + N'Child outcome not applied: the wait had already expired.',
                                     512
@@ -1969,8 +1969,8 @@ BEGIN
                             + '"child":"job_' + LOWER(REPLACE(CONVERT(CHAR(36), p.child_ref), '-', ''))
                             + '","status":"'
                             + CASE p.child_status
-                                WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
-                                WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
+                                WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
+                                WHEN 200 /* JobStatus.Failed */ THEN 'failed'
                                 ELSE 'cancelled'
                             END
                             + '"}'
@@ -1978,12 +1978,12 @@ BEGIN
                         )
                     FROM #parents p
                     INNER JOIN acta.jobs pj WITH (FORCESEEK) ON pj.job_id = p.parent_job_id
-                    WHERE pj.event_recording_code = 20 /* EventRecordingCode.Audit */ AND p.parent_status IS NOT NULL
+                    WHERE pj.event_recording_code = 20 /* EventRecording.Audit */ AND p.parent_status IS NOT NULL
                     ORDER BY p.parent_job_id, p.child_job_id;
 
                     UPDATE pr
                     SET
-                        job_status_code = 10 /* JobStatusCode.Ready */,
+                        job_status_code = 10 /* JobStatus.Ready */,
                         next_run_at_utc = @now,
                         modified_at_utc = @now,
                         version = pr.version + 1
@@ -1991,11 +1991,11 @@ BEGIN
                         SELECT DISTINCT parent_job_id
                         FROM #parents
                         WHERE
-                            parent_status = 20 /* JobStatusCode.Suspended */
-                            AND latch_state = 10 /* CheckpointStatusCode.Pending */
+                            parent_status = 20 /* JobStatus.Suspended */
+                            AND latch_state = 10 /* CheckpointStatus.Pending */
                     ) w
                     INNER JOIN acta.jobs_state pr WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON pr.job_id = w.parent_job_id
-                    WHERE pr.job_status_code = 20 /* JobStatusCode.Suspended */;
+                    WHERE pr.job_status_code = 20 /* JobStatus.Suspended */;
 
                     INSERT INTO acta.events (
                         event_code, created_at_utc, namespace_id,
@@ -2006,7 +2006,7 @@ BEGIN
                     )
                     SELECT
                         20 /* EventCode.JobResumed */, @now, pj.namespace_id,
-                        4 /* EntityCode.Job */, w.parent_job_id,
+                        4 /* EntityKind.Job */, w.parent_job_id,
                         pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, pj.job_id),
                         w.parent_execution,
                         1 /* JobPayloadFormat.Json */, CAST('{"reason":"signal-released"}' AS VARBINARY(MAX))
@@ -2014,19 +2014,19 @@ BEGIN
                         SELECT DISTINCT parent_job_id, parent_execution
                         FROM #parents
                         WHERE
-                            parent_status = 20 /* JobStatusCode.Suspended */
-                            AND latch_state = 10 /* CheckpointStatusCode.Pending */
+                            parent_status = 20 /* JobStatus.Suspended */
+                            AND latch_state = 10 /* CheckpointStatus.Pending */
                     ) w
                     INNER JOIN acta.jobs pj WITH (FORCESEEK) ON pj.job_id = w.parent_job_id
-                    WHERE pj.event_recording_code = 20 /* EventRecordingCode.Audit */;
+                    WHERE pj.event_recording_code = 20 /* EventRecording.Audit */;
 
                     UPDATE d
                     SET parent_released = 1
                     FROM @done d
                     INNER JOIN #parents p ON p.child_job_id = d.job_id
                     WHERE
-                        p.parent_status = 20 /* JobStatusCode.Suspended */
-                        AND p.latch_state = 10 /* CheckpointStatusCode.Pending */;
+                        p.parent_status = 20 /* JobStatus.Suspended */
+                        AND p.latch_state = 10 /* CheckpointStatus.Pending */;
                 END
 
             IF @recurring = 1
@@ -2051,9 +2051,9 @@ BEGIN
                     UPDATE cp
                     SET
                         checkpoint_status_code = CASE
-                            WHEN d.job_status_code = 220 /* JobStatusCode.Cancelled */ THEN 220 /* CheckpointStatusCode.Cancelled */
-                            WHEN d.job_status_code = 200 /* JobStatusCode.Failed */ OR c.succeeded = 0 THEN 200 /* CheckpointStatusCode.Failed */
-                            ELSE 100 /* CheckpointStatusCode.Succeeded */
+                            WHEN d.job_status_code = 220 /* JobStatus.Cancelled */ THEN 220 /* CheckpointStatus.Cancelled */
+                            WHEN d.job_status_code = 200 /* JobStatus.Failed */ OR c.succeeded = 0 THEN 200 /* CheckpointStatus.Failed */
+                            ELSE 100 /* CheckpointStatus.Succeeded */
                         END,
                         execution_number = c.execution_number,
                         modified_at_utc = @now,
@@ -2064,12 +2064,12 @@ BEGIN
                     INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
                     INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
                     WHERE
-                        cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+                        cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
                         AND cp.checkpoint_name = 'sys.firing'
-                        AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+                        AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
                         AND (
-                            (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
-                            OR (j.schedule_id IS NOT NULL AND d.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
+                            (j.job_kind_code = 20 /* JobKind.Permanent */ AND d.job_status_code IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
+                            OR (j.schedule_id IS NOT NULL AND d.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
                         );
 
                     INSERT INTO @wake_schedules (schedule_id)
@@ -2078,8 +2078,8 @@ BEGIN
                     INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
                     INNER JOIN acta.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = d.job_id AND js.job_id IS NOT NULL
                     WHERE
-                        d.job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-                        AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
+                        d.job_status_code IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+                        AND j.job_kind_code = 20 /* JobKind.Permanent */;
 
                     /* The firing failure policy pauses only the failing firing's schedule on PerOccurrence
                        (js.schedule_id = j.schedule_id, isolating other tenants) and every active schedule on the
@@ -2092,11 +2092,11 @@ BEGIN
                     INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
                     INNER JOIN acta.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = j.job_id AND js.job_id IS NOT NULL
                     WHERE
-                        j.job_kind_code = 20 /* JobKindCode.Permanent */
-                        AND d.job_status_code = 40 /* JobStatusCode.Idle */
+                        j.job_kind_code = 20 /* JobKind.Permanent */
+                        AND d.job_status_code = 40 /* JobStatus.Idle */
                         AND c.succeeded = 0
-                        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                        AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */;
+                        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
+                        AND jd.definition_status_code = 10 /* DefinitionStatus.Active */;
 
                     INSERT INTO @policy_schedules (schedule_id, job_id)
                     SELECT js.schedule_id, f.job_id
@@ -2109,9 +2109,9 @@ BEGIN
                         INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
                         WHERE
                             j.schedule_id IS NOT NULL
-                            AND d.job_status_code = 200 /* JobStatusCode.Failed */
-                            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+                            AND d.job_status_code = 200 /* JobStatus.Failed */
+                            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
+                            AND jd.definition_status_code = 10 /* DefinitionStatus.Active */
                     ) f
                     INNER JOIN acta.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
                     WHERE f.rn = 1;
@@ -2142,12 +2142,12 @@ BEGIN
                     UPDATE st
                     SET
                         next_evaluation_at_utc = @now,
-                        evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+                        evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
                         modified_at_utc = @now,
                         version = st.version + 1
                     FROM @wake_schedules w
                     INNER JOIN acta.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
-                    WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
+                    WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
                     /* A charged root releases its schedule's capacity for the envelope it settled above, and wakes the
                        schedule when it waited for that capacity. */
@@ -2155,11 +2155,11 @@ BEGIN
                     SET
                         outstanding_count = st.outstanding_count - s.settled,
                         next_evaluation_at_utc = CASE
-                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN @now
+                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN @now
                             ELSE st.next_evaluation_at_utc
                         END,
                         evaluation_status_code = CASE
-                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
+                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
                             ELSE st.evaluation_status_code
                         END,
                         modified_at_utc = @now,
@@ -2176,7 +2176,7 @@ BEGIN
                         BEGIN
                             UPDATE js
                             SET
-                                schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+                                schedule_status_code = 30 /* ScheduleStatus.Paused */,
                                 paused_until_utc = NULL,
                                 pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
                                 modified_at_utc = @now,
@@ -2184,7 +2184,7 @@ BEGIN
                             OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, p.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
                             FROM @policy_schedules p
                             INNER JOIN acta.schedules js WITH (FORCESEEK) ON js.schedule_id = p.schedule_id
-                            WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+                            WHERE js.schedule_status_code = 10 /* ScheduleStatus.Active */
                             OPTION (FORCE ORDER, LOOP JOIN);
 
                             UPDATE st
@@ -2196,7 +2196,7 @@ BEGIN
                                 event_code, created_at_utc, namespace_id, entity_code, entity_id,
                                 definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
                             SELECT
-                                37 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+                                37 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityKind.Job */, p.job_id,
                                 j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                                 1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
                             FROM @policy_paused p
@@ -2214,7 +2214,7 @@ BEGIN
 
                     UPDATE m
                     SET
-                        job_status_code = 10 /* JobStatusCode.Ready */,
+                        job_status_code = 10 /* JobStatus.Ready */,
                         next_run_at_utc = CASE WHEN m.next_run_at_utc > @now THEN m.next_run_at_utc ELSE @now END,
                         modified_at_utc = @now,
                         version = m.version + 1
@@ -2225,8 +2225,8 @@ BEGIN
                         WHERE
                             d.lane_id IS NOT NULL
                             AND d.job_status_code IN (
-                                30 /* JobStatusCode.Paused */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */,
-                                220 /* JobStatusCode.Cancelled */
+                                30 /* JobStatus.Paused */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */,
+                                220 /* JobStatus.Cancelled */
                             )
                     ) settled
                     CROSS APPLY (
@@ -2236,13 +2236,13 @@ BEGIN
                             h.lane_id = settled.lane_id
                             AND h.lane_id IS NOT NULL
                             AND h.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                             )
                         ORDER BY h.lane_position
                     ) head
                     INNER JOIN acta.jobs_state m WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON m.job_id = head.job_id
-                    WHERE head.job_status_code = 15 /* JobStatusCode.Blocked */ AND m.job_status_code = 15 /* JobStatusCode.Blocked */;
+                    WHERE head.job_status_code = 15 /* JobStatus.Blocked */ AND m.job_status_code = 15 /* JobStatus.Blocked */;
 
                     UPDATE d
                     SET lane_promoted = 1
@@ -2262,7 +2262,7 @@ BEGIN
                     WHEN
                         r.job_status_code IS NULL
                         OR r.job_status_code IN (
-                            100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                            100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
                         )
                         THEN 3 /* CompleteExecutionsAction.AlreadyTerminal */
                     WHEN r.leased_by_worker_id IS NULL OR r.leased_by_worker_id <> @p_leased_by_worker_id
@@ -2338,7 +2338,7 @@ BEGIN
         SET @p_job_ref = COALESCE(@p_job_ref, NEWID());
 
         -- The claim reads band by band, so a priority between two bands would be stored and never claimed.
-        IF @p_job_priority_code_override NOT IN (10 /* JobPriorityCode.Bulk */, 50 /* JobPriorityCode.Normal */, 70 /* JobPriorityCode.High */, 90 /* JobPriorityCode.Critical */, 100 /* JobPriorityCode.Realtime */)
+        IF @p_job_priority_code_override NOT IN (10 /* JobPriority.Bulk */, 50 /* JobPriority.Normal */, 70 /* JobPriority.High */, 90 /* JobPriority.Critical */, 100 /* JobPriority.Realtime */)
             THROW 50014, 'Enqueue rejected: the job priority is not a priority band (10, 50, 70, 90, 100).', 1;
 
         -- A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot.
@@ -2374,12 +2374,12 @@ BEGIN
             END;
 
         -- A suspended namespace refuses new roots only: a child is the work of a parent already admitted.
-        IF @ns_status <> 10 /* NamespaceStatusCode.Active */ AND @p_parent_job_id IS NULL
+        IF @ns_status <> 10 /* NamespaceStatus.Active */ AND @p_parent_job_id IS NULL
             BEGIN
                 THROW 50005, 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.', 1;
             END;
 
-        IF @def_status <> 10 /* DefinitionStatusCode.Active */
+        IF @def_status <> 10 /* DefinitionStatus.Active */
             BEGIN
                 THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
             END;
@@ -2467,7 +2467,7 @@ BEGIN
                             FROM acta.jobs_state fr WITH (UPDLOCK, ROWLOCK)
                             WHERE
                                 fr.job_id = @p_parent_job_id
-                                AND fr.job_status_code = 50 /* JobStatusCode.Executing */
+                                AND fr.job_status_code = 50 /* JobStatus.Executing */
                                 AND fr.execution_number = @p_parent_execution_number
                                 AND fr.leased_by_worker_id = @p_parent_worker_id
                         )
@@ -2482,7 +2482,7 @@ BEGIN
                 INNER JOIN acta.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
                 WHERE
                     pr.job_id = @p_parent_job_id
-                    AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                    AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                 OPTION (FORCE ORDER, LOOP JOIN);
 
                 IF @lineage IS NULL
@@ -2506,7 +2506,7 @@ BEGIN
                         THROW 50004, 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.', 1;
                     END;
 
-                IF @tenant_status <> 10 /* TenantStatusCode.Active */
+                IF @tenant_status <> 10 /* TenantStatus.Active */
                     BEGIN
                         THROW 50006, 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.', 1;
                     END;
@@ -2516,12 +2516,12 @@ BEGIN
         IF @existing_tenant IS NOT NULL AND @tenant_id IS NOT NULL AND @existing_tenant <> @tenant_id
             THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.', 1;
 
-        IF @def_tenant_req = 20 /* TenantRequirementCode.Required */ AND @tenant_id IS NULL AND @parent_tenant IS NULL
+        IF @def_tenant_req = 20 /* TenantRequirement.Required */ AND @tenant_id IS NULL AND @parent_tenant IS NULL
             BEGIN
                 THROW 50007, 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.', 1;
             END;
 
-        IF @def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ AND @p_tenant_name IS NOT NULL
+        IF @def_tenant_req = 30 /* TenantRequirement.Forbidden */ AND @p_tenant_name IS NOT NULL
             BEGIN
                 THROW 50008, 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.', 1;
             END;
@@ -2551,8 +2551,8 @@ BEGIN
                 WHERE
                     ar.lane_id = @lane_id
                     AND ar.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                     )
                 -- A lineage has no depth bound, so neither has the walk.
                 OPTION (MAXRECURSION 0);
@@ -2579,11 +2579,11 @@ BEGIN
                     created_at_utc
                 )
                 VALUES (
-                    @job_id, 10 /* JobKindCode.Ordinary */, @p_job_ref, @lineage, @p_parent_job_id,
+                    @job_id, 10 /* JobKind.Ordinary */, @p_job_ref, @lineage, @p_parent_job_id,
                     @p_idempotency_key, COALESCE(@p_correlation_key, @parent_corr),
                     @ns_id, @def_id,
                     CASE
-                        WHEN @def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+                        WHEN @def_tenant_req = 30 /* TenantRequirement.Forbidden */ THEN NULL
                         ELSE COALESCE(@tenant_id, @parent_tenant)
                     END,
                     COALESCE(
@@ -2600,7 +2600,7 @@ BEGIN
             BEGIN
                 -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits
                 -- as Blocked, keeping its due instant for when the settle ahead of it promotes it.
-                DECLARE @status TINYINT = 10 /* JobStatusCode.Ready */;
+                DECLARE @status TINYINT = 10 /* JobStatus.Ready */;
                 IF
                     @lane_id IS NOT NULL
                     AND EXISTS (
@@ -2610,11 +2610,11 @@ BEGIN
                             m.lane_id = @lane_id
                             AND m.lane_id IS NOT NULL
                             AND m.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                             )
                     )
-                    SET @status = 15 /* JobStatusCode.Blocked */;
+                    SET @status = 15 /* JobStatus.Blocked */;
 
                 INSERT INTO acta.jobs_state (
                     job_id, namespace_id, lane_id, lane_position, job_status_code, job_priority_code, next_run_at_utc,
@@ -2632,7 +2632,7 @@ BEGIN
                 IF @p_has_tags = 1
                     INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
                     SELECT
-                        4 /* EntityCode.Job */,
+                        4 /* EntityKind.Job */,
                         @job_id,
                         t.tag_name,
                         t.tag_value,
@@ -2779,13 +2779,13 @@ BEGIN
         IF @plain = 1
             BEGIN
                 -- Plain batch: no parents, no tenants, no lanes. Skip @resolved, @lanes, @parents, and tenant lookups.
-                IF EXISTS (SELECT 1 FROM @routes WHERE ns_status <> 10 /* NamespaceStatusCode.Active */)
+                IF EXISTS (SELECT 1 FROM @routes WHERE ns_status <> 10 /* NamespaceStatus.Active */)
                     THROW 50005, 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.', 1;
 
-                IF EXISTS (SELECT 1 FROM @routes WHERE def_status <> 10 /* DefinitionStatusCode.Active */)
+                IF EXISTS (SELECT 1 FROM @routes WHERE def_status <> 10 /* DefinitionStatus.Active */)
                     THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
 
-                IF EXISTS (SELECT 1 FROM @routes WHERE def_tenant_req = 20 /* TenantRequirementCode.Required */)
+                IF EXISTS (SELECT 1 FROM @routes WHERE def_tenant_req = 20 /* TenantRequirement.Required */)
                     THROW 50007,
                     'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: one or more rows target a definition that requires a tenant and carry none.',
                     1;
@@ -2822,7 +2822,7 @@ BEGIN
                                 created_at_utc
                             )
                             VALUES (
-                                10 /* JobKindCode.Ordinary */, src.job_ref, NULL, NULL,
+                                10 /* JobKind.Ordinary */, src.job_ref, NULL, NULL,
                                 NULL, src.correlation_key,
                                 src.ns_id, src.def_id, NULL,
                                 src.input_format_id, src.input,
@@ -2876,7 +2876,7 @@ BEGIN
                                 created_at_utc
                             )
                             VALUES (
-                                10 /* JobKindCode.Ordinary */, src.job_ref, NULL, NULL,
+                                10 /* JobKind.Ordinary */, src.job_ref, NULL, NULL,
                                 src.idempotency_key, src.correlation_key,
                                 src.ns_id, src.def_id, NULL,
                                 src.input_format_id, src.input,
@@ -2895,7 +2895,7 @@ BEGIN
                 SELECT
                     i.job_id,
                     rt.ns_id,
-                    10 /* JobStatusCode.Ready */,
+                    10 /* JobStatus.Ready */,
                     COALESCE(b.job_priority_code_override, rt.def_priority),
                     COALESCE(b.next_run_at_utc, DATEADD(SECOND, COALESCE(b.delay_seconds, 0), @now)),
                     0,
@@ -2914,7 +2914,7 @@ BEGIN
                 IF @p_has_tags = 1
                     INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
                     SELECT
-                        4 /* EntityCode.Job */,
+                        4 /* EntityKind.Job */,
                         i.job_id,
                         t.tag_name,
                         t.tag_value,
@@ -2986,13 +2986,13 @@ BEGIN
                         SELECT 1
                         FROM @resolved r
                         INNER JOIN @p_batch b ON b.ordinal = r.ordinal
-                        WHERE r.ns_status <> 10 /* NamespaceStatusCode.Active */ AND b.parent_job_id IS NULL
+                        WHERE r.ns_status <> 10 /* NamespaceStatus.Active */ AND b.parent_job_id IS NULL
                     )
                     BEGIN
                         THROW 50005, 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.', 1;
                     END;
 
-                IF EXISTS (SELECT 1 FROM @routes WHERE def_status <> 10 /* DefinitionStatusCode.Active */)
+                IF EXISTS (SELECT 1 FROM @routes WHERE def_status <> 10 /* DefinitionStatus.Active */)
                     BEGIN
                         THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
                     END;
@@ -3136,7 +3136,7 @@ BEGIN
                             FROM acta.jobs_state fr WITH (UPDLOCK, ROWLOCK, FORCESEEK)
                             WHERE
                                 fr.job_id = @fence_parent_id
-                                AND fr.job_status_code = 50 /* JobStatusCode.Executing */
+                                AND fr.job_status_code = 50 /* JobStatus.Executing */
                                 AND fr.execution_number = @p_parent_execution_number
                                 AND fr.leased_by_worker_id = @p_parent_worker_id
                         )
@@ -3182,7 +3182,7 @@ BEGIN
                         INNER JOIN acta.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
                         WHERE
                             b.parent_job_id IS NOT NULL
-                            AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                            AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                         OPTION (FORCE ORDER, LOOP JOIN);
 
                         IF (
@@ -3224,7 +3224,7 @@ BEGIN
                         IF
                             EXISTS (
                                 SELECT 1 FROM @resolved r JOIN acta.tenants t ON t.tenant_id = r.tenant_id
-                                WHERE t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+                                WHERE t.tenant_status_code <> 10 /* TenantStatus.Active */
                             )
                             BEGIN
                                 THROW 50006, 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.', 1;
@@ -3249,7 +3249,7 @@ BEGIN
                         INNER JOIN @p_batch b ON b.ordinal = r.ordinal
                         LEFT JOIN @parents p ON p.ordinal = b.ordinal
                         WHERE
-                            r.def_tenant_req = 20 /* TenantRequirementCode.Required */
+                            r.def_tenant_req = 20 /* TenantRequirement.Required */
                             AND r.tenant_id IS NULL
                             AND p.tenant_id IS NULL
                     )
@@ -3265,7 +3265,7 @@ BEGIN
                         FROM @resolved r
                         INNER JOIN @p_batch b ON b.ordinal = r.ordinal
                         WHERE
-                            r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */
+                            r.def_tenant_req = 30 /* TenantRequirement.Forbidden */
                             AND b.tenant_name IS NOT NULL
                     )
                     BEGIN
@@ -3324,8 +3324,8 @@ BEGIN
                         WHERE
                             ar.lane_id = c.lane_id
                             AND ar.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                             )
                         -- A lineage has no depth bound, so neither has the walk.
                         OPTION (MAXRECURSION 0);
@@ -3351,7 +3351,7 @@ BEGIN
                         r.ns_id,
                         r.def_id,
                         CASE
-                            WHEN r.def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+                            WHEN r.def_tenant_req = 30 /* TenantRequirement.Forbidden */ THEN NULL
                             ELSE COALESCE(r.tenant_id, p.tenant_id)
                         END AS tenant_id,
                         b.input_format_id,
@@ -3376,7 +3376,7 @@ BEGIN
                         created_at_utc
                     )
                     VALUES (
-                        10 /* JobKindCode.Ordinary */, src.job_ref, src.lineage_root_job_id, src.parent_job_id,
+                        10 /* JobKind.Ordinary */, src.job_ref, src.lineage_root_job_id, src.parent_job_id,
                         src.idempotency_key, src.correlation_key,
                         src.ns_id, src.def_id, src.tenant_id,
                         src.input_format_id, src.input,
@@ -3395,7 +3395,7 @@ BEGIN
                     SELECT
                         i.job_id,
                         r.ns_id,
-                        10 /* JobStatusCode.Ready */,
+                        10 /* JobStatus.Ready */,
                         COALESCE(b.job_priority_code_override, r.def_priority),
                         COALESCE(b.next_run_at_utc, DATEADD(SECOND, COALESCE(b.delay_seconds, 0), @now)),
                         0,
@@ -3455,8 +3455,8 @@ BEGIN
                                 x.lane_id = r.lane_id
                                 AND x.lane_id IS NOT NULL
                                 AND x.job_status_code IN (
-                                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                                 )
                         );
 
@@ -3472,8 +3472,8 @@ BEGIN
                             r.lane_id,
                             r.lane_position,
                             CASE
-                                WHEN r.lane_id IS NULL OR r.lane_head = 1 THEN 10 /* JobStatusCode.Ready */
-                                ELSE 15 /* JobStatusCode.Blocked */
+                                WHEN r.lane_id IS NULL OR r.lane_head = 1 THEN 10 /* JobStatus.Ready */
+                                ELSE 15 /* JobStatus.Blocked */
                             END,
                             COALESCE(b.job_priority_code_override, r.def_priority),
                             COALESCE(b.next_run_at_utc, DATEADD(SECOND, COALESCE(b.delay_seconds, 0), @now)),
@@ -3491,7 +3491,7 @@ BEGIN
                 IF @p_has_tags = 1
                     INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
                     SELECT
-                        4 /* EntityCode.Job */,
+                        4 /* EntityKind.Job */,
                         i.job_id,
                         t.tag_name,
                         t.tag_value,
@@ -3563,9 +3563,9 @@ BEGIN
             -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
             -- moment it heartbeats; Stopped stays Stopped.
             worker_status_code = CASE
-                WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatusCode.Active */, 200 /* WorkerStatusCode.Dead */)
-                    THEN 80 /* WorkerStatusCode.Draining */
-                WHEN worker_status_code = 200 /* WorkerStatusCode.Dead */ THEN 10 /* WorkerStatusCode.Active */
+                WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
+                    THEN 80 /* WorkerStatus.Draining */
+                WHEN worker_status_code = 200 /* WorkerStatus.Dead */ THEN 10 /* WorkerStatus.Active */
                 ELSE worker_status_code
             END,
             modified_at_utc = @now,
@@ -3574,11 +3574,11 @@ BEGIN
         WHERE worker_id = @p_leased_by_worker_id;
 
         -- A worker marked Dead that heartbeats is alive again, and says so as its registration did.
-        IF EXISTS (SELECT 1 FROM @replaced WHERE worker_status_code = 200 /* WorkerStatusCode.Dead */)
+        IF EXISTS (SELECT 1 FROM @replaced WHERE worker_status_code = 200 /* WorkerStatus.Dead */)
             INSERT INTO acta.events (event_code, created_at_utc, namespace_id, worker_id, entity_code, entity_id)
             VALUES (
                 48 /* EventCode.WorkerStarted */, @now, @namespace_id, @p_leased_by_worker_id,
-                7 /* EntityCode.Worker */, @p_leased_by_worker_id
+                7 /* EntityKind.Worker */, @p_leased_by_worker_id
             );
 
         /* The held executions and lock holds arrive as JSON array text, expanded once into keyed tables. A process
@@ -3639,7 +3639,7 @@ BEGIN
             CASE
                 WHEN r.execution_number = h.execution_number
                     AND r.leased_by_worker_id = @p_leased_by_worker_id
-                    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                    AND r.job_status_code = 50 /* JobStatus.Executing */
                     THEN 1
                 ELSE 0
             END
@@ -3656,7 +3656,7 @@ BEGIN
         INNER JOIN @seen m ON m.job_id = r.job_id AND m.execution_number = r.execution_number AND m.matched = 1
         WHERE
             r.leased_by_worker_id = @p_leased_by_worker_id
-            AND r.job_status_code = 50 /* JobStatusCode.Executing */;
+            AND r.job_status_code = 50 /* JobStatus.Executing */;
 
         -- Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it.
         -- A namespace row another transaction holds is skipped, so the heartbeat never waits on it.
@@ -3785,15 +3785,15 @@ BEGIN
         -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it comes.
         -- It still takes a child's latch, which a restart of it reads, and is not woken.
         IF
-            @from_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-            AND @p_checkpoint_kind_code <> 50 /* CheckpointKindCode.Child */
+            @from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+            AND @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
             BEGIN
 
                 SELECT
                     CAST(
                         CASE
                             WHEN
-                                @existing = 110 /* CheckpointStatusCode.Set */
+                                @existing = 110 /* CheckpointStatus.Set */
                                 AND @fmt = @p_value_format_id
                                 AND (
                                     (@val IS NULL AND @p_value IS NULL)
@@ -3825,14 +3825,14 @@ BEGIN
         -- same value and rejected with another or at an expired wait, while a child's latch keeps rewriting. Lengths are
         -- compared too, so a value that differs only in trailing zero bytes is never taken for the same one.
         IF
-            @p_checkpoint_kind_code <> 50 /* CheckpointKindCode.Child */
-            AND @existing IN (110 /* CheckpointStatusCode.Set */, 150 /* CheckpointStatusCode.Expired */)
+            @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
+            AND @existing IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
             BEGIN
                 SELECT
                     CAST(
                         CASE
                             WHEN
-                                @existing = 110 /* CheckpointStatusCode.Set */
+                                @existing = 110 /* CheckpointStatus.Set */
                                 AND @fmt = @p_value_format_id
                                 AND (
                                     (@val IS NULL AND @p_value IS NULL)
@@ -3849,7 +3849,7 @@ BEGIN
         /* No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no
            value and releases no job. The landing still happened, so it is still recorded: the event below
            carries a message saying why it changed nothing, and the verb reports the unchanged status. */
-        SET @expired = CASE WHEN @existing = 150 /* CheckpointStatusCode.Expired */ THEN 1 ELSE 0 END;
+        SET @expired = CASE WHEN @existing = 150 /* CheckpointStatus.Expired */ THEN 1 ELSE 0 END;
         -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
         DECLARE @child_ref VARCHAR(36) = 'job_' + LOWER(REPLACE(CONVERT(CHAR(36), @p_child_job_ref), '-', ''));
         SET @landing = COALESCE(
@@ -3861,8 +3861,8 @@ BEGIN
             )
             + N' '
             + CASE @p_child_status
-                WHEN 100 /* JobStatusCode.Succeeded */ THEN N'succeeded'
-                WHEN 200 /* JobStatusCode.Failed */ THEN N'failed'
+                WHEN 100 /* JobStatus.Succeeded */ THEN N'succeeded'
+                WHEN 200 /* JobStatus.Failed */ THEN N'failed'
                 ELSE N'cancelled'
             END + N'.'
         );
@@ -3880,13 +3880,13 @@ BEGIN
                         execution_number, created_at_utc, modified_at_utc, version
                     )
                     VALUES (
-                        @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, 110 /* CheckpointStatusCode.Set */,
+                        @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, 110 /* CheckpointStatus.Set */,
                         @p_value_format_id, @p_value, NULL, @now, @now, 0
                     );
                 ELSE
                     UPDATE acta.checkpoints
                     SET
-                        checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
+                        checkpoint_status_code = 110 /* CheckpointStatus.Set */,
                         value_format_id = @p_value_format_id,
                         value = @p_value,
                         execution_number = NULL,
@@ -3903,15 +3903,15 @@ BEGIN
             SET @details = CAST(
                 '{"child":"' + @child_ref + '","status":"'
                 + CASE @p_child_status
-                    WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
-                    WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
+                    WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
+                    WHEN 200 /* JobStatus.Failed */ THEN 'failed'
                     ELSE 'cancelled'
                 END
                 + '"}'
                 AS VARBINARY(MAX)
             );
 
-        IF @event_recording = 20 /* EventRecordingCode.Audit */
+        IF @event_recording = 20 /* EventRecording.Audit */
             INSERT INTO acta.events (
                 event_code, created_at_utc, namespace_id,
                 entity_code, entity_id,
@@ -3921,7 +3921,7 @@ BEGIN
             )
             VALUES (
                 22 /* EventCode.JobSignalRaised */, @now, @namespace_id,
-                4 /* EntityCode.Job */, @p_job_id,
+                4 /* EntityKind.Job */, @p_job_id,
                 @definition_id, @tenant_id, @lineage_root_job_id,
                 @execution_number,
                 @message, @p_actor,
@@ -3930,17 +3930,17 @@ BEGIN
             );
 
         -- Only the checkpoint the job waits on releases it; any other raise is stored for the wait that will read it.
-        IF @from_status = 20 /* JobStatusCode.Suspended */ AND @existing = 10 /* CheckpointStatusCode.Pending */
+        IF @from_status = 20 /* JobStatus.Suspended */ AND @existing = 10 /* CheckpointStatus.Pending */
             BEGIN
                 UPDATE acta.jobs_state
                 SET
-                    job_status_code = 10 /* JobStatusCode.Ready */,
+                    job_status_code = 10 /* JobStatus.Ready */,
                     next_run_at_utc = @now,
                     modified_at_utc = @now,
                     version = version + 1
                 WHERE job_id = @p_job_id;
 
-                IF @event_recording = 20 /* EventRecordingCode.Audit */
+                IF @event_recording = 20 /* EventRecording.Audit */
                     INSERT INTO acta.events (
                         event_code, created_at_utc, namespace_id,
                         entity_code, entity_id,
@@ -3950,7 +3950,7 @@ BEGIN
                     )
                     VALUES (
                         20 /* EventCode.JobResumed */, @now, @namespace_id,
-                        4 /* EntityCode.Job */, @p_job_id,
+                        4 /* EntityKind.Job */, @p_job_id,
                         @definition_id, @tenant_id, @lineage_root_job_id,
                         @execution_number,
                         @landing, @p_actor, @p_details_format_id, @p_details
@@ -3958,7 +3958,7 @@ BEGIN
 
                 SELECT
                     CAST(1 /* ControlAction.Applied */ AS TINYINT) AS action,
-                    CAST(10 /* JobStatusCode.Ready */ AS TINYINT) AS status;
+                    CAST(10 /* JobStatus.Ready */ AS TINYINT) AS status;
                 GOTO Finish;
             END
 
@@ -4056,13 +4056,13 @@ BEGIN
                         m.lane_id = w.lane_id
                         AND m.lane_id IS NOT NULL
                         AND m.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                            30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                            30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                         )
                     ORDER BY m.lane_position
                 ) h
                 WHERE
-                    h.job_status_code = 15 /* JobStatusCode.Blocked */
+                    h.job_status_code = 15 /* JobStatus.Blocked */
                     AND NOT EXISTS (
                         SELECT 1
                         FROM acta.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK, READCOMMITTEDLOCK, READPAST)
@@ -4070,8 +4070,8 @@ BEGIN
                             o.lane_id = w.lane_id
                             AND o.lane_id IS NOT NULL
                             AND o.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                                50 /* JobStatusCode.Executing */
+                                10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                                50 /* JobStatus.Executing */
                             )
                     )
                 ORDER BY w.ord;
@@ -4086,7 +4086,7 @@ BEGIN
         SELECT TOP (@p_batch_size) r.job_id, r.lane_id, r.leased_by_worker_id
         FROM acta.jobs_state r WITH (READPAST, FORCESEEK (ix_jobs_state_worker_inflight (leased_by_worker_id)))
         WHERE
-            r.job_status_code = 50 /* JobStatusCode.Executing */
+            r.job_status_code = 50 /* JobStatus.Executing */
             AND r.leased_by_worker_id IS NOT NULL
             AND r.lease_expires_at_utc < @now
             AND r.namespace_id = @p_namespace_id
@@ -4149,7 +4149,7 @@ BEGIN
            only while it is still Blocked and no member runs. */
         UPDATE r
         SET
-            job_status_code = 10 /* JobStatusCode.Ready */,
+            job_status_code = 10 /* JobStatus.Ready */,
             next_run_at_utc = CASE WHEN r.next_run_at_utc > @now THEN r.next_run_at_utc ELSE @now END,
             modified_at_utc = @now,
             version = r.version + 1
@@ -4163,15 +4163,15 @@ BEGIN
                 m.lane_id = s.lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
         ) h
         INNER JOIN acta.jobs_state r WITH (FORCESEEK) ON r.job_id = h.job_id
         WHERE
-            h.job_status_code = 15 /* JobStatusCode.Blocked */
-            AND r.job_status_code = 15 /* JobStatusCode.Blocked */
+            h.job_status_code = 15 /* JobStatus.Blocked */
+            AND r.job_status_code = 15 /* JobStatus.Blocked */
             AND NOT EXISTS (
                 SELECT 1
                 FROM acta.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
@@ -4179,8 +4179,8 @@ BEGIN
                     o.lane_id = s.lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
             );
 
@@ -4202,7 +4202,7 @@ BEGIN
             20 /* EventCode.JobResumed */,
             @now,
             j.namespace_id,
-            4 /* EntityCode.Job */,
+            4 /* EntityKind.Job */,
             j.job_id,
             j.definition_id,
             j.tenant_id,
@@ -4230,18 +4230,18 @@ BEGIN
                     FROM acta.checkpoints c WITH (FORCESEEK)
                     WHERE
                         c.job_id = r.job_id
-                        AND c.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-                        AND c.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
+                        AND c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
+                        AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
                         AND c.due_at_utc = r.next_run_at_utc
                 ) THEN 1 ELSE 0 END AS wait_resolved,
                 -- A slot's spent budget returns it to Idle with its firing settled Failed, never to Failed itself.
-                CASE WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ THEN 1 ELSE 0 END AS is_slot
+                CASE WHEN j.job_kind_code = 20 /* JobKind.Permanent */ THEN 1 ELSE 0 END AS is_slot
             FROM @stuck k
             INNER JOIN acta.jobs_state r WITH (READPAST, UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = k.job_id
             INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = r.job_id
             INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
             WHERE
-                r.job_status_code = 50 /* JobStatusCode.Executing */
+                r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.leased_by_worker_id IS NOT NULL
                 AND r.lease_expires_at_utc < @now
                 AND r.namespace_id = @p_namespace_id
@@ -4255,10 +4255,10 @@ BEGIN
         SET
             job_status_code = CASE
                 WHEN s.wait_resolved = 1
-                    THEN 20 /* JobStatusCode.Suspended */
+                    THEN 20 /* JobStatus.Suspended */
                 WHEN s.new_failure_count >= s.max_attempts
-                    THEN CASE WHEN s.is_slot = 1 THEN 40 /* JobStatusCode.Idle */ ELSE 200 /* JobStatusCode.Failed */ END
-                ELSE 10  /* JobStatusCode.Ready */
+                    THEN CASE WHEN s.is_slot = 1 THEN 40 /* JobStatus.Idle */ ELSE 200 /* JobStatus.Failed */ END
+                ELSE 10  /* JobStatus.Ready */
             END,
             failure_count = CASE
                 WHEN s.wait_resolved = 1
@@ -4317,10 +4317,10 @@ BEGIN
             details
         )
         SELECT
-            CASE WHEN to_status_code = 200 /* JobStatusCode.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
+            CASE WHEN to_status_code = 200 /* JobStatus.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
             @now,
             namespace_id,
-            4 /* EntityCode.Job */,
+            4 /* EntityKind.Job */,
             job_id,
             definition_id,
             tenant_id,
@@ -4329,16 +4329,16 @@ BEGIN
             execution_number,
             /* Suspended is reachable only through the resolved-wait arm above, so the landed status is
                what tells the two messages apart. */
-            CASE WHEN to_status_code = 20 /* JobStatusCode.Suspended */
+            CASE WHEN to_status_code = 20 /* JobStatus.Suspended */
                 THEN N'Worker lease expired while an expired wait was resolving; re-armed on the same deadline with no attempt charged.'
                 ELSE N'Worker lease expired; reclaimed by crash recovery.'
             END,
             1 /* JobPayloadFormat.Json */,
             CAST(
                 CASE to_status_code
-                    WHEN 200 /* JobStatusCode.Failed */ THEN '{"reason":"lease-expired"}'
-                    WHEN 40 /* JobStatusCode.Idle */ THEN '{"reason":"lease-expired","to":"idle"}'
-                    WHEN 20 /* JobStatusCode.Suspended */ THEN '{"reason":"lease-expired","to":"suspended"}'
+                    WHEN 200 /* JobStatus.Failed */ THEN '{"reason":"lease-expired"}'
+                    WHEN 40 /* JobStatus.Idle */ THEN '{"reason":"lease-expired","to":"idle"}'
+                    WHEN 20 /* JobStatus.Suspended */ THEN '{"reason":"lease-expired","to":"suspended"}'
                     ELSE '{"reason":"lease-expired","to":"ready"}'
                 END AS VARBINARY(MAX)
             )
@@ -4363,7 +4363,7 @@ BEGIN
         -- the slot, or a charged root's, which releases its schedule's capacity.
         UPDATE cp
         SET
-            checkpoint_status_code = 200 /* CheckpointStatusCode.Failed */,
+            checkpoint_status_code = 200 /* CheckpointStatus.Failed */,
             execution_number = NULL,
             modified_at_utc = @now,
             version = cp.version + 1
@@ -4371,16 +4371,16 @@ BEGIN
         FROM acta.checkpoints cp WITH (FORCESEEK)
         INNER JOIN @reclaimed r ON r.job_id = cp.job_id
         WHERE
-            cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+            cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
             AND cp.checkpoint_name = 'sys.firing'
-            AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
-            AND (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL));
+            AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
+            AND (r.to_status_code = 40 /* JobStatus.Idle */ OR (r.to_status_code = 200 /* JobStatus.Failed */ AND r.schedule_id IS NOT NULL));
 
         INSERT INTO @wake_schedules (schedule_id)
         SELECT DISTINCT js.schedule_id
         FROM @reclaimed r
         INNER JOIN acta.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
-        WHERE r.to_status_code = 40 /* JobStatusCode.Idle */;
+        WHERE r.to_status_code = 40 /* JobStatus.Idle */;
 
         /* A lost attempt that spent the budget is a firing that failed for good: pause only the owning schedule for a
            per-occurrence root, and the slot's schedules for a permanent slot. */
@@ -4390,9 +4390,9 @@ BEGIN
         INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
         INNER JOIN acta.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
         WHERE
-            r.to_status_code = 40 /* JobStatusCode.Idle */
-            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */;
+            r.to_status_code = 40 /* JobStatus.Idle */
+            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
+            AND jd.definition_status_code = 10 /* DefinitionStatus.Active */;
 
         INSERT INTO @policy_schedules (schedule_id, job_id)
         SELECT js.schedule_id, f.job_id
@@ -4404,10 +4404,10 @@ BEGIN
             INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = r.job_id
             INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
             WHERE
-                r.to_status_code = 200 /* JobStatusCode.Failed */
+                r.to_status_code = 200 /* JobStatus.Failed */
                 AND r.schedule_id IS NOT NULL
-                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
+                AND jd.definition_status_code = 10 /* DefinitionStatus.Active */
         ) f
         INNER JOIN acta.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
         WHERE f.rn = 1;
@@ -4436,22 +4436,22 @@ BEGIN
         UPDATE st
         SET
             next_evaluation_at_utc = @now,
-            evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+            evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
             modified_at_utc = @now,
             version = st.version + 1
         FROM @wake_schedules w
         INNER JOIN acta.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
-        WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
+        WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
         UPDATE st
         SET
             outstanding_count = st.outstanding_count - s.settled,
             next_evaluation_at_utc = CASE
-                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN @now
+                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN @now
                 ELSE st.next_evaluation_at_utc
             END,
             evaluation_status_code = CASE
-                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
+                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
                 ELSE st.evaluation_status_code
             END,
             modified_at_utc = @now,
@@ -4468,7 +4468,7 @@ BEGIN
             BEGIN
                 UPDATE js
                 SET
-                    schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+                    schedule_status_code = 30 /* ScheduleStatus.Paused */,
                     paused_until_utc = NULL,
                     pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
                     modified_at_utc = @now,
@@ -4476,7 +4476,7 @@ BEGIN
                 OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, p.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
                 FROM @policy_schedules p
                 INNER JOIN acta.schedules js WITH (FORCESEEK) ON js.schedule_id = p.schedule_id
-                WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+                WHERE js.schedule_status_code = 10 /* ScheduleStatus.Active */
                 OPTION (FORCE ORDER, LOOP JOIN);
 
                 UPDATE st
@@ -4488,7 +4488,7 @@ BEGIN
                     event_code, created_at_utc, namespace_id, entity_code, entity_id,
                     definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
                 SELECT
-                    37 /* EventCode.SchedulePaused */, @now, r.namespace_id, 4 /* EntityCode.Job */, r.job_id,
+                    37 /* EventCode.SchedulePaused */, @now, r.namespace_id, 4 /* EntityKind.Job */, r.job_id,
                     r.definition_id, r.tenant_id, r.lineage_root_job_id, r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                     1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
                 FROM @policy_paused p
@@ -4499,7 +4499,7 @@ BEGIN
            under the lane locks and re-reads each head rather than trusting the walk. */
         UPDATE r
         SET
-            job_status_code = 10 /* JobStatusCode.Ready */,
+            job_status_code = 10 /* JobStatus.Ready */,
             next_run_at_utc = CASE WHEN r.next_run_at_utc > @now THEN r.next_run_at_utc ELSE @now END,
             modified_at_utc = @now,
             version = r.version + 1
@@ -4511,15 +4511,15 @@ BEGIN
                 m.lane_id = e.lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
         ) h
         INNER JOIN acta.jobs_state r WITH (FORCESEEK) ON r.job_id = h.job_id
         WHERE
-            h.job_status_code = 15 /* JobStatusCode.Blocked */
-            AND r.job_status_code = 15 /* JobStatusCode.Blocked */
+            h.job_status_code = 15 /* JobStatus.Blocked */
+            AND r.job_status_code = 15 /* JobStatus.Blocked */
             AND NOT EXISTS (
                 SELECT 1
                 FROM acta.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
@@ -4527,8 +4527,8 @@ BEGIN
                     o.lane_id = e.lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
             );
 
@@ -4543,7 +4543,7 @@ BEGIN
         UNION ALL
         SELECT
             job_id,
-            CAST(10 /* JobStatusCode.Ready */ AS TINYINT) AS to_status,
+            CAST(10 /* JobStatus.Ready */ AS TINYINT) AS to_status,
             NULL AS parent_job_id,
             NULL AS job_ref,
             CAST(1 AS TINYINT) AS lane_repaired,
@@ -4603,7 +4603,7 @@ BEGIN
             FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
             WHERE
                 r.job_id = @p_job_id
-                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.execution_number = @p_execution_number
                 AND r.leased_by_worker_id = @p_leased_by_worker_id
         )
@@ -4622,7 +4622,7 @@ BEGIN
                     created_at_utc, modified_at_utc, version
                 )
                 SELECT
-                    @p_job_id, @p_step_name, 100 /* StepStatusCode.Succeeded */,
+                    @p_job_id, @p_step_name, 100 /* StepStatus.Succeeded */,
                     @p_result_format_id, @p_result, NULL, @p_execution_number,
                     @now, @now, 0
                 WHERE
@@ -4631,7 +4631,7 @@ BEGIN
                         FROM acta.checkpoints c
                         WHERE
                             c.job_id = @p_job_id
-                            AND c.checkpoint_kind_code = 70 /* CheckpointKindCode.Reset */
+                            AND c.checkpoint_kind_code = 70 /* CheckpointKind.Reset */
                             AND c.checkpoint_name = 'sys.reset'
                     ), 0)
                     AND NOT EXISTS (
@@ -4648,7 +4648,7 @@ BEGIN
                 -- checked here too: a reset removes the row, and a later start of the name makes another at the same version.
                 UPDATE acta.steps
                 SET
-                    step_status_code = CASE WHEN @p_succeeded = 1 THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
+                    step_status_code = CASE WHEN @p_succeeded = 1 THEN 100 /* StepStatus.Succeeded */ ELSE 200 /* StepStatus.Failed */ END,
                     result_format_id = @p_result_format_id,
                     result = @p_result,
                     failure_message = @p_failure_message,
@@ -4664,7 +4664,7 @@ BEGIN
                         FROM acta.checkpoints c
                         WHERE
                             c.job_id = @p_job_id
-                            AND c.checkpoint_kind_code = 70 /* CheckpointKindCode.Reset */
+                            AND c.checkpoint_kind_code = 70 /* CheckpointKind.Reset */
                             AND c.checkpoint_name = 'sys.reset'
                     ), 0);
 
@@ -4751,7 +4751,7 @@ BEGIN
         FROM acta.locks AS b WITH (UPDLOCK)
         WHERE
             b.namespace_id = @p_namespace_id
-            AND b.lock_kind_code = 30 /* LockKindCode.Rate */
+            AND b.lock_kind_code = 30 /* LockKind.Rate */
             AND b.lock_key = @p_lock_key
             AND b.slot = 0;
 
@@ -4775,7 +4775,7 @@ BEGIN
                 )
                 VALUES (
                     @p_namespace_id,
-                    30 /* LockKindCode.Rate */,
+                    30 /* LockKind.Rate */,
                     @p_lock_key,
                     0,
                     @p_job_id,
@@ -4790,7 +4790,7 @@ BEGIN
         FROM acta.locks AS t WITH (UPDLOCK)
         WHERE
             t.namespace_id = @p_namespace_id
-            AND t.lock_kind_code = 40 /* LockKindCode.Turn */
+            AND t.lock_kind_code = 40 /* LockKind.Turn */
             AND t.lock_key = @p_lock_key
             AND t.slot = @p_job_id;
 
@@ -4833,7 +4833,7 @@ BEGIN
                 next_start_at_utc = @next_start
             WHERE
                 namespace_id = @p_namespace_id
-                AND lock_kind_code = 30 /* LockKindCode.Rate */
+                AND lock_kind_code = 30 /* LockKind.Rate */
                 AND lock_key = @p_lock_key
                 AND slot = 0;
 
@@ -4843,7 +4843,7 @@ BEGIN
                     DELETE FROM acta.locks
                     WHERE
                         namespace_id = @p_namespace_id
-                        AND lock_kind_code = 40 /* LockKindCode.Turn */
+                        AND lock_kind_code = 40 /* LockKind.Turn */
                         AND lock_key = @p_lock_key
                         AND slot = @p_job_id;
 
@@ -4860,7 +4860,7 @@ BEGIN
                             hold_token = @p_hold_token
                         WHERE
                             namespace_id = @p_namespace_id
-                            AND lock_kind_code = 40 /* LockKindCode.Turn */
+                            AND lock_kind_code = 40 /* LockKind.Turn */
                             AND lock_key = @p_lock_key
                             AND slot = @p_job_id;
 
@@ -4876,7 +4876,7 @@ BEGIN
                             )
                             VALUES (
                                 @p_namespace_id,
-                                40 /* LockKindCode.Turn */,
+                                40 /* LockKind.Turn */,
                                 @p_lock_key,
                                 @p_job_id,
                                 @p_job_id,
@@ -4933,7 +4933,7 @@ BEGIN
             FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
             WHERE
                 r.job_id = @p_job_id
-                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.execution_number = @p_execution_number
                 AND r.leased_by_worker_id = @p_leased_by_worker_id
         )
@@ -4957,7 +4957,7 @@ BEGIN
                     created_at_utc, modified_at_utc, version
                 )
                 VALUES (
-                    @p_job_id, @p_step_name, 10 /* StepStatusCode.Pending */,
+                    @p_job_id, @p_step_name, 10 /* StepStatus.Pending */,
                     0 /* JobPayloadFormat.None */, @p_execution_number, NULL,
                     @now, @now, 0
                 );
@@ -4969,18 +4969,18 @@ BEGIN
                 SET @result = NULL;
                 SET @rmsg = NULL;
             END
-        ELSE IF @state = 100 /* StepStatusCode.Succeeded */
+        ELSE IF @state = 100 /* StepStatus.Succeeded */
             BEGIN
                 SET @outcome = 3 /* StartJobStepOutcomeCode.ReplaySuccess */;
                 SET @rmsg = NULL;
             END
-        ELSE IF @state = 200 /* StepStatusCode.Failed */
+        ELSE IF @state = 200 /* StepStatus.Failed */
             BEGIN
                 SET @outcome = 4 /* StartJobStepOutcomeCode.Failed */;
                 SET @rfid = 0 /* JobPayloadFormat.None */;
                 SET @result = NULL;
             END
-        ELSE IF @state = 230 /* StepStatusCode.Interrupted */
+        ELSE IF @state = 230 /* StepStatus.Interrupted */
             BEGIN
             -- Terminal at-most-once ambiguity from an earlier replay; re-throw consistently, no mutation.
                 SET @outcome = 5 /* StartJobStepOutcomeCode.Interrupted */;
@@ -4995,7 +4995,7 @@ BEGIN
             -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
                 UPDATE acta.steps
                 SET
-                    step_status_code = 230 /* StepStatusCode.Interrupted */,
+                    step_status_code = 230 /* StepStatus.Interrupted */,
                     failure_message = N'At-most-once step re-entered before completion; outcome unknown.',
                     recorded_execution_number = @p_execution_number,
                     modified_at_utc = @now,
@@ -5073,8 +5073,8 @@ BEGIN
         DECLARE @expired_due DATETIME2(3) = NULL;
         DECLARE @arm_due DATETIME2(3) = COALESCE(@p_due_at_utc, DATEADD(SECOND, @p_timeout_seconds, @now));
         DECLARE @arm_state TINYINT = CASE
-            WHEN @arm_due <= @now THEN 150 /* CheckpointStatusCode.Expired */
-            ELSE 10 /* CheckpointStatusCode.Pending */
+            WHEN @arm_due <= @now THEN 150 /* CheckpointStatus.Expired */
+            ELSE 10 /* CheckpointStatus.Pending */
         END;
 
         DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'acta.checkpoint:', @p_job_id, N':', @p_checkpoint_kind_code, N':', @p_checkpoint_name);
@@ -5091,7 +5091,7 @@ BEGIN
             FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
             WHERE
                 r.job_id = @p_job_id
-                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.execution_number = @p_execution_number
                 AND r.leased_by_worker_id = @p_leased_by_worker_id
         )
@@ -5105,21 +5105,21 @@ BEGIN
         FROM acta.checkpoints WITH (UPDLOCK)
         WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name;
 
-        IF @state = 110 /* CheckpointStatusCode.Set */
+        IF @state = 110 /* CheckpointStatus.Set */
             BEGIN
                 SET @outcome = 2 /* WaitJobSignalOutcomeCode.ContinueSet */;
             END
-        ELSE IF @state = 150 /* CheckpointStatusCode.Expired */
+        ELSE IF @state = 150 /* CheckpointStatus.Expired */
             BEGIN
                 SET @outcome = 3 /* WaitJobSignalOutcomeCode.TimedOut */;
                 SET @fmt = 0 /* JobPayloadFormat.None */;
                 SET @val = NULL;
             END
-        ELSE IF @state = 10 /* CheckpointStatusCode.Pending */ AND @due IS NOT NULL AND @due <= @now
+        ELSE IF @state = 10 /* CheckpointStatus.Pending */ AND @due IS NOT NULL AND @due <= @now
             BEGIN
                 UPDATE acta.checkpoints
                 SET
-                    checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */,
+                    checkpoint_status_code = 150 /* CheckpointStatus.Expired */,
                     execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
@@ -5143,13 +5143,13 @@ BEGIN
                             @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, @arm_state, @arm_due,
                             0 /* JobPayloadFormat.None */, NULL, @p_execution_number, @now, @now, 0
                         );
-                        IF @arm_state = 150 /* CheckpointStatusCode.Expired */
+                        IF @arm_state = 150 /* CheckpointStatus.Expired */
                             BEGIN
                                 SET @outcome = 3 /* WaitJobSignalOutcomeCode.TimedOut */;
                                 SET @expired_due = @arm_due;
                             END
                     END
-                ELSE IF @state = 10 /* CheckpointStatusCode.Pending */ AND @due IS NULL AND @arm_due IS NOT NULL
+                ELSE IF @state = 10 /* CheckpointStatus.Pending */ AND @due IS NULL AND @arm_due IS NOT NULL
                     BEGIN
                         UPDATE acta.checkpoints
                         SET
@@ -5160,9 +5160,9 @@ BEGIN
                             version = version + 1
                         WHERE
                             job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name
-                            AND checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+                            AND checkpoint_status_code = 10 /* CheckpointStatus.Pending */
                             AND due_at_utc IS NULL;
-                        IF @arm_state = 150 /* CheckpointStatusCode.Expired */
+                        IF @arm_state = 150 /* CheckpointStatus.Expired */
                             BEGIN
                                 SET @outcome = 3 /* WaitJobSignalOutcomeCode.TimedOut */;
                                 SET @expired_due = @arm_due;
@@ -5183,12 +5183,12 @@ BEGIN
             )
             SELECT
                 26 /* EventCode.JobWaitExpired */, @now, j.namespace_id,
-                4 /* EntityCode.Job */, j.job_id,
+                4 /* EntityKind.Job */, j.job_id,
                 j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
                 @p_leased_by_worker_id, @p_execution_number,
                 N'The wait for '
                 + CASE
-                    WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+                    WHEN @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
                         THEN N'child ' + COALESCE(
                             N'''' + ch.idempotency_key COLLATE DATABASE_DEFAULT + N'''',
                             N'job_' + SUBSTRING(@p_checkpoint_name, 11, 32)
@@ -5198,7 +5198,7 @@ BEGIN
                 1 /* JobPayloadFormat.Json */,
                 CAST(
                     '{"kind":"'
-                    + CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ THEN 'child' ELSE 'signal' END
+                    + CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */ THEN 'child' ELSE 'signal' END
                     + '","name":"'
                     -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes: the cast names a UTF-8 collation, or
                     -- a key outside the database's code page is lost. It also writes a slash as \/, which the other
@@ -5218,7 +5218,7 @@ BEGIN
             FROM acta.jobs j
             LEFT JOIN acta.jobs ch
                 ON
-                    @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+                    @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
                     AND ch.parent_job_id = j.job_id
                     -- A seek on the child's ref, the latch name's tail, so no sibling row is read or waited on.
                     AND ch.job_ref = TRY_CAST(
@@ -5226,7 +5226,7 @@ BEGIN
                         + SUBSTRING(@p_checkpoint_name, 23, 4) + '-' + SUBSTRING(@p_checkpoint_name, 27, 4) + '-'
                         + SUBSTRING(@p_checkpoint_name, 31, 12) AS UNIQUEIDENTIFIER
                     )
-            WHERE j.job_id = @p_job_id AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
+            WHERE j.job_id = @p_job_id AND j.event_recording_code = 20 /* EventRecording.Audit */;
 
         SELECT
             @outcome AS outcome_code,
@@ -5472,7 +5472,7 @@ FROM acta.events AS e
 JOIN acta.namespaces AS ns ON ns.namespace_id = e.namespace_id
 LEFT JOIN acta.definitions AS d ON d.definition_id = e.definition_id
 LEFT JOIN acta.tenants AS t
-    ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
+    ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityKind.Tenant */ THEN e.entity_id END)
 LEFT JOIN acta.jobs AS root ON root.job_id = e.lineage_root_job_id
 LEFT JOIN acta.workers AS wkr ON wkr.worker_id = e.worker_id
 GO
@@ -5674,11 +5674,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261214175222_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261215122758_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261214175222_init', NULL);
+VALUES ('M20261215122758_init', NULL);
 GO
--- ===== END M20261214175222_init =====
+-- ===== END M20261215122758_init =====
 GO
 COMMIT TRANSACTION;
 GO

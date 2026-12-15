@@ -16,9 +16,9 @@ public sealed class CalendarDefinitionTests
         new(year, month, day, hour, minute, 0, DateTimeKind.Utc);
 
     private static IActaAvailabilityCalendar Availability(string json) =>
-        CalendarDefinition.Compile(CalendarRoleCode.Availability, json).Availability!;
+        CalendarDefinition.Compile(CalendarRole.Availability, json).Availability!;
 
-    private static IActaCalendar Occurrence(string json) => CalendarDefinition.Compile(CalendarRoleCode.Occurrence, json).Calendar!;
+    private static IActaCalendar Occurrence(string json) => CalendarDefinition.Compile(CalendarRole.Occurrence, json).Calendar!;
 
     private static CalendarWindow? WindowAt(IActaAvailabilityCalendar c, DateTime at) =>
         c.GetWindowAtOrAfter(new AvailabilityContext(at, Ljubljana));
@@ -224,8 +224,8 @@ public sealed class CalendarDefinitionTests
     [Fact]
     public void The_canonical_form_and_hash_ignore_whitespace()
     {
-        var a = CalendarDefinition.Compile(CalendarRoleCode.Availability, OfficeHours);
-        var b = CalendarDefinition.Compile(CalendarRoleCode.Availability, OfficeHours.Replace("\n", "").Replace(" ", ""));
+        var a = CalendarDefinition.Compile(CalendarRole.Availability, OfficeHours);
+        var b = CalendarDefinition.Compile(CalendarRole.Availability, OfficeHours.Replace("\n", "").Replace(" ", ""));
 
         Assert.Equal(a.ContentHash, b.ContentHash);
         Assert.Equal("weekly-availability", a.Kind);
@@ -237,9 +237,9 @@ public sealed class CalendarDefinitionTests
     [Fact]
     public void A_root_schema_member_is_read_and_left_out_of_the_stored_definition()
     {
-        var plain = CalendarDefinition.Compile(CalendarRoleCode.Availability, OfficeHours);
+        var plain = CalendarDefinition.Compile(CalendarRole.Availability, OfficeHours);
         var bound = CalendarDefinition.Compile(
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             OfficeHours.Insert(OfficeHours.IndexOf('{') + 1, """ "$schema": "https://useacta.net/schemas/calendar-definition-v1.json", """)
         );
 
@@ -255,7 +255,7 @@ public sealed class CalendarDefinitionTests
     )]
     public void A_schema_member_is_a_string_and_only_the_root_takes_one(string json, string problem)
     {
-        var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(CalendarRoleCode.Occurrence, json));
+        var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(CalendarRole.Occurrence, json));
 
         Assert.Contains(ex.Problems, p => p.StartsWith(problem, StringComparison.Ordinal));
     }
@@ -272,7 +272,7 @@ public sealed class CalendarDefinitionTests
     {
         var json = $$"""{"kind":"daily-local-time","times":["09:00"],"days":[{{day}}]}""";
 
-        var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(CalendarRoleCode.Occurrence, json));
+        var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(CalendarRole.Occurrence, json));
 
         Assert.Contains("$.days[0]: a weekday is Monday to Sunday, spelled exactly so.", ex.Problems);
     }
@@ -380,7 +380,7 @@ public sealed class CalendarDefinitionTests
     )]
     public void A_bad_availability_definition_names_each_problem_by_its_path(string json, string problem)
     {
-        var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(CalendarRoleCode.Availability, json));
+        var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(CalendarRole.Availability, json));
 
         Assert.Contains(ex.Problems, p => p.StartsWith(problem, StringComparison.Ordinal));
     }
@@ -401,7 +401,7 @@ public sealed class CalendarDefinitionTests
     [InlineData("""{"kind":"daily-local-time","timeZone":"Mars/Olympus","times":["09:00"]}""", "$.timeZone: 'Mars/Olympus' is not a zone")]
     public void A_bad_occurrence_definition_names_each_problem_by_its_path(string json, string problem)
     {
-        var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(CalendarRoleCode.Occurrence, json));
+        var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(CalendarRole.Occurrence, json));
 
         Assert.Contains(ex.Problems, p => p.StartsWith(problem, StringComparison.Ordinal));
     }
@@ -546,9 +546,7 @@ public sealed class CalendarDefinitionTests
     )]
     public void A_lone_surrogate_is_reported_at_its_path_without_escaping(string json, string expected)
     {
-        var role = json.Contains("weekly-availability", StringComparison.Ordinal)
-            ? CalendarRoleCode.Availability
-            : CalendarRoleCode.Occurrence;
+        var role = json.Contains("weekly-availability", StringComparison.Ordinal) ? CalendarRole.Availability : CalendarRole.Occurrence;
 
         var ex = Assert.Throws<CalendarDefinitionException>(() => CalendarDefinition.Compile(role, json));
 

@@ -26,12 +26,12 @@ internal sealed class TenantEntity : IEntity<int>
     public string TenantName { get; init; } = default!;
 
     /// <summary>
-    /// Tenant lifecycle status. <see cref="TenantStatusCode.Active"/> resolves at enqueue;
-    /// <see cref="TenantStatusCode.Suspended"/> rejects the enqueue (reversible). Supplied at INSERT by
+    /// Tenant lifecycle status. <see cref="TenantStatus.Active"/> resolves at enqueue;
+    /// <see cref="TenantStatus.Suspended"/> rejects the enqueue (reversible). Supplied at INSERT by
     /// the <c>RegisterTenant</c> handler (no server-side default).
     /// </summary>
     [DbColumn("tenant_status_code")]
-    public TenantStatusCode Status { get; internal set; }
+    public TenantStatus Status { get; internal set; }
 
     /// <summary>Human display label for dashboards and pickers; NULL falls back to the key.</summary>
     [DbColumn("display_name", DbKind.UnicodeString, Size = TextLimits.TenantDisplayName)]

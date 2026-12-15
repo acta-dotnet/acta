@@ -13,10 +13,10 @@ BEGIN TRY
     FROM {{schema}}.namespaces n WITH (UPDLOCK, ROWLOCK)
     WHERE n.namespace_name = @p_namespace_name;
 
-    IF @namespace_id IS NOT NULL AND @status <> 10 /* NamespaceStatusCode.Active */
+    IF @namespace_id IS NOT NULL AND @status <> 10 /* NamespaceStatus.Active */
     BEGIN
         UPDATE {{schema}}.namespaces
-        SET namespace_status_code = 10 /* NamespaceStatusCode.Active */, modified_at_utc = @now, version = version + 1
+        SET namespace_status_code = 10 /* NamespaceStatus.Active */, modified_at_utc = @now, version = version + 1
         WHERE namespace_id = @namespace_id;
         SET @version = @version + 1;
 
@@ -27,7 +27,7 @@ BEGIN TRY
         )
         VALUES (
             28 /* EventCode.NamespaceResumed */, @now, @namespace_id,
-            5 /* EntityCode.Namespace */, @namespace_id,
+            5 /* EntityKind.Namespace */, @namespace_id,
             @p_event_message, @p_actor, @p_details_format_id, @p_details
         );
     END;
@@ -36,7 +36,7 @@ BEGIN TRY
         CAST(
             CASE
                 WHEN @namespace_id IS NULL THEN 2 /* ControlAction.NotFound */
-                WHEN @status = 10 /* NamespaceStatusCode.Active */ THEN 6 /* ControlAction.AlreadyInState */
+                WHEN @status = 10 /* NamespaceStatus.Active */ THEN 6 /* ControlAction.AlreadyInState */
                 ELSE 1 /* ControlAction.Applied */
             END AS SMALLINT
         ) AS action,

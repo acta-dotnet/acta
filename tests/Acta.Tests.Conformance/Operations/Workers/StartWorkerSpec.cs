@@ -223,7 +223,7 @@ public sealed class StartWorkerSpec : ActaStorageTestBase<ConformanceFixture>
             var started = Assert.Single(
                 await Db.From<EventEntity>().Where(e => e.WorkerId == workerId && e.EventCode == EventCode.WorkerStarted).ToListAsync(ct)
             );
-            Assert.Equal((EntityCode.Worker, (long)workerId), (started.EntityCode, started.EntityId));
+            Assert.Equal((EntityKind.Worker, (long)workerId), (started.EntityCode, started.EntityId));
             Assert.Null(started.Details);
             Assert.Equal(nsId, started.NamespaceId);
         }

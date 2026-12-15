@@ -33,10 +33,10 @@ public sealed class ListDueSchedulesSpec : ActaStorageTestBase<ConformanceFixtur
         Assert.Equal(["late", "soon"], due.Select(s => s.ScheduleName));
         Assert.All(due, s =>
         {
-            Assert.Equal(JobStatusCode.Idle, s.SlotStatus);
+            Assert.Equal(JobStatus.Idle, s.SlotStatus);
             Assert.Null(s.FiringStatus);
             Assert.Equal(jobName, s.DefinitionName);
-            Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, s.EvaluationStatus);
+            Assert.Equal(ScheduleEvaluationStatus.Scheduled, s.EvaluationStatus);
         });
         Assert.Equal(now.AddMinutes(-1), due.Single(s => s.ScheduleName == "soon").NextEvaluationAtUtc);
         Assert.Equal(now.AddHours(1), due.Single(s => s.ScheduleName == "late").NextEvaluationAtUtc);
@@ -151,24 +151,24 @@ public sealed class ListDueSchedulesSpec : ActaStorageTestBase<ConformanceFixtur
     /// </summary>
     private async Task<int> RegisterBacklogAsync(string jobName, DateTime cursor, CancellationToken ct)
     {
-        var descriptor = Def(jobName) with { ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence };
+        var descriptor = Def(jobName) with { ScheduledDelivery = ScheduledDelivery.PerOccurrence };
         var defId = (await DefinitionTestOps.RegisterAsync(Services, TestNamespaceId, [descriptor], ct))[jobName];
         var schedule = new SlotSchedule(
             "only",
             "* * * * *",
             null,
-            MisfireStrategyCode.CatchUpAll,
-            ScheduleExpressionKindCode.Cron,
+            MisfireStrategy.CatchUpAll,
+            ScheduleExpressionKind.Cron,
             null,
             cursor,
-            FullBehavior: ScheduleFullBehaviorCode.Skip
+            FullBehavior: ScheduleFullBehavior.Skip
         );
         var definition = new DefinitionSchedules(
             NamespaceId: TestNamespaceId,
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
             Schedules: [schedule]
         );
         await ScheduleTestOps.RegisterAsync(Services, [definition], ct);
@@ -192,15 +192,15 @@ public sealed class ListDueSchedulesSpec : ActaStorageTestBase<ConformanceFixtur
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Schedules:
             [
                 .. schedules.Select(s => new SlotSchedule(
                     s.Name,
                     Cron5,
                     null,
-                    MisfireStrategyCode.Skip,
-                    ScheduleExpressionKindCode.Cron,
+                    MisfireStrategy.Skip,
+                    ScheduleExpressionKind.Cron,
                     null,
                     s.Cursor
                 )),
@@ -220,12 +220,12 @@ public sealed class ListDueSchedulesSpec : ActaStorageTestBase<ConformanceFixtur
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

@@ -26,7 +26,7 @@ internal static class ConnectivityCase
             ct
         );
         await FaultCaseRunner.WaitAsync(
-            async () => (await jobs.GetAsync(root, ct))?.Status == JobStatusCode.Executing,
+            async () => (await jobs.GetAsync(root, ct))?.Status == JobStatus.Executing,
             plan.Deadline(input.Length, worker.Settings!.LeaseSeconds, state.DrainRate),
             ct
         );

@@ -102,7 +102,7 @@ public sealed class OutboxRelayJobRefSpec : OutboxRelayIntegrationBase
         Assert.Equal([foreign.JobRef], quarantined);
         Assert.Equal(1, summary.Relayed);
         var row = await Fixture.ReadOutboxRowAsync(SourceTable, foreign.JobRef);
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, row.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, row.StatusCode);
         Assert.Equal(0, row.FailureCount);
         Assert.Contains($"already names a job of {TestNamespace}/echo", row.LastError, StringComparison.Ordinal);
         Assert.Equal(holder.JobId, (await Jobs.GetAsync(holder.JobRef, ct))!.JobId);
@@ -397,12 +397,12 @@ public sealed class OutboxRelayJobRefSpec : OutboxRelayIntegrationBase
 
     private async Task<List<(string Name, string? Value)>> TagsAsync(long jobId, CancellationToken ct) =>
         [
-            .. (await Db.From<TagEntity>().Where(t => t.EntityCode == EntityCode.Job && t.EntityId == jobId).ToListAsync(ct))
+            .. (await Db.From<TagEntity>().Where(t => t.EntityKind == EntityKind.Job && t.EntityId == jobId).ToListAsync(ct))
                 .Select(static t => (t.TagName, t.TagValue))
                 .OrderBy(static t => t.TagName, StringComparer.Ordinal),
         ];
 
-    private async Task<(JobStatusCode Status, long Version, DateTime ModifiedAtUtc)> StateAsync(long jobId, CancellationToken ct)
+    private async Task<(JobStatus Status, long Version, DateTime ModifiedAtUtc)> StateAsync(long jobId, CancellationToken ct)
     {
         var state = Assert.Single(await Db.From<JobStateEntity>().Where(s => s.Id == jobId).ToListAsync(ct));
         return (state.Status, state.Version, state.ModifiedAtUtc);

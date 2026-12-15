@@ -229,7 +229,7 @@ public interface IJobs
     );
 
     /// <summary>
-    /// Cheap status probe. Returns the current <see cref="JobStatusCode"/> in <see cref="GetJobStatusResponse"/> for the job identified
+    /// Cheap status probe. Returns the current <see cref="JobStatus"/> in <see cref="GetJobStatusResponse"/> for the job identified
     /// by <paramref name="job"/>, or <c>null</c> when no row matches. Resolves
     /// <paramref name="job"/> to a <c>JobId</c> first; pin the resolved id when polling.
     /// </summary>
@@ -278,7 +278,7 @@ public interface IJobs
     /// </summary>
     Task<GetJobCheckpointValueResponse?> GetCheckpointValueAsync(
         JobLookup job,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         CancellationToken ct = default
     );
@@ -442,7 +442,7 @@ public interface IJobs
     /// </summary>
     Task<ReprioritizeJobResponse> ReprioritizeAsync(
         JobLookup job,
-        JobPriorityCode priority,
+        JobPriority priority,
         string? reasonMessage = null,
         long? expectedVersion = null,
         CancellationToken ct = default

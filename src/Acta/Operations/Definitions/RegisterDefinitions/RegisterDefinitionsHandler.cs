@@ -48,7 +48,7 @@ internal sealed class RegisterDefinitionsHandler(
             {
                 added.Add(row.DefinitionName);
             }
-            else if (s.DefinitionHash != row.DefinitionHash || s.Status != DefinitionStatusCode.Active)
+            else if (s.DefinitionHash != row.DefinitionHash || s.Status != DefinitionStatus.Active)
             {
                 changed.Add(row.DefinitionName);
             }
@@ -121,7 +121,7 @@ internal sealed class RegisterDefinitionsHandler(
             foreach (var stored in storedByName.Values)
             {
                 if (
-                    stored.Status == DefinitionStatusCode.Retired
+                    stored.Status == DefinitionStatus.Retired
                     || stored.Effective.RateLimit is not { } effective
                     || string.Equals(effective, declared, StringComparison.Ordinal)
                     || !string.Equals(

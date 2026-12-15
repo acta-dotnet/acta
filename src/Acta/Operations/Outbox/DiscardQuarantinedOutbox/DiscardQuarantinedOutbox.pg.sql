@@ -3,7 +3,7 @@
    claimed row can never be deleted); a NULL id set discards every quarantined row. */
 DELETE FROM {{table_ref}}
 WHERE
-    outbox_status_code = 90 /* OutboxStatusCode.Quarantined */
+    outbox_status_code = 90 /* OutboxStatus.Quarantined */
     AND (
         @p_job_refs IS NULL
         OR job_ref IN (SELECT value::uuid FROM jsonb_array_elements_text(@p_job_refs::jsonb))

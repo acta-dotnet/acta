@@ -208,9 +208,9 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
         return new TestJobRow(job!, jobState!);
     }
 
-    private protected async Task<JobStatusCode[]> ReadStatusesAsync(IReadOnlyList<EnqueueJobResponse> jobs, CancellationToken ct)
+    private protected async Task<JobStatus[]> ReadStatusesAsync(IReadOnlyList<EnqueueJobResponse> jobs, CancellationToken ct)
     {
-        var statuses = new JobStatusCode[jobs.Count];
+        var statuses = new JobStatus[jobs.Count];
         for (var i = 0; i < jobs.Count; i++)
         {
             statuses[i] = (await ReadJobAsync(jobs[i].JobId, ct)).Status;
@@ -222,7 +222,7 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
     private protected async Task<EventEntity> ReadLatestEventAsync(long jobId, EventCode code, CancellationToken ct)
     {
         var rows = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId && e.EventCode == code)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId && e.EventCode == code)
             .ToListAsync(ct);
         Assert.NotEmpty(rows);
         return rows.InStampOrder().Last();
@@ -231,7 +231,7 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
     private protected async Task<EventEntity> ReadSingleEventAsync(long jobId, EventCode code, CancellationToken ct)
     {
         var rows = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId && e.EventCode == code)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId && e.EventCode == code)
             .ToListAsync(ct);
         return Assert.Single(rows);
     }
@@ -239,7 +239,7 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
     protected async Task<int> CountEventsAsync(long jobId, EventCode code, CancellationToken ct)
     {
         return await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId && e.EventCode == code)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId && e.EventCode == code)
             .CountAsync(ct);
     }
 
@@ -247,13 +247,13 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
     protected async Task<int> CountYieldedAsync(long jobId, string outcome, CancellationToken ct) =>
         (
             await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId && e.EventCode == EventCode.JobExecutionYielded)
+                .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId && e.EventCode == EventCode.JobExecutionYielded)
                 .ToListAsync(ct)
         ).Count(e => EventDetail(e, "outcome") == outcome);
 
     /// <summary>How many of the job's events record <paramref name="reason"/> in their details.</summary>
     protected async Task<int> CountReasonAsync(long jobId, string reason, CancellationToken ct) =>
-        (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct)).Count(e =>
+        (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct)).Count(e =>
             EventDetail(e, "reason") == reason
         );
 
@@ -263,14 +263,14 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
     protected async Task<int> CountVariableAsync(long jobId, string name, CancellationToken ct)
     {
         return await Db.From<CheckpointEntity>()
-            .Where(v => v.JobId == jobId && v.Kind == CheckpointKindCode.Variable && v.CheckpointName == name)
+            .Where(v => v.JobId == jobId && v.Kind == CheckpointKind.Variable && v.CheckpointName == name)
             .CountAsync(ct);
     }
 
     private protected async Task<IReadOnlyList<CheckpointEntity>> ReadSignalsAsync(long jobId, CancellationToken ct)
     {
         return await Db.From<CheckpointEntity>()
-            .Where(s => s.JobId == jobId && (s.Kind == CheckpointKindCode.Signal || s.Kind == CheckpointKindCode.Child))
+            .Where(s => s.JobId == jobId && (s.Kind == CheckpointKind.Signal || s.Kind == CheckpointKind.Child))
             .ToListAsync(ct);
     }
 
@@ -287,7 +287,7 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
     /// </summary>
     private protected async Task<long> NextExecutionNumberAsync(long jobId, CancellationToken ct)
     {
-        var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct);
+        var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct);
         return (events.Max(e => e.ExecutionNumber) ?? 0) + 1L;
     }
 }
@@ -310,10 +310,10 @@ internal sealed record TestJobRow(JobEntity Job, JobStateEntity JobState)
     public string? CorrelationKey => Job.CorrelationKey;
     public string? ConcurrencyKey => Job.ConcurrencyKey;
     public byte InputFormatId => Job.InputFormatId;
-    public EventRecordingCode EventRecording => Job.EventRecording;
+    public EventRecording EventRecording => Job.EventRecording;
     public DateTime CreatedAtUtc => Job.CreatedAtUtc;
-    public JobStatusCode Status => JobState.Status;
-    public JobPriorityCode Priority => JobState.Priority;
+    public JobStatus Status => JobState.Status;
+    public JobPriority Priority => JobState.Priority;
     public long? LanePosition => JobState.LanePosition;
     public DateTime? NextRunAtUtc => JobState.NextRunAtUtc;
     public long ExecutionNumber => JobState.ExecutionNumber;

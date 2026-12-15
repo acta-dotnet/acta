@@ -29,7 +29,7 @@ public sealed class AnvilSeeder(IJobs jobs, AnvilSession session)
         Func<int, JobPayload> Payload,
         Func<int, int?>? Delay = null,
         Func<int, string>? Lane = null,
-        JobPriorityCode? Priority = null
+        JobPriority? Priority = null
     );
 
     private static IReadOnlyList<SeedLine> Plan(AnvilRunSpec spec) =>
@@ -92,7 +92,7 @@ public sealed class AnvilSeeder(IJobs jobs, AnvilSession session)
                         false,
                         i => meter.Payload($"{meter.JobName}-{i}"),
                         DueTogetherInChaos,
-                        Priority: JobPriorityCode.High
+                        Priority: JobPriority.High
                     )
             ),
             new(
@@ -107,7 +107,7 @@ public sealed class AnvilSeeder(IJobs jobs, AnvilSession session)
                 // High, so a lane's head is claimed the moment it is due rather than behind the slow backlog
                 // seeded earlier in the same band, which drains only after the chaos has ended. The charges and
                 // the meters are High for the same reason.
-                JobPriorityCode.High
+                JobPriority.High
             ),
             new(
                 "at-most-once-charge",
@@ -120,7 +120,7 @@ public sealed class AnvilSeeder(IJobs jobs, AnvilSession session)
                 DueInChaos,
                 // High for the reason the laned slice is: in the slow backlog's band it would be claimed
                 // only once that backlog drained, after the chaos had ended.
-                Priority: JobPriorityCode.High
+                Priority: JobPriority.High
             ),
         ];
     }
@@ -214,7 +214,7 @@ public sealed class AnvilSeeder(IJobs jobs, AnvilSession session)
         AnvilWorkloadCode workload,
         int? delaySeconds = null,
         string? lane = null,
-        JobPriorityCode? priority = null
+        JobPriority? priority = null
     ) =>
         new(
             namespaceName,

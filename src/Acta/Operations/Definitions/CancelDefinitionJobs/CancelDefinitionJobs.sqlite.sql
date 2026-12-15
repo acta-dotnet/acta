@@ -22,9 +22,9 @@ WHERE
     +j.namespace_id = @p_namespace_id
     AND j.definition_id = @p_definition_id
     AND j.job_id > @p_after_job_id
-    AND j.job_kind_code <> 20 /* JobKindCode.Permanent */
+    AND j.job_kind_code <> 20 /* JobKind.Permanent */
     AND r.job_status_code IN (
-        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */, 30 /* JobStatusCode.Paused */, 40 /* JobStatusCode.Idle */
+        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */, 40 /* JobStatus.Idle */
     )
     AND EXISTS (
         SELECT 1
@@ -32,14 +32,14 @@ WHERE
         WHERE
             jd.definition_id = @p_definition_id
             AND jd.namespace_id = @p_namespace_id
-            AND jd.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+            AND jd.definition_status_code = 240 /* DefinitionStatus.Retired */
     )
 ORDER BY j.job_id
 LIMIT @p_pass_size;
 
 UPDATE {{schema}}.jobs_state
 SET
-    job_status_code = 220 /* JobStatusCode.Cancelled */,
+    job_status_code = 220 /* JobStatus.Cancelled */,
     next_run_at_utc = NULL,
     leased_by_worker_id = NULL,
     lease_expires_at_utc = NULL,
@@ -55,19 +55,19 @@ CREATE TEMP TABLE _cancel_definition_jobs_settled AS
 SELECT cp.job_id
 FROM {{schema}}.checkpoints cp
 WHERE
-    cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+    cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
     AND cp.checkpoint_name = 'sys.firing'
-    AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+    AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     AND cp.job_id IN (SELECT p.job_id FROM temp._cancel_definition_jobs_slice p);
 
 UPDATE {{schema}}.checkpoints
 SET
-    checkpoint_status_code = 220 /* CheckpointStatusCode.Cancelled */,
+    checkpoint_status_code = 220 /* CheckpointStatus.Cancelled */,
     execution_number = NULL,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
-    checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+    checkpoint_kind_code = 60 /* CheckpointKind.Firing */
     AND checkpoint_name = 'sys.firing'
     AND job_id IN (SELECT s.job_id FROM temp._cancel_definition_jobs_settled s);
 
@@ -105,7 +105,7 @@ SELECT
     8 /* EventCode.JobCancelled */,
     {{now}},
     p.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     p.job_id,
     p.definition_id,
     p.tenant_id,
@@ -116,19 +116,19 @@ SELECT
     @p_details_format_id,
     @p_details
 FROM temp._cancel_definition_jobs_slice p
-WHERE p.event_recording_code = 20 /* EventRecordingCode.Audit */;
+WHERE p.event_recording_code = 20 /* EventRecording.Audit */;
 
 -- Once the slice is cancelled, each of its lanes hands on to its first unfinished member by position if that member
 -- is Blocked and no member runs; a later pass cancels a member of the retired definition handed on here. This is the
 -- last write, so the final SELECT's changes() counts its promotions.
 UPDATE {{schema}}.jobs_state
 SET
-    job_status_code = 10 /* JobStatusCode.Ready */,
+    job_status_code = 10 /* JobStatus.Ready */,
     next_run_at_utc = MAX(next_run_at_utc, {{now}}),
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
-    job_status_code = 15 /* JobStatusCode.Blocked */
+    job_status_code = 15 /* JobStatus.Blocked */
     AND NOT EXISTS (
         SELECT 1
         FROM {{schema}}.jobs_state o
@@ -136,8 +136,8 @@ WHERE
             o.lane_id = {{schema}}_jobs_state.lane_id
             AND o.lane_id IS NOT NULL
             AND o.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                50 /* JobStatusCode.Executing */
+                10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                50 /* JobStatus.Executing */
             )
     )
     AND job_id IN (
@@ -148,8 +148,8 @@ WHERE
                 m.lane_id = l.lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
             LIMIT 1

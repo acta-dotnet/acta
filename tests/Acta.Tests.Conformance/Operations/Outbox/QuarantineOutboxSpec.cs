@@ -24,13 +24,13 @@ public sealed class QuarantineOutboxSpec : OutboxSpecBase
         var (id, token) = await SeedAndClaimAsync(Unique("quar"), ct);
 
         await Store.QuarantineAsync(new QuarantineOutboxCommand(Guid.NewGuid(), [new OutboxQuarantine(id, 5, "stale")]), ct);
-        Assert.Equal((byte)OutboxStatusCode.Claimed, (await Fixture.ReadOutboxRowAsync(TableName, id)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Claimed, (await Fixture.ReadOutboxRowAsync(TableName, id)).StatusCode);
 
         await Store.QuarantineAsync(new QuarantineOutboxCommand(token, [new OutboxQuarantine(id, 5, "poison payload")]), ct);
 
         var state = await Fixture.ReadOutboxRowAsync(TableName, id);
         Assert.True(state.Exists);
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, state.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, state.StatusCode);
         Assert.Null(state.ClaimToken);
         Assert.Equal(5, state.FailureCount);
         Assert.Equal("poison payload", state.LastError);

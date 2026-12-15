@@ -36,7 +36,7 @@ internal sealed class CompleteExecutionsHandler(IDbSession session)
                     c.JobId,
                     c.ExecutionNumber,
                     CompleteExecutionsAction.Completed,
-                    (byte)(c.Succeeded ? JobStatusCode.Succeeded : JobStatusCode.Failed),
+                    (byte)(c.Succeeded ? JobStatus.Succeeded : JobStatus.Failed),
                     FinalNextRunAtUtc: null,
                     DbNowUtc: default,
                     ParentReleased: false,

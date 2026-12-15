@@ -3,11 +3,11 @@
    id set requeues every quarantined row. The returned ids are the applying tick's event evidence. */
 UPDATE {{table_ref}}
 SET
-    outbox_status_code = 10 /* OutboxStatusCode.Pending */,
+    outbox_status_code = 10 /* OutboxStatus.Pending */,
     failure_count = 0,
     next_attempt_at_utc = now()
 WHERE
-    outbox_status_code = 90 /* OutboxStatusCode.Quarantined */
+    outbox_status_code = 90 /* OutboxStatus.Quarantined */
     AND (
         @p_job_refs IS NULL
         OR job_ref IN (SELECT value::uuid FROM jsonb_array_elements_text(@p_job_refs::jsonb))

@@ -6,7 +6,7 @@ namespace Acta.Tests.Jobs;
 
 /// <summary>
 /// The SQL door refuses a priority that is not a band, by a list in each server routine, so a band added to
-/// <see cref="JobPriorityCode"/> has to be added to both lists and to the message a refused caller reads.
+/// <see cref="JobPriority"/> has to be added to both lists and to the message a refused caller reads.
 /// </summary>
 public sealed partial class EnqueuePriorityBandTests
 {
@@ -17,7 +17,7 @@ public sealed partial class EnqueuePriorityBandTests
     {
         var routine = Path.Combine("src", "Acta", "Operations", "Jobs", "EnqueueJob", $"EnqueueJob.routine.{dialect}.sql");
         var sql = File.ReadAllText(Path.Combine(IntegrationConfig.FindRepoRoot(), routine));
-        int[] bands = [.. Enum.GetValues<JobPriorityCode>().Except([JobPriorityCode.Unspecified]).Select(static band => (int)band).Order()];
+        int[] bands = [.. Enum.GetValues<JobPriority>().Except([JobPriority.Unspecified]).Select(static band => (int)band).Order()];
 
         var guard = Guard().Match(sql);
 

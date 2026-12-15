@@ -44,7 +44,7 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
         // The registered worker in namespace A: age its expiry far past the window, and leave when it was last seen.
         var workerA = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == nsA).SingleOrDefaultAsync(ct);
         Assert.NotNull(workerA);
-        Assert.Equal(WorkerStatusCode.Active, workerA!.Status);
+        Assert.Equal(WorkerStatus.Active, workerA!.Status);
         var agedAt = DateTime.UtcNow.AddHours(-1);
         await Db.From<WorkerEntity>().Where(w => w.Id == workerA.Id).UpdateOnlyAsync(() => new WorkerEntity { ExpiresAtUtc = agedAt }, ct);
 
@@ -104,7 +104,7 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
         );
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == drainingWorkerId)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Draining, ExpiresAtUtc = agedAt }, ct);
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatus.Draining, ExpiresAtUtc = agedAt }, ct);
 
         // A worker that must SURVIVE: last seen an hour ago, by a lease of its own that still has an hour to run.
         var (_, freshWorkerId) = await WorkerTestOps.StartAsync(
@@ -146,11 +146,7 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
             afterA = await Db.From<WorkerEntity>().Where(w => w.Id == workerA.Id).SingleOrDefaultAsync(ct);
             afterB = await Db.From<WorkerEntity>().Where(w => w.Id == workerBId).SingleOrDefaultAsync(ct);
             afterDraining = await Db.From<WorkerEntity>().Where(w => w.Id == drainingWorkerId).SingleOrDefaultAsync(ct);
-            if (
-                afterA?.Status == WorkerStatusCode.Dead
-                && afterB?.Status == WorkerStatusCode.Dead
-                && afterDraining?.Status == WorkerStatusCode.Dead
-            )
+            if (afterA?.Status == WorkerStatus.Dead && afterB?.Status == WorkerStatus.Dead && afterDraining?.Status == WorkerStatus.Dead)
             {
                 break;
             }
@@ -169,13 +165,13 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
 
         var afterFresh = await Db.From<WorkerEntity>().Where(w => w.Id == freshWorkerId).SingleOrDefaultAsync(ct);
         var afterStopped = await Db.From<WorkerEntity>().Where(w => w.Id == stoppedWorkerId).SingleOrDefaultAsync(ct);
-        Assert.Equal(WorkerStatusCode.Dead, afterA!.Status);
-        Assert.Equal(WorkerStatusCode.Dead, afterB!.Status);
-        Assert.Equal(WorkerStatusCode.Active, afterFresh!.Status);
+        Assert.Equal(WorkerStatus.Dead, afterA!.Status);
+        Assert.Equal(WorkerStatus.Dead, afterB!.Status);
+        Assert.Equal(WorkerStatus.Active, afterFresh!.Status);
 
         // Aged but not live: the sweep only retires a worker that went silent, so this one stays Stopped
         // and no worker.died event is written for it.
-        Assert.Equal(WorkerStatusCode.Stopped, afterStopped!.Status);
+        Assert.Equal(WorkerStatus.Stopped, afterStopped!.Status);
         Assert.Empty(
             await Db.From<EventEntity>().Where(e => e.WorkerId == stoppedWorkerId && e.EventCode == EventCode.WorkerDied).ToListAsync(ct)
         );
@@ -193,7 +189,7 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(nsA, eventA.NamespaceId);
         Assert.Equal(nsB, eventB.NamespaceId);
         // The worker is the subject, and the code alone says why: a stale heartbeat is the only way a worker dies.
-        Assert.Equal((EntityCode.Worker, (long)workerA.Id), (eventA.EntityCode, eventA.EntityId));
+        Assert.Equal((EntityKind.Worker, (long)workerA.Id), (eventA.EntityCode, eventA.EntityId));
         Assert.Null(eventA.Details);
     }
 }

@@ -11,7 +11,7 @@ SELECT FROM set_config('acta.remove_schedule_target', (
         SELECT
             CASE
                 WHEN s.schedule_id IS NULL THEN 2 /* ControlAction.NotFound */
-                WHEN s.schedule_origin_code <> 20 /* ScheduleOriginCode.Dynamic */ THEN 3 /* ControlAction.Rejected */
+                WHEN s.schedule_origin_code <> 20 /* ScheduleOrigin.Dynamic */ THEN 3 /* ControlAction.Rejected */
                 ELSE 1 /* ControlAction.Applied */
             END AS action,
             s.schedule_id,
@@ -40,7 +40,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     38 /* EventCode.ScheduleRemoved */, now(), t.namespace_id,
-    CASE WHEN t.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+    CASE WHEN t.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
     COALESCE(t.job_id, t.definition_id),
     t.definition_id, t.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,

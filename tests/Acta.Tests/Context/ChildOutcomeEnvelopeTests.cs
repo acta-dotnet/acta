@@ -12,13 +12,10 @@ public sealed class ChildOutcomeEnvelopeTests
     [Fact]
     public void An_envelope_is_the_status_and_the_landing_execution_when_one_is_known()
     {
-        Assert.Equal(
-            """{"status":220}""",
-            Encoding.UTF8.GetString(ChildOutcomeEnvelope.Write(JobStatusCode.Cancelled, executionNumber: null))
-        );
+        Assert.Equal("""{"status":220}""", Encoding.UTF8.GetString(ChildOutcomeEnvelope.Write(JobStatus.Cancelled, executionNumber: null)));
         Assert.Equal(
             """{"status":100,"executionNumber":3}""",
-            Encoding.UTF8.GetString(ChildOutcomeEnvelope.Write(JobStatusCode.Succeeded, executionNumber: 3))
+            Encoding.UTF8.GetString(ChildOutcomeEnvelope.Write(JobStatus.Succeeded, executionNumber: 3))
         );
     }
 
@@ -29,8 +26,8 @@ public sealed class ChildOutcomeEnvelopeTests
             """{"status":200,"later":{"status":100,"executionNumber":9},"executionNumber":2,"failureMessage":"card declined"}"""u8
         );
 
-        Assert.Equal((JobStatusCode.Failed, 2L, "card declined"), parsed);
-        Assert.Equal((JobStatusCode.Succeeded, null, null), ChildOutcomeEnvelope.Parse("""{"status":100}"""u8));
+        Assert.Equal((JobStatus.Failed, 2L, "card declined"), parsed);
+        Assert.Equal((JobStatus.Succeeded, null, null), ChildOutcomeEnvelope.Parse("""{"status":100}"""u8));
         Assert.Throws<InvalidOperationException>(() => ChildOutcomeEnvelope.Parse("""{"executionNumber":2}"""u8));
     }
 }

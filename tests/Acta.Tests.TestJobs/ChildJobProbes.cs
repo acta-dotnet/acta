@@ -16,7 +16,7 @@ public sealed record CrossNamespaceStart(string ChildNamespace);
 /// One awaited child's outcome, flattened to plain fields so it survives the JSON round trip through the result store;
 /// the computed flags are read inside the handler, where the framework type still carries them.
 /// </summary>
-public sealed record ChildOutcomeEntry(long ChildJobId, JobStatusCode Status, bool TimedOut, bool Succeeded, string? FailureMessage = null)
+public sealed record ChildOutcomeEntry(long ChildJobId, JobStatus Status, bool TimedOut, bool Succeeded, string? FailureMessage = null)
 {
     public static ChildOutcomeEntry Of(JobOutcome outcome) =>
         new(outcome.JobId, outcome.Status, outcome.TimedOut, outcome.Succeeded, outcome.FailureMessage);
@@ -54,7 +54,7 @@ public static class ChildJobProbes
             (int[])[1, 2, 3],
             n => n,
             n => TestJobsManifest.JobChildEcho(new ChildEcho(n)),
-            o => o.Priority(JobPriorityCode.High)
+            o => o.Priority(JobPriority.High)
         );
         return new ChildEchoResult(echoes.Items.Sum(item => item.Outcome.ValueOrThrow().Doubled));
     }

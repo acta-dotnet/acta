@@ -164,13 +164,13 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
                 TestNamespace,
                 SupportedJob,
                 JobPayload.None,
-                Priority: JobPriorityCode.High,
+                Priority: JobPriority.High,
                 NextRunAtUtc: dbNow.AddMinutes(-1)
             ),
             ct
         );
 
-        await AwaitClaimableAsync(ns, JobPriorityCode.High, [high.JobId], ct);
+        await AwaitClaimableAsync(ns, JobPriority.High, [high.JobId], ct);
 
         // The exclusion narrows the candidate set and nothing else: a one-row claim still takes the
         // last-enqueued High row ahead of the Normal one it was enqueued after.
@@ -299,7 +299,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
                 SupportedJob,
                 JobPayload.None,
                 NextRunAtUtc: dbNow.AddMinutes(-1),
-                Priority: JobPriorityCode.High
+                Priority: JobPriority.High
             ),
             ct
         );
@@ -309,13 +309,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             async () =>
             {
                 var claim = await execution.ClaimJobsAsync(
-                    new ClaimOptions(
-                        ns,
-                        workerId,
-                        MaxBatch: 64,
-                        ClaimFromUtc: dbNow.AddMinutes(-2),
-                        ClaimFromPriority: JobPriorityCode.High
-                    ),
+                    new ClaimOptions(ns, workerId, MaxBatch: 64, ClaimFromUtc: dbNow.AddMinutes(-2), ClaimFromPriority: JobPriority.High),
                     leaseTtl,
                     ct
                 );
@@ -326,8 +320,8 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             ct
         );
         Assert.DoesNotContain(normal.JobId, fromHigh);
-        Assert.All(claimedFromHigh, job => Assert.True(job.Priority >= JobPriorityCode.High, $"job {job.JobId} is {job.Priority}"));
-        Assert.Equal(JobPriorityCode.High, claimedFromHigh.Single(job => job.JobId == high.JobId).Priority);
+        Assert.All(claimedFromHigh, job => Assert.True(job.Priority >= JobPriority.High, $"job {job.JobId} is {job.Priority}"));
+        Assert.Equal(JobPriority.High, claimedFromHigh.Single(job => job.JobId == high.JobId).Priority);
 
         var fromHead = await ClaimIdsUntilAsync(
             () => execution.ClaimJobsAsync(new ClaimOptions(ns, workerId, MaxBatch: 64), leaseTtl, ct),
@@ -350,7 +344,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
                 SupportedJob,
                 JobPayload.None,
                 NextRunAtUtc: dbNow.AddMinutes(-10),
-                Priority: JobPriorityCode.High
+                Priority: JobPriority.High
             ),
             ct
         );
@@ -363,13 +357,13 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             ct
         );
 
-        await AwaitClaimableAsync(ns, JobPriorityCode.High, [high.JobId], ct);
-        await AwaitClaimableAsync(ns, JobPriorityCode.Normal, [older.JobId, newer.JobId], ct);
+        await AwaitClaimableAsync(ns, JobPriority.High, [high.JobId], ct);
+        await AwaitClaimableAsync(ns, JobPriority.Normal, [older.JobId, newer.JobId], ct);
 
         // One row a claim, as a worker with one free executor claims: the High row first, from the head, and each
         // claim after it from the watermark the one before it left.
         var order = new List<long>();
-        (DateTime FromUtc, JobPriorityCode Band)? from = null;
+        (DateTime FromUtc, JobPriority Band)? from = null;
         await SpecWaits.RepeatUntilAsync(
             async () =>
             {
@@ -396,7 +390,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     /// just committed. Waits until a non-mutating SKIP LOCKED probe that walks the band as a claim does sees every one
     /// of the rows, the band's oldest, before a spec judges which row a claim takes.
     /// </summary>
-    private async Task AwaitClaimableAsync(int ns, JobPriorityCode band, long[] jobIds, CancellationToken ct)
+    private async Task AwaitClaimableAsync(int ns, JobPriority band, long[] jobIds, CancellationToken ct)
     {
         if (Db.Provider != DbProvider.Postgres || IntegrationConfig.PostgresServer != PgServer.CockroachDb)
         {
@@ -491,7 +485,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     {
         var states = await Db.From<JobStateEntity>().Where(r => r.NamespaceId == namespaceId).ToListAsync(ct);
         var waiting = states
-            .Where(r => r.Status == JobStatusCode.Ready || (r.Status == JobStatusCode.Suspended && r.NextRunAtUtc is not null))
+            .Where(r => r.Status == JobStatus.Ready || (r.Status == JobStatus.Suspended && r.NextRunAtUtc is not null))
             .Select(r => r.Id)
             .ToHashSet();
         var jobs = await Db.From<JobEntity>().Where(j => j.NamespaceId == namespaceId).ToListAsync(ct);
@@ -529,7 +523,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             var done = 0;
             foreach (var id in ids)
             {
-                if (await Services.GetRequiredService<GetJobStatusHandler>().ReadAsync(id, ct) == JobStatusCode.Succeeded)
+                if (await Services.GetRequiredService<GetJobStatusHandler>().ReadAsync(id, ct) == JobStatus.Succeeded)
                 {
                     done++;
                 }
@@ -546,7 +540,7 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
         foreach (var id in ids)
         {
-            Assert.Equal(JobStatusCode.Succeeded, await Services.GetRequiredService<GetJobStatusHandler>().ReadAsync(id, ct));
+            Assert.Equal(JobStatus.Succeeded, await Services.GetRequiredService<GetJobStatusHandler>().ReadAsync(id, ct));
         }
     }
 

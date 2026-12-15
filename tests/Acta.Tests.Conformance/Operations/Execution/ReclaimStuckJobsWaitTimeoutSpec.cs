@@ -46,7 +46,7 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
         var lost = await ChaosSpecHelpers.StrandExecutingAsync(Services, ns, worker, enqueued.JobId, ct);
         var resolved = await Services
             .GetRequiredService<SignalsOperations>()
-            .WaitJobSignalAsync(lost, CheckpointKindCode.Signal, "go", timeoutSeconds: null, dueAtUtc: null, ct);
+            .WaitJobSignalAsync(lost, CheckpointKind.Signal, "go", timeoutSeconds: null, dueAtUtc: null, ct);
         Assert.Equal(WaitJobSignalOutcomeCode.TimedOut, resolved.Outcome);
 
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
@@ -54,7 +54,7 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
         // Back where the deadline left it, minus a worker: Suspended on the same instant, unleased, and
         // owing nothing. Retention stays clear because nothing terminal happened.
         var reclaimed = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, reclaimed.Status);
+        Assert.Equal(JobStatus.Suspended, reclaimed.Status);
         Assert.Equal(0, reclaimed.FailureCount);
         Assert.Equal(deadline, reclaimed.NextRunAtUtc);
         Assert.Null(reclaimed.LeasedByWorkerId);
@@ -62,13 +62,13 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
         Assert.Null(reclaimed.RetentionUntilUtc);
 
         var recovery = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobExecutionOrphaned, ct);
-        Assert.Equal(JobStatusCode.Suspended.Code, EventDetail(recovery, "to"));
+        Assert.Equal(JobStatus.Suspended.Code, EventDetail(recovery, "to"));
         Assert.Equal(EventReason.LeaseExpired, EventDetail(recovery, "reason"));
 
         // The replay lands exactly what the surviving path would have landed, still budget-neutral.
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         var settled = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, settled.Status);
+        Assert.Equal(JobStatus.Failed, settled.Status);
         Assert.Equal(0, settled.FailureCount);
         Assert.NotNull(settled.RetentionUntilUtc);
         Assert.Equal(EventReason.WaitTimedOut, EventDetail(await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct), "reason"));
@@ -91,9 +91,9 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
 
         var reclaimed = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, reclaimed.Status);
+        Assert.Equal(JobStatus.Ready, reclaimed.Status);
         Assert.Equal(1, reclaimed.FailureCount);
-        Assert.Equal(CheckpointStatusCode.Pending, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Pending, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
     }
 
     [Fact(DisplayName = "An expired checkpoint the handler already passed does not make a later crash free")]
@@ -114,7 +114,7 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
         // carries an Expired checkpoint it walked past, which must not read as a deadline still resolving.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(
-            CheckpointStatusCode.Expired,
+            CheckpointStatus.Expired,
             (await ReadSignalsAsync(enqueued.JobId, ct)).Single(s => s.CheckpointName == "go").Status
         );
 
@@ -124,7 +124,7 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
 
         // A released job, not a job waiting on a deadline: the lost lease is charged like any other.
         var reclaimed = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, reclaimed.Status);
+        Assert.Equal(JobStatus.Ready, reclaimed.Status);
         Assert.Equal(1, reclaimed.FailureCount);
     }
 
@@ -143,7 +143,7 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
         await RunAlertsAsync(enqueued.JobId, ns, ct);
         var raised = Assert.Single(await ReadAlertsAsync(ns, ct));
         Assert.Equal(enqueued.JobId, raised.JobId);
-        Assert.Equal(AlertKindCode.FirstFailure, raised.Kind);
+        Assert.Equal(AlertKind.FirstFailure, raised.Kind);
         Assert.Null(raised.ResolvedAtUtc);
     }
 
@@ -163,14 +163,14 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
         var settled = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, settled.Status);
+        Assert.Equal(JobStatus.Succeeded, settled.Status);
         Assert.Equal(0, settled.FailureCount);
 
         // The ordinary lifecycle closes it: the success is the recovery, so the incident the crash
         // opened is resolved rather than left for an operator to clear by hand.
         await RunAlertsAsync(enqueued.JobId, ns, ct);
         var resolved = Assert.Single(await ReadAlertsAsync(ns, ct));
-        Assert.Equal(AlertKindCode.FirstFailure, resolved.Kind);
+        Assert.Equal(AlertKind.FirstFailure, resolved.Kind);
         Assert.NotNull(resolved.ResolvedAtUtc);
     }
 
@@ -186,11 +186,11 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
         var lost = await ChaosSpecHelpers.StrandExecutingAsync(Services, ns, worker, enqueued.JobId, ct);
         var resolved = await Services
             .GetRequiredService<SignalsOperations>()
-            .WaitJobSignalAsync(lost, CheckpointKindCode.Signal, "go", timeoutSeconds: null, dueAtUtc: null, ct);
+            .WaitJobSignalAsync(lost, CheckpointKind.Signal, "go", timeoutSeconds: null, dueAtUtc: null, ct);
         Assert.Equal(WaitJobSignalOutcomeCode.TimedOut, resolved.Outcome);
 
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     private Task RunAlertsAsync(long jobId, int ns, CancellationToken ct) =>
@@ -203,7 +203,7 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
         var past = DateTime.UtcNow.AddMinutes(-1);
         await db.ExecuteRawAsync(
             "UPDATE {schema}.checkpoints SET due_at_utc = @p_due"
-                + " WHERE job_id = @p_id AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */ AND checkpoint_name = @p_name",
+                + " WHERE job_id = @p_id AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */ AND checkpoint_name = @p_name",
             ct,
             ("@p_due", past),
             ("@p_id", jobId),

@@ -72,7 +72,7 @@ public sealed class CalendarEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(
-            new ListCalendarsQuery("billing", CalendarRoleCode.Availability, "hours", CalendarStatusCode.Draft, 5, null, true),
+            new ListCalendarsQuery("billing", CalendarRole.Availability, "hours", CalendarStatus.Draft, 5, null, true),
             Assert.Single(fakes.Calendars.ListQueries)
         );
     }
@@ -399,7 +399,7 @@ public sealed class CalendarEndpointTests
         Assert.Equal(
             (
                 new CalendarLookup("billing", "office-hours"),
-                CalendarRoleCode.Availability,
+                CalendarRole.Availability,
                 """{"kind":"weekly-availability","timeZone":"schedule"}""",
                 (int?)2,
                 "new hours",
@@ -497,7 +497,7 @@ public sealed class CalendarEndpointTests
     {
         var fakes = new FakeOperations();
         fakes.Calendars.SaveDraft = static (_, role, _, _, _, _, _) =>
-            role is CalendarRoleCode.Occurrence or CalendarRoleCode.Availability
+            role is CalendarRole.Occurrence or CalendarRole.Availability
                 ? Task.FromResult(new SaveCalendarDraftResponse(ControlAction.Applied, 1, "hash-1", []))
                 : throw new ArgumentOutOfRangeException(nameof(role), role, "A calendar's role is Occurrence or Availability.");
         var (app, client) = await StartWithControlsAsync(fakes);
@@ -539,7 +539,7 @@ public sealed class CalendarEndpointTests
         Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
         Assert.Contains("\"retimedSchedules\":[\"billing/send-invoice/morning-run\"]", await applied.Content.ReadAsStringAsync(ct));
         Assert.Equal(HttpStatusCode.OK, defaulted.StatusCode);
-        Assert.Equal([OverdueDecisionCode.Skip, OverdueDecisionCode.Refuse], fakes.Calendars.Publications.Select(p => p.Overdue));
+        Assert.Equal([OverdueDecision.Skip, OverdueDecision.Refuse], fakes.Calendars.Publications.Select(p => p.Overdue));
         Assert.All(fakes.Calendars.Publications, p =>
             Assert.Equal(((int?)1, 2, "ops-lead"), (p.ExpectedCurrentVersion, p.CandidateVersion, p.Actor))
         );

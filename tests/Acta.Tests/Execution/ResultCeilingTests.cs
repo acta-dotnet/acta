@@ -59,7 +59,7 @@ public sealed class ResultCeilingTests
         else
         {
             Assert.Equal(CompletionKind.Failed, completion.Outcome);
-            Assert.Equal(JobStatusCode.Failed, completion.HandlerStatusCode);
+            Assert.Equal(JobStatus.Failed, completion.HandlerStatusCode);
             Assert.Equal(EventReason.NonRetryableException, completion.Reason);
             Assert.Contains($"{bytes} bytes, over the {ceiling}-byte ceiling", completion.ReasonMessage, StringComparison.Ordinal);
             Assert.Empty(log.Warnings);
@@ -151,12 +151,12 @@ public sealed class ResultCeilingTests
             ResultType: typeof(string),
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: JobPayloadFormat.Json,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 3,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.OnFailure,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.OnFailure,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: (_, _, _, _) => ValueTask.FromResult(new JobHandlerOutput(true, result)),
             DeserializeInput: (_, _) => new NoInput(),
             SerializeResult: (serializer, value) => serializer.Serialize((string)value!)

@@ -22,7 +22,7 @@ internal sealed class SignalsOperations(RaiseJobSignalHandler raiseJobSignal, Wa
     /// </summary>
     public Task<WaitJobSignalResponse> WaitJobSignalAsync(
         ExecutionFence fence,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         int? timeoutSeconds,
         DateTime? dueAtUtc,

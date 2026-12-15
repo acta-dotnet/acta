@@ -6,20 +6,16 @@ namespace Acta.Tests.Alerts;
 public sealed class AlertMessageTests
 {
     [Theory]
+    [InlineData(AlertKind.FinalFailure, "Label for order 2003 was not printed.", "Terminal failure: Label for order 2003 was not printed.")]
+    [InlineData(AlertKind.FirstFailure, "Carrier refused order 2003.", "Attempt failed: Carrier refused order 2003. Retrying.")]
     [InlineData(
-        AlertKindCode.FinalFailure,
-        "Label for order 2003 was not printed.",
-        "Terminal failure: Label for order 2003 was not printed."
-    )]
-    [InlineData(AlertKindCode.FirstFailure, "Carrier refused order 2003.", "Attempt failed: Carrier refused order 2003. Retrying.")]
-    [InlineData(
-        AlertKindCode.ThresholdReached,
+        AlertKind.ThresholdReached,
         "Carrier refused order 2003.",
         "Repeated failures since this incident opened: Carrier refused order 2003."
     )]
-    [InlineData(AlertKindCode.FirstFailure, "Is the carrier down?", "Attempt failed: Is the carrier down? Retrying.")]
-    [InlineData(AlertKindCode.FinalFailure, "boom", "Terminal failure: boom.")]
-    public void A_failure_message_is_one_sentence_of_the_alert(AlertKindCode kind, string failureMessage, string expected)
+    [InlineData(AlertKind.FirstFailure, "Is the carrier down?", "Attempt failed: Is the carrier down? Retrying.")]
+    [InlineData(AlertKind.FinalFailure, "boom", "Terminal failure: boom.")]
+    public void A_failure_message_is_one_sentence_of_the_alert(AlertKind kind, string failureMessage, string expected)
     {
         var failed = new AlertableEvent(
             EventId: 1,
@@ -27,7 +23,7 @@ public sealed class AlertMessageTests
             JobId: 7,
             JobRef: null,
             JobName: "print-label",
-            AlertProfile: AlertProfileCode.OnFailure,
+            AlertProfile: AlertProfile.OnFailure,
             AlertChannelName: null,
             EventCode: EventCode.JobFailed,
             ExecutionNumber: 1,

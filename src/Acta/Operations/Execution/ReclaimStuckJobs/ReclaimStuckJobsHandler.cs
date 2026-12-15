@@ -49,7 +49,7 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session)
             else
             {
                 reclaimed++;
-                if (row is { ToStatus: JobStatusCode.Failed, ParentJobId: { } parentId, JobRef: { } jobRef })
+                if (row is { ToStatus: JobStatus.Failed, ParentJobId: { } parentId, JobRef: { } jobRef })
                 {
                     (failed ??= []).Add((jobRef, parentId));
                 }
@@ -69,13 +69,13 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session)
 internal readonly struct ReclaimStuckJobsRow
 {
     public readonly long JobId;
-    public readonly JobStatusCode? ToStatus;
+    public readonly JobStatus? ToStatus;
     public readonly long? ParentJobId;
     public readonly Guid? JobRef;
     public readonly bool LaneRepaired;
     public readonly int? AfterWorkerId;
 
-    public ReclaimStuckJobsRow(long JobId, JobStatusCode? ToStatus, long? ParentJobId, Guid? JobRef, bool LaneRepaired, int? AfterWorkerId)
+    public ReclaimStuckJobsRow(long JobId, JobStatus? ToStatus, long? ParentJobId, Guid? JobRef, bool LaneRepaired, int? AfterWorkerId)
     {
         this.JobId = JobId;
         this.ToStatus = ToStatus;

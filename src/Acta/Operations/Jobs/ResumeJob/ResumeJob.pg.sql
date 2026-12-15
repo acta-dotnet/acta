@@ -43,27 +43,27 @@ FROM set_config('acta.resume_job_decision', COALESCE((
                         o.lane_id = r.lane_id
                         AND o.lane_id IS NOT NULL
                         AND o.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                            30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                            30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                         )
                         AND o.job_id <> @p_job_id
                         AND (
                             o.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                                50 /* JobStatusCode.Executing */
+                                10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                                50 /* JobStatus.Executing */
                             )
                             OR o.lane_position < r.lane_position
                         )
-                ) THEN 15 /* JobStatusCode.Blocked */
+                ) THEN 15 /* JobStatus.Blocked */
                 -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes
                 -- Ready to run it.
-                WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ AND NOT EXISTS (
+                WHEN j.job_kind_code = 20 /* JobKind.Permanent */ AND NOT EXISTS (
                     SELECT 1
                     FROM {{schema}}.checkpoints cp
-                    WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                        AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
-                ) THEN 40 /* JobStatusCode.Idle */
-                ELSE 10 /* JobStatusCode.Ready */
+                    WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+                        AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
+                ) THEN 40 /* JobStatus.Idle */
+                ELSE 10 /* JobStatus.Ready */
             END AS to_status
         FROM {{schema}}.jobs_state r
         JOIN {{schema}}.jobs j ON j.job_id = r.job_id
@@ -78,13 +78,13 @@ SET
     -- signal or child wait's timeout, which the suspend copied there: the handler sees a raise or a child's landing
     -- that came while the job was paused, or suspends again until that timeout.
     next_run_at_utc = CASE
-        WHEN s.to_status = 40 /* JobStatusCode.Idle */ THEN NULL
+        WHEN s.to_status = 40 /* JobStatus.Idle */ THEN NULL
         WHEN EXISTS (
             SELECT 1
             FROM {{schema}}.checkpoints cp
             WHERE
                 cp.job_id = r.job_id
-                AND cp.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
+                AND cp.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
                 AND cp.due_at_utc = r.next_run_at_utc
         ) THEN now()
         ELSE GREATEST(r.next_run_at_utc, now())
@@ -96,13 +96,13 @@ FROM json_to_recordset(current_setting('acta.resume_job_decision')::json) AS s (
 WHERE
     r.job_id = @p_job_id
     AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
-    AND s.from_status = 30 /* JobStatusCode.Paused */;
+    AND s.from_status = 30 /* JobStatus.Paused */;
 
 -- The members parked on the slot evaluate again now that it is Idle.
 UPDATE {{schema}}.schedules_state st
 SET
     next_evaluation_at_utc = now(),
-    evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+    evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
     modified_at_utc = now(),
     version = st.version + 1
 FROM {{schema}}.schedules js
@@ -111,10 +111,10 @@ JOIN json_to_recordset(current_setting('acta.resume_job_decision')::json) AS s (
 WHERE
     st.schedule_id = js.schedule_id
     AND js.job_id = @p_job_id
-    AND s.to_status = 40 /* JobStatusCode.Idle */
-    AND s.from_status = 30 /* JobStatusCode.Paused */
+    AND s.to_status = 40 /* JobStatus.Idle */
+    AND s.from_status = 30 /* JobStatus.Paused */
     AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
-    AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
+    AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
@@ -125,7 +125,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     20 /* EventCode.JobResumed */, now(), s.namespace_id,
-    4 /* EntityCode.Job */, @p_job_id,
+    4 /* EntityKind.Job */, @p_job_id,
     s.definition_id, s.tenant_id, s.lineage_root_job_id,
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
@@ -134,25 +134,25 @@ FROM json_to_recordset(current_setting('acta.resume_job_decision')::json) AS s (
     execution_number BIGINT)
 WHERE
     (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
-    AND s.from_status = 30 /* JobStatusCode.Paused */;
+    AND s.from_status = 30 /* JobStatus.Paused */;
 
 SELECT
     CASE
         WHEN s.from_status IS NULL THEN 2 /* ControlAction.NotFound */
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN 5 /* ControlAction.VersionConflict */
-        WHEN s.from_status <> 30 /* JobStatusCode.Paused */ THEN 3 /* ControlAction.Rejected */
+        WHEN s.from_status <> 30 /* JobStatus.Paused */ THEN 3 /* ControlAction.Rejected */
         ELSE 1 /* ControlAction.Applied */
     END::SMALLINT AS action,
     CASE
         WHEN s.from_status IS NULL THEN NULL
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN s.from_status
-        WHEN s.from_status <> 30 /* JobStatusCode.Paused */ THEN s.from_status
+        WHEN s.from_status <> 30 /* JobStatus.Paused */ THEN s.from_status
         ELSE s.to_status
     END AS status,
     CASE
         WHEN s.from_status IS NULL THEN NULL
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN s.from_version
-        WHEN s.from_status <> 30 /* JobStatusCode.Paused */ THEN s.from_version
+        WHEN s.from_status <> 30 /* JobStatus.Paused */ THEN s.from_version
         ELSE s.from_version + 1
     END AS version
 FROM (SELECT 1) one

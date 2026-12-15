@@ -16,20 +16,20 @@ internal sealed record ScheduleSource(ScheduleTiming Timing, IActaCalendar? Cale
     /// <summary>One sentence for each calendar the timing names that resolved to nothing; none when the source can be used.</summary>
     public IEnumerable<string> Problems()
     {
-        if (Timing.ExpressionKind == ScheduleExpressionKindCode.Calendar && Calendar is null)
+        if (Timing.ExpressionKind == ScheduleExpressionKind.Calendar && Calendar is null)
         {
-            yield return CalendarProblem ?? Unpublished(CalendarRoleCode.Occurrence, Timing.Expression);
+            yield return CalendarProblem ?? Unpublished(CalendarRole.Occurrence, Timing.Expression);
         }
 
         if (Timing.AvailabilityCalendarName is { } name && Availability is null)
         {
-            yield return AvailabilityProblem ?? Unpublished(CalendarRoleCode.Availability, name);
+            yield return AvailabilityProblem ?? Unpublished(CalendarRole.Availability, name);
         }
     }
 
     /// <summary>This source, or the error saying why the first calendar it names resolves to nothing.</summary>
     public ScheduleSource Bound() => Problems().FirstOrDefault() is { } problem ? throw new CalendarUnavailableException(problem) : this;
 
-    private static string Unpublished(CalendarRoleCode role, string name) =>
+    private static string Unpublished(CalendarRole role, string name) =>
         $"The {role.Code} calendar '{name}' has no published version in the namespace's calendar catalog or the shared one.";
 }

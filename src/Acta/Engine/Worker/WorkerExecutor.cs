@@ -357,7 +357,7 @@ internal sealed class WorkerExecutor(
         // override, in the one place every consumer reads from. A per-occurrence root ends like
         // an ordinary job, so its deadline counts from its admission.
         DateTime? deadlineAtUtc =
-            job.Kind != JobKindCode.Permanent && descriptor.DeadlineSeconds is { } deadlineSecs && deadlineSecs > 0
+            job.Kind != JobKind.Permanent && descriptor.DeadlineSeconds is { } deadlineSecs && deadlineSecs > 0
                 ? job.CreatedAtUtc.AddSeconds(deadlineSecs)
                 : null;
         var jobContext = new RuntimeJobContext(
@@ -396,7 +396,7 @@ internal sealed class WorkerExecutor(
     /// an enqueued job, and for a firing whose claim the attempt lost, which the completion write then refuses.
     /// </summary>
     private async Task<GetScheduleFiringResponse?> ReadFiringAsync(ClaimedJob job, int workerId, CancellationToken ct) =>
-        job.Kind is JobKindCode.Permanent or JobKindCode.Occurrence
+        job.Kind is JobKind.Permanent or JobKind.Occurrence
             ? await WorkerFinalizer.RepeatAsync(
                 async token => await _execution.GetScheduleFiringAsync(new ExecutionFence(job.JobId, job.ExecutionNumber, workerId), token),
                 _log,

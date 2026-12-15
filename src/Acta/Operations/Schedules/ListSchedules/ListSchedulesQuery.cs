@@ -14,6 +14,6 @@ public sealed record ListSchedulesQuery(
     int? PageSize = null,
     string? Cursor = null,
     bool IncludeTotal = false,
-    ScheduleOriginCode? Origin = null,
+    ScheduleOrigin? Origin = null,
     string? TenantName = null
 );

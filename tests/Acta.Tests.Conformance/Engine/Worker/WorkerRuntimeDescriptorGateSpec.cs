@@ -68,12 +68,12 @@ public sealed class InvalidBackoffManifest : IJobManifest
                     ResultType: null,
                     InputPayloadFormat: JobPayloadFormat.None,
                     ResultPayloadFormat: null,
-                    Priority: JobPriorityCode.Normal,
+                    Priority: JobPriority.Normal,
                     MaxAttempts: 1,
-                    EventRecording: EventRecordingCode.Audit,
-                    AlertProfile: AlertProfileCode.None,
-                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    EventRecording: EventRecording.Audit,
+                    AlertProfile: AlertProfile.None,
+                    FiringFailurePolicy: FiringFailurePolicy.Continue,
+                    ScheduledDelivery: ScheduledDelivery.Permanent,
                     Invoker: static async (_, _, _, _) =>
                     {
                         await Task.CompletedTask;

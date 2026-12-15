@@ -56,8 +56,8 @@ BEGIN
     -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it comes.
     -- It still takes a child's latch, which a restart of it reads, and is not woken.
     IF
-        v_from_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-        AND p_checkpoint_kind_code <> 50 /* CheckpointKindCode.Child */
+        v_from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+        AND p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
     THEN
         RETURN QUERY SELECT
             CASE
@@ -68,7 +68,7 @@ BEGIN
                         js.job_id = p_job_id
                         AND js.checkpoint_kind_code = p_checkpoint_kind_code
                         AND js.checkpoint_name = p_checkpoint_name
-                        AND js.checkpoint_status_code = 110 /* CheckpointStatusCode.Set */
+                        AND js.checkpoint_status_code = 110 /* CheckpointStatus.Set */
                         AND js.value_format_id = p_value_format_id
                         AND js.value IS NOT DISTINCT FROM p_value
                 )
@@ -102,12 +102,12 @@ BEGIN
     -- in state, and another value, or any raise at a wait that expired, is rejected. A child's latch keeps rewriting,
     -- since a restarted child's next landing must reach its parent.
     IF
-        p_checkpoint_kind_code <> 50 /* CheckpointKindCode.Child */
-        AND v_existing IN (110 /* CheckpointStatusCode.Set */, 150 /* CheckpointStatusCode.Expired */)
+        p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
+        AND v_existing IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
     THEN
         RETURN QUERY SELECT
             CASE
-                WHEN v_existing = 110 /* CheckpointStatusCode.Set */ AND v_fmt = p_value_format_id AND v_val IS NOT DISTINCT FROM p_value
+                WHEN v_existing = 110 /* CheckpointStatus.Set */ AND v_fmt = p_value_format_id AND v_val IS NOT DISTINCT FROM p_value
                     THEN 6 /* ControlAction.AlreadyInState */
                 ELSE 3 /* ControlAction.Rejected */
             END::SMALLINT,
@@ -120,7 +120,7 @@ BEGIN
        a message saying why it changed nothing, and the verb reports the job's unchanged status. */
     -- COALESCE, not a bare comparison: a first raise has no checkpoint at all, and NULL = 30 is unknown, which
     -- would skip the upsert below rather than take it.
-    v_expired := COALESCE(v_existing = 150 /* CheckpointStatusCode.Expired */, FALSE);
+    v_expired := COALESCE(v_existing = 150 /* CheckpointStatus.Expired */, FALSE);
     -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
     v_child_ref := 'job_' || replace(p_child_job_ref::text, '-', '');
     v_landing := COALESCE(
@@ -129,8 +129,8 @@ BEGIN
         || COALESCE((SELECT '''' || c.idempotency_key || '''' FROM {{schema}}.jobs c WHERE c.job_ref = p_child_job_ref), v_child_ref)
         || ' '
         || CASE p_child_status
-            WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
-            WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
+            WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
+            WHEN 200 /* JobStatus.Failed */ THEN 'failed'
             ELSE 'cancelled'
         END || '.'
     );
@@ -155,7 +155,7 @@ BEGIN
             p_job_id,
             p_checkpoint_kind_code,
             p_checkpoint_name,
-            110 /* CheckpointStatusCode.Set */,
+            110 /* CheckpointStatus.Set */,
             p_value_format_id,
             p_value,
             NULL,
@@ -163,7 +163,7 @@ BEGIN
             v_now,
             0)
         ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
-            checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
+            checkpoint_status_code = 110 /* CheckpointStatus.Set */,
             value_format_id = EXCLUDED.value_format_id,
             value = EXCLUDED.value,
             execution_number = NULL,
@@ -171,7 +171,7 @@ BEGIN
             version = {{schema}}.checkpoints.version + 1;
     END IF;
 
-    IF v_event_recording = 20 /* EventRecordingCode.Audit */ THEN
+    IF v_event_recording = 20 /* EventRecording.Audit */ THEN
         -- The raise names what was raised: a signal by its name, a child's latch by the child's ref and how it ended.
         -- That it released the job is the reason of the job.resumed beside it. A signal's name is dotted kebab ASCII.
         v_details := CASE
@@ -180,8 +180,8 @@ BEGIN
                 json_strip_nulls(json_build_object(
                     'child', v_child_ref,
                     'status', CASE p_child_status
-                        WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
-                        WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
+                        WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
+                        WHEN 200 /* JobStatus.Failed */ THEN 'failed'
                         ELSE 'cancelled'
                     END
                 ))::text,
@@ -206,7 +206,7 @@ BEGIN
             22 /* EventCode.JobSignalRaised */,
             v_now,
             v_namespace_id,
-            4 /* EntityCode.Job */,
+            4 /* EntityKind.Job */,
             p_job_id,
             v_definition_id,
             v_tenant_id,
@@ -219,16 +219,16 @@ BEGIN
     END IF;
 
     -- Only the checkpoint the job waits on releases it; any other raise is stored for the wait that will read it.
-    IF v_from_status = 20 /* JobStatusCode.Suspended */ AND v_existing = 10 /* CheckpointStatusCode.Pending */ THEN
+    IF v_from_status = 20 /* JobStatus.Suspended */ AND v_existing = 10 /* CheckpointStatus.Pending */ THEN
         UPDATE {{schema}}.jobs_state
         SET
-            job_status_code = 10 /* JobStatusCode.Ready */,
+            job_status_code = 10 /* JobStatus.Ready */,
             next_run_at_utc = v_now,
             modified_at_utc = v_now,
             version = version + 1
         WHERE job_id = p_job_id;
 
-        IF v_event_recording = 20 /* EventRecordingCode.Audit */ THEN
+        IF v_event_recording = 20 /* EventRecording.Audit */ THEN
             INSERT INTO {{schema}}.events (
                 event_code,
                 created_at_utc,
@@ -247,7 +247,7 @@ BEGIN
                 20 /* EventCode.JobResumed */,
                 v_now,
                 v_namespace_id,
-                4 /* EntityCode.Job */,
+                4 /* EntityKind.Job */,
                 p_job_id,
                 v_definition_id,
                 v_tenant_id,
@@ -259,7 +259,7 @@ BEGIN
                 p_details);
         END IF;
 
-        RETURN QUERY SELECT 1 /* ControlAction.Applied */::SMALLINT, 10 /* JobStatusCode.Ready */::SMALLINT;
+        RETURN QUERY SELECT 1 /* ControlAction.Applied */::SMALLINT, 10 /* JobStatus.Ready */::SMALLINT;
         RETURN;
     END IF;
 

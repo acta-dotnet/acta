@@ -7,7 +7,7 @@ namespace Acta.Tests.Context;
 /// invocation's at-most-once flag and runs its body inline. No database, no
 /// substrate; only the child-job, step, variable and lock sinks are implemented, the rest throw.
 /// </summary>
-internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? seeded = null) : JobContext
+internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seeded = null) : JobContext
 {
     private readonly Dictionary<string, string> _latchToName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, object> _variables = new(StringComparer.Ordinal);
@@ -35,8 +35,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     public List<JobLookup> ChildResultReads { get; } = [];
 
     /// <summary>Alerts raised through <c>AlertAsync</c>, in order.</summary>
-    public List<(AlertSeverityCode Severity, string Title, string Message, string? ChannelName, string? DeduplicationKey)> Alerts { get; } =
-    [];
+    public List<(AlertSeverity Severity, string Title, string Message, string? ChannelName, string? DeduplicationKey)> Alerts { get; } = [];
 
     public Exception? LockReleaseException { get; init; }
     public int LockReleaseCalls { get; private set; }
@@ -107,7 +106,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
         var childName = _latchToName[name];
         Events.Add($"wait:{childName}");
 
-        var status = seeded is not null && seeded.TryGetValue(childName, out var s) ? s : JobStatusCode.Succeeded;
+        var status = seeded is not null && seeded.TryGetValue(childName, out var s) ? s : JobStatus.Succeeded;
         return Task.FromResult(new SignalCheckpointState(0, ChildOutcomeEnvelope.Write(status, executionNumber: null)));
     }
 
@@ -223,8 +222,8 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
         where T : default => Unsupported<Task>();
 
     private protected override Task<AlertRef> RaiseAlertCoreAsync(
-        AlertKindCode kindCode,
-        AlertSeverityCode severityCode,
+        AlertKind kindCode,
+        AlertSeverity severityCode,
         string title,
         string message,
         string? channelName,

@@ -28,14 +28,14 @@ internal sealed class FakeTenants : ActingFake<FakeTenants>, ITenants
             NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength);
             return Task.FromResult<GetTenantResponse?>(
                 tenantName == "cust-001"
-                    ? new GetTenantResponse(1, "cust-001", "Acme", "Acme Corp", TenantStatusCode.Active, CreatedAtUtc, CreatedAtUtc, 0)
+                    ? new GetTenantResponse(1, "cust-001", "Acme", "Acme Corp", TenantStatus.Active, CreatedAtUtc, CreatedAtUtc, 0)
                     : null
             );
         };
         List = static (_, _) =>
             Task.FromResult(
                 new ListTenantsResponse(
-                    [new ListTenantsItem(1, "cust-001", "Acme", "Acme Corp", TenantStatusCode.Active, CreatedAtUtc, CreatedAtUtc, 0)],
+                    [new ListTenantsItem(1, "cust-001", "Acme", "Acme Corp", TenantStatus.Active, CreatedAtUtc, CreatedAtUtc, 0)],
                     null,
                     false,
                     50,

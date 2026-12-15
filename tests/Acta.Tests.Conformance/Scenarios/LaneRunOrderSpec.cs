@@ -59,7 +59,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         Assert.True(await PositionAsync(b, ct) > await PositionAsync(a, ct), "the enqueue that committed later took the lower position");
         var follower = (await Jobs.GetAsync(b, ct))!;
-        Assert.Equal(JobStatusCode.Blocked, follower.Status);
+        Assert.Equal(JobStatus.Blocked, follower.Status);
         Assert.Equal(a.JobRef, follower.BlockedBehindJobRef);
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, b.JobId, ct));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(a, ct));
@@ -85,7 +85,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         await enqueue.CommitAsync(ct);
 
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(follower, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(follower, ct));
         var next = await Jobs.EnqueueAsync(Step(lane, "c"), ct);
         Assert.Equal(await PositionAsync(follower, ct) + 1, await PositionAsync(next, ct));
     }
@@ -116,7 +116,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         await blocker.RollbackAsync(ct);
 
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
-        JobStatusCode[] landed = batch ? [JobStatusCode.Ready, JobStatusCode.Blocked] : [JobStatusCode.Ready];
+        JobStatus[] landed = batch ? [JobStatus.Ready, JobStatus.Blocked] : [JobStatus.Ready];
         Assert.Equal(landed, await ReadStatusesAsync(await enqueue, ct));
     }
 
@@ -135,8 +135,8 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         long[] positions = [await PositionAsync(head, ct), await PositionAsync(batch[0], ct), await PositionAsync(batch[2], ct)];
         Assert.Equal([1L, 2L, 3L], positions);
         Assert.Equal(1L, await PositionAsync(batch[1], ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(batch[0], ct));
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(batch[1], ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(batch[0], ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(batch[1], ct));
     }
 
     [Fact(DisplayName = "A completing head hands its lane to the first follower by position")]
@@ -184,12 +184,12 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var (head, younger, older) = await LaneAsync(Step, ct);
         // By id the paused younger follower is the head and holds the lane; by position the older one is, and it is stranded.
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(younger, ct: ct)).Action);
-        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatusCode.Succeeded, ct);
+        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatus.Succeeded, ct);
 
         await Services.GetRequiredService<RecoveryPass>().RunAsync(NamespaceId, TestNamespace, releasedWorkerIds: null, ct);
 
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(older, ct));
-        Assert.Equal(JobStatusCode.Paused, await StatusAsync(younger, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(older, ct));
+        Assert.Equal(JobStatus.Paused, await StatusAsync(younger, ct));
     }
 
     [Fact(DisplayName = "A head reclaimed to Failed hands its lane to the first follower by position")]
@@ -199,7 +199,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var (head, younger, older) = await LaneAsync((lane, label) => Request("lane-doomed", new LaneDoomedStep(lane, label), lane), ct);
         // One attempt already spent of lane-doomed's two, and its lease long gone: the reclaim fails the head for good.
         await Db.ExecuteRawAsync(
-            "UPDATE {schema}.jobs_state SET job_status_code = 50 /* JobStatusCode.Executing */, leased_by_worker_id = @p_worker, "
+            "UPDATE {schema}.jobs_state SET job_status_code = 50 /* JobStatus.Executing */, leased_by_worker_id = @p_worker, "
                 + "lease_expires_at_utc = @p_expires, failure_count = 1 WHERE job_id = @p_id",
             ct,
             ("@p_worker", JobStateStaging.StagedWorkerId),
@@ -209,7 +209,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         await RecoverySweep.ReclaimAtLeastOneAsync(Services, NamespaceId, ct);
 
-        Assert.Equal(JobStatusCode.Failed, await StatusAsync(head, ct));
+        Assert.Equal(JobStatus.Failed, await StatusAsync(head, ct));
         await AssertHandedToAsync(older, younger, ct);
     }
 
@@ -227,7 +227,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var retired = await Jobs.As("tester").Definitions.RetireAsync(TestNamespace, "lane-step", definition.Version, "retired", ct);
 
         Assert.Equal(ControlAction.Applied, retired.Action);
-        Assert.Equal(JobStatusCode.Cancelled, await StatusAsync(head, ct));
+        Assert.Equal(JobStatus.Cancelled, await StatusAsync(head, ct));
         await AssertHandedToAsync(older, younger, ct);
     }
 
@@ -237,10 +237,10 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var (head, younger, older) = await LaneAsync(Step, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(older, ct: ct)).Action);
-        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatusCode.Succeeded, ct);
+        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatus.Succeeded, ct);
 
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.ResumeAsync(older, ct: ct)).Status);
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(younger, ct));
+        Assert.Equal(JobStatus.Ready, (await Jobs.ResumeAsync(older, ct: ct)).Status);
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(younger, ct));
     }
 
     [Fact(DisplayName = "A restarted member keeps its place: it runs ahead of a younger member by position")]
@@ -249,10 +249,10 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var (head, younger, older) = await LaneAsync(Step, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(older, ct: ct)).Action);
-        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatusCode.Succeeded, ct);
+        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatus.Succeeded, ct);
 
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.RestartAsync(older, ct: ct)).Status);
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(younger, ct));
+        Assert.Equal(JobStatus.Ready, (await Jobs.RestartAsync(older, ct: ct)).Status);
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(younger, ct));
     }
 
     [Fact(DisplayName = "A rescheduled follower runs when no member older by position is unfinished")]
@@ -260,10 +260,10 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var (head, younger, older) = await LaneAsync(Step, ct);
-        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatusCode.Succeeded, ct);
+        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatus.Succeeded, ct);
 
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.RescheduleAsync(older, DateTime.UtcNow.AddMinutes(-1), ct: ct)).Status);
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(younger, ct));
+        Assert.Equal(JobStatus.Ready, (await Jobs.RescheduleAsync(older, DateTime.UtcNow.AddMinutes(-1), ct: ct)).Status);
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(younger, ct));
     }
 
     [Fact(DisplayName = "A Blocked follower names the member older by position that it waits behind")]
@@ -271,7 +271,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var (head, younger, older) = await LaneAsync(Step, ct);
-        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatusCode.Succeeded, ct);
+        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatus.Succeeded, ct);
 
         Assert.Equal(older.JobRef, (await Jobs.GetAsync(younger, ct))!.BlockedBehindJobRef);
         Assert.Null((await Jobs.GetAsync(older, ct))!.BlockedBehindJobRef);
@@ -296,14 +296,13 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
     private async Task AssertHandedToAsync(EnqueueJobResponse older, EnqueueJobResponse younger, CancellationToken ct)
     {
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(older, ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(younger, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(older, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(younger, ct));
     }
 
     private Task<long> PositionAsync(EnqueueJobResponse job, CancellationToken ct) => JobStateStaging.LanePositionAsync(Db, job.JobId, ct);
 
-    private async Task<JobStatusCode> StatusAsync(EnqueueJobResponse job, CancellationToken ct) =>
-        (await ReadJobAsync(job.JobId, ct)).Status;
+    private async Task<JobStatus> StatusAsync(EnqueueJobResponse job, CancellationToken ct) => (await ReadJobAsync(job.JobId, ct)).Status;
 
     private EnqueueJobRequest Step(string lane, string label) => Request("lane-step", new LaneStep(lane, label), lane);
 

@@ -20,7 +20,7 @@ public sealed class ListWorkersItem
     public string JobNamespace { get; init; }
 
     /// <summary>The worker's status.</summary>
-    public WorkerStatusCode Status { get; init; }
+    public WorkerStatus Status { get; init; }
 
     /// <summary>The name of the machine the worker runs on.</summary>
     public string HostName { get; init; }
@@ -56,7 +56,7 @@ public sealed class ListWorkersItem
         WorkerRef WorkerRef,
         int WorkerId,
         string JobNamespace,
-        WorkerStatusCode Status,
+        WorkerStatus Status,
         string HostName,
         string DeploymentVersion,
         string? EngineVersion,

@@ -23,7 +23,7 @@ internal sealed class GetJobStepStateHandler(IDbSession session)
                         ? null
                         : new GetJobStepStateStep(
                             reader.GetString(0),
-                            (StepStatusCode)DbCellCoercion.GetByteFromNumeric(reader, 1),
+                            (StepStatus)DbCellCoercion.GetByteFromNumeric(reader, 1),
                             DbCellCoercion.GetByteFromNumeric(reader, 2),
                             reader.IsDBNull(3) ? null : (byte[])reader.GetValue(3)
                         ),

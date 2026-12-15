@@ -35,9 +35,9 @@ public sealed class FinishedJobNextRunSpec : ActaRuntimeTestBase<ConformanceFixt
             await Runtime.RunOnceAsync(failing, ct);
         }
 
-        await AssertFinishedAsync(plain.JobId, JobStatusCode.Succeeded, ct);
-        await AssertFinishedAsync(laned.JobId, JobStatusCode.Succeeded, ct);
-        await AssertFinishedAsync(failing.JobId, JobStatusCode.Failed, ct);
+        await AssertFinishedAsync(plain.JobId, JobStatus.Succeeded, ct);
+        await AssertFinishedAsync(laned.JobId, JobStatus.Succeeded, ct);
+        await AssertFinishedAsync(failing.JobId, JobStatus.Failed, ct);
     }
 
     [Fact(DisplayName = "A cancel clears the next run of a delayed job and of its delayed descendants")]
@@ -49,8 +49,8 @@ public sealed class FinishedJobNextRunSpec : ActaRuntimeTestBase<ConformanceFixt
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(parent, "no longer needed", ct: ct)).Action);
 
-        await AssertFinishedAsync(parent.JobId, JobStatusCode.Cancelled, ct);
-        await AssertFinishedAsync(child.JobId, JobStatusCode.Cancelled, ct);
+        await AssertFinishedAsync(parent.JobId, JobStatus.Cancelled, ct);
+        await AssertFinishedAsync(child.JobId, JobStatus.Cancelled, ct);
     }
 
     [Fact(DisplayName = "A retire clears the next run of the delayed jobs it cancels")]
@@ -64,7 +64,7 @@ public sealed class FinishedJobNextRunSpec : ActaRuntimeTestBase<ConformanceFixt
         var retired = await Jobs.As("spec").Definitions.RetireAsync(TestNamespace, "add-numbers", definition!.Version, "gone", ct);
         Assert.Equal(ControlAction.Applied, retired.Action);
 
-        await AssertFinishedAsync(delayed.JobId, JobStatusCode.Cancelled, ct);
+        await AssertFinishedAsync(delayed.JobId, JobStatus.Cancelled, ct);
     }
 
     [Fact(DisplayName = "Crash recovery that spends the last attempt leaves the failed job no next run")]
@@ -86,12 +86,12 @@ public sealed class FinishedJobNextRunSpec : ActaRuntimeTestBase<ConformanceFixt
         await ChaosSpecHelpers.StrandExecutingAsync(Services, ns, worker!.Id, enqueued.JobId, ct);
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
 
-        await AssertFinishedAsync(enqueued.JobId, JobStatusCode.Failed, ct);
+        await AssertFinishedAsync(enqueued.JobId, JobStatus.Failed, ct);
     }
 
     private EnqueueJobRequest AddNumbers() => new(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2)));
 
-    private async Task AssertFinishedAsync(long jobId, JobStatusCode status, CancellationToken ct)
+    private async Task AssertFinishedAsync(long jobId, JobStatus status, CancellationToken ct)
     {
         var row = await ReadJobAsync(jobId, ct);
         Assert.Equal(status, row.Status);

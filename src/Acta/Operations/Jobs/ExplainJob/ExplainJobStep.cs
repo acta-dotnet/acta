@@ -7,12 +7,12 @@ public sealed class ExplainJobStep
     public string Name { get; init; }
 
     /// <summary>The step's status.</summary>
-    public StepStatusCode Status { get; init; }
+    public StepStatus Status { get; init; }
 
     /// <summary>The step's state in a plain-English clause.</summary>
     public string Explanation { get; init; }
 
-    public ExplainJobStep(string Name, StepStatusCode Status, string Explanation)
+    public ExplainJobStep(string Name, StepStatus Status, string Explanation)
     {
         this.Name = Name;
         this.Status = Status;

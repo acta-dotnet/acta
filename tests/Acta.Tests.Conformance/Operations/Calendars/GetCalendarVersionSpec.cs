@@ -22,7 +22,7 @@ public sealed class GetCalendarVersionSpec : ActaStorageTestBase<ConformanceFixt
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("pay-days"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
         await Calendars.ArchiveAsync(calendar, 1, ct: ct);
         var operations = Services.GetRequiredService<CalendarsOperations>();
@@ -31,7 +31,7 @@ public sealed class GetCalendarVersionSpec : ActaStorageTestBase<ConformanceFixt
         var missing = await operations.GetCalendarVersionAsync(TestNamespaceId, calendar.CalendarName, 2, ct);
 
         Assert.NotNull(archived);
-        Assert.Equal((CalendarRoleCode.Occurrence, CalendarStatusCode.Archived), (archived.Role, archived.Status));
+        Assert.Equal((CalendarRole.Occurrence, CalendarStatus.Archived), (archived.Role, archived.Status));
         Assert.Equal((await Calendars.GetAsync(calendar, 1, ct))!.Definition, Encoding.UTF8.GetString(archived.Definition.Span));
         Assert.Null(missing);
     }

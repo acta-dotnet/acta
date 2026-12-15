@@ -6,7 +6,7 @@ namespace Acta.Tests.Conformance;
 public sealed class ConstantCatalogTests
 {
     [Theory]
-    [InlineData("JobStatusCode.Ready", 10)]
+    [InlineData("JobStatus.Ready", 10)]
     [InlineData("ControlAction.VersionConflict", 5)]
     [InlineData("CompleteExecutionsAction.AlreadyTerminal", 3)]
     [InlineData("JobPayloadFormat.Json", 1)]

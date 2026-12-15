@@ -53,7 +53,7 @@ public sealed class ListWorkersStaleSpec : ActaRuntimeTestBase<ConformanceFixtur
             .UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = hourAgo, ExpiresAtUtc = ahead }, ct);
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == dead)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Dead, ExpiresAtUtc = past }, ct);
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatus.Dead, ExpiresAtUtc = past }, ct);
 
         var page = await Services.GetRequiredService<IJobs>().Workers.ListAsync(new ListWorkersQuery(TestNamespace, PageSize: 100), ct);
         var stale = page.Items.ToDictionary(worker => worker.WorkerId, worker => worker.Stale);

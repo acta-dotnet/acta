@@ -33,14 +33,14 @@ public sealed class SuspendNamespaceSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
         var after = await ReadNsAsync(ct);
-        Assert.Equal(NamespaceStatusCode.Suspended, after!.Status);
+        Assert.Equal(NamespaceStatus.Suspended, after!.Status);
         Assert.True(after.Version > before!.Version);
         Assert.Equal(1, await EventCountAsync(nsId, EventCode.NamespaceSuspended, ct));
         var ev = await Db.From<EventEntity>()
             .Where(e => e.NamespaceId == nsId && e.EventCode == EventCode.NamespaceSuspended)
             .SingleOrDefaultAsync(ct);
         Assert.Equal(nsId, ev!.NamespaceId);
-        Assert.Equal((EntityCode.Namespace, (long)nsId), (ev.EntityCode, ev.EntityId));
+        Assert.Equal((EntityKind.Namespace, (long)nsId), (ev.EntityCode, ev.EntityId));
         Assert.Equal("op-1", ev.Actor);
         Assert.Null(EventDetail(ev, "actor"));
         Assert.Equal("hold", ev.EventMessage);
@@ -74,7 +74,7 @@ public sealed class SuspendNamespaceSpec : ActaRuntimeTestBase<ConformanceFixtur
         await Assert.ThrowsAsync<ArgumentException>(async () => await Jobs.Namespaces.SuspendAsync("sys", null, ct));
 
         var after = await Db.From<NamespaceEntity>().Where(n => n.Id == 1).SingleOrDefaultAsync(ct);
-        Assert.Equal(NamespaceStatusCode.Active, after!.Status);
+        Assert.Equal(NamespaceStatus.Active, after!.Status);
         Assert.Equal(before!.Version, after.Version);
 
         var page = await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: "sys"), ct);

@@ -43,7 +43,7 @@ public sealed class WorkerCrashRecoveryChaosSpec : ActaRuntimeTestBase<Conforman
         Assert.Equal(1, await ChaosSpecHelpers.ReclaimAsync(Services, ns, ct));
         Assert.Equal(1, (await Jobs.GetAsync(enqueued, ct))!.FailureCount);
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
-        ChaosSpecHelpers.AssertRecoveryEvent(events, JobStatusCode.Ready);
+        ChaosSpecHelpers.AssertRecoveryEvent(events, JobStatus.Ready);
         Assert.Equal(worker, (await ReadSingleEventAsync(enqueued.JobId, EventCode.JobExecutionOrphaned, ct)).WorkerId);
 
         // --- 3. A later tick finishes the job with a single Succeeded execution.
@@ -52,7 +52,7 @@ public sealed class WorkerCrashRecoveryChaosSpec : ActaRuntimeTestBase<Conforman
             .Where(e => e.EventCode == EventCode.JobExecutionSucceeded)
             .ToList();
         Assert.Single(finished);
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
     [Fact(DisplayName = "Crash before CompleteExecutions does not replay the durable step on recovery")]
@@ -66,7 +66,7 @@ public sealed class WorkerCrashRecoveryChaosSpec : ActaRuntimeTestBase<Conforman
         await ChaosSpecHelpers.StopWorkerMidCompletionRetryAsync(Runtime, _faults, enqueued, ct);
 
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
-        Assert.Equal(JobStatusCode.Executing, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Executing, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         // --- 2. Reclaim and rerun; the durable step is not replayed.
         await ChaosSpecHelpers.ExpireLeaseAsync(Db, enqueued.JobId, ct);
@@ -76,7 +76,7 @@ public sealed class WorkerCrashRecoveryChaosSpec : ActaRuntimeTestBase<Conforman
 
         // --- 3. One orphaned recovery event and one Succeeded finish.
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
-        ChaosSpecHelpers.AssertRecoveryEvent(events, JobStatusCode.Ready);
+        ChaosSpecHelpers.AssertRecoveryEvent(events, JobStatus.Ready);
         ChaosSpecHelpers.AssertSingleAttempt(events, EventCode.JobExecutionSucceeded);
     }
 
@@ -111,11 +111,11 @@ public sealed class WorkerCrashRecoveryChaosSpec : ActaRuntimeTestBase<Conforman
         {
             Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
         }
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
         Assert.Equal(2, ChaosProbes.CountingInvocations[enqueued.JobId]);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
-        ChaosSpecHelpers.AssertRecoveryEvent(events, JobStatusCode.Ready);
+        ChaosSpecHelpers.AssertRecoveryEvent(events, JobStatus.Ready);
         ChaosSpecHelpers.AssertSingleAttempt(events, EventCode.JobExecutionSucceeded);
     }
 
@@ -135,7 +135,7 @@ public sealed class WorkerCrashRecoveryChaosSpec : ActaRuntimeTestBase<Conforman
                 () =>
                     new Acta.JobStateEntity
                     {
-                        Status = JobStatusCode.Executing,
+                        Status = JobStatus.Executing,
                         FailureCount = 1,
                         LeasedByWorkerId = workerId,
                         LeaseExpiresAtUtc = DateTime.UtcNow.AddMinutes(-5),
@@ -149,7 +149,7 @@ public sealed class WorkerCrashRecoveryChaosSpec : ActaRuntimeTestBase<Conforman
         // The slot returns to Idle with the failure counted and no retention stamp: a crash settles the
         // firing, never the schedule.
         var reclaimed = await Jobs.GetAsync(JobLookup.ById(slotId), ct);
-        Assert.Equal(JobStatusCode.Idle, reclaimed!.Status);
+        Assert.Equal(JobStatus.Idle, reclaimed!.Status);
         Assert.Equal(2, reclaimed.FailureCount);
         Assert.Null(reclaimed.RetentionUntilUtc);
     }

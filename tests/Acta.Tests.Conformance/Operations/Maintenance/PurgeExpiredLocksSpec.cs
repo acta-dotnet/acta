@@ -131,17 +131,17 @@ public sealed class PurgeExpiredLocksSpec : ActaRuntimeTestBase<ConformanceFixtu
         var (twoHoursAgo, anHourAgo, ahead) = (now.AddHours(-2), now.AddHours(-1), now.AddMinutes(10));
         Assert.Equal(
             1,
-            await Row(ns, LockKindCode.Rate, starting, 0)
+            await Row(ns, LockKind.Rate, starting, 0)
                 .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = twoHoursAgo, NextStartAtUtc = ahead }, ct)
         );
         Assert.Equal(
             1,
-            await Row(ns, LockKindCode.Rate, idle, 0)
+            await Row(ns, LockKind.Rate, idle, 0)
                 .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = anHourAgo, NextStartAtUtc = anHourAgo }, ct)
         );
         Assert.Equal(
             1,
-            await Row(ns, LockKindCode.Turn, starting, jobs[1]).UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = anHourAgo }, ct)
+            await Row(ns, LockKind.Turn, starting, jobs[1]).UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = anHourAgo }, ct)
         );
 
         await RetentionTestOps.PurgeUntilAsync(
@@ -151,19 +151,19 @@ public sealed class PurgeExpiredLocksSpec : ActaRuntimeTestBase<ConformanceFixtu
             1000,
             50,
             async () =>
-                await Row(ns, LockKindCode.Rate, idle, 0).SingleOrDefaultAsync(ct) is null
-                && await Row(ns, LockKindCode.Turn, starting, jobs[1]).SingleOrDefaultAsync(ct) is null,
+                await Row(ns, LockKind.Rate, idle, 0).SingleOrDefaultAsync(ct) is null
+                && await Row(ns, LockKind.Turn, starting, jobs[1]).SingleOrDefaultAsync(ct) is null,
             ct
         );
 
-        Assert.Null(await Row(ns, LockKindCode.Rate, idle, 0).SingleOrDefaultAsync(ct));
-        Assert.Null(await Row(ns, LockKindCode.Turn, starting, jobs[1]).SingleOrDefaultAsync(ct));
-        Assert.NotNull(await Row(ns, LockKindCode.Rate, starting, 0).SingleOrDefaultAsync(ct));
+        Assert.Null(await Row(ns, LockKind.Rate, idle, 0).SingleOrDefaultAsync(ct));
+        Assert.Null(await Row(ns, LockKind.Turn, starting, jobs[1]).SingleOrDefaultAsync(ct));
+        Assert.NotNull(await Row(ns, LockKind.Rate, starting, 0).SingleOrDefaultAsync(ct));
     }
 
     private Task<Acta.LockEntity?> ReadAsync(int ns, string key, CancellationToken ct) =>
         Db.From<Acta.LockEntity>().Where(l => l.NamespaceId == ns && l.Key == key).SingleOrDefaultAsync(ct);
 
-    private DbFrom<Acta.LockEntity> Row(int ns, LockKindCode kind, string key, long slot) =>
+    private DbFrom<Acta.LockEntity> Row(int ns, LockKind kind, string key, long slot) =>
         Db.From<Acta.LockEntity>().Where(l => l.NamespaceId == ns && l.Kind == kind && l.Key == key && l.Slot == slot);
 }

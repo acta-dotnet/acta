@@ -13,7 +13,7 @@ IF @p_tenant_name IS NOT NULL
     BEGIN
         SELECT @tenant_id = t.tenant_id
         FROM {{schema}}.tenants t WITH (HOLDLOCK, FORCESEEK (ux_tenants_name (tenant_name)))
-        WHERE t.tenant_name = @p_tenant_name AND t.tenant_status_code = 10 /* TenantStatusCode.Active */;
+        WHERE t.tenant_name = @p_tenant_name AND t.tenant_status_code = 10 /* TenantStatus.Active */;
 
         IF @tenant_id IS NULL
             BEGIN
@@ -37,7 +37,7 @@ IF @schedule_id IS NOT NULL
             FROM {{schema}}.schedules s WITH (FORCESEEK)
             WHERE
                 s.schedule_id = @schedule_id
-                AND s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */
+                AND s.schedule_origin_code = 20 /* ScheduleOrigin.Dynamic */
                 AND (
                     DATALENGTH(s.input) <> DATALENGTH(@p_input)
                     OR (
@@ -71,11 +71,11 @@ IF @schedule_id IS NOT NULL
 
 IF @action = 1 /* ControlAction.Applied */
     BEGIN
-        IF @p_scheduled_delivery_code = 10 /* ScheduledDeliveryCode.Permanent */
+        IF @p_scheduled_delivery_code = 10 /* ScheduledDelivery.Permanent */
             BEGIN
                 SELECT @slot_id = j.job_id
                 FROM {{schema}}.jobs j WITH (INDEX (ux_jobs_slot), FORCESEEK)
-                WHERE j.definition_id = @p_definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
+                WHERE j.definition_id = @p_definition_id AND j.job_kind_code = 20 /* JobKind.Permanent */;
 
                 IF @slot_id IS NULL
                     BEGIN
@@ -89,7 +89,7 @@ IF @action = 1 /* ControlAction.Applied */
                             created_at_utc
                         )
                         SELECT
-                            @slot_id, 20 /* JobKindCode.Permanent */, @p_slot_job_ref, NULL, NULL, NULL,
+                            @slot_id, 20 /* JobKind.Permanent */, @p_slot_job_ref, NULL, NULL, NULL,
                             @p_namespace_id, jd.definition_id,
                             jd.default_input_format_id, jd.default_input,
                             NULL, jd.event_recording_code_effective,
@@ -103,7 +103,7 @@ IF @action = 1 /* ControlAction.Applied */
                             modified_at_utc, version
                         )
                         SELECT
-                            @slot_id, @p_namespace_id, 40 /* JobStatusCode.Idle */, jd.job_priority_code_effective, NULL,
+                            @slot_id, @p_namespace_id, 40 /* JobStatus.Idle */, jd.job_priority_code_effective, NULL,
                             0, 0, NULL,
                             @now, 0
                         FROM {{schema}}.definitions jd WITH (FORCESEEK)
@@ -124,13 +124,13 @@ IF @action = 1 /* ControlAction.Applied */
                     created_at_utc, modified_at_utc, version
                 )
                 VALUES (
-                    @p_namespace_id, @slot_id, @p_definition_id, @p_schedule_name, 20 /* ScheduleOriginCode.Dynamic */,
+                    @p_namespace_id, @slot_id, @p_definition_id, @p_schedule_name, 20 /* ScheduleOrigin.Dynamic */,
                     @p_expression, @p_time_zone_id, @p_expression_kind_code, @p_misfire_strategy_code,
                     @p_interval_anchor_at_utc, @p_timing_fingerprint,
                     @p_max_outstanding, @p_full_behavior_code, @p_expire_after_seconds, @p_expire_action_code,
                     @p_availability_calendar_name, @p_start_at_utc, @p_end_before_utc,
                     @tenant_id, @p_input_format_id, @p_input,
-                    10 /* ScheduleStatusCode.Active */, NULL, @p_description,
+                    10 /* ScheduleStatus.Active */, NULL, @p_description,
                     @now, @now, 0
                 );
                 SET @schedule_id = CAST(SCOPE_IDENTITY() AS INT);
@@ -143,7 +143,7 @@ IF @action = 1 /* ControlAction.Applied */
                 VALUES (
                     @schedule_id, @p_namespace_id,
                     @p_next_occurrence_at_utc, @p_next_occurrence_at_utc,
-                    CASE WHEN @p_next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatusCode.Exhausted */ ELSE 10 /* ScheduleEvaluationStatusCode.Scheduled */ END,
+                    CASE WHEN @p_next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
                     0,
                     0, @now
                 );
@@ -161,7 +161,7 @@ IF @action = 1 /* ControlAction.Applied */
                         )
                         SELECT
                             40 /* EventCode.ScheduleRetimed */, @now, @p_namespace_id,
-                            CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+                            CASE WHEN s.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
                             COALESCE(s.job_id, s.definition_id),
                             s.definition_id, @tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
                             r.execution_number,
@@ -174,8 +174,8 @@ IF @action = 1 /* ControlAction.Applied */
                         UPDATE st
                         SET
                             next_occurrence_at_utc = @p_next_occurrence_at_utc,
-                            next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN s.paused_until_utc ELSE @p_next_occurrence_at_utc END,
-                            evaluation_status_code = CASE WHEN @p_next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatusCode.Exhausted */ ELSE 10 /* ScheduleEvaluationStatusCode.Scheduled */ END,
+                            next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc ELSE @p_next_occurrence_at_utc END,
+                            evaluation_status_code = CASE WHEN @p_next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
                             version = st.version + 1,
                             modified_at_utc = @now
                         FROM {{schema}}.schedules_state st WITH (FORCESEEK)
@@ -187,7 +187,7 @@ IF @action = 1 /* ControlAction.Applied */
                         UPDATE st
                         SET
                             next_evaluation_at_utc = @now,
-                            evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+                            evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
                             version = st.version + 1,
                             modified_at_utc = @now
                         FROM {{schema}}.schedules_state st WITH (FORCESEEK)
@@ -198,7 +198,7 @@ IF @action = 1 /* ControlAction.Applied */
                         -- Reassigning a tenant-parked schedule to an Active tenant (or tenantless) without retiming must restore its due cursor.
                         UPDATE st
                         SET
-                            next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN s.paused_until_utc ELSE st.next_occurrence_at_utc END,
+                            next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc ELSE st.next_occurrence_at_utc END,
                             version = st.version + 1,
                             modified_at_utc = @now
                         FROM {{schema}}.schedules_state st WITH (FORCESEEK)
@@ -206,9 +206,9 @@ IF @action = 1 /* ControlAction.Applied */
                         WHERE
                             st.schedule_id = @schedule_id
                             AND st.next_evaluation_at_utc IS NULL
-                            AND st.evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */
+                            AND st.evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */
                             AND st.next_occurrence_at_utc IS NOT NULL
-                            AND (s.schedule_status_code <> 30 /* ScheduleStatusCode.Paused */ OR s.paused_until_utc IS NOT NULL);
+                            AND (s.schedule_status_code <> 30 /* ScheduleStatus.Paused */ OR s.paused_until_utc IS NOT NULL);
                     END;
 
                 UPDATE s
@@ -233,7 +233,7 @@ IF @action = 1 /* ControlAction.Applied */
                     modified_at_utc = @now,
                     version = s.version + 1
                 FROM {{schema}}.schedules s WITH (FORCESEEK)
-                WHERE s.schedule_id = @schedule_id AND s.schedule_origin_code = 20 /* ScheduleOriginCode.Dynamic */;
+                WHERE s.schedule_id = @schedule_id AND s.schedule_origin_code = 20 /* ScheduleOrigin.Dynamic */;
             END;
 
         INSERT INTO {{schema}}.events (
@@ -245,7 +245,7 @@ IF @action = 1 /* ControlAction.Applied */
         )
         SELECT
             43 /* EventCode.ScheduleUpserted */, @now, @p_namespace_id,
-            CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+            CASE WHEN s.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
             COALESCE(s.job_id, s.definition_id),
             s.definition_id, s.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
             r.execution_number,

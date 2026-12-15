@@ -55,7 +55,7 @@ public sealed class ScheduleAdmitterLoopTests
             horizons: [Now, Now, null],
             dueLists:
             [
-                [Due() with { OutstandingCount = 1, FullBehavior = ScheduleFullBehaviorCode.Skip }],
+                [Due() with { OutstandingCount = 1, FullBehavior = ScheduleFullBehavior.Skip }],
                 [],
             ],
             applied: true
@@ -138,7 +138,7 @@ public sealed class ScheduleAdmitterLoopTests
             horizons: [Now, null],
             dueLists:
             [
-                [Due() with { OutstandingCount = 1, FullBehavior = ScheduleFullBehaviorCode.Skip }],
+                [Due() with { OutstandingCount = 1, FullBehavior = ScheduleFullBehavior.Skip }],
                 [],
             ],
             applied: true
@@ -173,22 +173,22 @@ public sealed class ScheduleAdmitterLoopTests
             DefinitionName: "report",
             Expression: "PT1M",
             TimeZoneId: null,
-            ExpressionKind: ScheduleExpressionKindCode.Interval,
-            MisfireStrategy: MisfireStrategyCode.CatchUpAll,
+            ExpressionKind: ScheduleExpressionKind.Interval,
+            MisfireStrategy: MisfireStrategy.CatchUpAll,
             IntervalAnchorAtUtc: null,
             AvailabilityCalendarName: null,
             StartAtUtc: null,
             EndBeforeUtc: null,
             MaxOutstanding: 1,
-            FullBehavior: ScheduleFullBehaviorCode.Wait,
+            FullBehavior: ScheduleFullBehavior.Wait,
             ExpireAfterSeconds: null,
             ExpireAction: null,
-            Status: ScheduleStatusCode.Active,
+            Status: ScheduleStatus.Active,
             PausedUntilUtc: null,
             ScheduleVersion: 1,
             NextOccurrenceAtUtc: Now.AddSeconds(-1),
             NextEvaluationAtUtc: Now.AddSeconds(-1),
-            EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
+            EvaluationStatus: ScheduleEvaluationStatus.Scheduled,
             OutstandingCount: 0,
             StateVersion: 1,
             SlotStatus: null,

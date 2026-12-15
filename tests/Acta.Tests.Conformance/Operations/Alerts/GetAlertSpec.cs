@@ -29,7 +29,7 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(TestNamespace, detail.JobNamespace);
         Assert.Equal(job.JobRef, detail.JobRef);
         Assert.Equal("get-spec alert", detail.Title);
-        Assert.Equal(AlertSeverityCode.Warning, detail.Severity);
+        Assert.Equal(AlertSeverity.Warning, detail.Severity);
         AssertMatchesRow(row, detail);
     }
 
@@ -54,12 +54,12 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
             (
                 await Services
                     .GetRequiredService<AlertsOperations>()
-                    .UpdateAlertDeliveryAsync(raised.Id, raised.Version, AlertDeliveryStatusCode.Retrying, 3, retryAfter, ct)
+                    .UpdateAlertDeliveryAsync(raised.Id, raised.Version, AlertDeliveryStatus.Retrying, 3, retryAfter, ct)
             ).Updated
         );
         var settled = await Jobs.Alerts.GetAsync(alertRef, ct);
         Assert.NotNull(settled);
-        Assert.Equal(AlertDeliveryStatusCode.Retrying, settled.DeliveryStatus);
+        Assert.Equal(AlertDeliveryStatus.Retrying, settled.DeliveryStatus);
         Assert.Equal(3, settled.RetryCount);
         Assert.Equal(retryAfter, settled.RetryAfterUtc);
 
@@ -149,12 +149,12 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
             Services,
             TestNamespace,
             jobId,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             "get-spec alert",
             "get-spec message",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey,
             ct
         );

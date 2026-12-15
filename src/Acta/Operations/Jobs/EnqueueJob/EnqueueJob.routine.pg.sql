@@ -49,7 +49,7 @@ DECLARE
     v_lane_position BIGINT;
 BEGIN
     -- The claim reads band by band, so a priority between two bands would be stored and never claimed.
-    IF p_job_priority_code_override NOT IN (10 /* JobPriorityCode.Bulk */, 50 /* JobPriorityCode.Normal */, 70 /* JobPriorityCode.High */, 90 /* JobPriorityCode.Critical */, 100 /* JobPriorityCode.Realtime */) THEN
+    IF p_job_priority_code_override NOT IN (10 /* JobPriority.Bulk */, 50 /* JobPriority.Normal */, 70 /* JobPriority.High */, 90 /* JobPriority.Critical */, 100 /* JobPriority.Realtime */) THEN
         RAISE EXCEPTION 'Enqueue rejected: the job priority is not a priority band (10, 50, 70, 90, 100).'
             USING ERRCODE = 'P0001';
     END IF;
@@ -81,12 +81,12 @@ BEGIN
     END IF;
 
     -- A suspended namespace refuses new roots only: a child is the work of a parent already admitted.
-    IF v_ns_status <> 10 /* NamespaceStatusCode.Active */ AND p_parent_job_id IS NULL THEN
+    IF v_ns_status <> 10 /* NamespaceStatus.Active */ AND p_parent_job_id IS NULL THEN
         RAISE EXCEPTION 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.'
             USING ERRCODE = 'P0001';
     END IF;
 
-    IF v_def_status <> 10 /* DefinitionStatusCode.Active */ THEN
+    IF v_def_status <> 10 /* DefinitionStatus.Active */ THEN
         RAISE EXCEPTION 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.'
             USING ERRCODE = 'P0001';
     END IF;
@@ -122,7 +122,7 @@ BEGIN
             FROM {{schema}}.jobs_state pr
             WHERE
                 pr.job_id = p_parent_job_id
-                AND pr.job_status_code = 50 /* JobStatusCode.Executing */
+                AND pr.job_status_code = 50 /* JobStatus.Executing */
                 AND pr.execution_number = p_parent_execution_number
                 AND pr.leased_by_worker_id IS NOT DISTINCT FROM p_parent_worker_id
             FOR SHARE;
@@ -140,7 +140,7 @@ BEGIN
         INNER JOIN {{schema}}.jobs_state pr ON pr.job_id = pj.job_id
         WHERE
             pj.job_id = p_parent_job_id
-            AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+            AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         FOR UPDATE OF pj;
 
         IF p_parent_execution_number IS NULL AND v_lineage IS NOT NULL THEN
@@ -148,7 +148,7 @@ BEGIN
             -- now that the parent's row is held (docs/sql-internals.md, "A read after a lock"). The fence is that read.
             SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
-            WHERE pr.job_id = p_parent_job_id AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+            WHERE pr.job_id = p_parent_job_id AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
 
             IF v_parent_live IS NULL THEN
                 v_lineage := NULL;
@@ -173,18 +173,18 @@ BEGIN
                 USING ERRCODE = 'P0001';
         END IF;
 
-        IF v_tenant_status <> 10 /* TenantStatusCode.Active */ THEN
+        IF v_tenant_status <> 10 /* TenantStatus.Active */ THEN
             RAISE EXCEPTION 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.'
                 USING ERRCODE = 'P0001';
         END IF;
     END IF;
 
-    IF v_def_tenant_req = 20 /* TenantRequirementCode.Required */ AND v_tenant_id IS NULL AND v_parent_tenant IS NULL THEN
+    IF v_def_tenant_req = 20 /* TenantRequirement.Required */ AND v_tenant_id IS NULL AND v_parent_tenant IS NULL THEN
         RAISE EXCEPTION 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.'
             USING ERRCODE = 'P0001';
     END IF;
 
-    IF v_def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ AND p_tenant_name IS NOT NULL THEN
+    IF v_def_tenant_req = 30 /* TenantRequirement.Forbidden */ AND p_tenant_name IS NOT NULL THEN
         RAISE EXCEPTION 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.'
             USING ERRCODE = 'P0001';
     END IF;
@@ -221,8 +221,8 @@ BEGIN
             WHERE
                 ar.lane_id = v_lane_id
                 AND ar.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
         ) THEN
             RAISE EXCEPTION 'ACTA:ENQ_ANCESTOR_LANE:Enqueue rejected: a child names the lane of an unfinished ancestor, so it would wait behind the ancestor that waits for it.'
@@ -245,7 +245,7 @@ BEGIN
             event_recording_code,
             created_at_utc)
         VALUES (
-            10 /* JobKindCode.Ordinary */,
+            10 /* JobKind.Ordinary */,
             p_job_ref,
             v_lineage,
             p_parent_job_id,
@@ -253,7 +253,7 @@ BEGIN
             COALESCE(p_correlation_key, v_parent_corr),
             v_ns_id,
             v_def_id,
-            CASE WHEN v_def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+            CASE WHEN v_def_tenant_req = 30 /* TenantRequirement.Forbidden */ THEN NULL
                 ELSE COALESCE(v_tenant_id, v_parent_tenant) END,
             COALESCE(p_input_format_id, CASE WHEN p_input IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END),
             p_input,
@@ -281,7 +281,7 @@ BEGIN
             event_recording_code,
             created_at_utc)
         VALUES (
-            10 /* JobKindCode.Ordinary */,
+            10 /* JobKind.Ordinary */,
             p_job_ref,
             NULL,
             NULL,
@@ -330,12 +330,12 @@ BEGIN
                         m.lane_id = v_lane_id
                         AND m.lane_id IS NOT NULL
                         AND m.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                            30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                            30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                         )
                 )
-                    THEN 15 /* JobStatusCode.Blocked */
-                ELSE 10 /* JobStatusCode.Ready */
+                    THEN 15 /* JobStatus.Blocked */
+                ELSE 10 /* JobStatus.Ready */
             END,
             COALESCE(p_job_priority_code_override, v_def_priority),
             COALESCE(p_next_run_at_utc, now() + COALESCE(p_delay_seconds, 0) * INTERVAL '1 second'),
@@ -348,7 +348,7 @@ BEGIN
         -- Three empty arrays are a job with no tags, which runs no statement for them.
         IF COALESCE(array_length(p_tag_name, 1), array_length(p_tag_value, 1), array_length(p_tag_value_search, 1)) IS NOT NULL THEN
             INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-            SELECT 4 /* EntityCode.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
+            SELECT 4 /* EntityKind.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
             FROM unnest(
                 COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
                 COALESCE(p_tag_value, ARRAY[]::VARCHAR []),

@@ -61,7 +61,7 @@ public sealed class AlertProjectionDrainSpec : ActaRuntimeTestBase<ConformanceFi
         // The count is the load-bearing number: one row proves the incident collapsed, and its count
         // proves every staged event was projected by this one invocation, not just the first batch.
         var incident = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertKindCode.FinalFailure, incident.Kind);
+        Assert.Equal(AlertKind.FinalFailure, incident.Kind);
         Assert.Equal(backlog, incident.OccurrenceCount);
         Assert.Equal(staged[^1], await ReadCursorAsync(subject.JobId, ct));
     }
@@ -206,7 +206,7 @@ public sealed class AlertProjectionDrainSpec : ActaRuntimeTestBase<ConformanceFi
     private async Task<AlertingSubject> SeedAlertingJobAsync(CancellationToken ct)
     {
         var seeder = new ActaTestSeeder(Db);
-        var definitionId = await seeder.SeedJobDefinitionAsync(NamespaceId, Unique("drain-probe"), AlertProfileCode.OnFinalFailure, ct);
+        var definitionId = await seeder.SeedJobDefinitionAsync(NamespaceId, Unique("drain-probe"), AlertProfile.OnFinalFailure, ct);
         var (jobId, _) = await seeder.SeedJobAsync(NamespaceId, definitionId, ct: ct);
         return new AlertingSubject(definitionId, jobId);
     }
@@ -233,7 +233,7 @@ public sealed class AlertProjectionDrainSpec : ActaRuntimeTestBase<ConformanceFi
                 {
                     EventCode = EventCode.JobFailed,
                     NamespaceId = NamespaceId,
-                    EntityCode = EntityCode.Job,
+                    EntityCode = EntityKind.Job,
                     EntityId = subject.JobId,
                     DefinitionId = subject.DefinitionId,
                     ExecutionNumber = i + 1,

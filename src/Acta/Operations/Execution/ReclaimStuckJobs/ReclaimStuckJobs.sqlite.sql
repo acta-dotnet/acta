@@ -45,8 +45,8 @@ FROM (
                 m.lane_id = w.lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
             LIMIT 1
@@ -55,7 +55,7 @@ FROM (
 ) h
 INNER JOIN {{schema}}.jobs_state r ON r.job_id = h.job_id
 WHERE
-    r.job_status_code = 15 /* JobStatusCode.Blocked */
+    r.job_status_code = 15 /* JobStatus.Blocked */
     AND NOT EXISTS (
         SELECT 1
         FROM {{schema}}.jobs_state o
@@ -63,8 +63,8 @@ WHERE
             o.lane_id = r.lane_id
             AND o.lane_id IS NOT NULL
             AND o.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                50 /* JobStatusCode.Executing */
+                10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                50 /* JobStatus.Executing */
             )
     )
 ORDER BY h.ord
@@ -72,7 +72,7 @@ LIMIT 100;
 
 UPDATE {{schema}}.jobs_state
 SET
-    job_status_code = 10 /* JobStatusCode.Ready */,
+    job_status_code = 10 /* JobStatus.Ready */,
     next_run_at_utc = MAX(next_run_at_utc, {{now}}),
     modified_at_utc = {{now}},
     version = version + 1
@@ -93,7 +93,7 @@ INSERT INTO {{schema}}.events (
 SELECT
     20 /* EventCode.JobResumed */,
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -121,9 +121,9 @@ SELECT
        the job goes back to Suspended on the same past deadline, unclaimed and uncharged, and the replay
        lands whatever outcome the waiting overload chooses. */
     CASE
-        WHEN s.wait_resolved = 1 THEN 20 /* JobStatusCode.Suspended */
-        WHEN s.new_failure_count >= s.max_attempts THEN CASE WHEN s.is_slot = 1 THEN 40 /* JobStatusCode.Idle */ ELSE 200 /* JobStatusCode.Failed */ END
-        ELSE 10 /* JobStatusCode.Ready */ END AS to_status
+        WHEN s.wait_resolved = 1 THEN 20 /* JobStatus.Suspended */
+        WHEN s.new_failure_count >= s.max_attempts THEN CASE WHEN s.is_slot = 1 THEN 40 /* JobStatus.Idle */ ELSE 200 /* JobStatus.Failed */ END
+        ELSE 10 /* JobStatus.Ready */ END AS to_status
 FROM (
     SELECT
         r.job_id,
@@ -143,17 +143,17 @@ FROM (
             FROM {{schema}}.checkpoints c
             WHERE
                 c.job_id = r.job_id
-                AND c.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-                AND c.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
+                AND c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
+                AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
                 AND c.due_at_utc = r.next_run_at_utc
         ) THEN 1 ELSE 0 END AS wait_resolved,
         -- A slot's spent budget returns it to Idle with its firing settled Failed, never to Failed itself.
-        CASE WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ THEN 1 ELSE 0 END AS is_slot
+        CASE WHEN j.job_kind_code = 20 /* JobKind.Permanent */ THEN 1 ELSE 0 END AS is_slot
     FROM {{schema}}.jobs_state r
     INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
     INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
     WHERE
-        r.job_status_code = 50 /* JobStatusCode.Executing */
+        r.job_status_code = 50 /* JobStatus.Executing */
         -- ix_jobs_state_worker_inflight's filter restated: a partial index serves only a query that states it.
         AND r.leased_by_worker_id IS NOT NULL
         AND r.lease_expires_at_utc < {{now}}
@@ -181,9 +181,9 @@ INSERT INTO {{schema}}.events (
     details_format_id,
     details)
 SELECT
-    CASE WHEN rj.to_status = 200 /* JobStatusCode.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
+    CASE WHEN rj.to_status = 200 /* JobStatus.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -202,16 +202,16 @@ SELECT
         CASE
             WHEN rj.released = 1 THEN
                 CASE rj.to_status
-                    WHEN 200 /* JobStatusCode.Failed */ THEN '{"reason":"process-ended"}'
-                    WHEN 40 /* JobStatusCode.Idle */ THEN '{"reason":"process-ended","to":"idle"}'
-                    WHEN 20 /* JobStatusCode.Suspended */ THEN '{"reason":"process-ended","to":"suspended"}'
+                    WHEN 200 /* JobStatus.Failed */ THEN '{"reason":"process-ended"}'
+                    WHEN 40 /* JobStatus.Idle */ THEN '{"reason":"process-ended","to":"idle"}'
+                    WHEN 20 /* JobStatus.Suspended */ THEN '{"reason":"process-ended","to":"suspended"}'
                     ELSE '{"reason":"process-ended","to":"ready"}'
                 END
             ELSE
                 CASE rj.to_status
-                    WHEN 200 /* JobStatusCode.Failed */ THEN '{"reason":"lease-expired"}'
-                    WHEN 40 /* JobStatusCode.Idle */ THEN '{"reason":"lease-expired","to":"idle"}'
-                    WHEN 20 /* JobStatusCode.Suspended */ THEN '{"reason":"lease-expired","to":"suspended"}'
+                    WHEN 200 /* JobStatus.Failed */ THEN '{"reason":"lease-expired"}'
+                    WHEN 40 /* JobStatus.Idle */ THEN '{"reason":"lease-expired","to":"idle"}'
+                    WHEN 20 /* JobStatus.Suspended */ THEN '{"reason":"lease-expired","to":"suspended"}'
                     ELSE '{"reason":"lease-expired","to":"ready"}'
                 END
         END AS BLOB
@@ -234,12 +234,12 @@ SET
         THEN {{schema}}_jobs_state.failure_count
         ELSE rj.new_failure_count END,
     next_run_at_utc = CASE
-        WHEN rj.to_status = 10 /* JobStatusCode.Ready */ THEN {{now}}
-        WHEN rj.to_status IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */) THEN NULL
+        WHEN rj.to_status = 10 /* JobStatus.Ready */ THEN {{now}}
+        WHEN rj.to_status IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */) THEN NULL
         ELSE {{schema}}_jobs_state.next_run_at_utc END,
     leased_by_worker_id = NULL,
     lease_expires_at_utc = NULL,
-    retention_until_utc = CASE WHEN rj.to_status = 200 /* JobStatusCode.Failed */
+    retention_until_utc = CASE WHEN rj.to_status = 200 /* JobStatus.Failed */
         THEN {{now}} + (jd.retention_seconds_effective) * 1000
         ELSE {{schema}}_jobs_state.retention_until_utc END,
     modified_at_utc = {{now}},
@@ -260,19 +260,19 @@ SELECT rj.job_id, j.schedule_id
 FROM temp._reclaim_jobs rj
 JOIN {{schema}}.jobs j ON j.job_id = rj.job_id
 JOIN {{schema}}.checkpoints cp
-    ON cp.job_id = rj.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */ AND cp.checkpoint_name = 'sys.firing'
+    ON cp.job_id = rj.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */ AND cp.checkpoint_name = 'sys.firing'
 WHERE
-    cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
-    AND (rj.to_status = 40 /* JobStatusCode.Idle */ OR (rj.to_status = 200 /* JobStatusCode.Failed */ AND j.schedule_id IS NOT NULL));
+    cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
+    AND (rj.to_status = 40 /* JobStatus.Idle */ OR (rj.to_status = 200 /* JobStatus.Failed */ AND j.schedule_id IS NOT NULL));
 
 UPDATE {{schema}}.checkpoints
 SET
-    checkpoint_status_code = 200 /* CheckpointStatusCode.Failed */,
+    checkpoint_status_code = 200 /* CheckpointStatus.Failed */,
     execution_number = NULL,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
-    checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+    checkpoint_kind_code = 60 /* CheckpointKind.Firing */
     AND checkpoint_name = 'sys.firing'
     AND job_id IN (SELECT s.job_id FROM temp._reclaim_settled s);
 
@@ -280,11 +280,11 @@ UPDATE {{schema}}.schedules_state AS st
 SET
     outstanding_count = st.outstanding_count - c.settled,
     next_evaluation_at_utc = CASE
-        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN {{now}}
+        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN {{now}}
         ELSE st.next_evaluation_at_utc
     END,
     evaluation_status_code = CASE
-        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
+        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
         ELSE st.evaluation_status_code
     END,
     modified_at_utc = {{now}},
@@ -300,16 +300,16 @@ WHERE st.schedule_id = c.schedule_id;
 UPDATE {{schema}}.schedules_state
 SET
     next_evaluation_at_utc = {{now}},
-    evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+    evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
-    evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */)
+    evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */)
     AND schedule_id IN (
         SELECT js.schedule_id
         FROM {{schema}}.schedules js
         JOIN temp._reclaim_jobs rj ON rj.job_id = js.job_id
-        WHERE rj.to_status = 40 /* JobStatusCode.Idle */
+        WHERE rj.to_status = 40 /* JobStatus.Idle */
     );
 
 -- A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy applies
@@ -331,16 +331,16 @@ FROM (
         ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
         OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
     WHERE
-        (rj.to_status = 40 /* JobStatusCode.Idle */ OR (rj.to_status = 200 /* JobStatusCode.Failed */ AND j.schedule_id IS NOT NULL))
-        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-        AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
-        AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+        (rj.to_status = 40 /* JobStatus.Idle */ OR (rj.to_status = 200 /* JobStatus.Failed */ AND j.schedule_id IS NOT NULL))
+        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
+        AND jd.definition_status_code = 10 /* DefinitionStatus.Active */
+        AND js.schedule_status_code = 10 /* ScheduleStatus.Active */
 ) f
 WHERE f.rn = 1;
 
 UPDATE {{schema}}.schedules
 SET
-    schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+    schedule_status_code = 30 /* ScheduleStatus.Paused */,
     paused_until_utc = NULL,
     pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
     modified_at_utc = {{now}},
@@ -358,7 +358,7 @@ INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id, entity_code, entity_id,
     definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
 SELECT
-    37 /* EventCode.SchedulePaused */, {{now}}, p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+    37 /* EventCode.SchedulePaused */, {{now}}, p.namespace_id, 4 /* EntityKind.Job */, p.job_id,
     p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
     1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}' AS BLOB)
 FROM temp._reclaim_policy_paused p;
@@ -367,12 +367,12 @@ FROM temp._reclaim_policy_paused p;
 -- Blocked and no member runs; a head re-armed Ready keeps its lane.
 UPDATE {{schema}}.jobs_state
 SET
-    job_status_code = 10 /* JobStatusCode.Ready */,
+    job_status_code = 10 /* JobStatus.Ready */,
     next_run_at_utc = MAX(next_run_at_utc, {{now}}),
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
-    job_status_code = 15 /* JobStatusCode.Blocked */
+    job_status_code = 15 /* JobStatus.Blocked */
     AND NOT EXISTS (
         SELECT 1
         FROM {{schema}}.jobs_state o
@@ -380,8 +380,8 @@ WHERE
             o.lane_id = {{schema}}_jobs_state.lane_id
             AND o.lane_id IS NOT NULL
             AND o.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                50 /* JobStatusCode.Executing */
+                10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                50 /* JobStatus.Executing */
             )
     )
     AND job_id IN (
@@ -392,8 +392,8 @@ WHERE
                 m.lane_id = f.lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
             LIMIT 1
@@ -402,14 +402,14 @@ WHERE
         JOIN temp._reclaim_jobs rj ON rj.job_id = f.job_id
         WHERE
             f.lane_id IS NOT NULL
-            AND f.job_status_code = 200 /* JobStatusCode.Failed */
+            AND f.job_status_code = 200 /* JobStatus.Failed */
     );
 
 SELECT rj.job_id, rj.to_status, rj.parent_job_id, rj.job_ref, 0 AS lane_repaired, NULL AS after_worker_id
 FROM temp._reclaim_jobs rj
 UNION ALL
 SELECT
-    rl.job_id, 10 /* JobStatusCode.Ready */ AS to_status, NULL AS parent_job_id, NULL AS job_ref, 1 AS lane_repaired,
+    rl.job_id, 10 /* JobStatus.Ready */ AS to_status, NULL AS parent_job_id, NULL AS job_ref, 1 AS lane_repaired,
     NULL AS after_worker_id
 FROM temp._repair_lanes rl
 UNION ALL

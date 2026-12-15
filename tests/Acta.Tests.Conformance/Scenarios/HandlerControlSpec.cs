@@ -40,7 +40,7 @@ public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Null(job.LeasedByWorkerId);
         Assert.Null(job.NextRunAtUtc);
         Assert.Equal(0, job.FailureCount);
@@ -67,7 +67,7 @@ public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Null(job.NextRunAtUtc);
         Assert.Equal(0, job.FailureCount);
         var finishedEvent = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
@@ -96,7 +96,7 @@ public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         var finishedEvent = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
         Assert.Equal(EventReason.NonRetryableException, EventDetail(finishedEvent, "reason"));
@@ -108,7 +108,7 @@ public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture,
         var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
         await AlertTestOps.RunAlertsJobAsync(Services, TestNamespace, namespaceId, enqueued.JobId, options: null, drain: null, ct);
         var alert = Assert.Single(await ReadAlertsAsync(namespaceId, ct), a => a.JobId == enqueued.JobId);
-        Assert.Equal(AlertKindCode.FinalFailure, alert.Kind);
+        Assert.Equal(AlertKind.FinalFailure, alert.Kind);
         Assert.Contains("'TestJobs.UnregisteredDependency'", alert.AlertMessage, StringComparison.Ordinal);
     }
 
@@ -121,7 +121,7 @@ public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Cancelled, job.Status);
+        Assert.Equal(JobStatus.Cancelled, job.Status);
         Assert.Null(job.LeasedByWorkerId);
         Assert.Null(job.NextRunAtUtc);
         Assert.Equal(0, job.FailureCount);
@@ -145,7 +145,7 @@ public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Paused, job.Status);
+        Assert.Equal(JobStatus.Paused, job.Status);
         Assert.Null(job.LeasedByWorkerId);
         // A next run is what marks the pause as held, so no schedule change can lift it.
         Assert.NotNull(job.NextRunAtUtc);
@@ -164,7 +164,7 @@ public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture,
         // Target the job id: a namespace-wide tick can legitimately claim a manifest schedule slot
         // whenever the test happens to straddle the slot's cron boundary.
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, enqueued.JobId, ct));
-        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Paused, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     [Theory(DisplayName = "A park's sentence is on the job's event, and the attempt that yielded carries none")]
@@ -191,10 +191,10 @@ public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture,
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-handler-pause", JobPayload.None), ct);
 
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Paused, (await ReadJobAsync(enqueued.JobId, ct)).Status);
 
         var resumed = await Jobs.ResumeAsync(JobLookup.ById(enqueued.JobId), "operator resumed", ct: ct);
         Assert.Equal(ControlAction.Applied, resumed.Action);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 }

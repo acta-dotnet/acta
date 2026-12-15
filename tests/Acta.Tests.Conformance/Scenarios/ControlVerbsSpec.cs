@@ -34,13 +34,13 @@ public sealed class ControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var pause = await Jobs.PauseAsync(enqueued, "maintenance window", ct: ct);
         Assert.Equal(enqueued.JobId, pause.JobId);
         Assert.Equal(ControlAction.Applied, pause.Action);
-        Assert.Equal(JobStatusCode.Paused, pause.Status);
+        Assert.Equal(JobStatus.Paused, pause.Status);
 
         var paused = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Paused, paused.Status);
+        Assert.Equal(JobStatus.Paused, paused.Status);
 
         var pausedEvent = await ReadSingleEventAsync(enqueued.JobId, EventCode.JobPaused, ct);
-        Assert.Equal(EntityCode.Job, pausedEvent.EntityCode);
+        Assert.Equal(EntityKind.Job, pausedEvent.EntityCode);
         Assert.Equal(enqueued.JobId, pausedEvent.EntityId);
         // No principal and a reason the code implies: the event carries its message and no details.
         Assert.Null(pausedEvent.Details);
@@ -48,10 +48,10 @@ public sealed class ControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         var resume = await Jobs.ResumeAsync(enqueued, "all clear", ct: ct);
         Assert.Equal(ControlAction.Applied, resume.Action);
-        Assert.Equal(JobStatusCode.Ready, resume.Status);
+        Assert.Equal(JobStatus.Ready, resume.Status);
 
         var resumed = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, resumed.Status);
+        Assert.Equal(JobStatus.Ready, resumed.Status);
 
         // The message survives on the audit event.
         var resumedEvent = await ReadSingleEventAsync(enqueued.JobId, EventCode.JobResumed, ct);
@@ -67,10 +67,10 @@ public sealed class ControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         var cancel = await Jobs.As("spec-actor").CancelAsync(enqueued, "no longer needed", ct: ct);
         Assert.Equal(ControlAction.Applied, cancel.Action);
-        Assert.Equal(JobStatusCode.Cancelled, cancel.Status);
+        Assert.Equal(JobStatus.Cancelled, cancel.Status);
 
         var cancelled = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Cancelled, cancelled.Status);
+        Assert.Equal(JobStatus.Cancelled, cancelled.Status);
         Assert.Null(cancelled.LeasedByWorkerId);
         Assert.Null(cancelled.LeaseExpiresAtUtc);
 
@@ -97,15 +97,15 @@ public sealed class ControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Completed, run);
 
         var beforeRestart = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, beforeRestart.Status);
+        Assert.Equal(JobStatus.Succeeded, beforeRestart.Status);
         Assert.True(beforeRestart.ExecutionNumber > 0);
 
         var restart = await Jobs.RestartAsync(enqueued, "retry from scratch", ct: ct);
         Assert.Equal(ControlAction.Applied, restart.Action);
-        Assert.Equal(JobStatusCode.Ready, restart.Status);
+        Assert.Equal(JobStatus.Ready, restart.Status);
 
         var restarted = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, restarted.Status);
+        Assert.Equal(JobStatus.Ready, restarted.Status);
         Assert.Equal(0, restarted.FailureCount);
         Assert.Null(restarted.RetentionUntilUtc);
         Assert.NotNull(restarted.NextRunAtUtc);
@@ -127,10 +127,10 @@ public sealed class ControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // Freshly enqueued job is Ready, not Paused.
         var resume = await Jobs.ResumeAsync(enqueued, ct: ct);
         Assert.Equal(ControlAction.Rejected, resume.Action);
-        Assert.Equal(JobStatusCode.Ready, resume.Status);
+        Assert.Equal(JobStatus.Ready, resume.Status);
 
         var status = (await Jobs.GetStatusAsync(enqueued, ct))?.Status;
-        Assert.Equal(JobStatusCode.Ready, status);
+        Assert.Equal(JobStatus.Ready, status);
     }
 
     [Fact(DisplayName = "Control on a missing job is NotFound")]

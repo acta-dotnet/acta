@@ -6,7 +6,7 @@ SELECT
     j.job_id,
     r.job_status_code AS from_status,
     r.version AS from_version,
-    r.job_status_code <> 50 /* JobStatusCode.Executing */
+    r.job_status_code <> 50 /* JobStatus.Executing */
         AND j.input_format_id <> 0 /* JobPayloadFormat.None */
         AND (@p_expected_version IS NULL OR r.version = @p_expected_version) AS applies
 FROM {{schema}}.jobs j
@@ -48,7 +48,7 @@ SELECT
     14 /* EventCode.JobInputUpdated */,
     {{now}},
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,

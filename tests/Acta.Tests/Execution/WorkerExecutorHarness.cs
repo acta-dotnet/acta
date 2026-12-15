@@ -41,10 +41,10 @@ internal sealed class WorkerExecutorHarness(
     string? backoff = null,
     bool inputDeserializationThrows = false,
     string jobName = "harness-job",
-    JobStatusCode unmatchedRowStatus = JobStatusCode.Executing,
+    JobStatus unmatchedRowStatus = JobStatus.Executing,
     byte[]? replayedStepResult = null,
     Type[]? doNotRetry = null,
-    JobKindCode jobKind = JobKindCode.Ordinary,
+    JobKind jobKind = JobKind.Ordinary,
     bool leaseLostOnFiringRead = false
 )
 {
@@ -132,7 +132,7 @@ internal sealed class WorkerExecutorHarness(
     /// Re-overlays the claim's definition with <paramref name="profile"/>, as the heartbeat does on reading a changed
     /// catalog. Call from inside a handler to change it while the attempt is in flight.
     /// </summary>
-    public void OverlayAlertProfile(AlertProfileCode profile) =>
+    public void OverlayAlertProfile(AlertProfile profile) =>
         _context.DescriptorByDefinitionId[1] = _context.DescriptorByDefinitionId[1] with { AlertProfile = profile };
 
     /// <summary>
@@ -328,12 +328,12 @@ internal sealed class WorkerExecutorHarness(
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: maxAttempts,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.OnFailure,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.OnFailure,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: async (_, _, ctx, token) =>
             {
                 await handler(ctx, token);
@@ -358,7 +358,7 @@ internal sealed class WorkerExecutorHarness(
     private sealed class ScriptedExecutionStore(
         RecordJobStepOutcomeCode stepOutcome,
         CompleteExecutionsAction completionAction,
-        JobStatusCode unmatchedRowStatus,
+        JobStatus unmatchedRowStatus,
         byte[]? replayedStepResult
     )
     {
@@ -408,7 +408,7 @@ internal sealed class WorkerExecutorHarness(
                     (
                         replayedStepResult is null
                             ? null
-                            : new GetJobStepStateStep(StepName, StepStatusCode.Succeeded, JobPayloadFormat.Json.Id, replayedStepResult),
+                            : new GetJobStepStateStep(StepName, StepStatus.Succeeded, JobPayloadFormat.Json.Id, replayedStepResult),
                         0
                     ),
                 },
@@ -474,11 +474,11 @@ internal sealed class WorkerExecutorHarness(
         private static byte FinalStatus(BoundCompletion completion) =>
             completion switch
             {
-                { RescheduleEventCode: not null } => (byte)JobStatusCode.Ready,
+                { RescheduleEventCode: not null } => (byte)JobStatus.Ready,
                 { HandlerStatusCode: { } handler } => handler,
-                { Outcome: CompletionKind.Succeeded } => (byte)JobStatusCode.Succeeded,
-                { Outcome: CompletionKind.Cancelled } => (byte)JobStatusCode.Cancelled,
-                _ => (byte)JobStatusCode.Failed,
+                { Outcome: CompletionKind.Succeeded } => (byte)JobStatus.Succeeded,
+                { Outcome: CompletionKind.Cancelled } => (byte)JobStatus.Cancelled,
+                _ => (byte)JobStatus.Failed,
             };
     }
 

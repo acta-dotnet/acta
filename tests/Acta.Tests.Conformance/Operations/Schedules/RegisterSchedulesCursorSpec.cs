@@ -29,23 +29,23 @@ public sealed class RegisterSchedulesCursorSpec : ActaStorageTestBase<Conformanc
         DisplayName = "Insert persists the planned cursor across new, future, and missed cron and interval cells: new seeds after now, a stored cursor is kept under either misfire policy"
     )]
     // New (no stored cursor): first occurrence strictly after now; an interval anchors at now.
-    [InlineData("cron-new", ScheduleExpressionKindCode.Cron, Cron5, null, 1, MisfireStrategyCode.Skip, 5)]
-    [InlineData("interval-new", ScheduleExpressionKindCode.Interval, "PT5M", null, 1, MisfireStrategyCode.Skip, 6)]
+    [InlineData("cron-new", ScheduleExpressionKind.Cron, Cron5, null, 1, MisfireStrategy.Skip, 5)]
+    [InlineData("interval-new", ScheduleExpressionKind.Interval, "PT5M", null, 1, MisfireStrategy.Skip, 6)]
     // Future stored cursor: kept verbatim.
-    [InlineData("cron-future", ScheduleExpressionKindCode.Cron, Cron5, 60, 0, MisfireStrategyCode.Skip, 60)]
-    [InlineData("interval-future", ScheduleExpressionKindCode.Interval, "PT5M", 60, 0, MisfireStrategyCode.Skip, 60)]
+    [InlineData("cron-future", ScheduleExpressionKind.Cron, Cron5, 60, 0, MisfireStrategy.Skip, 60)]
+    [InlineData("interval-future", ScheduleExpressionKind.Interval, "PT5M", 60, 0, MisfireStrategy.Skip, 60)]
     // Missed stored cursor: kept for the admitter, whichever policy it will apply.
-    [InlineData("cron-missed-skip", ScheduleExpressionKindCode.Cron, Cron5, -60, 3, MisfireStrategyCode.Skip, -60)]
-    [InlineData("cron-missed-catchup", ScheduleExpressionKindCode.Cron, Cron5, -60, 3, MisfireStrategyCode.CatchUpOnce, -60)]
-    [InlineData("interval-missed-skip", ScheduleExpressionKindCode.Interval, "PT5M", 0, 17, MisfireStrategyCode.Skip, 0)]
-    [InlineData("interval-missed-catchup", ScheduleExpressionKindCode.Interval, "PT5M", 0, 17, MisfireStrategyCode.CatchUpOnce, 0)]
+    [InlineData("cron-missed-skip", ScheduleExpressionKind.Cron, Cron5, -60, 3, MisfireStrategy.Skip, -60)]
+    [InlineData("cron-missed-catchup", ScheduleExpressionKind.Cron, Cron5, -60, 3, MisfireStrategy.CatchUpOnce, -60)]
+    [InlineData("interval-missed-skip", ScheduleExpressionKind.Interval, "PT5M", 0, 17, MisfireStrategy.Skip, 0)]
+    [InlineData("interval-missed-catchup", ScheduleExpressionKind.Interval, "PT5M", 0, 17, MisfireStrategy.CatchUpOnce, 0)]
     public async Task Insert_persists_the_planned_cursor(
         string label,
-        ScheduleExpressionKindCode kind,
+        ScheduleExpressionKind kind,
         string expression,
         int? seedOffset,
         int nowOffset,
-        MisfireStrategyCode misfire,
+        MisfireStrategy misfire,
         int expectedOffset
     )
     {
@@ -74,26 +74,18 @@ public sealed class RegisterSchedulesCursorSpec : ActaStorageTestBase<Conformanc
         var defId = await CreateDefinitionAsync(jobName, ct);
 
         // First insert seeds the cursor; a second worker run declares a new misfire policy and writes again.
-        await RegisterAsync(defId, jobName, [Slot(Cron5, ScheduleExpressionKindCode.Cron, MisfireStrategyCode.Skip, At(0))], ct);
-        var slotId = await PlanAndRegisterAsync(
-            defId,
-            jobName,
-            Cron5,
-            ScheduleExpressionKindCode.Cron,
-            MisfireStrategyCode.CatchUpOnce,
-            At(3),
-            ct
-        );
+        await RegisterAsync(defId, jobName, [Slot(Cron5, ScheduleExpressionKind.Cron, MisfireStrategy.Skip, At(0))], ct);
+        var slotId = await PlanAndRegisterAsync(defId, jobName, Cron5, ScheduleExpressionKind.Cron, MisfireStrategy.CatchUpOnce, At(3), ct);
 
         var row = await ScheduleRowAsync(slotId, ct);
         Assert.Equal(At(0), row.NextOccurrenceAtUtc);
-        Assert.Equal(MisfireStrategyCode.CatchUpOnce, row.MisfireStrategy);
+        Assert.Equal(MisfireStrategy.CatchUpOnce, row.MisfireStrategy);
         Assert.True(row.Version > 0, "Upsert must bump the schedule row version, not insert a fresh row.");
     }
 
     /// <summary>An interval seeds with its anchor, as its first registration stores it, so a later plan keeps its timing.</summary>
-    private static SlotSchedule Slot(string expression, ScheduleExpressionKindCode kind, MisfireStrategyCode misfire, DateTime cursor) =>
-        new(ScheduleName, expression, null, misfire, kind, null, cursor, kind == ScheduleExpressionKindCode.Interval ? cursor : null);
+    private static SlotSchedule Slot(string expression, ScheduleExpressionKind kind, MisfireStrategy misfire, DateTime cursor) =>
+        new(ScheduleName, expression, null, misfire, kind, null, cursor, kind == ScheduleExpressionKind.Interval ? cursor : null);
 
     private async Task<int> CreateDefinitionAsync(string jobName, CancellationToken ct)
     {
@@ -107,8 +99,8 @@ public sealed class RegisterSchedulesCursorSpec : ActaStorageTestBase<Conformanc
         int defId,
         string jobName,
         string expression,
-        ScheduleExpressionKindCode kind,
-        MisfireStrategyCode misfire,
+        ScheduleExpressionKind kind,
+        MisfireStrategy misfire,
         DateTime nowUtc,
         CancellationToken ct
     )
@@ -134,7 +126,7 @@ public sealed class RegisterSchedulesCursorSpec : ActaStorageTestBase<Conformanc
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Schedules: schedules
         );
         var ids = await ScheduleTestOps.RegisterAsync(Services, [definition], ct);
@@ -153,12 +145,12 @@ public sealed class RegisterSchedulesCursorSpec : ActaStorageTestBase<Conformanc
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

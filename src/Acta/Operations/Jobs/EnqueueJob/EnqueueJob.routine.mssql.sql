@@ -46,7 +46,7 @@ BEGIN
         SET @p_job_ref = COALESCE(@p_job_ref, NEWID());
 
         -- The claim reads band by band, so a priority between two bands would be stored and never claimed.
-        IF @p_job_priority_code_override NOT IN (10 /* JobPriorityCode.Bulk */, 50 /* JobPriorityCode.Normal */, 70 /* JobPriorityCode.High */, 90 /* JobPriorityCode.Critical */, 100 /* JobPriorityCode.Realtime */)
+        IF @p_job_priority_code_override NOT IN (10 /* JobPriority.Bulk */, 50 /* JobPriority.Normal */, 70 /* JobPriority.High */, 90 /* JobPriority.Critical */, 100 /* JobPriority.Realtime */)
             THROW 50014, 'Enqueue rejected: the job priority is not a priority band (10, 50, 70, 90, 100).', 1;
 
         -- A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot.
@@ -82,12 +82,12 @@ BEGIN
             END;
 
         -- A suspended namespace refuses new roots only: a child is the work of a parent already admitted.
-        IF @ns_status <> 10 /* NamespaceStatusCode.Active */ AND @p_parent_job_id IS NULL
+        IF @ns_status <> 10 /* NamespaceStatus.Active */ AND @p_parent_job_id IS NULL
             BEGIN
                 THROW 50005, 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.', 1;
             END;
 
-        IF @def_status <> 10 /* DefinitionStatusCode.Active */
+        IF @def_status <> 10 /* DefinitionStatus.Active */
             BEGIN
                 THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
             END;
@@ -175,7 +175,7 @@ BEGIN
                             FROM {{schema}}.jobs_state fr WITH (UPDLOCK, ROWLOCK)
                             WHERE
                                 fr.job_id = @p_parent_job_id
-                                AND fr.job_status_code = 50 /* JobStatusCode.Executing */
+                                AND fr.job_status_code = 50 /* JobStatus.Executing */
                                 AND fr.execution_number = @p_parent_execution_number
                                 AND fr.leased_by_worker_id = @p_parent_worker_id
                         )
@@ -190,7 +190,7 @@ BEGIN
                 INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
                 WHERE
                     pr.job_id = @p_parent_job_id
-                    AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                    AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                 OPTION (FORCE ORDER, LOOP JOIN);
 
                 IF @lineage IS NULL
@@ -214,7 +214,7 @@ BEGIN
                         THROW 50004, 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.', 1;
                     END;
 
-                IF @tenant_status <> 10 /* TenantStatusCode.Active */
+                IF @tenant_status <> 10 /* TenantStatus.Active */
                     BEGIN
                         THROW 50006, 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.', 1;
                     END;
@@ -224,12 +224,12 @@ BEGIN
         IF @existing_tenant IS NOT NULL AND @tenant_id IS NOT NULL AND @existing_tenant <> @tenant_id
             THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.', 1;
 
-        IF @def_tenant_req = 20 /* TenantRequirementCode.Required */ AND @tenant_id IS NULL AND @parent_tenant IS NULL
+        IF @def_tenant_req = 20 /* TenantRequirement.Required */ AND @tenant_id IS NULL AND @parent_tenant IS NULL
             BEGIN
                 THROW 50007, 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.', 1;
             END;
 
-        IF @def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ AND @p_tenant_name IS NOT NULL
+        IF @def_tenant_req = 30 /* TenantRequirement.Forbidden */ AND @p_tenant_name IS NOT NULL
             BEGIN
                 THROW 50008, 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.', 1;
             END;
@@ -259,8 +259,8 @@ BEGIN
                 WHERE
                     ar.lane_id = @lane_id
                     AND ar.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                     )
                 -- A lineage has no depth bound, so neither has the walk.
                 OPTION (MAXRECURSION 0);
@@ -287,11 +287,11 @@ BEGIN
                     created_at_utc
                 )
                 VALUES (
-                    @job_id, 10 /* JobKindCode.Ordinary */, @p_job_ref, @lineage, @p_parent_job_id,
+                    @job_id, 10 /* JobKind.Ordinary */, @p_job_ref, @lineage, @p_parent_job_id,
                     @p_idempotency_key, COALESCE(@p_correlation_key, @parent_corr),
                     @ns_id, @def_id,
                     CASE
-                        WHEN @def_tenant_req = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+                        WHEN @def_tenant_req = 30 /* TenantRequirement.Forbidden */ THEN NULL
                         ELSE COALESCE(@tenant_id, @parent_tenant)
                     END,
                     COALESCE(
@@ -308,7 +308,7 @@ BEGIN
             BEGIN
                 -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits
                 -- as Blocked, keeping its due instant for when the settle ahead of it promotes it.
-                DECLARE @status TINYINT = 10 /* JobStatusCode.Ready */;
+                DECLARE @status TINYINT = 10 /* JobStatus.Ready */;
                 IF
                     @lane_id IS NOT NULL
                     AND EXISTS (
@@ -318,11 +318,11 @@ BEGIN
                             m.lane_id = @lane_id
                             AND m.lane_id IS NOT NULL
                             AND m.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                             )
                     )
-                    SET @status = 15 /* JobStatusCode.Blocked */;
+                    SET @status = 15 /* JobStatus.Blocked */;
 
                 INSERT INTO {{schema}}.jobs_state (
                     job_id, namespace_id, lane_id, lane_position, job_status_code, job_priority_code, next_run_at_utc,
@@ -340,7 +340,7 @@ BEGIN
                 IF @p_has_tags = 1
                     INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
                     SELECT
-                        4 /* EntityCode.Job */,
+                        4 /* EntityKind.Job */,
                         @job_id,
                         t.tag_name,
                         t.tag_value,

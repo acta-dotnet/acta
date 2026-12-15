@@ -30,7 +30,7 @@ internal sealed class PublishCalendarHandler(
             throw new ArgumentOutOfRangeException(nameof(command), command.CandidateVersion, "The candidate is a version of at least 1.");
         }
 
-        if (command.Overdue is not (OverdueDecisionCode.Refuse or OverdueDecisionCode.Skip))
+        if (command.Overdue is not (OverdueDecision.Refuse or OverdueDecision.Skip))
         {
             throw new ArgumentOutOfRangeException(nameof(command), command.Overdue, "The overdue decision is Refuse or Skip.");
         }
@@ -50,7 +50,7 @@ internal sealed class PublishCalendarHandler(
             }
 
             // The one Published version is the current one, so the call asks for what already holds, whatever it expected.
-            if (candidate.Status == CalendarStatusCode.Published)
+            if (candidate.Status == CalendarStatus.Published)
             {
                 return new PublishCalendarResponse(ControlAction.AlreadyInState, candidate.Version, [], [], null);
             }
@@ -68,7 +68,7 @@ internal sealed class PublishCalendarHandler(
                 );
             }
 
-            if (candidate.Status != CalendarStatusCode.Draft)
+            if (candidate.Status != CalendarStatus.Draft)
             {
                 return Rejected($"Version {candidate.Version} is {candidate.Status.Code}; only a draft is published.");
             }
@@ -123,7 +123,7 @@ internal sealed class PublishCalendarHandler(
                     next = NextOccurrenceCalculator.Next(newSource, nowUtc);
                     if (s.NextOccurrenceAtUtc is { } due && due <= nowUtc)
                     {
-                        if (command.Overdue == OverdueDecisionCode.Refuse)
+                        if (command.Overdue == OverdueDecision.Refuse)
                         {
                             overdue.Add(Path(s));
                             continue;
@@ -238,7 +238,7 @@ internal sealed class PublishCalendarHandler(
     /// Whether the publication moves the schedule's cursor: an orphaned schedule has none to move, and one this build
     /// cannot read is a newer build's to retime.
     /// </summary>
-    private static bool Retimes(DueSchedule s) => s.Status != ScheduleStatusCode.Orphaned && s.Readable;
+    private static bool Retimes(DueSchedule s) => s.Status != ScheduleStatus.Orphaned && s.Readable;
 
     /// <summary>A bound schedule's path, the way <see cref="ScheduleLookup"/> addresses it.</summary>
     private static string Path(DueSchedule s) => $"{s.NamespaceName}/{s.DefinitionName}/{s.ScheduleName}";
@@ -250,9 +250,9 @@ internal sealed class PublishCalendarHandler(
     private static ScheduleSource Rebind(ScheduleSource source, string calendarName, CompiledCalendar candidate)
     {
         var timing = source.Timing;
-        if (candidate.Role == CalendarRoleCode.Occurrence)
+        if (candidate.Role == CalendarRole.Occurrence)
         {
-            if (timing.ExpressionKind == ScheduleExpressionKindCode.Calendar && timing.Expression == calendarName)
+            if (timing.ExpressionKind == ScheduleExpressionKind.Calendar && timing.Expression == calendarName)
             {
                 return source with { Calendar = candidate.Calendar };
             }

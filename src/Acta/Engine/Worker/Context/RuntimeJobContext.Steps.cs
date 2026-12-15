@@ -145,7 +145,7 @@ internal sealed partial class RuntimeJobContext
                 {
                     var item = listed.Steps[i];
                     var itemBytes = item.Result?.Length ?? 0;
-                    if (item.Status != StepStatusCode.Succeeded || cachedBytes + itemBytes > MaxPreloadedStepBytes)
+                    if (item.Status != StepStatus.Succeeded || cachedBytes + itemBytes > MaxPreloadedStepBytes)
                     {
                         (stored ??= new HashSet<string>(StringComparer.Ordinal)).Add(item.StepName);
                         continue;

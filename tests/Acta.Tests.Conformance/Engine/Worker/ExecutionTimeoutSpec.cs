@@ -33,7 +33,7 @@ public sealed class ExecutionTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
         Assert.NotNull(snapshot);
-        Assert.Equal(JobStatusCode.Failed, snapshot!.Status);
+        Assert.Equal(JobStatus.Failed, snapshot!.Status);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
         var failed = Assert.Single(events, e => e.EventCode == EventCode.JobFailed);

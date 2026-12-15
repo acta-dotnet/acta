@@ -39,12 +39,12 @@ public sealed class ListSchedulesFilterMatrixSpec : ActaRuntimeTestBase<Conforma
     private Task RegisterSchedulesAsync(int nsId, int defId, string jobName, IReadOnlyList<SlotSchedule> schedules, CancellationToken ct) =>
         ScheduleTestOps.RegisterAsync(
             Services,
-            [new DefinitionSchedules(nsId, defId, 0, ReadOnlyMemory<byte>.Empty, ScheduledDeliveryCode.Permanent, schedules)],
+            [new DefinitionSchedules(nsId, defId, 0, ReadOnlyMemory<byte>.Empty, ScheduledDelivery.Permanent, schedules)],
             ct
         );
 
     private static SlotSchedule Slot(string name, DateTime cursor) =>
-        new(name, Cron5, null, MisfireStrategyCode.Skip, ScheduleExpressionKindCode.Cron, null, cursor);
+        new(name, Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor);
 
     private static JobDescriptor Def(string name) =>
         new(
@@ -55,12 +55,12 @@ public sealed class ListSchedulesFilterMatrixSpec : ActaRuntimeTestBase<Conforma
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null
@@ -132,7 +132,7 @@ public sealed class ListSchedulesFilterMatrixSpec : ActaRuntimeTestBase<Conforma
         // Job D: exhausted, with no further occurrence
         var jobDName = Unique("exhausted");
         var defDId = await CreateDefinitionAsync(nsId, jobDName, ct);
-        var exhausted = new SlotSchedule("tick", Cron5, null, MisfireStrategyCode.Skip, ScheduleExpressionKindCode.Cron, null, null);
+        var exhausted = new SlotSchedule("tick", Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, null);
         await RegisterSchedulesAsync(nsId, defDId, jobDName, [exhausted], ct);
 
         var livePage = await Queries.Schedules.ListAsync(
@@ -145,18 +145,14 @@ public sealed class ListSchedulesFilterMatrixSpec : ActaRuntimeTestBase<Conforma
         );
 
         Assert.Contains(livePage.Items, s => s.JobName == jobAName);
-        Assert.Contains(livePage.Items, s => s.JobName == jobCName && s.Status == ScheduleStatusCode.Paused);
+        Assert.Contains(livePage.Items, s => s.JobName == jobCName && s.Status == ScheduleStatus.Paused);
         Assert.DoesNotContain(livePage.Items, s => s.JobName == jobBName || s.JobName == jobDName);
         Assert.Equal((long)livePage.Items.Count, livePage.TotalCount);
 
         Assert.Contains(allPage.Items, s => s.JobName == jobAName);
-        Assert.Contains(allPage.Items, s =>
-            s.JobName == jobBName && s.Status == ScheduleStatusCode.Orphaned && s.NextOccurrenceAtUtc is null
-        );
-        Assert.Contains(allPage.Items, s => s.JobName == jobCName && s.Status == ScheduleStatusCode.Paused);
-        Assert.Contains(allPage.Items, s =>
-            s.JobName == jobDName && s.Status == ScheduleStatusCode.Active && s.NextOccurrenceAtUtc is null
-        );
+        Assert.Contains(allPage.Items, s => s.JobName == jobBName && s.Status == ScheduleStatus.Orphaned && s.NextOccurrenceAtUtc is null);
+        Assert.Contains(allPage.Items, s => s.JobName == jobCName && s.Status == ScheduleStatus.Paused);
+        Assert.Contains(allPage.Items, s => s.JobName == jobDName && s.Status == ScheduleStatus.Active && s.NextOccurrenceAtUtc is null);
         Assert.Equal((long)allPage.Items.Count, allPage.TotalCount);
         Assert.Subset(allPage.Items.Select(Key).ToHashSet(), livePage.Items.Select(Key).ToHashSet());
 

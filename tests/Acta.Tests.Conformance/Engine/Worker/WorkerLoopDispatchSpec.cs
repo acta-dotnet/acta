@@ -84,7 +84,7 @@ public sealed class WorkerLoopDispatchSpec : ActaRuntimeTestBase<ConformanceFixt
         foreach (var id in ids)
         {
             var status = await Services.GetRequiredService<GetJobStatusHandler>().ReadAsync(id, ct);
-            Assert.Equal(JobStatusCode.Succeeded, status);
+            Assert.Equal(JobStatus.Succeeded, status);
         }
     }
 
@@ -255,7 +255,7 @@ public sealed class WorkerLoopDispatchSpec : ActaRuntimeTestBase<ConformanceFixt
             foreach (var id in ids)
             {
                 var status = await store.ReadAsync(id, ct);
-                if (status == JobStatusCode.Succeeded)
+                if (status == JobStatus.Succeeded)
                 {
                     done++;
                 }

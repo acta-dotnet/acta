@@ -21,9 +21,9 @@ internal static class CalendarsEndpoints
             ActaApiResponseJsonContext.Relaxed.ListCalendarsResponse,
             static query => new ListCalendarsQuery(
                 JobNamespace: query.Text("jobNamespace"),
-                Role: query.Code("role", CalendarRoleCodeExtensions.FromCode),
+                Role: query.Code("role", CalendarRoleExtensions.FromCode),
                 NameContains: query.Text("nameContains"),
-                LatestStatus: query.Code("latestStatus", CalendarStatusCodeExtensions.FromCode),
+                LatestStatus: query.Code("latestStatus", CalendarStatusExtensions.FromCode),
                 PageSize: query.Int("pageSize"),
                 Cursor: query.Text("cursor"),
                 IncludeTotal: query.Bool("includeTotal") ?? false

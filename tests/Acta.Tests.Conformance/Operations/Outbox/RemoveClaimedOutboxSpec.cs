@@ -25,7 +25,7 @@ public sealed class RemoveClaimedOutboxSpec : OutboxSpecBase
         await Store.RemoveClaimedAsync(new RemoveClaimedOutboxCommand(Guid.NewGuid(), [id]), ct);
         var afterStale = await Fixture.ReadOutboxRowAsync(TableName, id);
         Assert.True(afterStale.Exists);
-        Assert.Equal((byte)OutboxStatusCode.Claimed, afterStale.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Claimed, afterStale.StatusCode);
 
         await Store.RemoveClaimedAsync(new RemoveClaimedOutboxCommand(token, [id]), ct);
         Assert.False((await Fixture.ReadOutboxRowAsync(TableName, id)).Exists);

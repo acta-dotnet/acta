@@ -71,7 +71,7 @@ public sealed class PayloadSizeLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         await Runtime.RunOnceAsync(enqueued, ct);
 
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status);
         Assert.Equal(entryPoint, await Jobs.GetResultAsync<string>(enqueued, ct));
     }
 
@@ -85,7 +85,7 @@ public sealed class PayloadSizeLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, job.Status);
+        Assert.Equal(JobStatus.Succeeded, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.Equal(1, job.ExecutionNumber);
         Assert.Equal(PayloadProbes.Text(length), await Jobs.GetResultAsync<string>(enqueued, ct));
@@ -104,11 +104,11 @@ public sealed class PayloadSizeLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, job.Status);
+        Assert.Equal(JobStatus.Succeeded, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
         var step = Assert.Single(await Db.From<StepEntity>().Where(s => s.JobId == enqueued.JobId).ToListAsync(ct));
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Equal(expected, await Jobs.GetStepResultOrDefaultAsync<string>(enqueued, "oversize", ct));
         Assert.Equal(expected, await Jobs.GetResultAsync<string>(enqueued, ct));
         Assert.Single(_log.WarningsAbout(enqueued.JobRef), warning => warning.Contains("step 'oversize': ", StringComparison.Ordinal));
@@ -149,10 +149,10 @@ public sealed class PayloadSizeLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
         {
             var statuses = await SpecWaits.RepeatUntilAsync(
                 async () => await Task.WhenAll(enqueued.Select(job => Jobs.GetStatusAsync(job, ct))),
-                answers => answers.All(answer => answer?.Status == JobStatusCode.Succeeded),
+                answers => answers.All(answer => answer?.Status == JobStatus.Succeeded),
                 ct
             );
-            Assert.All(statuses, answer => Assert.Equal(JobStatusCode.Succeeded, answer?.Status));
+            Assert.All(statuses, answer => Assert.Equal(JobStatus.Succeeded, answer?.Status));
         }
         finally
         {

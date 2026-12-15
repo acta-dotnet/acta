@@ -105,7 +105,7 @@ internal sealed class GetDefinitionRow
     public readonly int DefinitionId;
     public readonly string JobNamespace;
     public readonly string JobName;
-    public readonly DefinitionStatusCode Status;
+    public readonly DefinitionStatus Status;
     public readonly string DefinitionHash;
     public readonly string CreatedDeploymentVersion;
     public readonly string InputTypeName;
@@ -114,9 +114,9 @@ internal sealed class GetDefinitionRow
     public readonly string? ResultTypeName;
     public readonly byte ResultFormatId;
     public readonly string ResultFormatName;
-    public readonly JobPriorityCode Priority;
-    public readonly JobPriorityCode? PriorityOverride;
-    public readonly JobPriorityCode PriorityEffective;
+    public readonly JobPriority Priority;
+    public readonly JobPriority? PriorityOverride;
+    public readonly JobPriority PriorityEffective;
     public readonly int MaxAttempts;
     public readonly int? MaxAttemptsOverride;
     public readonly int MaxAttemptsEffective;
@@ -137,20 +137,20 @@ internal sealed class GetDefinitionRow
     public readonly int DeadlineSeconds;
     public readonly int? DeadlineSecondsOverride;
     public readonly int DeadlineSecondsEffective;
-    public readonly DeadlineBehaviorCode DeadlineBehavior;
-    public readonly DeadlineBehaviorCode? DeadlineBehaviorOverride;
-    public readonly DeadlineBehaviorCode DeadlineBehaviorEffective;
+    public readonly DeadlineBehavior DeadlineBehavior;
+    public readonly DeadlineBehavior? DeadlineBehaviorOverride;
+    public readonly DeadlineBehavior DeadlineBehaviorEffective;
     public readonly int JobRetentionSeconds;
     public readonly int? JobRetentionSecondsOverride;
     public readonly int JobRetentionSecondsEffective;
-    public readonly EventRecordingCode EventRecording;
-    public readonly EventRecordingCode? EventRecordingOverride;
-    public readonly EventRecordingCode EventRecordingEffective;
-    public readonly AlertProfileCode AlertProfile;
-    public readonly AlertProfileCode? AlertProfileOverride;
-    public readonly AlertProfileCode AlertProfileEffective;
-    public readonly FiringFailurePolicyCode FiringFailurePolicy;
-    public readonly ScheduledDeliveryCode ScheduledDelivery;
+    public readonly EventRecording EventRecording;
+    public readonly EventRecording? EventRecordingOverride;
+    public readonly EventRecording EventRecordingEffective;
+    public readonly AlertProfile AlertProfile;
+    public readonly AlertProfile? AlertProfileOverride;
+    public readonly AlertProfile AlertProfileEffective;
+    public readonly FiringFailurePolicy FiringFailurePolicy;
+    public readonly ScheduledDelivery ScheduledDelivery;
     public readonly string? AlertChannelName;
     public readonly string? AlertChannelNameOverride;
     public readonly string? AlertChannelNameEffective;
@@ -171,7 +171,7 @@ internal sealed class GetDefinitionRow
         int DefinitionId,
         string JobNamespace,
         string JobName,
-        DefinitionStatusCode Status,
+        DefinitionStatus Status,
         string DefinitionHash,
         string CreatedDeploymentVersion,
         string InputTypeName,
@@ -180,9 +180,9 @@ internal sealed class GetDefinitionRow
         string? ResultTypeName,
         byte ResultFormatId,
         string ResultFormatName,
-        JobPriorityCode Priority,
-        JobPriorityCode? PriorityOverride,
-        JobPriorityCode PriorityEffective,
+        JobPriority Priority,
+        JobPriority? PriorityOverride,
+        JobPriority PriorityEffective,
         int MaxAttempts,
         int? MaxAttemptsOverride,
         int MaxAttemptsEffective,
@@ -203,20 +203,20 @@ internal sealed class GetDefinitionRow
         int DeadlineSeconds,
         int? DeadlineSecondsOverride,
         int DeadlineSecondsEffective,
-        DeadlineBehaviorCode DeadlineBehavior,
-        DeadlineBehaviorCode? DeadlineBehaviorOverride,
-        DeadlineBehaviorCode DeadlineBehaviorEffective,
+        DeadlineBehavior DeadlineBehavior,
+        DeadlineBehavior? DeadlineBehaviorOverride,
+        DeadlineBehavior DeadlineBehaviorEffective,
         int JobRetentionSeconds,
         int? JobRetentionSecondsOverride,
         int JobRetentionSecondsEffective,
-        EventRecordingCode EventRecording,
-        EventRecordingCode? EventRecordingOverride,
-        EventRecordingCode EventRecordingEffective,
-        AlertProfileCode AlertProfile,
-        AlertProfileCode? AlertProfileOverride,
-        AlertProfileCode AlertProfileEffective,
-        FiringFailurePolicyCode FiringFailurePolicy,
-        ScheduledDeliveryCode ScheduledDelivery,
+        EventRecording EventRecording,
+        EventRecording? EventRecordingOverride,
+        EventRecording EventRecordingEffective,
+        AlertProfile AlertProfile,
+        AlertProfile? AlertProfileOverride,
+        AlertProfile AlertProfileEffective,
+        FiringFailurePolicy FiringFailurePolicy,
+        ScheduledDelivery ScheduledDelivery,
         string? AlertChannelName,
         string? AlertChannelNameOverride,
         string? AlertChannelNameEffective,

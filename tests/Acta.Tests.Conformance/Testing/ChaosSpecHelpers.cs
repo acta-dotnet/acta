@@ -61,7 +61,7 @@ internal static class ChaosSpecHelpers
                 () =>
                     new JobStateEntity
                     {
-                        Status = JobStatusCode.Ready,
+                        Status = JobStatus.Ready,
                         NextRunAtUtc = DateTime.UtcNow.AddMinutes(-1),
                         LeasedByWorkerId = null,
                         LeaseExpiresAtUtc = null,
@@ -103,12 +103,12 @@ internal static class ChaosSpecHelpers
     /// The one lease-loss event of the timeline: orphaned with its landing in details, or a terminal failure when the
     /// reclaim spent the budget.
     /// </summary>
-    public static JobEventRecord AssertRecoveryEvent(IReadOnlyList<JobEventRecord> events, JobStatusCode to)
+    public static JobEventRecord AssertRecoveryEvent(IReadOnlyList<JobEventRecord> events, JobStatus to)
     {
         var match = Assert.Single(
             events.Where(e => e.EventCode is EventCode.JobExecutionOrphaned or EventCode.JobFailed && e.Reason == "lease-expired")
         );
-        if (to == JobStatusCode.Failed)
+        if (to == JobStatus.Failed)
         {
             Assert.Equal(EventCode.JobFailed, match.EventCode);
         }

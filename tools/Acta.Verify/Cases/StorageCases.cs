@@ -147,7 +147,7 @@ internal static class StorageCases
                             "work",
                             JobPayload.Json(work, WorkJson.Default.WorkInput),
                             IdempotencyKey: work.Key,
-                            Priority: status == 10 ? JobPriorityCode.High : JobPriorityCode.Normal,
+                            Priority: status == 10 ? JobPriority.High : JobPriority.Normal,
                             NextRunAtUtc: status == 10 ? future : null
                         );
                     })
@@ -247,7 +247,7 @@ internal static class StorageCases
             ct
         );
         await FaultCaseRunner.WaitAsync(
-            async () => (await jobs.GetAsync(root, ct))?.Status == JobStatusCode.Suspended,
+            async () => (await jobs.GetAsync(root, ct))?.Status == JobStatus.Suspended,
             plan.Deadline(1, 0, state.DrainRate),
             ct
         );
@@ -302,7 +302,7 @@ internal static class StorageCases
         }
         await jobs.RaiseSignalAsync(root, "hold", default(JobPayload), ct: ct);
         await FaultCaseRunner.WaitAsync(
-            async () => (await jobs.GetAsync(root, ct))?.Status == JobStatusCode.Succeeded,
+            async () => (await jobs.GetAsync(root, ct))?.Status == JobStatus.Succeeded,
             plan.Deadline(1, 0, state.DrainRate),
             ct
         );

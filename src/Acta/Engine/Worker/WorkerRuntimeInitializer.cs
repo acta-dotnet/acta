@@ -123,7 +123,7 @@ internal sealed class WorkerRuntimeInitializer(
     private async Task<List<ListWorkersItem>> ListGoneWorkersAsync(string ns, CancellationToken ct)
     {
         var gone = new List<ListWorkersItem>();
-        foreach (var status in (WorkerStatusCode[])[WorkerStatusCode.Active, WorkerStatusCode.Draining])
+        foreach (var status in (WorkerStatus[])[WorkerStatus.Active, WorkerStatus.Draining])
         {
             string? cursor = null;
             do
@@ -216,9 +216,7 @@ internal sealed class WorkerRuntimeInitializer(
 
         // Known before the first claim, so a retired definition's job is never started in the gap before a heartbeat.
         context.ReplaceRetiredDefinitions(
-            catalog
-                .Where(c => c.Status == DefinitionStatusCode.Retired)
-                .ToDictionary(c => c.DefinitionId, c => c.Effective.JobRetentionSeconds)
+            catalog.Where(c => c.Status == DefinitionStatus.Retired).ToDictionary(c => c.DefinitionId, c => c.Effective.JobRetentionSeconds)
         );
 
         alertRouting?.ValidateRouting(ns, effectiveDescriptors.ToImmutable());

@@ -52,7 +52,7 @@ BEGIN TRY
         WHERE
             jd.definition_id = @p_definition_id
             AND jd.namespace_id = @p_namespace_id
-            AND jd.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+            AND jd.definition_status_code = 240 /* DefinitionStatus.Retired */
     );
 
     -- The slice, read without holding a lock. It skips a row another transaction holds, so a pass never waits on an
@@ -84,9 +84,9 @@ BEGIN TRY
         j.namespace_id = @p_namespace_id
         AND j.definition_id = @p_definition_id
         AND j.job_id > @p_after_job_id
-        AND j.job_kind_code <> 20 /* JobKindCode.Permanent */
+        AND j.job_kind_code <> 20 /* JobKind.Permanent */
         AND r.job_status_code IN (
-            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */, 30 /* JobStatusCode.Paused */, 40 /* JobStatusCode.Idle */
+            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */, 40 /* JobStatus.Idle */
         )
         AND @retention_seconds IS NOT NULL
     ORDER BY j.job_id;
@@ -122,7 +122,7 @@ BEGIN TRY
     -- The slice's jobs still parked; Blocked is parked too, and an in-flight attempt is left to finish.
     UPDATE r
     SET
-        job_status_code = 220 /* JobStatusCode.Cancelled */,
+        job_status_code = 220 /* JobStatus.Cancelled */,
         next_run_at_utc = NULL,
         leased_by_worker_id = NULL,
         lease_expires_at_utc = NULL,
@@ -135,7 +135,7 @@ BEGIN TRY
     INNER JOIN @slice p ON p.job_id = r.job_id
     WHERE
         r.job_status_code IN (
-            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */, 30 /* JobStatusCode.Paused */, 40 /* JobStatusCode.Idle */
+            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */, 40 /* JobStatus.Idle */
         )
         -- A laned job is cancelled here only in a lane locked above.
         AND (p.lane_id IS NULL OR p.lane_id IN (SELECT l.lane_id FROM @lanes l));
@@ -143,7 +143,7 @@ BEGIN TRY
     -- A cancelled charged root's outstanding firing settles with it.
     UPDATE cp
     SET
-        checkpoint_status_code = 220 /* CheckpointStatusCode.Cancelled */,
+        checkpoint_status_code = 220 /* CheckpointStatus.Cancelled */,
         execution_number = NULL,
         modified_at_utc = @now,
         version = cp.version + 1
@@ -151,9 +151,9 @@ BEGIN TRY
     FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
     INNER JOIN @cancelled c ON c.job_id = cp.job_id
     WHERE
-        cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+        cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
         AND cp.checkpoint_name = 'sys.firing'
-        AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */;
+        AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */;
 
     -- Each envelope settled above releases its schedule's capacity. The retire exhausted the schedule, so no admission
     -- waits for the release.
@@ -189,7 +189,7 @@ BEGIN TRY
         8 /* EventCode.JobCancelled */,
         @now,
         p.namespace_id,
-        4 /* EntityCode.Job */,
+        4 /* EntityKind.Job */,
         p.job_id,
         p.definition_id,
         p.tenant_id,
@@ -201,7 +201,7 @@ BEGIN TRY
         @p_details
     FROM @cancelled c
     INNER JOIN @slice p ON p.job_id = c.job_id
-    WHERE p.event_recording_code = 20 /* EventRecordingCode.Audit */;
+    WHERE p.event_recording_code = 20 /* EventRecording.Audit */;
 
     -- Once the slice's parked jobs are cancelled, each locked lane hands on to its first unfinished member by position
     -- if that member is Blocked and no member runs. A member of the retired definition handed on here is cancelled by a
@@ -216,13 +216,13 @@ BEGIN TRY
             m.lane_id = l.lane_id
             AND m.lane_id IS NOT NULL
             AND m.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
             )
         ORDER BY m.lane_position
     ) h
     WHERE
-        h.job_status_code = 15 /* JobStatusCode.Blocked */
+        h.job_status_code = 15 /* JobStatus.Blocked */
         AND NOT EXISTS (
             SELECT 1
             FROM {{schema}}.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
@@ -230,20 +230,20 @@ BEGIN TRY
                 o.lane_id = l.lane_id
                 AND o.lane_id IS NOT NULL
                 AND o.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                    50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                    50 /* JobStatus.Executing */
                 )
         );
 
     UPDATE r
     SET
-        job_status_code = 10 /* JobStatusCode.Ready */,
+        job_status_code = 10 /* JobStatus.Ready */,
         next_run_at_utc = CASE WHEN r.next_run_at_utc > @now THEN r.next_run_at_utc ELSE @now END,
         modified_at_utc = @now,
         version = r.version + 1
     FROM {{schema}}.jobs_state r WITH (FORCESEEK)
     INNER JOIN @heads h ON h.job_id = r.job_id
-    WHERE r.job_status_code = 15 /* JobStatusCode.Blocked */;
+    WHERE r.job_status_code = 15 /* JobStatus.Blocked */;
     SET @promoted = @@ROWCOUNT;
 
     SELECT

@@ -24,7 +24,7 @@ public class CliOutputTests
             w,
             "pause",
             SampleJobRef,
-            new PauseJobResponse(123, ControlAction.Applied, JobStatusCode.Paused, 4),
+            new PauseJobResponse(123, ControlAction.Applied, JobStatus.Paused, 4),
             json: false
         );
         Assert.Equal([$"job: {SampleJobRef}", "action: applied", "status: paused"], Lines(w));
@@ -36,11 +36,11 @@ public class CliOutputTests
     {
         var plain = new StringWriter();
         var json = new StringWriter();
-        var already = new PauseJobResponse(123, ControlAction.AlreadyInState, JobStatusCode.Paused, 4);
+        var already = new PauseJobResponse(123, ControlAction.AlreadyInState, JobStatus.Paused, 4);
         CliOutput.WriteControl(plain, "pause", SampleJobRef, already, json: false);
         CliOutput.WriteControl(json, "pause", SampleJobRef, already, json: true);
-        CliOutput.WriteStatus(plain, SampleJobRef, JobStatusCode.Succeeded, json: false);
-        CliOutput.WriteDebugRun(plain, SampleJobRef, nameof(RunOnceStatus.NothingClaimed), JobStatusCode.Ready, json: false);
+        CliOutput.WriteStatus(plain, SampleJobRef, JobStatus.Succeeded, json: false);
+        CliOutput.WriteDebugRun(plain, SampleJobRef, nameof(RunOnceStatus.NothingClaimed), JobStatus.Ready, json: false);
 
         Assert.Contains("action: already-in-state", plain.ToString());
         Assert.Contains("\"action\":\"already-in-state\"", json.ToString());
@@ -53,13 +53,7 @@ public class CliOutputTests
     public void Control_json_writes_wire_record()
     {
         var w = new StringWriter();
-        CliOutput.WriteControl(
-            w,
-            "pause",
-            SampleJobRef,
-            new PauseJobResponse(123, ControlAction.Applied, JobStatusCode.Paused, 4),
-            json: true
-        );
+        CliOutput.WriteControl(w, "pause", SampleJobRef, new PauseJobResponse(123, ControlAction.Applied, JobStatus.Paused, 4), json: true);
         Assert.Equal($$"""{"verb":"pause","jobRef":"{{SampleJobRef}}","action":"applied","status":"paused"}""", w.ToString().Trim());
     }
 
@@ -67,7 +61,7 @@ public class CliOutputTests
     public void Snapshot_plain_writes_identity_and_status()
     {
         var w = new StringWriter();
-        var s = Snapshot(JobStatusCode.Ready, tenantId: null);
+        var s = Snapshot(JobStatus.Ready, tenantId: null);
         CliOutput.WriteSnapshot(w, s, json: false);
         Assert.Equal(
             [
@@ -88,7 +82,7 @@ public class CliOutputTests
     public void Snapshot_json_names_the_job_and_its_instant_as_every_surface_does()
     {
         var w = new StringWriter();
-        var s = Snapshot(JobStatusCode.Ready, tenantId: null);
+        var s = Snapshot(JobStatus.Ready, tenantId: null);
         CliOutput.WriteSnapshot(w, s, json: true);
         Assert.Equal(
             OneLine(
@@ -104,7 +98,7 @@ public class CliOutputTests
     [Fact]
     public void Snapshot_renders_tenant_when_present_and_none_when_absent()
     {
-        var withTenant = Snapshot(JobStatusCode.Ready, tenantId: 42);
+        var withTenant = Snapshot(JobStatus.Ready, tenantId: 42);
         var plain = new StringWriter();
         CliOutput.WriteSnapshot(plain, withTenant, json: false);
         Assert.Contains("tenant: tenant-42", plain.ToString());
@@ -114,7 +108,7 @@ public class CliOutputTests
         Assert.Contains("\"tenantName\":\"tenant-42\"", json.ToString());
         Assert.DoesNotContain("\"tenantId\"", json.ToString());
 
-        var noTenant = Snapshot(JobStatusCode.Ready, tenantId: null);
+        var noTenant = Snapshot(JobStatus.Ready, tenantId: null);
         var plainNone = new StringWriter();
         CliOutput.WriteSnapshot(plainNone, noTenant, json: false);
         Assert.Contains("tenant: (none)", plainNone.ToString());
@@ -124,11 +118,11 @@ public class CliOutputTests
         Assert.Contains("\"tenantName\":null", jsonNull.ToString());
     }
 
-    private static GetJobResponse Snapshot(JobStatusCode status, int? tenantId, DateTime? createdAtUtc = null) =>
+    private static GetJobResponse Snapshot(JobStatus status, int? tenantId, DateTime? createdAtUtc = null) =>
         new(
             JobId: 7,
             JobRef: JobRef.New(),
-            Kind: JobKindCode.Ordinary,
+            Kind: JobKind.Ordinary,
             LineageRootJobId: null,
             LineageRootJobRef: null,
             ParentJobId: null,
@@ -141,7 +135,7 @@ public class CliOutputTests
             TenantId: tenantId,
             TenantName: tenantId is null ? null : "tenant-" + tenantId,
             Status: status,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             Lane: null,
             BlockedBehindJobId: null,
             BlockedBehindJobRef: null,
@@ -178,7 +172,7 @@ public class CliOutputTests
             PageSize: 50,
             TotalCount: null
         );
-        var snapshot = Snapshot(JobStatusCode.Ready, tenantId: null, createdAtUtc: instant);
+        var snapshot = Snapshot(JobStatus.Ready, tenantId: null, createdAtUtc: instant);
         var explanation = SentinelExplanation(
             lease: new ExplainJobLease(
                 WorkerId: SentinelWorkerId,
@@ -225,7 +219,7 @@ public class CliOutputTests
     [Fact]
     public void Control_prints_why_a_signal_was_refused()
     {
-        var refused = new RaiseJobSignalResponse(123, ControlAction.Rejected, JobStatusCode.Succeeded, "job-finished");
+        var refused = new RaiseJobSignalResponse(123, ControlAction.Rejected, JobStatus.Succeeded, "job-finished");
         var plain = new StringWriter();
         CliOutput.WriteControl(plain, "signal", SampleJobRef, refused, json: false);
         Assert.Equal([$"job: {SampleJobRef}", "action: rejected", "status: succeeded", "reason: job-finished"], Lines(plain));
@@ -251,7 +245,7 @@ public class CliOutputTests
             EventCode: code,
             CreatedAtUtc: createdAtUtc ?? new DateTime(2026, 6, 21, 12, 30, 1, DateTimeKind.Utc),
             JobNamespace: "shop",
-            Entity: EntityCode.Job,
+            Entity: EntityKind.Job,
             EntityId: 7,
             Subject: null,
             JobName: "send-invoice",
@@ -361,7 +355,7 @@ public class CliOutputTests
     }
 
     private static ExplainJobResponse Explanation(
-        JobStatusCode status = JobStatusCode.Suspended,
+        JobStatus status = JobStatus.Suspended,
         string? headline = null,
         ExplainJobWait? activeWait = null,
         string? reason = null,
@@ -373,12 +367,12 @@ public class CliOutputTests
             JobNamespace: "payments",
             JobName: "checkout",
             Status: status,
-            StatusMeaning: JobStatusCode.Suspended.Description,
+            StatusMeaning: JobStatus.Suspended.Description,
             Headline: headline ?? "Suspended, waiting for signal \"fraud-review\".",
-            ActiveWait: activeWait ?? new ExplainJobWait(CheckpointKindCode.Signal, "fraud-review", null),
+            ActiveWait: activeWait ?? new ExplainJobWait(CheckpointKind.Signal, "fraud-review", null),
             Lease: null,
             LastExecutedBy: $"{ExplainWorkerRef} (version payments-v42)",
-            Steps: [new ExplainJobStep("reserve-stock", StepStatusCode.Succeeded, "succeeded and will not rerun")],
+            Steps: [new ExplainJobStep("reserve-stock", StepStatus.Succeeded, "succeeded and will not rerun")],
             StepsHasMore: true,
             Reason: reason,
             NextActions: nextActions
@@ -429,8 +423,8 @@ public class CliOutputTests
             JobRef: JobRef.New(),
             JobNamespace: "payments",
             JobName: "checkout",
-            Status: JobStatusCode.Executing,
-            StatusMeaning: JobStatusCode.Executing.Description,
+            Status: JobStatus.Executing,
+            StatusMeaning: JobStatus.Executing.Description,
             Headline: "Executing, but its lease expired 2m ago.",
             ActiveWait: null,
             Lease: new ExplainJobLease(
@@ -523,7 +517,7 @@ public class CliOutputTests
     public void Explanation_plain_prints_the_reason_as_the_handler_wrote_it()
     {
         var w = new StringWriter();
-        var failed = Explanation(status: JobStatusCode.Failed, headline: "Failed.", reason: "carrier acme-post answered 503");
+        var failed = Explanation(status: JobStatus.Failed, headline: "Failed.", reason: "carrier acme-post answered 503");
 
         CliOutput.WriteExplanation(w, failed, json: false);
 
@@ -539,10 +533,10 @@ public class CliOutputTests
             JobRef: JobRef.New(),
             JobNamespace: "emails",
             JobName: "send-follow-up",
-            Status: JobStatusCode.Suspended,
-            StatusMeaning: JobStatusCode.Suspended.Description,
+            Status: JobStatus.Suspended,
+            StatusMeaning: JobStatus.Suspended.Description,
             Headline: "Suspended on durable sleep \"cool-down\", due in 12m.",
-            ActiveWait: new ExplainJobWait(CheckpointKindCode.Timer, "cool-down", new DateTime(2026, 7, 4, 12, 12, 0, DateTimeKind.Utc)),
+            ActiveWait: new ExplainJobWait(CheckpointKind.Timer, "cool-down", new DateTime(2026, 7, 4, 12, 12, 0, DateTimeKind.Utc)),
             Lease: null,
             LastExecutedBy: null,
             Steps: [],
@@ -578,7 +572,7 @@ public class CliOutputTests
             OneLine(
                 $$"""
                 {"jobRef":"{{SampleJobRef}}","jobNamespace":"payments","jobName":"checkout","status":"suspended",
-                "statusMeaning":"{{JobStatusCode.Suspended.Description}}",
+                "statusMeaning":"{{JobStatus.Suspended.Description}}",
                 "headline":"Suspended, waiting for signal \"fraud-review\".",
                 "activeWait":{"kind":"signal","name":"fraud-review","dueAtUtc":null},"lease":null,
                 "steps":[{"name":"reserve-stock","status":"succeeded","explanation":"succeeded and will not rerun"}],"stepsHasMore":true,
@@ -595,7 +589,7 @@ public class CliOutputTests
     public void Explanation_json_gives_a_child_wait_its_childs_ref()
     {
         var child = JobRef.New();
-        var waiting = Explanation(activeWait: new ExplainJobWait(CheckpointKindCode.Child, "slow", null, child, "slow"));
+        var waiting = Explanation(activeWait: new ExplainJobWait(CheckpointKind.Child, "slow", null, child, "slow"));
         var w = new StringWriter();
         CliOutput.WriteExplanation(w, waiting, json: true);
 
@@ -1068,7 +1062,7 @@ public class CliOutputTests
     public void DebugRun_prints_outcome_and_handles_null_status()
     {
         var plain = new StringWriter();
-        CliOutput.WriteDebugRun(plain, SampleJobRef, "Completed", JobStatusCode.Succeeded, json: false);
+        CliOutput.WriteDebugRun(plain, SampleJobRef, "Completed", JobStatus.Succeeded, json: false);
         Assert.Equal([$"job: {SampleJobRef}", "run: completed", "status: succeeded"], Lines(plain));
 
         var gone = new StringWriter();
@@ -1084,11 +1078,11 @@ public class CliOutputTests
     public void Status_writes_the_ref_and_the_status()
     {
         var plain = new StringWriter();
-        CliOutput.WriteStatus(plain, SampleJobRef, JobStatusCode.Executing, json: false);
+        CliOutput.WriteStatus(plain, SampleJobRef, JobStatus.Executing, json: false);
         Assert.Equal([$"job: {SampleJobRef}", "status: executing"], Lines(plain));
 
         var json = new StringWriter();
-        CliOutput.WriteStatus(json, SampleJobRef, JobStatusCode.Executing, json: true);
+        CliOutput.WriteStatus(json, SampleJobRef, JobStatus.Executing, json: true);
         Assert.Equal($$"""{"jobRef":"{{SampleJobRef}}","status":"executing"}""", json.ToString().Trim());
     }
 
@@ -1182,14 +1176,14 @@ public class CliOutputTests
             JobNamespace: "billing",
             JobName: "send-digest",
             ScheduleName: bounded ? "june-window" : "acme-daily",
-            ExpressionKind: ScheduleExpressionKindCode.Cron,
+            ExpressionKind: ScheduleExpressionKind.Cron,
             Expression: "0 9 * * *",
             TimeZoneId: "UTC",
-            MisfireStrategy: MisfireStrategyCode.Skip,
+            MisfireStrategy: MisfireStrategy.Skip,
             NextOccurrenceAtUtc: bounded ? null : ScheduleInstant,
             NextEvaluationAtUtc: ScheduleInstant,
-            EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
-            Status: ScheduleStatusCode.Active,
+            EvaluationStatus: ScheduleEvaluationStatus.Scheduled,
+            Status: ScheduleStatus.Active,
             PausedUntilUtc: null,
             CreatedAtUtc: ScheduleInstant,
             ModifiedAtUtc: ScheduleInstant,
@@ -1197,14 +1191,14 @@ public class CliOutputTests
             JobRef: SampleJobRef,
             MaxOutstanding: 1,
             OutstandingCount: 0,
-            FullBehavior: ScheduleFullBehaviorCode.Wait,
-            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            FullBehavior: ScheduleFullBehavior.Wait,
+            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
             ExpireAfterSeconds: null,
             ExpireAction: null,
             AvailabilityCalendarName: null,
             StartAtUtc: null,
             EndBeforeUtc: null,
-            Origin: ScheduleOriginCode.Dynamic,
+            Origin: ScheduleOrigin.Dynamic,
             TenantName: bounded ? null : SentinelTenantName,
             HasInput: !bounded
         );
@@ -1220,14 +1214,14 @@ public class CliOutputTests
             JobNamespace: "billing",
             JobName: "send-digest",
             ScheduleName: bounded ? "june-window" : "acme-daily",
-            ExpressionKind: ScheduleExpressionKindCode.Cron,
+            ExpressionKind: ScheduleExpressionKind.Cron,
             Expression: "0 9 * * *",
             TimeZoneId: "UTC",
-            MisfireStrategy: MisfireStrategyCode.Skip,
+            MisfireStrategy: MisfireStrategy.Skip,
             NextOccurrenceAtUtc: bounded ? null : ScheduleInstant,
             NextEvaluationAtUtc: ScheduleInstant,
-            EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
-            Status: ScheduleStatusCode.Active,
+            EvaluationStatus: ScheduleEvaluationStatus.Scheduled,
+            Status: ScheduleStatus.Active,
             PausedUntilUtc: null,
             CreatedAtUtc: ScheduleInstant,
             ModifiedAtUtc: ScheduleInstant,
@@ -1235,14 +1229,14 @@ public class CliOutputTests
             JobRef: SampleJobRef,
             MaxOutstanding: 1,
             OutstandingCount: 0,
-            FullBehavior: ScheduleFullBehaviorCode.Wait,
-            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            FullBehavior: ScheduleFullBehavior.Wait,
+            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
             ExpireAfterSeconds: null,
             ExpireAction: null,
             AvailabilityCalendarName: bounded ? "office-hours" : null,
             StartAtUtc: bounded ? new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc) : null,
             EndBeforeUtc: bounded ? new DateTime(2026, 6, 10, 0, 0, 0, DateTimeKind.Utc) : null,
-            Origin: ScheduleOriginCode.Dynamic,
+            Origin: ScheduleOrigin.Dynamic,
             TenantName: bounded ? null : SentinelTenantName,
             InputFormat: bounded ? null : "json",
             InputText: bounded ? null : "{\"tag\":\"vip\"}"
@@ -1265,7 +1259,7 @@ public class CliOutputTests
         CliOutput.WriteScheduleUpsert(
             upsertWriter,
             SentinelSchedule,
-            new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatusCode.Active, null, ScheduleInstant, 1),
+            new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatus.Active, null, ScheduleInstant, 1),
             json
         );
         AssertRefsOnly(upsertWriter.ToString(), "billing/send-digest/acme-daily");
@@ -1414,7 +1408,7 @@ public class CliOutputTests
     [Fact]
     public void Schedule_upsert_writes_the_result_and_why_it_was_refused()
     {
-        var applied = new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatusCode.Active, null, ScheduleInstant, 1);
+        var applied = new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatus.Active, null, ScheduleInstant, 1);
         var refused = new UpsertScheduleResponse(
             ControlAction.Rejected,
             false,
@@ -1505,7 +1499,7 @@ public class CliOutputTests
             w,
             "pause",
             SampleJobRef,
-            new PauseJobResponse(SentinelJobId, ControlAction.Applied, JobStatusCode.Paused, 4),
+            new PauseJobResponse(SentinelJobId, ControlAction.Applied, JobStatus.Paused, 4),
             json
         );
         AssertRefsOnly(w.ToString(), SampleJobRef.ToString());
@@ -1517,7 +1511,7 @@ public class CliOutputTests
     public void Status_output_names_the_job_by_ref_only(bool json)
     {
         var w = new StringWriter();
-        CliOutput.WriteStatus(w, SampleJobRef, JobStatusCode.Executing, json);
+        CliOutput.WriteStatus(w, SampleJobRef, JobStatus.Executing, json);
         AssertRefsOnly(w.ToString(), SampleJobRef.ToString());
     }
 
@@ -1527,7 +1521,7 @@ public class CliOutputTests
     public void DebugRun_output_names_the_job_by_ref_only(bool json)
     {
         var w = new StringWriter();
-        CliOutput.WriteDebugRun(w, SampleJobRef, "Completed", JobStatusCode.Succeeded, json);
+        CliOutput.WriteDebugRun(w, SampleJobRef, "Completed", JobStatus.Succeeded, json);
         AssertRefsOnly(w.ToString(), SampleJobRef.ToString());
     }
 
@@ -1576,7 +1570,7 @@ public class CliOutputTests
         new(
             JobId: SentinelJobId,
             JobRef: SampleJobRef,
-            Kind: JobKindCode.Ordinary,
+            Kind: JobKind.Ordinary,
             LineageRootJobId: SentinelLineageRootJobId,
             LineageRootJobRef: SentinelLineageRootJobRef,
             ParentJobId: SentinelParentJobId,
@@ -1588,8 +1582,8 @@ public class CliOutputTests
             DefinitionId: SentinelDefinitionId,
             TenantId: SentinelTenantId,
             TenantName: SentinelTenantName,
-            Status: JobStatusCode.Failed,
-            Priority: JobPriorityCode.Normal,
+            Status: JobStatus.Failed,
+            Priority: JobPriority.Normal,
             Lane: null,
             BlockedBehindJobId: null,
             BlockedBehindJobRef: null,
@@ -1618,7 +1612,7 @@ public class CliOutputTests
                     EventCode: EventCode.JobFailed,
                     CreatedAtUtc: new DateTime(2026, 6, 21, 12, 30, 1, DateTimeKind.Utc),
                     JobNamespace: "shop",
-                    Entity: EntityCode.Job,
+                    Entity: EntityKind.Job,
                     EntityId: SentinelJobId,
                     Subject: SampleJobRef.ToString(),
                     JobName: "send-invoice",
@@ -1650,8 +1644,8 @@ public class CliOutputTests
             JobRef: SampleJobRef,
             JobNamespace: "payments",
             JobName: "checkout",
-            Status: JobStatusCode.Executing,
-            StatusMeaning: JobStatusCode.Executing.Description,
+            Status: JobStatus.Executing,
+            StatusMeaning: JobStatus.Executing.Description,
             Headline: "Executing, but its lease expired 2m ago.",
             ActiveWait: null,
             Lease: lease
@@ -1666,7 +1660,7 @@ public class CliOutputTests
                     WorkerRef: SentinelWorkerRef
                 ),
             LastExecutedBy: null,
-            Steps: [new ExplainJobStep("reserve-stock", StepStatusCode.Succeeded, "succeeded and will not rerun")],
+            Steps: [new ExplainJobStep("reserve-stock", StepStatus.Succeeded, "succeeded and will not rerun")],
             StepsHasMore: false,
             Reason: "worker shutdown",
             NextActions: [new ExplainJobAction("cancel", "cancel the job")]

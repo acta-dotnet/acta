@@ -52,7 +52,7 @@ public sealed class ListDefinitionContractsSpec : ActaStorageTestBase<Conformanc
         Assert.Equal(typeof(int).FullName, stored.Contract.InputTypeName);
         Assert.Equal(JobPayloadFormat.Json.Id, stored.Contract.InputFormatId);
         Assert.False(string.IsNullOrEmpty(stored.DefinitionHash));
-        Assert.Equal(DefinitionStatusCode.Active, stored.Status);
+        Assert.Equal(DefinitionStatus.Active, stored.Status);
         Assert.Equal(3, stored.Effective.MaxAttempts);
         Assert.Equal(secondId, catalog[second].DefinitionId);
         Assert.Equal(5, catalog[second].Effective.MaxAttempts);
@@ -110,7 +110,7 @@ public sealed class ListDefinitionContractsSpec : ActaStorageTestBase<Conformanc
             .Definitions.RetireAsync(TestNamespace, name, await VersionAsync(id, ct), "left the build", ct);
         Assert.Equal(ControlAction.Applied, retired.Action);
 
-        Assert.Equal(DefinitionStatusCode.Retired, Assert.Single(await ReadAsync(TestNamespaceId, ct)).Status);
+        Assert.Equal(DefinitionStatus.Retired, Assert.Single(await ReadAsync(TestNamespaceId, ct)).Status);
     }
 
     [Fact(DisplayName = "The catalog holds only the asked namespace's definitions")]
@@ -134,12 +134,12 @@ public sealed class ListDefinitionContractsSpec : ActaStorageTestBase<Conformanc
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: maxAttempts,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

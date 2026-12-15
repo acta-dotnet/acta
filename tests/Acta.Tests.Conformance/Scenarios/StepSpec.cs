@@ -39,13 +39,13 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal("ok", await Jobs.GetResultAsync<string>(enqueued, ct));
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
 
         var step = Assert.Single(await ReadStepsAsync(enqueued.JobId, ct));
         Assert.Equal("compute", step.StepName);
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.NotEqual(0, step.ResultFormatId);
         Assert.NotNull(step.Result);
     }
@@ -60,7 +60,7 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
 
         var step = Assert.Single(await ReadStepsAsync(enqueued.JobId, ct));
         Assert.Equal("side-effect", step.StepName);
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Equal(0, step.ResultFormatId);
         Assert.Null(step.Result);
         Assert.Equal(1, await CountVariableAsync(enqueued.JobId, "step.ran", ct));
@@ -75,14 +75,14 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         // Tick 1: step runs, then the handler waits on a signal.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
-        Assert.Equal(StepStatusCode.Succeeded, (await ReadStepsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(StepStatus.Succeeded, (await ReadStepsAsync(enqueued.JobId, ct)).Single().Status);
 
         // Tick 2: raise the signal and replay - the step must replay-skip (no second invocation).
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "proceed", JobPayload.None, ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(1, await CountVariableAsync(enqueued.JobId, "step.value", ct));
     }
 
@@ -102,9 +102,9 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         // The replay ran the body again up to the wait, which returned because the signal is set.
         Assert.Equal(2, JobStepProbes.BodyInvocations[enqueued.JobId]);
         Assert.Equal("approved", await Jobs.GetResultAsync<string>(enqueued, ct));
-        Assert.Equal(StepStatusCode.Succeeded, (await ReadStepsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(StepStatus.Succeeded, (await ReadStepsAsync(enqueued.JobId, ct)).Single().Status);
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, job.Status);
+        Assert.Equal(JobStatus.Succeeded, job.Status);
         Assert.Equal(0, job.FailureCount);
     }
 
@@ -123,7 +123,7 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(3, JobStepProbes.BodyInvocations[enqueued.JobId]);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     [Fact(
@@ -142,8 +142,8 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, JobStepProbes.StepBodyInvocations[(enqueued.JobId, "reserve")]);
         Assert.Equal(2, JobStepProbes.StepBodyInvocations[(enqueued.JobId, "charge")]);
-        Assert.All(await ReadStepsAsync(enqueued.JobId, ct), step => Assert.Equal(StepStatusCode.Succeeded, step.Status));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.All(await ReadStepsAsync(enqueued.JobId, ct), step => Assert.Equal(StepStatus.Succeeded, step.Status));
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A failed at-most-once step throws StepFailedException and fails the parent at once when uncaught")]
@@ -156,11 +156,11 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var step = Assert.Single(await ReadStepsAsync(enqueued.JobId, ct));
-        Assert.Equal(StepStatusCode.Failed, step.Status);
+        Assert.Equal(StepStatus.Failed, step.Status);
         Assert.Equal("boom", step.FailureMessage);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         var failedEvent = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
         // Uncaught, the failure is non-retryable: every retry would replay the failed step and throw again.
         Assert.Equal(EventReason.NonRetryableException, EventDetail(failedEvent, "reason"));
@@ -176,7 +176,7 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         // The reset deleted the step's row, so its completion wrote nothing: the attempt is charged, never reported done.
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Empty(await ReadStepsAsync(enqueued.JobId, ct));
         var failed = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
         Assert.Equal(EventReason.AttemptAborted, EventDetail(failed, "reason"));
@@ -206,7 +206,7 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
 
         Assert.Equal(RecordJobStepOutcomeCode.StaleVersion, stale.Outcome);
         var step = Assert.Single(await ReadStepsAsync(enqueued.JobId, ct));
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Equal(first.Version + 1, step.Version);
     }
 

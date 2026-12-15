@@ -4,7 +4,7 @@ WITH doomed AS (
     WHERE
         -- A worker that stopped heartbeating mid-drain, killed or past its host's shutdown budget, is as
         -- dead as an active one; nothing else ever moves a Draining row.
-        worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
+        worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */)
         AND expires_at_utc < now() - (@p_past_expiry_seconds * INTERVAL '1 second')
     FOR UPDATE SKIP LOCKED
 ),
@@ -12,7 +12,7 @@ WITH doomed AS (
 dead AS (
     UPDATE {{schema}}.workers w
     SET
-        worker_status_code = 200 /* WorkerStatusCode.Dead */,
+        worker_status_code = 200 /* WorkerStatus.Dead */,
         modified_at_utc = now(),
         version = version + 1
     FROM doomed d
@@ -33,7 +33,7 @@ evt AS (
         now(),
         d.namespace_id,
         d.worker_id,
-        7 /* EntityCode.Worker */,
+        7 /* EntityKind.Worker */,
         d.worker_id
     FROM dead d
     RETURNING 1

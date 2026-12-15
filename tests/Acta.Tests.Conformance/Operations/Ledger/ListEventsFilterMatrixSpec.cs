@@ -104,7 +104,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         // A root job's events store its own id, as a child's events store the root's, so one equality on
         // lineage_root_job_id names a whole tree's events.
         var storedRootEvents = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == rootId)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == rootId)
             .ToListAsync(ct);
         Assert.NotEmpty(storedRootEvents);
         Assert.All(storedRootEvents, e => Assert.Equal(rootId, e.LineageRootJobId));
@@ -174,7 +174,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         // A reprioritize before the run gives the job a second event code beside its finished event.
         var outcomes = await EnqueueAsync([AddNumbersRow()], ct);
         var j1 = outcomes[0].JobId;
-        Assert.Equal(ControlAction.Applied, (await Jobs.ReprioritizeAsync(outcomes[0], JobPriorityCode.High, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.ReprioritizeAsync(outcomes[0], JobPriority.High, ct: ct)).Action);
         await Runtime.RunOnceAsync(j1, ct);
         var allEvents = await EventIdsAsync(j1, ct);
         Assert.NotEmpty(allEvents);
@@ -336,22 +336,22 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         Assert.NotEmpty(byJob);
         Assert.All(byJob, e =>
         {
-            Assert.Equal(EntityCode.Job, e.Entity);
+            Assert.Equal(EntityKind.Job, e.Entity);
             Assert.Equal(j1, e.EntityId);
         });
 
         var bySubject = (
-            await queries.Ledger.ListEventsAsync(new ListEventsQuery(Entity: EntityCode.Job, EntityId: j1, PageSize: 100), ct)
+            await queries.Ledger.ListEventsAsync(new ListEventsQuery(Entity: EntityKind.Job, EntityId: j1, PageSize: 100), ct)
         ).Items;
         Assert.Equal(byJob.Select(e => e.EventId).ToHashSet(), [.. bySubject.Select(e => e.EventId)]);
 
         var byKind = (
             await queries.Ledger.ListEventsAsync(
-                new ListEventsQuery(JobNamespace: TestNamespace, Entity: EntityCode.Job, PageSize: 100),
+                new ListEventsQuery(JobNamespace: TestNamespace, Entity: EntityKind.Job, PageSize: 100),
                 ct
             )
         ).Items;
-        Assert.All(byKind, e => Assert.Equal(EntityCode.Job, e.Entity));
+        Assert.All(byKind, e => Assert.Equal(EntityKind.Job, e.Entity));
         Assert.Contains(byKind, e => e.EntityId == j1);
         Assert.Contains(byKind, e => e.EntityId == j2);
     }

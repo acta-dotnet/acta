@@ -133,7 +133,7 @@ public sealed class SqlServerScheduleReadLockTests
             insert.Transaction = hold;
             insert.CommandText =
                 $"INSERT INTO {Db.Schema}.namespaces (namespace_name, namespace_status_code, created_at_utc, modified_at_utc, version) "
-                + $"VALUES ('{Unique("uncommitted")}', {(int)NamespaceStatusCode.Active}, SYSUTCDATETIME(), SYSUTCDATETIME(), 0)";
+                + $"VALUES ('{Unique("uncommitted")}', {(int)NamespaceStatus.Active}, SYSUTCDATETIME(), SYSUTCDATETIME(), 0)";
             Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
         }
 
@@ -169,7 +169,7 @@ public sealed class SqlServerScheduleReadLockTests
         var shared = new CalendarLookup(NameSyntax.ReservedSystemName, Unique("shared"));
         var at = DateTime.UtcNow.Date.AddDays(30).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
         var json = "{\"kind\":\"explicit-instants\",\"instants\":[\"" + at + "Z\"]}";
-        Assert.NotNull((await calendars.SaveDraftAsync(shared, CalendarRoleCode.Occurrence, json, 0, ct: ct)).Version);
+        Assert.NotNull((await calendars.SaveDraftAsync(shared, CalendarRole.Occurrence, json, 0, ct: ct)).Version);
         return shared;
     }
 

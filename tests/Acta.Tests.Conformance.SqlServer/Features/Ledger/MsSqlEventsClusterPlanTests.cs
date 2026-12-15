@@ -24,7 +24,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
     public async Task Events_cluster_and_plans_seek_without_scans()
     {
         var ct = TestContext.Current.CancellationToken;
-        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "mssql-events-cluster-def", AlertProfileCode.OnFailure, ct);
+        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "mssql-events-cluster-def", AlertProfile.OnFailure, ct);
         var (jobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
 
         await using var conn = new SqlConnection(Schema.ConnectionString);

@@ -62,15 +62,15 @@ FROM (
         SELECT e.event_code, e.event_message, e.actor, e.details_format_id, e.details
         FROM {{schema}}.events e
         WHERE
-            e.entity_code = 4 /* EntityCode.Job */
+            e.entity_code = 4 /* EntityKind.Job */
             AND e.entity_id = j.job_id
             AND (
                 (
-                    r.job_status_code = 220 /* JobStatusCode.Cancelled */
+                    r.job_status_code = 220 /* JobStatus.Cancelled */
                     AND e.event_code IN (8 /* EventCode.JobCancelled */, 19 /* EventCode.JobRestarted */)
                 )
                 OR (
-                    r.job_status_code <> 220 /* JobStatusCode.Cancelled */
+                    r.job_status_code <> 220 /* JobStatus.Cancelled */
                     AND e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */)
                 )
             )
@@ -80,7 +80,7 @@ FROM (
     LEFT JOIN LATERAL (
         SELECT e.worker_id
         FROM {{schema}}.events e
-        WHERE e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = j.job_id AND e.worker_id <> 0
+        WHERE e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = j.job_id AND e.worker_id <> 0
         ORDER BY e.created_at_utc DESC, e.event_id DESC
         LIMIT 1
     ) lx ON true
@@ -93,14 +93,14 @@ FROM (
             count(*) FILTER (WHERE e.event_code = 10 /* EventCode.JobExecutionOrphaned */)::INT4 AS orphaned_executions
         FROM {{schema}}.events e
         WHERE
-            r.job_status_code = 100 /* JobStatusCode.Succeeded */
-            AND e.entity_code = 4 /* EntityCode.Job */
+            r.job_status_code = 100 /* JobStatus.Succeeded */
+            AND e.entity_code = 4 /* EntityKind.Job */
             AND e.entity_id = j.job_id
             AND e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */)
             AND e.execution_number > COALESCE((
                 SELECT max(rs.execution_number)
                 FROM {{schema}}.events rs
-                WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = j.job_id AND rs.event_code = 19 /* EventCode.JobRestarted */
+                WHERE rs.entity_code = 4 /* EntityKind.Job */ AND rs.entity_id = j.job_id AND rs.event_code = 19 /* EventCode.JobRestarted */
             ), 0)
         GROUP BY e.entity_id
     ) rc ON true
@@ -137,7 +137,7 @@ FROM (
     FROM {{schema}}.checkpoints c
     LEFT JOIN {{schema}}.jobs ch
         ON
-            c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+            c.checkpoint_kind_code = 50 /* CheckpointKind.Child */
             AND ch.parent_job_id = c.job_id
             -- A seek on the child's ref, the latch name's tail, so no sibling row is read.
             AND ch.job_ref = substring(c.checkpoint_name FROM '^sys\.child\.([0-9a-f]{32})$')::uuid

@@ -30,7 +30,7 @@ public sealed class InputDeserializationFailureSpec : ActaRuntimeTestBase<Confor
 
         var job = await Jobs.GetAsync(enqueued, ct);
         Assert.NotNull(job);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.Equal(1, job.FailureCount);
         Assert.Null(job.LeasedByWorkerId);
         Assert.Null(job.LeaseExpiresAtUtc);

@@ -58,7 +58,7 @@ internal sealed class ScheduleStateEntity : IEntity<int>
 
     /// <summary>Why the next evaluation is when it is; the engine's state, apart from the operator lifecycle.</summary>
     [DbColumn("evaluation_status_code")]
-    public ScheduleEvaluationStatusCode EvaluationStatus { get; set; }
+    public ScheduleEvaluationStatus EvaluationStatus { get; set; }
 
     /// <summary>
     /// Unsettled roots charged to a PerOccurrence schedule; a permanent job's capacity is the job itself, so its schedules

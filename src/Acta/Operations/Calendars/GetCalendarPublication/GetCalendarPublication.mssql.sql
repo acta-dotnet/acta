@@ -10,5 +10,5 @@ FROM {{schema}}.namespaces n
 INNER JOIN {{schema}}.calendars c ON c.namespace_id = n.namespace_id AND c.calendar_name = @p_calendar_name
 WHERE
     n.namespace_name = @p_namespace_name
-    AND (c.version = @p_version OR c.calendar_status_code = 20 /* CalendarStatusCode.Published */)
+    AND (c.version = @p_version OR c.calendar_status_code = 20 /* CalendarStatus.Published */)
 ORDER BY c.version;

@@ -19,7 +19,7 @@ public sealed class GetDefinitionResponse
     public string JobName { get; init; }
 
     /// <summary>The definition's status.</summary>
-    public DefinitionStatusCode Status { get; init; }
+    public DefinitionStatus Status { get; init; }
 
     /// <summary>A hash of everything the code declares for the definition; operator overrides are not part of it.</summary>
     public string DefinitionHash { get; init; }
@@ -46,10 +46,10 @@ public sealed class GetDefinitionResponse
     public string ResultFormatName { get; init; }
 
     /// <summary>The priority the code declares for the definition's jobs.</summary>
-    public JobPriorityCode Priority { get; init; }
+    public JobPriority Priority { get; init; }
 
     /// <summary>The priority in force: the override when there is one, else the declared one.</summary>
-    public JobPriorityCode PriorityEffective { get; init; }
+    public JobPriority PriorityEffective { get; init; }
 
     /// <summary>The declared retry budget: how many attempts in a row may fail before a job ends failed.</summary>
     public int MaxAttempts { get; init; }
@@ -94,10 +94,10 @@ public sealed class GetDefinitionResponse
     public int DeadlineSecondsEffective { get; init; }
 
     /// <summary>What the code declares happens to a job past its deadline.</summary>
-    public DeadlineBehaviorCode DeadlineBehavior { get; init; }
+    public DeadlineBehavior DeadlineBehavior { get; init; }
 
     /// <summary>The deadline behavior in force: the override when there is one, else the declared one.</summary>
-    public DeadlineBehaviorCode DeadlineBehaviorEffective { get; init; }
+    public DeadlineBehavior DeadlineBehaviorEffective { get; init; }
 
     /// <summary>The declared time a finished job is kept before retention deletes it, in seconds.</summary>
     public int JobRetentionSeconds { get; init; }
@@ -106,22 +106,22 @@ public sealed class GetDefinitionResponse
     public int JobRetentionSecondsEffective { get; init; }
 
     /// <summary>How much of a job's history the code declares is recorded as events.</summary>
-    public EventRecordingCode EventRecording { get; init; }
+    public EventRecording EventRecording { get; init; }
 
     /// <summary>The event recording in force: the override when there is one, else the declared one.</summary>
-    public EventRecordingCode EventRecordingEffective { get; init; }
+    public EventRecording EventRecordingEffective { get; init; }
 
     /// <summary>When, as the code declares it, the engine raises alerts for the definition's jobs on its own.</summary>
-    public AlertProfileCode AlertProfile { get; init; }
+    public AlertProfile AlertProfile { get; init; }
 
     /// <summary>The alert profile in force: the override when there is one, else the declared one.</summary>
-    public AlertProfileCode AlertProfileEffective { get; init; }
+    public AlertProfile AlertProfileEffective { get; init; }
 
     /// <summary>What a firing that fails for good does to the definition's schedules: they continue, or scheduling pauses.</summary>
-    public FiringFailurePolicyCode FiringFailurePolicy { get; init; }
+    public FiringFailurePolicy FiringFailurePolicy { get; init; }
 
     /// <summary>How schedules deliver the definition's work: by firing its one permanent job again and again, or by enqueueing a new job for each occurrence.</summary>
-    public ScheduledDeliveryCode ScheduledDelivery { get; init; }
+    public ScheduledDelivery ScheduledDelivery { get; init; }
 
     /// <summary>The alert channel the code declares for the definition's automatic alerts.</summary>
     public string? AlertChannelName { get; init; }
@@ -163,7 +163,7 @@ public sealed class GetDefinitionResponse
         int DefinitionId,
         string JobNamespace,
         string JobName,
-        DefinitionStatusCode Status,
+        DefinitionStatus Status,
         string DefinitionHash,
         string CreatedDeploymentVersion,
         string InputTypeName,
@@ -172,8 +172,8 @@ public sealed class GetDefinitionResponse
         string? ResultTypeName,
         byte ResultFormatId,
         string ResultFormatName,
-        JobPriorityCode Priority,
-        JobPriorityCode PriorityEffective,
+        JobPriority Priority,
+        JobPriority PriorityEffective,
         int MaxAttempts,
         int MaxAttemptsEffective,
         int? ConcurrencyLimit,
@@ -188,16 +188,16 @@ public sealed class GetDefinitionResponse
         int ExecutionTimeoutSecondsEffective,
         int DeadlineSeconds,
         int DeadlineSecondsEffective,
-        DeadlineBehaviorCode DeadlineBehavior,
-        DeadlineBehaviorCode DeadlineBehaviorEffective,
+        DeadlineBehavior DeadlineBehavior,
+        DeadlineBehavior DeadlineBehaviorEffective,
         int JobRetentionSeconds,
         int JobRetentionSecondsEffective,
-        EventRecordingCode EventRecording,
-        EventRecordingCode EventRecordingEffective,
-        AlertProfileCode AlertProfile,
-        AlertProfileCode AlertProfileEffective,
-        FiringFailurePolicyCode FiringFailurePolicy,
-        ScheduledDeliveryCode ScheduledDelivery,
+        EventRecording EventRecording,
+        EventRecording EventRecordingEffective,
+        AlertProfile AlertProfile,
+        AlertProfile AlertProfileEffective,
+        FiringFailurePolicy FiringFailurePolicy,
+        ScheduledDelivery ScheduledDelivery,
         string? AlertChannelName,
         string? AlertChannelNameEffective,
         string? RunbookUrl,

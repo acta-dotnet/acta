@@ -29,7 +29,7 @@ BEGIN
         FROM {{schema}}.jobs_state WITH (UPDLOCK, ROWLOCK)
         WHERE
             job_id = @p_job_id
-            AND job_status_code = 50 /* JobStatusCode.Executing */
+            AND job_status_code = 50 /* JobStatus.Executing */
             AND execution_number = @p_execution_number
             AND leased_by_worker_id = @p_leased_by_worker_id;
 
@@ -42,25 +42,25 @@ BEGIN
         FROM {{schema}}.checkpoints
         WHERE
             job_id = @p_job_id
-            AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */
+            AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */
             AND checkpoint_name = @p_checkpoint_name;
 
-        IF @existing_state = 10 /* CheckpointStatusCode.Pending */ AND @existing_due > @now
+        IF @existing_state = 10 /* CheckpointStatus.Pending */ AND @existing_due > @now
             BEGIN
 
                 SET @outcome = 1 /* ArmOrConsumeJobSleepTimerOutcomeCode.Suspend */;
                 SET @result_due = @existing_due;
             END
-        ELSE IF @existing_state = 10 /* CheckpointStatusCode.Pending */
+        ELSE IF @existing_state = 10 /* CheckpointStatus.Pending */
             BEGIN
 
                 UPDATE {{schema}}.checkpoints
                 SET
-                    checkpoint_status_code = 120 /* CheckpointStatusCode.Consumed */,
+                    checkpoint_status_code = 120 /* CheckpointStatus.Consumed */,
                     execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
-                WHERE job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND checkpoint_name = @p_checkpoint_name;
+                WHERE job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND checkpoint_name = @p_checkpoint_name;
 
                 /* Only the worker still executing may clear the instant. A reclaimed row is Ready again
                    on an instant the reclaim owns, and ck_jobs_state_ready_due requires Ready to keep one. */
@@ -69,7 +69,7 @@ BEGIN
                     next_run_at_utc = NULL,
                     modified_at_utc = @now,
                     version = version + 1
-                WHERE job_id = @p_job_id AND job_status_code = 50 /* JobStatusCode.Executing */;
+                WHERE job_id = @p_job_id AND job_status_code = 50 /* JobStatus.Executing */;
 
                 SET @outcome = 2 /* ArmOrConsumeJobSleepTimerOutcomeCode.Continue */;
             END
@@ -87,8 +87,8 @@ BEGIN
             EXISTS (
                 SELECT 1 FROM {{schema}}.checkpoints
                 WHERE
-                    job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND checkpoint_status_code = 10
-            /* CheckpointStatusCode.Pending */
+                    job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND checkpoint_status_code = 10
+            /* CheckpointStatus.Pending */
             )
             BEGIN
                 SET @outcome = 3 /* ArmOrConsumeJobSleepTimerOutcomeCode.Reject */;
@@ -100,7 +100,7 @@ BEGIN
                     created_at_utc, modified_at_utc, version
                 )
                 VALUES (
-                    @p_job_id, 30 /* CheckpointKindCode.Timer */, @p_checkpoint_name, 10 /* CheckpointStatusCode.Pending */, @due,
+                    @p_job_id, 30 /* CheckpointKind.Timer */, @p_checkpoint_name, 10 /* CheckpointStatus.Pending */, @due,
                     @p_execution_number, @now, @now, 0
                 );
 

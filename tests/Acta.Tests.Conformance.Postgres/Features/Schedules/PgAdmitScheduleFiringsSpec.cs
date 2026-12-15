@@ -35,7 +35,7 @@ public sealed class PgAdmitScheduleFiringsSpec : ActaRuntimeTestBase<PgConforman
         var admitted = await AdmitAsync([Fire(0, slotId, slotVersion)], [read], ct).WaitAsync(SpecWaits.Gate, ct);
 
         Assert.False(Assert.Single(admitted.Groups).Applied);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     [Fact(
@@ -50,14 +50,14 @@ public sealed class PgAdmitScheduleFiringsSpec : ActaRuntimeTestBase<PgConforman
         var admitted = await AdmitAsync([Fire(0, slotId, slotVersion), stale], [], ct);
 
         Assert.Equal([(0, true), (1, true)], admitted.Groups.Select(g => (g.Ordinal, g.Applied)).OrderBy(g => g.Ordinal));
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     private async Task<(long SlotId, long SlotVersion, ScheduleRow Schedule)> ReadSlotAsync(CancellationToken ct)
     {
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, "recurring-ping", ct);
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         return (slotId, slot.Version, Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)));
     }
 

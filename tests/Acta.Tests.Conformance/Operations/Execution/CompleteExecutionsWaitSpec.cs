@@ -91,7 +91,7 @@ public sealed class CompleteExecutionsWaitSpec : ActaRuntimeTestBase<Conformance
         var wake = await DueAgoAsync(sleeper.JobId, TimeSpan.FromMinutes(2), ct);
         await Db.ExecuteRawAsync(
             "UPDATE {schema}.checkpoints SET due_at_utc = @p_due"
-                + " WHERE job_id = @p_id AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND checkpoint_name = 'nap'",
+                + " WHERE job_id = @p_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND checkpoint_name = 'nap'",
             ct,
             ("@p_due", wake),
             ("@p_id", sleeper.JobId)

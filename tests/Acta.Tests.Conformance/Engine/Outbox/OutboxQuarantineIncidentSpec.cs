@@ -36,7 +36,7 @@ public sealed class OutboxQuarantineIncidentSpec : OutboxRelayHostBase
         var incident = Assert.Single(await IncidentsAsync(ct));
         Assert.Null(incident.ResolvedAtUtc);
         // The kind that is reminded while it is open and that no recovery of the relay job closes.
-        Assert.Equal(AlertKindCode.Condition, incident.Kind);
+        Assert.Equal(AlertKind.Condition, incident.Kind);
 
         // The pass that applies the operator's discard finds the quarantine empty and resolves the incident.
         var discard = await Services

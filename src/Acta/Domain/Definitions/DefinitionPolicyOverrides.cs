@@ -29,17 +29,17 @@ namespace Acta;
 /// <param name="DisplayName">The display name to use in place of the declared one; null uses the declared one.</param>
 /// <param name="Description">The description to use in place of the declared one; null uses the declared one.</param>
 public sealed record DefinitionPolicyOverrides(
-    [property: JsonRequired] JobPriorityCode? Priority = null,
+    [property: JsonRequired] JobPriority? Priority = null,
     [property: JsonRequired] int? MaxAttempts = null,
     [property: JsonRequired] int? ConcurrencyLimit = null,
     [property: JsonRequired] string? RateLimit = null,
     [property: JsonRequired] string? Backoff = null,
     [property: JsonRequired] int? ExecutionTimeoutSeconds = null,
     [property: JsonRequired] int? DeadlineSeconds = null,
-    [property: JsonRequired] DeadlineBehaviorCode? DeadlineBehavior = null,
+    [property: JsonRequired] DeadlineBehavior? DeadlineBehavior = null,
     [property: JsonRequired] int? JobRetentionSeconds = null,
-    [property: JsonRequired] EventRecordingCode? EventRecording = null,
-    [property: JsonRequired] AlertProfileCode? AlertProfile = null,
+    [property: JsonRequired] EventRecording? EventRecording = null,
+    [property: JsonRequired] AlertProfile? AlertProfile = null,
     [property: JsonRequired] string? AlertChannelName = null,
     [property: JsonRequired] string? RunbookUrl = null,
     [property: JsonRequired] string? DisplayName = null,

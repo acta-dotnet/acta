@@ -28,13 +28,13 @@ public sealed class RescheduleOutboxSpec : OutboxSpecBase
 
         var stale = new RescheduleOutboxCommand(Guid.NewGuid(), [new OutboxReschedule(id, 9, backoffSeconds, "stale")]);
         await Store.RescheduleAsync(stale, ct);
-        Assert.Equal((byte)OutboxStatusCode.Claimed, (await Fixture.ReadOutboxRowAsync(TableName, id)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Claimed, (await Fixture.ReadOutboxRowAsync(TableName, id)).StatusCode);
 
         var valid = new RescheduleOutboxCommand(token, [new OutboxReschedule(id, 3, backoffSeconds, "route rejected")]);
         await Store.RescheduleAsync(valid, ct);
 
         var state = await Fixture.ReadOutboxRowAsync(TableName, id);
-        Assert.Equal((byte)OutboxStatusCode.Pending, state.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, state.StatusCode);
         Assert.Null(state.ClaimToken);
         Assert.Null(state.ClaimUntilUtc);
         Assert.Equal(3, state.FailureCount);

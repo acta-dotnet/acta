@@ -190,7 +190,7 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         var lookup = new ScheduleLookup(TestNamespace, jobName, "daily");
         Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.TriggerAsync(lookup, ct: ct)).Action);
         await Runtime.RunOnceAsync(slot, ct);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slot, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slot, ct)).Status);
     }
 
     private static (T First, T Second) Two<T>(IEnumerable<T> items)

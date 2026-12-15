@@ -40,8 +40,8 @@ internal sealed class DurableReader(OwnedProvider provider)
     /// <summary>The predicates of the claim and in-flight partial indexes: ready or timed, and executing.</summary>
     private static readonly string[] IndexedLiveStates =
     [
-        "cs.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */) AND cs.next_run_at_utc IS NOT NULL",
-        "cs.job_status_code = 50 /* JobStatusCode.Executing */ AND cs.leased_by_worker_id IS NOT NULL",
+        "cs.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */) AND cs.next_run_at_utc IS NOT NULL",
+        "cs.job_status_code = 50 /* JobStatus.Executing */ AND cs.leased_by_worker_id IS NOT NULL",
     ];
 
     private string Table(string name) => provider.Table(name);
@@ -93,17 +93,17 @@ internal sealed class DurableReader(OwnedProvider provider)
             ? " AND (root.idempotency_key IS NULL OR root.idempotency_key NOT LIKE 'history-%')"
             : "";
         command.CommandText = $"""
-            SELECT COUNT(*), COALESCE(SUM(CASE WHEN r.job_status_code = 100 /* JobStatusCode.Succeeded */ THEN 1 ELSE 0 END), 0),
+            SELECT COUNT(*), COALESCE(SUM(CASE WHEN r.job_status_code = 100 /* JobStatus.Succeeded */ THEN 1 ELSE 0 END), 0),
                    (SELECT COUNT(*) FROM {steps} s JOIN {jobs} sj ON sj.job_id = s.job_id JOIN {definitions} sd ON sd.definition_id = sj.definition_id {stepRootJoin}
-                    WHERE sd.definition_name NOT LIKE 'sys.%' AND s.step_status_code = 100 /* StepStatusCode.Succeeded */{stepBackgroundFilter}),
+                    WHERE sd.definition_name NOT LIKE 'sys.%' AND s.step_status_code = 100 /* StepStatus.Succeeded */{stepBackgroundFilter}),
                    (SELECT COUNT(*) FROM {checkpoints} c JOIN {jobs} cj ON cj.job_id = c.job_id JOIN {definitions} cd ON cd.definition_id = cj.definition_id
-                    WHERE cd.definition_name NOT LIKE 'sys.%' AND c.checkpoint_kind_code = 10 /* CheckpointKindCode.Variable */ AND c.checkpoint_name NOT LIKE 'sys.%'),
+                    WHERE cd.definition_name NOT LIKE 'sys.%' AND c.checkpoint_kind_code = 10 /* CheckpointKind.Variable */ AND c.checkpoint_name NOT LIKE 'sys.%'),
                    (SELECT COUNT(*) FROM {checkpoints} c JOIN {jobs} cj ON cj.job_id = c.job_id JOIN {definitions} cd ON cd.definition_id = cj.definition_id
-                    WHERE cd.definition_name NOT LIKE 'sys.%' AND c.checkpoint_kind_code = 40 /* CheckpointKindCode.Progress */),
+                    WHERE cd.definition_name NOT LIKE 'sys.%' AND c.checkpoint_kind_code = 40 /* CheckpointKind.Progress */),
                    (SELECT COUNT(*) FROM {Table("events")} e WHERE e.event_code = 15 /* EventCode.JobNoteRecorded */),
-                   (SELECT COUNT(*) FROM {alerts} a WHERE a.alert_kind_code = 40 /* AlertKindCode.Manual */ AND a.resolved_at_utc IS NOT NULL),
-                   (SELECT COUNT(*) FROM {alerts} a WHERE a.alert_kind_code = 40 /* AlertKindCode.Manual */ AND a.resolved_at_utc IS NULL),
-                   (SELECT COUNT(*) FROM {Table("locks")} l WHERE l.lock_kind_code = 10 /* LockKindCode.Lock */)
+                   (SELECT COUNT(*) FROM {alerts} a WHERE a.alert_kind_code = 40 /* AlertKind.Manual */ AND a.resolved_at_utc IS NOT NULL),
+                   (SELECT COUNT(*) FROM {alerts} a WHERE a.alert_kind_code = 40 /* AlertKind.Manual */ AND a.resolved_at_utc IS NULL),
+                   (SELECT COUNT(*) FROM {Table("locks")} l WHERE l.lock_kind_code = 10 /* LockKind.Lock */)
             FROM {jobs} j JOIN {definitions} d ON d.definition_id = j.definition_id LEFT JOIN {states} r ON r.job_id = j.job_id {childRootJoin}
             WHERE j.parent_job_id IS NOT NULL AND d.definition_name NOT LIKE 'sys.%'{childBackgroundFilter}
             """;
@@ -308,7 +308,7 @@ internal sealed class DurableReader(OwnedProvider provider)
         await using var command = connection.CreateCommand();
         var backgroundFilter = excludeBackground ? " AND (j.idempotency_key IS NULL OR j.idempotency_key NOT LIKE 'history-%')" : "";
         command.CommandText =
-            $"SELECT COUNT(*) FROM {Table("jobs")} j JOIN {Table("jobs_state")} r ON r.job_id=j.job_id JOIN {Table("definitions")} d ON d.definition_id=j.definition_id WHERE j.parent_job_id IS NULL AND r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */) AND d.definition_name NOT LIKE 'sys.%'{backgroundFilter}";
+            $"SELECT COUNT(*) FROM {Table("jobs")} j JOIN {Table("jobs_state")} r ON r.job_id=j.job_id JOIN {Table("definitions")} d ON d.definition_id=j.definition_id WHERE j.parent_job_id IS NULL AND r.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */) AND d.definition_name NOT LIKE 'sys.%'{backgroundFilter}";
         return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
@@ -344,7 +344,7 @@ internal sealed class DurableReader(OwnedProvider provider)
         command.CommandText = string.Join(
             " UNION ALL ",
             IndexedLiveStates.Select(state =>
-                $"SELECT r.job_id, r.idempotency_key, c.job_id FROM {Table("jobs_state")} cs JOIN {Table("jobs")} c ON c.job_id = cs.job_id JOIN {Table("jobs_state")} rs ON rs.job_id = c.lineage_root_job_id JOIN {Table("jobs")} r ON r.job_id = rs.job_id WHERE {state} AND c.parent_job_id IS NOT NULL AND rs.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */){backgroundFilter}"
+                $"SELECT r.job_id, r.idempotency_key, c.job_id FROM {Table("jobs_state")} cs JOIN {Table("jobs")} c ON c.job_id = cs.job_id JOIN {Table("jobs_state")} rs ON rs.job_id = c.lineage_root_job_id JOIN {Table("jobs")} r ON r.job_id = rs.job_id WHERE {state} AND c.parent_job_id IS NOT NULL AND rs.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */){backgroundFilter}"
             )
         );
         List<(long, string, long)> found = [];
@@ -394,9 +394,9 @@ internal sealed class DurableReader(OwnedProvider provider)
                 : $" AND job_id NOT IN ({string.Join(',', excludedJobIds.Select((id, i) => Add(command, $"@e{i}", id)))})";
         command.CommandText = $"""
             SELECT (SELECT COUNT(*) FROM {Table("jobs_state")}
-                    WHERE job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */) AND next_run_at_utc IS NOT NULL{exclude})
+                    WHERE job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */) AND next_run_at_utc IS NOT NULL{exclude})
                  + (SELECT COUNT(*) FROM {Table("jobs_state")}
-                    WHERE job_status_code = 50 /* JobStatusCode.Executing */ AND leased_by_worker_id IS NOT NULL{exclude})
+                    WHERE job_status_code = 50 /* JobStatus.Executing */ AND leased_by_worker_id IS NOT NULL{exclude})
             """;
         return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
@@ -411,7 +411,7 @@ internal sealed class DurableReader(OwnedProvider provider)
         return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
-    public static string Status(int status) => ((JobStatusCode)status).ToString();
+    public static string Status(int status) => ((JobStatus)status).ToString();
 
     /// <summary>A stored instant in 100-nanosecond ticks: SQLite stores epoch milliseconds, the servers return a DateTime.</summary>
     private static long DatabaseTicks(object? value) =>

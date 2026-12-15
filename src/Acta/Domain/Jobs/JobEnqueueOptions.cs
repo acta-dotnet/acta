@@ -42,7 +42,7 @@ public class JobEnqueueOptions
     /// <summary>
     /// Lane id: the Jobs of one lane in one namespace run one at a time, in enqueue order, while different lanes run
     /// in parallel, the equivalent of an SQS FIFO message group. A laned Job waits as
-    /// <see cref="JobStatusCode.Blocked"/> until every older Job of its lane has finished, so a retrying, delayed,
+    /// <see cref="JobStatus.Blocked"/> until every older Job of its lane has finished, so a retrying, delayed,
     /// suspended, or paused Job holds the lane until it settles, and priority never reorders one. A lane is a name,
     /// folded to lowercase. Overrides the definition's <see cref="JobAttribute.Lane"/> but cannot clear it; a child never
     /// inherits a lane, and one whose lane equals an unfinished ancestor's is rejected (<see cref="EnqueueRejectionReason.AncestorLane"/>).
@@ -52,7 +52,7 @@ public class JobEnqueueOptions
     /// <summary>
     /// Claim-order priority override. <c>null</c> = the definition's declared priority.
     /// </summary>
-    public JobPriorityCode? Priority { get; init; }
+    public JobPriority? Priority { get; init; }
 
     /// <summary>
     /// Tags attached at enqueue (name + optional value); names must be unique within the request.

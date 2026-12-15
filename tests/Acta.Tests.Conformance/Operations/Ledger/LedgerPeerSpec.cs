@@ -34,7 +34,7 @@ public sealed class LedgerPeerSpec : LedgerSpecBase
         // The first call names the peer before it has connected, and every later one after it has: each ref is addressed to it.
         Assert.Equal(("analytics", "analytics"), (held.JobRef.Ledger, other.JobRef.Ledger));
         Assert.Equal("analytics", (await jobs.For("analytics").GetAsync(held.JobRef, ct))?.JobRef.Ledger);
-        Assert.Equal(JobStatusCode.Ready, (await Services.GetRequiredService<IJobs>().GetAsync(held.JobRef.Bare, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Services.GetRequiredService<IJobs>().GetAsync(held.JobRef.Bare, ct))?.Status);
         await Assert.ThrowsAsync<LedgerMismatchException>(() => jobs.GetAsync(held.JobRef, ct));
         // The handle calls the ledger that gave it out, and the operator named before For is the one recorded there.
         await held.CancelAsync("Duplicate", ct);

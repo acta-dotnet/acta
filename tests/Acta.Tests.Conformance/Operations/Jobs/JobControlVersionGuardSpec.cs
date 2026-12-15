@@ -71,11 +71,11 @@ public sealed class JobControlVersionGuardSpec : ActaRuntimeTestBase<Conformance
         var result = await Jobs.As("spec-actor").PauseAsync(JobLookup.ById(job), "ops", before.Version, ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
-        Assert.Equal(JobStatusCode.Paused, result.Status);
+        Assert.Equal(JobStatus.Paused, result.Status);
         Assert.Equal(before.Version + 1, result.Version);
 
         var after = await ReadJobAsync(job, ct);
-        Assert.Equal(JobStatusCode.Paused, after.Status);
+        Assert.Equal(JobStatus.Paused, after.Status);
         Assert.Equal(before.Version + 1, after.Version);
     }
 

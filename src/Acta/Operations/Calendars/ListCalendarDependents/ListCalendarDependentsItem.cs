@@ -16,21 +16,21 @@ public sealed class ListCalendarDependentsItem
     public string ScheduleName { get; init; }
 
     /// <summary>The role in which the schedule names the family.</summary>
-    public CalendarRoleCode Binding { get; init; }
+    public CalendarRole Binding { get; init; }
 
     /// <summary>The schedule's status.</summary>
-    public ScheduleStatusCode Status { get; init; }
+    public ScheduleStatus Status { get; init; }
 
     /// <summary>How the schedule delivers work: by firing the definition's permanent job, or by enqueueing a new job for each occurrence.</summary>
-    public ScheduledDeliveryCode ScheduledDelivery { get; init; }
+    public ScheduledDelivery ScheduledDelivery { get; init; }
 
     public ListCalendarDependentsItem(
         string JobNamespace,
         string JobName,
         string ScheduleName,
-        CalendarRoleCode Binding,
-        ScheduleStatusCode Status,
-        ScheduledDeliveryCode ScheduledDelivery
+        CalendarRole Binding,
+        ScheduleStatus Status,
+        ScheduledDelivery ScheduledDelivery
     )
     {
         this.JobNamespace = JobNamespace;

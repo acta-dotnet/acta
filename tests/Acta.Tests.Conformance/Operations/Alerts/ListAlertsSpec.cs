@@ -26,18 +26,18 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var queries = Services.GetRequiredService<IJobs>();
 
         var longTitle = new string('x', 200);
-        foreach (var severity in new[] { AlertSeverityCode.Info, AlertSeverityCode.Error, AlertSeverityCode.Critical })
+        foreach (var severity in new[] { AlertSeverity.Info, AlertSeverity.Error, AlertSeverity.Critical })
         {
             await AlertTestOps.RaiseAsync(
                 Services,
                 TestNamespace,
                 null,
                 severity,
-                AlertKindCode.Manual,
+                AlertKind.Manual,
                 longTitle,
                 "list-spec message",
                 "default",
-                AlertDeliveryStatusCode.Pending,
+                AlertDeliveryStatus.Pending,
                 null,
                 ct
             );
@@ -56,11 +56,11 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         }
 
         var floored = await queries.Alerts.ListAsync(
-            new ListAlertsQuery(JobNamespace: TestNamespace, SeverityAtLeast: AlertSeverityCode.Error),
+            new ListAlertsQuery(JobNamespace: TestNamespace, SeverityAtLeast: AlertSeverity.Error),
             ct
         );
         Assert.Equal(2, floored.Items.Count);
-        Assert.All(floored.Items, static a => Assert.True(a.Severity >= AlertSeverityCode.Error));
+        Assert.All(floored.Items, static a => Assert.True(a.Severity >= AlertSeverity.Error));
 
         var unresolved = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, UnresolvedOnly: true), ct);
         Assert.Equal(3, unresolved.Items.Count);
@@ -77,12 +77,12 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             Services,
             TestNamespace,
             completed.JobId,
-            AlertSeverityCode.Info,
-            AlertKindCode.Manual,
+            AlertSeverity.Info,
+            AlertKind.Manual,
             "job-ref-survives-purge alert",
             "list-spec message",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -102,18 +102,18 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var ct = TestContext.Current.CancellationToken;
 
         var longTitle = new string('x', 200);
-        foreach (var severity in new[] { AlertSeverityCode.Info, AlertSeverityCode.Error, AlertSeverityCode.Critical })
+        foreach (var severity in new[] { AlertSeverity.Info, AlertSeverity.Error, AlertSeverity.Critical })
         {
             await AlertTestOps.RaiseAsync(
                 Services,
                 TestNamespace,
                 null,
                 severity,
-                AlertKindCode.Manual,
+                AlertKind.Manual,
                 longTitle,
                 "list-spec message",
                 "default",
-                AlertDeliveryStatusCode.Pending,
+                AlertDeliveryStatus.Pending,
                 null,
                 ct
             );
@@ -148,12 +148,12 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             Services,
             TestNamespace,
             null,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             "ack-me",
             "acknowledge test",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -161,12 +161,12 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             Services,
             TestNamespace,
             null,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             "leave-open",
             "acknowledge test",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -193,12 +193,12 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             Services,
             TestNamespace,
             null,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             "get-spec title",
             "get-spec message",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -228,12 +228,12 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
                 Services,
                 TestNamespace,
                 null,
-                AlertSeverityCode.Error,
-                AlertKindCode.Manual,
+                AlertSeverity.Error,
+                AlertKind.Manual,
                 title,
                 "list-spec message",
                 "default",
-                AlertDeliveryStatusCode.Pending,
+                AlertDeliveryStatus.Pending,
                 null,
                 ct
             );

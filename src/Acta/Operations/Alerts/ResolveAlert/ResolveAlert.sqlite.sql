@@ -6,7 +6,7 @@ WHERE
         FROM {{schema}}.jobs_state r
         WHERE
             r.job_id = @p_job_id
-            AND r.job_status_code = 50 /* JobStatusCode.Executing */
+            AND r.job_status_code = 50 /* JobStatus.Executing */
             AND r.execution_number = @p_execution_number
             AND r.leased_by_worker_id = @p_leased_by_worker_id
     );
@@ -43,7 +43,7 @@ SELECT
     2 /* EventCode.AlertResolved */,
     t.now_utc,
     t.namespace_id,
-    1 /* EntityCode.Alert */,
+    1 /* EntityKind.Alert */,
     t.alert_id,
     j.definition_id,
     j.tenant_id,
@@ -63,8 +63,8 @@ SET
        declared cleared is cancelled, and an already-settled status stands as the record of what the
        send actually did. */
     delivery_status_code = CASE
-        WHEN delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */)
-            THEN 150 /* AlertDeliveryStatusCode.Suppressed */
+        WHEN delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
+            THEN 150 /* AlertDeliveryStatus.Suppressed */
         ELSE delivery_status_code
     END,
     retry_after_utc = NULL,

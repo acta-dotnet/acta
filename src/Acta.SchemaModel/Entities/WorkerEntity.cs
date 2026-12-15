@@ -59,7 +59,7 @@ internal sealed class WorkerEntity : IEntity<int>
     /// <c>JobsOptions.Advanced.WorkerDeadAfter</c>, alongside its stuck-job lease reclaim.
     /// </summary>
     [DbColumn("worker_status_code")]
-    public WorkerStatusCode Status { get; set; }
+    public WorkerStatus Status { get; set; }
 
     /// <summary>
     /// Opaque deployment version (git SHA, build number) for triage.

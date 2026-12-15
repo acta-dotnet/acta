@@ -2,8 +2,8 @@ namespace Acta;
 
 public static partial class JobStatusExtensions
 {
-    extension(JobStatusCode value)
+    extension(JobStatus value)
     {
-        public bool IsFinished => value is JobStatusCode.Succeeded or JobStatusCode.Failed or JobStatusCode.Cancelled;
+        public bool IsFinished => value is JobStatus.Succeeded or JobStatus.Failed or JobStatus.Cancelled;
     }
 }

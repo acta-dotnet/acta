@@ -116,7 +116,7 @@ State what Acta keeps on the `[Job]`: a permanent job states `EventRecording`, a
 which makes a new job per firing, states `EventRecording` and `JobRetention`. Any value clears the warning.
 
 ```csharp
-[Job("sync-orders", EventRecording = EventRecordingCode.Failures)]
+[Job("sync-orders", EventRecording = EventRecording.Failures)]
 [Schedule("every-5s", "PT5S")]
 public Task Sync(JobContext ctx, CancellationToken ct) => ...;
 ```
@@ -162,7 +162,7 @@ Use a parameterless record for the input: `public sealed record NightlyClose;`.
 
 **`MaxOutstanding` on a permanent definition.** A definition with the default `Permanent` delivery
 fires through one permanent job that holds one occurrence at a time, so its schedules allow exactly 1.
-Drop the argument, or declare `[Job(ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]` under a
+Drop the argument, or declare `[Job(ScheduledDelivery = ScheduledDelivery.PerOccurrence)]` under a
 new job name, since delivery is immutable once deployed.
 
 ## ACTA0126 <a id="acta0126"></a>
@@ -171,7 +171,7 @@ new job name, since delivery is immutable once deployed.
 least one second, and `Continue` or `Pause`.
 
 ```csharp
-[Schedule("hourly", "0 * * * *", ExpireAfter = "1h", ExpireAction = ScheduleExpireActionCode.Continue)]
+[Schedule("hourly", "0 * * * *", ExpireAfter = "1h", ExpireAction = ScheduleExpireAction.Continue)]
 ```
 
 ## ACTA0127 <a id="acta0127"></a>

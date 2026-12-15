@@ -85,11 +85,11 @@ internal sealed class ScheduleEntity : IEntity<int>
     public string ScheduleName { get; init; } = default!;
 
     /// <summary>
-    /// Ownership of this schedule: <see cref="ScheduleOriginCode.Declared"/> (code-owned, reconciled on deploy) or
-    /// <see cref="ScheduleOriginCode.Dynamic"/> (runtime-owned via ISchedules, never modified or orphaned by deploy).
+    /// Ownership of this schedule: <see cref="ScheduleOrigin.Declared"/> (code-owned, reconciled on deploy) or
+    /// <see cref="ScheduleOrigin.Dynamic"/> (runtime-owned via ISchedules, never modified or orphaned by deploy).
     /// </summary>
     [DbColumn("schedule_origin_code", Default = DbDefault.Ten)]
-    public ScheduleOriginCode Origin { get; init; }
+    public ScheduleOrigin Origin { get; init; }
 
     // ---------- Schedule expression (code-owned, refreshed by catalog upsert) ----------
 
@@ -112,13 +112,13 @@ internal sealed class ScheduleEntity : IEntity<int>
     /// time by the source generator and refreshed by catalog upsert.
     /// </summary>
     [DbColumn("expression_kind_code")]
-    public ScheduleExpressionKindCode ExpressionKind { get; init; }
+    public ScheduleExpressionKind ExpressionKind { get; init; }
 
     /// <summary>
     /// MisfireStrategy policy when occurrences are missed during downtime (catch-up once vs. skip).
     /// </summary>
     [DbColumn("misfire_strategy_code")]
-    public MisfireStrategyCode MisfireStrategy { get; init; }
+    public MisfireStrategy MisfireStrategy { get; init; }
 
     /// <summary>
     /// The instant an interval's ticks step from, written at the schedule's first registration and kept across
@@ -144,7 +144,7 @@ internal sealed class ScheduleEntity : IEntity<int>
 
     /// <summary>What a due occurrence does while the schedule is at <see cref="MaxOutstanding"/>: wait or skip.</summary>
     [DbColumn("full_behavior_code")]
-    public ScheduleFullBehaviorCode FullBehavior { get; init; }
+    public ScheduleFullBehavior FullBehavior { get; init; }
 
     /// <summary>
     /// The age past its instant an occurrence may reach before it expires unadmitted, from
@@ -155,7 +155,7 @@ internal sealed class ScheduleEntity : IEntity<int>
 
     /// <summary>What follows an occurrence older than <see cref="ExpireAfterSeconds"/>, skipped either way: the schedule continues or pauses.</summary>
     [DbColumn("expire_action_code")]
-    public ScheduleExpireActionCode? ExpireAction { get; init; }
+    public ScheduleExpireAction? ExpireAction { get; init; }
 
     /// <summary>
     /// The name of the availability calendar the schedule observes, from <c>[Schedule(Availability)]</c>, whatever the
@@ -212,7 +212,7 @@ internal sealed class ScheduleEntity : IEntity<int>
     /// operator decision.
     /// </summary>
     [DbColumn("schedule_status_code")]
-    public ScheduleStatusCode Status { get; set; }
+    public ScheduleStatus Status { get; set; }
 
     /// <summary>
     /// When a timed pause expires. NULL means an indefinite pause (resume is operator-driven) or not

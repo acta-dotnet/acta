@@ -9,7 +9,7 @@ namespace Acta.AspNetCore;
 internal sealed class SaveCalendarDraftRequest : IControlRequest
 {
     /// <summary>The role of the family the draft belongs to.</summary>
-    public CalendarRoleCode Role { get; init; }
+    public CalendarRole Role { get; init; }
 
     /// <summary>The calendar's definition, as a JSON object.</summary>
     public JsonElement Definition { get; init; }
@@ -24,12 +24,7 @@ internal sealed class SaveCalendarDraftRequest : IControlRequest
     /// <summary>Why the operator made this call, recorded on the event the call writes.</summary>
     public string? ReasonMessage { get; init; }
 
-    public SaveCalendarDraftRequest(
-        CalendarRoleCode Role,
-        JsonElement Definition,
-        long? ExpectedLatestVersion,
-        string? ReasonMessage = null
-    )
+    public SaveCalendarDraftRequest(CalendarRole Role, JsonElement Definition, long? ExpectedLatestVersion, string? ReasonMessage = null)
     {
         this.Role = Role;
         this.Definition = Definition;

@@ -10,7 +10,7 @@ public sealed class ListCalendarVersionsItem
     public long Version { get; init; }
 
     /// <summary>The version's status.</summary>
-    public CalendarStatusCode Status { get; init; }
+    public CalendarStatus Status { get; init; }
 
     /// <summary>A hash of the version's definition.</summary>
     public string ContentHash { get; init; }
@@ -26,7 +26,7 @@ public sealed class ListCalendarVersionsItem
 
     public ListCalendarVersionsItem(
         long Version,
-        CalendarStatusCode Status,
+        CalendarStatus Status,
         string ContentHash,
         DateTime CreatedAtUtc,
         DateTime? PublishedAtUtc,

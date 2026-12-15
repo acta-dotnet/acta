@@ -203,7 +203,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var loop = Runtime.RunLoopAsync(loopCts.Token);
         await SpecWaits.UntilAsync(
             async () =>
-                (await Jobs.GetAsync(JobLookup.ById(free.JobId), ct))!.Status == JobStatusCode.Succeeded
+                (await Jobs.GetAsync(JobLookup.ById(free.JobId), ct))!.Status == JobStatus.Succeeded
                 && (await Jobs.GetAsync(JobLookup.ById(kept.JobId), ct))!.ExecutionNumber > 0,
             "The job whose key is free completed and the job whose key is held was claimed.",
             ct
@@ -212,7 +212,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         await loop;
 
         var bounced = (await Jobs.GetAsync(JobLookup.ById(kept.JobId), ct))!;
-        Assert.NotEqual(JobStatusCode.Succeeded, bounced.Status);
+        Assert.NotEqual(JobStatus.Succeeded, bounced.Status);
         Assert.Equal((one, correlation), (bounced.ConcurrencyKey, bounced.CorrelationKey));
         await locks.ReleaseLockAsync(NamespaceId, held.Value, ct);
     }
@@ -239,9 +239,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         await attempt.Ctx.RunWithLockAsync($" {one} ", async () =>
         {
-            var row = Assert.Single(
-                await Db.From<LockEntity>().Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Lock).ToListAsync(ct)
-            );
+            var row = Assert.Single(await Db.From<LockEntity>().Where(l => l.NamespaceId == ns && l.Kind == LockKind.Lock).ToListAsync(ct));
             Assert.Equal(one, row.Key);
             Assert.Null((await locks.AcquireLockAsync(ns, one, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)).Token);
             var free = (await locks.AcquireLockAsync(ns, other, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)).Token;
@@ -249,7 +247,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             Assert.True((await locks.ReleaseLockAsync(ns, free.Value, ct)).Released);
         });
 
-        Assert.Empty(await Db.From<LockEntity>().Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Lock).ToListAsync(ct));
+        Assert.Empty(await Db.From<LockEntity>().Where(l => l.NamespaceId == ns && l.Kind == LockKind.Lock).ToListAsync(ct));
     }
 
     [Fact(DisplayName = "Lock keys of 128 units that differ in the last character are two locks, and one heartbeat renews both")]
@@ -267,7 +265,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Null((await locks.AcquireLockAsync(ns, one, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)).Token);
         Assert.Equal(
             new[] { one, other }.Order(StringComparer.Ordinal),
-            (await Db.From<LockEntity>().Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Lock).ToListAsync(ct))
+            (await Db.From<LockEntity>().Where(l => l.NamespaceId == ns && l.Kind == LockKind.Lock).ToListAsync(ct))
                 .Select(l => l.Key)
                 .Order(StringComparer.Ordinal)
         );

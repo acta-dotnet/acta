@@ -48,7 +48,7 @@ public sealed class ListSchedulesSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         Assert.NotEmpty(seen);
         Assert.All(seen, static s => Assert.NotNull(s.NextOccurrenceAtUtc));
-        Assert.All(seen, static s => Assert.NotEqual(ScheduleStatusCode.Orphaned, s.Status));
+        Assert.All(seen, static s => Assert.NotEqual(ScheduleStatus.Orphaned, s.Status));
         Assert.All(seen, static s => Assert.False(string.IsNullOrEmpty(s.Expression)));
         Assert.All(seen, static s => Assert.True(s.Version >= 0, "the list row must carry the schedule's optimistic-concurrency version"));
         Assert.Equal(seen.Count, seen.Select(static s => s.ScheduleId).Distinct().Count());

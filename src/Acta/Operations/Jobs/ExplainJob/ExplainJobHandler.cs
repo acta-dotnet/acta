@@ -79,7 +79,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
         var stepsHasMore = data.Steps.Count > StepLimit;
         var steps = BuildSteps(stepsHasMore ? [.. data.Steps.Skip(data.Steps.Count - StepLimit)] : data.Steps);
         // A Cancelled job's reason event is its cancel, the only one the read takes for that status.
-        var reason = h.Status == JobStatusCode.Cancelled || FailureExplains(h) ? Reason(h) : null;
+        var reason = h.Status == JobStatus.Cancelled || FailureExplains(h) ? Reason(h) : null;
 
         ExplainJobWait? wait = null;
         ExplainJobLease? lease = null;
@@ -88,18 +88,18 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
 
         switch (status)
         {
-            case JobStatusCode.Suspended:
+            case JobStatus.Suspended:
                 wait = FindWait(data.Checkpoints);
                 switch (wait?.Kind)
                 {
-                    case CheckpointKindCode.Signal:
+                    case CheckpointKind.Signal:
                         headline = wait.DueAtUtc is { } expires
                             ? $"Suspended, waiting for signal \"{wait.Name}\"; times out at {Instant(expires)}."
                             : $"Suspended, waiting for signal \"{wait.Name}\".";
                         actions.Add(Move("raise-signal", $"raise signal \"{wait.Name}\""));
                         actions.Add(Move("cancel", "cancel the job"));
                         break;
-                    case CheckpointKindCode.Child:
+                    case CheckpointKind.Child:
                     {
                         // No raise-signal action: the sys.child latch is framework-owned and the raise
                         // verb rejects that name, so offering it would suggest a move that cannot work.
@@ -115,7 +115,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
                         actions.Add(Move("cancel", "cancel the job if the wait is no longer needed"));
                         break;
                     }
-                    case CheckpointKindCode.Timer:
+                    case CheckpointKind.Timer:
                         headline = wait.DueAtUtc is { } due
                             ? $"Suspended on durable sleep \"{wait.Name}\", {DuePhrase(due, nowUtc)}."
                             : $"Suspended on durable sleep \"{wait.Name}\".";
@@ -130,24 +130,24 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
                 }
                 break;
 
-            case JobStatusCode.Idle when h.DefinitionStatus == DefinitionStatusCode.Retired:
+            case JobStatus.Idle when h.DefinitionStatus == DefinitionStatus.Retired:
                 headline = "Idle, and its definition is retired: nothing fires it until a deploy declares the definition again.";
                 actions.Add(Move("none", "no action needed - that deploy resumes its schedules from then"));
                 break;
 
-            case JobStatusCode.Idle:
+            case JobStatus.Idle:
                 headline = "Idle between firings; its schedules decide the next one.";
                 actions.Add(Move("none", "no action needed - the next due schedule admits a firing"));
                 actions.Add(Move("cancel", "cancel the job to stop its schedules firing it"));
                 break;
 
-            case JobStatusCode.Paused:
+            case JobStatus.Paused:
                 headline = "Paused; it will not run until it is resumed.";
                 actions.Add(Move("resume", "resume the job"));
                 actions.Add(Move("cancel", "cancel the job"));
                 break;
 
-            case JobStatusCode.Ready:
+            case JobStatus.Ready:
                 if (h.NextRunAtUtc is { } next && next > nowUtc)
                 {
                     // A durable sleep re-arms the job Ready at its timer's due instant, so its pending timer names the wait.
@@ -164,7 +164,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
                 }
                 break;
 
-            case JobStatusCode.Executing:
+            case JobStatus.Executing:
                 lease = BuildLease(h, nowUtc, sqlite);
                 if (lease is { Expired: true })
                 {
@@ -182,27 +182,25 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
                 }
                 break;
 
-            case JobStatusCode.Succeeded:
+            case JobStatus.Succeeded:
                 headline = SucceededHeadline(h.OrphanedExecutions ?? 0, h.FailedExecutions ?? 0);
                 actions.Add(Move("inspect-timeline", "inspect the event timeline if needed"));
                 break;
 
-            case JobStatusCode.Failed:
+            case JobStatus.Failed:
                 // The count reaches the budget only when the retries ran out: a handler's own fail or an exception
                 // that is never retried leaves it short, and it then says nothing about how many attempts ran. The
                 // budget is the definition's current one, which an override may have changed since, so the line
                 // states the count the job ran alone.
                 headline =
-                    h.Kind is JobKindCode.Ordinary or JobKindCode.Occurrence
-                    && h.FailureCount > 0
-                    && h.FailureCount >= h.MaxAttemptsEffective
+                    h.Kind is JobKind.Ordinary or JobKind.Occurrence && h.FailureCount > 0 && h.FailureCount >= h.MaxAttemptsEffective
                         ? $"Failed after {h.FailureCount} {(h.FailureCount == 1 ? "attempt" : "attempts")}."
                         : "Failed.";
                 actions.Add(Move("inspect-timeline", "inspect the timeline with 'jobs events'"));
                 actions.Add(Move("restart", "restart the job only after the underlying cause is fixed"));
                 break;
 
-            case JobStatusCode.Cancelled:
+            case JobStatus.Cancelled:
                 headline = "Cancelled.";
                 actions.Add(Move("inspect-timeline", "inspect the timeline with 'jobs events'"));
                 actions.Add(Move("restart", "restart the job only if the cancellation should be reversed"));
@@ -217,11 +215,9 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
         // scheduler's own checkpoint, so this is where an operator learns why the verb was rejected. A per-occurrence
         // root carries one too, but restarts, and its schedule triggers again below capacity.
         if (
-            h.Kind == JobKindCode.Permanent
-            && status != JobStatusCode.Executing
-            && data.Checkpoints.Any(c =>
-                c.CheckpointKind == CheckpointKindCode.Firing && c.CheckpointStatus == CheckpointStatusCode.Pending
-            )
+            h.Kind == JobKind.Permanent
+            && status != JobStatus.Executing
+            && data.Checkpoints.Any(c => c.CheckpointKind == CheckpointKind.Firing && c.CheckpointStatus == CheckpointStatus.Pending)
         )
         {
             headline += " A firing is outstanding: restart and trigger now are rejected until it settles.";
@@ -254,7 +250,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
     /// pause, a running attempt, or a restart that zeroed the count came after it, so the failure explains none of them.
     /// </summary>
     private static bool FailureExplains(ExplainJobHeaderRow h) =>
-        h.Status == JobStatusCode.Failed || (h.Status is JobStatusCode.Ready or JobStatusCode.Idle && h.FailureCount > 0);
+        h.Status == JobStatus.Failed || (h.Status is JobStatus.Ready or JobStatus.Idle && h.FailureCount > 0);
 
     /// <summary>
     /// The reason event's message, else its reason code, followed by its actor, which only a cancel names:
@@ -287,22 +283,16 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
     {
         foreach (var c in checkpoints)
         {
-            if (c.CheckpointKind == CheckpointKindCode.Signal && c.CheckpointStatus == CheckpointStatusCode.Pending)
+            if (c.CheckpointKind == CheckpointKind.Signal && c.CheckpointStatus == CheckpointStatus.Pending)
             {
-                return new ExplainJobWait(CheckpointKindCode.Signal, c.CheckpointName, c.DueAtUtc);
+                return new ExplainJobWait(CheckpointKind.Signal, c.CheckpointName, c.DueAtUtc);
             }
         }
         foreach (var c in checkpoints)
         {
-            if (c.CheckpointKind == CheckpointKindCode.Child && c.CheckpointStatus == CheckpointStatusCode.Pending)
+            if (c.CheckpointKind == CheckpointKind.Child && c.CheckpointStatus == CheckpointStatus.Pending)
             {
-                return new ExplainJobWait(
-                    CheckpointKindCode.Child,
-                    c.ChildName ?? c.CheckpointName,
-                    c.DueAtUtc,
-                    c.ChildJobRef,
-                    c.ChildName
-                );
+                return new ExplainJobWait(CheckpointKind.Child, c.ChildName ?? c.CheckpointName, c.DueAtUtc, c.ChildJobRef, c.ChildName);
             }
         }
         return FindTimer(checkpoints);
@@ -310,9 +300,9 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
 
     /// <summary>The pending timer of a durable sleep, which parks a Suspended job or re-arms a Ready one at its due.</summary>
     private static ExplainJobWait? FindTimer(IReadOnlyList<ExplainJobCheckpointRow> checkpoints) =>
-        checkpoints.FirstOrDefault(c => c.CheckpointKind == CheckpointKindCode.Timer && c.CheckpointStatus == CheckpointStatusCode.Pending)
+        checkpoints.FirstOrDefault(c => c.CheckpointKind == CheckpointKind.Timer && c.CheckpointStatus == CheckpointStatus.Pending)
             is { } timer
-            ? new ExplainJobWait(CheckpointKindCode.Timer, timer.CheckpointName, timer.DueAtUtc)
+            ? new ExplainJobWait(CheckpointKind.Timer, timer.CheckpointName, timer.DueAtUtc)
             : null;
 
     /// <summary>
@@ -341,7 +331,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
         var expired = h.LeaseExpiresAtUtc is { } exp && exp < nowUtc;
         // The recovery pass flips a silent worker to Dead once it passes WorkerDeadAfter; that status is
         // the authoritative staleness signal, so no threshold math is needed here.
-        var stale = h.WorkerStatus == WorkerStatusCode.Dead;
+        var stale = h.WorkerStatus == WorkerStatus.Dead;
 
         string recovery;
         if (expired)
@@ -349,7 +339,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
             var budgetExhausted = h.FailureCount + 1 >= h.MaxAttemptsEffective;
             recovery = (budgetExhausted, h.Kind) switch
             {
-                (true, JobKindCode.Permanent) =>
+                (true, JobKind.Permanent) =>
                     "Recovery should return it to Idle on its next pass, with its firing settled Failed, because the retry budget is exhausted.",
                 (true, _) => "Recovery should mark it Failed on its next pass because the retry budget is exhausted.",
                 _ => "Recovery should return it to Ready on its next pass.",
@@ -385,12 +375,12 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
     private static string StepPhrase(ExplainJobStepRow s) =>
         s.StepStatus switch
         {
-            StepStatusCode.Succeeded => "succeeded and will not rerun",
-            StepStatusCode.Failed => s.FailureMessage is { Length: > 0 } m
+            StepStatus.Succeeded => "succeeded and will not rerun",
+            StepStatus.Failed => s.FailureMessage is { Length: > 0 } m
                 ? $"failed and runs at most once: no retry reruns it, but a restart does, so reconcile before restarting: {m}"
                 : "failed and runs at most once: no retry reruns it, but a restart does, so reconcile before restarting",
-            StepStatusCode.Pending => "has started and has no recorded success",
-            StepStatusCode.Interrupted =>
+            StepStatus.Pending => "has started and has no recorded success",
+            StepStatus.Interrupted =>
                 "was interrupted before its outcome was recorded; it may have run 0 or 1 times - reconcile externally",
             _ => s.StepStatus.Description,
         };
@@ -503,15 +493,15 @@ internal sealed class ExplainJobHeaderRow
     public readonly JobRef JobRef;
     public readonly string JobNamespace;
     public readonly string JobName;
-    public readonly JobKindCode Kind;
-    public readonly JobStatusCode Status;
+    public readonly JobKind Kind;
+    public readonly JobStatus Status;
     public readonly int FailureCount;
     public readonly int MaxAttemptsEffective;
     public readonly DateTime? NextRunAtUtc;
     public readonly int? LeasedByWorkerId;
     public readonly DateTime? LeaseExpiresAtUtc;
     public readonly string? WorkerDeploymentVersion;
-    public readonly WorkerStatusCode? WorkerStatus;
+    public readonly WorkerStatus? WorkerStatus;
     public readonly DateTime? WorkerLastSeenAtUtc;
     public readonly string? LatestReasonMessage;
     public readonly string? LatestReasonActor;
@@ -520,7 +510,7 @@ internal sealed class ExplainJobHeaderRow
     public readonly string? LastExecutedByWorkerVersion;
     public readonly WorkerRef? LeasedByWorkerRef;
     public readonly WorkerRef? LastExecutedByWorkerRef;
-    public readonly DefinitionStatusCode DefinitionStatus;
+    public readonly DefinitionStatus DefinitionStatus;
     public readonly int? FailedExecutions;
     public readonly int? OrphanedExecutions;
 
@@ -529,15 +519,15 @@ internal sealed class ExplainJobHeaderRow
         JobRef JobRef,
         string JobNamespace,
         string JobName,
-        JobKindCode Kind,
-        JobStatusCode Status,
+        JobKind Kind,
+        JobStatus Status,
         int FailureCount,
         int MaxAttemptsEffective,
         DateTime? NextRunAtUtc,
         int? LeasedByWorkerId,
         DateTime? LeaseExpiresAtUtc,
         string? WorkerDeploymentVersion,
-        WorkerStatusCode? WorkerStatus,
+        WorkerStatus? WorkerStatus,
         DateTime? WorkerLastSeenAtUtc,
         string? LatestReasonMessage,
         string? LatestReasonActor,
@@ -546,7 +536,7 @@ internal sealed class ExplainJobHeaderRow
         string? LastExecutedByWorkerVersion,
         WorkerRef? LeasedByWorkerRef,
         WorkerRef? LastExecutedByWorkerRef,
-        DefinitionStatusCode DefinitionStatus,
+        DefinitionStatus DefinitionStatus,
         int? FailedExecutions = null,
         int? OrphanedExecutions = null
     )
@@ -583,10 +573,10 @@ internal sealed class ExplainJobHeaderRow
 internal sealed class ExplainJobStepRow
 {
     public readonly string StepName;
-    public readonly StepStatusCode StepStatus;
+    public readonly StepStatus StepStatus;
     public readonly string? FailureMessage;
 
-    public ExplainJobStepRow(string StepName, StepStatusCode StepStatus, string? FailureMessage)
+    public ExplainJobStepRow(string StepName, StepStatus StepStatus, string? FailureMessage)
     {
         this.StepName = StepName;
         this.StepStatus = StepStatus;
@@ -601,17 +591,17 @@ internal sealed class ExplainJobStepRow
 [DbProjection(ByName = true)]
 internal sealed class ExplainJobCheckpointRow
 {
-    public readonly CheckpointKindCode CheckpointKind;
+    public readonly CheckpointKind CheckpointKind;
     public readonly string CheckpointName;
-    public readonly CheckpointStatusCode? CheckpointStatus;
+    public readonly CheckpointStatus? CheckpointStatus;
     public readonly DateTime? DueAtUtc;
     public readonly JobRef? ChildJobRef;
     public readonly string? ChildName;
 
     public ExplainJobCheckpointRow(
-        CheckpointKindCode CheckpointKind,
+        CheckpointKind CheckpointKind,
         string CheckpointName,
-        CheckpointStatusCode? CheckpointStatus,
+        CheckpointStatus? CheckpointStatus,
         DateTime? DueAtUtc,
         JobRef? ChildJobRef = null,
         string? ChildName = null

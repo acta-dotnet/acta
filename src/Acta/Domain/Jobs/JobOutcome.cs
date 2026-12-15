@@ -12,7 +12,7 @@ namespace Acta;
 /// </summary>
 public class JobOutcome
 {
-    private protected JobOutcome(long jobId, JobRef jobRef, JobStatusCode status, bool timedOut, string? failureMessage = null)
+    private protected JobOutcome(long jobId, JobRef jobRef, JobStatus status, bool timedOut, string? failureMessage = null)
     {
         JobId = jobId;
         JobRef = jobRef;
@@ -29,7 +29,7 @@ public class JobOutcome
     /// </summary>
     public JobRef JobRef { get; }
 
-    public JobStatusCode Status { get; }
+    public JobStatus Status { get; }
 
     /// <summary>
     /// True when the wait ended before the job did, which an unbounded child wait never does; read it before
@@ -45,7 +45,7 @@ public class JobOutcome
     public string? FailureMessage { get; }
 
     /// <summary>True when the job landed <c>Succeeded</c> before the wait ended.</summary>
-    public bool Succeeded => !TimedOut && Status == JobStatusCode.Succeeded;
+    public bool Succeeded => !TimedOut && Status == JobStatus.Succeeded;
 
     /// <summary>
     /// No-op when <see cref="Succeeded"/>; throws <see cref="JobFailedException"/> on <c>Failed</c>/<c>Cancelled</c>
@@ -66,13 +66,13 @@ public class JobOutcome
         throw new JobFailedException(JobId, JobRef, Status, FailureMessage);
     }
 
-    internal static JobOutcome Landed(long jobId, JobRef jobRef, JobStatusCode status, string? failureMessage = null) =>
+    internal static JobOutcome Landed(long jobId, JobRef jobRef, JobStatus status, string? failureMessage = null) =>
         new(jobId, jobRef, LandedStatus(status), timedOut: false, failureMessage);
 
-    internal static JobOutcome Expired(long jobId, JobRef jobRef, JobStatusCode status) => new(jobId, jobRef, status, timedOut: true);
+    internal static JobOutcome Expired(long jobId, JobRef jobRef, JobStatus status) => new(jobId, jobRef, status, timedOut: true);
 
-    private protected static JobStatusCode LandedStatus(JobStatusCode status) =>
-        status is JobStatusCode.Succeeded or JobStatusCode.Cancelled ? status : JobStatusCode.Failed;
+    private protected static JobStatus LandedStatus(JobStatus status) =>
+        status is JobStatus.Succeeded or JobStatus.Cancelled ? status : JobStatus.Failed;
 }
 
 /// <summary>
@@ -92,7 +92,7 @@ public sealed class JobOutcome<TResult> : JobOutcome
     private JobOutcome(
         long jobId,
         JobRef jobRef,
-        JobStatusCode status,
+        JobStatus status,
         bool timedOut,
         bool hasValue,
         TResult? value,
@@ -139,15 +139,15 @@ public sealed class JobOutcome<TResult> : JobOutcome
     }
 
     internal static JobOutcome<TResult> Landed(long jobId, JobRef jobRef, TResult value) =>
-        new(jobId, jobRef, JobStatusCode.Succeeded, timedOut: false, hasValue: true, value);
+        new(jobId, jobRef, JobStatus.Succeeded, timedOut: false, hasValue: true, value);
 
     /// <summary>A success that stored no result, naming the job as <see cref="ValueOrThrow"/> reports it.</summary>
     internal static JobOutcome<TResult> Empty(long jobId, JobRef jobRef, string jobName) =>
-        new(jobId, jobRef, JobStatusCode.Succeeded, timedOut: false, hasValue: false, value: default, jobName);
+        new(jobId, jobRef, JobStatus.Succeeded, timedOut: false, hasValue: false, value: default, jobName);
 
-    internal static new JobOutcome<TResult> Landed(long jobId, JobRef jobRef, JobStatusCode status, string? failureMessage = null) =>
+    internal static new JobOutcome<TResult> Landed(long jobId, JobRef jobRef, JobStatus status, string? failureMessage = null) =>
         new(jobId, jobRef, LandedStatus(status), timedOut: false, hasValue: false, value: default, failureMessage: failureMessage);
 
-    internal static new JobOutcome<TResult> Expired(long jobId, JobRef jobRef, JobStatusCode status) =>
+    internal static new JobOutcome<TResult> Expired(long jobId, JobRef jobRef, JobStatus status) =>
         new(jobId, jobRef, status, timedOut: true, hasValue: false, value: default);
 }

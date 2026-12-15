@@ -46,13 +46,13 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
         await RegisterAsync(defId, jobName, [Slot("only", secondCursor) with { Expression = "*/10 * * * *" }], ct);
 
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Executing, slot.Status);
+        Assert.Equal(JobStatus.Executing, slot.Status);
 
         // The lease has to survive: the heartbeat treats its returned id set as authoritative and
         // cancels any running attempt missing from it, so clearing the lease here strands the body.
         var runtime = Assert.Single(await Db.From<JobStateEntity>().Where(r => r.Id == slotId).ToListAsync(ct));
         Assert.NotNull(runtime.LeasedByWorkerId);
-        Assert.Equal(JobStatusCode.Executing, runtime.Status);
+        Assert.Equal(JobStatus.Executing, runtime.Status);
 
         // The retime still lands, on the row that carries it: admission reads the cursor from the schedule, so
         // skipping the slot does not lose the new cadence.
@@ -79,7 +79,7 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
         await RegisterAsync(defId, jobName, [Slot("only", secondCursor) with { Expression = "*/10 * * * *" }], ct);
 
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
         Assert.Equal(secondCursor, Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).NextOccurrenceAtUtc);
     }
@@ -115,7 +115,7 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
         var ct = TestContext.Current.CancellationToken;
         var cursor = FloorSeconds(DateTime.UtcNow.AddHours(6));
 
-        foreach (var finished in new[] { JobStatusCode.Succeeded, JobStatusCode.Failed, JobStatusCode.Cancelled })
+        foreach (var finished in new[] { JobStatus.Succeeded, JobStatus.Failed, JobStatus.Cancelled })
         {
             var jobName = $"reregister-finished-{Guid.NewGuid():N}";
             var defId = await CreateDefinitionAsync(jobName, ct);
@@ -179,12 +179,12 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
             var defId = await CreateDefinitionAsync(jobName, ct);
             await RegisterAsync(defId, jobName, [Slot("only", due)], ct);
             var slotId = await SlotIdAsync(jobName, ct);
-            await SetRuntimeAsync(slotId, suspended ? JobStatusCode.Suspended : JobStatusCode.Ready, suspended ? null : wake, ct);
+            await SetRuntimeAsync(slotId, suspended ? JobStatus.Suspended : JobStatus.Ready, suspended ? null : wake, ct);
 
             await PlanAndRegisterAsync(defId, jobName, Cron5, description: null, now, ct);
 
             var slot = await ReadJobAsync(slotId, ct);
-            Assert.Equal(suspended ? JobStatusCode.Suspended : JobStatusCode.Ready, slot.Status);
+            Assert.Equal(suspended ? JobStatus.Suspended : JobStatus.Ready, slot.Status);
             Assert.Equal(suspended ? null : wake, slot.NextRunAtUtc);
             var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
             Assert.Equal(due, schedule.NextOccurrenceAtUtc);
@@ -246,7 +246,7 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
         var ct = TestContext.Current.CancellationToken;
         var cursor = FloorSeconds(DateTime.UtcNow).AddHours(6);
         var jobName = $"reregister-orphan-{Guid.NewGuid():N}";
-        var defId = await CreateDefinitionAsync(jobName, ct, EventRecordingCode.Failures);
+        var defId = await CreateDefinitionAsync(jobName, ct, EventRecording.Failures);
         await RegisterAsync(defId, jobName, [Slot("kept", cursor), Slot("dropped", cursor)], ct);
         var slotId = await SlotIdAsync(jobName, ct);
 
@@ -262,7 +262,7 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
         // Back with the timing it had: its cursor starts over, which is a retime.
         Assert.Equal("dropped", EventDetail(await ReadSingleEventAsync(slotId, EventCode.ScheduleRetimed, ct), "schedule"));
         var schedules = await Db.From<ScheduleEntity>().Where(s => s.JobId == slotId).ToListAsync(ct);
-        Assert.Equal(ScheduleStatusCode.Active, Assert.Single(schedules, s => s.ScheduleName == "dropped").Status);
+        Assert.Equal(ScheduleStatus.Active, Assert.Single(schedules, s => s.ScheduleName == "dropped").Status);
     }
 
     [Fact(DisplayName = "A slot input with a format and no bytes registers and re-registers as a zero-length input, not NULL")]
@@ -287,7 +287,7 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
                 DefinitionId: defId,
                 InputFormatId: input.Format.Id,
                 Input: input.Data,
-                ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                ScheduledDelivery: ScheduledDelivery.Permanent,
                 Schedules: [Slot("only", cursor)]
             );
 
@@ -350,7 +350,7 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
                 DefinitionId: defId,
                 InputFormatId: JobPayloadFormat.Json.Id,
                 Input: System.Text.Encoding.UTF8.GetBytes(json),
-                ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                ScheduledDelivery: ScheduledDelivery.Permanent,
                 Schedules: [Slot("only", cursor)]
             );
 
@@ -371,17 +371,13 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, leased_by_worker_id = @p_worker, "
                 + "lease_expires_at_utc = @p_expires WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Executing),
+            ("@p_status", (byte)JobStatus.Executing),
             ("@p_worker", 1),
             ("@p_expires", leaseExpiresAtUtc),
             ("@p_id", jobId)
         );
 
-    private async Task<int> CreateDefinitionAsync(
-        string jobName,
-        CancellationToken ct,
-        EventRecordingCode recording = EventRecordingCode.Audit
-    )
+    private async Task<int> CreateDefinitionAsync(string jobName, CancellationToken ct, EventRecording recording = EventRecording.Audit)
     {
         var map = await DefinitionTestOps.RegisterAsync(Services, TestNamespaceId, [Def(jobName) with { EventRecording = recording }], ct);
         return map[jobName];
@@ -399,7 +395,7 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Schedules: schedules
         );
         return await ScheduleTestOps.RegisterAsync(Services, [definition], ct);
@@ -421,16 +417,7 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
         var storedForDef = stored.Where(s => s.DefinitionId == defId).ToDictionary(s => s.ScheduleName, s => s, StringComparer.Ordinal);
         var declared = new[]
         {
-            new ScheduleDescriptor(
-                jobName,
-                "only",
-                expression,
-                null,
-                MisfireStrategyCode.Skip,
-                ScheduleExpressionKindCode.Cron,
-                description,
-                []
-            ),
+            new ScheduleDescriptor(jobName, "only", expression, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, description, []),
         };
         await RegisterAsync(
             defId,
@@ -440,7 +427,7 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
         );
     }
 
-    private Task SetRuntimeAsync(long slotId, JobStatusCode status, DateTime? nextRunAtUtc, CancellationToken ct) =>
+    private Task SetRuntimeAsync(long slotId, JobStatus status, DateTime? nextRunAtUtc, CancellationToken ct) =>
         Db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, next_run_at_utc = @p_next WHERE job_id = @p_id",
             ct,
@@ -451,8 +438,8 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
 
     private Task<long> SlotIdAsync(string jobName, CancellationToken ct) => ScheduleTestOps.SlotIdAsync(Db, TestNamespace, jobName, ct);
 
-    private static SlotSchedule Slot(string name, DateTime cursor, MisfireStrategyCode misfire = MisfireStrategyCode.Skip) =>
-        new(name, Cron5, null, misfire, ScheduleExpressionKindCode.Cron, null, cursor);
+    private static SlotSchedule Slot(string name, DateTime cursor, MisfireStrategy misfire = MisfireStrategy.Skip) =>
+        new(name, Cron5, null, misfire, ScheduleExpressionKind.Cron, null, cursor);
 
     private static JobDescriptor Def(string name) =>
         new(
@@ -463,12 +450,12 @@ public sealed class RegisterSchedulesSpec : ActaRuntimeTestBase<ConformanceFixtu
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

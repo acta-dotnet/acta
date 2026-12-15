@@ -13,12 +13,12 @@ public sealed class RaiseJobSignalResponse : IJobControlResponse
     public ControlAction Action { get; init; }
 
     /// <summary>The job's status after the call; null when the job was not found.</summary>
-    public JobStatusCode? Status { get; init; }
+    public JobStatus? Status { get; init; }
 
     /// <summary>Why a rejected raise was rejected: job-finished, wait-expired, or value-differs; null otherwise.</summary>
     public string? Reason { get; init; }
 
-    public RaiseJobSignalResponse(long JobId, ControlAction Action, JobStatusCode? Status, string? Reason = null)
+    public RaiseJobSignalResponse(long JobId, ControlAction Action, JobStatus? Status, string? Reason = null)
     {
         this.JobId = JobId;
         this.Action = Action;

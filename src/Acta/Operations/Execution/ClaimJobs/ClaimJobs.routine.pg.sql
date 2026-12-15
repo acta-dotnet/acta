@@ -40,18 +40,18 @@ AS $$
             /* One constant array key per band: the scan seeks each band without an InitPlan, leaves it at its first
                row not yet due, and still returns index order, so the ORDER BY needs no sort. */
             AND r.job_priority_code = ANY (ARRAY[
-                100 /* JobPriorityCode.Realtime */,
-                90 /* JobPriorityCode.Critical */,
-                70 /* JobPriorityCode.High */,
-                50 /* JobPriorityCode.Normal */,
-                10 /* JobPriorityCode.Bulk */
+                100 /* JobPriority.Realtime */,
+                90 /* JobPriority.Critical */,
+                70 /* JobPriority.High */,
+                50 /* JobPriority.Normal */,
+                10 /* JobPriority.Bulk */
             ]::SMALLINT[])
             /* The watermark's band ends the scan: the claim before this one never reached a band below it
                (docs/sql-internals.md, "Claim watermark"). NULL seeks every band. */
             AND r.job_priority_code >= COALESCE(p_claim_from_priority, 0)
             /* ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
                AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
-            AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+            AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
             AND r.next_run_at_utc IS NOT NULL
             AND r.next_run_at_utc <= now()
             /* The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
@@ -78,7 +78,7 @@ AS $$
     updated AS (
         UPDATE {{schema}}.jobs_state r
         SET
-            job_status_code = 50 /* JobStatusCode.Executing */,
+            job_status_code = 50 /* JobStatus.Executing */,
             execution_number = r.execution_number + 1,
             leased_by_worker_id = p_leased_by_worker_id,
             lease_expires_at_utc = now() + (p_lease_ttl_seconds * INTERVAL '1 second'),
@@ -162,7 +162,7 @@ AS $$
                 WHERE
                     r.namespace_id = p_namespace_id
                     AND r.job_priority_code = band.job_priority_code
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     /* Excluded rows are invisible to this worker's horizon too: a horizon at or before now
                        is what tells the caller to retry at the anti-spin floor, so counting rows this

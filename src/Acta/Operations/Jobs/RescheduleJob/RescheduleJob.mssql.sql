@@ -11,7 +11,7 @@ BEGIN TRY
         @from_status TINYINT, @namespace_id INT,
         @lineage_root_job_id BIGINT, @definition_id INT, @tenant_id INT, @execution_number BIGINT,
         @version BIGINT, @kind TINYINT;
-    DECLARE @lane_id BIGINT, @lane_position BIGINT, @to_status TINYINT = 10 /* JobStatusCode.Ready */, @fires BIT = 0;
+    DECLARE @lane_id BIGINT, @lane_position BIGINT, @to_status TINYINT = 10 /* JobStatus.Ready */, @fires BIT = 0;
     DECLARE @lock_result INT, @lock_resource NVARCHAR(255);
 
     /* Lock order: a slot's schedule lock, the lane, then the job's rows (docs/sql-internals.md, "Schedule lock" and
@@ -19,7 +19,7 @@ BEGIN TRY
        change, so the unlocked reads that find them are safe. */
     SELECT @lock_resource = N'{{schema}}.schedules.' + CAST(j.namespace_id AS NVARCHAR(12))
     FROM {{schema}}.jobs j
-    WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
+    WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKind.Permanent */;
 
     IF @lock_resource IS NOT NULL
         BEGIN
@@ -74,12 +74,12 @@ BEGIN TRY
     -- Idle applies to a permanent slot alone.
     IF
         @from_status NOT IN (
-            30 /* JobStatusCode.Paused */,
-            20 /* JobStatusCode.Suspended */,
-            10 /* JobStatusCode.Ready */,
-            15 /* JobStatusCode.Blocked */
+            30 /* JobStatus.Paused */,
+            20 /* JobStatus.Suspended */,
+            10 /* JobStatus.Ready */,
+            15 /* JobStatus.Blocked */
         )
-        AND NOT (@from_status = 40 /* JobStatusCode.Idle */ AND @kind = 20 /* JobKindCode.Permanent */)
+        AND NOT (@from_status = 40 /* JobStatus.Idle */ AND @kind = 20 /* JobKind.Permanent */)
         BEGIN
 
             SELECT
@@ -91,10 +91,10 @@ BEGIN TRY
 
     -- A retired definition's slot is inert: no manual firing until a build that carries the definition starts.
     IF
-        @kind = 20 /* JobKindCode.Permanent */
+        @kind = 20 /* JobKind.Permanent */
         AND EXISTS (
             SELECT 1 FROM {{schema}}.definitions d
-            WHERE d.definition_id = @definition_id AND d.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+            WHERE d.definition_id = @definition_id AND d.definition_status_code = 240 /* DefinitionStatus.Retired */
         )
         BEGIN
 
@@ -108,13 +108,13 @@ BEGIN TRY
     -- An Idle or Paused permanent slot with no firing outstanding takes a manual firing at the instant; a slot
     -- mid-firing moves its instant like any waiting job.
     IF
-        @kind = 20 /* JobKindCode.Permanent */
-        AND @from_status IN (40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */)
+        @kind = 20 /* JobKind.Permanent */
+        AND @from_status IN (40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */)
         AND NOT EXISTS (
             SELECT 1
             FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
-            WHERE cp.job_id = @p_job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+            WHERE cp.job_id = @p_job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+                AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
         )
         SET @fires = 1;
 
@@ -125,7 +125,7 @@ BEGIN TRY
         AND NOT EXISTS (
             SELECT 1
             FROM {{schema}}.namespaces n
-            WHERE n.namespace_id = @namespace_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+            WHERE n.namespace_id = @namespace_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
         )
         BEGIN
 
@@ -147,24 +147,24 @@ BEGIN TRY
                 o.lane_id = @lane_id
                 AND o.lane_id IS NOT NULL
                 AND o.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
                 AND o.job_id <> @p_job_id
                 AND (
                     o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
                     OR (
                         @from_status NOT IN (
-                            10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */
+                            10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */
                         )
                         AND o.lane_position < @lane_position
                     )
                 )
         )
-        SET @to_status = 15 /* JobStatusCode.Blocked */;
+        SET @to_status = 15 /* JobStatus.Blocked */;
 
     -- A null instant is now; a manual firing starts with a fresh failure budget.
     UPDATE {{schema}}.jobs_state
@@ -183,7 +183,7 @@ BEGIN TRY
         BEGIN
             UPDATE cp
             SET
-                checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
+                checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
                 value_format_id = 1 /* JobPayloadFormat.Json */,
                 value = CAST(CAST(@p_envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)),
                 execution_number = NULL,
@@ -192,7 +192,7 @@ BEGIN TRY
             FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
             WHERE
                 cp.job_id = @p_job_id
-                AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+                AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
                 AND cp.checkpoint_name = 'sys.firing';
 
             IF @@ROWCOUNT = 0
@@ -200,7 +200,7 @@ BEGIN TRY
                     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
                     value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
                 VALUES (
-                    @p_job_id, 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
+                    @p_job_id, 60 /* CheckpointKind.Firing */, 'sys.firing', 10 /* CheckpointStatus.Pending */,
                     1 /* JobPayloadFormat.Json */, CAST(CAST(@p_envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)), NULL, @now, @now, 0);
         END;
 
@@ -213,7 +213,7 @@ BEGIN TRY
     )
     VALUES (
         18 /* EventCode.JobRescheduled */, @now, @namespace_id,
-        4 /* EntityCode.Job */, @p_job_id,
+        4 /* EntityKind.Job */, @p_job_id,
         @definition_id, @tenant_id, @lineage_root_job_id,
         @execution_number,
         @p_event_message, @p_actor, @p_details_format_id, @p_details

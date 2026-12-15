@@ -35,12 +35,12 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         var pauseExit = await runner.RunAsync(Parse($"pause {enqueued.JobRef} --reason hold"), ct);
         Assert.Equal(0, pauseExit);
-        Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Paused, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
         Assert.Contains("status: paused", output.ToString());
 
         var resumeExit = await runner.RunAsync(Parse($"resume {enqueued.JobRef}"), ct);
         Assert.Equal(0, resumeExit);
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
     [Fact(DisplayName = "Cancel and restart verbs map to IJobs and apply the transitions")]
@@ -51,10 +51,10 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var runner = CreateRunner(out _);
 
         Assert.Equal(0, await runner.RunAsync(Parse($"cancel {enqueued.JobRef} --reason done"), ct));
-        Assert.Equal(JobStatusCode.Cancelled, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Cancelled, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         Assert.Equal(0, await runner.RunAsync(Parse($"restart {enqueued.JobRef}"), ct));
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
     [Fact(DisplayName = "Exit codes follow action bands: illegal move exits one, missing job exits two")]
@@ -79,11 +79,11 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var runner = CreateRunner(out _);
 
         Assert.Equal(0, await runner.RunAsync(Parse($"pause {byId.JobId} --ns {TestNamespace}"), ct));
-        Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(byKey, ct))?.Status);
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(byId, ct))?.Status);
+        Assert.Equal(JobStatus.Paused, (await Jobs.GetStatusAsync(byKey, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(byId, ct))?.Status);
 
         Assert.Equal(64, await runner.RunAsync(Parse($"cancel id:{byId.JobId}"), ct));
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(byId, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(byId, ct))?.Status);
     }
 
     [Fact(DisplayName = "Signal verb maps to IJobs and applies on a live job")]
@@ -121,7 +121,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var runner = CreateRunner(out _);
 
         Assert.Equal(0, await runner.RunAsync(Parse($"pause {key} --ns {TestNamespace}"), ct));
-        Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Paused, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
     [Fact(DisplayName = "Debug claims only the targeted id, runs it in-process to Succeeded, and result surfaces the payload")]
@@ -134,7 +134,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var exit = await runner.RunAsync(Parse($"debug {enqueued.JobRef}"), ct);
 
         Assert.Equal(0, exit);
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
         Assert.Contains("run: completed", output.ToString());
 
         // The result verb surfaces the handler's payload: AddNumbers(2, 3) produced Sum = 5. A read takes the id.
@@ -157,7 +157,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var text = output.ToString();
         Assert.Contains("run: completed", text);
         Assert.Contains($"job: {finished.JobRef}", text);
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(finished, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(finished, ct))?.Status);
         Assert.Equal("ops-alice", (await ReadSingleEventAsync(finished.JobId, EventCode.JobRestarted, ct)).Actor);
     }
 
@@ -176,8 +176,8 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var text = output.ToString();
         Assert.Contains($"job {finished.JobRef} is blocked behind its lane's head", text);
         Assert.DoesNotContain("run:", text);
-        Assert.Equal(JobStatusCode.Blocked, (await Jobs.GetStatusAsync(finished, ct))?.Status);
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(follower, ct))?.Status);
+        Assert.Equal(JobStatus.Blocked, (await Jobs.GetStatusAsync(finished, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(follower, ct))?.Status);
     }
 
     [Fact(DisplayName = "Debug retries a transient row-lock skip while the job stays Ready and due")]
@@ -211,7 +211,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         Assert.Equal(0, await debug);
         Assert.Contains("run: completed", output.ToString());
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
     [Fact(DisplayName = "Debug stops at once without retrying when a Ready job is not yet due")]
@@ -232,7 +232,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(1, exit);
         Assert.Contains("was not claimable", output.ToString());
         Assert.Equal(1, Volatile.Read(ref reads));
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
     [Fact(DisplayName = "Debug exits one when the attempt fails, for a retry or for good, and zero when the retry succeeds")]
@@ -258,7 +258,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var stub = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-throw-not-implemented"), ct);
         var forGood = CreateRunner(out _);
         Assert.Equal(1, await forGood.RunAsync(Parse($"debug {stub.JobRef}"), ct));
-        Assert.Equal(JobStatusCode.Failed, (await Jobs.GetStatusAsync(stub, ct))?.Status);
+        Assert.Equal(JobStatus.Failed, (await Jobs.GetStatusAsync(stub, ct))?.Status);
     }
 
     [Fact(DisplayName = "Debug refuses a job whose namespace this process runs no worker for, and leaves it Ready")]
@@ -280,7 +280,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         Assert.Equal(1, exit);
         Assert.Equal($"no worker for namespace '{TestNamespace}' is registered in this process.", output.ToString().TrimEnd());
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
     [Fact(DisplayName = "Events verb prints the job timeline after a run")]

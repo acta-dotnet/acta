@@ -28,5 +28,5 @@ INNER JOIN {{schema}}.schedules_state st ON st.schedule_id = t.schedule_id
 LEFT JOIN {{schema}}.tenants ten ON ten.tenant_id = t.tenant_id
 WHERE
     n.namespace_name = @p_namespace_name
-    AND t.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-    AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */;
+    AND t.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+    AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */;

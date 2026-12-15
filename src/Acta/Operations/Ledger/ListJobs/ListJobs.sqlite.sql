@@ -45,7 +45,7 @@ WHERE
             SELECT 1
             FROM {{schema}}.tags t
             WHERE
-                t.entity_code = 4 /* EntityCode.Job */ AND t.entity_id = j.job_id
+                t.entity_code = 4 /* EntityKind.Job */ AND t.entity_id = j.job_id
                 AND t.tag_name = JSON_EXTRACT(f.value, '$.tag_name')
                 AND (
                     JSON_EXTRACT(f.value, '$.tag_value_search') IS NULL
@@ -55,8 +55,8 @@ WHERE
     ))
     AND (
         @p_finished IS NULL
-        OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
-        OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
+        OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
+        OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
     )
     AND (@p_lane_filter IS NULL OR r.lane_id IN (SELECT l.lane_id FROM {{schema}}.lanes l WHERE l.lane_name = @p_lane_filter))
     AND (@p_job_kind_code IS NULL OR j.job_kind_code = @p_job_kind_code)
@@ -94,7 +94,7 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
                 SELECT 1
                 FROM {{schema}}.tags t
                 WHERE
-                    t.entity_code = 4 /* EntityCode.Job */ AND t.entity_id = j.job_id
+                    t.entity_code = 4 /* EntityKind.Job */ AND t.entity_id = j.job_id
                     AND t.tag_name = JSON_EXTRACT(f.value, '$.tag_name')
                     AND (
                         JSON_EXTRACT(f.value, '$.tag_value_search') IS NULL
@@ -104,8 +104,8 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
         ))
         AND (
             @p_finished IS NULL
-            OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
-            OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
+            OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
+            OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
         )
         AND (@p_lane_filter IS NULL OR r.lane_id IN (SELECT l.lane_id FROM {{schema}}.lanes l WHERE l.lane_name = @p_lane_filter))
         AND (@p_job_kind_code IS NULL OR j.job_kind_code = @p_job_kind_code)

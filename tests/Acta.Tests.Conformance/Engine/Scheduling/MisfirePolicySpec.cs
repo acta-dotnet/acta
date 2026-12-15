@@ -19,30 +19,30 @@ public sealed class MisfirePolicyManifest : IJobManifest
         new(
             "default",
             [
-                Descriptor(BacklogSlotJobName, ScheduledDeliveryCode.Permanent, 1, null, ScheduleExpireActionCode.Unspecified),
-                Descriptor(BacklogRootsJobName, ScheduledDeliveryCode.PerOccurrence, 2, null, ScheduleExpireActionCode.Unspecified),
-                Descriptor(ExpireContinueJobName, ScheduledDeliveryCode.Permanent, 1, 120, ScheduleExpireActionCode.Continue),
-                Descriptor(ExpirePauseJobName, ScheduledDeliveryCode.Permanent, 1, 120, ScheduleExpireActionCode.Pause),
+                Descriptor(BacklogSlotJobName, ScheduledDelivery.Permanent, 1, null, ScheduleExpireAction.Unspecified),
+                Descriptor(BacklogRootsJobName, ScheduledDelivery.PerOccurrence, 2, null, ScheduleExpireAction.Unspecified),
+                Descriptor(ExpireContinueJobName, ScheduledDelivery.Permanent, 1, 120, ScheduleExpireAction.Continue),
+                Descriptor(ExpirePauseJobName, ScheduledDelivery.Permanent, 1, 120, ScheduleExpireAction.Pause),
                 Descriptor(
                     BacklogSecondsJobName,
-                    ScheduledDeliveryCode.Permanent,
+                    ScheduledDelivery.Permanent,
                     1,
                     null,
-                    ScheduleExpireActionCode.Unspecified,
+                    ScheduleExpireAction.Unspecified,
                     "* * * * * *",
-                    MisfireStrategyCode.CatchUpLatest
+                    MisfireStrategy.CatchUpLatest
                 ),
             ]
         );
 
     private static JobDescriptor Descriptor(
         string jobName,
-        ScheduledDeliveryCode delivery,
+        ScheduledDelivery delivery,
         int maxOutstanding,
         int? expireAfterSeconds,
-        ScheduleExpireActionCode expireAction,
+        ScheduleExpireAction expireAction,
         string expression = "* * * * *",
-        MisfireStrategyCode misfire = MisfireStrategyCode.CatchUpAll
+        MisfireStrategy misfire = MisfireStrategy.CatchUpAll
     ) =>
         new(
             JobName: jobName,
@@ -52,11 +52,11 @@ public sealed class MisfirePolicyManifest : IJobManifest
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
             ScheduledDelivery: delivery,
             Invoker: static async (_, _, ctx, ct) =>
             {
@@ -75,11 +75,11 @@ public sealed class MisfirePolicyManifest : IJobManifest
                     Expression: expression,
                     TimeZoneId: null,
                     MisfireStrategy: misfire,
-                    ExpressionKind: ScheduleExpressionKindCode.Cron,
+                    ExpressionKind: ScheduleExpressionKind.Cron,
                     Description: null,
                     Environments: [],
                     MaxOutstanding: maxOutstanding,
-                    FullBehavior: ScheduleFullBehaviorCode.Wait,
+                    FullBehavior: ScheduleFullBehavior.Wait,
                     ExpireAfterSeconds: expireAfterSeconds,
                     ExpireAction: expireAction
                 ),
@@ -130,7 +130,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
         for (var i = 0; i < 3; i++)
         {
             await Runtime.AdmitOnceAsync(TestNamespace, ct);
-            Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+            Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
             Assert.Equal(first.AddMinutes(i), (await OccurrenceAsync(slotId, ct)));
             // The rest of the backlog is due at once, as of this pass, so the next pass comes straight back, finds the
             // slot busy, and parks the schedule until the firing settles; after the last missed occurrence the next one
@@ -141,17 +141,17 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
             var parked = await Runtime.AdmitOnceAsync(TestNamespace, ct);
             Assert.Equal((0, 0), (parked.Admitted, parked.Stale));
             Assert.Equal(
-                i < 2 ? ScheduleEvaluationStatusCode.WaitingForCapacity : ScheduleEvaluationStatusCode.Scheduled,
+                i < 2 ? ScheduleEvaluationStatus.WaitingForCapacity : ScheduleEvaluationStatus.Scheduled,
                 Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).EvaluationStatus
             );
             Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
         }
 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Assert.Equal(first.AddMinutes(3), schedule.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, schedule.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, schedule.EvaluationStatus);
         Assert.Equal(3, await CountEventsAsync(slotId, EventCode.ScheduleAdmitted, ct));
     }
 
@@ -176,7 +176,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         Assert.Equal(2, (await RootsAsync(schedule.Id, ct)).Count);
         Assert.Equal(
-            ScheduleEvaluationStatusCode.WaitingForCapacity,
+            ScheduleEvaluationStatus.WaitingForCapacity,
             (await ScheduleAsync(MisfirePolicyManifest.BacklogRootsJobName, ct)).State.EvaluationStatus
         );
 
@@ -202,13 +202,13 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
 
         // Six occurrences were due; the four older than two minutes expired and the first fresh one fired.
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(first.AddMinutes(4), await OccurrenceAsync(slotId, ct));
         var expired = Assert.Single(await ExpiredEventsAsync(slotId, ct));
         Assert.Equal(Iso(first), EventDetail(expired, "from"));
         Assert.Equal(Iso(first.AddMinutes(3)), EventDetail(expired, "through"));
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Active, schedule.Status);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
         Assert.Equal(first.AddMinutes(5), schedule.NextOccurrenceAtUtc);
     }
 
@@ -227,7 +227,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         Assert.Equal(first.AddMinutes(4), await OccurrenceAsync(slotId, ct));
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         Assert.Equal("Paused by the expiration policy: an occurrence expired unadmitted.", schedule.PauseMessage);
         Assert.Null(schedule.NextEvaluationAtUtc);
         Assert.Equal("expired", EventDetail(await ReadSingleEventAsync(slotId, EventCode.SchedulePaused, ct), "reason"));
@@ -243,7 +243,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(first.AddMinutes(8), await OccurrenceAsync(slotId, ct));
         Assert.Equal(2, (await ExpiredEventsAsync(slotId, ct)).Count);
         schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Active, schedule.Status);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
         Assert.Equal(1, await CountEventsAsync(slotId, EventCode.SchedulePaused, ct));
     }
 
@@ -261,7 +261,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         (_, state) = await ScheduleAsync(MisfirePolicyManifest.BacklogRootsJobName, ct);
-        Assert.Equal(ScheduleEvaluationStatusCode.WaitingForCapacity, state.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.WaitingForCapacity, state.EvaluationStatus);
         Assert.Null(state.NextEvaluationAtUtc);
 
         // The deploy an owner makes because work is stuck: the same timing, and an expiry that pauses after a minute.
@@ -273,7 +273,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
                     DefinitionId: schedule.DefinitionId,
                     InputFormatId: 0,
                     Input: ReadOnlyMemory<byte>.Empty,
-                    ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+                    ScheduledDelivery: ScheduledDelivery.PerOccurrence,
                     Schedules:
                     [
                         new SlotSchedule(
@@ -288,7 +288,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
                             schedule.MaxOutstanding,
                             schedule.FullBehavior,
                             ExpireAfterSeconds: 60,
-                            ExpireAction: ScheduleExpireActionCode.Pause
+                            ExpireAction: ScheduleExpireAction.Pause
                         ),
                     ]
                 ),
@@ -301,7 +301,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
 
         (schedule, state) = await ScheduleAsync(MisfirePolicyManifest.BacklogRootsJobName, ct);
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         Assert.Equal("Paused by the expiration policy: an occurrence expired unadmitted.", schedule.PauseMessage);
         Assert.Equal(2, state.OutstandingCount);
         Assert.Equal(2, (await RootsAsync(schedule.Id, ct)).Count);
@@ -319,13 +319,13 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(latest, await OccurrenceAsync(slotId, ct));
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Assert.Equal(latest.AddSeconds(1), schedule.NextOccurrenceAtUtc);
         var skipped = Assert.Single(
             await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == slotId && e.EventCode == EventCode.ScheduleSkipped)
+                .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == slotId && e.EventCode == EventCode.ScheduleSkipped)
                 .ToListAsync(ct)
         );
         Assert.Equal(Iso(first), EventDetail(skipped, "from"));
@@ -357,7 +357,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
     private async Task<DateTime> OccurrenceAsync(long jobId, CancellationToken ct)
     {
         var checkpoint = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Firing)
+            .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Firing)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(checkpoint);
         var firing = FiringEnvelope.FromJson(checkpoint.Value);
@@ -367,7 +367,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
 
     private async Task<IReadOnlyList<EventEntity>> ExpiredEventsAsync(long jobId, CancellationToken ct) =>
         [
-            .. (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct)).Where(e =>
+            .. (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct)).Where(e =>
                 e.EventCode == EventCode.ScheduleSkipped && EventDetail(e, "reason") == "expired"
             ),
         ];

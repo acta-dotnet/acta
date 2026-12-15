@@ -39,7 +39,7 @@ internal static class RegistrationCases
             ct
         );
         await FaultCaseRunner.WaitAsync(
-            async () => (await jobs.GetAsync(root, ct))?.Status == JobStatusCode.Suspended,
+            async () => (await jobs.GetAsync(root, ct))?.Status == JobStatus.Suspended,
             plan.Deadline(1, 0, state.DrainRate),
             ct
         );
@@ -62,7 +62,7 @@ internal static class RegistrationCases
             await second.ReadyAsync(ct);
             await jobs.RaiseSignalAsync(root, "continue", default(JobPayload), ct: ct);
             await FaultCaseRunner.WaitAsync(
-                async () => (await jobs.GetAsync(root, ct))?.Status == JobStatusCode.Succeeded,
+                async () => (await jobs.GetAsync(root, ct))?.Status == JobStatus.Succeeded,
                 plan.Deadline(1, 0, state.DrainRate),
                 ct
             );

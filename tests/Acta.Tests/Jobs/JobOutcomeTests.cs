@@ -9,15 +9,15 @@ public class JobOutcomeTests
     [Fact]
     public void A_failed_outcome_throws_naming_the_job_by_its_ref()
     {
-        var failed = Assert.Throws<JobFailedException>(JobOutcome.Landed(7, Ref, JobStatusCode.Failed).ThrowIfFailed);
-        Assert.Equal((Ref, JobStatusCode.Failed), (failed.JobRef, failed.TerminalStatus));
+        var failed = Assert.Throws<JobFailedException>(JobOutcome.Landed(7, Ref, JobStatus.Failed).ThrowIfFailed);
+        Assert.Equal((Ref, JobStatus.Failed), (failed.JobRef, failed.TerminalStatus));
         Assert.Contains(Ref.ToString(), failed.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void A_timed_out_outcome_throws_naming_the_job_by_its_ref()
     {
-        var timedOut = Assert.Throws<JobWaitTimeoutException>(JobOutcome.Expired(7, Ref, JobStatusCode.Ready).ThrowIfFailed);
+        var timedOut = Assert.Throws<JobWaitTimeoutException>(JobOutcome.Expired(7, Ref, JobStatus.Ready).ThrowIfFailed);
         Assert.Equal((7L, Ref), (timedOut.JobId, timedOut.JobRef));
         Assert.Contains(Ref.ToString(), timedOut.Message, StringComparison.Ordinal);
     }
@@ -74,8 +74,8 @@ public class JobOutcomeTests
     [Fact]
     public void A_failed_or_timed_out_typed_outcome_has_no_value_and_ValueOrThrow_says_how_it_ended()
     {
-        var failed = JobOutcome<int>.Landed(7, Ref, JobStatusCode.Failed, "card declined");
-        var timedOut = JobOutcome<int>.Expired(7, Ref, JobStatusCode.Executing);
+        var failed = JobOutcome<int>.Landed(7, Ref, JobStatus.Failed, "card declined");
+        var timedOut = JobOutcome<int>.Expired(7, Ref, JobStatus.Executing);
 
         Assert.False(failed.Succeeded);
         Assert.False(failed.HasValue);

@@ -39,7 +39,7 @@ internal sealed class RaiseJobSignalHandler(
         var response = await RaiseCheckpointAsync(
             new RaiseJobSignalCheckpoint(
                 jobId,
-                CheckpointKindCode.Signal,
+                CheckpointKind.Signal,
                 name,
                 value.Format.Id,
                 value.IsNone ? null : value.Data.ToArray(),
@@ -62,7 +62,7 @@ internal sealed class RaiseJobSignalHandler(
     /// Why a raise was rejected, read after it on that rare path: the job had finished, or the signal's wait had expired,
     /// or the signal held another value. Null when the signal is gone by the time of the read.
     /// </summary>
-    private async Task<string?> RejectionReasonAsync(long jobId, string name, JobStatusCode? status, CancellationToken ct)
+    private async Task<string?> RejectionReasonAsync(long jobId, string name, JobStatus? status, CancellationToken ct)
     {
         if (status is { } finished && finished.IsFinished)
         {
@@ -72,9 +72,9 @@ internal sealed class RaiseJobSignalHandler(
         for (string? cursor = null; ; )
         {
             var page = await listJobCheckpoints.HandleAsync(new ListJobCheckpointsQuery(JobLookup.ById(jobId), 100, cursor), ct);
-            if (page.Items.FirstOrDefault(c => c.Kind == CheckpointKindCode.Signal && c.Name == name) is { } signal)
+            if (page.Items.FirstOrDefault(c => c.Kind == CheckpointKind.Signal && c.Name == name) is { } signal)
             {
-                return signal.Status == CheckpointStatusCode.Expired ? "wait-expired" : "value-differs";
+                return signal.Status == CheckpointStatus.Expired ? "wait-expired" : "value-differs";
             }
 
             if (!page.HasMore)
@@ -113,9 +113,9 @@ internal sealed class RaiseJobSignalHandler(
 internal sealed class RaiseJobSignalRow
 {
     public readonly ControlAction Action;
-    public readonly JobStatusCode? Status;
+    public readonly JobStatus? Status;
 
-    public RaiseJobSignalRow(ControlAction Action, JobStatusCode? Status)
+    public RaiseJobSignalRow(ControlAction Action, JobStatus? Status)
     {
         this.Action = Action;
         this.Status = Status;

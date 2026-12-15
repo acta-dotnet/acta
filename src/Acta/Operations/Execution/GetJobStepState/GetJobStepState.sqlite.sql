@@ -5,11 +5,11 @@ SELECT s.step_name, s.step_status_code, s.result_format_id, s.result, COALESCE(c
 FROM {{schema}}.jobs_state r
 LEFT JOIN {{schema}}.checkpoints c
     ON c.job_id = r.job_id
-    AND c.checkpoint_kind_code = 70 /* CheckpointKindCode.Reset */
+    AND c.checkpoint_kind_code = 70 /* CheckpointKind.Reset */
     AND c.checkpoint_name = 'sys.reset'
 LEFT JOIN {{schema}}.steps s ON s.job_id = r.job_id
 WHERE
     r.job_id = @p_job_id
-    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+    AND r.job_status_code = 50 /* JobStatus.Executing */
     AND r.execution_number = @p_execution_number
     AND r.leased_by_worker_id = @p_leased_by_worker_id;

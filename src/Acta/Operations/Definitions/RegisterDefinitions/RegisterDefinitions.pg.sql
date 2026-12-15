@@ -66,7 +66,7 @@ upserted AS (
     SELECT
         @p_namespace_id,
         b.definition_name,
-        10 /* DefinitionStatusCode.Active */,
+        10 /* DefinitionStatus.Active */,
         b.input_type_name,
         b.result_type_name,
         b.input_format_id,
@@ -104,7 +104,7 @@ upserted AS (
         b.input_template_json
     FROM batch b
     ON CONFLICT (namespace_id, definition_name) DO UPDATE SET
-        definition_status_code = 10 /* DefinitionStatusCode.Active */,
+        definition_status_code = 10 /* DefinitionStatus.Active */,
         input_type_name = EXCLUDED.input_type_name,
         result_type_name = EXCLUDED.result_type_name,
         input_format_id = EXCLUDED.input_format_id,
@@ -142,7 +142,7 @@ upserted AS (
     -- An unchanged Active row is left as it is: version and modified_at_utc stay, so no operator CAS fails and no
     -- worker reloads.
     WHERE
-        {{schema}}.definitions.definition_status_code <> 10 /* DefinitionStatusCode.Active */
+        {{schema}}.definitions.definition_status_code <> 10 /* DefinitionStatus.Active */
         OR {{schema}}.definitions.definition_hash IS DISTINCT FROM EXCLUDED.definition_hash
     RETURNING definitions.definition_name, definitions.definition_id
 )

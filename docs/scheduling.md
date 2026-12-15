@@ -55,7 +55,7 @@ builder.Services.UseActa(acta =>
             w.AddSchedule("reconcile-accounts", "nightly", config["Schedules:Reconcile:Cron"]!, o =>
             {
                 o.TimeZoneId = config["Schedules:Reconcile:TimeZone"]; // null falls back to "UTC"
-                o.MisfireStrategy = MisfireStrategyCode.CatchUpOnce;
+                o.MisfireStrategy = MisfireStrategy.CatchUpOnce;
                 o.Description = "Nightly account reconciliation";
             });
         }
@@ -65,7 +65,7 @@ builder.Services.UseActa(acta =>
         w.AddSchedule<SyncInput>("every-5m", "5m", o =>
         {
             o.ExpireAfter = TimeSpan.FromMinutes(10);
-            o.ExpireAction = ScheduleExpireActionCode.Continue;
+            o.ExpireAction = ScheduleExpireAction.Continue;
         });
         w.AddCalendarSchedule("month-end-close", "close", "business-month-end", o =>
         {
@@ -94,7 +94,7 @@ await jobs.Schedules.UpsertAsync(
     {
         o.TimeZoneId = "Europe/Ljubljana";
         o.TenantName = "acme";
-        o.MisfireStrategy = MisfireStrategyCode.CatchUpOnce;
+        o.MisfireStrategy = MisfireStrategy.CatchUpOnce;
         o.Description = "Acme morning digest";
     },
     ct
@@ -105,7 +105,7 @@ await jobs.Schedules.UpsertCalendarAsync("acme-month-end", new SendDigest("email
 await jobs.Schedules.RemoveAsync<SendDigest>("acme-daily", reasonMessage: "Customer offboarded", ct: ct);
 ```
 
-- **Ownership (`ScheduleOriginCode`):** Every schedule is either `Declared` (`[Schedule]` or `IWorkerBuilder.AddSchedule`) or `Dynamic` (created via `ISchedules.UpsertAsync`). Deploys never modify or orphan `Dynamic` schedules and fail fast if a deploy declares a name that collides with an existing `Dynamic` schedule. Runtime `UpsertAsync` and `RemoveAsync` refuse `Declared` schedules (`ControlAction.Rejected`, HTTP `409 Conflict`).
+- **Ownership (`ScheduleOrigin`):** Every schedule is either `Declared` (`[Schedule]` or `IWorkerBuilder.AddSchedule`) or `Dynamic` (created via `ISchedules.UpsertAsync`). Deploys never modify or orphan `Dynamic` schedules and fail fast if a deploy declares a name that collides with an existing `Dynamic` schedule. Runtime `UpsertAsync` and `RemoveAsync` refuse `Declared` schedules (`ControlAction.Rejected`, HTTP `409 Conflict`).
 - **Delivery, tenants, and per-schedule inputs:**
   - On `PerOccurrence` definitions, a dynamic schedule may bind a `TenantName` (enforcing `TenantRequirement`, refusing a tenant that does not exist or is `Suspended` when the schedule is written, and holding admission while the tenant is `Suspended` until `ResumeTenant`) and an `Input` payload (omitting `Input` inherits the definition's default input).
   - On `Permanent` definitions, a dynamic schedule takes no per-schedule tenant or input, requires `MaxOutstanding = 1`, forbids definitions with a `Deadline`, and creates the `Idle` permanent slot on demand if none exists yet.
@@ -127,7 +127,7 @@ Acta does not pre-materialize a queue of future occurrences.
 
 Every firing writes its events, work or no work: a permanent job firing every 5 seconds writes `schedule.admitted`
 and its execution's event each time, some 35,000 rows a day kept for `JobsOptions.Retention` (90 days by default). A
-sub-minute schedule usually wants `[Job(EventRecording = EventRecordingCode.Failures)]`, which keeps the failures and
+sub-minute schedule usually wants `[Job(EventRecording = EventRecording.Failures)]`, which keeps the failures and
 drops the routine rows; a screen that needs a rare event reads it by code, `ListEventsQuery(EventCode: ...)`, rather
 than from the newest page. Acta keeps no read of a permanent job's firings; to show them, write a row of your own in
 the firing's first step, keyed by `ctx.FiringId`.
@@ -152,11 +152,11 @@ once deployed: a changed mode fails the deploy, so a new mode takes a new job na
 | `PerOccurrence` | A fresh root per occurrence (kind `occurrence`), with its own state, retries, result, and retention | Work where each period or event is distinct: a billing run, an import, a notification |
 
 ```csharp
-[Job("sync-orders", EventRecording = EventRecordingCode.Failures)]                // Permanent: one job, fired again and again
+[Job("sync-orders", EventRecording = EventRecording.Failures)]                // Permanent: one job, fired again and again
 [Schedule("every-5s", "PT5S")]
 public Task Sync(JobContext ctx, CancellationToken ct) => ...;
 
-[Job("import-files", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]    // a fresh root per occurrence
+[Job("import-files", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]    // a fresh root per occurrence
 [Schedule("hourly", "PT1H", MaxOutstanding = 1)]
 public Task Import(ImportFiles input, JobContext ctx, CancellationToken ct) => ...;
 ```
@@ -167,7 +167,7 @@ under either mode ([backfill](#backfill)). The
 [continuous-synchronization lab](../learn/100-scheduling/109-continuous-synchronization/) runs the
 permanent mode through a real worker crash and prints the rows.
 
-`[Schedule(MaxOutstanding = 1, FullBehavior = ScheduleFullBehaviorCode.Wait)]` bounds a per-occurrence
+`[Schedule(MaxOutstanding = 1, FullBehavior = ScheduleFullBehavior.Wait)]` bounds a per-occurrence
 schedule's unsettled roots: queued, executing, retrying, paused, and suspended roots all count, children
 and ordinary enqueues do not, and a manual trigger counts like an occurrence. Every terminalization
 releases the charge once (a completion, a cancel, a reclaim that spends the budget, a retire): the count
@@ -221,7 +221,7 @@ Under `CatchUpAll` the schedule is due again the moment a firing is admitted: a 
 
 The admission engine applies the strategy whenever it evaluates a stored occurrence that is already past: after downtime, when a paused schedule resumes, and when a timed pause ends. An occurrence less than a minute overdue still counts as due. A deploy never decides an occurrence: it registers the declaration and leaves the decision to the running fleet, so a deploy with an unchanged schedule changes nothing, and a worker start writes no schedule at all. A changed expression, expression kind, time-zone id, interval anchor, availability calendar name, or bound retimes the schedule at the deploy: the old timing's undecided occurrences are discarded (`schedule.retimed`) and the cursor seeds from the new timing's first occurrence after now. The zone counts by its declared id, not by the rules a host's time-zone data gives it, so a deploy from a host with other time-zone data retimes nothing ([known limitations](./known-limitations.md#execution-model)). A timed pause decides as of its end: an occurrence inside the window is skipped under `Skip`, runs once under `CatchUpOnce`, runs as the latest under `CatchUpLatest`, and runs in order under `CatchUpAll`. The skip does not wait for capacity: a pause that ends behind a busy permanent job or a full schedule skips its window then, so nothing from inside it fires when the job frees.
 
-`[Schedule(ExpireAfter = "1h", ExpireAction = ScheduleExpireActionCode.Continue)]` bounds how old an occurrence may be when it is evaluated. Occurrences older than the age are decided first and without work, audited as `schedule.skipped` with the reason `expired`, and the strategy then decides the rest. `Continue` moves on. `Pause` also pauses the schedule, with the pause message `Paused by the expiration policy: an occurrence expired unadmitted.` and a `schedule.paused` event with the reason `expired`, so an operator learns that the schedule fell behind. The first evaluation after an operator's resume (`evaluation_status` is `resumed` until then) and the end of a timed pause expire the stale part of the backlog without pausing again, so a resumed schedule moves on. Expiration does not wait for capacity: an evaluation expires every occurrence past the age before it asks whether the permanent job or the schedule can take one, so a schedule parked behind a busy permanent job or a full schedule discards its stale backlog at its next evaluation (under `Continue` that is the settlement that frees it, since only `Pause` wakes a parked schedule at the expiry), and one parked under `Pause` wakes when its waiting occurrence ages past the expiry, so it pauses then. A deploy that changes a parked schedule's expiry, or its capacity, wakes it for the next pass, so an expiry added while the schedule is stuck applies without waiting for a settlement; the cursor and an operator's pause are left as they are. Without an expiry, `CatchUpAll` runs the whole backlog.
+`[Schedule(ExpireAfter = "1h", ExpireAction = ScheduleExpireAction.Continue)]` bounds how old an occurrence may be when it is evaluated. Occurrences older than the age are decided first and without work, audited as `schedule.skipped` with the reason `expired`, and the strategy then decides the rest. `Continue` moves on. `Pause` also pauses the schedule, with the pause message `Paused by the expiration policy: an occurrence expired unadmitted.` and a `schedule.paused` event with the reason `expired`, so an operator learns that the schedule fell behind. The first evaluation after an operator's resume (`evaluation_status` is `resumed` until then) and the end of a timed pause expire the stale part of the backlog without pausing again, so a resumed schedule moves on. Expiration does not wait for capacity: an evaluation expires every occurrence past the age before it asks whether the permanent job or the schedule can take one, so a schedule parked behind a busy permanent job or a full schedule discards its stale backlog at its next evaluation (under `Continue` that is the settlement that frees it, since only `Pause` wakes a parked schedule at the expiry), and one parked under `Pause` wakes when its waiting occurrence ages past the expiry, so it pauses then. A deploy that changes a parked schedule's expiry, or its capacity, wakes it for the next pass, so an expiry added while the schedule is stuck applies without waiting for a settlement; the cursor and an operator's pause are left as they are. Without an expiry, `CatchUpAll` runs the whole backlog.
 
 What the admitter does, by what it finds:
 
@@ -264,7 +264,7 @@ A deploy step saves, previews, and publishes the families those schedules name, 
 
 ```csharp
 var officeHours = new CalendarLookup("sys", "office-hours");
-var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, await File.ReadAllTextAsync("calendars/office-hours.json"));
+var draft = await calendars.SaveDraftAsync(officeHours, CalendarRole.Availability, await File.ReadAllTextAsync("calendars/office-hours.json"));
 var preview = await calendars.PreviewAsync(officeHours, draft.Version!.Value, timeZoneId: "Europe/Ljubljana");
 await calendars.PublishAsync(officeHours, draft.Version.Value);
 ```
@@ -328,7 +328,7 @@ The workflow keeps a calendar's definition beside the code that names it:
 - `PreviewAsync` forecasts a version beside the current one and lists up to 100 bound schedules with an overdue flag, overdue ones first, with `SchedulesTotal` and `OverdueTotal` counting them all; `ListDependentsAsync` pages every one.
 - `PublishAsync` makes a draft current and retimes every schedule that names the family in its scope, in one transaction: each cursor seeds from the new version's first occurrence after now, and `schedule.retimed` is recorded. A paused schedule is retimed and stays paused, and an orphaned one is left as it is. A family that more than 200 schedules bind is refused.
 - Publishing the version already current answers `AlreadyInState` and changes nothing: no schedule is retimed, no event is recorded, and an overdue occurrence does not refuse it. Two publications of one draft at once publish it once, and the second answers `AlreadyInState`.
-- A schedule holding an undecided overdue occurrence refuses the publication (`OverdueDecisionCode.Refuse`, the default) until it is drained; under `OverdueDecisionCode.Skip` the occurrence is audited as `schedule.skipped` with the reason `retimed`.
+- A schedule holding an undecided overdue occurrence refuses the publication (`OverdueDecision.Refuse`, the default) until it is drained; under `OverdueDecision.Skip` the occurrence is audited as `schedule.skipped` with the reason `retimed`.
 - `ArchiveAsync` retires the current version of a family no live schedule names.
 
 ## Backfill

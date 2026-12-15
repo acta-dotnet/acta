@@ -41,10 +41,10 @@ BEGIN TRY
             WHERE t.tenant_id = @tenant_id;
         END;
 
-    IF @tenant_id IS NOT NULL AND @status <> 20 /* TenantStatusCode.Suspended */
+    IF @tenant_id IS NOT NULL AND @status <> 20 /* TenantStatus.Suspended */
         BEGIN
             UPDATE {{schema}}.tenants
-            SET tenant_status_code = 20 /* TenantStatusCode.Suspended */, modified_at_utc = @now, version = version + 1
+            SET tenant_status_code = 20 /* TenantStatus.Suspended */, modified_at_utc = @now, version = version + 1
             WHERE tenant_id = @tenant_id;
             SET @version = @version + 1;
 
@@ -56,7 +56,7 @@ BEGIN TRY
             )
             VALUES (
                 45 /* EventCode.TenantSuspended */, @now, 1,
-                6 /* EntityCode.Tenant */, @tenant_id,
+                6 /* EntityKind.Tenant */, @tenant_id,
                 @p_event_message, @p_actor, @p_details_format_id, @p_details
             );
 
@@ -81,7 +81,7 @@ BEGIN TRY
         CAST(
             CASE
                 WHEN @tenant_id IS NULL THEN 2 /* ControlAction.NotFound */
-                WHEN @status = 20 /* TenantStatusCode.Suspended */ THEN 6 /* ControlAction.AlreadyInState */
+                WHEN @status = 20 /* TenantStatus.Suspended */ THEN 6 /* ControlAction.AlreadyInState */
                 ELSE 1 /* ControlAction.Applied */
             END AS SMALLINT
         ) AS action,

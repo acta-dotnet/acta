@@ -47,12 +47,12 @@ public sealed class OrphanedClaimChaosSpec : ActaRuntimeTestBase<ConformanceFixt
             ct
         );
         Assert.Equal(enqueued.JobId, Assert.Single(claim.Jobs).JobId);
-        Assert.Equal(JobStatusCode.Executing, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Executing, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         await LapsesToRecoveryAsync(enqueued.JobId, expectedFailures: 1, ct);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
         Assert.Equal(1, ChaosProbes.CountingInvocations[enqueued.JobId]);
     }
 
@@ -67,7 +67,7 @@ public sealed class OrphanedClaimChaosSpec : ActaRuntimeTestBase<ConformanceFixt
         await ChaosSpecHelpers.ExpireLeaseAsync(Db, jobId, ct);
         Assert.Equal(1, await ChaosSpecHelpers.ReclaimAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], ct));
         var reclaimed = await ReadJobAsync(jobId, ct);
-        Assert.Equal(JobStatusCode.Ready, reclaimed.Status);
+        Assert.Equal(JobStatus.Ready, reclaimed.Status);
         Assert.Null(reclaimed.LeasedByWorkerId);
         Assert.Equal(expectedFailures, reclaimed.FailureCount);
     }

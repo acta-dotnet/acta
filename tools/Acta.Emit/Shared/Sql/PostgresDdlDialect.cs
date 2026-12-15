@@ -92,7 +92,7 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
         tableName == "namespaces"
             ? "-- Seed: reserved system namespace (namespace_id=1, 'sys') for cross-namespace audit events. Collation-neutral.\n"
                 + $"INSERT INTO {SchemaPlaceholder}.namespaces (namespace_id, namespace_name, namespace_status_code, description, created_at_utc, modified_at_utc)\n"
-                + $"VALUES (1, 'sys', {(byte)NamespaceStatusCode.Active}, 'Reserved system namespace for cross-namespace audit events.', now(), now())\n"
+                + $"VALUES (1, 'sys', {(byte)NamespaceStatus.Active}, 'Reserved system namespace for cross-namespace audit events.', now(), now())\n"
                 + "ON CONFLICT (namespace_id) DO NOTHING;"
             : null;
 

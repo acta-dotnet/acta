@@ -30,13 +30,9 @@ public sealed class AlertChannelRegistrySpec : ActaTestBase<ConformanceFixture>
             Fixture.ApplyProvider(j, Schema.SchemaName);
             j.OverrideNamespace<JobsOf<AlertChannelRegistrySpec>>(PrimaryNamespace);
             j.AddWorker<JobsOf<AlertChannelRegistrySpec>>(w =>
-                w.AddAlertChannel("default", "slack-webhook", "https://hooks.example/default", o =>
-                        o.MinSeverity = AlertSeverityCode.Warning
-                    )
+                w.AddAlertChannel("default", "slack-webhook", "https://hooks.example/default", o => o.MinSeverity = AlertSeverity.Warning)
                     .AddAlertChannel("ops-oncall", "log", "ops-log")
-                    .AddAlertChannel("ops-oncall", "slack-webhook", "https://hooks.example/ops", o =>
-                        o.MinSeverity = AlertSeverityCode.Error
-                    )
+                    .AddAlertChannel("ops-oncall", "slack-webhook", "https://hooks.example/ops", o => o.MinSeverity = AlertSeverity.Error)
             );
             j.OverrideNamespace<CopyOf<JobsOf<AlertChannelRegistrySpec>>>(OtherNamespace);
             j.AddWorker<CopyOf<JobsOf<AlertChannelRegistrySpec>>>();
@@ -53,13 +49,13 @@ public sealed class AlertChannelRegistrySpec : ActaTestBase<ConformanceFixture>
         Assert.NotNull(overriddenDefault);
         Assert.Equal("slack-webhook", overriddenDefault!.TransportKind);
         Assert.Equal("https://hooks.example/default", overriddenDefault.Endpoint);
-        Assert.Equal(AlertSeverityCode.Warning, overriddenDefault.MinSeverity);
+        Assert.Equal(AlertSeverity.Warning, overriddenDefault.MinSeverity);
 
         var implicitOtherDefault = registry.Resolve(OtherNamespace, "default");
         Assert.NotNull(implicitOtherDefault);
         Assert.Equal("log", implicitOtherDefault!.TransportKind);
         Assert.Equal("default", implicitOtherDefault.Endpoint);
-        Assert.Equal(AlertSeverityCode.Info, implicitOtherDefault.MinSeverity);
+        Assert.Equal(AlertSeverity.Info, implicitOtherDefault.MinSeverity);
     }
 
     [Fact(DisplayName = "Duplicate channel declarations are last-write-wins and namespace-isolated")]
@@ -71,7 +67,7 @@ public sealed class AlertChannelRegistrySpec : ActaTestBase<ConformanceFixture>
         Assert.NotNull(ops);
         Assert.Equal("slack-webhook", ops!.TransportKind);
         Assert.Equal("https://hooks.example/ops", ops.Endpoint);
-        Assert.Equal(AlertSeverityCode.Error, ops.MinSeverity);
+        Assert.Equal(AlertSeverity.Error, ops.MinSeverity);
 
         Assert.Null(registry.Resolve(OtherNamespace, "ops-oncall"));
     }

@@ -10,9 +10,9 @@ internal sealed class AlertChannelDeclaration
     public readonly string TransportKind;
     public readonly string Endpoint;
     public readonly bool Enabled;
-    public readonly AlertSeverityCode MinSeverity;
+    public readonly AlertSeverity MinSeverity;
 
-    public AlertChannelDeclaration(string Name, string TransportKind, string Endpoint, bool Enabled, AlertSeverityCode MinSeverity)
+    public AlertChannelDeclaration(string Name, string TransportKind, string Endpoint, bool Enabled, AlertSeverity MinSeverity)
     {
         this.Name = Name;
         this.TransportKind = TransportKind;

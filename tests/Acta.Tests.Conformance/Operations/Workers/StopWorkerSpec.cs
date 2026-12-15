@@ -27,19 +27,19 @@ public sealed class StopWorkerSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         var worker = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == ns).SingleOrDefaultAsync(ct);
         Assert.NotNull(worker);
-        Assert.Equal(WorkerStatusCode.Active, worker!.Status);
+        Assert.Equal(WorkerStatus.Active, worker!.Status);
 
         await Services.GetRequiredService<WorkersOperations>().StopWorkerAsync(ns, worker.Id, ct);
 
         var after = await Db.From<WorkerEntity>().Where(w => w.Id == worker.Id).SingleOrDefaultAsync(ct);
         Assert.NotNull(after);
-        Assert.Equal(WorkerStatusCode.Stopped, after!.Status);
+        Assert.Equal(WorkerStatus.Stopped, after!.Status);
 
         var events = await Db.From<EventEntity>()
             .Where(e => e.WorkerId == worker.Id && e.EventCode == EventCode.WorkerStopped)
             .ToListAsync(ct);
         var stoppedEvent = Assert.Single(events);
-        Assert.Equal((EntityCode.Worker, (long)worker.Id), (stoppedEvent.EntityCode, stoppedEvent.EntityId));
+        Assert.Equal((EntityKind.Worker, (long)worker.Id), (stoppedEvent.EntityCode, stoppedEvent.EntityId));
         Assert.Equal(ns, stoppedEvent.NamespaceId);
         // A clean shutdown is the only way a worker stops, so the code says why and the details stay empty.
         Assert.Null(stoppedEvent.Details);

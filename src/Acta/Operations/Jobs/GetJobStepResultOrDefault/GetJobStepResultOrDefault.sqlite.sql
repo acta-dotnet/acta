@@ -4,5 +4,5 @@ FROM {{schema}}.steps s
 WHERE
     s.job_id = @p_job_id
     AND s.step_name = @p_step_name
-    AND s.step_status_code = 100 /* StepStatusCode.Succeeded */
+    AND s.step_status_code = 100 /* StepStatus.Succeeded */
     AND s.result IS NOT NULL;

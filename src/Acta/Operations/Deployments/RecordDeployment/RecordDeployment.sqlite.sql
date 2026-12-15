@@ -38,7 +38,7 @@ SELECT
     27 /* EventCode.NamespaceDeployed */,
     {{now}},
     @p_namespace_id,
-    5 /* EntityCode.Namespace */,
+    5 /* EntityKind.Namespace */,
     @p_namespace_id,
     @p_event_message,
     @p_details_format_id,

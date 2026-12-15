@@ -22,11 +22,11 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     private Task RaiseAsync(
         IDbSession db,
         long? jobId,
-        AlertSeverityCode severity,
-        AlertDeliveryStatusCode delivery,
+        AlertSeverity severity,
+        AlertDeliveryStatus delivery,
         CancellationToken ct,
         string ns = null!,
-        AlertKindCode kind = AlertKindCode.Manual
+        AlertKind kind = AlertKind.Manual
     ) => AlertTestOps.RaiseAsync(Services, ns ?? TestNamespace, jobId, severity, kind, "title", "message", "default", delivery, null, ct);
 
     /// <summary>
@@ -61,9 +61,9 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         // Two alerts under j1, one under j2
         var j1 = await EnqueueProbeJobAsync(ct);
         var j2 = await EnqueueProbeJobAsync(ct);
-        await RaiseAsync(Db, j1.JobId, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAsync(Db, j1.JobId, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAsync(Db, j2.JobId, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
+        await RaiseAsync(Db, j1.JobId, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct);
+        await RaiseAsync(Db, j1.JobId, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct);
+        await RaiseAsync(Db, j2.JobId, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct);
 
         // Capture IDs via namespace-only read (independent of the job filter)
         var all = await AllAlertsAsync(ct);
@@ -92,7 +92,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     {
         var ct = TestContext.Current.CancellationToken;
         var queries = Services.GetRequiredService<IJobs>();
-        await RaiseAsync(Db, (await EnqueueProbeJobAsync(ct)).JobId, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
+        await RaiseAsync(Db, (await EnqueueProbeJobAsync(ct)).JobId, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct);
         Assert.NotEmpty(await AllAlertsAsync(ct));
 
         var page = await queries.Alerts.ListAsync(
@@ -115,20 +115,20 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         var queries = Services.GetRequiredService<IJobs>();
 
         // Two Pending, one Failed
-        await RaiseAsync(Db, null, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAsync(Db, null, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAsync(Db, null, AlertSeverityCode.Info, AlertDeliveryStatusCode.Failed, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Info, AlertDeliveryStatus.Failed, ct);
 
         // Capture IDs via namespace-only read (independent of delivery-status filter)
         var all = await AllAlertsAsync(ct);
-        var pendingIds = all.Where(a => a.DeliveryStatus == AlertDeliveryStatusCode.Pending).Select(a => a.AlertId).ToHashSet();
-        var failedIds = all.Where(a => a.DeliveryStatus == AlertDeliveryStatusCode.Failed).Select(a => a.AlertId).ToHashSet();
+        var pendingIds = all.Where(a => a.DeliveryStatus == AlertDeliveryStatus.Pending).Select(a => a.AlertId).ToHashSet();
+        var failedIds = all.Where(a => a.DeliveryStatus == AlertDeliveryStatus.Failed).Select(a => a.AlertId).ToHashSet();
         Assert.Equal(2, pendingIds.Count);
         Assert.Single(failedIds);
 
         // Filter by Pending
         var pPage = await queries.Alerts.ListAsync(
-            new ListAlertsQuery(JobNamespace: TestNamespace, DeliveryStatus: AlertDeliveryStatusCode.Pending, IncludeTotal: true),
+            new ListAlertsQuery(JobNamespace: TestNamespace, DeliveryStatus: AlertDeliveryStatus.Pending, IncludeTotal: true),
             ct
         );
         Assert.Equal(pendingIds, [.. pPage.Items.Select(a => a.AlertId)]);
@@ -137,7 +137,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
 
         // Filter by Failed
         var fPage = await queries.Alerts.ListAsync(
-            new ListAlertsQuery(JobNamespace: TestNamespace, DeliveryStatus: AlertDeliveryStatusCode.Failed),
+            new ListAlertsQuery(JobNamespace: TestNamespace, DeliveryStatus: AlertDeliveryStatus.Failed),
             ct
         );
         Assert.Equal(failedIds, [.. fPage.Items.Select(a => a.AlertId)]);
@@ -151,21 +151,21 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         var queries = Services.GetRequiredService<IJobs>();
 
         // One alert per severity level
-        await RaiseAsync(Db, null, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAsync(Db, null, AlertSeverityCode.Warning, AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAsync(Db, null, AlertSeverityCode.Error, AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAsync(Db, null, AlertSeverityCode.Critical, AlertDeliveryStatusCode.Pending, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Warning, AlertDeliveryStatus.Pending, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Error, AlertDeliveryStatus.Pending, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Critical, AlertDeliveryStatus.Pending, ct);
 
         // Capture IDs via namespace-only read (independent of severity floor filter)
         var all = await AllAlertsAsync(ct);
-        var lowIds = all.Where(a => a.Severity < AlertSeverityCode.Error).Select(a => a.AlertId).ToHashSet(); // Info + Warning
-        var highIds = all.Where(a => a.Severity >= AlertSeverityCode.Error).Select(a => a.AlertId).ToHashSet(); // Error + Critical
+        var lowIds = all.Where(a => a.Severity < AlertSeverity.Error).Select(a => a.AlertId).ToHashSet(); // Info + Warning
+        var highIds = all.Where(a => a.Severity >= AlertSeverity.Error).Select(a => a.AlertId).ToHashSet(); // Error + Critical
         Assert.Equal(2, lowIds.Count);
         Assert.Equal(2, highIds.Count);
 
         // Floor = Error: Error and Critical returned, Info and Warning excluded
         var floorPage = await queries.Alerts.ListAsync(
-            new ListAlertsQuery(JobNamespace: TestNamespace, SeverityAtLeast: AlertSeverityCode.Error, IncludeTotal: true),
+            new ListAlertsQuery(JobNamespace: TestNamespace, SeverityAtLeast: AlertSeverity.Error, IncludeTotal: true),
             ct
         );
         Assert.Equal(highIds, [.. floorPage.Items.Select(a => a.AlertId)]);
@@ -183,22 +183,15 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         // this spec enqueues, for the reason EnqueueProbeJobAsync documents - a hardcoded id names rows
         // another spec created. This was the one fact the rest of the class's migration missed.
         var resolveJobId = (await EnqueueProbeJobAsync(ct)).JobId;
-        await RaiseAsync(
-            Db,
-            resolveJobId,
-            AlertSeverityCode.Warning,
-            AlertDeliveryStatusCode.Pending,
-            ct,
-            kind: AlertKindCode.FirstFailure
-        );
+        await RaiseAsync(Db, resolveJobId, AlertSeverity.Warning, AlertDeliveryStatus.Pending, ct, kind: AlertKind.FirstFailure);
 
         // Alert B: Manual: ResolveAlerts ignores it
-        await RaiseAsync(Db, null, AlertSeverityCode.Warning, AlertDeliveryStatusCode.Pending, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Warning, AlertDeliveryStatus.Pending, ct);
 
         // Capture IDs before resolving (via kind discrimination, independent of unresolvedOnly filter)
         var all = await AllAlertsAsync(ct);
-        var aId = all.Single(a => a.Kind == AlertKindCode.FirstFailure).AlertId;
-        var bId = all.Single(a => a.Kind == AlertKindCode.Manual).AlertId;
+        var aId = all.Single(a => a.Kind == AlertKind.FirstFailure).AlertId;
+        var bId = all.Single(a => a.Kind == AlertKind.Manual).AlertId;
 
         // Resolve alert A
         var nsId = Runtime.RegisteredNamespaceIds[TestNamespace];
@@ -232,9 +225,9 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         await seeder.SeedJobNamespaceAsync(ns2Name, "test", ct);
 
         // Two alerts in the primary namespace, one in the second
-        await RaiseAsync(Db, null, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAsync(Db, null, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
-        await RaiseAsync(Db, null, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct, ns: ns2Name);
+        await RaiseAsync(Db, null, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct);
+        await RaiseAsync(Db, null, AlertSeverity.Info, AlertDeliveryStatus.Pending, ct, ns: ns2Name);
 
         // Read each namespace independently
         var ns1Page = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, IncludeTotal: true), ct);

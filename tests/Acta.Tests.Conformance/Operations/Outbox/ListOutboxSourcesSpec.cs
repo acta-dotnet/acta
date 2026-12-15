@@ -31,10 +31,10 @@ public sealed class ListOutboxSourcesSpec : OutboxRelayIntegrationBase
                     JobRef = jobRef,
                     NamespaceId = NamespaceId,
                     DefinitionId = definitionId,
-                    Kind = JobKindCode.Permanent,
+                    Kind = JobKind.Permanent,
                     InputFormatId = 1,
                     Input = [0],
-                    EventRecording = EventRecordingCode.Failures,
+                    EventRecording = EventRecording.Failures,
                     CreatedAtUtc = DateTime.UtcNow,
                 },
                 ct
@@ -45,8 +45,8 @@ public sealed class ListOutboxSourcesSpec : OutboxRelayIntegrationBase
                 {
                     Id = jobId,
                     NamespaceId = NamespaceId,
-                    Status = JobStatusCode.Ready,
-                    Priority = JobPriorityCode.Critical,
+                    Status = JobStatus.Ready,
+                    Priority = JobPriority.Critical,
                     // Ready carries its due instant the way register_schedules writes the real
                     // slot row; ck_jobs_state_ready_due rejects the pair otherwise.
                     NextRunAtUtc = DateTime.UtcNow,

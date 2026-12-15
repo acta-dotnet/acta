@@ -13,7 +13,7 @@ namespace Acta;
 /// </summary>
 internal static class ChildOutcomeEnvelope
 {
-    public static byte[] Write(JobStatusCode status, long? executionNumber)
+    public static byte[] Write(JobStatus status, long? executionNumber)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
@@ -29,7 +29,7 @@ internal static class ChildOutcomeEnvelope
         return buffer.WrittenSpan.ToArray();
     }
 
-    public static (JobStatusCode Status, long? ExecutionNumber, string? FailureMessage) Parse(ReadOnlySpan<byte> utf8)
+    public static (JobStatus Status, long? ExecutionNumber, string? FailureMessage) Parse(ReadOnlySpan<byte> utf8)
     {
         short status = 0;
         long? executionNumber = null;
@@ -66,6 +66,6 @@ internal static class ChildOutcomeEnvelope
 
         return status == 0
             ? throw new InvalidOperationException("Child outcome envelope is missing status.")
-            : ((JobStatusCode)status, executionNumber, failureMessage);
+            : ((JobStatus)status, executionNumber, failureMessage);
     }
 }

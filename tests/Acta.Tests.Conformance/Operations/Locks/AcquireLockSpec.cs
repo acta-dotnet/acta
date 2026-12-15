@@ -54,7 +54,7 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
 
         var lease = await ReadAsync(key, ct);
         Assert.NotNull(lease);
-        Assert.Equal((TestNamespaceId, LockKindCode.Lock, key, 0L), (lease!.NamespaceId, lease.Kind, lease.Key, lease.Slot));
+        Assert.Equal((TestNamespaceId, LockKind.Lock, key, 0L), (lease!.NamespaceId, lease.Kind, lease.Key, lease.Slot));
         Assert.Equal(-1L, lease.JobId);
         Assert.Null(lease.NextStartAtUtc);
         Assert.True(lease.ExpiresAtUtc > DateTime.UtcNow);

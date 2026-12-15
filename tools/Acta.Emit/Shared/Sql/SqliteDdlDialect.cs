@@ -76,7 +76,7 @@ internal sealed class SqliteDdlDialect : SqlDdlDialect
         tableName == "namespaces"
             ? "-- Seed: reserved system namespace (namespace_id=1, 'sys') for cross-namespace audit events. Collation-neutral.\n"
                 + $"INSERT OR IGNORE INTO {SchemaPlaceholder}.namespaces (namespace_id, namespace_name, namespace_status_code, description, created_at_utc, modified_at_utc)\n"
-                + $"VALUES (1, 'sys', {(byte)NamespaceStatusCode.Active}, 'Reserved system namespace for cross-namespace audit events.', {NowExpression}, {NowExpression});"
+                + $"VALUES (1, 'sys', {(byte)NamespaceStatus.Active}, 'Reserved system namespace for cross-namespace audit events.', {NowExpression}, {NowExpression});"
             : null;
 
     // Never reached: every identity column is folded inline as the AUTOINCREMENT rowid alias

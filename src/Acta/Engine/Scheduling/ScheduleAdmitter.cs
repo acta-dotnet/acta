@@ -267,7 +267,7 @@ internal sealed class ScheduleAdmitter(
     )
     {
         var full = s.OutstandingCount >= s.MaxOutstanding;
-        var capacity = full && s.FullBehavior != ScheduleFullBehaviorCode.Skip ? AdmissionCapacity.Full : AdmissionCapacity.Available;
+        var capacity = full && s.FullBehavior != ScheduleFullBehavior.Skip ? AdmissionCapacity.Full : AdmissionCapacity.Available;
         var e = Evaluate(s, capacity, nowUtc, resolve, log);
         if (!e.Changes(Cursor(s), s.NextEvaluationAtUtc))
         {
@@ -340,12 +340,12 @@ internal sealed class ScheduleAdmitter(
         {
             decisions.Add(new PlannedMeasurement(ordinal, "admitted", nowUtc - admit.OccurrenceAtUtc));
         }
-        else if (e.Status == ScheduleEvaluationStatusCode.WaitingForCapacity)
+        else if (e.Status == ScheduleEvaluationStatus.WaitingForCapacity)
         {
             decisions.Add(new PlannedMeasurement(ordinal, "blocked", null));
         }
 
-        if (e.Status == ScheduleEvaluationStatusCode.Exhausted)
+        if (e.Status == ScheduleEvaluationStatus.Exhausted)
         {
             decisions.Add(new PlannedMeasurement(ordinal, "exhausted", null));
         }
@@ -360,12 +360,11 @@ internal sealed class ScheduleAdmitter(
     /// What the slot can take: Idle with no outstanding firing admits; a queued, running, waiting, or retrying firing
     /// fills it until settlement wakes the members; a held, cancelled, or finished slot needs an operator.
     /// </summary>
-    internal static AdmissionCapacity Capacity(JobStatusCode slotStatus, CheckpointStatusCode? firingStatus) =>
+    internal static AdmissionCapacity Capacity(JobStatus slotStatus, CheckpointStatus? firingStatus) =>
         slotStatus switch
         {
-            JobStatusCode.Idle when firingStatus != CheckpointStatusCode.Pending => AdmissionCapacity.Available,
-            JobStatusCode.Idle or JobStatusCode.Ready or JobStatusCode.Blocked or JobStatusCode.Suspended or JobStatusCode.Executing =>
-                AdmissionCapacity.Full,
+            JobStatus.Idle when firingStatus != CheckpointStatus.Pending => AdmissionCapacity.Available,
+            JobStatus.Idle or JobStatus.Ready or JobStatus.Blocked or JobStatus.Suspended or JobStatus.Executing => AdmissionCapacity.Full,
             _ => AdmissionCapacity.Unavailable,
         };
 
@@ -392,7 +391,7 @@ internal sealed class ScheduleAdmitter(
         var policy = new SchedulePolicy(
             s.MisfireStrategy,
             s.ExpireAfterSeconds is { } expireAfter ? TimeSpan.FromSeconds(expireAfter) : null,
-            s.ExpireAction ?? ScheduleExpireActionCode.Unspecified
+            s.ExpireAction ?? ScheduleExpireAction.Unspecified
         );
         var e = ScheduleEvaluator.Evaluate(resolve(s.Timing()), policy, Cursor(s), capacity, nowUtc);
         if (log is not null && StartedFailing(s, e))
@@ -408,7 +407,7 @@ internal sealed class ScheduleAdmitter(
     /// the retries while the schedule stays in error do neither.
     /// </summary>
     private static bool StartedFailing(DueSchedule s, ScheduleEvaluation e) =>
-        e.Error is not null && s.EvaluationStatus != ScheduleEvaluationStatusCode.Failing;
+        e.Error is not null && s.EvaluationStatus != ScheduleEvaluationStatus.Failing;
 
     private static TriggeringSchedule Contributor(DueSchedule s, AdmittedOccurrence admit) =>
         new(s.ScheduleName, admit.OccurrenceAtUtc, s.TimeZoneId ?? "UTC", admit.CoveredThroughUtc);

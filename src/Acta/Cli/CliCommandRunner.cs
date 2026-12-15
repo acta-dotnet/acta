@@ -308,7 +308,7 @@ internal sealed partial class CliCommandRunner(
         var jobId = snapshot.JobId;
         var jobRef = snapshot.JobRef;
 
-        if (snapshot.Status is JobStatusCode.Executing)
+        if (snapshot.Status is JobStatus.Executing)
         {
             await error.WriteLineAsync($"job {jobRef} is currently {snapshot.Status.Code}; cannot run it here.");
             return ExitRejected;
@@ -326,7 +326,7 @@ internal sealed partial class CliCommandRunner(
         try
         {
             var restarted = false;
-            if (snapshot.Status != JobStatusCode.Ready)
+            if (snapshot.Status != JobStatus.Ready)
             {
                 var restart = await jobs.As(actor).RestartAsync(JobLookup.ById(jobId), "cli debug", ct: ct);
                 if (restart.Action != ControlAction.Applied)
@@ -340,7 +340,7 @@ internal sealed partial class CliCommandRunner(
                 }
 
                 // A laned job restarted behind a running member waits for its lane, so debug reports that and stops.
-                if (restart.Status == JobStatusCode.Blocked)
+                if (restart.Status == JobStatus.Blocked)
                 {
                     if (json)
                     {
@@ -464,7 +464,7 @@ internal sealed partial class CliCommandRunner(
     private async ValueTask<bool> StillClaimableAsync(long jobId, CancellationToken ct)
     {
         var current = await jobs.GetAsync(JobLookup.ById(jobId), ct);
-        if (current is null || current.Status != JobStatusCode.Ready)
+        if (current is null || current.Status != JobStatus.Ready)
         {
             return false;
         }

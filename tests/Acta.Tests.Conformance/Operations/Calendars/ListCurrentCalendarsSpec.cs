@@ -23,14 +23,14 @@ public sealed class ListCurrentCalendarsSpec : ActaStorageTestBase<ConformanceFi
         string[] names = [Unique("a-hours"), Unique("b-days"), Unique("c-days")];
         await Calendars.SaveDraftAsync(
             new(TestNamespace, names[0]),
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             CalendarTestOps.AvailabilityDefinition,
             0,
             ct: ct
         );
         await Calendars.SaveDraftAsync(
             new(TestNamespace, names[0]),
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             CalendarTestOps.Revised(CalendarTestOps.AvailabilityDefinition, 2),
             1,
             ct: ct
@@ -38,14 +38,14 @@ public sealed class ListCurrentCalendarsSpec : ActaStorageTestBase<ConformanceFi
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, names[0], 1, ct);
         await Calendars.SaveDraftAsync(
             new(TestNamespace, names[1]),
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             CalendarTestOps.OccurrenceDefinition,
             0,
             ct: ct
         );
         await Calendars.SaveDraftAsync(
             new(TestNamespace, names[2]),
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             CalendarTestOps.OccurrenceDefinition,
             0,
             ct: ct
@@ -57,7 +57,7 @@ public sealed class ListCurrentCalendarsSpec : ActaStorageTestBase<ConformanceFi
 
         // The shared families in sys are listed beside the namespace's own, so the assertion keeps to this spec's names.
         Assert.Equal(
-            [new ListCurrentCalendarsItem(names[0], CalendarRoleCode.Availability, 1)],
+            [new ListCurrentCalendarsItem(names[0], CalendarRole.Availability, 1)],
             current.Calendars.Where(c => names.Contains(c.CalendarName))
         );
     }

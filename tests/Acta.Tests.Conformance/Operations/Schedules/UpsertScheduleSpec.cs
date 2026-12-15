@@ -32,7 +32,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-life");
-        var defId = await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var defId = await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
         var lookup = new ScheduleLookup(TestNamespace, jobName, "every-hour");
 
         var created = await Jobs.As("ops-user")
@@ -41,7 +41,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
                 new UpsertScheduleRequest(
                     Expression: "0 * * * *",
                     TimeZoneId: "UTC",
-                    MisfireStrategy: MisfireStrategyCode.Skip,
+                    MisfireStrategy: MisfireStrategy.Skip,
                     MaxOutstanding: 1,
                     Description: "hourly report",
                     ReasonMessage: "initial create"
@@ -51,13 +51,13 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         Assert.Equal(ControlAction.Applied, created.Action);
         Assert.True(created.Created);
-        Assert.Equal(ScheduleStatusCode.Active, created.Status);
+        Assert.Equal(ScheduleStatus.Active, created.Status);
         Assert.NotNull(created.NextOccurrenceAtUtc);
         Assert.Equal(0, created.Version);
 
         var read = await Schedules.GetAsync(lookup, ct);
         Assert.NotNull(read);
-        Assert.Equal(ScheduleOriginCode.Dynamic, read.Origin);
+        Assert.Equal(ScheduleOrigin.Dynamic, read.Origin);
         Assert.Null(read.TenantName);
         Assert.Null(read.InputFormat);
         Assert.Null(read.InputText);
@@ -82,7 +82,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             new UpsertScheduleRequest(
                 Expression: "0 * * * *",
                 TimeZoneId: "UTC",
-                MisfireStrategy: MisfireStrategyCode.CatchUpLatest,
+                MisfireStrategy: MisfireStrategy.CatchUpLatest,
                 MaxOutstanding: 3,
                 Description: "updated description",
                 ReasonMessage: "raise cap"
@@ -91,7 +91,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
         Assert.Equal(ControlAction.Applied, updatedSameTiming.Action);
         Assert.False(updatedSameTiming.Created);
-        Assert.Equal(ScheduleStatusCode.Paused, updatedSameTiming.Status);
+        Assert.Equal(ScheduleStatus.Paused, updatedSameTiming.Status);
         Assert.Equal(until, updatedSameTiming.PausedUntilUtc);
         Assert.Equal(created.NextOccurrenceAtUtc, updatedSameTiming.NextOccurrenceAtUtc);
         Assert.Equal(paused.Version!.Value + 1, updatedSameTiming.Version);
@@ -113,7 +113,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var capacity = new UpsertScheduleRequest(
             Expression: "0 * * * *",
             TimeZoneId: "UTC",
-            MisfireStrategy: MisfireStrategyCode.CatchUpLatest,
+            MisfireStrategy: MisfireStrategy.CatchUpLatest,
             MaxOutstanding: 4
         );
         // Each setting that decides what a full schedule does wakes it by itself.
@@ -122,25 +122,25 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             capacity,
             capacity with
             {
-                FullBehavior = ScheduleFullBehaviorCode.Skip,
+                FullBehavior = ScheduleFullBehavior.Skip,
             },
             capacity with
             {
-                FullBehavior = ScheduleFullBehaviorCode.Skip,
+                FullBehavior = ScheduleFullBehavior.Skip,
                 ExpireAfter = TimeSpan.FromSeconds(90),
-                ExpireAction = ScheduleExpireActionCode.Continue,
+                ExpireAction = ScheduleExpireAction.Continue,
             },
             capacity with
             {
-                FullBehavior = ScheduleFullBehaviorCode.Skip,
+                FullBehavior = ScheduleFullBehavior.Skip,
                 ExpireAfter = TimeSpan.FromSeconds(120),
-                ExpireAction = ScheduleExpireActionCode.Continue,
+                ExpireAction = ScheduleExpireAction.Continue,
             },
             capacity with
             {
-                FullBehavior = ScheduleFullBehaviorCode.Skip,
+                FullBehavior = ScheduleFullBehavior.Skip,
                 ExpireAfter = TimeSpan.FromSeconds(120),
-                ExpireAction = ScheduleExpireActionCode.Pause,
+                ExpireAction = ScheduleExpireAction.Pause,
             },
         ];
         foreach (var waker in wakers)
@@ -157,13 +157,13 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
             Assert.Equal(ControlAction.Applied, (await Schedules.UpsertAsync(lookup, waker, ct)).Action);
             var stateAfterWake = await Db.From<ScheduleStateEntity>().Where(s => s.Id == storedConfig.Id).SingleOrDefaultAsync(ct);
-            Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, stateAfterWake!.EvaluationStatus);
+            Assert.Equal(ScheduleEvaluationStatus.Scheduled, stateAfterWake!.EvaluationStatus);
             Assert.NotNull(stateAfterWake.NextEvaluationAtUtc);
             Assert.True(stateAfterWake.NextEvaluationAtUtc < farFuture);
         }
         var expiring = await Db.From<ScheduleEntity>().Where(s => s.Id == storedConfig.Id).SingleOrDefaultAsync(ct);
         Assert.Equal(120, expiring!.ExpireAfterSeconds);
-        Assert.Equal(ScheduleExpireActionCode.Pause, expiring.ExpireAction);
+        Assert.Equal(ScheduleExpireAction.Pause, expiring.ExpireAction);
 
         // Changing expression retimes the schedule and emits ScheduleRetimed + ScheduleUpserted.
         var retimed = await Schedules.UpsertAsync(
@@ -185,7 +185,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var customPayload = """{"region":"eu-west"}"""u8.ToArray();
         var defId = await RegisterDefAsync(
             jobName,
-            ScheduledDeliveryCode.PerOccurrence,
+            ScheduledDelivery.PerOccurrence,
             inputFormat: JobPayloadFormat.Json,
             defaultInput: defaultPayload,
             ct: ct
@@ -227,14 +227,14 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         // GetSchedule exposes origin, tenant, inputFormat, and decoded UTF-8 JSON inputText.
         var readA = await Schedules.GetAsync(lookupA, ct);
         Assert.NotNull(readA);
-        Assert.Equal(ScheduleOriginCode.Dynamic, readA.Origin);
+        Assert.Equal(ScheduleOrigin.Dynamic, readA.Origin);
         Assert.Equal(tenantA, readA.TenantName);
         Assert.Equal("json", readA.InputFormat);
         Assert.Equal("""{"region":"eu-west"}""", readA.InputText);
 
         var readB = await Schedules.GetAsync(lookupB, ct);
         Assert.NotNull(readB);
-        Assert.Equal(ScheduleOriginCode.Dynamic, readB.Origin);
+        Assert.Equal(ScheduleOrigin.Dynamic, readB.Origin);
         Assert.Equal(tenantB, readB.TenantName);
         Assert.Null(readB.InputFormat);
         Assert.Null(readB.InputText);
@@ -244,7 +244,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             new ListSchedulesQuery(
                 JobNamespace: TestNamespace,
                 JobName: jobName,
-                Origin: ScheduleOriginCode.Dynamic,
+                Origin: ScheduleOrigin.Dynamic,
                 TenantName: tenantA,
                 LiveOnly: false
             ),
@@ -252,7 +252,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
         var itemA = Assert.Single(filteredA.Items);
         Assert.Equal("custom-a", itemA.ScheduleName);
-        Assert.Equal(ScheduleOriginCode.Dynamic, itemA.Origin);
+        Assert.Equal(ScheduleOrigin.Dynamic, itemA.Origin);
         Assert.Equal(tenantA, itemA.TenantName);
         Assert.True(itemA.HasInput);
 
@@ -260,7 +260,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             new ListSchedulesQuery(
                 JobNamespace: TestNamespace,
                 JobName: jobName,
-                Origin: ScheduleOriginCode.Dynamic,
+                Origin: ScheduleOrigin.Dynamic,
                 TenantName: tenantB,
                 LiveOnly: false
             ),
@@ -270,7 +270,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.False(itemB.HasInput);
 
         var declaredOnly = await Schedules.ListAsync(
-            new ListSchedulesQuery(JobNamespace: TestNamespace, JobName: jobName, Origin: ScheduleOriginCode.Declared, LiveOnly: false),
+            new ListSchedulesQuery(JobNamespace: TestNamespace, JobName: jobName, Origin: ScheduleOrigin.Declared, LiveOnly: false),
             ct
         );
         Assert.Empty(declaredOnly.Items);
@@ -379,7 +379,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-susp-t");
-        await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
         var tenant = Unique("susp-co");
         await Tenants.RegisterAsync(tenant, ct: ct);
         var lookup = new ScheduleLookup(TestNamespace, jobName, "per-tenant");
@@ -389,11 +389,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             (
                 await Schedules.UpsertAsync(
                     lookup,
-                    new UpsertScheduleRequest(
-                        Expression: "*/5 * * * *",
-                        MisfireStrategy: MisfireStrategyCode.CatchUpOnce,
-                        TenantName: tenant
-                    ),
+                    new UpsertScheduleRequest(Expression: "*/5 * * * *", MisfireStrategy: MisfireStrategy.CatchUpOnce, TenantName: tenant),
                     ct
                 )
             ).Action
@@ -461,7 +457,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-deploy");
-        var defId = await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var defId = await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
         var cursor = FloorSeconds((await NowAsync(ct)).AddHours(4));
 
         // Register a Declared schedule via RegisterSchedules.
@@ -473,14 +469,14 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
                     defId,
                     0,
                     ReadOnlyMemory<byte>.Empty,
-                    ScheduledDeliveryCode.PerOccurrence,
+                    ScheduledDelivery.PerOccurrence,
                     [
                         new SlotSchedule(
                             "declared-one",
                             "*/5 * * * *",
                             null,
-                            MisfireStrategyCode.Skip,
-                            ScheduleExpressionKindCode.Cron,
+                            MisfireStrategy.Skip,
+                            ScheduleExpressionKind.Cron,
                             null,
                             cursor
                         ),
@@ -508,22 +504,22 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         // Re-deploying with an empty declared schedule list orphans "declared-one" but leaves "dynamic-one" untouched and Active.
         await ScheduleTestOps.RegisterAsync(
             Services,
-            [new DefinitionSchedules(TestNamespaceId, defId, 0, ReadOnlyMemory<byte>.Empty, ScheduledDeliveryCode.PerOccurrence, [])],
+            [new DefinitionSchedules(TestNamespaceId, defId, 0, ReadOnlyMemory<byte>.Empty, ScheduledDelivery.PerOccurrence, [])],
             ct
         );
 
         var declaredRow = await Db.From<ScheduleEntity>()
             .Where(s => s.DefinitionId == defId && s.ScheduleName == "declared-one")
             .SingleOrDefaultAsync(ct);
-        Assert.Equal(ScheduleStatusCode.Orphaned, declaredRow!.Status);
+        Assert.Equal(ScheduleStatus.Orphaned, declaredRow!.Status);
 
         var dynamicAfter = await Schedules.GetAsync(dynLookup, ct);
         Assert.NotNull(dynamicAfter);
-        Assert.Equal(ScheduleOriginCode.Dynamic, dynamicAfter.Origin);
-        Assert.Equal(ScheduleStatusCode.Active, dynamicAfter.Status);
+        Assert.Equal(ScheduleOrigin.Dynamic, dynamicAfter.Origin);
+        Assert.Equal(ScheduleStatus.Active, dynamicAfter.Status);
 
         // Deploying a descriptor that declares a schedule colliding with "dynamic-one" fails explicitly in CatalogRegistrar.
-        var collidingDef = MakeDef(jobName, ScheduledDeliveryCode.PerOccurrence) with
+        var collidingDef = MakeDef(jobName, ScheduledDelivery.PerOccurrence) with
         {
             Schedules =
             [
@@ -532,8 +528,8 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
                     "dynamic-one",
                     "*/5 * * * *",
                     null,
-                    MisfireStrategyCode.Skip,
-                    ScheduleExpressionKindCode.Cron,
+                    MisfireStrategy.Skip,
+                    ScheduleExpressionKind.Cron,
                     null,
                     []
                 ),
@@ -569,7 +565,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-cal");
-        await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
         var lookup = new ScheduleLookup(TestNamespace, jobName, "by-cal");
 
         // Missing occurrence calendar rejects.
@@ -580,7 +576,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var occCal = new CalendarLookup(TestNamespace, Unique("occ-cal"));
         var draft = await Calendars.SaveDraftAsync(
             occCal,
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             """{"kind":"daily-local-time","timeZone":"UTC","times":["09:00"]}""",
             ct: ct
         );
@@ -595,7 +591,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var availCal = new CalendarLookup(TestNamespace, Unique("avail-cal"));
         var availDraft = await Calendars.SaveDraftAsync(
             availCal,
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday","Tuesday","Wednesday","Thursday","Friday"],"windows":[["08:00","18:00"]]}]}""",
             ct: ct
         );
@@ -619,14 +615,14 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         var read = await Schedules.GetAsync(lookup, ct);
         Assert.NotNull(read);
-        Assert.Equal(ScheduleExpressionKindCode.Calendar, read.ExpressionKind);
+        Assert.Equal(ScheduleExpressionKind.Calendar, read.ExpressionKind);
         Assert.Equal(occCal.CalendarName, read.Expression);
         Assert.Equal(availCal.CalendarName, read.AvailabilityCalendarName);
 
         // Publishing a new calendar version retimes the tenant-bearing dynamic schedule and stamps tenant_id on the event.
         var v2 = await Calendars.SaveDraftAsync(
             occCal,
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             """{"kind":"daily-local-time","timeZone":"UTC","times":["11:00"]}""",
             ct: ct
         );
@@ -670,7 +666,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var defaultPayload = """{"v":1}"""u8.ToArray();
         await RegisterDefAsync(
             jobName,
-            ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery.Permanent,
             inputFormat: JobPayloadFormat.Json,
             defaultInput: defaultPayload,
             ct: ct
@@ -702,15 +698,15 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, jobName, ct);
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
 
         var triggered = await Schedules.TriggerAsync(lookup, ct: ct);
         Assert.Equal(ControlAction.Applied, triggered.Action);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
 
         // Permanent definition with deadline or missing default input is rejected.
         var deadlineJob = Unique("dyn-perm-dl");
-        await RegisterDefAsync(deadlineJob, ScheduledDeliveryCode.Permanent, deadlineSeconds: 60, ct: ct);
+        await RegisterDefAsync(deadlineJob, ScheduledDelivery.Permanent, deadlineSeconds: 60, ct: ct);
         AssertRejected(
             await Schedules.UpsertAsync(
                 new ScheduleLookup(TestNamespace, deadlineJob, "s1"),
@@ -721,13 +717,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
 
         var noDefaultJob = Unique("dyn-perm-nodef");
-        await RegisterDefAsync(
-            noDefaultJob,
-            ScheduledDeliveryCode.Permanent,
-            inputFormat: JobPayloadFormat.Json,
-            defaultInput: null,
-            ct: ct
-        );
+        await RegisterDefAsync(noDefaultJob, ScheduledDelivery.Permanent, inputFormat: JobPayloadFormat.Json, defaultInput: null, ct: ct);
         AssertRejected(
             await Schedules.UpsertAsync(
                 new ScheduleLookup(TestNamespace, noDefaultJob, "s1"),
@@ -739,12 +729,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         // Permanent definition with TenantRequirement = Required is rejected (permanent slots carry no tenant).
         var reqTenantPermJob = Unique("dyn-perm-treq");
-        await RegisterDefAsync(
-            reqTenantPermJob,
-            ScheduledDeliveryCode.Permanent,
-            tenantRequirement: TenantRequirementCode.Required,
-            ct: ct
-        );
+        await RegisterDefAsync(reqTenantPermJob, ScheduledDelivery.Permanent, tenantRequirement: TenantRequirement.Required, ct: ct);
         AssertRejected(
             await Schedules.UpsertAsync(
                 new ScheduleLookup(TestNamespace, reqTenantPermJob, "s1"),
@@ -760,7 +745,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-perm-ghost");
-        await RegisterDefAsync(jobName, ScheduledDeliveryCode.Permanent, ct: ct);
+        await RegisterDefAsync(jobName, ScheduledDelivery.Permanent, ct: ct);
         var lookup = new ScheduleLookup(TestNamespace, jobName, "will-remove");
 
         Assert.Equal(
@@ -768,7 +753,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             (
                 await Schedules.UpsertAsync(
                     lookup,
-                    new UpsertScheduleRequest(Expression: "*/5 * * * *", MisfireStrategy: MisfireStrategyCode.CatchUpOnce),
+                    new UpsertScheduleRequest(Expression: "*/5 * * * *", MisfireStrategy: MisfireStrategy.CatchUpOnce),
                     ct
                 )
             ).Action
@@ -801,10 +786,8 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         // Admission must reject the stale group instead of ghost-firing the Idle slot.
         var result = Assert.Single((await AdmitAsync(plan, ct)).Groups);
         Assert.False(result.Applied);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
-        Assert.Empty(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing).ToListAsync(ct)
-        );
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Empty(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing).ToListAsync(ct));
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.ScheduleAdmitted, ct));
     }
 
@@ -911,13 +894,13 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
 
         // An expiry is a positive whole number of seconds with a defined action.
-        (TimeSpan After, ScheduleExpireActionCode Action)[] badExpiries =
+        (TimeSpan After, ScheduleExpireAction Action)[] badExpiries =
         [
-            (TimeSpan.Zero, ScheduleExpireActionCode.Continue),
-            (TimeSpan.FromSeconds(-1), ScheduleExpireActionCode.Continue),
-            (TimeSpan.FromMilliseconds(1500), ScheduleExpireActionCode.Continue),
-            (TimeSpan.FromSeconds(int.MaxValue + 1L), ScheduleExpireActionCode.Continue),
-            (TimeSpan.FromMinutes(1), ScheduleExpireActionCode.Unspecified),
+            (TimeSpan.Zero, ScheduleExpireAction.Continue),
+            (TimeSpan.FromSeconds(-1), ScheduleExpireAction.Continue),
+            (TimeSpan.FromMilliseconds(1500), ScheduleExpireAction.Continue),
+            (TimeSpan.FromSeconds(int.MaxValue + 1L), ScheduleExpireAction.Continue),
+            (TimeSpan.FromMinutes(1), ScheduleExpireAction.Unspecified),
         ];
         foreach (var (after, action) in badExpiries)
         {
@@ -941,7 +924,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         // Tenant Required / Forbidden and input-required without default input.
         var reqJob = Unique("t-req");
-        await RegisterDefAsync(reqJob, ScheduledDeliveryCode.PerOccurrence, tenantRequirement: TenantRequirementCode.Required, ct: ct);
+        await RegisterDefAsync(reqJob, ScheduledDelivery.PerOccurrence, tenantRequirement: TenantRequirement.Required, ct: ct);
         AssertRejected(
             await Schedules.UpsertAsync(
                 new ScheduleLookup(TestNamespace, reqJob, "s1"),
@@ -952,7 +935,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
 
         var forbJob = Unique("t-forb");
-        await RegisterDefAsync(forbJob, ScheduledDeliveryCode.PerOccurrence, tenantRequirement: TenantRequirementCode.Forbidden, ct: ct);
+        await RegisterDefAsync(forbJob, ScheduledDelivery.PerOccurrence, tenantRequirement: TenantRequirement.Forbidden, ct: ct);
         AssertRejected(
             await Schedules.UpsertAsync(
                 new ScheduleLookup(TestNamespace, forbJob, "s1"),
@@ -963,7 +946,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
 
         var lanedJob = Unique("laned");
-        await RegisterDefAsync(lanedJob, ScheduledDeliveryCode.PerOccurrence, lane: "serial", ct: ct);
+        await RegisterDefAsync(lanedJob, ScheduledDelivery.PerOccurrence, lane: "serial", ct: ct);
         AssertRejected(
             await Schedules.UpsertAsync(
                 new ScheduleLookup(TestNamespace, lanedJob, "s1"),
@@ -974,13 +957,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
 
         var needsInput = Unique("needs-in");
-        await RegisterDefAsync(
-            needsInput,
-            ScheduledDeliveryCode.PerOccurrence,
-            inputFormat: JobPayloadFormat.Json,
-            defaultInput: null,
-            ct: ct
-        );
+        await RegisterDefAsync(needsInput, ScheduledDelivery.PerOccurrence, inputFormat: JobPayloadFormat.Json, defaultInput: null, ct: ct);
         AssertRejected(
             await Schedules.UpsertAsync(
                 new ScheduleLookup(TestNamespace, needsInput, "s1"),
@@ -992,11 +969,11 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         // A per-schedule input is the definition's format, and a job that takes none accepts only none.
         var plainJob = Unique("dyn-no-input");
-        var plainId = await RegisterDefAsync(plainJob, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var plainId = await RegisterDefAsync(plainJob, ScheduledDelivery.PerOccurrence, ct: ct);
         var jsonJob = Unique("dyn-json-input");
         await RegisterDefAsync(
             jsonJob,
-            ScheduledDeliveryCode.PerOccurrence,
+            ScheduledDelivery.PerOccurrence,
             inputFormat: JobPayloadFormat.Json,
             defaultInput: """{"v":0}"""u8.ToArray(),
             ct: ct
@@ -1033,7 +1010,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         // Retired definition returns NotFound.
         var retiredJob = Unique("retiring");
-        await RegisterDefAsync(retiredJob, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        await RegisterDefAsync(retiredJob, ScheduledDelivery.PerOccurrence, ct: ct);
         Assert.Equal(
             ControlAction.Applied,
             (await Jobs.Definitions.RetireAsync(TestNamespace, retiredJob, expectedVersion: 0, ct: ct)).Action
@@ -1051,7 +1028,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
         // Suspended namespace rejects dynamic schedule creation.
         var activeJob = Unique("susp-ns-job");
-        await RegisterDefAsync(activeJob, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        await RegisterDefAsync(activeJob, ScheduledDelivery.PerOccurrence, ct: ct);
         Assert.Equal(ControlAction.Applied, (await Namespaces.SuspendAsync(TestNamespace, ct: ct)).Action);
         try
         {
@@ -1075,7 +1052,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-no-auto-tenant");
-        await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
         var unknownTenant = Unique("ghost-tenant");
         var lookup = new ScheduleLookup(TestNamespace, jobName, "per-ghost");
 
@@ -1099,7 +1076,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var jobName = Unique("dyn-idempotent");
         var defId = await RegisterDefAsync(
             jobName,
-            ScheduledDeliveryCode.PerOccurrence,
+            ScheduledDelivery.PerOccurrence,
             inputFormat: JobPayloadFormat.Json,
             defaultInput: """{"v":0}"""u8.ToArray(),
             ct: ct
@@ -1110,9 +1087,9 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var request = new UpsertScheduleRequest(
             Expression: "*/5 * * * *",
             TimeZoneId: "UTC",
-            MisfireStrategy: MisfireStrategyCode.CatchUpOnce,
+            MisfireStrategy: MisfireStrategy.CatchUpOnce,
             MaxOutstanding: 2,
-            FullBehavior: ScheduleFullBehaviorCode.Wait,
+            FullBehavior: ScheduleFullBehavior.Wait,
             TenantName: tenant,
             Input: JobPayload.FromBytes(JobPayloadFormat.Json, """{"k":"v"}"""u8.ToArray()),
             Description: "initial note"
@@ -1171,7 +1148,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var customPayload = """{"tenant":"acme"}"""u8.ToArray();
         var defId = await RegisterDefAsync(
             jobName,
-            ScheduledDeliveryCode.PerOccurrence,
+            ScheduledDelivery.PerOccurrence,
             inputFormat: JobPayloadFormat.Json,
             defaultInput: defaultPayload,
             ct: ct
@@ -1217,29 +1194,29 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         {
             Assert.Null(st.NextOccurrenceAtUtc);
             Assert.Null(st.NextEvaluationAtUtc);
-            Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, st.EvaluationStatus);
+            Assert.Equal(ScheduleEvaluationStatus.Exhausted, st.EvaluationStatus);
         });
 
         // Re-deploy the definition via CatalogRegistrar (with zero declared schedules) -> both dynamic schedules revive
         // and retime from now while preserving expression, tenant, input, and pause state.
-        var redeployDef = MakeDef(jobName, ScheduledDeliveryCode.PerOccurrence, JobPayloadFormat.Json, defaultPayload);
+        var redeployDef = MakeDef(jobName, ScheduledDelivery.PerOccurrence, JobPayloadFormat.Json, defaultPayload);
         await DeployViaRegistrarAsync([redeployDef], "2.0.0", ct);
 
         var revivedActive = await Schedules.GetAsync(activeLookup, ct);
         Assert.NotNull(revivedActive);
-        Assert.Equal(ScheduleOriginCode.Dynamic, revivedActive.Origin);
-        Assert.Equal(ScheduleStatusCode.Active, revivedActive.Status);
+        Assert.Equal(ScheduleOrigin.Dynamic, revivedActive.Origin);
+        Assert.Equal(ScheduleStatus.Active, revivedActive.Status);
         Assert.Equal("*/10 * * * *", revivedActive.Expression);
         Assert.Equal(tenant, revivedActive.TenantName);
         Assert.Equal("""{"tenant":"acme"}""", revivedActive.InputText);
         Assert.NotNull(revivedActive.NextOccurrenceAtUtc);
         var activeState = await Db.From<ScheduleStateEntity>().Where(s => s.Id == revivedActive.ScheduleId).SingleOrDefaultAsync(ct);
         Assert.NotNull(activeState!.NextEvaluationAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, activeState.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, activeState.EvaluationStatus);
 
         var revivedPaused = await Schedules.GetAsync(pausedLookup, ct);
         Assert.NotNull(revivedPaused);
-        Assert.Equal(ScheduleStatusCode.Paused, revivedPaused.Status);
+        Assert.Equal(ScheduleStatus.Paused, revivedPaused.Status);
         Assert.NotNull(revivedPaused.NextOccurrenceAtUtc);
         var pausedState = await Db.From<ScheduleStateEntity>().Where(s => s.Id == revivedPaused.ScheduleId).SingleOrDefaultAsync(ct);
         Assert.Null(pausedState!.NextEvaluationAtUtc);
@@ -1256,11 +1233,11 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-cal-revive");
-        await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
         var calendar = new CalendarLookup(TestNamespace, Unique("revive-cal"));
         var draft = await Calendars.SaveDraftAsync(
             calendar,
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             """{"kind":"daily-local-time","timeZone":"UTC","times":["09:00"]}""",
             ct: ct
         );
@@ -1276,11 +1253,11 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
 
         // The deploy declares no calendar, so the one the retired schedule names is read for its revival alone.
-        await DeployViaRegistrarAsync([MakeDef(jobName, ScheduledDeliveryCode.PerOccurrence)], "2.0.0", ct);
+        await DeployViaRegistrarAsync([MakeDef(jobName, ScheduledDelivery.PerOccurrence)], "2.0.0", ct);
 
         var revived = await Schedules.GetAsync(lookup, ct);
         Assert.NotNull(revived);
-        Assert.Equal(ScheduleStatusCode.Active, revived.Status);
+        Assert.Equal(ScheduleStatus.Active, revived.Status);
         Assert.NotNull(revived.NextOccurrenceAtUtc);
     }
 
@@ -1293,10 +1270,10 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var jobName = Unique("dyn-perm-refresh");
         var v1Input = """{"v":1}"""u8.ToArray();
         var v2Input = """{"v":2}"""u8.ToArray();
-        var defV1 = MakeDef(jobName, ScheduledDeliveryCode.Permanent, JobPayloadFormat.Json, v1Input) with
+        var defV1 = MakeDef(jobName, ScheduledDelivery.Permanent, JobPayloadFormat.Json, v1Input) with
         {
-            Priority = JobPriorityCode.Normal,
-            EventRecording = EventRecordingCode.Failures,
+            Priority = JobPriority.Normal,
+            EventRecording = EventRecording.Failures,
         };
         await DeployViaRegistrarAsync([defV1], "1.0.0", ct);
 
@@ -1309,24 +1286,24 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, jobName, ct);
 
         // Redeploy v2 with updated default input, priority, and event recording, still declaring zero code schedules.
-        var defV2 = MakeDef(jobName, ScheduledDeliveryCode.Permanent, JobPayloadFormat.Json, v2Input) with
+        var defV2 = MakeDef(jobName, ScheduledDelivery.Permanent, JobPayloadFormat.Json, v2Input) with
         {
-            Priority = JobPriorityCode.High,
-            EventRecording = EventRecordingCode.Audit,
+            Priority = JobPriority.High,
+            EventRecording = EventRecording.Audit,
         };
         await DeployViaRegistrarAsync([defV2], "2.0.0", ct);
 
         var slotJob = await Db.From<JobEntity>().Where(j => j.Id == slotId).SingleOrDefaultAsync(ct);
         var slotState = await Db.From<JobStateEntity>().Where(r => r.Id == slotId).SingleOrDefaultAsync(ct);
         Assert.Equal("""{"v":2}""", Encoding.UTF8.GetString(slotJob!.Input!));
-        Assert.Equal(EventRecordingCode.Audit, slotJob.EventRecording);
-        Assert.Equal(JobPriorityCode.High, slotState!.Priority);
+        Assert.Equal(EventRecording.Audit, slotJob.EventRecording);
+        Assert.Equal(JobPriority.High, slotState!.Priority);
 
         // The dynamic schedule itself stayed intact and untouched (same version, still Active).
         var dynAfter = await Schedules.GetAsync(lookup, ct);
         Assert.NotNull(dynAfter);
-        Assert.Equal(ScheduleOriginCode.Dynamic, dynAfter.Origin);
-        Assert.Equal(ScheduleStatusCode.Active, dynAfter.Status);
+        Assert.Equal(ScheduleOrigin.Dynamic, dynAfter.Origin);
+        Assert.Equal(ScheduleStatus.Active, dynAfter.Status);
         Assert.Equal(dynBefore!.Version, dynAfter.Version);
     }
 
@@ -1337,7 +1314,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-unpark-tenant");
-        await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
 
         var t1 = Unique("tenant-parked-a");
         var t2 = Unique("tenant-parked-b");
@@ -1355,7 +1332,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var parked = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
         Assert.NotNull(parked);
         Assert.Null(parked.NextEvaluationAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, parked.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, parked.EvaluationStatus);
 
         // Reassigning the same timing (retime = false) to Active tenant t2 must restore next_evaluation_at_utc.
         var reassigned = await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: t2), ct);
@@ -1382,7 +1359,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-anchor");
-        var defId = await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var defId = await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
         var lookup = new ScheduleLookup(TestNamespace, jobName, "every-five");
 
         Assert.Equal(ControlAction.Applied, (await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "5m"), ct)).Action);
@@ -1409,7 +1386,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-bounded");
-        var defId = await RegisterDefAsync(jobName, ScheduledDeliveryCode.PerOccurrence, ct: ct);
+        var defId = await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
         var start = FloorSeconds(await NowAsync(ct)).AddDays(2);
         var end = start.AddDays(1);
 
@@ -1484,10 +1461,10 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
     private async Task<int> RegisterDefAsync(
         string jobName,
-        ScheduledDeliveryCode delivery,
+        ScheduledDelivery delivery,
         JobPayloadFormat? inputFormat = null,
         byte[]? defaultInput = null,
-        TenantRequirementCode tenantRequirement = TenantRequirementCode.Optional,
+        TenantRequirement tenantRequirement = TenantRequirement.Optional,
         int? deadlineSeconds = null,
         string? lane = null,
         CancellationToken ct = default
@@ -1500,10 +1477,10 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
 
     private static JobDescriptor MakeDef(
         string jobName,
-        ScheduledDeliveryCode delivery,
+        ScheduledDelivery delivery,
         JobPayloadFormat? inputFormat = null,
         byte[]? defaultInput = null,
-        TenantRequirementCode tenantRequirement = TenantRequirementCode.Optional,
+        TenantRequirement tenantRequirement = TenantRequirement.Optional,
         int? deadlineSeconds = null,
         string? lane = null
     )
@@ -1517,11 +1494,11 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             ResultType: null,
             InputPayloadFormat: fmt,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
             ScheduledDelivery: delivery,
             Invoker: null!,
             DeserializeInput: null!,

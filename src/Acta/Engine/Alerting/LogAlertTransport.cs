@@ -23,9 +23,9 @@ internal sealed class LogAlertTransport(ILogger<LogAlertTransport>? log = null) 
         // downgrade severity.
         var level = n.Severity switch
         {
-            AlertSeverityCode.Critical => LogLevel.Critical,
-            AlertSeverityCode.Error => LogLevel.Error,
-            AlertSeverityCode.Warning => LogLevel.Warning,
+            AlertSeverity.Critical => LogLevel.Critical,
+            AlertSeverity.Error => LogLevel.Error,
+            AlertSeverity.Warning => LogLevel.Warning,
             _ => LogLevel.Information,
         };
 

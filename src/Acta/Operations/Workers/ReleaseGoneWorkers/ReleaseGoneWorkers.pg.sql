@@ -7,13 +7,13 @@ WITH gone AS (
 dead AS (
     UPDATE {{schema}}.workers w
     SET
-        worker_status_code = 200 /* WorkerStatusCode.Dead */,
+        worker_status_code = 200 /* WorkerStatus.Dead */,
         modified_at_utc = now(),
         version = version + 1
     FROM gone g
     WHERE
         w.worker_id = g.worker_id
-        AND w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
+        AND w.worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */)
     RETURNING w.worker_id, w.namespace_id
 ),
 
@@ -30,7 +30,7 @@ evt AS (
         now(),
         d.namespace_id,
         d.worker_id,
-        7 /* EntityCode.Worker */,
+        7 /* EntityKind.Worker */,
         d.worker_id
     FROM dead d
     RETURNING 1
@@ -45,10 +45,10 @@ held AS (
     WHERE
         r.job_id = k.job_id
         AND r.leased_by_worker_id IN (SELECT g.worker_id FROM gone g)
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND k.expires_at_utc > now()
         AND k.namespace_id = r.namespace_id
-        AND k.lock_kind_code IN (10 /* LockKindCode.Lock */, 20 /* LockKindCode.Concurrency */)
+        AND k.lock_kind_code IN (10 /* LockKind.Lock */, 20 /* LockKind.Concurrency */)
     RETURNING 1
 )
 
@@ -57,5 +57,5 @@ UPDATE {{schema}}.jobs_state
 SET lease_expires_at_utc = now() - INTERVAL '1 millisecond'
 WHERE
     leased_by_worker_id IN (SELECT g.worker_id FROM gone g)
-    AND job_status_code = 50 /* JobStatusCode.Executing */
+    AND job_status_code = 50 /* JobStatus.Executing */
     AND lease_expires_at_utc >= now();

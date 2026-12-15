@@ -14,7 +14,7 @@ internal static class WorkersEndpoints
             ActaApiResponseJsonContext.Relaxed.ListWorkersResponse,
             static query => new ListWorkersQuery(
                 JobNamespace: query.Text("jobNamespace"),
-                Status: query.Code("status", WorkerStatusCodeExtensions.FromCode),
+                Status: query.Code("status", WorkerStatusExtensions.FromCode),
                 PageSize: query.Int("pageSize"),
                 Cursor: query.Text("cursor"),
                 IncludeTotal: query.Bool("includeTotal") ?? false

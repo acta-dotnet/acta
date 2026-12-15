@@ -62,7 +62,7 @@ public sealed class WorkerRuntimeRegistrationSpec : ActaRuntimeTestBase<Conforma
             .Where(e => e.WorkerId == worker!.Id && e.EventCode == EventCode.WorkerStarted)
             .ToListAsync(ct);
         var startedEvent = Assert.Single(events);
-        Assert.Equal((EntityCode.Worker, (long)worker!.Id), (startedEvent.EntityCode, startedEvent.EntityId));
+        Assert.Equal((EntityKind.Worker, (long)worker!.Id), (startedEvent.EntityCode, startedEvent.EntityId));
         Assert.Equal(assignedId, startedEvent.NamespaceId);
         Assert.Null(startedEvent.Details);
     }
@@ -80,11 +80,11 @@ public sealed class WorkerRuntimeRegistrationSpec : ActaRuntimeTestBase<Conforma
         Assert.NotNull(def);
         // Attribute-supplied policy lands verbatim (durations resolved to whole seconds).
         Assert.Equal(7, def!.MaxAttempts);
-        Assert.Equal(JobPriorityCode.High, def.Priority);
+        Assert.Equal(JobPriority.High, def.Priority);
         Assert.Equal("30s..2h x3 ~25%", def.Backoff);
         Assert.Equal(45, def.ExecutionTimeoutSeconds);
         Assert.Equal(7 * 24 * 60 * 60, def.JobRetentionSeconds);
-        Assert.Equal(EventRecordingCode.Failures, def.EventRecording);
+        Assert.Equal(EventRecording.Failures, def.EventRecording);
         Assert.Equal("ops", def.AlertChannelName);
         Assert.Equal("https://runbook.example/policy-probe", def.RunbookUrl);
         Assert.Equal("Policy Probe", def.DisplayName);

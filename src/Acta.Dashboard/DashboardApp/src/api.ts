@@ -840,7 +840,7 @@ export interface JobCheckpoint {
   executionNumber: number | null;
 }
 
-// One row of GET /jobs/{jobRef}/steps, which pages a job's steps newest first; status is the kebab StepStatusCode. An
+// One row of GET /jobs/{jobRef}/steps, which pages a job's steps newest first; status is the kebab StepStatus. An
 // ordinary step is written once, when it succeeds: recordedExecutionNumber is that execution and startedExecutionNumber
 // is null. An at-most-once step is written when it starts: startedExecutionNumber is that execution and never changes,
 // and recordedExecutionNumber, the one that recorded its outcome, is null while it is pending. idempotencyKey is the

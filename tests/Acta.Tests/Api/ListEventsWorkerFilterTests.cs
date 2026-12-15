@@ -8,7 +8,7 @@ namespace Acta.Tests.Api;
 
 /// <summary>
 /// Verifies that <see cref="ListEventsHandler"/> narrows worker-filtered queries to implied indexed predicates:
-/// worker lifecycle events bind <c>(EntityCode.Worker, worker_id)</c> for <c>ix_events_entity_timeline</c>, and
+/// worker lifecycle events bind <c>(EntityKind.Worker, worker_id)</c> for <c>ix_events_entity_timeline</c>, and
 /// any worker-filtered query without an explicit namespace scopes to the worker's own namespace for <c>pk_events</c>.
 /// </summary>
 public sealed class ListEventsWorkerFilterTests
@@ -29,7 +29,7 @@ public sealed class ListEventsWorkerFilterTests
         await handler.HandleAsync(new ListEventsQuery(Worker: ResolvedWorkerRef, EventCode: code), TestContext.Current.CancellationToken);
 
         Assert.Equal(ResolvedNamespace, session.Param("@p_namespace_name"));
-        Assert.Equal((byte)EntityCode.Worker, Convert.ToByte(session.Param("@p_entity_code")));
+        Assert.Equal((byte)EntityKind.Worker, Convert.ToByte(session.Param("@p_entity_code")));
         Assert.Equal((long)ResolvedWorkerId, Convert.ToInt64(session.Param("@p_entity_id")));
         Assert.Equal(ResolvedWorkerId, Convert.ToInt32(session.Param("@p_worker_id")));
         Assert.Equal((byte)code, Convert.ToByte(session.Param("@p_event_code")));
@@ -42,12 +42,12 @@ public sealed class ListEventsWorkerFilterTests
         var handler = CreateHandler(session);
 
         await handler.HandleAsync(
-            new ListEventsQuery(Worker: ResolvedWorkerRef, Entity: EntityCode.Worker),
+            new ListEventsQuery(Worker: ResolvedWorkerRef, Entity: EntityKind.Worker),
             TestContext.Current.CancellationToken
         );
 
         Assert.Equal(ResolvedNamespace, session.Param("@p_namespace_name"));
-        Assert.Equal((byte)EntityCode.Worker, Convert.ToByte(session.Param("@p_entity_code")));
+        Assert.Equal((byte)EntityKind.Worker, Convert.ToByte(session.Param("@p_entity_code")));
         Assert.Equal((long)ResolvedWorkerId, Convert.ToInt64(session.Param("@p_entity_id")));
     }
 
@@ -58,12 +58,12 @@ public sealed class ListEventsWorkerFilterTests
         var handler = CreateHandler(session);
 
         await handler.HandleAsync(
-            new ListEventsQuery(Worker: ResolvedWorkerRef, Entity: EntityCode.Job),
+            new ListEventsQuery(Worker: ResolvedWorkerRef, Entity: EntityKind.Job),
             TestContext.Current.CancellationToken
         );
 
         Assert.Equal(ResolvedNamespace, session.Param("@p_namespace_name"));
-        Assert.Equal((byte)EntityCode.Job, Convert.ToByte(session.Param("@p_entity_code")));
+        Assert.Equal((byte)EntityKind.Job, Convert.ToByte(session.Param("@p_entity_code")));
         Assert.Null(session.Param("@p_entity_id"));
     }
 
@@ -77,7 +77,7 @@ public sealed class ListEventsWorkerFilterTests
             new ListEventsQuery(
                 JobNamespace: "orders",
                 Worker: ResolvedWorkerRef,
-                Entity: EntityCode.Worker,
+                Entity: EntityKind.Worker,
                 EntityId: 99,
                 EventCode: EventCode.WorkerStarted
             ),
@@ -85,7 +85,7 @@ public sealed class ListEventsWorkerFilterTests
         );
 
         Assert.Equal("orders", session.Param("@p_namespace_name"));
-        Assert.Equal((byte)EntityCode.Worker, Convert.ToByte(session.Param("@p_entity_code")));
+        Assert.Equal((byte)EntityKind.Worker, Convert.ToByte(session.Param("@p_entity_code")));
         Assert.Equal(99L, Convert.ToInt64(session.Param("@p_entity_id")));
     }
 
@@ -135,7 +135,7 @@ public sealed class ListEventsWorkerFilterTests
                     ResolvedWorkerRef.Value,
                     ResolvedWorkerId,
                     ResolvedNamespace,
-                    (byte)WorkerStatusCode.Active,
+                    (byte)WorkerStatus.Active,
                     "host-1",
                     "1.0.0",
                     "1.0.0",

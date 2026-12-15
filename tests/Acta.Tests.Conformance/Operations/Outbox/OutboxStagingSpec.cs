@@ -70,7 +70,7 @@ public sealed class OutboxStagingSpec : ActaTestBase<ConformanceFixture>
             JobPayload.CopyBytes(JobPayloadFormat.Json, "{\"a\":1}"u8),
             IdempotencyKey: "stage-" + TestId,
             CorrelationKey: "corr-1",
-            Priority: JobPriorityCode.High,
+            Priority: JobPriority.High,
             Lane: "Customer-42",
             Tags: [new TagInput("tenant", "acme"), new TagInput("urgent", null)]
         );

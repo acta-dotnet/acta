@@ -6,7 +6,7 @@ DELETE o
 OUTPUT DELETED.job_ref
 FROM {{table_ref}} AS o WITH (FORCESEEK)
 WHERE
-    o.outbox_status_code = 90 /* OutboxStatusCode.Quarantined */
+    o.outbox_status_code = 90 /* OutboxStatus.Quarantined */
     AND (
         @p_job_refs IS NULL
         OR o.job_ref IN (SELECT CAST(value AS UNIQUEIDENTIFIER) FROM OPENJSON(@p_job_refs))

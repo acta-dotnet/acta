@@ -425,7 +425,7 @@ public sealed class RuntimeJobContextCancellationTests
             {
                 "GetJobStepState" => new (GetJobStepStateStep?, long)[]
                 {
-                    (new GetJobStepStateStep("charge", StepStatusCode.Failed, 0, null), 0),
+                    (new GetJobStepStateStep("charge", StepStatus.Failed, 0, null), 0),
                 },
                 "StartJobStep" => new StartJobStepResponse(
                     StartJobStepOutcomeCode.Failed,
@@ -518,7 +518,7 @@ public sealed class RuntimeJobContextCancellationTests
 
     // One row of GetJobStepState: a succeeded step of a job that never reset its state.
     private static (GetJobStepStateStep? Step, long ResetCount) Succeeded(string name, byte formatId = 0, byte[]? result = null) =>
-        (new GetJobStepStateStep(name, StepStatusCode.Succeeded, formatId, result), 0);
+        (new GetJobStepStateStep(name, StepStatus.Succeeded, formatId, result), 0);
 
     // StartJobStep yields an Invoke decision so the body runs; RecordJobStep records what the body ended in.
     private static ScriptedSession StepSession() =>

@@ -1,9 +1,9 @@
 -- A worker marked Dead that heartbeats is alive again, and says so as its registration did. The event is written
 -- before the update replaces the status it reads.
 INSERT INTO {{schema}}.events (event_code, created_at_utc, namespace_id, worker_id, entity_code, entity_id)
-SELECT 48 /* EventCode.WorkerStarted */, {{now}}, w.namespace_id, w.worker_id, 7 /* EntityCode.Worker */, w.worker_id
+SELECT 48 /* EventCode.WorkerStarted */, {{now}}, w.namespace_id, w.worker_id, 7 /* EntityKind.Worker */, w.worker_id
 FROM {{schema}}.workers w
-WHERE w.worker_id = @p_leased_by_worker_id AND w.worker_status_code = 200 /* WorkerStatusCode.Dead */;
+WHERE w.worker_id = @p_leased_by_worker_id AND w.worker_status_code = 200 /* WorkerStatus.Dead */;
 
 UPDATE {{schema}}.workers
 SET
@@ -12,9 +12,9 @@ SET
     -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
     -- moment it heartbeats; Stopped stays Stopped.
     worker_status_code = CASE
-        WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatusCode.Active */, 200 /* WorkerStatusCode.Dead */)
-            THEN 80 /* WorkerStatusCode.Draining */
-        WHEN worker_status_code = 200 /* WorkerStatusCode.Dead */ THEN 10 /* WorkerStatusCode.Active */
+        WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
+            THEN 80 /* WorkerStatus.Draining */
+        WHEN worker_status_code = 200 /* WorkerStatus.Dead */ THEN 10 /* WorkerStatus.Active */
         ELSE worker_status_code
     END,
     modified_at_utc = {{now}},
@@ -47,7 +47,7 @@ WHERE
     r.job_id = json_extract(h.value, '$.job_id')
     AND r.execution_number = json_extract(h.value, '$.execution_number')
     AND r.leased_by_worker_id = @p_leased_by_worker_id
-    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+    AND r.job_status_code = 50 /* JobStatus.Executing */
 RETURNING
     job_id,
     execution_number,

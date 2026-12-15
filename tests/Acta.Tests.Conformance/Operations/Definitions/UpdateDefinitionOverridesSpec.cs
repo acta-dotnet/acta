@@ -67,12 +67,12 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: maxAttempts,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null
@@ -112,14 +112,14 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
                 defId,
                 0,
                 ReadOnlyMemory<byte>.Empty,
-                ScheduledDeliveryCode.Permanent,
+                ScheduledDelivery.Permanent,
                 [
                     new SlotSchedule(
                         "only",
                         "*/5 * * * *",
                         null,
-                        MisfireStrategyCode.Skip,
-                        ScheduleExpressionKindCode.Cron,
+                        MisfireStrategy.Skip,
+                        ScheduleExpressionKind.Cron,
                         null,
                         DateTime.UtcNow.AddHours(6)
                     ),
@@ -136,7 +136,7 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
             TestNamespace,
             name,
             def.Version,
-            new DefinitionPolicyOverrides(EventRecording: EventRecordingCode.Audit),
+            new DefinitionPolicyOverrides(EventRecording: EventRecording.Audit),
             Actor,
             null,
             ct
@@ -144,11 +144,11 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
         var after = await jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, name, JobPayload.Json(2)), ct);
 
         Assert.Equal(ControlAction.Applied, applied.Action);
-        Assert.Equal(EventRecordingCode.Audit, (await JobAsync(slotId, ct)).EventRecording);
+        Assert.Equal(EventRecording.Audit, (await JobAsync(slotId, ct)).EventRecording);
         await ScheduleTestOps.RegisterAsync(Services, declared, ct);
-        Assert.Equal(EventRecordingCode.Audit, (await JobAsync(slotId, ct)).EventRecording);
-        Assert.Equal(EventRecordingCode.Failures, (await JobAsync(before.JobId, ct)).EventRecording);
-        Assert.Equal(EventRecordingCode.Audit, (await JobAsync(after.JobId, ct)).EventRecording);
+        Assert.Equal(EventRecording.Audit, (await JobAsync(slotId, ct)).EventRecording);
+        Assert.Equal(EventRecording.Failures, (await JobAsync(before.JobId, ct)).EventRecording);
+        Assert.Equal(EventRecording.Audit, (await JobAsync(after.JobId, ct)).EventRecording);
     }
 
     [Fact(DisplayName = "A priority override reaches an Idle recurring slot at once, and a slot between Idle states keeps its own")]
@@ -158,14 +158,14 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
         var name = Unique("slot-priority");
         var slotId = await RegisterSlotAsync(name, ct);
         var otherSlotId = await RegisterSlotAsync(Unique("slot-other"), ct);
-        Assert.Equal((JobStatusCode.Idle, JobPriorityCode.Bulk), await SlotAsync(slotId, ct));
+        Assert.Equal((JobStatus.Idle, JobPriority.Bulk), await SlotAsync(slotId, ct));
         var staleVersion = (await ReadAsync(name, ct)).Version;
 
-        Assert.Equal(ControlAction.Applied, (await OverridePriorityAsync(name, JobPriorityCode.High, ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await OverridePriorityAsync(name, JobPriority.High, ct)).Action);
 
         // The definition's own slot moves; another definition's Idle slot does not.
-        Assert.Equal((JobStatusCode.Idle, JobPriorityCode.High), await SlotAsync(slotId, ct));
-        Assert.Equal((JobStatusCode.Idle, JobPriorityCode.Bulk), await SlotAsync(otherSlotId, ct));
+        Assert.Equal((JobStatus.Idle, JobPriority.High), await SlotAsync(slotId, ct));
+        Assert.Equal((JobStatus.Idle, JobPriority.Bulk), await SlotAsync(otherSlotId, ct));
 
         // An override the version check refuses writes no slot either.
         var refused = await DefinitionTestOps.UpdateOverridesAsync(
@@ -173,22 +173,22 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
             TestNamespace,
             name,
             staleVersion,
-            new DefinitionPolicyOverrides(Priority: JobPriorityCode.Realtime),
+            new DefinitionPolicyOverrides(Priority: JobPriority.Realtime),
             Actor,
             null,
             ct
         );
         Assert.Equal(ControlAction.VersionConflict, refused.Action);
-        Assert.Equal((JobStatusCode.Idle, JobPriorityCode.High), await SlotAsync(slotId, ct));
+        Assert.Equal((JobStatus.Idle, JobPriority.High), await SlotAsync(slotId, ct));
 
         // A firing is outstanding: the slot keeps the priority it was admitted with.
         await Db.From<JobStateEntity>()
             .Where(r => r.Id == slotId)
-            .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatusCode.Ready, NextRunAtUtc = DateTime.UtcNow }, ct);
+            .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatus.Ready, NextRunAtUtc = DateTime.UtcNow }, ct);
 
-        Assert.Equal(ControlAction.Applied, (await OverridePriorityAsync(name, JobPriorityCode.Critical, ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await OverridePriorityAsync(name, JobPriority.Critical, ct)).Action);
 
-        Assert.Equal((JobStatusCode.Ready, JobPriorityCode.High), await SlotAsync(slotId, ct));
+        Assert.Equal((JobStatus.Ready, JobPriority.High), await SlotAsync(slotId, ct));
     }
 
     /// <summary>A definition with one cron schedule, registered: answers its Idle recurring slot.</summary>
@@ -202,14 +202,14 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
                 defId,
                 0,
                 ReadOnlyMemory<byte>.Empty,
-                ScheduledDeliveryCode.Permanent,
+                ScheduledDelivery.Permanent,
                 [
                     new SlotSchedule(
                         "only",
                         "*/5 * * * *",
                         null,
-                        MisfireStrategyCode.Skip,
-                        ScheduleExpressionKindCode.Cron,
+                        MisfireStrategy.Skip,
+                        ScheduleExpressionKind.Cron,
                         null,
                         DateTime.UtcNow.AddHours(6)
                     ),
@@ -219,11 +219,7 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
         return (await ScheduleTestOps.RegisterAsync(Services, declared, ct))[defId];
     }
 
-    private async Task<UpdateDefinitionOverridesResponse> OverridePriorityAsync(
-        string name,
-        JobPriorityCode priority,
-        CancellationToken ct
-    ) =>
+    private async Task<UpdateDefinitionOverridesResponse> OverridePriorityAsync(string name, JobPriority priority, CancellationToken ct) =>
         await DefinitionTestOps.UpdateOverridesAsync(
             Services,
             TestNamespace,
@@ -235,7 +231,7 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
             ct
         );
 
-    private async Task<(JobStatusCode Status, JobPriorityCode Priority)> SlotAsync(long slotId, CancellationToken ct)
+    private async Task<(JobStatus Status, JobPriority Priority)> SlotAsync(long slotId, CancellationToken ct)
     {
         var state = Assert.IsType<JobStateEntity>(await Db.From<JobStateEntity>().Where(r => r.Id == slotId).SingleOrDefaultAsync(ct));
         return (state.Status, state.Priority);
@@ -509,7 +505,7 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
             .SingleOrDefaultAsync(ct);
 
         Assert.NotNull(evt);
-        Assert.Equal(EntityCode.Definition, evt!.EntityCode);
+        Assert.Equal(EntityKind.Definition, evt!.EntityCode);
         Assert.Equal(id, evt.EntityId);
         Assert.Equal("tester", evt.Actor);
         Assert.Null(EventDetail(evt, "actor"));

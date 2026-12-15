@@ -42,35 +42,35 @@ internal static class ScheduleEvaluator
         // of the instant it ended, its window decided like downtime by the misfire policy.
         var pauseEnded = false;
         var downtimeEndUtc = DateTime.MinValue;
-        if (cursor.Status == ScheduleStatusCode.Paused)
+        if (cursor.Status == ScheduleStatus.Paused)
         {
             if (cursor.PausedUntilUtc is not { } until)
             {
-                return Unchanged(cursor, ScheduleEvaluationStatusCode.Scheduled, null, pauseEnded: false);
+                return Unchanged(cursor, ScheduleEvaluationStatus.Scheduled, null, pauseEnded: false);
             }
 
             if (until > now)
             {
-                return Unchanged(cursor, ScheduleEvaluationStatusCode.Scheduled, until, pauseEnded: false);
+                return Unchanged(cursor, ScheduleEvaluationStatus.Scheduled, until, pauseEnded: false);
             }
 
             pauseEnded = true;
             downtimeEndUtc = until;
         }
-        else if (cursor.Status != ScheduleStatusCode.Active)
+        else if (cursor.Status != ScheduleStatus.Active)
         {
-            return Unchanged(cursor, ScheduleEvaluationStatusCode.Scheduled, null, pauseEnded: false);
+            return Unchanged(cursor, ScheduleEvaluationStatus.Scheduled, null, pauseEnded: false);
         }
 
         if (cursor.NextOccurrenceAtUtc is not { } next)
         {
-            return Unchanged(cursor, ScheduleEvaluationStatusCode.Exhausted, null, pauseEnded);
+            return Unchanged(cursor, ScheduleEvaluationStatus.Exhausted, null, pauseEnded);
         }
 
         next = DateTime.SpecifyKind(next, DateTimeKind.Utc);
         if (next > now)
         {
-            return Unchanged(cursor, ScheduleEvaluationStatusCode.Scheduled, next, pauseEnded);
+            return Unchanged(cursor, ScheduleEvaluationStatus.Scheduled, next, pauseEnded);
         }
 
         DateTime? expiredFrom = null;
@@ -84,7 +84,7 @@ internal static class ScheduleEvaluator
         {
             // A schedule in error stays in error while its source still throws, whatever the slot can take: parked, it
             // would read as waiting, and the settlement that woke it would start the same failure over.
-            if (cursor.EvaluationStatus == ScheduleEvaluationStatusCode.Failing)
+            if (cursor.EvaluationStatus == ScheduleEvaluationStatus.Failing)
             {
                 _ = NextOccurrenceCalculator.Next(source, next);
             }
@@ -115,7 +115,7 @@ internal static class ScheduleEvaluator
                         skippedFrom: next,
                         skippedThrough: next,
                         sourceChanged: true,
-                        resumed: (ended || cursor.EvaluationStatus == ScheduleEvaluationStatusCode.Resumed) && still <= now
+                        resumed: (ended || cursor.EvaluationStatus == ScheduleEvaluationStatus.Resumed) && still <= now
                     );
                 }
             }
@@ -129,9 +129,9 @@ internal static class ScheduleEvaluator
                 expiredFrom = next;
                 expiredThrough = LatestDue(source, next, now - age).Latest;
                 pausedByExpiry =
-                    policy.ExpireAction == ScheduleExpireActionCode.Pause
+                    policy.ExpireAction == ScheduleExpireAction.Pause
                     && !pauseEnded
-                    && cursor.EvaluationStatus != ScheduleEvaluationStatusCode.Resumed;
+                    && cursor.EvaluationStatus != ScheduleEvaluationStatus.Resumed;
                 var remaining = NextOccurrenceCalculator.Next(source, expiredThrough.Value);
                 if (remaining is null || remaining > now)
                 {
@@ -145,7 +145,7 @@ internal static class ScheduleEvaluator
             // parked below is evaluated again as Active, with the pause gone and only the grace to judge by, and a pausing
             // expiry ages the occurrence it waits on. With an occurrence since the pause due as well, a free slot fires
             // that one, the latest, and no other.
-            if (pauseEnded && policy.Misfire == MisfireStrategyCode.Skip && next < downtimeEndUtc)
+            if (pauseEnded && policy.Misfire == MisfireStrategy.Skip && next < downtimeEndUtc)
             {
                 var through = LatestDue(source, next, downtimeEndUtc.AddTicks(-1)).Latest;
                 var resumed = NextOccurrenceCalculator.Next(source, through);
@@ -168,8 +168,8 @@ internal static class ScheduleEvaluator
             {
                 var parked =
                     capacity == AdmissionCapacity.Full
-                        ? ScheduleEvaluationStatusCode.WaitingForCapacity
-                        : ScheduleEvaluationStatusCode.JobUnavailable;
+                        ? ScheduleEvaluationStatus.WaitingForCapacity
+                        : ScheduleEvaluationStatus.JobUnavailable;
                 return new ScheduleEvaluation(
                     null,
                     skippedFrom,
@@ -177,8 +177,8 @@ internal static class ScheduleEvaluator
                     expiredFrom,
                     expiredThrough,
                     next,
-                    !pausedByExpiry && policy.ExpireAction == ScheduleExpireActionCode.Pause ? next + policy.ExpireAfter : null,
-                    pausedByExpiry ? ScheduleEvaluationStatusCode.Scheduled : parked,
+                    !pausedByExpiry && policy.ExpireAction == ScheduleExpireAction.Pause ? next + policy.ExpireAfter : null,
+                    pausedByExpiry ? ScheduleEvaluationStatus.Scheduled : parked,
                     pauseEnded,
                     pausedByExpiry
                 );
@@ -192,11 +192,11 @@ internal static class ScheduleEvaluator
 
             switch (policy.Misfire)
             {
-                case MisfireStrategyCode.CatchUpOnce:
+                case MisfireStrategy.CatchUpOnce:
                     // One firing stands for every due occurrence: the earliest is the nominal one, the latest the boundary.
                     admit = new AdmittedOccurrence(next, Latest());
                     break;
-                case MisfireStrategyCode.CatchUpLatest:
+                case MisfireStrategy.CatchUpLatest:
                     // The latest due occurrence fires however late it is; the earlier ones are coalesced into it as a skip.
                     admit = new AdmittedOccurrence(Latest(), Latest());
                     if (next < Latest())
@@ -205,12 +205,12 @@ internal static class ScheduleEvaluator
                         skippedThrough = PreviousDue(source, Due());
                     }
                     break;
-                case MisfireStrategyCode.CatchUpAll:
+                case MisfireStrategy.CatchUpAll:
                     // The earliest due occurrence fires alone; the rest of the backlog is due again at once, so the next
                     // pass comes straight back and admits the next one as capacity allows.
                     admit = new AdmittedOccurrence(next, next);
                     break;
-                case MisfireStrategyCode.Skip:
+                case MisfireStrategy.Skip:
                     // The latest due occurrence is on time within the grace, which is what keeps a slow pass from
                     // counting as a misfire; every earlier one is missed, as the latest is when it is late.
                     var onTime = Latest() >= now - MisfireGrace;
@@ -226,13 +226,13 @@ internal static class ScheduleEvaluator
             }
 
             following =
-                policy.Misfire == MisfireStrategyCode.CatchUpAll
+                policy.Misfire == MisfireStrategy.CatchUpAll
                     ? After(source, source.Timing.IntervalAnchorAtUtc ?? next, next)
                     : NextOccurrenceCalculator.FirstAfter(source, source.Timing.IntervalAnchorAtUtc ?? Latest(), now);
         }
         catch (Exception ex) when (IsSourceFailure(ex))
         {
-            return Unchanged(cursor, ScheduleEvaluationStatusCode.Failing, now + ErrorRetryDelay, pauseEnded, error: ex.Message);
+            return Unchanged(cursor, ScheduleEvaluationStatus.Failing, now + ErrorRetryDelay, pauseEnded, error: ex.Message);
         }
 
         return Moved(following, now, pauseEnded, pausedByExpiry, admit, skippedFrom, skippedThrough, expiredFrom, expiredThrough);
@@ -269,7 +269,7 @@ internal static class ScheduleEvaluator
 
     private static ScheduleEvaluation Unchanged(
         ScheduleCursor cursor,
-        ScheduleEvaluationStatusCode status,
+        ScheduleEvaluationStatus status,
         DateTime? nextEvaluationAtUtc,
         bool pauseEnded,
         string? error = null
@@ -304,9 +304,9 @@ internal static class ScheduleEvaluator
             pausedByExpiry ? null
                 : next < now ? now
                 : next,
-            next is null ? ScheduleEvaluationStatusCode.Exhausted
-                : resumed ? ScheduleEvaluationStatusCode.Resumed
-                : ScheduleEvaluationStatusCode.Scheduled,
+            next is null ? ScheduleEvaluationStatus.Exhausted
+                : resumed ? ScheduleEvaluationStatus.Resumed
+                : ScheduleEvaluationStatus.Scheduled,
             pauseEnded,
             pausedByExpiry,
             SourceChanged: sourceChanged
@@ -414,5 +414,5 @@ internal static class ScheduleEvaluator
 
     /// <summary>An interval with no availability filter: its occurrences are grid arithmetic, never a walk.</summary>
     private static bool OnGrid(ScheduleSource source) =>
-        source.Timing.ExpressionKind == ScheduleExpressionKindCode.Interval && source.Availability is null;
+        source.Timing.ExpressionKind == ScheduleExpressionKind.Interval && source.Availability is null;
 }

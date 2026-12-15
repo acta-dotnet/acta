@@ -42,9 +42,9 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
         await Assert.ThrowsAsync<LedgerMismatchException>(() => jobs.CancelAsync(foreign, ct: ct));
         // A name no checkpoint can be stored under is refused by the address too, before the name is judged.
         await Assert.ThrowsAsync<LedgerMismatchException>(() =>
-            jobs.GetCheckpointValueAsync(foreign, CheckpointKindCode.Variable, "Not Storable", ct)
+            jobs.GetCheckpointValueAsync(foreign, CheckpointKind.Variable, "Not Storable", ct)
         );
-        Assert.Equal(JobStatusCode.Ready, (await jobs.GetAsync(job.JobRef, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await jobs.GetAsync(job.JobRef, ct))?.Status);
     }
 
     [Fact(DisplayName = "A worker and an alert lookup or control with another ledger's address throws")]
@@ -180,10 +180,10 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
                     JobRef = Guid.CreateVersion7(),
                     NamespaceId = TestNamespaceId,
                     DefinitionId = definitionId,
-                    Kind = JobKindCode.Permanent,
+                    Kind = JobKind.Permanent,
                     InputFormatId = 1,
                     Input = [0],
-                    EventRecording = EventRecordingCode.Failures,
+                    EventRecording = EventRecording.Failures,
                     CreatedAtUtc = DateTime.UtcNow,
                 },
                 ct
@@ -194,8 +194,8 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
                 {
                     Id = jobId,
                     NamespaceId = TestNamespaceId,
-                    Status = JobStatusCode.Ready,
-                    Priority = JobPriorityCode.Critical,
+                    Status = JobStatus.Ready,
+                    Priority = JobPriority.Critical,
                     NextRunAtUtc = DateTime.UtcNow,
                     ExecutionNumber = 1,
                 },

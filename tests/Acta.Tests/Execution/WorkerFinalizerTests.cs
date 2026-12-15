@@ -233,9 +233,9 @@ public sealed class WorkerFinalizerTests
             {
                 "CompleteExecutions" => new List<CompleteExecutionsRow>
                 {
-                    new(1, 0, CompleteExecutionsAction.Completed, (byte)JobStatusCode.Succeeded, null, DateTime.UtcNow, false, false),
-                    new(2, 0, CompleteExecutionsAction.Completed, (byte)JobStatusCode.Succeeded, null, DateTime.UtcNow, false, false),
-                    new(3, 0, CompleteExecutionsAction.Completed, (byte)JobStatusCode.Succeeded, null, DateTime.UtcNow, false, false),
+                    new(1, 0, CompleteExecutionsAction.Completed, (byte)JobStatus.Succeeded, null, DateTime.UtcNow, false, false),
+                    new(2, 0, CompleteExecutionsAction.Completed, (byte)JobStatus.Succeeded, null, DateTime.UtcNow, false, false),
+                    new(3, 0, CompleteExecutionsAction.Completed, (byte)JobStatus.Succeeded, null, DateTime.UtcNow, false, false),
                 },
                 _ => throw new NotSupportedException(call.Stem),
             }
@@ -282,9 +282,9 @@ public sealed class WorkerFinalizerTests
             {
                 "CompleteExecutions" => new List<CompleteExecutionsRow>
                 {
-                    new(1, 0, CompleteExecutionsAction.Completed, (byte)JobStatusCode.Succeeded, null, DateTime.UtcNow, false, false),
-                    new(2, 0, CompleteExecutionsAction.Completed, (byte)JobStatusCode.Failed, null, DateTime.UtcNow, false, false),
-                    new(3, 0, CompleteExecutionsAction.Completed, (byte)JobStatusCode.Succeeded, null, DateTime.UtcNow, false, false),
+                    new(1, 0, CompleteExecutionsAction.Completed, (byte)JobStatus.Succeeded, null, DateTime.UtcNow, false, false),
+                    new(2, 0, CompleteExecutionsAction.Completed, (byte)JobStatus.Failed, null, DateTime.UtcNow, false, false),
+                    new(3, 0, CompleteExecutionsAction.Completed, (byte)JobStatus.Succeeded, null, DateTime.UtcNow, false, false),
                 },
                 _ => throw new NotSupportedException(call.Stem),
             }
@@ -358,8 +358,8 @@ public sealed class WorkerFinalizerTests
         // Another worker holds job 1's row now, so its completion is skipped; job 2's lands and wakes its waiters.
         var session = new ScriptedSession(_ => new List<CompleteExecutionsRow>
         {
-            new(1, 0, CompleteExecutionsAction.NotOwner, (byte)JobStatusCode.Executing, null, DateTime.UtcNow, false, false),
-            new(2, 0, CompleteExecutionsAction.Completed, (byte)JobStatusCode.Succeeded, null, DateTime.UtcNow, false, false),
+            new(1, 0, CompleteExecutionsAction.NotOwner, (byte)JobStatus.Executing, null, DateTime.UtcNow, false, false),
+            new(2, 0, CompleteExecutionsAction.Completed, (byte)JobStatus.Succeeded, null, DateTime.UtcNow, false, false),
         });
         using var logging = new LoggerFactory([new ThrowingLoggerProvider()]);
         var wakeup = new RecordingWakeup();
@@ -515,7 +515,7 @@ public sealed class WorkerFinalizerTests
                     id,
                     0,
                     CompleteExecutionsAction.Completed,
-                    (byte)JobStatusCode.Succeeded,
+                    (byte)JobStatus.Succeeded,
                     null,
                     DateTime.UtcNow,
                     false,
@@ -565,7 +565,7 @@ public sealed class WorkerFinalizerTests
             {
                 "CompleteExecutions" => new List<CompleteExecutionsRow>
                 {
-                    new(1, 0, CompleteExecutionsAction.AlreadyTerminal, (byte)JobStatusCode.Succeeded, null, DateTime.UtcNow, false, false),
+                    new(1, 0, CompleteExecutionsAction.AlreadyTerminal, (byte)JobStatus.Succeeded, null, DateTime.UtcNow, false, false),
                 },
                 _ => throw new NotSupportedException(call.Stem),
             }
@@ -596,17 +596,17 @@ public sealed class WorkerFinalizerTests
     }
 
     [Theory(DisplayName = "A completion that settles a firing wakes this hosts schedule admitter; a lane promotion wakes the claim loop")]
-    [InlineData(JobKindCode.Permanent, JobStatusCode.Idle, false, false, false, true)]
-    [InlineData(JobKindCode.Permanent, JobStatusCode.Failed, false, false, true, true)]
-    [InlineData(JobKindCode.Permanent, JobStatusCode.Idle, false, true, false, true)]
-    [InlineData(JobKindCode.Ordinary, JobStatusCode.Succeeded, false, true, true, false)]
-    [InlineData(JobKindCode.Occurrence, JobStatusCode.Succeeded, false, false, true, true)]
-    [InlineData(JobKindCode.Occurrence, JobStatusCode.Cancelled, false, false, true, true)]
-    [InlineData(JobKindCode.Occurrence, JobStatusCode.Succeeded, true, false, true, true)]
-    [InlineData(JobKindCode.Ordinary, JobStatusCode.Succeeded, false, false, true, false)]
+    [InlineData(JobKind.Permanent, JobStatus.Idle, false, false, false, true)]
+    [InlineData(JobKind.Permanent, JobStatus.Failed, false, false, true, true)]
+    [InlineData(JobKind.Permanent, JobStatus.Idle, false, true, false, true)]
+    [InlineData(JobKind.Ordinary, JobStatus.Succeeded, false, true, true, false)]
+    [InlineData(JobKind.Occurrence, JobStatus.Succeeded, false, false, true, true)]
+    [InlineData(JobKind.Occurrence, JobStatus.Cancelled, false, false, true, true)]
+    [InlineData(JobKind.Occurrence, JobStatus.Succeeded, true, false, true, true)]
+    [InlineData(JobKind.Ordinary, JobStatus.Succeeded, false, false, true, false)]
     public async Task A_settled_firing_wakes_the_schedule_admitter(
-        JobKindCode kind,
-        JobStatusCode finalStatus,
+        JobKind kind,
+        JobStatus finalStatus,
         bool answerLost,
         bool lanePromoted,
         bool wakesCompletion,
@@ -700,7 +700,7 @@ public sealed class WorkerFinalizerTests
                             id,
                             0,
                             CompleteExecutionsAction.Completed,
-                            (byte)JobStatusCode.Succeeded,
+                            (byte)JobStatus.Succeeded,
                             null,
                             DateTime.UtcNow,
                             false,
@@ -786,7 +786,7 @@ public sealed class WorkerFinalizerTests
                                     1,
                                     0,
                                     CompleteExecutionsAction.Completed,
-                                    (byte)JobStatusCode.Cancelled,
+                                    (byte)JobStatus.Cancelled,
                                     null,
                                     DateTime.UtcNow,
                                     false,
@@ -831,7 +831,7 @@ public sealed class WorkerFinalizerTests
         // A handler that cancelled its job, whose completion lands only after its batch tries ran out.
         var entry = WorkerHeartbeatLeaseRunwayTests.Entry(1, state: InFlightJobState.Finalizing);
         entry.Descriptor = Descriptor;
-        entry.Completion = new ExecutionCompletion(CompletionKind.Cancelled) { HandlerStatusCode = JobStatusCode.Cancelled };
+        entry.Completion = new ExecutionCompletion(CompletionKind.Cancelled) { HandlerStatusCode = JobStatus.Cancelled };
         registry.TryAdd(entry);
         await registry.Completed.Writer.WriteAsync(entry, ct);
         registry.Completed.Writer.Complete();
@@ -872,13 +872,13 @@ public sealed class WorkerFinalizerTests
             {
                 "CompleteExecutions" => new List<CompleteExecutionsRow>
                 {
-                    new(1, 0, CompleteExecutionsAction.Completed, (byte)JobStatusCode.Cancelled, null, DateTime.UtcNow, false, false),
+                    new(1, 0, CompleteExecutionsAction.Completed, (byte)JobStatus.Cancelled, null, DateTime.UtcNow, false, false),
                 },
                 "ListChildJobIds" => call.Get(ActaSchema.Job.ParentJobId) == 1 ? new long[] { 2, 3 } : Array.Empty<long>(),
                 "CancelJob" when call.Get(ActaSchema.Job.JobId) == 3 && Interlocked.Increment(ref refused) == 1 => throw new ProviderDown(),
-                "CancelJob" => new CancelJobRow(ControlAction.Applied, JobStatusCode.Cancelled, null, Guid.CreateVersion7(), 1, false),
+                "CancelJob" => new CancelJobRow(ControlAction.Applied, JobStatus.Cancelled, null, Guid.CreateVersion7(), 1, false),
                 // The walk leaves each cancel on the cancelled job's parent, which is finished and is not woken.
-                "RaiseJobSignal" => new RaiseJobSignalRow(ControlAction.Applied, JobStatusCode.Cancelled),
+                "RaiseJobSignal" => new RaiseJobSignalRow(ControlAction.Applied, JobStatus.Cancelled),
                 _ => throw new NotSupportedException(call.Stem),
             }
         );
@@ -903,7 +903,7 @@ public sealed class WorkerFinalizerTests
         };
         var entry = WorkerHeartbeatLeaseRunwayTests.Entry(1, state: InFlightJobState.Finalizing);
         entry.Descriptor = Descriptor;
-        entry.Completion = new ExecutionCompletion(CompletionKind.Cancelled) { HandlerStatusCode = JobStatusCode.Cancelled };
+        entry.Completion = new ExecutionCompletion(CompletionKind.Cancelled) { HandlerStatusCode = JobStatus.Cancelled };
         registry.TryAdd(entry);
 
         Assert.Equal(RunOnceStatus.Completed, await finalizer.FinalizeAsync(entry, ct));
@@ -925,18 +925,18 @@ public sealed class WorkerFinalizerTests
                 // The first try committed and its answer never arrived, so the retry completes nothing and reads the row back.
                 "CompleteExecutions" => new List<CompleteExecutionsRow>
                 {
-                    new(1, 0, CompleteExecutionsAction.AlreadyTerminal, (byte)JobStatusCode.Cancelled, null, DateTime.UtcNow, false, false),
+                    new(1, 0, CompleteExecutionsAction.AlreadyTerminal, (byte)JobStatus.Cancelled, null, DateTime.UtcNow, false, false),
                 },
                 "ListChildJobIds" => call.Get(ActaSchema.Job.ParentJobId) == 1 ? new long[] { 2 } : Array.Empty<long>(),
-                "CancelJob" => new CancelJobRow(ControlAction.Applied, JobStatusCode.Cancelled, null, Guid.CreateVersion7(), 1, false),
-                "RaiseJobSignal" => new RaiseJobSignalRow(ControlAction.Applied, JobStatusCode.Cancelled),
+                "CancelJob" => new CancelJobRow(ControlAction.Applied, JobStatus.Cancelled, null, Guid.CreateVersion7(), 1, false),
+                "RaiseJobSignal" => new RaiseJobSignalRow(ControlAction.Applied, JobStatus.Cancelled),
                 _ => throw new NotSupportedException(call.Stem),
             }
         );
         var (finalizer, registry) = Finalizer(session, NullLogger.Instance);
         var entry = WorkerHeartbeatLeaseRunwayTests.Entry(1, state: InFlightJobState.Finalizing);
         entry.Descriptor = Descriptor;
-        entry.Completion = new ExecutionCompletion(CompletionKind.Cancelled) { HandlerStatusCode = JobStatusCode.Cancelled };
+        entry.Completion = new ExecutionCompletion(CompletionKind.Cancelled) { HandlerStatusCode = JobStatus.Cancelled };
         registry.TryAdd(entry);
 
         Assert.Equal(RunOnceStatus.NothingClaimed, await finalizer.FinalizeAsync(entry, ct));
@@ -973,7 +973,7 @@ public sealed class WorkerFinalizerTests
         // Job 3 lost its lease and is still running elsewhere, so its row wakes no one; the answer lists it first.
         List<CompleteExecutionsRow> answer =
         [
-            new(3, 0, CompleteExecutionsAction.NotOwner, (byte)JobStatusCode.Executing, null, DateTime.UtcNow, false, false),
+            new(3, 0, CompleteExecutionsAction.NotOwner, (byte)JobStatus.Executing, null, DateTime.UtcNow, false, false),
             .. Landed([2, 1]),
         ];
         var session = new ScriptedSession(call => call.Stem == "CompleteExecutions" ? answer : throw new NotSupportedException(call.Stem));
@@ -1042,12 +1042,12 @@ public sealed class WorkerFinalizerTests
         ResultType: null,
         InputPayloadFormat: default,
         ResultPayloadFormat: null,
-        Priority: JobPriorityCode.Bulk,
+        Priority: JobPriority.Bulk,
         MaxAttempts: 1,
         EventRecording: default,
-        AlertProfile: AlertProfileCode.None,
-        FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-        ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+        AlertProfile: AlertProfile.None,
+        FiringFailurePolicy: FiringFailurePolicy.Continue,
+        ScheduledDelivery: ScheduledDelivery.Permanent,
         Invoker: null!,
         DeserializeInput: null!,
         SerializeResult: null
@@ -1118,7 +1118,7 @@ public sealed class WorkerFinalizerTests
                 jobId,
                 0,
                 CompleteExecutionsAction.Completed,
-                (byte)JobStatusCode.Succeeded,
+                (byte)JobStatus.Succeeded,
                 null,
                 DateTime.UtcNow,
                 false,
@@ -1137,7 +1137,7 @@ public sealed class WorkerFinalizerTests
         await gate.Task.WaitAsync(ct);
         return new List<CompleteExecutionsRow>
         {
-            new(42, 3, CompleteExecutionsAction.Completed, (byte)JobStatusCode.Ready, null, DateTime.UtcNow, false, false),
+            new(42, 3, CompleteExecutionsAction.Completed, (byte)JobStatus.Ready, null, DateTime.UtcNow, false, false),
         };
     }
 

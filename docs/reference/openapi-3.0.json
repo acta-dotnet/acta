@@ -1255,7 +1255,7 @@
             "in": "query",
             "description": "Exact job status as a kebab code.",
             "schema": {
-              "$ref": "#/components/schemas/JobStatusCode"
+              "$ref": "#/components/schemas/JobStatus"
             }
           },
           {
@@ -1271,7 +1271,7 @@
             "in": "query",
             "description": "Exact job kind as a kebab code.",
             "schema": {
-              "$ref": "#/components/schemas/JobKindCode"
+              "$ref": "#/components/schemas/JobKind"
             }
           },
           {
@@ -2499,7 +2499,7 @@
             "in": "query",
             "description": "Exact tenant status as a kebab code.",
             "schema": {
-              "$ref": "#/components/schemas/TenantStatusCode"
+              "$ref": "#/components/schemas/TenantStatus"
             }
           },
           {
@@ -6124,7 +6124,7 @@
             "in": "query",
             "description": "Exact worker status as a kebab code.",
             "schema": {
-              "$ref": "#/components/schemas/WorkerStatusCode"
+              "$ref": "#/components/schemas/WorkerStatus"
             }
           },
           {
@@ -6297,7 +6297,7 @@
             "in": "query",
             "description": "Exact namespace status as a kebab code.",
             "schema": {
-              "$ref": "#/components/schemas/NamespaceStatusCode"
+              "$ref": "#/components/schemas/NamespaceStatus"
             }
           },
           {
@@ -6566,7 +6566,7 @@
             "in": "query",
             "description": "Severity floor as a kebab code; lower severities are excluded.",
             "schema": {
-              "$ref": "#/components/schemas/AlertSeverityCode"
+              "$ref": "#/components/schemas/AlertSeverity"
             }
           },
           {
@@ -6590,7 +6590,7 @@
             "in": "query",
             "description": "Exact delivery status as a kebab code.",
             "schema": {
-              "$ref": "#/components/schemas/AlertDeliveryStatusCode"
+              "$ref": "#/components/schemas/AlertDeliveryStatus"
             }
           },
           {
@@ -6963,7 +6963,7 @@
             "in": "query",
             "description": "Exact definition status as a kebab code.",
             "schema": {
-              "$ref": "#/components/schemas/DefinitionStatusCode"
+              "$ref": "#/components/schemas/DefinitionStatus"
             }
           },
           {
@@ -7547,7 +7547,7 @@
             "in": "query",
             "description": "Exact schedule origin as a kebab code (declared or dynamic).",
             "schema": {
-              "$ref": "#/components/schemas/ScheduleOriginCode"
+              "$ref": "#/components/schemas/ScheduleOrigin"
             }
           },
           {
@@ -7776,7 +7776,7 @@
             "in": "query",
             "description": "Exact calendar role as a kebab code.",
             "schema": {
-              "$ref": "#/components/schemas/CalendarRoleCode"
+              "$ref": "#/components/schemas/CalendarRole"
             }
           },
           {
@@ -7794,7 +7794,7 @@
             "in": "query",
             "description": "Only the families whose latest version has this status, as a kebab code: draft lists the families with a version waiting to be published.",
             "schema": {
-              "$ref": "#/components/schemas/CalendarStatusCode"
+              "$ref": "#/components/schemas/CalendarStatus"
             }
           },
           {
@@ -8435,7 +8435,7 @@
             "in": "query",
             "description": "Only events about this kind of subject.",
             "schema": {
-              "$ref": "#/components/schemas/EntityCode"
+              "$ref": "#/components/schemas/EntityKind"
             }
           },
           {
@@ -9024,7 +9024,7 @@
         },
         "description": "What acknowledging an alert did, and its timestamps after the attempt."
       },
-      "AlertDeliveryStatusCode": {
+      "AlertDeliveryStatus": {
         "enum": [
           "pending",
           "retrying",
@@ -9036,7 +9036,7 @@
         "description": "Where an alert stands with its delivery to its channel.\n\nValues:\n- pending: Raised; awaiting the first send attempt.\n- retrying: A send failed and the next one is due at the alert's retryAfterUtc.\n- delivered: Sent to the channel's transport.\n- suppressed: Intentionally not sent: the channel's policy on the sending process rejected delivery, or the alert was resolved before its send.\n- failed: Send attempt failed and the retry path is done with it; re-sent as a reminder while the incident stays unresolved.",
         "example": "pending"
       },
-      "AlertKindCode": {
+      "AlertKind": {
         "enum": [
           "first-failure",
           "threshold-reached",
@@ -9048,7 +9048,7 @@
         "description": "What condition an alert reports.\n\nValues:\n- first-failure: The failure that opened the incident: an attempt failed and the job lives on.\n- threshold-reached: A counted condition reached its configured threshold, such as a job that keeps losing its claim.\n- final-failure: The job failed for good.\n- manual: Raised by a job's handler.\n- condition: A condition Acta watches holds, such as quarantined outbox rows; Acta resolves it when the condition ends.",
         "example": "first-failure"
       },
-      "AlertProfileCode": {
+      "AlertProfile": {
         "enum": [
           "none",
           "on-failure",
@@ -9064,7 +9064,7 @@
         "type": "string",
         "description": "An alert's public reference: alr_ followed by the 32 lowercase hex digits of a UUID, such as alr_01a14f5038c17d0e9b2f6a4c81d3e5f7. A named ledger hands out its address, which adds @ and its name, such as @eu. Every API refuses one addressed to another ledger: over HTTP, a 400 with reasonCode ledger-mismatch. An incident keeps its ref while it is open: a condition that fires again gets no new one."
       },
-      "AlertSeverityCode": {
+      "AlertSeverity": {
         "enum": [
           "info",
           "warning",
@@ -9461,7 +9461,7 @@
         },
         "description": "A window as a pair of local times, its start then its end, each HH:mm or HH:mm:ss, such as 09:00 and 17:00. The start is open time and the end is not. An end before the start is on the next date, an end of 24:00 is the end of the day, and the two never match."
       },
-      "CalendarRoleCode": {
+      "CalendarRole": {
         "enum": [
           "occurrence",
           "availability"
@@ -9470,7 +9470,7 @@
         "description": "What a catalog calendar family gives a schedule: its occurrences, or the windows they may fire in. The family's first version fixes its role, and every newer version keeps it.\n\nValues:\n- occurrence: A calendar whose instants are a schedule's occurrences.\n- availability: A calendar whose windows bound when a schedule's occurrences may fire.",
         "example": "occurrence"
       },
-      "CalendarStatusCode": {
+      "CalendarStatus": {
         "enum": [
           "draft",
           "published",
@@ -9570,7 +9570,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ]
           },
@@ -9583,7 +9583,7 @@
         },
         "description": "What cancelling a job did, and the job's status and version after the attempt."
       },
-      "CheckpointKindCode": {
+      "CheckpointKind": {
         "enum": [
           "variable",
           "signal",
@@ -9597,7 +9597,7 @@
         "description": "What a checkpoint holds: one of the durable values a job keeps between attempts. Names are separate for each kind, so a variable never collides with a signal or a child of the same name.\n\nValues:\n- variable: A variable a handler sets; the last write wins.\n- signal: A signal; pending while awaited, set once raised.\n- timer: A durable sleep timer; pending until due, consumed when the handler runs again past the due time.\n- progress: The job's progress, one per job; the last write wins.\n- child: One child's outcome as its parent holds it; pending while awaited, set when the child ends.\n- firing: The record of one scheduled firing of a permanent job or of a per-occurrence job; pending while outstanding, then settled with the outcome. It survives a handler's state reset.\n- reset: The count of the job's state resets, one record per job that has reset its state; the row's version is the count. It survives a handler's state reset, which adds one to it.",
         "example": "variable"
       },
-      "CheckpointStatusCode": {
+      "CheckpointStatus": {
         "enum": [
           "pending",
           "succeeded",
@@ -9633,7 +9633,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ]
           },
@@ -9668,7 +9668,7 @@
         "description": "The database the engine runs on.\n\nValues: mssql, pg, sqlite.",
         "example": "mssql"
       },
-      "DeadlineBehaviorCode": {
+      "DeadlineBehavior": {
         "enum": [
           "strict",
           "advisory"
@@ -9703,7 +9703,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobPriorityCode"
+                "$ref": "#/components/schemas/JobPriority"
               }
             ]
           },
@@ -9755,7 +9755,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/DeadlineBehaviorCode"
+                "$ref": "#/components/schemas/DeadlineBehavior"
               }
             ]
           },
@@ -9772,7 +9772,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/EventRecordingCode"
+                "$ref": "#/components/schemas/EventRecording"
               }
             ]
           },
@@ -9782,7 +9782,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/AlertProfileCode"
+                "$ref": "#/components/schemas/AlertProfile"
               }
             ]
           },
@@ -9813,7 +9813,7 @@
         },
         "description": "The whole set of operator overrides of a definition's policy, read and written as a unit: a member with a value overrides what the code declares, and null leaves the declared value in force. A request carries every member, null where there is no override. A deadline override is ignored by a permanent job, and a rate limit applies to every definition that shares the meter."
       },
-      "DefinitionStatusCode": {
+      "DefinitionStatus": {
         "enum": [
           "active",
           "retired"
@@ -9936,7 +9936,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobPriorityCode"
+                "$ref": "#/components/schemas/JobPriority"
               }
             ]
           },
@@ -10040,7 +10040,7 @@
         },
         "description": "What a batched enqueue answers: one EnqueueJobResponse per request, positionally aligned, so Jobs[i] answers requests[i]."
       },
-      "EntityCode": {
+      "EntityKind": {
         "enum": [
           "alert",
           "calendar",
@@ -10110,7 +10110,7 @@
         "description": "What an event records, as a dotted code. There is no code for an enqueue, because the job row itself records it.\n\nValues:\n- alert.acknowledged: An operator acknowledged an alert; the message carries the note.\n- alert.resolved: An operator or a job's handler resolved an alert; the message carries the note.\n- calendar.archived: An operator archived a catalog calendar's current version; the family has no current version until another is published. Details carry the calendar and the version.\n- calendar.draft-saved: An operator saved a new draft version of a catalog calendar. The details carry the calendar, the version, and the role; the message carries the reason.\n- calendar.published: An operator published a catalog calendar version, which became the family's current one. Details carry the calendar, the version, the version it replaced, the overdue decision, and the schedules it affected.\n- definition.overrides-updated: An operator changed a job definition's policy overrides; the message summarizes the change.\n- definition.retired: An operator retired a job definition; enqueues are rejected and its waiting jobs were cancelled.\n- job.cancelled: The job was cancelled, which is final.\n- job.execution-failed: The attempt failed and the job lives on: a retry within budget, or a permanent job's firing that spent its budget and returned the job to idle. durationMs and the failure's message are set; the details carry the keys reason and to, and step when the failure came out of one.\n- job.execution-orphaned: The attempt's worker lost the job, its lease expired or its process ended, and crash recovery reclaimed the job without ending it. workerRef names the worker that held it; the details carry the keys reason and to.\n- job.execution-succeeded: The attempt's handler returned successfully; durationMs is set. Recorded for every success under audit, under failures only for a success after counted failures, and under an enabled alert profile also for a one-shot job's success past its first attempt.\n- job.execution-yielded: The attempt ended without succeeding or failing: rescheduled, slept, suspended, paused, or cancelled by its handler or the engine. Recorded at the audit level, the default for an application's jobs, and not under failures; the details carry the keys outcome and reason, and the job's event written with it carries the message.\n- job.failed: The job failed for good: its retry budget is spent, its handler failed it, or its failure is not retryable. durationMs is set when an attempt ran; the details carry the key reason, step when the failure came out of one, and signal when a signal wait timed out.\n- job.input-updated: An operator replaced a job's stored input; the operator is the event's actor, the details carry the format name and byte count of the previous input, and the message carries the reason.\n- job.note-recorded: A note the application's handler wrote. It is the only event an application can write, and the engine never writes it, so every other event is the engine's own. The message carries the line; the details carry the optional payload.\n- job.paused: The job was paused.\n- job.reprioritized: An operator changed the job's priority; the message carries the operator's reason, if any.\n- job.rescheduled: The job became ready with a new nextRunAtUtc: its handler rescheduled it, a failed attempt retries within budget, or an operator rescheduled it, who is then the event's actor. The details carry the reason when there is one.\n- job.restarted: The job was restarted: it is ready again, idle for a permanent job, or blocked behind its lane. Its failure count is reset and its retention cleared, and its execution number carries on.\n- job.resumed: The job was resumed: it is ready again, idle for a permanent job with no firing outstanding, or blocked behind its lane. Crash recovery records the same event, with the reason lane-repaired in its details, when it releases the next job of a stranded lane.\n- job.signal-cleared: An operator cleared a signal from a finished job or a permanent job between firings, so the job's next wait for it waits again; the operator is the event's actor.\n- job.signal-raised: A signal was raised for the job. Its signal checkpoint is set, unless the wait had already expired: then nothing changes, and the message says so.\n- job.slept: The attempt stopped on a durable sleep: the job is ready again at the sleep's due time, and its handler then runs on past the sleep. It spends no retry budget.\n- job.state-reset: The handler reset the job's state: its checkpoints and steps were cleared so the next execution starts as new. The record of a scheduled firing stays.\n- job.suspended: The attempt stopped on a durable wait for a signal or for child jobs, and the job is suspended until one arrives or the wait expires. It spends no retry budget.\n- job.wait-expired: A signal or child wait passed its deadline, settled when the job re-entered it; the message names the signal or the child, and the details carry its kind, name and dueAtUtc, and a child's ref as child.\n- namespace.deployed: A deploy wrote the namespace's job definitions and schedules. The message names the version and the one it replaced; the details list the jobs it added and changed.\n- namespace.resumed: An operator resumed a suspended namespace; enqueues into it are accepted again. The message carries the reason.\n- namespace.suspended: An operator suspended a namespace; enqueues into it are rejected. The message carries the reason.\n- namespace.updated: An operator changed a namespace's owner team or description. The message carries the reason.\n- outbox.discarded: An operator deleted quarantined outbox rows; the message carries the reason and the deleted row ids.\n- outbox.requeued: An operator returned quarantined outbox rows to delivery; the message carries the reason and the row ids.\n- schedule.admitted: The scheduler chose one of the schedule's occurrences to fire; the details carry the schedule, the occurrence, the time through which the schedule is decided, and the firing id. The event carries the job's execution number as it stood, the one before the firing it starts.\n- schedule.evaluation-failed: The schedule's next occurrence could not be computed, so it admits nothing and is tried again every minute; the message is the error and the details carry the schedule. Recorded whatever the event recording level, when the schedule enters the error.\n- schedule.orphaned: A deploy dropped the schedule: its definition no longer declares it, so it fires nothing and keeps its history. The details carry the schedule name. Recorded whatever the event recording level.\n- schedule.pause-expired: A timed pause ended and the scheduler resumed the schedule. The details carry the schedule name.\n- schedule.paused: A recurring schedule was paused; details carry the schedule name.\n- schedule.removed: A runtime caller removed a dynamic recurring schedule; details carry the schedule name, and the message carries the reason.\n- schedule.resumed: A recurring schedule was resumed; details carry the schedule name.\n- schedule.retimed: A deploy changed the schedule's timing or declared again a schedule it had dropped, or a calendar it names was published; the undecided occurrences of the old timing were discarded and the schedule continues from the first occurrence of the new one. The details carry the schedule name.\n- schedule.skipped: A range of the schedule's occurrences was decided without work: the misfire policy skipped it, it expired, the schedule was full, its calendar no longer produces it, or a calendar publication skipped it; details carry the schedule, the range, and the reason.\n- schedule.triggered: An operator fired the schedule's job by hand; the schedule's own timing did not move. The details carry the schedule name.\n- schedule.upserted: A runtime caller created or updated a dynamic recurring schedule; details carry the schedule name and whether it was created.\n- tenant.resumed: An operator resumed a suspended tenant; enqueues that name it are accepted again. The message carries the reason.\n- tenant.suspended: An operator suspended a tenant; enqueues that name it are rejected. The message carries the reason.\n- tenant.updated: An operator changed a tenant's display name or description. The message carries the reason.\n- worker.died: A worker's heartbeat went stale and crash recovery marked it dead.\n- worker.started: A worker process registered and is active, or one marked dead heartbeated again.\n- worker.stopped: A worker process shut down cleanly.",
         "example": "alert.acknowledged"
       },
-      "EventRecordingCode": {
+      "EventRecording": {
         "enum": [
           "failures",
           "audit"
@@ -10228,7 +10228,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ],
             "description": "The job's status."
@@ -10307,7 +10307,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/StepStatusCode"
+                "$ref": "#/components/schemas/StepStatus"
               }
             ],
             "description": "The step's status."
@@ -10332,7 +10332,7 @@
           "kind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CheckpointKindCode"
+                "$ref": "#/components/schemas/CheckpointKind"
               }
             ],
             "description": "What the job waits on: a signal, a child, or a timer."
@@ -10360,7 +10360,7 @@
         },
         "description": "The durable wait a Suspended Job is blocked on: a signal name, a child, or a timer and its due instant."
       },
-      "FiringFailurePolicyCode": {
+      "FiringFailurePolicy": {
         "enum": [
           "continue",
           "pause"
@@ -10415,7 +10415,7 @@
           "severity": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/AlertSeverityCode"
+                "$ref": "#/components/schemas/AlertSeverity"
               }
             ],
             "description": "The alert's severity."
@@ -10423,7 +10423,7 @@
           "kind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/AlertKindCode"
+                "$ref": "#/components/schemas/AlertKind"
               }
             ],
             "description": "What raised the alert."
@@ -10454,7 +10454,7 @@
           "deliveryStatus": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/AlertDeliveryStatusCode"
+                "$ref": "#/components/schemas/AlertDeliveryStatus"
               }
             ],
             "description": "Where delivery of the alert to its channel stands."
@@ -10548,7 +10548,7 @@
           "role": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CalendarRoleCode"
+                "$ref": "#/components/schemas/CalendarRole"
               }
             ],
             "description": "The calendar family's role, which says how schedules use it."
@@ -10572,7 +10572,7 @@
           "shownStatus": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CalendarStatusCode"
+                "$ref": "#/components/schemas/CalendarStatus"
               }
             ],
             "description": "The status of the version this answer shows."
@@ -10956,7 +10956,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/DefinitionStatusCode"
+                "$ref": "#/components/schemas/DefinitionStatus"
               }
             ],
             "description": "The definition's status."
@@ -11003,7 +11003,7 @@
           "priority": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobPriorityCode"
+                "$ref": "#/components/schemas/JobPriority"
               }
             ],
             "description": "The priority the code declares for the definition's jobs."
@@ -11011,7 +11011,7 @@
           "priorityEffective": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobPriorityCode"
+                "$ref": "#/components/schemas/JobPriority"
               }
             ],
             "description": "The priority in force: the override when there is one, else the declared one."
@@ -11089,7 +11089,7 @@
           "deadlineBehavior": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/DeadlineBehaviorCode"
+                "$ref": "#/components/schemas/DeadlineBehavior"
               }
             ],
             "description": "What the code declares happens to a job past its deadline."
@@ -11097,7 +11097,7 @@
           "deadlineBehaviorEffective": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/DeadlineBehaviorCode"
+                "$ref": "#/components/schemas/DeadlineBehavior"
               }
             ],
             "description": "The deadline behavior in force: the override when there is one, else the declared one."
@@ -11115,7 +11115,7 @@
           "eventRecording": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/EventRecordingCode"
+                "$ref": "#/components/schemas/EventRecording"
               }
             ],
             "description": "How much of a job's history the code declares is recorded as events."
@@ -11123,7 +11123,7 @@
           "eventRecordingEffective": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/EventRecordingCode"
+                "$ref": "#/components/schemas/EventRecording"
               }
             ],
             "description": "The event recording in force: the override when there is one, else the declared one."
@@ -11131,7 +11131,7 @@
           "alertProfile": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/AlertProfileCode"
+                "$ref": "#/components/schemas/AlertProfile"
               }
             ],
             "description": "When, as the code declares it, the engine raises alerts for the definition's jobs on its own."
@@ -11139,7 +11139,7 @@
           "alertProfileEffective": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/AlertProfileCode"
+                "$ref": "#/components/schemas/AlertProfile"
               }
             ],
             "description": "The alert profile in force: the override when there is one, else the declared one."
@@ -11147,7 +11147,7 @@
           "firingFailurePolicy": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/FiringFailurePolicyCode"
+                "$ref": "#/components/schemas/FiringFailurePolicy"
               }
             ],
             "description": "What a firing that fails for good does to the definition's schedules: they continue, or scheduling pauses."
@@ -11155,7 +11155,7 @@
           "scheduledDelivery": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduledDeliveryCode"
+                "$ref": "#/components/schemas/ScheduledDelivery"
               }
             ],
             "description": "How schedules deliver the definition's work: by firing its one permanent job again and again, or by enqueueing a new job for each occurrence."
@@ -11333,7 +11333,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ],
             "description": "The job's status."
@@ -11392,7 +11392,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ],
             "description": "The job's status."
@@ -11512,7 +11512,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/StepStatusCode"
+                "$ref": "#/components/schemas/StepStatus"
               }
             ],
             "description": "The step's status."
@@ -11537,7 +11537,7 @@
           "kind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CheckpointKindCode"
+                "$ref": "#/components/schemas/CheckpointKind"
               }
             ],
             "description": "What the job waits on: a signal, a child, or a timer."
@@ -11609,7 +11609,7 @@
           "kind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobKindCode"
+                "$ref": "#/components/schemas/JobKind"
               }
             ],
             "description": "Whether the job is an ordinary job or a scheduled definition's permanent job."
@@ -11691,7 +11691,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ],
             "description": "The job's status."
@@ -11699,7 +11699,7 @@
           "priority": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobPriorityCode"
+                "$ref": "#/components/schemas/JobPriority"
               }
             ],
             "description": "The job's priority."
@@ -11788,7 +11788,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ],
             "description": "The job's current status."
@@ -11840,7 +11840,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/NamespaceStatusCode"
+                "$ref": "#/components/schemas/NamespaceStatus"
               }
             ],
             "description": "The namespace's status."
@@ -11993,7 +11993,7 @@
           "expressionKind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleExpressionKindCode"
+                "$ref": "#/components/schemas/ScheduleExpressionKind"
               }
             ],
             "description": "Whether expression is a cron expression, an interval, or a calendar's name."
@@ -12009,7 +12009,7 @@
           "misfireStrategy": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/MisfireStrategyCode"
+                "$ref": "#/components/schemas/MisfireStrategy"
               }
             ],
             "description": "What the schedule does about occurrences it missed during downtime."
@@ -12029,7 +12029,7 @@
           "evaluationStatus": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleEvaluationStatusCode"
+                "$ref": "#/components/schemas/ScheduleEvaluationStatus"
               }
             ],
             "description": "Why the next evaluation is when it is."
@@ -12037,7 +12037,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleStatusCode"
+                "$ref": "#/components/schemas/ScheduleStatus"
               }
             ],
             "description": "The schedule's status."
@@ -12086,7 +12086,7 @@
           "fullBehavior": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleFullBehaviorCode"
+                "$ref": "#/components/schemas/ScheduleFullBehavior"
               }
             ],
             "description": "What a due occurrence does while the schedule is at maxOutstanding: wait or skip."
@@ -12094,7 +12094,7 @@
           "scheduledDelivery": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduledDeliveryCode"
+                "$ref": "#/components/schemas/ScheduledDelivery"
               }
             ],
             "description": "How the schedule delivers work: by firing the definition's permanent job, or by enqueueing a new job for each occurrence."
@@ -12111,7 +12111,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleExpireActionCode"
+                "$ref": "#/components/schemas/ScheduleExpireAction"
               }
             ]
           },
@@ -12135,7 +12135,7 @@
           "origin": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleOriginCode"
+                "$ref": "#/components/schemas/ScheduleOrigin"
               }
             ],
             "description": "Who owns the schedule: declared in application code or dynamic at runtime."
@@ -12187,7 +12187,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/TenantStatusCode"
+                "$ref": "#/components/schemas/TenantStatus"
               }
             ],
             "description": "The tenant's status."
@@ -12243,7 +12243,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/WorkerStatusCode"
+                "$ref": "#/components/schemas/WorkerStatus"
               }
             ],
             "description": "The worker's status."
@@ -12299,7 +12299,7 @@
         },
         "description": "Durable operator detail for one worker process registration."
       },
-      "JobKindCode": {
+      "JobKind": {
         "enum": [
           "ordinary",
           "permanent",
@@ -12338,7 +12338,7 @@
         "additionalProperties": false,
         "description": "A payload as a request carries it inside a JSON body: exactly one of json, a JSON payload as the value itself, and base64, a payload in any other format beside its formatId."
       },
-      "JobPriorityCode": {
+      "JobPriority": {
         "enum": [
           "bulk",
           "normal",
@@ -12354,7 +12354,7 @@
         "type": "string",
         "description": "A job's public reference: job_ followed by the 32 lowercase hex digits of a UUID, such as job_01a14f4e954e7bf68ac609f3fcad8e3d. A named ledger hands out its address, which adds @ and its name (@eu). Every API addresses a job by it and refuses one addressed to another ledger: over HTTP, a 400 with reasonCode ledger-mismatch. A bare ref copies and searches as one word; refs read in creation order."
       },
-      "JobStatusCode": {
+      "JobStatus": {
         "enum": [
           "ready",
           "blocked",
@@ -12419,7 +12419,7 @@
           "severity": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/AlertSeverityCode"
+                "$ref": "#/components/schemas/AlertSeverity"
               }
             ],
             "description": "The alert's severity."
@@ -12427,7 +12427,7 @@
           "kind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/AlertKindCode"
+                "$ref": "#/components/schemas/AlertKind"
               }
             ],
             "description": "What raised the alert."
@@ -12458,7 +12458,7 @@
           "deliveryStatus": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/AlertDeliveryStatusCode"
+                "$ref": "#/components/schemas/AlertDeliveryStatus"
               }
             ],
             "description": "Where delivery of the alert to its channel stands."
@@ -12559,7 +12559,7 @@
           "binding": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CalendarRoleCode"
+                "$ref": "#/components/schemas/CalendarRole"
               }
             ],
             "description": "The role in which the schedule names the family."
@@ -12567,7 +12567,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleStatusCode"
+                "$ref": "#/components/schemas/ScheduleStatus"
               }
             ],
             "description": "The schedule's status."
@@ -12575,7 +12575,7 @@
           "scheduledDelivery": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduledDeliveryCode"
+                "$ref": "#/components/schemas/ScheduledDelivery"
               }
             ],
             "description": "How the schedule delivers work: by firing the definition's permanent job, or by enqueueing a new job for each occurrence."
@@ -12648,7 +12648,7 @@
           "role": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CalendarRoleCode"
+                "$ref": "#/components/schemas/CalendarRole"
               }
             ],
             "description": "The calendar family's role, which says how schedules use it."
@@ -12667,7 +12667,7 @@
           "latestStatus": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CalendarStatusCode"
+                "$ref": "#/components/schemas/CalendarStatus"
               }
             ],
             "description": "The status of the family's newest version."
@@ -12750,7 +12750,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CalendarStatusCode"
+                "$ref": "#/components/schemas/CalendarStatus"
               }
             ],
             "description": "The version's status."
@@ -12851,7 +12851,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/DefinitionStatusCode"
+                "$ref": "#/components/schemas/DefinitionStatus"
               }
             ],
             "description": "The definition's status."
@@ -12871,14 +12871,14 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobPriorityCode"
+                "$ref": "#/components/schemas/JobPriority"
               }
             ]
           },
           "priorityEffective": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobPriorityCode"
+                "$ref": "#/components/schemas/JobPriority"
               }
             ],
             "description": "The priority in force: the override when there is one, else the declared one."
@@ -13027,7 +13027,7 @@
           "entity": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/EntityCode"
+                "$ref": "#/components/schemas/EntityKind"
               }
             ],
             "description": "The kind of thing the event is about."
@@ -13175,7 +13175,7 @@
           "kind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CheckpointKindCode"
+                "$ref": "#/components/schemas/CheckpointKind"
               }
             ],
             "description": "The checkpoint's kind: variable, signal, timer, progress, or child."
@@ -13190,7 +13190,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/CheckpointStatusCode"
+                "$ref": "#/components/schemas/CheckpointStatus"
               }
             ]
           },
@@ -13347,7 +13347,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ],
             "description": "The job's status."
@@ -13355,7 +13355,7 @@
           "priority": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobPriorityCode"
+                "$ref": "#/components/schemas/JobPriority"
               }
             ],
             "description": "The job's priority."
@@ -13454,7 +13454,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/StepStatusCode"
+                "$ref": "#/components/schemas/StepStatus"
               }
             ],
             "description": "The step's status."
@@ -13610,7 +13610,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/NamespaceStatusCode"
+                "$ref": "#/components/schemas/NamespaceStatus"
               }
             ],
             "description": "The namespace's status."
@@ -13917,7 +13917,7 @@
           "expressionKind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleExpressionKindCode"
+                "$ref": "#/components/schemas/ScheduleExpressionKind"
               }
             ],
             "description": "Whether expression is a cron expression, an interval, or a calendar's name."
@@ -13933,7 +13933,7 @@
           "misfireStrategy": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/MisfireStrategyCode"
+                "$ref": "#/components/schemas/MisfireStrategy"
               }
             ],
             "description": "What the schedule does about occurrences it missed during downtime."
@@ -13953,7 +13953,7 @@
           "evaluationStatus": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleEvaluationStatusCode"
+                "$ref": "#/components/schemas/ScheduleEvaluationStatus"
               }
             ],
             "description": "Why the next evaluation is when it is."
@@ -13961,7 +13961,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleStatusCode"
+                "$ref": "#/components/schemas/ScheduleStatus"
               }
             ],
             "description": "The schedule's status."
@@ -14010,7 +14010,7 @@
           "fullBehavior": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleFullBehaviorCode"
+                "$ref": "#/components/schemas/ScheduleFullBehavior"
               }
             ],
             "description": "What a due occurrence does while the schedule is at maxOutstanding: wait or skip."
@@ -14018,7 +14018,7 @@
           "scheduledDelivery": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduledDeliveryCode"
+                "$ref": "#/components/schemas/ScheduledDelivery"
               }
             ],
             "description": "How the schedule delivers work: by firing the definition's permanent job, or by enqueueing a new job for each occurrence."
@@ -14035,7 +14035,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleExpireActionCode"
+                "$ref": "#/components/schemas/ScheduleExpireAction"
               }
             ]
           },
@@ -14059,7 +14059,7 @@
           "origin": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleOriginCode"
+                "$ref": "#/components/schemas/ScheduleOrigin"
               }
             ],
             "description": "Who owns the schedule: declared in application code or dynamic at runtime."
@@ -14204,7 +14204,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/TenantStatusCode"
+                "$ref": "#/components/schemas/TenantStatus"
               }
             ],
             "description": "The tenant's status."
@@ -14300,7 +14300,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/WorkerStatusCode"
+                "$ref": "#/components/schemas/WorkerStatus"
               }
             ],
             "description": "The worker's status."
@@ -14396,7 +14396,7 @@
         },
         "description": "One page of workers."
       },
-      "MisfireStrategyCode": {
+      "MisfireStrategy": {
         "enum": [
           "skip",
           "catch-up-once",
@@ -14407,7 +14407,7 @@
         "description": "What a schedule does about occurrences it missed during downtime.\n\nValues:\n- skip: After downtime, skip the missed occurrences, except the latest when it is less than a minute overdue, which fires.\n- catch-up-once: After downtime, fire once immediately for all missed occurrences, then resume from the next occurrence after now.\n- catch-up-latest: After downtime, fire once for the latest missed occurrence, however late, the earlier ones skipped, then resume from the next occurrence after now.\n- catch-up-all: After downtime, fire every missed occurrence in order, one per settlement, subject to the schedule's capacity.",
         "example": "skip"
       },
-      "NamespaceStatusCode": {
+      "NamespaceStatus": {
         "enum": [
           "active",
           "suspended"
@@ -14416,7 +14416,7 @@
         "description": "Whether a namespace accepts enqueues.\n\nValues:\n- active: Enqueues into the namespace are accepted.\n- suspended: Enqueues into the namespace are rejected, a running job's child start included, and its schedules hold, the system jobs' too, until an operator resumes it. Jobs it already holds still run.",
         "example": "active"
       },
-      "OverdueDecisionCode": {
+      "OverdueDecision": {
         "enum": [
           "refuse",
           "skip"
@@ -14466,7 +14466,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ]
           },
@@ -14522,7 +14522,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleStatusCode"
+                "$ref": "#/components/schemas/ScheduleStatus"
               }
             ]
           },
@@ -14573,7 +14573,7 @@
           "binding": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CalendarRoleCode"
+                "$ref": "#/components/schemas/CalendarRole"
               }
             ],
             "description": "The role in which the schedule names the family."
@@ -14581,7 +14581,7 @@
           "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleStatusCode"
+                "$ref": "#/components/schemas/ScheduleStatus"
               }
             ],
             "description": "The schedule's status."
@@ -14611,7 +14611,7 @@
           "role": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CalendarRoleCode"
+                "$ref": "#/components/schemas/CalendarRole"
               }
             ],
             "description": "The calendar family's role, which says how schedules use it."
@@ -14785,7 +14785,7 @@
           "overdueDecision": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/OverdueDecisionCode"
+                "$ref": "#/components/schemas/OverdueDecision"
               }
             ],
             "description": "What to do when a schedule that names the family holds an overdue occurrence; refuse, the default, rejects the publication."
@@ -14868,7 +14868,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ]
           },
@@ -14986,7 +14986,7 @@
           "priority": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobPriorityCode"
+                "$ref": "#/components/schemas/JobPriority"
               }
             ],
             "description": "The priority to give the job."
@@ -15029,7 +15029,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ]
           },
@@ -15135,7 +15135,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ]
           },
@@ -15242,7 +15242,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ]
           },
@@ -15296,7 +15296,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ]
           },
@@ -15383,7 +15383,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleStatusCode"
+                "$ref": "#/components/schemas/ScheduleStatus"
               }
             ]
           },
@@ -15500,7 +15500,7 @@
           "role": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CalendarRoleCode"
+                "$ref": "#/components/schemas/CalendarRole"
               }
             ],
             "description": "The role of the family the draft belongs to."
@@ -15567,7 +15567,7 @@
         },
         "description": "What saving a draft did: applied carries the new version and its content hash, and already-in-state the latest version, which holds the same definition, and its hash; rejected and version-conflict carry each reason in problems, a compiler problem starting with its JSON path. A namespace no worker has run in yet is created, so the save never answers not-found."
       },
-      "ScheduledDeliveryCode": {
+      "ScheduledDelivery": {
         "enum": [
           "permanent",
           "per-occurrence"
@@ -15576,7 +15576,7 @@
         "description": "How a schedule delivers a definition's work: one permanent job fired again and again, or a fresh root job per admitted occurrence. Immutable once the definition is registered.\n\nValues:\n- permanent: Default. The definition's schedules fire one permanent job again and again.\n- per-occurrence: Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention.",
         "example": "permanent"
       },
-      "ScheduleEvaluationStatusCode": {
+      "ScheduleEvaluationStatus": {
         "enum": [
           "scheduled",
           "waiting-for-capacity",
@@ -15589,7 +15589,7 @@
         "description": "Why a schedule's next evaluation is when it is: where the scheduling engine stands with one schedule, apart from the schedule's own status and from the status of the job it fires.\n\nValues:\n- scheduled: The next evaluation is at the next nominal occurrence, at once when that is already due, or at the end of a timed pause.\n- waiting-for-capacity: An occurrence is due but the permanent job is busy or the schedule is at its limit of outstanding occurrences; it fires when one of them ends, and under a pausing expiry it expires once it ages past the schedule's expiry.\n- exhausted: The schedule has no further occurrence; a change to its declaration or to its calendar reactivates it.\n- failing: The schedule's expression or calendar could not be evaluated; the schedule keeps its place and the evaluation retries after a bounded delay.\n- job-unavailable: An occurrence is due but the permanent job is held, cancelled, or failed terminally; a job resume or restart wakes it.\n- resumed: An operator resumed the schedule; its first evaluation decides the backlog under the misfire policy and expires the stale part without pausing again.",
         "example": "scheduled"
       },
-      "ScheduleExpireActionCode": {
+      "ScheduleExpireAction": {
         "enum": [
           "continue",
           "pause"
@@ -15598,7 +15598,7 @@
         "description": "What happens to an occurrence that reaches its schedule's expiry before it is admitted.\n\nValues:\n- continue: An occurrence older than the schedule's expiry when it is evaluated is skipped, audited with the reason expired, and the schedule moves on.\n- pause: An occurrence older than the schedule's expiry when it is evaluated is skipped, audited with the reason expired, and the schedule is paused with the reason until an operator resumes it.",
         "example": "continue"
       },
-      "ScheduleExpressionKindCode": {
+      "ScheduleExpressionKind": {
         "enum": [
           "cron",
           "interval",
@@ -15608,7 +15608,7 @@
         "description": "What kind of expression a schedule has.\n\nValues:\n- cron: A cron expression.\n- interval: An interval, in short form such as 5m or in ISO 8601 such as PT5M or P1D.\n- calendar: A calendar the expression names; the schedule's occurrences come from that calendar.",
         "example": "cron"
       },
-      "ScheduleFullBehaviorCode": {
+      "ScheduleFullBehavior": {
         "enum": [
           "wait",
           "skip"
@@ -15617,7 +15617,7 @@
         "description": "What a due occurrence does when its schedule already has its maximum of unsettled occurrences.\n\nValues:\n- wait: Default. An occurrence of a full schedule stays undecided until a settlement frees capacity.\n- skip: An occurrence of a full schedule is skipped, audited, and the schedule moves on.",
         "example": "wait"
       },
-      "ScheduleOriginCode": {
+      "ScheduleOrigin": {
         "enum": [
           "declared",
           "dynamic"
@@ -15626,7 +15626,7 @@
         "description": "Who owns a recurring schedule's declaration: application code via [Schedule] or AddSchedule, or runtime callers via upsert.\n\nValues:\n- declared: Declared in application code and reconciled on deploy.\n- dynamic: Created and managed at runtime; never modified or orphaned by deploy.",
         "example": "declared"
       },
-      "ScheduleStatusCode": {
+      "ScheduleStatus": {
         "enum": [
           "active",
           "paused",
@@ -15636,7 +15636,7 @@
         "description": "Where a schedule is in its life.\n\nValues:\n- active: The schedule fires.\n- paused: Paused, by an operator or by the engine under a firing failure policy or an expiry action; it does not fire until it is resumed, or until pausedUntilUtc passes when that is set.\n- orphaned: The application's code no longer declares the schedule; it cannot fire, be paused, or be resumed.",
         "example": "active"
       },
-      "StepStatusCode": {
+      "StepStatus": {
         "enum": [
           "pending",
           "succeeded",
@@ -15744,7 +15744,7 @@
         "additionalProperties": false,
         "description": "One tag a caller attaches to a job it enqueues: a name unique within the request, and a value, null for a tag that is only a name."
       },
-      "TenantStatusCode": {
+      "TenantStatus": {
         "enum": [
           "active",
           "suspended"
@@ -15791,7 +15791,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleStatusCode"
+                "$ref": "#/components/schemas/ScheduleStatus"
               }
             ]
           },
@@ -15932,7 +15932,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/JobStatusCode"
+                "$ref": "#/components/schemas/JobStatus"
               }
             ]
           },
@@ -16088,7 +16088,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/MisfireStrategyCode"
+                "$ref": "#/components/schemas/MisfireStrategy"
               }
             ]
           },
@@ -16105,7 +16105,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleFullBehaviorCode"
+                "$ref": "#/components/schemas/ScheduleFullBehavior"
               }
             ]
           },
@@ -16122,7 +16122,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleExpireActionCode"
+                "$ref": "#/components/schemas/ScheduleExpireAction"
               }
             ]
           },
@@ -16208,7 +16208,7 @@
             "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/ScheduleStatusCode"
+                "$ref": "#/components/schemas/ScheduleStatus"
               }
             ]
           },
@@ -16273,7 +16273,7 @@
         "type": "string",
         "description": "A worker's public reference: wrk_ followed by the 32 lowercase hex digits of a UUID, such as wrk_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01. A named ledger hands out its address, which adds @ and its name, such as @eu. Every API refuses one addressed to another ledger: over HTTP, a 400 with reasonCode ledger-mismatch. Each start of a worker process gets a new one."
       },
-      "WorkerStatusCode": {
+      "WorkerStatus": {
         "enum": [
           "active",
           "draining",

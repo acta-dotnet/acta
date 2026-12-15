@@ -35,15 +35,13 @@ public sealed class FrameworkJobRegistrationSpec : ActaRuntimeTestBase<Conforman
             .Where(d => d.NamespaceId == ns && d.DefinitionName == "sys.alerts")
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(def);
-        Assert.Equal(DefinitionStatusCode.Active, def!.Status);
+        Assert.Equal(DefinitionStatus.Active, def!.Status);
 
         // The permanent slot is the definition's one job of its kind; it carries no key.
-        var slot = await Db.From<JobEntity>()
-            .Where(j => j.DefinitionId == def.Id && j.Kind == JobKindCode.Permanent)
-            .SingleOrDefaultAsync(ct);
+        var slot = await Db.From<JobEntity>().Where(j => j.DefinitionId == def.Id && j.Kind == JobKind.Permanent).SingleOrDefaultAsync(ct);
         Assert.NotNull(slot);
         var slotRow = await ReadJobAsync(slot!.Id, ct);
-        Assert.Equal(JobStatusCode.Idle, slotRow.Status);
+        Assert.Equal(JobStatus.Idle, slotRow.Status);
         Assert.Null(slotRow.NextRunAtUtc);
 
         var schedules = await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == def.Id).ToListAsync(ct);
@@ -60,15 +58,13 @@ public sealed class FrameworkJobRegistrationSpec : ActaRuntimeTestBase<Conforman
             .Where(d => d.NamespaceId == ns && d.DefinitionName == "sys.retention")
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(def);
-        Assert.Equal(DefinitionStatusCode.Active, def!.Status);
+        Assert.Equal(DefinitionStatus.Active, def!.Status);
 
         // The permanent slot is the definition's one job of its kind; it carries no key.
-        var slot = await Db.From<JobEntity>()
-            .Where(j => j.DefinitionId == def.Id && j.Kind == JobKindCode.Permanent)
-            .SingleOrDefaultAsync(ct);
+        var slot = await Db.From<JobEntity>().Where(j => j.DefinitionId == def.Id && j.Kind == JobKind.Permanent).SingleOrDefaultAsync(ct);
         Assert.NotNull(slot);
         var slotRow = await ReadJobAsync(slot!.Id, ct);
-        Assert.Equal(JobStatusCode.Idle, slotRow.Status);
+        Assert.Equal(JobStatus.Idle, slotRow.Status);
         Assert.Null(slotRow.NextRunAtUtc);
 
         var schedule = Assert.Single(await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == def.Id).ToListAsync(ct));

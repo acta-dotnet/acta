@@ -13,7 +13,7 @@ public sealed class GetCalendarResponse
     public string CalendarName { get; init; }
 
     /// <summary>The calendar family's role, which says how schedules use it.</summary>
-    public CalendarRoleCode Role { get; init; }
+    public CalendarRole Role { get; init; }
 
     /// <summary>The number of the published version in force; null when none is published. The publish and the archive take it as expectedCurrentVersion, and a publish sends 0 when none is published.</summary>
     public long? CurrentVersion { get; init; }
@@ -25,7 +25,7 @@ public sealed class GetCalendarResponse
     public long ShownVersion { get; init; }
 
     /// <summary>The status of the version this answer shows.</summary>
-    public CalendarStatusCode ShownStatus { get; init; }
+    public CalendarStatus ShownStatus { get; init; }
 
     /// <summary>The shown version's definition as stored: the text of a JSON object whose kind names its shape, which the draft save takes as it is.</summary>
     public string Definition { get; init; }
@@ -33,11 +33,11 @@ public sealed class GetCalendarResponse
     public GetCalendarResponse(
         string JobNamespace,
         string CalendarName,
-        CalendarRoleCode Role,
+        CalendarRole Role,
         long? CurrentVersion,
         long LatestVersion,
         long ShownVersion,
-        CalendarStatusCode ShownStatus,
+        CalendarStatus ShownStatus,
         string Definition
     )
     {

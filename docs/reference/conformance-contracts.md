@@ -2076,9 +2076,9 @@
   - An unknown job id returns null
 
 ### GetJobStatus returns the status for a known id and null for an unknown id
-- **Contract:** GetJobStatus returns the current JobStatusCode for a matching job row and null when no row matches the supplied id.
+- **Contract:** GetJobStatus returns the current JobStatus for a matching job row and null when no row matches the supplied id.
 - **Guarantees:**
-  - A known job id returns its current JobStatusCode and a freshly enqueued job reads as Ready
+  - A known job id returns its current JobStatus and a freshly enqueued job reads as Ready
   - A status id this build does not know reads as Unspecified, as the full job read does
   - An unknown job id returns null
 

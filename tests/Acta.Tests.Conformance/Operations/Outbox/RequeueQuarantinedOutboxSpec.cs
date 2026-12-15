@@ -5,7 +5,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Outbox;
 
 /// <summary>
-/// Conformance for the operator requeue - the exit <c>OutboxStatusCode.Quarantined</c> promises: the row
+/// Conformance for the operator requeue - the exit <c>OutboxStatus.Quarantined</c> promises: the row
 /// returns to Pending, immediately due, with its failure budget reset and <c>failure_message</c> kept as the
 /// evidence of why it was quarantined. An id-scoped requeue touches only its ids; a null id set sweeps
 /// every quarantined row; a non-quarantined id is untouched (the status filter is the whole guard).
@@ -29,10 +29,10 @@ public sealed class RequeueQuarantinedOutboxSpec : OutboxSpecBase
         Assert.Equal([first], targeted);
 
         var state = await Fixture.ReadOutboxRowAsync(TableName, first);
-        Assert.Equal((byte)OutboxStatusCode.Pending, state.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, state.StatusCode);
         Assert.Equal(0, state.FailureCount);
         Assert.Equal("poison a", state.LastError);
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(TableName, second)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(TableName, second)).StatusCode);
 
         var swept = (await Store.RequeueQuarantinedAsync(new RequeueQuarantinedOutboxCommand(null), ct)).JobRefs;
         Assert.Equal([second], swept);

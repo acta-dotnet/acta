@@ -6,11 +6,11 @@ DELETE FROM temp._claim_bands WHERE 1 = 1;
 
 INSERT INTO temp._claim_bands (job_priority_code)
 VALUES
-    (100 /* JobPriorityCode.Realtime */),
-    (90 /* JobPriorityCode.Critical */),
-    (70 /* JobPriorityCode.High */),
-    (50 /* JobPriorityCode.Normal */),
-    (10 /* JobPriorityCode.Bulk */);
+    (100 /* JobPriority.Realtime */),
+    (90 /* JobPriority.Critical */),
+    (70 /* JobPriority.High */),
+    (50 /* JobPriority.Normal */),
+    (10 /* JobPriority.Bulk */);
 
 CREATE TEMP TABLE IF NOT EXISTS _claimed (job_id INTEGER PRIMARY KEY);
 
@@ -31,7 +31,7 @@ WHERE
     )
     /* ix_jobs_state_claim_ready's filter restated whole: SQLite matches a partial index only against top-level
        AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
-    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
     AND r.next_run_at_utc IS NOT NULL
     AND r.next_run_at_utc <= {{now}}
     /* The worker's watermark, as on the server providers (docs/sql-internals.md, "Claim
@@ -56,7 +56,7 @@ LIMIT @p_claim_limit;
 
 UPDATE {{schema}}.jobs_state
 SET
-    job_status_code = 50 /* JobStatusCode.Executing */,
+    job_status_code = 50 /* JobStatus.Executing */,
     execution_number = execution_number + 1,
     leased_by_worker_id = @p_leased_by_worker_id,
     lease_expires_at_utc = {{now}} + (@p_lease_ttl_seconds) * 1000,
@@ -66,7 +66,7 @@ SET
     version = version + 1
 WHERE
     job_id IN (SELECT job_id FROM temp._claimed)
-    AND job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */);
+    AND job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */);
 
 SELECT
     j.job_id,
@@ -121,7 +121,7 @@ SELECT
                 WHERE
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = b.job_priority_code
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     /* Excluded rows are invisible to this worker's horizon too: a horizon at or before now is
                        what tells the caller to retry at the anti-spin floor, so counting rows this worker will

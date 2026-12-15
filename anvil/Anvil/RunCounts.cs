@@ -79,18 +79,18 @@ public sealed class RunCounts(AnvilDatabase database, string schema, string name
             {
                 var rows = Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture);
                 total += rows;
-                switch ((JobStatusCode)Convert.ToByte(reader.GetValue(0), CultureInfo.InvariantCulture))
+                switch ((JobStatus)Convert.ToByte(reader.GetValue(0), CultureInfo.InvariantCulture))
                 {
-                    case JobStatusCode.Ready:
+                    case JobStatus.Ready:
                         ready = rows;
                         break;
-                    case JobStatusCode.Executing:
+                    case JobStatus.Executing:
                         executing = rows;
                         break;
-                    case JobStatusCode.Succeeded:
+                    case JobStatus.Succeeded:
                         succeeded = rows;
                         break;
-                    case JobStatusCode.Failed:
+                    case JobStatus.Failed:
                         failed = rows;
                         break;
                 }

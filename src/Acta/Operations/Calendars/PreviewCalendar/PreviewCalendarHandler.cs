@@ -33,7 +33,7 @@ internal sealed class PreviewCalendarHandler(
                 s.ScheduleName,
                 version.Role,
                 s.Status,
-                s.Status != ScheduleStatusCode.Orphaned && s.NextOccurrenceAtUtc is { } due && due <= now
+                s.Status != ScheduleStatus.Orphaned && s.NextOccurrenceAtUtc is { } due && due <= now
             ))
             .OrderByDescending(static item => item.Overdue)
             .ToList();
@@ -78,7 +78,7 @@ internal sealed class PreviewCalendarHandler(
         calendar is null
             ? []
             : NextOccurrenceCalculator.Walk(
-                new ScheduleSource(new ScheduleTiming(calendarName, ScheduleExpressionKindCode.Calendar, timeZoneId, null), calendar, null),
+                new ScheduleSource(new ScheduleTiming(calendarName, ScheduleExpressionKind.Calendar, timeZoneId, null), calendar, null),
                 from,
                 count
             );

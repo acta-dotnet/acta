@@ -34,23 +34,23 @@ public sealed class ExtendWorkerLeasesReviveSpec : ActaRuntimeTestBase<Conforman
         var (_, stoppedId) = await StartWorkerAsync("stopped-host", ct);
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == revivedId)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Dead }, ct);
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatus.Dead }, ct);
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == drainingId)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Dead }, ct);
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatus.Dead }, ct);
         await workers.StopWorkerAsync(ns, stoppedId, ct);
 
         await workers.ExtendWorkerLeasesAsync(new ExtendWorkerLeasesCommand(revivedId, leaseTtl, false, [], []), ct);
         await workers.ExtendWorkerLeasesAsync(new ExtendWorkerLeasesCommand(drainingId, leaseTtl, true, [], []), ct);
         await workers.ExtendWorkerLeasesAsync(new ExtendWorkerLeasesCommand(stoppedId, leaseTtl, false, [], []), ct);
 
-        Assert.Equal(WorkerStatusCode.Active, await StatusAsync(revivedId, ct));
-        Assert.Equal(WorkerStatusCode.Draining, await StatusAsync(drainingId, ct));
-        Assert.Equal(WorkerStatusCode.Stopped, await StatusAsync(stoppedId, ct));
+        Assert.Equal(WorkerStatus.Active, await StatusAsync(revivedId, ct));
+        Assert.Equal(WorkerStatus.Draining, await StatusAsync(drainingId, ct));
+        Assert.Equal(WorkerStatus.Stopped, await StatusAsync(stoppedId, ct));
 
         // Revived, the draining worker's clean stop lands: a Dead row would have refused it and written nothing.
         await workers.StopWorkerAsync(ns, drainingId, ct);
-        Assert.Equal(WorkerStatusCode.Stopped, await StatusAsync(drainingId, ct));
+        Assert.Equal(WorkerStatus.Stopped, await StatusAsync(drainingId, ct));
         Assert.Single(
             await Db.From<EventEntity>().Where(e => e.WorkerId == drainingId && e.EventCode == EventCode.WorkerStopped).ToListAsync(ct)
         );
@@ -71,6 +71,6 @@ public sealed class ExtendWorkerLeasesReviveSpec : ActaRuntimeTestBase<Conforman
             ct
         );
 
-    private async Task<WorkerStatusCode?> StatusAsync(int workerId, CancellationToken ct) =>
+    private async Task<WorkerStatus?> StatusAsync(int workerId, CancellationToken ct) =>
         (await Db.From<WorkerEntity>().Where(w => w.Id == workerId).SingleOrDefaultAsync(ct))?.Status;
 }

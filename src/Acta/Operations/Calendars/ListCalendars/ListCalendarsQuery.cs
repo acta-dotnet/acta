@@ -10,9 +10,9 @@ namespace Acta;
 /// </summary>
 public sealed record ListCalendarsQuery(
     string? JobNamespace = null,
-    CalendarRoleCode? Role = null,
+    CalendarRole? Role = null,
     string? NameContains = null,
-    CalendarStatusCode? LatestStatus = null,
+    CalendarStatus? LatestStatus = null,
     int? PageSize = null,
     string? Cursor = null,
     bool IncludeTotal = false

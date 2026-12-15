@@ -30,7 +30,7 @@ public sealed class PgRegisterTenantSnapshotTests : ActaStorageTestBase<PgConfor
             cmd.Transaction = holder;
             cmd.CommandText =
                 $"INSERT INTO {Db.Qualify("tenants")} (tenant_name, tenant_status_code, created_at_utc, modified_at_utc, version) "
-                + $"VALUES ('{name}', {(byte)TenantStatusCode.Active}, now(), now(), 0) RETURNING tenant_id";
+                + $"VALUES ('{name}', {(byte)TenantStatus.Active}, now(), now(), 0) RETURNING tenant_id";
             inserted = Convert.ToInt32(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
         }
 

@@ -10,28 +10,28 @@ WITH due AS (
     LEFT JOIN {{schema}}.tenants dt ON dt.tenant_id = ds.tenant_id
     WHERE
         dst.namespace_id = @p_namespace_id
-        AND dn.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+        AND dn.namespace_status_code = 10 /* NamespaceStatus.Active */
         AND dst.next_evaluation_at_utc IS NOT NULL
         AND dst.next_evaluation_at_utc <= @p_now_utc
         -- An orphaned schedule is left out, and so is one whose status, kind, strategy, full behavior, or expire action
         -- is not listed here: a newer build stored that code and evaluates the schedule, and this one leaves its row alone.
-        AND ds.schedule_status_code IN (10 /* ScheduleStatusCode.Active */, 30 /* ScheduleStatusCode.Paused */)
+        AND ds.schedule_status_code IN (10 /* ScheduleStatus.Active */, 30 /* ScheduleStatus.Paused */)
         AND ds.expression_kind_code IN (
-            10 /* ScheduleExpressionKindCode.Cron */,
-            20 /* ScheduleExpressionKindCode.Interval */,
-            30 /* ScheduleExpressionKindCode.Calendar */
+            10 /* ScheduleExpressionKind.Cron */,
+            20 /* ScheduleExpressionKind.Interval */,
+            30 /* ScheduleExpressionKind.Calendar */
         )
         AND ds.misfire_strategy_code IN (
-            20 /* MisfireStrategyCode.CatchUpOnce */, 10 /* MisfireStrategyCode.Skip */,
-            30 /* MisfireStrategyCode.CatchUpLatest */, 40 /* MisfireStrategyCode.CatchUpAll */
+            20 /* MisfireStrategy.CatchUpOnce */, 10 /* MisfireStrategy.Skip */,
+            30 /* MisfireStrategy.CatchUpLatest */, 40 /* MisfireStrategy.CatchUpAll */
         )
-        AND ds.full_behavior_code IN (10 /* ScheduleFullBehaviorCode.Wait */, 20 /* ScheduleFullBehaviorCode.Skip */)
+        AND ds.full_behavior_code IN (10 /* ScheduleFullBehavior.Wait */, 20 /* ScheduleFullBehavior.Skip */)
         AND (
             ds.expire_action_code IS NULL
-            OR ds.expire_action_code IN (10 /* ScheduleExpireActionCode.Continue */, 20 /* ScheduleExpireActionCode.Pause */)
+            OR ds.expire_action_code IN (10 /* ScheduleExpireAction.Continue */, 20 /* ScheduleExpireAction.Pause */)
         )
-        AND dd.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
-        AND (ds.tenant_id IS NULL OR dt.tenant_status_code = 10 /* TenantStatusCode.Active */)
+        AND dd.definition_status_code <> 240 /* DefinitionStatus.Retired */
+        AND (ds.tenant_id IS NULL OR dt.tenant_status_code = 10 /* TenantStatus.Active */)
     ORDER BY dst.next_evaluation_at_utc, dst.schedule_id
     LIMIT @p_take
 )
@@ -72,24 +72,24 @@ INNER JOIN {{schema}}.namespaces n ON n.namespace_id = s.namespace_id
 LEFT JOIN {{schema}}.tenants t ON t.tenant_id = s.tenant_id
 LEFT JOIN {{schema}}.jobs_state r ON r.job_id = s.job_id
 LEFT JOIN {{schema}}.checkpoints cp
-    ON cp.job_id = s.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */ AND cp.checkpoint_name = 'sys.firing'
+    ON cp.job_id = s.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */ AND cp.checkpoint_name = 'sys.firing'
 WHERE
     (s.job_id IN (SELECT due.job_id FROM due) OR s.schedule_id IN (SELECT due.schedule_id FROM due))
-    AND s.schedule_status_code IN (10 /* ScheduleStatusCode.Active */, 30 /* ScheduleStatusCode.Paused */)
+    AND s.schedule_status_code IN (10 /* ScheduleStatus.Active */, 30 /* ScheduleStatus.Paused */)
     AND s.expression_kind_code IN (
-        10 /* ScheduleExpressionKindCode.Cron */,
-        20 /* ScheduleExpressionKindCode.Interval */,
-        30 /* ScheduleExpressionKindCode.Calendar */
+        10 /* ScheduleExpressionKind.Cron */,
+        20 /* ScheduleExpressionKind.Interval */,
+        30 /* ScheduleExpressionKind.Calendar */
     )
     AND s.misfire_strategy_code IN (
-        20 /* MisfireStrategyCode.CatchUpOnce */, 10 /* MisfireStrategyCode.Skip */,
-        30 /* MisfireStrategyCode.CatchUpLatest */, 40 /* MisfireStrategyCode.CatchUpAll */
+        20 /* MisfireStrategy.CatchUpOnce */, 10 /* MisfireStrategy.Skip */,
+        30 /* MisfireStrategy.CatchUpLatest */, 40 /* MisfireStrategy.CatchUpAll */
     )
-    AND s.full_behavior_code IN (10 /* ScheduleFullBehaviorCode.Wait */, 20 /* ScheduleFullBehaviorCode.Skip */)
+    AND s.full_behavior_code IN (10 /* ScheduleFullBehavior.Wait */, 20 /* ScheduleFullBehavior.Skip */)
     AND (
         s.expire_action_code IS NULL
-        OR s.expire_action_code IN (10 /* ScheduleExpireActionCode.Continue */, 20 /* ScheduleExpireActionCode.Pause */)
+        OR s.expire_action_code IN (10 /* ScheduleExpireAction.Continue */, 20 /* ScheduleExpireAction.Pause */)
     )
-    AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
-    AND (s.tenant_id IS NULL OR t.tenant_status_code = 10 /* TenantStatusCode.Active */)
+    AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
+    AND (s.tenant_id IS NULL OR t.tenant_status_code = 10 /* TenantStatus.Active */)
 ORDER BY s.job_id, s.schedule_name;

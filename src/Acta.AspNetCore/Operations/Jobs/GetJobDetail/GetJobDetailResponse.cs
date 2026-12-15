@@ -113,7 +113,7 @@ internal sealed class GetJobDetailResponse
         // Every worker in the namespace, not just the live ones: the "why isn't this running?" panel
         // needs the whole set to tell "no workers at all" from "workers, none of them active".
         Task<ListWorkersResponse>? workersTask =
-            job.Status == JobStatusCode.Ready
+            job.Status == JobStatus.Ready
                 ? jobs.Workers.ListAsync(
                     new ListWorkersQuery(JobNamespace: job.JobNamespace, PageSize: WorkerPageSize, IncludeTotal: true),
                     ct

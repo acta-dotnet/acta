@@ -21,7 +21,7 @@ public sealed class ListCalendarDependentsSpec : ActaStorageTestBase<Conformance
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
         var jobName = Unique("support-sweep");
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         var defId = await CalendarTestOps.BindAvailabilityAsync(
             Services,
             TestNamespaceId,
@@ -39,22 +39,8 @@ public sealed class ListCalendarDependentsSpec : ActaStorageTestBase<Conformance
         Assert.True(page.HasMore);
         Assert.Equal(
             [
-                (
-                    TestNamespace,
-                    jobName,
-                    "evening",
-                    CalendarRoleCode.Availability,
-                    ScheduleStatusCode.Orphaned,
-                    ScheduledDeliveryCode.PerOccurrence
-                ),
-                (
-                    TestNamespace,
-                    jobName,
-                    "morning",
-                    CalendarRoleCode.Availability,
-                    ScheduleStatusCode.Active,
-                    ScheduledDeliveryCode.PerOccurrence
-                ),
+                (TestNamespace, jobName, "evening", CalendarRole.Availability, ScheduleStatus.Orphaned, ScheduledDelivery.PerOccurrence),
+                (TestNamespace, jobName, "morning", CalendarRole.Availability, ScheduleStatus.Active, ScheduledDelivery.PerOccurrence),
             ],
             page.Items.Concat(rest.Items).Select(i => (i.JobNamespace, i.JobName, i.ScheduleName, i.Binding, i.Status, i.ScheduledDelivery))
         );

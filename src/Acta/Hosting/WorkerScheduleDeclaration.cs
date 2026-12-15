@@ -13,13 +13,13 @@ internal sealed class WorkerScheduleDeclaration
     public readonly Type? InputType;
     public readonly string ScheduleName;
     public readonly string Expression;
-    public readonly ScheduleExpressionKindCode ExpressionKind;
+    public readonly ScheduleExpressionKind ExpressionKind;
     public readonly string TimeZoneId;
-    public readonly MisfireStrategyCode MisfireStrategy;
+    public readonly MisfireStrategy MisfireStrategy;
     public readonly int MaxOutstanding;
-    public readonly ScheduleFullBehaviorCode FullBehavior;
+    public readonly ScheduleFullBehavior FullBehavior;
     public readonly int? ExpireAfterSeconds;
-    public readonly ScheduleExpireActionCode ExpireAction;
+    public readonly ScheduleExpireAction ExpireAction;
     public readonly string? AvailabilityCalendarName;
     public readonly DateTime? StartAtUtc;
     public readonly DateTime? EndBeforeUtc;
@@ -31,13 +31,13 @@ internal sealed class WorkerScheduleDeclaration
         Type? InputType,
         string ScheduleName,
         string Expression,
-        ScheduleExpressionKindCode ExpressionKind,
+        ScheduleExpressionKind ExpressionKind,
         string TimeZoneId,
-        MisfireStrategyCode MisfireStrategy,
+        MisfireStrategy MisfireStrategy,
         int MaxOutstanding,
-        ScheduleFullBehaviorCode FullBehavior,
+        ScheduleFullBehavior FullBehavior,
         int? ExpireAfterSeconds,
-        ScheduleExpireActionCode ExpireAction,
+        ScheduleExpireAction ExpireAction,
         string? AvailabilityCalendarName,
         DateTime? StartAtUtc,
         DateTime? EndBeforeUtc,

@@ -33,12 +33,12 @@ public sealed class FiringStartDelayManifest : IJobManifest
                     ResultType: null,
                     InputPayloadFormat: JobPayloadFormat.None,
                     ResultPayloadFormat: null,
-                    Priority: JobPriorityCode.Normal,
+                    Priority: JobPriority.Normal,
                     MaxAttempts: 1,
-                    EventRecording: EventRecordingCode.Audit,
-                    AlertProfile: AlertProfileCode.None,
-                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    EventRecording: EventRecording.Audit,
+                    AlertProfile: AlertProfile.None,
+                    FiringFailurePolicy: FiringFailurePolicy.Continue,
+                    ScheduledDelivery: ScheduledDelivery.Permanent,
                     Invoker: static async (_, _, ctx, ct) =>
                     {
                         await NapHandler.Run(ctx, ct);
@@ -55,8 +55,8 @@ public sealed class FiringStartDelayManifest : IJobManifest
                             ScheduleName: ScheduleName,
                             Expression: "* * * * *",
                             TimeZoneId: null,
-                            MisfireStrategy: MisfireStrategyCode.Skip,
-                            ExpressionKind: ScheduleExpressionKindCode.Cron,
+                            MisfireStrategy: MisfireStrategy.Skip,
+                            ExpressionKind: ScheduleExpressionKind.Cron,
                             Description: null,
                             Environments: []
                         ),
@@ -116,14 +116,14 @@ public sealed class FiringStartDelaySpec : ActaRuntimeTestBase<ConformanceFixtur
             ("@p_id", slotId)
         );
         await Db.ExecuteRawAsync(
-            "UPDATE {schema}.checkpoints SET due_at_utc = @p_due WHERE job_id = @p_id AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */",
+            "UPDATE {schema}.checkpoints SET due_at_utc = @p_due WHERE job_id = @p_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */",
             ct,
             ("@p_due", continued),
             ("@p_id", slotId)
         );
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(1, samples);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
 
         await AdmitAsync(slotId, ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(slotId, ct));
@@ -137,13 +137,13 @@ public sealed class FiringStartDelaySpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.NotNull(schedule.NextOccurrenceAtUtc);
         Clock.AdvanceTo(schedule.NextOccurrenceAtUtc.Value.AddSeconds(30));
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     private async Task<CheckpointEntity> ReadFiringCheckpointAsync(long jobId, CancellationToken ct)
     {
         var checkpoint = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Firing)
+            .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Firing)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(checkpoint);
         return checkpoint;

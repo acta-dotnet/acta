@@ -22,8 +22,8 @@ public abstract class ClaimSkewTestBase : ActaRuntimeTestBase<ConformanceFixture
     /// <summary>Bulk rows <see cref="SeedSkewAsync"/> enqueues due now.</summary>
     protected const int DueRows = 5;
 
-    /// <summary>The priority bands a claim reads: every <see cref="JobPriorityCode"/> but <c>Unspecified</c>.</summary>
-    protected static readonly int Bands = Enum.GetValues<JobPriorityCode>().Length - 1;
+    /// <summary>The priority bands a claim reads: every <see cref="JobPriority"/> but <c>Unspecified</c>.</summary>
+    protected static readonly int Bands = Enum.GetValues<JobPriority>().Length - 1;
 
     private const string Job = "add-numbers";
 
@@ -48,8 +48,8 @@ public abstract class ClaimSkewTestBase : ActaRuntimeTestBase<ConformanceFixture
     {
         var dbNow = await DbNowAsync(ct);
         await ParkManyAsync(ParkedRows, dbNow, ct);
-        await EnqueueManyAsync(DelayedRows, JobPriorityCode.High, dbNow.AddHours(1), ct);
-        await EnqueueManyAsync(DueRows, JobPriorityCode.Bulk, null, ct);
+        await EnqueueManyAsync(DelayedRows, JobPriority.High, dbNow.AddHours(1), ct);
+        await EnqueueManyAsync(DueRows, JobPriority.Bulk, null, ct);
     }
 
     /// <summary>
@@ -65,22 +65,22 @@ public abstract class ClaimSkewTestBase : ActaRuntimeTestBase<ConformanceFixture
             parked.Select(job => job.JobId),
             "job_status_code = @p_suspended, next_run_at_utc = NULL",
             ct,
-            ("@p_suspended", (byte)JobStatusCode.Suspended)
+            ("@p_suspended", (byte)JobStatus.Suspended)
         );
     }
 
     /// <summary>Enqueues <paramref name="count"/> rows in one batch, due at <paramref name="nextRunAtUtc"/> or now.</summary>
     protected async Task<IReadOnlyList<EnqueueJobResponse>> EnqueueManyAsync(
         int count,
-        JobPriorityCode? priority,
+        JobPriority? priority,
         DateTime? nextRunAtUtc,
         CancellationToken ct
     ) => (await Jobs.EnqueueJobsAsync([.. Enumerable.Range(0, count).Select(_ => Request(priority, nextRunAtUtc))], ct)).Jobs;
 
     /// <summary>Enqueues one row, due at <paramref name="nextRunAtUtc"/> or now.</summary>
-    protected async Task<EnqueueJobResponse> EnqueueAsync(JobPriorityCode priority, DateTime? nextRunAtUtc, CancellationToken ct) =>
+    protected async Task<EnqueueJobResponse> EnqueueAsync(JobPriority priority, DateTime? nextRunAtUtc, CancellationToken ct) =>
         await Jobs.EnqueueAsync(Request(priority, nextRunAtUtc), ct);
 
-    private EnqueueJobRequest Request(JobPriorityCode? priority, DateTime? nextRunAtUtc) =>
+    private EnqueueJobRequest Request(JobPriority? priority, DateTime? nextRunAtUtc) =>
         new(TestNamespace, Job, JobPayload.Json(new AddNumbers(1, 2)), Priority: priority, NextRunAtUtc: nextRunAtUtc);
 }

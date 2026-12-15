@@ -5,7 +5,7 @@ WHERE NOT EXISTS (
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = @p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = @p_execution_number
         AND r.leased_by_worker_id = @p_leased_by_worker_id
 );
@@ -22,7 +22,7 @@ SELECT
     24 /* EventCode.JobStateReset */,
     {{now}},
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -33,13 +33,13 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE
     j.job_id = @p_job_id
-    AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
+    AND j.event_recording_code = 20 /* EventRecording.Audit */;
 
 -- The scheduler's firing envelope and the reset count are not the handler's state and stay.
 DELETE FROM {{schema}}.checkpoints
 WHERE
     job_id = @p_job_id
-    AND checkpoint_kind_code NOT IN (60 /* CheckpointKindCode.Firing */, 70 /* CheckpointKindCode.Reset */);
+    AND checkpoint_kind_code NOT IN (60 /* CheckpointKind.Firing */, 70 /* CheckpointKind.Reset */);
 DELETE FROM {{schema}}.steps
 WHERE job_id = @p_job_id;
 
@@ -49,7 +49,7 @@ INSERT INTO {{schema}}.checkpoints (
     value_format_id, execution_number, version
 )
 VALUES (
-    @p_job_id, 70 /* CheckpointKindCode.Reset */, 'sys.reset',
+    @p_job_id, 70 /* CheckpointKind.Reset */, 'sys.reset',
     0 /* JobPayloadFormat.None */, @p_execution_number, 1
 )
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET

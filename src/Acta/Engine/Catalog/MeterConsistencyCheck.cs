@@ -17,7 +17,7 @@ internal static class MeterConsistencyCheck
         var byMeter = new Dictionary<string, List<StoredDefinitionContract>>(StringComparer.Ordinal);
         foreach (var definition in catalog)
         {
-            if (definition.Effective.RateLimit is null || definition.Status == DefinitionStatusCode.Retired)
+            if (definition.Effective.RateLimit is null || definition.Status == DefinitionStatus.Retired)
             {
                 continue;
             }

@@ -20,13 +20,13 @@ CREATE TEMP TABLE _pub_target AS
 SELECT
     (SELECT c.calendar_id FROM {{schema}}.calendars c
      WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name AND c.version = @p_candidate_version
-       AND c.calendar_status_code = 10 /* CalendarStatusCode.Draft */) AS candidate_id,
+       AND c.calendar_status_code = 10 /* CalendarStatus.Draft */) AS candidate_id,
     (SELECT c.calendar_id FROM {{schema}}.calendars c
      WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name
-       AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */) AS current_id,
+       AND c.calendar_status_code = 20 /* CalendarStatus.Published */) AS current_id,
     (SELECT c.version FROM {{schema}}.calendars c
      WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name
-       AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */) AS current_version;
+       AND c.calendar_status_code = 20 /* CalendarStatus.Published */) AS current_version;
 
 CREATE TEMP TABLE _pub_valid AS
 SELECT 1 AS ok
@@ -46,18 +46,18 @@ WHERE EXISTS (
         WHERE
             (s.namespace_id = @p_namespace_id OR @p_namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
             AND (
-                (s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */ AND s.expression = @p_calendar_name)
+                (s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */ AND s.expression = @p_calendar_name)
                 OR s.availability_calendar_name = @p_calendar_name
             )
-            AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+            AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
             AND s.schedule_id NOT IN (SELECT r.schedule_id FROM _pub_rows r));
 
 UPDATE {{schema}}.calendars
-SET calendar_status_code = 150 /* CalendarStatusCode.Superseded */, modified_at_utc = {{now}}
+SET calendar_status_code = 150 /* CalendarStatus.Superseded */, modified_at_utc = {{now}}
 WHERE calendar_id = (SELECT t.current_id FROM _pub_target t) AND EXISTS (SELECT 1 FROM _pub_valid);
 
 UPDATE {{schema}}.calendars
-SET calendar_status_code = 20 /* CalendarStatusCode.Published */, published_at_utc = {{now}}, modified_at_utc = {{now}}
+SET calendar_status_code = 20 /* CalendarStatus.Published */, published_at_utc = {{now}}, modified_at_utc = {{now}}
 WHERE calendar_id = (SELECT t.candidate_id FROM _pub_target t) AND EXISTS (SELECT 1 FROM _pub_valid);
 
 -- The retime events are written before the cursor moves, as registration does: the skipped range first, then
@@ -71,7 +71,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     41 /* EventCode.ScheduleSkipped */, {{now}}, s.namespace_id,
-    CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+    CASE WHEN s.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
     COALESCE(s.job_id, s.definition_id),
     s.definition_id, COALESCE(j.tenant_id, s.tenant_id), COALESCE(j.lineage_root_job_id, j.job_id),
     jr.execution_number,
@@ -84,7 +84,7 @@ LEFT JOIN {{schema}}.jobs_state jr ON jr.job_id = s.job_id
 WHERE
     r.skipped_details IS NOT NULL
     AND EXISTS (SELECT 1 FROM _pub_valid)
-    AND COALESCE(j.event_recording_code, d.event_recording_code_effective) = 20 /* EventRecordingCode.Audit */
+    AND COALESCE(j.event_recording_code, d.event_recording_code_effective) = 20 /* EventRecording.Audit */
 ORDER BY r.schedule_id;
 
 INSERT INTO {{schema}}.events (
@@ -96,7 +96,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     40 /* EventCode.ScheduleRetimed */, {{now}}, s.namespace_id,
-    CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+    CASE WHEN s.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
     COALESCE(s.job_id, s.definition_id),
     s.definition_id, COALESCE(j.tenant_id, s.tenant_id), COALESCE(j.lineage_root_job_id, j.job_id),
     jr.execution_number,
@@ -109,7 +109,7 @@ LEFT JOIN {{schema}}.jobs_state jr ON jr.job_id = s.job_id
 WHERE
     r.retimed_details IS NOT NULL
     AND EXISTS (SELECT 1 FROM _pub_valid)
-    AND COALESCE(j.event_recording_code, d.event_recording_code_effective) = 20 /* EventRecordingCode.Audit */
+    AND COALESCE(j.event_recording_code, d.event_recording_code_effective) = 20 /* EventRecording.Audit */
 ORDER BY r.schedule_id;
 
 UPDATE {{schema}}.schedules
@@ -124,13 +124,13 @@ SET
     next_occurrence_at_utc = (SELECT r.next_occurrence_at_utc FROM _pub_rows r WHERE r.schedule_id = {{schema}}_schedules_state.schedule_id),
     next_evaluation_at_utc = (
         SELECT CASE
-            WHEN s.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN s.paused_until_utc
+            WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc
             ELSE r.next_occurrence_at_utc END
         FROM _pub_rows r
         INNER JOIN {{schema}}.schedules s ON s.schedule_id = r.schedule_id
         WHERE r.schedule_id = {{schema}}_schedules_state.schedule_id),
     evaluation_status_code = (
-        SELECT CASE WHEN r.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatusCode.Exhausted */ ELSE 10 /* ScheduleEvaluationStatusCode.Scheduled */ END
+        SELECT CASE WHEN r.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END
         FROM _pub_rows r WHERE r.schedule_id = {{schema}}_schedules_state.schedule_id),
     version = version + 1,
     modified_at_utc = {{now}}
@@ -143,7 +143,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     5 /* EventCode.CalendarPublished */, {{now}}, @p_namespace_id,
-    2 /* EntityCode.Calendar */, t.candidate_id,
+    2 /* EntityKind.Calendar */, t.candidate_id,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM _pub_target t
 WHERE EXISTS (SELECT 1 FROM _pub_valid);

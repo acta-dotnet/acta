@@ -36,7 +36,7 @@ internal static class CliScheduleParser
         string? target = null;
         string? ns = null;
         string? jobName = null;
-        ScheduleOriginCode? origin = null;
+        ScheduleOrigin? origin = null;
         string? tenant = null;
         var all = false;
         int? take = null;
@@ -44,11 +44,11 @@ internal static class CliScheduleParser
         string? expression = null;
         string? calendar = null;
         string? tz = null;
-        var misfire = MisfireStrategyCode.Skip;
+        var misfire = MisfireStrategy.Skip;
         var maxOutstanding = 1;
-        var full = ScheduleFullBehaviorCode.Wait;
+        var full = ScheduleFullBehavior.Wait;
         TimeSpan? expireAfter = null;
-        ScheduleExpireActionCode? expireAction = null;
+        ScheduleExpireAction? expireAction = null;
         string? availability = null;
         DateTimeOffset? startAtUtc = null;
         DateTimeOffset? endBeforeUtc = null;
@@ -119,7 +119,7 @@ internal static class CliScheduleParser
                         error = "Flag '--origin' is only valid for 'jobs schedule list'.";
                         return false;
                     }
-                    if (!TryParseCode(args[++i], ScheduleOriginCodeExtensions.FromCode, out var parsedOrigin))
+                    if (!TryParseCode(args[++i], ScheduleOriginExtensions.FromCode, out var parsedOrigin))
                     {
                         error = "Flag '--origin' requires 'declared' or 'dynamic'.";
                         return false;
@@ -181,7 +181,7 @@ internal static class CliScheduleParser
                     {
                         return false;
                     }
-                    if (!TryParseCode(args[++i], MisfireStrategyCodeExtensions.FromCode, out var parsedMisfire))
+                    if (!TryParseCode(args[++i], MisfireStrategyExtensions.FromCode, out var parsedMisfire))
                     {
                         error = "Flag '--misfire' requires skip, catch-up-once, catch-up-latest, or catch-up-all.";
                         return false;
@@ -205,7 +205,7 @@ internal static class CliScheduleParser
                     {
                         return false;
                     }
-                    if (!TryParseCode(args[++i], ScheduleFullBehaviorCodeExtensions.FromCode, out var parsedFull))
+                    if (!TryParseCode(args[++i], ScheduleFullBehaviorExtensions.FromCode, out var parsedFull))
                     {
                         error = "Flag '--full' requires 'wait' or 'skip'.";
                         return false;
@@ -229,7 +229,7 @@ internal static class CliScheduleParser
                     {
                         return false;
                     }
-                    if (!TryParseCode(args[++i], ScheduleExpireActionCodeExtensions.FromCode, out var parsedAction))
+                    if (!TryParseCode(args[++i], ScheduleExpireActionExtensions.FromCode, out var parsedAction))
                     {
                         error = "Flag '--expire-action' requires 'continue' or 'pause'.";
                         return false;

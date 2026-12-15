@@ -135,7 +135,7 @@ public sealed class ReflectionFreeJsonTests
             jobId,
             JobRef: Guid.CreateVersion7(),
             JobName: "probe",
-            AlertProfile: AlertProfileCode.OnFinalFailure,
+            AlertProfile: AlertProfile.OnFinalFailure,
             AlertChannelName: null,
             EventCode: EventCode.JobFailed,
             ExecutionNumber: eventId,

@@ -23,7 +23,7 @@ BEGIN TRY
     WHERE d.namespace_id = @p_namespace_id;
 
     UPDATE jd SET
-        definition_status_code = 10 /* DefinitionStatusCode.Active */,
+        definition_status_code = 10 /* DefinitionStatus.Active */,
         input_type_name = src.input_type_name,
         result_type_name = src.result_type_name,
         input_format_id = src.input_format_id,
@@ -64,7 +64,7 @@ BEGIN TRY
     -- An unchanged Active row is left as it is: version and modified_at_utc stay, so no operator CAS fails and no
     -- worker reloads.
     WHERE
-        jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */
+        jd.definition_status_code <> 10 /* DefinitionStatus.Active */
         OR jd.definition_hash <> src.definition_hash;
 
     INSERT INTO {{schema}}.definitions (
@@ -91,7 +91,7 @@ BEGIN TRY
     SELECT
         @p_namespace_id,
         src.definition_name,
-        10 /* DefinitionStatusCode.Active */,
+        10 /* DefinitionStatus.Active */,
         src.input_type_name,
         src.result_type_name,
         src.input_format_id,

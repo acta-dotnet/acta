@@ -136,7 +136,7 @@ public sealed class AnvilStateReader(
 
         foreach (var row in rows)
         {
-            if (shown.Contains(row.WorkerId) || row.Status is not (WorkerStatusCode.Active or WorkerStatusCode.Draining))
+            if (shown.Contains(row.WorkerId) || row.Status is not (WorkerStatus.Active or WorkerStatus.Draining))
             {
                 continue;
             }
@@ -201,17 +201,17 @@ public sealed class AnvilStateReader(
         var message = "The worker process has stopped.";
         int? recoveryRemaining = null;
 
-        if (!running && process.DrainRequested && dbStatus is not (WorkerStatusCode.Active or WorkerStatusCode.Draining))
+        if (!running && process.DrainRequested && dbStatus is not (WorkerStatus.Active or WorkerStatus.Draining))
         {
             message = "The worker completed a graceful drain and stopped.";
         }
-        else if (process.DrainRequested || dbStatus == WorkerStatusCode.Draining)
+        else if (process.DrainRequested || dbStatus == WorkerStatus.Draining)
         {
             displayState = "draining";
             title = "DRAINING";
             message = "The worker is completing its current work and will not claim additional jobs.";
         }
-        else if (running && dbStatus == WorkerStatusCode.Active)
+        else if (running && dbStatus == WorkerStatus.Active)
         {
             displayState = "healthy";
             title = "HEALTHY";
@@ -223,7 +223,7 @@ public sealed class AnvilStateReader(
             title = "STARTING";
             message = "Process started. Waiting for Acta registration and first heartbeat.";
         }
-        else if (unexpectedExit && dbStatus is WorkerStatusCode.Active or WorkerStatusCode.Draining)
+        else if (unexpectedExit && dbStatus is WorkerStatus.Active or WorkerStatus.Draining)
         {
             displayState = "crashed";
             title = "CRASHED";
@@ -231,7 +231,7 @@ public sealed class AnvilStateReader(
             var expectedRecoveryAt = row!.LastSeenAtUtc + workerDeadAfter;
             recoveryRemaining = Math.Max(0, (int)Math.Ceiling((expectedRecoveryAt - utcNow).TotalSeconds));
         }
-        else if (unexpectedExit && dbStatus == WorkerStatusCode.Dead)
+        else if (unexpectedExit && dbStatus == WorkerStatus.Dead)
         {
             displayState = "recovered";
             title = "RECOVERED";

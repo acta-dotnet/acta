@@ -59,7 +59,7 @@ internal sealed class ListJobCheckpointsRow
 {
     public readonly byte KindId;
     public readonly string CheckpointName;
-    public readonly CheckpointStatusCode? Status;
+    public readonly CheckpointStatus? Status;
     public readonly DateTime? DueAtUtc;
     public readonly byte ValueFormatId;
     public readonly long? ValueByteLength;
@@ -70,7 +70,7 @@ internal sealed class ListJobCheckpointsRow
     public ListJobCheckpointsRow(
         byte KindId,
         string CheckpointName,
-        CheckpointStatusCode? Status,
+        CheckpointStatus? Status,
         DateTime? DueAtUtc,
         byte ValueFormatId,
         long? ValueByteLength,
@@ -92,7 +92,7 @@ internal sealed class ListJobCheckpointsRow
 
     public ListJobCheckpointsItem ToItem() =>
         new(
-            CheckpointKindCode.FromId(KindId),
+            CheckpointKind.FromId(KindId),
             CheckpointName,
             Status,
             DueAtUtc,

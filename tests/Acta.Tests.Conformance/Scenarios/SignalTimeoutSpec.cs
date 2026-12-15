@@ -43,12 +43,12 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         var checkpoint = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
         Assert.Equal("go", checkpoint.CheckpointName);
-        Assert.Equal(CheckpointStatusCode.Pending, checkpoint.Status);
+        Assert.Equal(CheckpointStatus.Pending, checkpoint.Status);
         Assert.NotNull(checkpoint.DueAtUtc);
 
         // The deadline is written once, on the checkpoint; the jobs_state row only caches it for the claim.
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, job.Status);
+        Assert.Equal(JobStatus.Suspended, job.Status);
         Assert.Equal(checkpoint.DueAtUtc, job.NextRunAtUtc);
         Assert.Null(job.LeasedByWorkerId);
     }
@@ -70,8 +70,8 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(new WaitTimeoutReport(TimedOut: false, Received: true, "in time"), report);
 
         var checkpoint = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Set, checkpoint.Status);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Set, checkpoint.Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(0, await CountReasonAsync(enqueued.JobId, EventReason.WaitTimedOut, ct));
     }
 
@@ -85,9 +85,9 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(1, await CountVariableAsync(enqueued.JobId, "ran.after", ct));
-        Assert.Equal(CheckpointStatusCode.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
     }
 
     [Fact(DisplayName = "A timeout the handler throws with ThrowIfTimedOut fails the job at once, with no budget charge")]
@@ -104,10 +104,10 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.NotNull(job.RetentionUntilUtc);
-        Assert.Equal(CheckpointStatusCode.Expired, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Expired, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
         Assert.Equal(0, await CountVariableAsync(enqueued.JobId, "ran.after", ct));
 
         // The details name the wait, which is how a restart knows which one to reopen.
@@ -128,12 +128,12 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(
             new WaitTimeoutReport(TimedOut: true, Received: false, null),
             await Jobs.GetResultAsync<WaitTimeoutReport>(enqueued, ct)
         );
-        Assert.Equal(CheckpointStatusCode.Expired, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Expired, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
 
         // Notes append rather than upsert, so one note is the whole "the code after the wait ran once" fact.
         Assert.Equal(1, await CountEventsAsync(enqueued.JobId, EventCode.JobNoteRecorded, ct));
@@ -178,7 +178,7 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var checkpoint = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Pending, checkpoint.Status);
+        Assert.Equal(CheckpointStatus.Pending, checkpoint.Status);
         Assert.Equal(armed, checkpoint.DueAtUtc);
         Assert.Equal(armed, (await ReadJobAsync(enqueued.JobId, ct)).NextRunAtUtc);
     }
@@ -205,7 +205,7 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
             new WaitTimeoutReport(TimedOut: false, Received: true, "just in time"),
             await Jobs.GetResultAsync<WaitTimeoutReport>(enqueued, ct)
         );
-        Assert.Equal(CheckpointStatusCode.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
         Assert.Equal(0, await CountReasonAsync(enqueued.JobId, EventReason.WaitTimedOut, ct));
     }
 
@@ -224,20 +224,20 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         // alive and Suspended while "go" is already Expired.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
         var parked = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, parked.Status);
+        Assert.Equal(JobStatus.Suspended, parked.Status);
         Assert.Null(parked.NextRunAtUtc);
 
         var late = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Rejected, late.Action);
-        Assert.Equal(JobStatusCode.Suspended, late.Status);
+        Assert.Equal(JobStatus.Suspended, late.Status);
         Assert.Equal("wait-expired", late.Reason);
 
         var after = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, after.Status);
+        Assert.Equal(JobStatus.Suspended, after.Status);
         Assert.Null(after.NextRunAtUtc);
         Assert.Equal(parked.Version, after.Version);
         var go = (await ReadSignalsAsync(enqueued.JobId, ct)).Single(s => s.CheckpointName == "go");
-        Assert.Equal(CheckpointStatusCode.Expired, go.Status);
+        Assert.Equal(CheckpointStatus.Expired, go.Status);
         Assert.Equal(0, go.ValueFormatId);
 
         // A rejected raise writes nothing, its event included: the answer itself says the raise changed nothing.
@@ -248,9 +248,9 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         // TimedOut, deterministically, and the job runs to completion.
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "hold", JobPayload.None, ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(
-            CheckpointStatusCode.Expired,
+            CheckpointStatus.Expired,
             (await ReadSignalsAsync(enqueued.JobId, ct)).Single(s => s.CheckpointName == "go").Status
         );
     }
@@ -269,7 +269,7 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         // The bounded wait answers TimedOut and parks the handler on a second, unbounded signal, so
         // the job is alive while "go" is already Expired.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
 
         // Releasing the park replays the handler over the same checkpoint with the unbounded overload. State
         // records only the expiration, and an unbounded wait has no outcome to report it in, so it fails the job
@@ -278,13 +278,13 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.NotNull(job.RetentionUntilUtc);
         Assert.Equal(EventReason.WaitTimedOut, EventDetail(await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct), "reason"));
 
         var go = (await ReadSignalsAsync(enqueued.JobId, ct)).Single(s => s.CheckpointName == "go");
-        Assert.Equal(CheckpointStatusCode.Expired, go.Status);
+        Assert.Equal(CheckpointStatus.Expired, go.Status);
         Assert.Equal(0, go.ValueFormatId);
         Assert.Equal(0, await CountEventsAsync(enqueued.JobId, EventCode.JobNoteRecorded, ct));
     }
@@ -311,13 +311,13 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         // The same attempt that armed the checkpoint completes through the suspend branch, so the wake time
         // is cached on the jobs_state row without needing a second tick.
         var suspended = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, suspended.Status);
+        Assert.Equal(JobStatus.Suspended, suspended.Status);
         Assert.Equal(armed, suspended.NextRunAtUtc);
 
         await ExpireWaitAsync(Db, enqueued.JobId, "go", ct);
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Expired, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Expired, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
     }
 
     [Fact(DisplayName = "A replay dropping the bound does not clear the deadline the checkpoint carries")]
@@ -336,7 +336,7 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var checkpoint = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Pending, checkpoint.Status);
+        Assert.Equal(CheckpointStatus.Pending, checkpoint.Status);
         Assert.Equal(armed, checkpoint.DueAtUtc);
         Assert.Equal(armed, (await ReadJobAsync(enqueued.JobId, ct)).NextRunAtUtc);
     }
@@ -357,13 +357,13 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var next = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct, executionNumber: 2);
         var decision = await Services
             .GetRequiredService<SignalsOperations>()
-            .WaitJobSignalAsync(next, CheckpointKindCode.Signal, "go", timeoutSeconds: 900, dueAtUtc: null, ct);
+            .WaitJobSignalAsync(next, CheckpointKind.Signal, "go", timeoutSeconds: 900, dueAtUtc: null, ct);
 
         // Still pending - the bound arms a deadline, it does not resolve the wait - and now bounded, so
         // the job the next suspend caches it on can be claimed back at that instant.
         Assert.Equal(WaitJobSignalOutcomeCode.SuspendPending, decision.Outcome);
         var checkpoint = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Pending, checkpoint.Status);
+        Assert.Equal(CheckpointStatus.Pending, checkpoint.Status);
         Assert.NotNull(checkpoint.DueAtUtc);
     }
 
@@ -375,17 +375,17 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var checkpoint = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Pending, checkpoint.Status);
+        Assert.Equal(CheckpointStatus.Pending, checkpoint.Status);
         Assert.Null(checkpoint.DueAtUtc);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, job.Status);
+        Assert.Equal(JobStatus.Suspended, job.Status);
         Assert.Null(job.NextRunAtUtc);
 
         // The claim widened to Suspended rows, but a NULL next run is claimable for Ready only: an
         // unbounded wait must stay parked until a raise releases it.
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A restart clears the expired wait that ended the job, which waits again under a fresh bound")]
@@ -396,7 +396,7 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
         await ExpireWaitAsync(Db, enqueued.JobId, "go", ct);
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, ct: ct)).Action);
         Assert.DoesNotContain(await ReadSignalsAsync(enqueued.JobId, ct), s => s.CheckpointName == "go");
@@ -404,10 +404,10 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         // The replay arms the wait again, a raise now counts, and the job runs on to its end.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
         var go = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct), s => s.CheckpointName == "go");
-        Assert.Equal(CheckpointStatusCode.Pending, go.Status);
+        Assert.Equal(CheckpointStatus.Pending, go.Status);
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A restart keeps the expiry of a timed-out wait the handler went past, whatever then ended the job")]
@@ -436,7 +436,7 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         {
             Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(job, ct: ct)).Action);
             var go = Assert.Single(await ReadSignalsAsync(job.JobId, ct), s => s.CheckpointName == "go");
-            Assert.Equal(CheckpointStatusCode.Expired, go.Status);
+            Assert.Equal(CheckpointStatus.Expired, go.Status);
         }
     }
 
@@ -447,7 +447,7 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var past = DateTime.UtcNow.AddMinutes(-1);
         await db.ExecuteRawAsync(
             "UPDATE {schema}.checkpoints SET due_at_utc = @p_due"
-                + " WHERE job_id = @p_id AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */ AND checkpoint_name = @p_name",
+                + " WHERE job_id = @p_id AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */ AND checkpoint_name = @p_name",
             ct,
             ("@p_due", past),
             ("@p_id", jobId),
@@ -465,7 +465,7 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, next_run_at_utc = @p_now WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Ready),
+            ("@p_status", (byte)JobStatus.Ready),
             ("@p_now", DateTime.UtcNow.AddMinutes(-1)),
             ("@p_id", jobId)
         );

@@ -48,19 +48,19 @@ internal static class RouteKeys
     /// other code, the scheduler's firing record and unspecified included, is malformed input, since no value is served
     /// under it.
     /// </summary>
-    public static CheckpointKindCode CheckpointKind(string code)
+    public static CheckpointKind CheckpointKind(string code)
     {
         try
         {
             if (
-                CheckpointKindCodeExtensions.FromCode(code)
+                CheckpointKindExtensions.FromCode(code)
                 is var kind
                     and (
-                        CheckpointKindCode.Variable
-                        or CheckpointKindCode.Signal
-                        or CheckpointKindCode.Timer
-                        or CheckpointKindCode.Progress
-                        or CheckpointKindCode.Child
+                        CheckpointKind.Variable
+                        or CheckpointKind.Signal
+                        or CheckpointKind.Timer
+                        or CheckpointKind.Progress
+                        or CheckpointKind.Child
                     )
             )
             {

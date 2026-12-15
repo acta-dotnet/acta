@@ -142,7 +142,7 @@ public sealed class MapAsyncTests
     [Fact]
     public async Task Map_returns_failed_items_and_escalates_on_demand()
     {
-        var ctx = new RecordingJobContext(new Dictionary<string, JobStatusCode> { ["resize-images/2"] = JobStatusCode.Failed });
+        var ctx = new RecordingJobContext(new Dictionary<string, JobStatus> { ["resize-images/2"] = JobStatus.Failed });
 
         var resized = await ctx.MapAsync("resize-images", ThreeImages, img => img.Id, img => new ResizeInput(img.Id));
 

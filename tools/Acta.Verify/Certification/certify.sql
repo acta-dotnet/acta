@@ -16,7 +16,7 @@
 -- the trial's longest lease plus heartbeat. `{reclaim_batch}` is the most orphaned events one instant may hold (check 19).
 -- The runner substitutes all three.
 --
--- Every code literal names its member, `4 /* EntityCode.Job */`, and CertificationTests checks each value
+-- Every code literal names its member, `4 /* EntityKind.Job */`, and CertificationTests checks each value
 -- against Acta's enums. The attempt endings are the four job.execution-* events and job.failed: one per ended attempt.
 --
 -- TIMING - the evidence MUST stamp LeaseTtlSeconds, HeartbeatInterval and WorkerDeadAfter, because
@@ -48,7 +48,7 @@
 -- execution numbers. Report it by this name.
 SELECT 'exec-event-ownership' AS check_name, entity_id AS job_id, execution_number, COUNT(DISTINCT worker_id) AS workers
 FROM   {s}events
-WHERE  entity_code = 4 /* EntityCode.Job */
+WHERE  entity_code = 4 /* EntityKind.Job */
   AND  event_code IN (
            9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */,
            12 /* EventCode.JobExecutionYielded */, 13 /* EventCode.JobFailed */) AND execution_number IS NOT NULL AND worker_id <> 0
@@ -68,7 +68,7 @@ HAVING COUNT(DISTINCT worker_id) > 1;
 -- covered where they actually matter by check 4, which asks whether any job was left mid-flight.
 SELECT 'attempt-pairing' AS check_name, entity_id AS job_id, execution_number, COUNT(*) AS finished
 FROM   {s}events
-WHERE  entity_code = 4 /* EntityCode.Job */
+WHERE  entity_code = 4 /* EntityKind.Job */
   AND  event_code IN (
            9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */,
            12 /* EventCode.JobExecutionYielded */, 13 /* EventCode.JobFailed */) AND execution_number IS NOT NULL
@@ -87,7 +87,7 @@ SELECT 'namespace-isolation' AS check_name, e.entity_id AS job_id, j.namespace_i
 FROM   {s}events e
 JOIN   {s}jobs j ON j.job_id = e.entity_id
 LEFT JOIN {s}workers w ON w.worker_id = e.worker_id
-WHERE  e.entity_code = 4 /* EntityCode.Job */
+WHERE  e.entity_code = 4 /* EntityKind.Job */
   AND  e.event_code IN (
            9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */,
            12 /* EventCode.JobExecutionYielded */, 13 /* EventCode.JobFailed */)
@@ -114,7 +114,7 @@ SELECT 'no-stranded-work' AS check_name, r.job_id, r.job_status_code, r.leased_b
 FROM   {s}jobs_state r
 JOIN   {s}jobs j ON j.job_id = r.job_id
 JOIN   {s}definitions d ON d.definition_id = j.definition_id
-WHERE  r.job_status_code = 50 /* JobStatusCode.Executing */
+WHERE  r.job_status_code = 50 /* JobStatus.Executing */
   AND  NOT (d.definition_name LIKE 'sys.%'
             AND NOT EXISTS (SELECT 1 FROM {s}workers w
                             WHERE w.namespace_id = j.namespace_id AND w.last_seen_at_utc > {reclaim_due}));
@@ -133,7 +133,7 @@ WHERE  r.job_status_code = 50 /* JobStatusCode.Executing */
 -- A job that reached a terminal status holds no execution lease.
 SELECT 'terminal-integrity' AS check_name, r.job_id, r.job_status_code, r.leased_by_worker_id
 FROM   {s}jobs_state r
-WHERE  r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+WHERE  r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
   AND  r.leased_by_worker_id IS NOT NULL;
 
 -- ---------------------------------------------------------------------------------------------
@@ -171,26 +171,26 @@ SELECT 'step-replay' AS check_name, s.job_id, n.execution_number, n.event_messag
 FROM   {s}steps s
 JOIN   (SELECT entity_id, event_message, execution_number, COUNT(*) AS notes
         FROM   {s}events
-        WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */
+        WHERE  entity_code = 4 /* EntityKind.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */
         GROUP BY entity_id, event_message, execution_number) n
   ON   n.entity_id = s.job_id
  AND   n.event_message{bytewise} = CONCAT('step-body ', s.step_name)   -- CONCAT: || is not SQL Server
-WHERE  s.step_status_code = 100 /* StepStatusCode.Succeeded */
+WHERE  s.step_status_code = 100 /* StepStatus.Succeeded */
   AND  n.notes > 1
 UNION  ALL
 SELECT 'step-replay', entity_id, execution_number, event_message, COUNT(*)
 FROM   {s}events
-WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */ AND event_message LIKE 'step-body-after-success %'
+WHERE  entity_code = 4 /* EntityKind.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */ AND event_message LIKE 'step-body-after-success %'
 GROUP  BY entity_id, execution_number, event_message
 UNION  ALL
 SELECT 'step-replay', b.entity_id, b.execution_number, b.event_message, COUNT(*)
 FROM   {s}events b
 JOIN   {s}events d
   ON   d.entity_id = b.entity_id
- AND   d.entity_code = 4 /* EntityCode.Job */ AND d.event_code = 15 /* EventCode.JobNoteRecorded */
+ AND   d.entity_code = 4 /* EntityKind.Job */ AND d.event_code = 15 /* EventCode.JobNoteRecorded */
  AND   d.event_message = REPLACE(b.event_message, 'step-body ', 'step-done ')
  AND   d.execution_number < b.execution_number
-WHERE  b.entity_code = 4 /* EntityCode.Job */ AND b.event_code = 15 /* EventCode.JobNoteRecorded */ AND b.event_message LIKE 'step-body %'
+WHERE  b.entity_code = 4 /* EntityKind.Job */ AND b.event_code = 15 /* EventCode.JobNoteRecorded */ AND b.event_message LIKE 'step-body %'
 GROUP  BY b.entity_id, b.execution_number, b.event_message;
 
 -- ---------------------------------------------------------------------------------------------
@@ -236,7 +236,7 @@ FROM   (SELECT execution_number,
                LAG(execution_number) OVER (PARTITION BY entity_id ORDER BY execution_number, created_at_utc) AS previous_execution_number,
                LAG(created_at_utc) OVER (PARTITION BY entity_id ORDER BY execution_number, created_at_utc) AS previous_created_at_utc
         FROM   {s}events
-        WHERE  entity_code = 4 /* EntityCode.Job */
+        WHERE  entity_code = 4 /* EntityKind.Job */
           AND  execution_number IS NOT NULL) ordered
 HAVING COUNT(*) >= 0;
 
@@ -254,7 +254,7 @@ HAVING COUNT(*) >= 0;
 SELECT 'at-most-once' AS check_name, n.job_id, n.bodies
 FROM   (SELECT entity_id AS job_id, COUNT(*) AS bodies
         FROM   {s}events
-        WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */ AND event_message = 'charge-body'
+        WHERE  entity_code = 4 /* EntityKind.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */ AND event_message = 'charge-body'
         GROUP  BY entity_id) n
 WHERE  n.bodies > 1;
 
@@ -274,7 +274,7 @@ SELECT 'outbox-relayed-outcome' AS check_name, r.job_id, r.job_status_code
 FROM   {s}jobs_state r
 JOIN   {s}jobs j ON j.job_id = r.job_id
 WHERE  j.idempotency_key LIKE 'outbox-%'
-  AND  r.job_status_code <> 100 /* JobStatusCode.Succeeded */;
+  AND  r.job_status_code <> 100 /* JobStatus.Succeeded */;
 
 -- ---------------------------------------------------------------------------------------------
 -- 12. how many outbox rows the relay delivered           [MEASURED: always reports, never fails]
@@ -301,7 +301,7 @@ SELECT 'tenant-context' AS check_name, e.entity_id AS job_id, e.event_message AS
 FROM   {s}events e
 JOIN   {s}jobs j ON j.job_id = e.entity_id
 LEFT   JOIN {s}tenants t ON t.tenant_id = j.tenant_id
-WHERE  e.entity_code = 4 /* EntityCode.Job */ AND e.event_code = 15 /* EventCode.JobNoteRecorded */
+WHERE  e.entity_code = 4 /* EntityKind.Job */ AND e.event_code = 15 /* EventCode.JobNoteRecorded */
   AND  e.event_message LIKE 'tenant %'
   AND  e.event_message{bytewise} <> CONCAT('tenant ', COALESCE(t.tenant_name, '-'));
 
@@ -358,11 +358,11 @@ FROM   (SELECT r.lane_id, r.job_id, r.lane_position,
         WHERE  r.lane_id IS NOT NULL) p
 LEFT   JOIN (SELECT entity_id, MIN(created_at_utc) AS first_start
              FROM   {s}events
-             WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */
+             WHERE  entity_code = 4 /* EntityKind.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */
              GROUP  BY entity_id) s ON s.entity_id = p.next_job_id
 LEFT   JOIN (SELECT entity_id, MAX(created_at_utc) AS last_finish
              FROM   {s}events
-             WHERE  entity_code = 4 /* EntityCode.Job */
+             WHERE  entity_code = 4 /* EntityKind.Job */
                AND  event_code IN (
                         9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */,
                         12 /* EventCode.JobExecutionYielded */, 13 /* EventCode.JobFailed */)
@@ -380,7 +380,7 @@ WHERE  p.next_job_id IS NOT NULL
 SELECT 'lane-drained' AS check_name, r.job_id, r.lane_id, r.job_status_code
 FROM   {s}jobs_state r
 WHERE  r.lane_id IS NOT NULL
-  AND  r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+  AND  r.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
 
 -- ---------------------------------------------------------------------------------------------
 -- 17. where the chaos landed                             [MEASURED: always reports, never fails]
@@ -405,7 +405,7 @@ HAVING COUNT(*) >= 0;
 -- alert projector reads carries one; check 2 holds the other half, at most one ending per attempt.
 SELECT 'alertable-execution' AS check_name, e.entity_id AS job_id, e.event_id, e.event_code
 FROM   {s}events e
-WHERE  e.entity_code = 4 /* EntityCode.Job */
+WHERE  e.entity_code = 4 /* EntityKind.Job */
   AND  e.event_code IN (
            9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */,
            13 /* EventCode.JobFailed */)
@@ -425,6 +425,6 @@ WHERE  e.entity_code = 4 /* EntityCode.Job */
 -- is a millisecond too, and its clock can stand still for tens of them, so any number of calls can share one.
 SELECT 'reclaim-batch' AS check_name, namespace_id, created_at_utc, COUNT(*) AS orphaned
 FROM   {s}events
-WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 10 /* EventCode.JobExecutionOrphaned */
+WHERE  entity_code = 4 /* EntityKind.Job */ AND event_code = 10 /* EventCode.JobExecutionOrphaned */
 GROUP  BY namespace_id, created_at_utc
 HAVING COUNT(*) > {reclaim_batch};

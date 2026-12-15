@@ -33,7 +33,7 @@ public static class ExecutionFenceProbe
     public static Task<Exception?> Wrote(long jobId, long executionNumber) => For(jobId, executionNumber).Wrote.Task;
 
     // A generous ExecutionTimeout, so the per-attempt timeout never fires while a spec holds an attempt at its gate.
-    [Job("execution-fence-probe", EventRecording = EventRecordingCode.Audit, ExecutionTimeout = "PT2M")]
+    [Job("execution-fence-probe", EventRecording = EventRecording.Audit, ExecutionTimeout = "PT2M")]
     public static async Task Run(JobContext ctx, CancellationToken ct)
     {
         var gate = For(ctx.JobId, ctx.ExecutionNumber);

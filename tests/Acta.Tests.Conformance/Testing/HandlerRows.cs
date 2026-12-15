@@ -14,7 +14,7 @@ internal static class HandlerRows
         var steps = await db.From<StepEntity>().Where(s => s.JobId == jobId).ToListAsync(ct);
         var children = (await services.GetRequiredService<ExecutionOperations>().ListChildJobIdsAsync(jobId, ct)).ChildJobIds;
         var notes = await db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId && e.EventCode == EventCode.JobNoteRecorded)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId && e.EventCode == EventCode.JobNoteRecorded)
             .CountAsync(ct);
         List<string> lines =
         [

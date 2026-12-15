@@ -41,7 +41,7 @@ public sealed class RecordAfterCancelSpec : ActaRuntimeTestBase<ConformanceFixtu
         var row = Assert.Single(
             await Db.From<StepEntity>().Where(s => s.JobId == attempt.Claim.JobId && s.StepName == "charge").ToListAsync(ct)
         );
-        Assert.Equal(StepStatusCode.Succeeded, row.Status);
+        Assert.Equal(StepStatus.Succeeded, row.Status);
     }
 
     [Fact(DisplayName = "A variable whose factory returns after its attempt was cancelled is stored")]
@@ -61,7 +61,7 @@ public sealed class RecordAfterCancelSpec : ActaRuntimeTestBase<ConformanceFixtu
         var stored = await CheckpointAccess.GetAsync(
             Services.GetRequiredService<ExecutionOperations>(),
             new ExecutionFence(attempt.Claim.JobId, 0, 0),
-            CheckpointKindCode.Variable,
+            CheckpointKind.Variable,
             "quote",
             ct
         );

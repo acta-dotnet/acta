@@ -25,7 +25,7 @@ BEGIN TRY
         FROM {{schema}}.locks held WITH (FORCESEEK (pk_locks (namespace_id, lock_kind_code, lock_key, slot)))
         WHERE
             held.namespace_id = @p_namespace_id
-            AND held.lock_kind_code = 20 /* LockKindCode.Concurrency */
+            AND held.lock_kind_code = 20 /* LockKind.Concurrency */
             AND held.lock_key = @p_lock_key
             AND held.slot = slots.i
             AND held.expires_at_utc > @now
@@ -45,7 +45,7 @@ BEGIN TRY
             OUTPUT INSERTED.slot INTO @out
             WHERE
                 namespace_id = @p_namespace_id
-                AND lock_kind_code = 20 /* LockKindCode.Concurrency */
+                AND lock_kind_code = 20 /* LockKind.Concurrency */
                 AND lock_key = @p_lock_key
                 AND slot = @slot
                 AND expires_at_utc <= @now;
@@ -54,7 +54,7 @@ BEGIN TRY
                 SELECT 1 FROM {{schema}}.locks
                 WHERE
                     namespace_id = @p_namespace_id
-                    AND lock_kind_code = 20 /* LockKindCode.Concurrency */
+                    AND lock_kind_code = 20 /* LockKind.Concurrency */
                     AND lock_key = @p_lock_key
                     AND slot = @slot
             )
@@ -63,7 +63,7 @@ BEGIN TRY
                     OUTPUT INSERTED.slot INTO @out
                     VALUES (
                         @p_namespace_id,
-                        20 /* LockKindCode.Concurrency */,
+                        20 /* LockKind.Concurrency */,
                         @p_lock_key,
                         @slot,
                         @p_job_id,

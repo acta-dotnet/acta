@@ -7,12 +7,12 @@ namespace Acta;
 internal sealed class WaitJobSignalCommand
 {
     public readonly ExecutionFence Fence;
-    public readonly CheckpointKindCode Kind;
+    public readonly CheckpointKind Kind;
     public readonly string Name;
     public readonly int? TimeoutSeconds;
     public readonly DateTime? DueAtUtc;
 
-    public WaitJobSignalCommand(ExecutionFence Fence, CheckpointKindCode Kind, string Name, int? TimeoutSeconds, DateTime? DueAtUtc)
+    public WaitJobSignalCommand(ExecutionFence Fence, CheckpointKind Kind, string Name, int? TimeoutSeconds, DateTime? DueAtUtc)
     {
         this.Fence = Fence;
         this.Kind = Kind;

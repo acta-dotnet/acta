@@ -34,7 +34,7 @@ public sealed class TenantUnicodeActorSpec : ActaStorageTestBase<ConformanceFixt
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
         var ev = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Tenant && e.EntityId == id && e.EventCode == EventCode.TenantSuspended)
+            .Where(e => e.EntityCode == EntityKind.Tenant && e.EntityId == id && e.EventCode == EventCode.TenantSuspended)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(ev);
         Assert.Equal(OperatorName, ev.Actor);

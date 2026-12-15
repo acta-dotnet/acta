@@ -55,7 +55,7 @@ test('child rollup is deterministic by count then status', () => {
 });
 
 test('a child wait reads as a child job, not as a timer', () => {
-  // The wire value is the kebab code the CheckpointKindCode converter writes, and the checkpoint name is
+  // The wire value is the kebab code the CheckpointKind converter writes, and the checkpoint name is
   // the framework key the parent's latch is stored under.
   assert.deepEqual(activeWaitLabel('child', 'sys.child.0193a4f2c7e87b10a2b4c6d8e0f13579'), {
     kind: 'child',

@@ -29,7 +29,7 @@ public sealed class CalendarSharedScopeSpec : ActaStorageTestBase<ConformanceFix
         var shared = new CalendarLookup("sys", Unique("b-shared"));
         foreach (var calendar in new[] { own, shared })
         {
-            await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+            await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         }
 
         // The publication's read finds the family in sys, under the sys namespace id.
@@ -39,31 +39,28 @@ public sealed class CalendarSharedScopeSpec : ActaStorageTestBase<ConformanceFix
         Assert.Null(publication.Current);
         var candidate = publication.Candidate;
         Assert.NotNull(candidate);
-        Assert.Equal(
-            (NameSyntax.SystemNamespaceId, 1, CalendarStatusCode.Draft),
-            (candidate.NamespaceId, candidate.Version, candidate.Status)
-        );
+        Assert.Equal((NameSyntax.SystemNamespaceId, 1, CalendarStatus.Draft), (candidate.NamespaceId, candidate.Version, candidate.Status));
 
         // The engine resolves the version for a namespace that holds no family of that name.
         var resolved = await Services
             .GetRequiredService<CalendarsOperations>()
             .GetCalendarVersionAsync(TestNamespaceId, shared.CalendarName, 1, ct);
         Assert.NotNull(resolved);
-        Assert.Equal(CalendarRoleCode.Availability, resolved.Role);
+        Assert.Equal(CalendarRole.Availability, resolved.Role);
 
         // A namespace's list adds the shared family beside its own, the sys list holds the shared one alone, and a list
         // with no namespace holds both.
         Assert.Equal(
             [(TestNamespace, own.CalendarName), ("sys", shared.CalendarName)],
-            await ListAsync(TestNamespace, CalendarStatusCode.Draft, ct)
+            await ListAsync(TestNamespace, CalendarStatus.Draft, ct)
         );
         Assert.Equal([("sys", shared.CalendarName)], await ListAsync("sys", null, ct));
         Assert.Equal([(TestNamespace, own.CalendarName), ("sys", shared.CalendarName)], await ListAsync(null, null, ct));
 
         // The status filter follows the shared family's latest version as it follows the namespace's own.
         Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(shared, 1, 0, ct: ct)).Action);
-        Assert.Equal([("sys", shared.CalendarName)], await ListAsync(TestNamespace, CalendarStatusCode.Published, ct));
-        Assert.Equal([(TestNamespace, own.CalendarName)], await ListAsync(TestNamespace, CalendarStatusCode.Draft, ct));
+        Assert.Equal([("sys", shared.CalendarName)], await ListAsync(TestNamespace, CalendarStatus.Published, ct));
+        Assert.Equal([(TestNamespace, own.CalendarName)], await ListAsync(TestNamespace, CalendarStatus.Draft, ct));
     }
 
     [Fact(DisplayName = "A shared calendar and a namespace's cannot share a name, in either order")]
@@ -75,18 +72,10 @@ public sealed class CalendarSharedScopeSpec : ActaStorageTestBase<ConformanceFix
         var local = new CalendarLookup(TestNamespace, name);
         Assert.Equal(
             ControlAction.Applied,
-            (
-                await Calendars.SaveDraftAsync(shared, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct)
-            ).Action
+            (await Calendars.SaveDraftAsync(shared, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct)).Action
         );
 
-        var shadowing = await Calendars.SaveDraftAsync(
-            local,
-            CalendarRoleCode.Availability,
-            CalendarTestOps.AvailabilityDefinition,
-            0,
-            ct: ct
-        );
+        var shadowing = await Calendars.SaveDraftAsync(local, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
 
         Assert.Equal(ControlAction.Rejected, shadowing.Action);
         Assert.Contains("shared calendar in sys", Assert.Single(shadowing.Problems), StringComparison.Ordinal);
@@ -96,7 +85,7 @@ public sealed class CalendarSharedScopeSpec : ActaStorageTestBase<ConformanceFix
             (
                 await Calendars.SaveDraftAsync(
                     new CalendarLookup(TestNamespace, other),
-                    CalendarRoleCode.Occurrence,
+                    CalendarRole.Occurrence,
                     CalendarTestOps.OccurrenceDefinition,
                     0,
                     ct: ct
@@ -105,7 +94,7 @@ public sealed class CalendarSharedScopeSpec : ActaStorageTestBase<ConformanceFix
         );
         var taken = await Calendars.SaveDraftAsync(
             new CalendarLookup("sys", other),
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             CalendarTestOps.OccurrenceDefinition,
             0,
             ct: ct
@@ -134,7 +123,7 @@ public sealed class CalendarSharedScopeSpec : ActaStorageTestBase<ConformanceFix
         }
 
         Task<SaveCalendarDraftResponse> SaveAsync(CalendarLookup calendar) =>
-            Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
+            Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
     }
 
     /// <summary>
@@ -143,7 +132,7 @@ public sealed class CalendarSharedScopeSpec : ActaStorageTestBase<ConformanceFix
     /// </summary>
     private async Task<(string JobNamespace, string CalendarName)[]> ListAsync(
         string? jobNamespace,
-        CalendarStatusCode? latestStatus,
+        CalendarStatus? latestStatus,
         CancellationToken ct
     ) =>
         [

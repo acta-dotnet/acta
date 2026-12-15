@@ -22,7 +22,7 @@ internal sealed class PublishCalendarRequest : IControlRequest
     /// What to do when a schedule that names the family holds an overdue occurrence; refuse, the default,
     /// rejects the publication.
     /// </summary>
-    public OverdueDecisionCode OverdueDecision { get; init; }
+    public OverdueDecision OverdueDecision { get; init; }
 
     /// <summary>Why the operator made this call, recorded on the event the call writes.</summary>
     public string? ReasonMessage { get; init; }
@@ -30,7 +30,7 @@ internal sealed class PublishCalendarRequest : IControlRequest
     public PublishCalendarRequest(
         long? ExpectedCurrentVersion,
         long? CandidateVersion,
-        OverdueDecisionCode OverdueDecision = OverdueDecisionCode.Refuse,
+        OverdueDecision OverdueDecision = OverdueDecision.Refuse,
         string? ReasonMessage = null
     )
     {

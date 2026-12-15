@@ -28,16 +28,16 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
         var variable = JobPayload.Bytes([0, 1, 254, 255]);
         var progress = JobPayload.Json(40);
         var signal = JobPayload.Json(new AddNumbers(2, 3));
-        await SetAsync(fence, CheckpointKindCode.Variable, "fetch.status", variable, ct);
-        await SetAsync(fence, CheckpointKindCode.Progress, "sys.progress", progress, ct);
+        await SetAsync(fence, CheckpointKind.Variable, "fetch.status", variable, ct);
+        await SetAsync(fence, CheckpointKind.Progress, "sys.progress", progress, ct);
         await RaiseAsync(fence.JobId, "s.ready", signal, ct);
 
         foreach (
             var (kind, name, stored) in new[]
             {
-                (CheckpointKindCode.Variable, "fetch.status", variable),
-                (CheckpointKindCode.Progress, "sys.progress", progress),
-                (CheckpointKindCode.Signal, "s.ready", signal),
+                (CheckpointKind.Variable, "fetch.status", variable),
+                (CheckpointKind.Progress, "sys.progress", progress),
+                (CheckpointKind.Signal, "s.ready", signal),
             }
         )
         {
@@ -53,9 +53,9 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
     {
         var ct = TestContext.Current.CancellationToken;
         var fence = await ExecutingJobAsync(ct);
-        await SetAsync(fence, CheckpointKindCode.Variable, "empty", JobPayload.Bytes([]), ct);
+        await SetAsync(fence, CheckpointKind.Variable, "empty", JobPayload.Bytes([]), ct);
 
-        var value = (await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKindCode.Variable, "empty", ct))?.Value;
+        var value = (await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKind.Variable, "empty", ct))?.Value;
 
         Assert.NotNull(value);
         Assert.Equal(JobPayloadFormat.Bytes.Id, value!.Value.Format.Id);
@@ -68,19 +68,19 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
         var ct = TestContext.Current.CancellationToken;
         var fence = await ExecutingJobAsync(ct);
         var name = RaiseChildLatch.Name(Guid.CreateVersion7());
-        var outcome = ChildOutcomeEnvelope.Write(JobStatusCode.Succeeded, executionNumber: 1);
+        var outcome = ChildOutcomeEnvelope.Write(JobStatus.Succeeded, executionNumber: 1);
         await Db.ExecuteRawAsync(
             "INSERT INTO {schema}.checkpoints (job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value)"
                 + " VALUES (@p_job_id, @p_kind, @p_name, @p_status, 1, @p_value)",
             ct,
             ("@p_job_id", fence.JobId),
-            ("@p_kind", (byte)CheckpointKindCode.Child),
+            ("@p_kind", (byte)CheckpointKind.Child),
             ("@p_name", name),
-            ("@p_status", (byte)CheckpointStatusCode.Set),
+            ("@p_status", (byte)CheckpointStatus.Set),
             ("@p_value", outcome)
         );
 
-        var value = (await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKindCode.Child, name, ct))?.Value;
+        var value = (await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKind.Child, name, ct))?.Value;
 
         Assert.NotNull(value);
         Assert.Equal(JobPayloadFormat.Json.Id, value!.Value.Format.Id);
@@ -92,13 +92,13 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
     {
         var ct = TestContext.Current.CancellationToken;
         var fence = await ExecutingJobAsync(ct);
-        await SetAsync(fence, CheckpointKindCode.Variable, "stage", JobPayload.Json("packed"), ct);
+        await SetAsync(fence, CheckpointKind.Variable, "stage", JobPayload.Json("packed"), ct);
         var job = JobLookup.ById(fence.JobId);
 
-        Assert.NotNull(await Jobs.GetCheckpointValueAsync(job, CheckpointKindCode.Variable, "stage", ct));
+        Assert.NotNull(await Jobs.GetCheckpointValueAsync(job, CheckpointKind.Variable, "stage", ct));
         foreach (var name in new[] { "Stage", "STAGE", "stage ", " stage", "stage\t", "" })
         {
-            Assert.Null(await Jobs.GetCheckpointValueAsync(job, CheckpointKindCode.Variable, name, ct));
+            Assert.Null(await Jobs.GetCheckpointValueAsync(job, CheckpointKind.Variable, name, ct));
         }
     }
 
@@ -114,8 +114,8 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
 
         var page = await Jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(JobLookup.ById(fence.JobId)), ct);
         Assert.Equal(2, page.Items.Count);
-        Assert.Null(await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKindCode.Timer, "t.wait", ct));
-        Assert.Null(await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKindCode.Signal, "s.present", ct));
+        Assert.Null(await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKind.Timer, "t.wait", ct));
+        Assert.Null(await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKind.Signal, "s.present", ct));
     }
 
     [Fact(DisplayName = "An unknown name, and a name read under a kind it is not stored under, answer null")]
@@ -123,13 +123,13 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
     {
         var ct = TestContext.Current.CancellationToken;
         var fence = await ExecutingJobAsync(ct);
-        await SetAsync(fence, CheckpointKindCode.Variable, "fetch.status", JobPayload.Json("stage-two"), ct);
+        await SetAsync(fence, CheckpointKind.Variable, "fetch.status", JobPayload.Json("stage-two"), ct);
         var job = JobLookup.ById(fence.JobId);
 
-        Assert.NotNull(await Jobs.GetCheckpointValueAsync(job, CheckpointKindCode.Variable, "fetch.status", ct));
-        Assert.Null(await Jobs.GetCheckpointValueAsync(job, CheckpointKindCode.Variable, "no-such-variable", ct));
-        Assert.Null(await Jobs.GetCheckpointValueAsync(job, CheckpointKindCode.Signal, "fetch.status", ct));
-        Assert.Null(await Jobs.GetCheckpointValueAsync(job, CheckpointKindCode.Variable, new string('a', 129), ct));
+        Assert.NotNull(await Jobs.GetCheckpointValueAsync(job, CheckpointKind.Variable, "fetch.status", ct));
+        Assert.Null(await Jobs.GetCheckpointValueAsync(job, CheckpointKind.Variable, "no-such-variable", ct));
+        Assert.Null(await Jobs.GetCheckpointValueAsync(job, CheckpointKind.Signal, "fetch.status", ct));
+        Assert.Null(await Jobs.GetCheckpointValueAsync(job, CheckpointKind.Variable, new string('a', 129), ct));
     }
 
     [Fact(DisplayName = "The scheduler's firing record holds a value and is not reachable, as the checkpoint list leaves it out")]
@@ -142,13 +142,13 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
                 + " VALUES (@p_job_id, @p_kind, @p_name, @p_status, 1, @p_value)",
             ct,
             ("@p_job_id", fence.JobId),
-            ("@p_kind", (byte)CheckpointKindCode.Firing),
+            ("@p_kind", (byte)CheckpointKind.Firing),
             ("@p_name", "sys.firing"),
-            ("@p_status", (byte)CheckpointStatusCode.Pending),
+            ("@p_status", (byte)CheckpointStatus.Pending),
             ("@p_value", "{}"u8.ToArray())
         );
 
-        Assert.Null(await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKindCode.Firing, "sys.firing", ct));
+        Assert.Null(await Jobs.GetCheckpointValueAsync(JobLookup.ById(fence.JobId), CheckpointKind.Firing, "sys.firing", ct));
     }
 
     [Fact(DisplayName = "A job that does not exist answers null, by id and by ref")]
@@ -156,8 +156,8 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
     {
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.Null(await Jobs.GetCheckpointValueAsync(JobLookup.ById(long.MaxValue), CheckpointKindCode.Variable, "fetch.status", ct));
-        Assert.Null(await Jobs.GetCheckpointValueAsync(JobRef.New(), CheckpointKindCode.Variable, "fetch.status", ct));
+        Assert.Null(await Jobs.GetCheckpointValueAsync(JobLookup.ById(long.MaxValue), CheckpointKind.Variable, "fetch.status", ct));
+        Assert.Null(await Jobs.GetCheckpointValueAsync(JobRef.New(), CheckpointKind.Variable, "fetch.status", ct));
     }
 
     [Fact(DisplayName = "An idempotency key reads its own namespace's job, and from another namespace reaches nothing")]
@@ -167,20 +167,15 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
         var key = Unique("checkpoint-value");
         var enqueued = await Jobs.EnqueueAsync(new AddNumbers(1, 2), o => o.IdempotencyKey(key), ct);
         var fence = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct);
-        await SetAsync(fence, CheckpointKindCode.Variable, "fetch.status", JobPayload.Json("stage-two"), ct);
+        await SetAsync(fence, CheckpointKind.Variable, "fetch.status", JobPayload.Json("stage-two"), ct);
 
         Assert.NotNull(
-            await Jobs.GetCheckpointValueAsync(
-                JobLookup.ByIdempotencyKey(TestNamespace, key),
-                CheckpointKindCode.Variable,
-                "fetch.status",
-                ct
-            )
+            await Jobs.GetCheckpointValueAsync(JobLookup.ByIdempotencyKey(TestNamespace, key), CheckpointKind.Variable, "fetch.status", ct)
         );
         Assert.Null(
             await Jobs.GetCheckpointValueAsync(
                 JobLookup.ByIdempotencyKey(Unique("other"), key),
-                CheckpointKindCode.Variable,
+                CheckpointKind.Variable,
                 "fetch.status",
                 ct
             )
@@ -197,7 +192,7 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
     }
 
     // Written as a handler writes it, under the fence of an attempt the job stands executing.
-    private Task SetAsync(ExecutionFence fence, CheckpointKindCode kind, string name, JobPayload value, CancellationToken ct) =>
+    private Task SetAsync(ExecutionFence fence, CheckpointKind kind, string name, JobPayload value, CancellationToken ct) =>
         CheckpointAccess.SetAsync(Services.GetRequiredService<ExecutionOperations>(), fence, kind, name, value, ct);
 
     private async Task RaiseAsync(long jobId, string name, JobPayload value, CancellationToken ct) =>
@@ -206,7 +201,7 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
             .RaiseJobSignalAsync(
                 new RaiseJobSignalCheckpoint(
                     jobId,
-                    CheckpointKindCode.Signal,
+                    CheckpointKind.Signal,
                     name,
                     value.Format.Id,
                     value.IsNone ? null : value.Data.ToArray(),

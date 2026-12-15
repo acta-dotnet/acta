@@ -46,7 +46,7 @@ public sealed class TenantControlActorSpec : ActaStorageTestBase<ConformanceFixt
         Assert.Equal(ControlAction.Applied, action);
         var evt = Assert.Single(
             await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Tenant && e.EntityId == id && e.EventCode == recorded)
+                .Where(e => e.EntityCode == EntityKind.Tenant && e.EntityId == id && e.EventCode == recorded)
                 .ToListAsync(ct)
         );
         Assert.Equal(Operator, evt.Actor);

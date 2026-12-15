@@ -138,7 +138,7 @@ A signal or child wait can take a timeout (`WaitSignalAsync(name, timeout)`, `Wa
 
 ### Schedules, workers, and providers
 
-A **Schedule** is catalog metadata plus the work it delivers: by default one permanent job per definition, which sits `Idle` between firings, or with `[Job(ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]` a fresh root job of kind `occurrence` per admitted occurrence. [Scheduling and calendars](./scheduling.md) is its home.
+A **Schedule** is catalog metadata plus the work it delivers: by default one permanent job per definition, which sits `Idle` between firings, or with `[Job(ScheduledDelivery = ScheduledDelivery.PerOccurrence)]` a fresh root job of kind `occurrence` per admitted occurrence. [Scheduling and calendars](./scheduling.md) is its home.
 
 A **Worker** is a peer process loop: it starts in a namespace its build has deployed in, heartbeats, claims ready rows,
 executes handlers, and refreshes leases. There is no leader or control-plane service.
@@ -173,7 +173,7 @@ Names given to steps, signals, timers, variables, children, and child groups are
 Retention follows the same rule. A permanent job keeps its steps for as long as it exists, which retention allows while its definition is live ([retention](./operator-guide.md#retention)), and the children it started until it has finished and is due, which an `Idle` one never is, so a child or a step it names per period is never deleted while it runs. Give per-occurrence work a job of its own by declaring the definition `PerOccurrence`: each admitted occurrence is then a fresh root job with the definition's default input (`new TInput()` serialized when the definition deploys, the same for every occurrence; the occurrence itself is `ctx.TriggeringSchedules[0].OccurrenceAtUtc`), its own steps, children, retries, and retention, and `MaxOutstanding` bounds how many of one schedule's roots may be unsettled at once ([delivery and capacity](./scheduling.md#delivery-and-capacity)).
 
 ```csharp
-[Job("import-files", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
+[Job("import-files", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
 [Schedule("hourly", "PT1H", MaxOutstanding = 1)]
 public async Task ImportFiles(JobContext ctx)
 {
@@ -278,7 +278,7 @@ try
 catch (StepInterruptedException)
 {
     // Ran zero or one times: ask the payment provider by a key derived from durable inputs, then decide.
-    await ctx.AlertAsync("Charge interrupted", "Reconcile charge for ...", AlertSeverityCode.Warning);
+    await ctx.AlertAsync("Charge interrupted", "Reconcile charge for ...", AlertSeverity.Warning);
 }
 ```
 
@@ -1057,7 +1057,7 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - `GetResultAsync<T>` reads a result you expect: it returns the stored result, and throws `InvalidOperationException`, naming the job and its status, when the job has stored none. `TryGetResultAsync<T>` reads a result that may not exist yet and answers `(bool Found, T? Value)`, so a stored zero is not mistaken for no result: `await handle.TryGetResultAsync<T>() is (true, var value)`. Both are point-in-time reads that never wait; `WaitAsync` follows the job to its result.
 - `IJobs.GetInputAsync<T>(jobRef)` reads a job's input, as enqueued or last updated, as its type. Like `GetResultAsync<T>` it expects a value: it throws when no job matches, when the job carries no input, and when this process registers the job with another input type.
 - `IJobs.GetVariableOrDefaultAsync<T>(jobRef, name)` reads a variable the job's handler stored, as its type, from outside the job, for a screen that shows how far a job has come. It answers default when the variable is not set or no job matches, and refuses a name the handler could not set.
-- `IJobs.GetAsync(jobRef)` states the format and the size of the job's input and of its result (`InputFormatId`, `InputByteLength`, `ResultFormatId`, `ResultByteLength`) and carries neither, and `ListCheckpointsAsync` states the same of each checkpoint's value (`ValueFormatId`, `ValueByteLength`). A body is always its own read: `GetInputAsync`, `GetResultAsync`, and `IJobs.GetCheckpointValueAsync(jobRef, CheckpointKindCode.Signal, "approved")` for one checkpoint's value as stored, null when the checkpoint holds none or does not exist.
+- `IJobs.GetAsync(jobRef)` states the format and the size of the job's input and of its result (`InputFormatId`, `InputByteLength`, `ResultFormatId`, `ResultByteLength`) and carries neither, and `ListCheckpointsAsync` states the same of each checkpoint's value (`ValueFormatId`, `ValueByteLength`). A body is always its own read: `GetInputAsync`, `GetResultAsync`, and `IJobs.GetCheckpointValueAsync(jobRef, CheckpointKind.Signal, "approved")` for one checkpoint's value as stored, null when the checkpoint holds none or does not exist.
 - `IJobs.WaitAsync(jobRef)` waits on a job another process enqueued, and `IJobs.GetHandleAsync(jobRef)` rebuilds a handle for it, or answers null when no job matches; `GetHandleAsync<Receipt>(jobRef)` rebuilds the typed handle a call of a result job answers.
 - `ScheduleAsync` takes a `TimeSpan`, counted on the database clock and rounded up to whole seconds, or a `DateTimeOffset`, and it accepts the same `configure` callback as `EnqueueAsync`; the time wins over one set there. It creates one job; a recurring schedule is `[Schedule]`.
 - `CallAsync` is enqueue then wait in one call; its `JobExecutionOptions` carry the enqueue options plus the wait: `new JobExecutionOptions { IdempotencyKey = "invoice-8", WaitTimeout = TimeSpan.FromMinutes(1) }`. A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
@@ -1359,7 +1359,7 @@ public sealed class SendWelcomeEmailTests : IAsyncLifetime
         var outcome = await _host.RunOnceAsync(enqueued);
 
         Assert.Equal(ActaRunStatus.Completed, outcome);
-        Assert.Equal(JobStatusCode.Succeeded, (await enqueued.GetStatusAsync())?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync())?.Status);
         var sent = Assert.Single(_email.Sent);
         Assert.Equal(userId, sent.UserId);
     }
@@ -1520,14 +1520,14 @@ public async Task Waits_for_the_approval_signal_then_completes()
 
     // Tick 1: the handler reaches WaitSignalAsync and parks durably.
     Assert.Equal(ActaRunStatus.Rearmed, await _host.RunOnceAsync(enqueued));
-    Assert.Equal(JobStatusCode.Suspended, (await enqueued.GetStatusAsync())?.Status);
+    Assert.Equal(JobStatus.Suspended, (await enqueued.GetStatusAsync())?.Status);
 
     // Release: the signal moves the job back to Ready, due now.
     await _host.Jobs.RaiseSignalAsync(enqueued, "approval", true);
 
     // Tick 2: the handler resumes past the wait and completes.
     Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(enqueued));
-    Assert.Equal(JobStatusCode.Succeeded, (await enqueued.GetStatusAsync())?.Status);
+    Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync())?.Status);
 }
 ```
 

@@ -19,13 +19,13 @@ BEGIN TRY
     -- Seeks by key, so a producer's uncommitted rows never hold it up (docs/sql-internals.md, "Locking reads seek").
     UPDATE o
     SET
-        outbox_status_code = 10 /* OutboxStatusCode.Pending */,
+        outbox_status_code = 10 /* OutboxStatus.Pending */,
         claim_token = NULL,
         claim_until_utc = NULL
     FROM {{table_ref}} AS o WITH (FORCESEEK)
     WHERE
         o.claim_token = @p_claim_token
-        AND o.outbox_status_code = 20 /* OutboxStatusCode.Claimed */
+        AND o.outbox_status_code = 20 /* OutboxStatus.Claimed */
         AND o.job_ref IN (SELECT CAST(value AS UNIQUEIDENTIFIER) FROM OPENJSON(@p_job_refs));
 
     IF @entry_trancount = 0

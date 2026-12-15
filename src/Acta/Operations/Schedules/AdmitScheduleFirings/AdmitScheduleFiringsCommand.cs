@@ -89,7 +89,7 @@ internal sealed class AdmitScheduleFiringsValues
     public readonly long ExpectedScheduleVersion;
     public readonly DateTime? NextOccurrenceAtUtc;
     public readonly DateTime? NextEvaluationAtUtc;
-    public readonly ScheduleEvaluationStatusCode EvaluationStatus;
+    public readonly ScheduleEvaluationStatus EvaluationStatus;
     public readonly bool PauseEnded;
     public readonly string? AdmittedDetails;
     public readonly string? SkippedDetails;
@@ -106,7 +106,7 @@ internal sealed class AdmitScheduleFiringsValues
         long ExpectedScheduleVersion,
         DateTime? NextOccurrenceAtUtc,
         DateTime? NextEvaluationAtUtc,
-        ScheduleEvaluationStatusCode EvaluationStatus,
+        ScheduleEvaluationStatus EvaluationStatus,
         bool PauseEnded,
         string? AdmittedDetails,
         string? SkippedDetails,

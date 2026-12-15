@@ -30,8 +30,8 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(new JobRef(child.JobRef), ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(child.Id, ct));
 
-        Assert.Equal((JobStatusCode.Failed, 2), await LatchAsync(parent.JobId, child.JobRef, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal((JobStatus.Failed, 2), await LatchAsync(parent.JobId, child.JobRef, ct));
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A restarted parent reads the outcome its child took after the parent had finished")]
@@ -39,17 +39,17 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
     {
         var ct = TestContext.Current.CancellationToken;
         var (parent, child) = await FinishedParentOfAFailedChildAsync(ct);
-        Assert.Equal(JobStatusCode.Failed, (await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct)).Status);
 
         // The child is restarted and then cancelled: a different outcome from the one the parent finished on.
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(new JobRef(child.JobRef), ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(new JobRef(child.JobRef), ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         // The restarted parent replays its wait and stores what it reads as its own result.
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(parent, ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
-        Assert.Equal(JobStatusCode.Cancelled, (await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct)).Status);
     }
 
     [Fact(DisplayName = "A child cancelled while its parent is finished records the cancel on a parent that never waited for it")]
@@ -62,9 +62,9 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(new JobRef(child.JobRef), ct: ct)).Action);
 
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
         // A cancel names no execution: the child never ran.
-        Assert.Equal((JobStatusCode.Cancelled, 0), await LatchAsync(parent.JobId, child.JobRef, ct));
+        Assert.Equal((JobStatus.Cancelled, 0), await LatchAsync(parent.JobId, child.JobRef, ct));
     }
 
     [Fact(DisplayName = "A child cancelled by an ancestor's cancel records the cancel on its finished parent")]
@@ -98,9 +98,9 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(root, "stop the job tree", ct: ct)).Action);
 
         // The walk passes through the finished job to cancel the live one below it, and leaves the cancel on the finished job.
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(finished.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(live.JobId, ct)).Status);
-        Assert.Equal((JobStatusCode.Cancelled, 0), await LatchAsync(finished.JobId, live.JobRef.Value, ct));
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(finished.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(live.JobId, ct)).Status);
+        Assert.Equal((JobStatus.Cancelled, 0), await LatchAsync(finished.JobId, live.JobRef.Value, ct));
     }
 
     /// <summary>A parent that waited for its child, read the child's failure, and finished.</summary>
@@ -111,19 +111,19 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(child.Id, ct));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
-        Assert.Equal((JobStatusCode.Failed, 1), await LatchAsync(parent.JobId, child.JobRef, ct));
+        Assert.Equal((JobStatus.Failed, 1), await LatchAsync(parent.JobId, child.JobRef, ct));
         return (parent, child);
     }
 
     /// <summary>The child's latch on its parent as (status, execution), read from the stored envelope.</summary>
-    private async Task<(JobStatusCode Status, long ExecutionNumber)> LatchAsync(long parentId, Guid childRef, CancellationToken ct)
+    private async Task<(JobStatus Status, long ExecutionNumber)> LatchAsync(long parentId, Guid childRef, CancellationToken ct)
     {
         var latch = Assert.Single(await ReadSignalsAsync(parentId, ct), s => s.CheckpointName == RaiseChildLatch.Name(childRef));
-        Assert.Equal(CheckpointStatusCode.Set, latch.Status);
+        Assert.Equal(CheckpointStatus.Set, latch.Status);
         using var envelope = JsonDocument.Parse(latch.Value);
         var root = envelope.RootElement;
         return (
-            (JobStatusCode)root.GetProperty("status").GetInt32(),
+            (JobStatus)root.GetProperty("status").GetInt32(),
             root.TryGetProperty("executionNumber", out var execution) ? execution.GetInt64() : 0
         );
     }

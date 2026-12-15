@@ -7,7 +7,7 @@ namespace Acta;
 /// </summary>
 public sealed record ListWorkersQuery(
     string? JobNamespace = null,
-    WorkerStatusCode? Status = null,
+    WorkerStatus? Status = null,
     int? PageSize = null,
     string? Cursor = null,
     bool IncludeTotal = false

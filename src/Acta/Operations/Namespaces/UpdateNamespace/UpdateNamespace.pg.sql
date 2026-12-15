@@ -20,7 +20,7 @@ audit AS (
     )
     SELECT
         30 /* EventCode.NamespaceUpdated */, now(), u.namespace_id,
-        5 /* EntityCode.Namespace */, u.namespace_id,
+        5 /* EntityKind.Namespace */, u.namespace_id,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     FROM updated u
     RETURNING 1

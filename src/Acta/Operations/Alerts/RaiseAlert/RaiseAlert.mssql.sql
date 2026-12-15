@@ -23,7 +23,7 @@ BEGIN TRY
             FROM {{schema}}.jobs_state WITH (UPDLOCK, ROWLOCK)
             WHERE
                 job_id = @p_job_id
-                AND job_status_code = 50 /* JobStatusCode.Executing */
+                AND job_status_code = 50 /* JobStatus.Executing */
                 AND execution_number = @p_execution_number
                 AND leased_by_worker_id = @p_leased_by_worker_id
         )

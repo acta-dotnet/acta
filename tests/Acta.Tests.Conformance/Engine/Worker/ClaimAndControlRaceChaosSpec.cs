@@ -61,7 +61,7 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
 
         // Read the jobs_state row directly to assert lease ownership and the execution number.
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Executing, job!.Status);
+        Assert.Equal(JobStatus.Executing, job!.Status);
         Assert.Equal(winningWorker, job.LeasedByWorkerId);
         Assert.Equal(1, job.ExecutionNumber);
         Assert.Equal(winner.ExecutionNumber, job.ExecutionNumber);
@@ -81,14 +81,14 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
         // --- 2. Restart is rejected and leaves the row Executing with no JobRestarted event.
         var restart = await Jobs.RestartAsync(enqueued, "race restart", ct: ct);
         Assert.Equal(ControlAction.Rejected, restart.Action);
-        Assert.Equal(JobStatusCode.Executing, restart.Status);
-        Assert.Equal(JobStatusCode.Executing, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Executing, restart.Status);
+        Assert.Equal(JobStatus.Executing, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
         Assert.DoesNotContain(await GetEventsByJobId.Run(Services, enqueued.JobId, ct), e => e.EventCode == EventCode.JobRestarted);
 
         // --- 3. Releasing the probe lets the original run finish Succeeded.
         ChaosProbes.Release(enqueued.JobId);
         Assert.Equal(RunOnceStatus.Completed, await run);
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
     [Fact(DisplayName = "Cancel while executing records both the attempt yielded as cancelled and job-cancelled")]
@@ -106,12 +106,12 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
         // --- 2. Cancel applies; the heartbeat then cancels the running handler.
         var cancel = await Jobs.CancelAsync(enqueued, "operator stop", ct: ct);
         Assert.Equal(ControlAction.Applied, cancel.Action);
-        Assert.Equal(JobStatusCode.Cancelled, cancel.Status);
+        Assert.Equal(JobStatus.Cancelled, cancel.Status);
         await RunAnsweredHeartbeatAsync(ct);
         await ChaosProbes.WaitCancelledAsync(enqueued.JobId, ct).WaitAsync(SpecWaits.Gate, ct);
 
         Assert.Equal(RunOnceStatus.NothingClaimed, await run);
-        Assert.Equal(JobStatusCode.Cancelled, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Cancelled, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         // --- 3. Timeline: the attempt yielded as cancelled and the job-cancelled event, both written by the cancel.
         // cancel_job ends the executing attempt before it writes JobCancelled, so both are deterministic here. The
@@ -135,11 +135,11 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
         // --- 1. Pause a Ready job, then resume it back to Ready.
         var pause = await Jobs.PauseAsync(enqueued, "pause race", ct: ct);
         Assert.Equal(ControlAction.Applied, pause.Action);
-        Assert.Equal(JobStatusCode.Paused, pause.Status);
+        Assert.Equal(JobStatus.Paused, pause.Status);
 
         var resume = await Jobs.ResumeAsync(enqueued, "resume race", ct: ct);
         Assert.Equal(ControlAction.Applied, resume.Action);
-        Assert.Equal(JobStatusCode.Ready, resume.Status);
+        Assert.Equal(JobStatus.Ready, resume.Status);
 
         // --- 2. The resumed job runs to completion, with paired pause/resume events.
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));

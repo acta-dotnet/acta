@@ -19,7 +19,7 @@ public sealed class ListDefinitionsItem
     public string JobName { get; init; }
 
     /// <summary>The definition's status.</summary>
-    public DefinitionStatusCode Status { get; init; }
+    public DefinitionStatus Status { get; init; }
 
     /// <summary>The full name of the type the handler takes as input, as its code spells it.</summary>
     public string InputTypeName { get; init; }
@@ -28,10 +28,10 @@ public sealed class ListDefinitionsItem
     public string? ResultTypeName { get; init; }
 
     /// <summary>The operator's override of the priority; null when there is none.</summary>
-    public JobPriorityCode? PriorityOverride { get; init; }
+    public JobPriority? PriorityOverride { get; init; }
 
     /// <summary>The priority in force: the override when there is one, else the declared one.</summary>
-    public JobPriorityCode PriorityEffective { get; init; }
+    public JobPriority PriorityEffective { get; init; }
 
     /// <summary>The operator's override of the retry budget; null when there is none.</summary>
     public int? MaxAttemptsOverride { get; init; }
@@ -67,11 +67,11 @@ public sealed class ListDefinitionsItem
         int DefinitionId,
         string JobNamespace,
         string JobName,
-        DefinitionStatusCode Status,
+        DefinitionStatus Status,
         string InputTypeName,
         string? ResultTypeName,
-        JobPriorityCode? PriorityOverride,
-        JobPriorityCode PriorityEffective,
+        JobPriority? PriorityOverride,
+        JobPriority PriorityEffective,
         int? MaxAttemptsOverride,
         int MaxAttemptsEffective,
         int? ConcurrencyLimitOverride,

@@ -837,3 +837,11 @@ dotnet_diagnostic.CA1852.severity = none
 # `await using` declaration.
 [tests/Acta.Tests.Conformance/Scenarios/LaneLockOrderSpec.cs]
 dotnet_diagnostic.CA2025.severity = none
+
+# CA1708: C# 14 extension blocks synthesize compiler-generated nested grouping/Members types inside
+# partial extension classes. Because JobStatusExtensions and WorkerStatusExtensions add IsFinished in a
+# second partial extension(T value) block beside the source-generated Code/ToId/Description block in
+# {Enum}Extensions.g.cs, Roslyn flags the compiler-synthesized extension container markers with CA1708
+# (the same compiler-synthesized nested-type quirk noted for CA1034 in Directory.Build.props).
+[src/Acta/Domain/Codes/{JobStatusExtensions,WorkerStatusExtensions}.cs]
+dotnet_diagnostic.CA1708.severity = none

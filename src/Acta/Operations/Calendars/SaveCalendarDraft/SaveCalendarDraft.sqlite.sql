@@ -3,7 +3,7 @@
 DROP TABLE IF EXISTS temp._save_calendar_draft;
 
 INSERT INTO {{schema}}.namespaces (namespace_name, namespace_status_code, created_at_utc, modified_at_utc, version)
-SELECT @p_namespace_name, 10 /* NamespaceStatusCode.Active */, {{now}}, {{now}}, 0
+SELECT @p_namespace_name, 10 /* NamespaceStatus.Active */, {{now}}, {{now}}, 0
 WHERE NOT EXISTS (SELECT 1 FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name);
 
 -- A name is one family: a namespace's calendar cannot take a shared calendar's name, and a shared one cannot take a
@@ -31,7 +31,7 @@ FROM (
         COALESCE(
             l.content_hash = @p_content_hash
             AND l.calendar_role_code = @p_calendar_role_code
-            AND l.calendar_status_code <> 240 /* CalendarStatusCode.Archived */,
+            AND l.calendar_status_code <> 240 /* CalendarStatus.Archived */,
             0
         ) AS unchanged,
         (
@@ -77,7 +77,7 @@ SELECT
     @p_definition_format_id,
     @p_definition,
     @p_content_hash,
-    10 /* CalendarStatusCode.Draft */,
+    10 /* CalendarStatus.Draft */,
     {{now}},
     {{now}}
 FROM temp._save_calendar_draft f
@@ -97,7 +97,7 @@ SELECT
     4 /* EventCode.CalendarDraftSaved */,
     {{now}},
     c.namespace_id,
-    2 /* EntityCode.Calendar */,
+    2 /* EntityKind.Calendar */,
     c.calendar_id,
     @p_event_message,
     @p_actor,

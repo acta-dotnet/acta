@@ -166,14 +166,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var c4 = Assert.Single(await Services.GetRequiredService<ExecutionOperations>().ClaimJobAsync(ns, w1.Id, LeaseTtl, j4, ct));
         var cr4 = await Services
             .GetRequiredService<ExecutionOperations>()
-            .CompleteAsync(
-                w1.Id,
-                CompletionTestOps.Landing(c4, succeeded: false) with
-                {
-                    HandlerStatusCode = (byte)JobStatusCode.Failed,
-                },
-                ct
-            );
+            .CompleteAsync(w1.Id, CompletionTestOps.Landing(c4, succeeded: false) with { HandlerStatusCode = (byte)JobStatus.Failed }, ct);
         Assert.Equal(CompleteExecutionsAction.Completed, cr4.Action);
 
         // ── Alerts ────────────────────────────────────────────────────────────────────────────────
@@ -182,12 +175,12 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             Services,
             TestNamespace,
             j1.JobId,
-            AlertSeverityCode.Error,
-            AlertKindCode.Manual,
+            AlertSeverity.Error,
+            AlertKind.Manual,
             "pin-error",
             "error body",
             "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -195,12 +188,12 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             Services,
             TestNamespace,
             j1.JobId,
-            AlertSeverityCode.Critical,
-            AlertKindCode.Manual,
+            AlertSeverity.Critical,
+            AlertKind.Manual,
             "pin-critical",
             "critical body",
             "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -209,9 +202,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         // Direct-stamp W1 Dead. Using the global MarkDeadWorkers reaper is racy on the shared parallel
         // schema (a concurrent global sweep races our own); stamping the exact status keeps
         // DeadWorkerCount deterministic. DeadWorkerCount is namespace-scoped.
-        await Db.From<WorkerEntity>()
-            .Where(w => w.Id == w1.Id)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Dead }, ct);
+        await Db.From<WorkerEntity>().Where(w => w.Id == w1.Id).UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatus.Dead }, ct);
 
         // ── Stale-worker expiry flip ──────────────────────────────────────────────────────────────
         // W2 is started after W1 is dead. It reads live while its own expiry is ahead, though last seen an hour ago, and
@@ -231,10 +222,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         );
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == w2Id)
-            .UpdateOnlyAsync(
-                () => new WorkerEntity { Status = WorkerStatusCode.Draining, LastSeenAtUtc = DateTime.UtcNow.AddHours(-1) },
-                ct
-            );
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatus.Draining, LastSeenAtUtc = DateTime.UtcNow.AddHours(-1) }, ct);
 
         // ── Fresh assertion: W2 inside its own expiry ────────────────────────────────────────────
         var ovFresh = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
@@ -299,7 +287,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         // A schedule held back by its own unfinished job is late by the job's doing, not because work stands still.
         await Db.From<ScheduleStateEntity>()
             .Where(s => s.Id == scheduleId)
-            .UpdateOnlyAsync(() => new ScheduleStateEntity { EvaluationStatus = ScheduleEvaluationStatusCode.WaitingForCapacity }, ct);
+            .UpdateOnlyAsync(() => new ScheduleStateEntity { EvaluationStatus = ScheduleEvaluationStatus.WaitingForCapacity }, ct);
         var waiting = await Jobs.Ledger.GetOverviewAsync(query, ct);
         Assert.Equal((1, null), (waiting.DueSoonScheduleCount, waiting.ScheduleLagSeconds));
 

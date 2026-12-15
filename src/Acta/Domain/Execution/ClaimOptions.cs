@@ -13,5 +13,5 @@ internal sealed record ClaimOptions(
     int MaxBatch,
     int[]? ExcludedDefinitionIds = null,
     DateTime? ClaimFromUtc = null,
-    JobPriorityCode? ClaimFromPriority = null
+    JobPriority? ClaimFromPriority = null
 );

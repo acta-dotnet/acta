@@ -12,7 +12,7 @@ FROM (
         n.namespace_name AS job_namespace,
         d.definition_name AS job_name,
         s.schedule_name,
-        10 /* CalendarRoleCode.Occurrence */ AS binding,
+        10 /* CalendarRole.Occurrence */ AS binding,
         s.schedule_status_code AS status,
         d.scheduled_delivery_code AS scheduled_delivery
     FROM {{schema}}.schedules s
@@ -26,14 +26,14 @@ FROM (
     ) fam
     WHERE
         (s.namespace_id = fam.namespace_id OR fam.namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
-        AND s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
+        AND s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */
         AND s.expression = @p_calendar_name
     UNION ALL
     SELECT
         n.namespace_name AS job_namespace,
         d.definition_name AS job_name,
         s.schedule_name,
-        20 /* CalendarRoleCode.Availability */ AS binding,
+        20 /* CalendarRole.Availability */ AS binding,
         s.schedule_status_code AS status,
         d.scheduled_delivery_code AS scheduled_delivery
     FROM {{schema}}.schedules s
@@ -80,7 +80,7 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
     ) fam
     WHERE
         (s.namespace_id = fam.namespace_id OR fam.namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
-        AND s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
+        AND s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */
         AND s.expression = @p_calendar_name
 ) + (
     SELECT COUNT(*)

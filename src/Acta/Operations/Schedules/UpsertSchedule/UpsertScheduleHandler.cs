@@ -40,16 +40,12 @@ internal sealed class UpsertScheduleHandler(
                     ),
                     token
                 );
-                if (
-                    target is null
-                    || target.DefinitionId is not { } definitionId
-                    || target.DefinitionStatus == DefinitionStatusCode.Retired
-                )
+                if (target is null || target.DefinitionId is not { } definitionId || target.DefinitionStatus == DefinitionStatus.Retired)
                 {
                     return NotFound();
                 }
 
-                if (target.NamespaceStatus != NamespaceStatusCode.Active)
+                if (target.NamespaceStatus != NamespaceStatus.Active)
                 {
                     return Rejected($"Namespace '{validated.JobNamespace}' is suspended.");
                 }
@@ -59,7 +55,7 @@ internal sealed class UpsertScheduleHandler(
                     return Rejected($"Job '{validated.JobName}' declares a lane; laned definitions cannot have recurring schedules.");
                 }
 
-                if (target.ScheduleId is not null && target.ScheduleOrigin != ScheduleOriginCode.Dynamic)
+                if (target.ScheduleId is not null && target.ScheduleOrigin != ScheduleOrigin.Dynamic)
                 {
                     return Rejected(
                         $"Schedule '{validated.ScheduleName}' on '{validated.JobNamespace}/{validated.JobName}' is declared in code and cannot be modified at runtime."
@@ -73,9 +69,9 @@ internal sealed class UpsertScheduleHandler(
                 byte? storedInputFormatId = null;
                 byte[]? storedInputBytes = null;
 
-                if (delivery == ScheduledDeliveryCode.Permanent)
+                if (delivery == ScheduledDelivery.Permanent)
                 {
-                    if (target.TenantRequirement == TenantRequirementCode.Required)
+                    if (target.TenantRequirement == TenantRequirement.Required)
                     {
                         return Rejected(
                             $"Job '{validated.JobName}' requires a tenant, which cannot be paired with Permanent scheduled delivery."
@@ -107,11 +103,11 @@ internal sealed class UpsertScheduleHandler(
                 else
                 {
                     var tenantReq = target.TenantRequirement!.Value;
-                    if (tenantReq == TenantRequirementCode.Required && validated.TenantName is null)
+                    if (tenantReq == TenantRequirement.Required && validated.TenantName is null)
                     {
                         return Rejected($"Job '{validated.JobName}' requires a tenant.");
                     }
-                    if (tenantReq == TenantRequirementCode.Forbidden && validated.TenantName is not null)
+                    if (tenantReq == TenantRequirement.Forbidden && validated.TenantName is not null)
                     {
                         return Rejected($"Job '{validated.JobName}' forbids a tenant.");
                     }
@@ -121,7 +117,7 @@ internal sealed class UpsertScheduleHandler(
                         {
                             return Rejected($"Tenant '{validated.TenantName}' does not exist.");
                         }
-                        if (target.TenantStatus != TenantStatusCode.Active)
+                        if (target.TenantStatus != TenantStatus.Active)
                         {
                             return Rejected($"Tenant '{validated.TenantName}' is suspended.");
                         }
@@ -149,11 +145,11 @@ internal sealed class UpsertScheduleHandler(
                 var nowUtc = DateTime.SpecifyKind(target.NowUtc, DateTimeKind.Utc);
                 var firstAnchor = new DateTime(nowUtc.Ticks - nowUtc.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
                 DateTime? anchor =
-                    validated.ExpressionKind != ScheduleExpressionKindCode.Interval
+                    validated.ExpressionKind != ScheduleExpressionKind.Interval
                         ? null
                         : validated.StartAtUtc
                             ?? (
-                                target.ScheduleId is not null && target.ExpressionKind == ScheduleExpressionKindCode.Interval
+                                target.ScheduleId is not null && target.ExpressionKind == ScheduleExpressionKind.Interval
                                     ? AsUtc(target.IntervalAnchorAtUtc) ?? firstAnchor
                                     : firstAnchor
                             );
@@ -194,10 +190,8 @@ internal sealed class UpsertScheduleHandler(
                 var wakeParked =
                     !isNew
                     && !retime
-                    && target.ScheduleStatus == ScheduleStatusCode.Active
-                    && target.EvaluationStatus
-                        is ScheduleEvaluationStatusCode.WaitingForCapacity
-                            or ScheduleEvaluationStatusCode.JobUnavailable
+                    && target.ScheduleStatus == ScheduleStatus.Active
+                    && target.EvaluationStatus is ScheduleEvaluationStatus.WaitingForCapacity or ScheduleEvaluationStatus.JobUnavailable
                     && (
                         target.MaxOutstanding != validated.MaxOutstanding
                         || target.FullBehavior != validated.FullBehavior
@@ -307,7 +301,7 @@ internal sealed class UpsertScheduleHandler(
         }
 
         string expression;
-        ScheduleExpressionKindCode expressionKind;
+        ScheduleExpressionKind expressionKind;
         if (hasCalendar)
         {
             expression = NameSyntax.Canonicalize(
@@ -316,7 +310,7 @@ internal sealed class UpsertScheduleHandler(
                 NameSyntax.ExtendedMaxLength,
                 reserveSystem: true
             );
-            expressionKind = ScheduleExpressionKindCode.Calendar;
+            expressionKind = ScheduleExpressionKind.Calendar;
         }
         else
         {
@@ -332,7 +326,7 @@ internal sealed class UpsertScheduleHandler(
 
             expressionKind = NextOccurrenceCalculator.InferKind(expression);
 
-            if (expressionKind == ScheduleExpressionKindCode.Interval)
+            if (expressionKind == ScheduleExpressionKind.Interval)
             {
                 TimeSpan span;
                 try
@@ -399,7 +393,7 @@ internal sealed class UpsertScheduleHandler(
         }
 
         int? expireAfterSeconds = null;
-        ScheduleExpireActionCode? expireAction = null;
+        ScheduleExpireAction? expireAction = null;
         if (request.ExpireAfter is not null || request.ExpireAction is not null)
         {
             if (request.ExpireAfter is not { } expireAfter || request.ExpireAction is not { } action)
@@ -502,13 +496,13 @@ internal sealed class UpsertScheduleHandler(
         public readonly string JobName;
         public readonly string ScheduleName;
         public readonly string Expression;
-        public readonly ScheduleExpressionKindCode ExpressionKind;
+        public readonly ScheduleExpressionKind ExpressionKind;
         public readonly string TimeZoneId;
-        public readonly MisfireStrategyCode MisfireStrategy;
+        public readonly MisfireStrategy MisfireStrategy;
         public readonly int MaxOutstanding;
-        public readonly ScheduleFullBehaviorCode FullBehavior;
+        public readonly ScheduleFullBehavior FullBehavior;
         public readonly int? ExpireAfterSeconds;
-        public readonly ScheduleExpireActionCode? ExpireAction;
+        public readonly ScheduleExpireAction? ExpireAction;
         public readonly string? Availability;
         public readonly DateTime? StartAtUtc;
         public readonly DateTime? EndBeforeUtc;
@@ -522,13 +516,13 @@ internal sealed class UpsertScheduleHandler(
             string JobName,
             string ScheduleName,
             string Expression,
-            ScheduleExpressionKindCode ExpressionKind,
+            ScheduleExpressionKind ExpressionKind,
             string TimeZoneId,
-            MisfireStrategyCode MisfireStrategy,
+            MisfireStrategy MisfireStrategy,
             int MaxOutstanding,
-            ScheduleFullBehaviorCode FullBehavior,
+            ScheduleFullBehavior FullBehavior,
             int? ExpireAfterSeconds,
-            ScheduleExpireActionCode? ExpireAction,
+            ScheduleExpireAction? ExpireAction,
             string? Availability,
             DateTime? StartAtUtc,
             DateTime? EndBeforeUtc,
@@ -565,14 +559,14 @@ internal sealed class UpsertScheduleHandler(
 internal sealed class UpsertScheduleRow
 {
     public readonly ControlAction Action;
-    public readonly ScheduleStatusCode? Status;
+    public readonly ScheduleStatus? Status;
     public readonly DateTime? PausedUntilUtc;
     public readonly DateTime? NextOccurrenceAtUtc;
     public readonly long? Version;
 
     public UpsertScheduleRow(
         ControlAction Action,
-        ScheduleStatusCode? Status,
+        ScheduleStatus? Status,
         DateTime? PausedUntilUtc,
         DateTime? NextOccurrenceAtUtc,
         long? Version

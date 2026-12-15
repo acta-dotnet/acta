@@ -14,12 +14,12 @@ public class ContractDriftDetectorTests
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
             EventRecording: default,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null
@@ -31,7 +31,7 @@ public class ContractDriftDetectorTests
             JobDefinitionRegistration.ContractOf(Desc(name, inputType)),
             DefinitionId: 0,
             DefinitionHash: "",
-            Status: DefinitionStatusCode.Active,
+            Status: DefinitionStatus.Active,
             Effective: null! // drift detection ignores effective policy
         );
 

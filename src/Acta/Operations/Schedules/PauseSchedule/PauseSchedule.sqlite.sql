@@ -4,13 +4,13 @@ DROP TABLE IF EXISTS temp._ps_target;
 CREATE TEMP TABLE _ps_target AS
 SELECT
     js.schedule_id,
-    (js.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ AND js.paused_until_utc IS @p_paused_until_utc) AS unchanged
+    (js.schedule_status_code = 30 /* ScheduleStatus.Paused */ AND js.paused_until_utc IS @p_paused_until_utc) AS unchanged
 FROM {{schema}}.schedules js
 INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
 WHERE
     js.schedule_id = @p_schedule_id
-    AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-    AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */;
+    AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+    AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */;
 
 -- Recorded against the slot, or against the definition when the schedule has none.
 INSERT INTO {{schema}}.events (
@@ -31,7 +31,7 @@ SELECT
     37 /* EventCode.SchedulePaused */,
     {{now}},
     js.namespace_id,
-    CASE WHEN js.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+    CASE WHEN js.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
     COALESCE(js.job_id, js.definition_id),
     js.definition_id,
     COALESCE(j.tenant_id, js.tenant_id),
@@ -49,7 +49,7 @@ WHERE t.unchanged = 0;
 
 UPDATE {{schema}}.schedules
 SET
-    schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+    schedule_status_code = 30 /* ScheduleStatus.Paused */,
     paused_until_utc = @p_paused_until_utc,
     pause_message = @p_pause_message,
     modified_at_utc = {{now}},

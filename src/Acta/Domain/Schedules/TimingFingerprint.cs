@@ -32,7 +32,7 @@ internal static class TimingFingerprint
             .Append('|');
         // A cron, a calendar, and an availability window resolve in the zone; a bare interval is absolute. The id is
         // normalized as registration stores it, a blank one meaning UTC.
-        if (timing.ExpressionKind != ScheduleExpressionKindCode.Interval || timing.AvailabilityCalendarName is not null)
+        if (timing.ExpressionKind != ScheduleExpressionKind.Interval || timing.AvailabilityCalendarName is not null)
         {
             text.Append(string.IsNullOrWhiteSpace(timing.TimeZoneId) ? "UTC" : timing.TimeZoneId);
         }

@@ -140,7 +140,7 @@ internal static class JobDefinitionRegistration
 
         // A hand-authored IJobManifest descriptor bypasses the generator's level check, and a row at any other level
         // would record none of the failures its alerts read.
-        if (descriptor.EventRecording is not (EventRecordingCode.Failures or EventRecordingCode.Audit))
+        if (descriptor.EventRecording is not (EventRecording.Failures or EventRecording.Audit))
         {
             throw Invalid($"declares EventRecording {descriptor.EventRecording}: it must be Failures or Audit.");
         }

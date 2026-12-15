@@ -71,18 +71,8 @@ public sealed class CalendarScheduleDeploySpec : ActaTestBase<ConformanceFixture
     public async Task A_deploy_whose_calendars_have_the_other_role_says_so()
     {
         var ct = TestContext.Current.CancellationToken;
-        await PublishAsync(
-            CalendarScheduleManifest.CalendarName,
-            CalendarRoleCode.Availability,
-            CalendarTestOps.AvailabilityDefinition,
-            ct
-        );
-        await PublishAsync(
-            CalendarScheduleManifest.AvailabilityName,
-            CalendarRoleCode.Occurrence,
-            CalendarTestOps.OccurrenceDefinition,
-            ct
-        );
+        await PublishAsync(CalendarScheduleManifest.CalendarName, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, ct);
+        await PublishAsync(CalendarScheduleManifest.AvailabilityName, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, ct);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => DeployAsync(ct));
 
@@ -105,10 +95,10 @@ public sealed class CalendarScheduleDeploySpec : ActaTestBase<ConformanceFixture
     public async Task A_deploy_that_meets_an_unreadable_version_names_that_calendar_alone()
     {
         var ct = TestContext.Current.CancellationToken;
-        await PublishAsync(CalendarScheduleManifest.CalendarName, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, ct);
+        await PublishAsync(CalendarScheduleManifest.CalendarName, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, ct);
         await PublishAsync(
             CalendarScheduleManifest.AvailabilityName,
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             CalendarTestOps.AvailabilityDefinition,
             ct
         );
@@ -136,10 +126,10 @@ public sealed class CalendarScheduleDeploySpec : ActaTestBase<ConformanceFixture
     {
         var ct = TestContext.Current.CancellationToken;
         var days = new CalendarLookup(TestNamespace, CalendarScheduleManifest.CalendarName);
-        await PublishAsync(CalendarScheduleManifest.CalendarName, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, ct);
+        await PublishAsync(CalendarScheduleManifest.CalendarName, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, ct);
         await PublishAsync(
             CalendarScheduleManifest.AvailabilityName,
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             CalendarTestOps.AvailabilityDefinition,
             ct
         );
@@ -163,14 +153,14 @@ public sealed class CalendarScheduleDeploySpec : ActaTestBase<ConformanceFixture
             StringComparison.Ordinal
         );
         Assert.Equal(
-            DefinitionStatusCode.Retired,
+            DefinitionStatus.Retired,
             (await definitions.GetAsync(TestNamespace, CalendarScheduleManifest.CalendarJobName, ct))!.Status
         );
     }
 
     private Task DeployAsync(CancellationToken ct) => CatalogTestOps.DeployAsync(Services, ct);
 
-    private async Task PublishAsync(string calendarName, CalendarRoleCode role, string definition, CancellationToken ct)
+    private async Task PublishAsync(string calendarName, CalendarRole role, string definition, CancellationToken ct)
     {
         var calendar = new CalendarLookup(TestNamespace, calendarName);
         var draft = await Calendars.SaveDraftAsync(calendar, role, definition, 0, ct: ct);

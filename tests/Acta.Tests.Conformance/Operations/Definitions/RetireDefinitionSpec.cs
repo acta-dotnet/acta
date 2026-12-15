@@ -48,7 +48,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         var suspended = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(suspended, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(suspended.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(suspended.JobId, ct)).Status);
 
         var untouched = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))),
@@ -60,7 +60,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         foreach (var cancelled in new[] { ready, paused, suspended })
         {
             var row = await ReadJobAsync(cancelled.JobId, ct);
-            Assert.Equal(JobStatusCode.Cancelled, row.Status);
+            Assert.Equal(JobStatus.Cancelled, row.Status);
             Assert.NotNull(row.RetentionUntilUtc);
             Assert.Null(row.LeasedByWorkerId);
 
@@ -73,7 +73,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
             Assert.Equal(0, evt.WorkerId);
         }
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(untouched.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(untouched.JobId, ct)).Status);
     }
 
     [Fact(
@@ -90,7 +90,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         var after = await Jobs.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct);
         Assert.NotNull(after);
-        Assert.Equal(DefinitionStatusCode.Retired, after!.Status);
+        Assert.Equal(DefinitionStatus.Retired, after!.Status);
         Assert.True(after.Version > before!.Version);
         Assert.Equal(after.Version, retired.Version);
 
@@ -98,7 +98,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
             .Where(e => e.DefinitionId == before.DefinitionId && e.EventCode == EventCode.DefinitionRetired)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(evt);
-        Assert.Equal(EntityCode.Definition, evt!.EntityCode);
+        Assert.Equal(EntityKind.Definition, evt!.EntityCode);
         Assert.Equal(before.DefinitionId, evt.EntityId);
         Assert.Equal(Actor, evt.Actor);
         Assert.Null(EventDetail(evt, "actor"));
@@ -144,7 +144,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(ControlAction.Applied, (await RetireAsync("add-numbers", ct)).Action);
 
         var mid = await ReadJobAsync(running.JobId, ct);
-        Assert.Equal(JobStatusCode.Executing, mid.Status);
+        Assert.Equal(JobStatus.Executing, mid.Status);
         Assert.Equal(workerId, mid.LeasedByWorkerId);
         Assert.Equal(0, await CountEventsAsync(running.JobId, EventCode.JobCancelled, ct));
 
@@ -153,7 +153,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
             .CompleteAsync(workerId, CompletionTestOps.Landing(claimed), ct);
 
         Assert.Equal(CompleteExecutionsAction.Completed, completion.Action);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(running.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(running.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A failing attempt in flight at the retire lands Cancelled instead of retrying, and nothing claims it again")]
@@ -186,7 +186,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         Assert.Equal(ControlAction.Applied, (await RetireAsync("chaos-counting", ct)).Action);
         Assert.Equal(1, await ChaosSpecHelpers.ReclaimAsync(Services, ns, ct));
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(stranded.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(stranded.JobId, ct)).Status);
         await RunAnsweredHeartbeatAsync(ct);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(stranded, ct));
@@ -247,18 +247,18 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
 
         Assert.Equal(ControlAction.Applied, (await RetireAsync("job-child-echo", ct)).Action);
 
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(child.Id, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(child.Id, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
         Assert.Equal(RaiseChildLatch.Name(child.JobRef), latch.CheckpointName);
-        Assert.Equal(CheckpointStatusCode.Set, latch.Status);
+        Assert.Equal(CheckpointStatus.Set, latch.Status);
     }
 
     [Fact(DisplayName = "A replaying parent reads the child it started before the retire, and one that starts a new child is refused")]
@@ -277,7 +277,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
         var outcome = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
         Assert.Equal(child.Id, outcome.ChildJobId);
-        Assert.Equal(JobStatusCode.Cancelled, outcome.Status);
+        Assert.Equal(JobStatus.Cancelled, outcome.Status);
         Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
 
         var late = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-failing-child", JobPayload.None), ct);
@@ -319,9 +319,9 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         // Neither call wrote: the row keeps its status and version, its parked job is still Ready, and
         // no definition-level event was recorded.
         var after = await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
-        Assert.Equal(DefinitionStatusCode.Active, after!.Status);
+        Assert.Equal(DefinitionStatus.Active, after!.Status);
         Assert.Equal(before.Version, after.Version);
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(parked, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(parked, ct))?.Status);
         Assert.Equal(eventsBefore, await CountDefinitionEventsAsync(before.DefinitionId, ct));
     }
 
@@ -360,9 +360,9 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
             await DefinitionTestOps.RetireWithoutPassesAsync(Services, TestNamespace, "job-wait-signal", Actor, Reason, ct)
         );
         var definition = (await Jobs.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct))!;
-        Assert.Equal(DefinitionStatusCode.Retired, definition.Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(ready.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(paused.JobId, ct)).Status);
+        Assert.Equal(DefinitionStatus.Retired, definition.Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(ready.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Paused, (await ReadJobAsync(paused.JobId, ct)).Status);
         var eventsBefore = await CountDefinitionEventsAsync(definition.DefinitionId, ct);
 
         var second = await Jobs.As(Actor).Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, ct);
@@ -372,7 +372,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(eventsBefore, await CountDefinitionEventsAsync(definition.DefinitionId, ct));
         foreach (var job in new[] { ready, paused })
         {
-            Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(job.JobId, ct)).Status);
+            Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(job.JobId, ct)).Status);
             var evt = await ReadSingleEventAsync(job.JobId, EventCode.JobCancelled, ct);
             Assert.Equal(EventReason.DefinitionRetired, EventDetail(evt, "reason"));
             Assert.Equal(Actor, evt.Actor);
@@ -408,13 +408,13 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(ControlAction.Applied, (await RetireAsync("add-numbers", ct)).Action);
 
         await DefinitionTestOps.RegisterAsync(Services, ns, descriptors, ct);
-        Assert.Equal(DefinitionStatusCode.Active, (await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct))!.Status);
+        Assert.Equal(DefinitionStatus.Active, (await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct))!.Status);
 
         var accepted = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))),
             ct
         );
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(accepted.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(accepted.JobId, ct)).Status);
     }
 
     private async Task<RetireDefinitionResponse> RetireAsync(string jobName, CancellationToken ct)
@@ -432,7 +432,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
     private async Task AssertCancelledByTheWorkerAsync(long jobId, CancellationToken ct)
     {
         var row = await ReadJobAsync(jobId, ct);
-        Assert.Equal(JobStatusCode.Cancelled, row.Status);
+        Assert.Equal(JobStatus.Cancelled, row.Status);
         Assert.NotNull(row.RetentionUntilUtc);
 
         var evt = await ReadSingleEventAsync(jobId, EventCode.JobCancelled, ct);
@@ -442,7 +442,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
     }
 
     private async Task<int> CountDefinitionEventsAsync(int definitionId, CancellationToken ct) =>
-        await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Definition && e.EntityId == definitionId).CountAsync(ct);
+        await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Definition && e.EntityId == definitionId).CountAsync(ct);
 
     private async Task<(int LeaseTtl, int Ns, int WorkerId)> DepsAsync(CancellationToken ct)
     {

@@ -22,7 +22,7 @@ SELECT
     6 /* EventCode.DefinitionOverridesUpdated */,
     {{now}},
     s.namespace_id,
-    3 /* EntityCode.Definition */,
+    3 /* EntityKind.Definition */,
     s.definition_id,
     s.definition_id,
     @p_event_message,
@@ -80,10 +80,10 @@ SET
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
-    job_status_code = 40 /* JobStatusCode.Idle */
+    job_status_code = 40 /* JobStatus.Idle */
     AND job_id IN (
         SELECT j.job_id FROM {{schema}}.jobs j
-        WHERE j.definition_id = @p_definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+        WHERE j.definition_id = @p_definition_id AND j.job_kind_code = 20 /* JobKind.Permanent */
     )
     AND job_priority_code IS NOT (
         SELECT jd.job_priority_code_effective FROM {{schema}}.definitions jd WHERE jd.definition_id = @p_definition_id
@@ -99,7 +99,7 @@ SET event_recording_code = (
 )
 WHERE
     definition_id = @p_definition_id
-    AND job_kind_code = 20 /* JobKindCode.Permanent */
+    AND job_kind_code = 20 /* JobKind.Permanent */
     AND EXISTS (SELECT 1 FROM temp._update_definition_overrides s WHERE s.version = @p_version);
 
 SELECT

@@ -286,15 +286,13 @@ public sealed class ConcurrencyLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
             static reader => reader.GetInt64(0),
             ct
         );
-        return new LockToken(LockKindCode.Concurrency, key, Assert.Single(taken), holdToken);
+        return new LockToken(LockKind.Concurrency, key, Assert.Single(taken), holdToken);
     }
 
     // Every slot row the key has, one past the limit included, in the test's namespace.
     private async Task<int> CountSlotRowsAsync(string key, CancellationToken ct)
     {
         var ns = NamespaceId;
-        return await Db.From<LockEntity>()
-            .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Concurrency && l.Key == key)
-            .CountAsync(ct);
+        return await Db.From<LockEntity>().Where(l => l.NamespaceId == ns && l.Kind == LockKind.Concurrency && l.Key == key).CountAsync(ct);
     }
 }

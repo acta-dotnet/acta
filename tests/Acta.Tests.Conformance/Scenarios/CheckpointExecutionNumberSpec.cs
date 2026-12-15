@@ -36,14 +36,14 @@ public sealed class CheckpointExecutionNumberSpec : ActaRuntimeTestBase<Conforma
         var first = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct, executionNumber: 1);
         await AccessAsync(AccessJobCheckpointAction.Set, first, "counter", ct);
         await AccessAsync(AccessJobCheckpointAction.GetOrSet, first, "seed", ct);
-        Assert.Equal(1, await ExecutionNumberAsync(enqueued.JobId, CheckpointKindCode.Variable, "counter", ct));
+        Assert.Equal(1, await ExecutionNumberAsync(enqueued.JobId, CheckpointKind.Variable, "counter", ct));
 
         var second = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct, executionNumber: 2);
         await AccessAsync(AccessJobCheckpointAction.Set, second, "counter", ct);
         await AccessAsync(AccessJobCheckpointAction.GetOrSet, second, "seed", ct);
 
-        Assert.Equal(2, await ExecutionNumberAsync(enqueued.JobId, CheckpointKindCode.Variable, "counter", ct));
-        Assert.Equal(1, await ExecutionNumberAsync(enqueued.JobId, CheckpointKindCode.Variable, "seed", ct));
+        Assert.Equal(2, await ExecutionNumberAsync(enqueued.JobId, CheckpointKind.Variable, "counter", ct));
+        Assert.Equal(1, await ExecutionNumberAsync(enqueued.JobId, CheckpointKind.Variable, "seed", ct));
         var listed = (await Jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(enqueued), ct)).Items;
         Assert.Equal(2, Assert.Single(listed, c => c.Name == "counter").ExecutionNumber);
     }
@@ -56,14 +56,14 @@ public sealed class CheckpointExecutionNumberSpec : ActaRuntimeTestBase<Conforma
         var first = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct, executionNumber: 1);
         var armed = await Execution.ArmOrConsumeJobSleepTimerAsync(new ArmOrConsumeJobSleepTimerCommand(first, "nap", 600, null), ct);
         Assert.Equal(ArmOrConsumeJobSleepTimerOutcomeCode.Suspend, armed.Outcome);
-        Assert.Equal(1, await ExecutionNumberAsync(enqueued.JobId, CheckpointKindCode.Timer, "nap", ct));
+        Assert.Equal(1, await ExecutionNumberAsync(enqueued.JobId, CheckpointKind.Timer, "nap", ct));
 
-        await MakeDueAsync(enqueued.JobId, CheckpointKindCode.Timer, "nap", ct);
+        await MakeDueAsync(enqueued.JobId, CheckpointKind.Timer, "nap", ct);
         var second = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct, executionNumber: 2);
         var consumed = await Execution.ArmOrConsumeJobSleepTimerAsync(new ArmOrConsumeJobSleepTimerCommand(second, "nap", 600, null), ct);
 
         Assert.Equal(ArmOrConsumeJobSleepTimerOutcomeCode.Continue, consumed.Outcome);
-        Assert.Equal(2, await ExecutionNumberAsync(enqueued.JobId, CheckpointKindCode.Timer, "nap", ct));
+        Assert.Equal(2, await ExecutionNumberAsync(enqueued.JobId, CheckpointKind.Timer, "nap", ct));
     }
 
     [Fact(DisplayName = "A wait records the execution that armed or expired it, and a raise over it records none")]
@@ -72,19 +72,19 @@ public sealed class CheckpointExecutionNumberSpec : ActaRuntimeTestBase<Conforma
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueAsync(ct);
         var first = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct, executionNumber: 1);
-        await Signals.WaitJobSignalAsync(first, CheckpointKindCode.Signal, "approval", null, null, ct);
-        await Signals.WaitJobSignalAsync(first, CheckpointKindCode.Signal, "deadline", 60, null, ct);
-        Assert.Equal(1, await ExecutionNumberAsync(enqueued.JobId, CheckpointKindCode.Signal, "approval", ct));
+        await Signals.WaitJobSignalAsync(first, CheckpointKind.Signal, "approval", null, null, ct);
+        await Signals.WaitJobSignalAsync(first, CheckpointKind.Signal, "deadline", 60, null, ct);
+        Assert.Equal(1, await ExecutionNumberAsync(enqueued.JobId, CheckpointKind.Signal, "approval", ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "approval", JobPayload.None, ct: ct)).Action);
-        Assert.Null(await ExecutionNumberAsync(enqueued.JobId, CheckpointKindCode.Signal, "approval", ct));
+        Assert.Null(await ExecutionNumberAsync(enqueued.JobId, CheckpointKind.Signal, "approval", ct));
 
-        await MakeDueAsync(enqueued.JobId, CheckpointKindCode.Signal, "deadline", ct);
+        await MakeDueAsync(enqueued.JobId, CheckpointKind.Signal, "deadline", ct);
         var second = await ExecutionFenceStaging.ExecutingAsync(Db, enqueued.JobId, ct, executionNumber: 2);
-        var expired = await Signals.WaitJobSignalAsync(second, CheckpointKindCode.Signal, "deadline", 60, null, ct);
+        var expired = await Signals.WaitJobSignalAsync(second, CheckpointKind.Signal, "deadline", 60, null, ct);
 
         Assert.Equal(WaitJobSignalOutcomeCode.TimedOut, expired.Outcome);
-        Assert.Equal(2, await ExecutionNumberAsync(enqueued.JobId, CheckpointKindCode.Signal, "deadline", ct));
+        Assert.Equal(2, await ExecutionNumberAsync(enqueued.JobId, CheckpointKind.Signal, "deadline", ct));
     }
 
     [Fact(DisplayName = "A child's landing writes no execution over the latch its parent's execution armed, nor does a restart of it")]
@@ -96,17 +96,17 @@ public sealed class CheckpointExecutionNumberSpec : ActaRuntimeTestBase<Conforma
         var waiting = (await ReadJobAsync(parent.JobId, ct)).ExecutionNumber;
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         var latch = RaiseChildLatch.Name(child.JobRef);
-        Assert.Equal(waiting, await ExecutionNumberAsync(parent.JobId, CheckpointKindCode.Child, latch, ct));
+        Assert.Equal(waiting, await ExecutionNumberAsync(parent.JobId, CheckpointKind.Child, latch, ct));
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
-        Assert.Equal(CheckpointStatusCode.Set, (await CheckpointAsync(parent.JobId, CheckpointKindCode.Child, latch, ct)).Status);
-        Assert.Null(await ExecutionNumberAsync(parent.JobId, CheckpointKindCode.Child, latch, ct));
+        Assert.Equal(CheckpointStatus.Set, (await CheckpointAsync(parent.JobId, CheckpointKind.Child, latch, ct)).Status);
+        Assert.Null(await ExecutionNumberAsync(parent.JobId, CheckpointKind.Child, latch, ct));
 
-        await CheckpointExecutionStaging.CreditAsync(Db, parent.JobId, CheckpointKindCode.Child, ct);
+        await CheckpointExecutionStaging.CreditAsync(Db, parent.JobId, CheckpointKind.Child, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(new JobRef(child.JobRef), ct: ct)).Action);
 
-        Assert.Equal(CheckpointStatusCode.Pending, (await CheckpointAsync(parent.JobId, CheckpointKindCode.Child, latch, ct)).Status);
-        Assert.Null(await ExecutionNumberAsync(parent.JobId, CheckpointKindCode.Child, latch, ct));
+        Assert.Equal(CheckpointStatus.Pending, (await CheckpointAsync(parent.JobId, CheckpointKind.Child, latch, ct)).Status);
+        Assert.Null(await ExecutionNumberAsync(parent.JobId, CheckpointKind.Child, latch, ct));
     }
 
     private Task<JobHandle> EnqueueAsync(CancellationToken ct) =>
@@ -119,11 +119,11 @@ public sealed class CheckpointExecutionNumberSpec : ActaRuntimeTestBase<Conforma
         CancellationToken ct
     ) =>
         Execution.AccessJobCheckpointAsync(
-            new AccessJobCheckpointCommand(action, fence, CheckpointKindCode.Variable, name, JobPayloadFormat.Json.Id, Value),
+            new AccessJobCheckpointCommand(action, fence, CheckpointKind.Variable, name, JobPayloadFormat.Json.Id, Value),
             ct
         );
 
-    private async Task MakeDueAsync(long jobId, CheckpointKindCode kind, string name, CancellationToken ct)
+    private async Task MakeDueAsync(long jobId, CheckpointKind kind, string name, CancellationToken ct)
     {
         var past = DateTime.UtcNow.AddMinutes(-5);
         Assert.Equal(
@@ -134,11 +134,11 @@ public sealed class CheckpointExecutionNumberSpec : ActaRuntimeTestBase<Conforma
         );
     }
 
-    private async Task<CheckpointEntity> CheckpointAsync(long jobId, CheckpointKindCode kind, string name, CancellationToken ct) =>
+    private async Task<CheckpointEntity> CheckpointAsync(long jobId, CheckpointKind kind, string name, CancellationToken ct) =>
         Assert.Single(
             await Db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == kind && c.CheckpointName == name).ToListAsync(ct)
         );
 
-    private async Task<long?> ExecutionNumberAsync(long jobId, CheckpointKindCode kind, string name, CancellationToken ct) =>
+    private async Task<long?> ExecutionNumberAsync(long jobId, CheckpointKind kind, string name, CancellationToken ct) =>
         (await CheckpointAsync(jobId, kind, name, ct)).ExecutionNumber;
 }

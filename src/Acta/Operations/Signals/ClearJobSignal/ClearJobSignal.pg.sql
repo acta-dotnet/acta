@@ -13,10 +13,10 @@ cleared AS (
     USING target t
     WHERE
         c.job_id = t.job_id
-        AND c.checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
+        AND c.checkpoint_kind_code = 20 /* CheckpointKind.Signal */
         AND c.checkpoint_name = @p_checkpoint_name
         AND t.job_status_code IN (
-            40 /* JobStatusCode.Idle */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+            40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
         )
     RETURNING t.job_id
 ),
@@ -30,7 +30,7 @@ recorded AS (
     )
     SELECT
         21 /* EventCode.JobSignalCleared */, now(), t.namespace_id,
-        4 /* EntityCode.Job */, t.job_id,
+        4 /* EntityKind.Job */, t.job_id,
         t.definition_id, t.tenant_id, t.lineage_root_job_id,
         t.execution_number,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
@@ -43,7 +43,7 @@ SELECT
         WHEN t.job_id IS NULL THEN 2 /* ControlAction.NotFound */
         WHEN EXISTS (SELECT 1 FROM cleared) THEN 1 /* ControlAction.Applied */
         WHEN t.job_status_code IN (
-            40 /* JobStatusCode.Idle */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+            40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
         ) THEN 6 /* ControlAction.AlreadyInState */
         ELSE 3 /* ControlAction.Rejected */
     END::SMALLINT AS action,

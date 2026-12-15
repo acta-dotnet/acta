@@ -55,8 +55,8 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
         var suspendedJob = await EnqueueAsync(ct);
         var executingJob = await EnqueueAsync(ct);
-        await SetJobStatusAsync(Db, suspendedJob, (byte)JobStatusCode.Suspended, ct);
-        await SetJobStatusAsync(Db, executingJob, (byte)JobStatusCode.Executing, ct);
+        await SetJobStatusAsync(Db, suspendedJob, (byte)JobStatus.Suspended, ct);
+        await SetJobStatusAsync(Db, executingJob, (byte)JobStatus.Executing, ct);
 
         // add-numbers states no retention, so retention_until_utc is now + JobsOptions.Retention, 90 days by default.
         // Both ends come off the DATABASE clock, because the value being bracketed does: comparing a
@@ -72,17 +72,17 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var tAfter = (await NowAsync(ct)).AddDays(90).AddSeconds(1);
 
         Assert.Equal(ControlAction.Applied, cancelSuspended.Action);
-        Assert.Equal(JobStatusCode.Cancelled, cancelSuspended.Status);
+        Assert.Equal(JobStatus.Cancelled, cancelSuspended.Status);
         Assert.Equal(ControlAction.Applied, cancelExecuting.Action);
-        Assert.Equal(JobStatusCode.Cancelled, cancelExecuting.Status);
+        Assert.Equal(JobStatus.Cancelled, cancelExecuting.Status);
 
         var suspendedState = await ReadJobAsync(suspendedJob, ct);
-        Assert.Equal(JobStatusCode.Cancelled, suspendedState.Status);
+        Assert.Equal(JobStatus.Cancelled, suspendedState.Status);
         Assert.NotNull(suspendedState.RetentionUntilUtc);
         Assert.InRange(suspendedState.RetentionUntilUtc!.Value, tBefore, tAfter);
 
         var executingState = await ReadJobAsync(executingJob, ct);
-        Assert.Equal(JobStatusCode.Cancelled, executingState.Status);
+        Assert.Equal(JobStatus.Cancelled, executingState.Status);
         Assert.NotNull(executingState.RetentionUntilUtc);
         Assert.InRange(executingState.RetentionUntilUtc!.Value, tBefore, tAfter);
     }
@@ -97,7 +97,7 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
         var first = await Services.GetRequiredService<CancelJobHandler>().CancelAsync(jobId, input, fence: null, walkRootJobId: null, ct);
         Assert.Equal(ControlAction.Applied, first.Action);
-        Assert.Equal(JobStatusCode.Cancelled, first.Status);
+        Assert.Equal(JobStatus.Cancelled, first.Status);
 
         var afterFirst = await ReadJobAsync(jobId, ct);
         // A date no cancel stamps: SQL Server keeps the date to the second, so a re-cancel within it that wrote the
@@ -109,11 +109,11 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
         var second = await Jobs.CancelAsync(JobLookup.ById(jobId), "cancel again", ct: ct);
         Assert.Equal(ControlAction.AlreadyInState, second.Action);
-        Assert.Equal(JobStatusCode.Cancelled, second.Status);
+        Assert.Equal(JobStatus.Cancelled, second.Status);
         Assert.Equal(afterFirst.Version, second.Version);
 
         var afterSecond = await ReadJobAsync(jobId, ct);
-        Assert.Equal(JobStatusCode.Cancelled, afterSecond.Status);
+        Assert.Equal(JobStatus.Cancelled, afterSecond.Status);
         Assert.Equal(afterFirst.Version, afterSecond.Version);
         Assert.Equal(planted, afterSecond.RetentionUntilUtc);
         Assert.Equal(1, await CountEventsAsync(jobId, EventCode.JobCancelled, ct));
@@ -127,11 +127,11 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var head = await Jobs.EnqueueAsync(Step(lane, "a"), ct);
         var follower = await Jobs.EnqueueAsync(Step(lane, "b"), ct);
         // A head hand-set to Succeeded strands its lane behind the Blocked follower, which the recovery pass repairs.
-        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatusCode.Succeeded, ct);
+        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatus.Succeeded, ct);
 
         Assert.Equal(ControlAction.Rejected, (await Jobs.CancelAsync(head, ct: ct)).Action);
 
-        Assert.Equal([JobStatusCode.Blocked], await ReadStatusesAsync([follower], ct));
+        Assert.Equal([JobStatus.Blocked], await ReadStatusesAsync([follower], ct));
     }
 
     [Fact(DisplayName = "A re-cancel of a Cancelled parent is AlreadyInState and cancels the child a cut-short walk left running")]
@@ -155,13 +155,13 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             .GetRequiredService<CancelJobHandler>()
             .CancelAsync(parentId, ControlInput("stop the tree"), fence: null, walkRootJobId: null, ct);
         Assert.Equal(ControlAction.Applied, first.Action);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(child.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(child.JobId, ct)).Status);
 
         var again = await Jobs.CancelAsync(JobLookup.ById(parentId), "finish the walk", ct: ct);
 
         Assert.Equal(ControlAction.AlreadyInState, again.Action);
         Assert.Equal(1, await CountEventsAsync(parentId, EventCode.JobCancelled, ct));
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(child.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(child.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A descendant walk that outlives a restart of its root leaves the restarted job's new children alone")]
@@ -188,7 +188,7 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
         await Services.GetRequiredService<JobsOperations>().CancelDescendantsAsync(root.JobId, ct);
 
-        Assert.NotEqual(JobStatusCode.Cancelled, (await ReadJobAsync(child.JobId, ct)).Status);
+        Assert.NotEqual(JobStatus.Cancelled, (await ReadJobAsync(child.JobId, ct)).Status);
         Assert.Equal(0, await CountEventsAsync(child.JobId, EventCode.JobCancelled, ct));
     }
 }

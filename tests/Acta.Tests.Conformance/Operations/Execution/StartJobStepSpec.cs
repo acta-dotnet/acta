@@ -31,7 +31,7 @@ public sealed class StartJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         Assert.Equal(StartJobStepOutcomeCode.Invoke, start.Outcome);
         var step = await ReadStepAsync(job, ct);
-        Assert.Equal(StepStatusCode.Pending, step.Status);
+        Assert.Equal(StepStatus.Pending, step.Status);
         Assert.Equal(step.Version, start.Version);
     }
 
@@ -48,7 +48,7 @@ public sealed class StartJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(StartJobStepOutcomeCode.InvokeAgain, again.Outcome);
         Assert.Equal(before.Version, again.Version);
         var after = await ReadStepAsync(job, ct);
-        Assert.Equal(StepStatusCode.Pending, after.Status);
+        Assert.Equal(StepStatus.Pending, after.Status);
         Assert.Equal(before.Version, after.Version);
         Assert.Equal(before.ModifiedAtUtc, after.ModifiedAtUtc);
     }
@@ -64,7 +64,7 @@ public sealed class StartJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         Assert.Equal(StartJobStepOutcomeCode.Interrupted, reentered.Outcome);
         var interrupted = await ReadStepAsync(job, ct);
-        Assert.Equal(StepStatusCode.Interrupted, interrupted.Status);
+        Assert.Equal(StepStatus.Interrupted, interrupted.Status);
 
         // Interrupted is terminal: a later entry answers the same and writes nothing.
         Assert.Equal(StartJobStepOutcomeCode.Interrupted, (await Execution.StartJobStepAsync(job, StepName, atMostOnce: true, ct)).Outcome);
@@ -103,7 +103,7 @@ public sealed class StartJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, J
             Assert.Equal("card declined", refused.FailureMessage);
             Assert.Equal(job.ExecutionNumber, refused.StartedExecutionNumber);
         }
-        Assert.Equal(StepStatusCode.Failed, (await ReadStepAsync(job, ct)).Status);
+        Assert.Equal(StepStatus.Failed, (await ReadStepAsync(job, ct)).Status);
     }
 
     private static readonly byte[] Result = Encoding.UTF8.GetBytes("{\"receipt\":7}");

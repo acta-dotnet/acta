@@ -9,13 +9,13 @@ SELECT
     -- mid-firing moves its instant like any waiting job. Idle applies to a slot alone.
     CASE
         WHEN
-            j.job_kind_code = 20 /* JobKindCode.Permanent */
-            AND r.job_status_code IN (40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */)
+            j.job_kind_code = 20 /* JobKind.Permanent */
+            AND r.job_status_code IN (40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */)
             AND NOT EXISTS (
                 SELECT 1
                 FROM {{schema}}.checkpoints cp
-                WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                    AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+                WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+                    AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
             )
             THEN 1
         ELSE 0
@@ -23,14 +23,14 @@ SELECT
     CASE
         -- A retired definition's slot is inert: no manual firing until a build that carries the definition starts.
         WHEN
-            j.job_kind_code = 20 /* JobKindCode.Permanent */
+            j.job_kind_code = 20 /* JobKind.Permanent */
             AND EXISTS (
                 SELECT 1 FROM {{schema}}.definitions d
-                WHERE d.definition_id = j.definition_id AND d.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+                WHERE d.definition_id = j.definition_id AND d.definition_status_code = 240 /* DefinitionStatus.Retired */
             )
             THEN 0
-        WHEN r.job_status_code IN (30 /* JobStatusCode.Paused */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */) THEN 1
-        WHEN r.job_status_code = 40 /* JobStatusCode.Idle */ AND j.job_kind_code = 20 /* JobKindCode.Permanent */ THEN 1
+        WHEN r.job_status_code IN (30 /* JobStatus.Paused */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */) THEN 1
+        WHEN r.job_status_code = 40 /* JobStatus.Idle */ AND j.job_kind_code = 20 /* JobKind.Permanent */ THEN 1
         ELSE 0
     END AS applies,
     -- A laned job is rescheduled Ready unless another member runs, or it was not running and an older
@@ -46,25 +46,25 @@ SELECT
                     o.lane_id = r.lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                     )
                     AND o.job_id <> r.job_id
                     AND (
                         o.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                            50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                            50 /* JobStatus.Executing */
                         )
                         OR (
                             r.job_status_code NOT IN (
-                                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */
+                                10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */
                             )
                             AND o.lane_position < r.lane_position
                         )
                     )
             )
-            THEN 15 /* JobStatusCode.Blocked */
-        ELSE 10 /* JobStatusCode.Ready */
+            THEN 15 /* JobStatus.Blocked */
+        ELSE 10 /* JobStatus.Ready */
     END AS to_status
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
@@ -80,7 +80,7 @@ WHERE
         SELECT 1
         FROM {{schema}}.jobs j
         JOIN {{schema}}.namespaces n ON n.namespace_id = j.namespace_id
-        WHERE j.job_id = @p_job_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+        WHERE j.job_id = @p_job_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
     );
 
 INSERT INTO {{schema}}.events (
@@ -101,7 +101,7 @@ SELECT
     18 /* EventCode.JobRescheduled */,
     {{now}},
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -136,7 +136,7 @@ INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
     value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
 SELECT
-    @p_job_id, 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
+    @p_job_id, 60 /* CheckpointKind.Firing */, 'sys.firing', 10 /* CheckpointStatus.Pending */,
     1 /* JobPayloadFormat.Json */, CAST(@p_envelope AS BLOB), NULL, {{now}}, {{now}}, 0
 WHERE EXISTS (
     SELECT 1

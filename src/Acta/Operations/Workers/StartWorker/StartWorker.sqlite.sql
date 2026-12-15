@@ -6,7 +6,7 @@ INSERT INTO {{schema}}.workers
 SELECT
     ns.namespace_id,
     @p_worker_ref,
-    10 /* WorkerStatusCode.Active */,
+    10 /* WorkerStatus.Active */,
     @p_deployment_version,
     @p_host_name,
     @p_engine_version,
@@ -37,7 +37,7 @@ SELECT
     48 /* EventCode.WorkerStarted */,
     w.namespace_id,
     w.worker_id,
-    7 /* EntityCode.Worker */,
+    7 /* EntityKind.Worker */,
     w.worker_id
 FROM {{schema}}.workers w
 WHERE w.worker_ref = @p_worker_ref;

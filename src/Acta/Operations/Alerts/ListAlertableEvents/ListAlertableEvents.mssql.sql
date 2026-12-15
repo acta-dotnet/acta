@@ -18,7 +18,7 @@ WITH failures AS (
     INNER JOIN {{schema}}.definitions jd ON jd.definition_id = e.definition_id
     WHERE
         e.namespace_id = @p_namespace_id
-        AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
+        AND jd.alert_profile_code_effective <> 10 /* AlertProfile.None */
         /* Cursored by (created_at_utc, execution_number, event_id), never by id alone: the stamp is set inside the
            writing transaction and the id at insert, so a slow writer commits a low stamp under a high id and an id
            cursor would step over its neighbour for good. Every alertable row is visible once its stamp is behind the horizon. */
@@ -29,7 +29,7 @@ WITH failures AS (
             OR e.execution_number > @p_cursor_execution_number
             OR (e.execution_number = @p_cursor_execution_number AND e.event_id > @p_cursor_event_id)
         )
-        AND e.entity_code = 4 /* EntityCode.Job */
+        AND e.entity_code = 4 /* EntityKind.Job */
         AND e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */)
     ORDER BY e.created_at_utc, e.execution_number, e.event_id
 ),
@@ -50,7 +50,7 @@ successes AS (
     INNER JOIN {{schema}}.definitions jd ON jd.definition_id = e.definition_id
     WHERE
         e.namespace_id = @p_namespace_id
-        AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
+        AND jd.alert_profile_code_effective <> 10 /* AlertProfile.None */
         AND e.created_at_utc <= @p_horizon_utc
         AND e.created_at_utc >= @p_cursor_utc
         AND (
@@ -58,7 +58,7 @@ successes AS (
             OR e.execution_number > @p_cursor_execution_number
             OR (e.execution_number = @p_cursor_execution_number AND e.event_id > @p_cursor_event_id)
         )
-        AND e.entity_code = 4 /* EntityCode.Job */
+        AND e.entity_code = 4 /* EntityKind.Job */
         AND e.event_code = 11 /* EventCode.JobExecutionSucceeded */
         AND e.execution_number > 1
     ORDER BY e.created_at_utc, e.execution_number, e.event_id

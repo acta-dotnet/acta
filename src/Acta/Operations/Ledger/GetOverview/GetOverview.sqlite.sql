@@ -8,9 +8,9 @@ SELECT
         FROM {{schema}}.jobs_state r
         WHERE
             -- ix_jobs_state_claim_ready's filter restated whole, so both counters read the claim index.
-            r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+            r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
             AND r.next_run_at_utc IS NOT NULL
-            AND (r.job_status_code = 10 /* JobStatusCode.Ready */ OR r.next_run_at_utc <= {{now}})
+            AND (r.job_status_code = 10 /* JobStatus.Ready */ OR r.next_run_at_utc <= {{now}})
             AND (
                 @p_namespace_name IS NULL
                 OR r.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -20,7 +20,7 @@ SELECT
         SELECT ({{now}} - MIN(r.next_run_at_utc)) / 1000
         FROM {{schema}}.jobs_state r
         WHERE
-            r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+            r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
             AND r.next_run_at_utc IS NOT NULL
             AND r.next_run_at_utc <= {{now}}
             AND (
@@ -32,7 +32,7 @@ SELECT
         SELECT COUNT(*)
         FROM {{schema}}.jobs_state r
         WHERE
-            r.job_status_code = 50 /* JobStatusCode.Executing */
+            r.job_status_code = 50 /* JobStatus.Executing */
             -- ix_jobs_state_worker_inflight's filter restated (ck_jobs_state_inflight_leased holds it for every Executing
             -- row), so the count reads the in-flight rows instead of scanning jobs_state.
             AND r.leased_by_worker_id IS NOT NULL
@@ -45,7 +45,7 @@ SELECT
         SELECT COUNT(*)
         FROM {{schema}}.jobs_state r
         WHERE
-            r.job_status_code = 200 /* JobStatusCode.Failed */
+            r.job_status_code = 200 /* JobStatus.Failed */
             AND (
                 @p_namespace_name IS NULL
                 OR r.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -66,7 +66,7 @@ SELECT
         FROM {{schema}}.alerts a
         WHERE
             a.resolved_at_utc IS NULL
-            AND a.alert_severity_code = 40 /* AlertSeverityCode.Critical */
+            AND a.alert_severity_code = 40 /* AlertSeverity.Critical */
             AND (
                 @p_namespace_name IS NULL
                 OR a.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -76,7 +76,7 @@ SELECT
         SELECT COUNT(*)
         FROM {{schema}}.workers w
         WHERE
-            w.worker_status_code = 200 /* WorkerStatusCode.Dead */
+            w.worker_status_code = 200 /* WorkerStatus.Dead */
             AND (
                 @p_namespace_name IS NULL
                 OR w.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -86,7 +86,7 @@ SELECT
         SELECT COUNT(*)
         FROM {{schema}}.workers w
         WHERE
-            w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
+            w.worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */)
             AND w.expires_at_utc < {{now}}
             AND (
                 @p_namespace_name IS NULL
@@ -100,8 +100,8 @@ SELECT
         INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
         WHERE
             st.next_occurrence_at_utc IS NOT NULL
-            AND s.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-            AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+            AND s.schedule_status_code = 10 /* ScheduleStatus.Active */
+            AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
             AND st.next_occurrence_at_utc <= {{now}} + (@p_due_soon_seconds) * 1000
             AND (
                 @p_namespace_name IS NULL
@@ -112,7 +112,7 @@ SELECT
         SELECT COALESCE(SUM(w.max_concurrent_executors), 0)
         FROM {{schema}}.workers w
         WHERE
-            w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
+            w.worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */)
             AND w.expires_at_utc >= {{now}}
             AND (
                 @p_namespace_name IS NULL
@@ -126,11 +126,11 @@ SELECT
         INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
         WHERE
             st.next_occurrence_at_utc IS NOT NULL
-            AND s.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-            AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+            AND s.schedule_status_code = 10 /* ScheduleStatus.Active */
+            AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
             AND st.next_occurrence_at_utc <= {{now}}
             -- A schedule that waits for its own jobs to finish is held back, not behind.
-            AND st.evaluation_status_code <> 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */
+            AND st.evaluation_status_code <> 20 /* ScheduleEvaluationStatus.WaitingForCapacity */
             AND (
                 @p_namespace_name IS NULL
                 OR st.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)

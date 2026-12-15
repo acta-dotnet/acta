@@ -7,7 +7,7 @@ namespace Acta;
 internal sealed class CompiledCalendar
 {
     public readonly string Kind;
-    public readonly CalendarRoleCode Role;
+    public readonly CalendarRole Role;
     public readonly ReadOnlyMemory<byte> CanonicalJson;
     public readonly string ContentHash;
     public readonly IActaCalendar? Calendar;
@@ -15,7 +15,7 @@ internal sealed class CompiledCalendar
 
     public CompiledCalendar(
         string Kind,
-        CalendarRoleCode Role,
+        CalendarRole Role,
         ReadOnlyMemory<byte> CanonicalJson,
         string ContentHash,
         IActaCalendar? Calendar,

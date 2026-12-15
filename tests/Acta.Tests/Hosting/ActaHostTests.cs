@@ -149,7 +149,7 @@ public sealed class ActaHostTests
         // Parent that fans out 3 children and waits for all settles in one RunToCompletionAsync call.
         var parent = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(Namespace, "job-parent-many", JobPayload.None), ct);
         var settled = await host.RunToCompletionAsync(parent, ct: ct);
-        Assert.Equal(JobStatusCode.Succeeded, settled.Status);
+        Assert.Equal(JobStatus.Succeeded, settled.Status);
         Assert.Equal(12, (await host.Jobs.GetResultAsync<TestJobs.ChildEchoResult>(parent, ct)).Doubled);
     }
 

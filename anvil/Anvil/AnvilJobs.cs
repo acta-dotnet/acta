@@ -300,7 +300,7 @@ internal static class StepBodyNote
             var page = await jobs.ListStepsAsync(new ListJobStepsQuery(JobLookup.ById(jobId), Cursor: cursor), ct);
             if (page.Items.FirstOrDefault(s => s.Name == name) is { } found)
             {
-                return found.Status == StepStatusCode.Succeeded;
+                return found.Status == StepStatus.Succeeded;
             }
             cursor = page.NextCursor;
         } while (cursor is not null);

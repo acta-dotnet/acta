@@ -50,7 +50,7 @@ BEGIN TRY
             FROM {{schema}}.jobs_state fr
             WHERE
                 fr.job_id = @p_fence_job_id
-                AND fr.job_status_code = 50 /* JobStatusCode.Executing */
+                AND fr.job_status_code = 50 /* JobStatus.Executing */
                 AND fr.execution_number = @p_fence_execution_number
                 AND fr.leased_by_worker_id = @p_fence_worker_id
         )
@@ -64,7 +64,7 @@ BEGIN TRY
         AND NOT EXISTS (
             SELECT 1
             FROM {{schema}}.jobs_state wr
-            WHERE wr.job_id = @p_walk_root_job_id AND wr.job_status_code = 220 /* JobStatusCode.Cancelled */
+            WHERE wr.job_id = @p_walk_root_job_id AND wr.job_status_code = 220 /* JobStatus.Cancelled */
         )
         THROW 50013, 'ACTA:CANCEL_WALK_ENDED:cancel_job: the walk''s root is no longer cancelled.', 1;
 
@@ -95,7 +95,7 @@ BEGIN TRY
         END;
 
     -- A cancel of a job already cancelled writes nothing, as a repeat raise does not.
-    IF @from_status = 220 /* JobStatusCode.Cancelled */
+    IF @from_status = 220 /* JobStatus.Cancelled */
         BEGIN
 
             SELECT
@@ -110,12 +110,12 @@ BEGIN TRY
 
     IF
         @from_status NOT IN (
-            40 /* JobStatusCode.Idle */,
-            30 /* JobStatusCode.Paused */,
-            20 /* JobStatusCode.Suspended */,
-            10 /* JobStatusCode.Ready */,
-            15 /* JobStatusCode.Blocked */,
-            50 /* JobStatusCode.Executing */
+            40 /* JobStatus.Idle */,
+            30 /* JobStatus.Paused */,
+            20 /* JobStatus.Suspended */,
+            10 /* JobStatus.Ready */,
+            15 /* JobStatus.Blocked */,
+            50 /* JobStatus.Executing */
         )
         BEGIN
 
@@ -135,7 +135,7 @@ BEGIN TRY
 
     UPDATE {{schema}}.jobs_state
     SET
-        job_status_code = 220 /* JobStatusCode.Cancelled */,
+        job_status_code = 220 /* JobStatus.Cancelled */,
         next_run_at_utc = NULL,
         leased_by_worker_id = NULL,
         lease_expires_at_utc = NULL,
@@ -149,16 +149,16 @@ BEGIN TRY
     -- and settles nothing twice.
     UPDATE cp
     SET
-        checkpoint_status_code = 220 /* CheckpointStatusCode.Cancelled */,
+        checkpoint_status_code = 220 /* CheckpointStatus.Cancelled */,
         execution_number = NULL,
         modified_at_utc = @now,
         version = cp.version + 1
     FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
     WHERE
         cp.job_id = @p_job_id
-        AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+        AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
         AND cp.checkpoint_name = 'sys.firing'
-        AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */;
+        AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */;
     SET @settled = @@ROWCOUNT;
 
     -- A charged root releases its schedule's capacity for the envelope settled above, and wakes the schedule when it
@@ -167,11 +167,11 @@ BEGIN TRY
     SET
         outstanding_count = st.outstanding_count - @settled,
         next_evaluation_at_utc = CASE
-            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN @now
+            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN @now
             ELSE st.next_evaluation_at_utc
         END,
         evaluation_status_code = CASE
-            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
+            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
             ELSE st.evaluation_status_code
         END,
         modified_at_utc = @now,
@@ -199,12 +199,12 @@ BEGIN TRY
                 m.lane_id = @lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position;
 
-            IF @head_status IS NULL OR @head_status <> 15 /* JobStatusCode.Blocked */
+            IF @head_status IS NULL OR @head_status <> 15 /* JobStatus.Blocked */
                 BREAK;
 
             -- A restarted member can wait Blocked below a running one, so promote only while no member runs
@@ -216,21 +216,21 @@ BEGIN TRY
                     o.lane_id = @lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
             )
                 BREAK;
 
             UPDATE {{schema}}.jobs_state
             SET
-                job_status_code = 10 /* JobStatusCode.Ready */,
+                job_status_code = 10 /* JobStatus.Ready */,
                 next_run_at_utc = CASE WHEN next_run_at_utc > @now THEN next_run_at_utc ELSE @now END,
                 modified_at_utc = @now,
                 version = version + 1
             WHERE
                 job_id = @head_id
-                AND job_status_code = 15 /* JobStatusCode.Blocked */;
+                AND job_status_code = 15 /* JobStatus.Blocked */;
 
             SET @promoted = @@ROWCOUNT;
         END;
@@ -238,7 +238,7 @@ BEGIN TRY
     -- The attempt's event carries no sentence: the cancel's is on the job's event alone. Its details lead with its
     -- outcome, then the cancel's own: the writer's payload is a compact JSON object, so its members follow the
     -- outcome once its opening brace is dropped. Pure ASCII, so VARCHAR -> VARBINARY is UTF-8.
-    IF @event_recording = 20 /* EventRecordingCode.Audit */ AND @from_status = 50 /* JobStatusCode.Executing */
+    IF @event_recording = 20 /* EventRecording.Audit */ AND @from_status = 50 /* JobStatus.Executing */
         BEGIN
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,
@@ -251,7 +251,7 @@ BEGIN TRY
             VALUES (
                 12 /* EventCode.JobExecutionYielded */, @now, @namespace_id,
                 @worker_id,
-                4 /* EntityCode.Job */, @p_job_id,
+                4 /* EntityKind.Job */, @p_job_id,
                 @definition_id, @tenant_id, @lineage_root_job_id,
                 @execution_number,
                 @p_actor, 1 /* JobPayloadFormat.Json */,
@@ -265,7 +265,7 @@ BEGIN TRY
         END;
 
     -- A caller's own cancel is recorded at every level; one an ancestor's cancel or attempt cascades, only at Audit.
-    IF @event_recording = 20 /* EventRecordingCode.Audit */ OR (@p_fence_job_id IS NULL AND @p_walk_root_job_id IS NULL)
+    IF @event_recording = 20 /* EventRecording.Audit */ OR (@p_fence_job_id IS NULL AND @p_walk_root_job_id IS NULL)
         BEGIN
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,
@@ -276,7 +276,7 @@ BEGIN TRY
             )
             VALUES (
                 8 /* EventCode.JobCancelled */, @now, @namespace_id,
-                4 /* EntityCode.Job */, @p_job_id,
+                4 /* EntityKind.Job */, @p_job_id,
                 @definition_id, @tenant_id, @lineage_root_job_id,
                 @execution_number,
                 @p_event_message, @p_actor, @p_details_format_id, @p_details
@@ -285,7 +285,7 @@ BEGIN TRY
 
     SELECT
         CAST(1 /* ControlAction.Applied */ AS TINYINT) AS action,
-        CAST(220 /* JobStatusCode.Cancelled */ AS TINYINT) AS status,
+        CAST(220 /* JobStatus.Cancelled */ AS TINYINT) AS status,
         @parent_job_id AS parent_job_id,
         @job_ref AS job_ref,
         @version AS version,

@@ -87,15 +87,15 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var answers = await CompleteAsync(workerId, [Plain(child), Plain(head)], ct);
 
-        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatusCode.Succeeded), Answer(answers, child));
-        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatusCode.Succeeded), Answer(answers, head));
+        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatus.Succeeded), Answer(answers, child));
+        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatus.Succeeded), Answer(answers, head));
         Assert.True(answers[head.JobId].LanePromoted);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
         var latchName = RaiseChildLatch.Name(child.JobRef.Value);
         var latch = await Db.From<CheckpointEntity>()
             .Where(c => c.JobId == parent.JobId && c.CheckpointName == latchName)
             .SingleOrDefaultAsync(ct);
-        Assert.Equal(CheckpointStatusCode.Set, latch?.Status);
+        Assert.Equal(CheckpointStatus.Set, latch?.Status);
     }
 
     [Fact(DisplayName = "Two batches that each land a child of a job the other completes both land, with no deadlock")]
@@ -121,7 +121,7 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var answers = (await owning).Concat(await crossing).ToDictionary();
         Assert.All([first, second, firstChild, secondChild], job =>
-            Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatusCode.Succeeded), Answer(answers, job))
+            Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatus.Succeeded), Answer(answers, job))
         );
         foreach (var (parent, child) in new[] { (first, firstChild), (second, secondChild) })
         {
@@ -129,7 +129,7 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
             var latch = await Db.From<CheckpointEntity>()
                 .Where(c => c.JobId == parent.JobId && c.CheckpointName == latchName)
                 .SingleOrDefaultAsync(ct);
-            Assert.Equal(CheckpointStatusCode.Set, latch?.Status);
+            Assert.Equal(CheckpointStatus.Set, latch?.Status);
         }
     }
 
@@ -146,8 +146,8 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var answers = await CompleteAsync(workerId, [Plain(foreign), Plain(terminal)], ct);
 
-        Assert.Equal((CompleteExecutionsAction.NotOwner, (byte?)JobStatusCode.Executing), Answer(answers, foreign));
-        Assert.Equal((CompleteExecutionsAction.AlreadyTerminal, (byte?)JobStatusCode.Succeeded), Answer(answers, terminal));
+        Assert.Equal((CompleteExecutionsAction.NotOwner, (byte?)JobStatus.Executing), Answer(answers, foreign));
+        Assert.Equal((CompleteExecutionsAction.AlreadyTerminal, (byte?)JobStatus.Succeeded), Answer(answers, terminal));
         Assert.Equal(before, (await StateAsync(foreign.JobId, ct), await StateAsync(terminal.JobId, ct)));
     }
 
@@ -222,14 +222,14 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
         var missing = await ExecutingAsync(AddNumbers(), workerId, ct);
         var armed = await ExecutingAsync(AddNumbers(), workerId, ct);
         var fence = new ExecutionFence(armed.JobId, armed.ExecutionNumber, workerId);
-        await Services.GetRequiredService<SignalsOperations>().WaitJobSignalAsync(fence, CheckpointKindCode.Signal, "go", null, null, ct);
+        await Services.GetRequiredService<SignalsOperations>().WaitJobSignalAsync(fence, CheckpointKind.Signal, "go", null, null, ct);
 
         // Only a raise that finds the checkpoint Pending releases a suspended job, so a job must never land Suspended
         // on a checkpoint that is not there: no raise could release it.
         var answers = await CompleteAsync(workerId, [Waiting(missing), Waiting(armed)], ct);
 
-        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatusCode.Ready), Answer(answers, missing));
-        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatusCode.Suspended), Answer(answers, armed));
+        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatus.Ready), Answer(answers, missing));
+        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatus.Suspended), Answer(answers, armed));
         Assert.NotNull((await ReadJobAsync(missing.JobId, ct)).NextRunAtUtc);
     }
 
@@ -276,7 +276,7 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
     // The job's attempt endings.
     private async Task<IReadOnlyList<EventEntity>> AttemptEventsAsync(long jobId, CancellationToken ct) =>
         [
-            .. (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct)).Where(e =>
+            .. (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct)).Where(e =>
                 e.EventCode
                     is EventCode.JobExecutionSucceeded
                         or EventCode.JobExecutionFailed

@@ -148,7 +148,7 @@ internal static class JobPolicyValues
 
     /// <summary>
     /// Enum-typed attribute arguments box as their underlying type: byte for the code-family enums
-    /// (JobPriorityCode / EventRecordingCode / AlertProfileCode), so an `is int` pattern silently
+    /// (JobPriority / EventRecording / AlertProfile), so an `is int` pattern silently
     /// misses them. Read whatever integral the constant carries and narrow to byte.
     /// </summary>
     internal static bool TryGetEnumByte(TypedConstant constant, out byte value)

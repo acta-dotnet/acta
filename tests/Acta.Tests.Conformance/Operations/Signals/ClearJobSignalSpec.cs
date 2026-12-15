@@ -27,7 +27,7 @@ public sealed class ClearJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         var clear = await Jobs.As("Jože Kovač").ClearSignalAsync(enqueued, "review", ct: ct);
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Cancelled, (string?)null), (clear.Action, clear.Status, clear.Reason));
+        Assert.Equal((ControlAction.Applied, JobStatus.Cancelled, (string?)null), (clear.Action, clear.Status, clear.Reason));
         Assert.Empty(await ReadSignalsAsync(enqueued.JobId, ct));
         var evt = await ReadSingleEventAsync(enqueued.JobId, EventCode.JobSignalCleared, ct);
         Assert.Equal("Jože Kovač", evt.Actor);
@@ -45,18 +45,18 @@ public sealed class ClearJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
     {
         var ct = TestContext.Current.CancellationToken;
         var missing = await Jobs.ClearSignalAsync(JobLookup.ByRef(JobRef.New()), "review", ct: ct);
-        Assert.Equal((ControlAction.NotFound, (JobStatusCode?)null), (missing.Action, missing.Status));
+        Assert.Equal((ControlAction.NotFound, (JobStatus?)null), (missing.Action, missing.Status));
 
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-typed", JobPayload.None), ct);
         await Jobs.RaiseSignalAsync(enqueued, "review", new ReviewDecision(true, "kept"), ct);
 
         var live = await Jobs.ClearSignalAsync(enqueued, "review", ct: ct);
-        Assert.Equal((ControlAction.Rejected, JobStatusCode.Ready, "job-not-finished"), (live.Action, live.Status, live.Reason));
+        Assert.Equal((ControlAction.Rejected, JobStatus.Ready, "job-not-finished"), (live.Action, live.Status, live.Reason));
         Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(enqueued, ct: ct)).Action);
         var absent = await Jobs.ClearSignalAsync(enqueued, "other", ct: ct);
-        Assert.Equal((ControlAction.AlreadyInState, JobStatusCode.Cancelled), (absent.Action, absent.Status));
+        Assert.Equal((ControlAction.AlreadyInState, JobStatus.Cancelled), (absent.Action, absent.Status));
         Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
         Assert.Equal(0, await CountEventsAsync(enqueued.JobId, EventCode.JobSignalCleared, ct));
     }
@@ -67,11 +67,11 @@ public sealed class ClearJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
         var ct = TestContext.Current.CancellationToken;
         var slotId = await AlertTestOps.RecurringSlotIdAsync(Services, TestNamespace, "recurring-ping", ct);
         var slot = JobLookup.ById(slotId);
-        Assert.Equal(JobStatusCode.Idle, (await Jobs.RaiseSignalAsync(slot, "go", JobPayload.None, ct: ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await Jobs.RaiseSignalAsync(slot, "go", JobPayload.None, ct: ct)).Status);
 
         var clear = await Jobs.ClearSignalAsync(slot, "go", ct: ct);
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Idle), (clear.Action, clear.Status));
+        Assert.Equal((ControlAction.Applied, JobStatus.Idle), (clear.Action, clear.Status));
         Assert.Empty(await ReadSignalsAsync(slotId, ct));
     }
 

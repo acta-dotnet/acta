@@ -26,7 +26,7 @@ BEGIN
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = p_execution_number
         AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR SHARE;
@@ -54,7 +54,7 @@ BEGIN
         SELECT
             p_job_id,
             p_step_name,
-            100 /* StepStatusCode.Succeeded */,
+            100 /* StepStatus.Succeeded */,
             p_result_format_id,
             p_result,
             NULL::BIGINT,
@@ -67,7 +67,7 @@ BEGIN
             FROM {{schema}}.checkpoints c
             WHERE
                 c.job_id = p_job_id
-                AND c.checkpoint_kind_code = 70 /* CheckpointKindCode.Reset */
+                AND c.checkpoint_kind_code = 70 /* CheckpointKind.Reset */
                 AND c.checkpoint_name = 'sys.reset'
         ), 0)
         ON CONFLICT (job_id, step_name) DO NOTHING
@@ -77,7 +77,7 @@ BEGIN
         -- here too: a reset removes the row, and a later start of the name makes another at the same version.
         UPDATE {{schema}}.steps a
         SET
-            step_status_code = CASE WHEN p_succeeded THEN 100 /* StepStatusCode.Succeeded */ ELSE 200 /* StepStatusCode.Failed */ END,
+            step_status_code = CASE WHEN p_succeeded THEN 100 /* StepStatus.Succeeded */ ELSE 200 /* StepStatus.Failed */ END,
             result_format_id = p_result_format_id,
             result = p_result,
             failure_message = p_failure_message,
@@ -93,7 +93,7 @@ BEGIN
                 FROM {{schema}}.checkpoints c
                 WHERE
                     c.job_id = p_job_id
-                    AND c.checkpoint_kind_code = 70 /* CheckpointKindCode.Reset */
+                    AND c.checkpoint_kind_code = 70 /* CheckpointKind.Reset */
                     AND c.checkpoint_name = 'sys.reset'
             ), 0)
         RETURNING 1 INTO v_updated;

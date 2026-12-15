@@ -187,7 +187,7 @@ public sealed partial class CalendarDefinitionSchemaTests
         void Check(string json)
         {
             var compiledInAnyRole = false;
-            foreach (var role in new[] { CalendarRoleCode.Occurrence, CalendarRoleCode.Availability })
+            foreach (var role in new[] { CalendarRole.Occurrence, CalendarRole.Availability })
             {
                 CompiledCalendar? compiled = null;
                 try
@@ -230,7 +230,7 @@ public sealed partial class CalendarDefinitionSchemaTests
                 {
                     try
                     {
-                        if (role == CalendarRoleCode.Occurrence)
+                        if (role == CalendarRole.Occurrence)
                         {
                             _ = compiled.Calendar!.GetNextOccurrence(new CalendarContext(probeAt, zone));
                         }

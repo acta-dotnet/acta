@@ -15,7 +15,7 @@ internal sealed class FakeNamespaces : ActingFake<FakeNamespaces>, INamespaces
             NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace));
             return Task.FromResult<GetNamespaceResponse?>(
                 jobNamespace == "billing"
-                    ? new GetNamespaceResponse(2, "billing", NamespaceStatusCode.Active, "payments", "billing jobs", "1.6.2+5c0ffee", 3)
+                    ? new GetNamespaceResponse(2, "billing", NamespaceStatus.Active, "payments", "billing jobs", "1.6.2+5c0ffee", 3)
                     : null
             );
         };
@@ -23,8 +23,8 @@ internal sealed class FakeNamespaces : ActingFake<FakeNamespaces>, INamespaces
             Task.FromResult(
                 new ListNamespacesResponse(
                     [
-                        new ListNamespacesItem(1, "sys", NamespaceStatusCode.Active, null, "system", null, 0),
-                        new ListNamespacesItem(2, "billing", NamespaceStatusCode.Active, "payments", "billing jobs", "1.6.2+5c0ffee", 3),
+                        new ListNamespacesItem(1, "sys", NamespaceStatus.Active, null, "system", null, 0),
+                        new ListNamespacesItem(2, "billing", NamespaceStatus.Active, "payments", "billing jobs", "1.6.2+5c0ffee", 3),
                     ],
                     null,
                     false,

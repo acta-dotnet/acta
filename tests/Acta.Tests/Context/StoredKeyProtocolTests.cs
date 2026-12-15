@@ -25,12 +25,12 @@ public sealed class StoredKeyProtocolTests
 
     [Theory]
     [InlineData(
-        AlertKindCode.FinalFailure,
+        AlertKind.FinalFailure,
         EventReason.UnhandledException,
         "auto:job_7f3e2d1c0b0a498786543210fedcba98:final-failure:unhandled-exception"
     )]
-    [InlineData(AlertKindCode.FirstFailure, null, "auto:job_7f3e2d1c0b0a498786543210fedcba98:first-failure:none")]
-    public void An_automatic_alert_key_is_the_jobs_ref_the_kind_and_the_reason(AlertKindCode kind, string? reason, string expected) =>
+    [InlineData(AlertKind.FirstFailure, null, "auto:job_7f3e2d1c0b0a498786543210fedcba98:first-failure:none")]
+    public void An_automatic_alert_key_is_the_jobs_ref_the_kind_and_the_reason(AlertKind kind, string? reason, string expected) =>
         Assert.Equal(expected, AlertsJob.AutomaticKey(Ref, kind, reason));
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class StoredKeyProtocolTests
             null,
         ];
 
-        var longest = Enum.GetValues<AlertKindCode>()
+        var longest = Enum.GetValues<AlertKind>()
             .SelectMany(kind => reasons.Select(reason => AlertsJob.AutomaticKey(Ref, kind, reason)))
             .MaxBy(key => key.Length)!;
 

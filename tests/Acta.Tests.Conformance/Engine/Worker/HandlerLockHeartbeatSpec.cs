@@ -51,7 +51,7 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
 
         LockHolder.Release(TestNamespace);
         await run.WaitAsync(Timeout, ct);
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status);
     }
 
     [Fact(DisplayName = "A lost held lock cancels the attempt within one heartbeat")]
@@ -72,7 +72,7 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
             (
                 await Services
                     .GetRequiredService<LocksOperations>()
-                    .ReleaseLockAsync(NamespaceId, new LockToken(LockKindCode.Lock, LockHolder.LockName, 0, holdToken), ct)
+                    .ReleaseLockAsync(NamespaceId, new LockToken(LockKind.Lock, LockHolder.LockName, 0, holdToken), ct)
             ).Released
         );
 
@@ -84,12 +84,12 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
         // leased to this worker, so the completion CAS matches. The runner submits a retryable
         // attempt-aborted failure and the job re-arms.
         Assert.Equal(RunOnceStatus.Rearmed, await run.WaitAsync(Timeout, ct));
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
         var failed = Assert.Single(events, e => e.EventCode == EventCode.JobExecutionFailed);
         Assert.Equal(EventReason.AttemptAborted, failed.Reason);
-        Assert.Equal(JobStatusCode.Ready.Code, failed.To);
+        Assert.Equal(JobStatus.Ready.Code, failed.To);
 
         // The worker aborted the attempt, the job did not fail, so the projector raises nothing for it.
         await AlertTestOps.RunAlertsJobAsync(Services, TestNamespace, NamespaceId, enqueued.JobId, options: null, drain: null, ct);
@@ -107,7 +107,7 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
     {
         var ns = NamespaceId;
         var row = await Db.From<Acta.LockEntity>()
-            .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Lock && l.Key == LockHolder.LockName)
+            .Where(l => l.NamespaceId == ns && l.Kind == LockKind.Lock && l.Key == LockHolder.LockName)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(row);
         return row!;

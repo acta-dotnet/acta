@@ -47,8 +47,8 @@ public sealed class SuspendNamespaceReachSpec : ActaRuntimeTestBase<ConformanceF
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, ct));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, ct));
 
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(ready.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(retrying.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(ready.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(retrying.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A suspended namespace's system schedules hold, and a resume hands them back to the admitter")]
@@ -61,7 +61,7 @@ public sealed class SuspendNamespaceReachSpec : ActaRuntimeTestBase<ConformanceF
             .Select(d => d.Id)
             .ToList();
         var slots = (await Db.From<JobEntity>().Where(j => definitions.Contains(j.DefinitionId)).ToListAsync(ct))
-            .Where(j => j.Kind == JobKindCode.Permanent)
+            .Where(j => j.Kind == JobKind.Permanent)
             .Select(j => (long?)j.Id)
             .ToList();
         var schedules = (await Db.From<ScheduleEntity>().Where(s => slots.Contains(s.JobId)).ToListAsync(ct)).Select(s => s.Id).ToList();
@@ -74,11 +74,11 @@ public sealed class SuspendNamespaceReachSpec : ActaRuntimeTestBase<ConformanceF
 
         // Alert projection and retention stop with the namespace: no system firing is admitted while it is suspended.
         Assert.Equal(0, (await Runtime.AdmitOnceAsync(TestNamespace, ct)).Admitted);
-        Assert.All(await StatusesAsync(slots, ct), status => Assert.Equal(JobStatusCode.Idle, status));
+        Assert.All(await StatusesAsync(slots, ct), status => Assert.Equal(JobStatus.Idle, status));
 
         await Jobs.Namespaces.ResumeAsync(TestNamespace, ct: ct);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.All(await StatusesAsync(slots, ct), status => Assert.Equal(JobStatusCode.Ready, status));
+        Assert.All(await StatusesAsync(slots, ct), status => Assert.Equal(JobStatus.Ready, status));
     }
 
     [Fact(DisplayName = "A running job's child start into its suspended namespace is admitted, since its parent was")]
@@ -97,9 +97,9 @@ public sealed class SuspendNamespaceReachSpec : ActaRuntimeTestBase<ConformanceF
     private async Task SuspendAsync(CancellationToken ct) =>
         Assert.Equal(ControlAction.Applied, (await Jobs.As("op-1").Namespaces.SuspendAsync(TestNamespace, "hold", ct)).Action);
 
-    private async Task<List<JobStatusCode>> StatusesAsync(List<long?> jobIds, CancellationToken ct)
+    private async Task<List<JobStatus>> StatusesAsync(List<long?> jobIds, CancellationToken ct)
     {
-        var statuses = new List<JobStatusCode>();
+        var statuses = new List<JobStatus>();
         foreach (var id in jobIds)
         {
             statuses.Add((await ReadJobAsync(id!.Value, ct)).Status);

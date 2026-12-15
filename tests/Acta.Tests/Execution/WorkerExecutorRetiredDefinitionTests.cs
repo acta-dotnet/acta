@@ -73,9 +73,9 @@ public sealed class WorkerExecutorRetiredDefinitionTests
     }
 
     [Theory]
-    [InlineData(JobKindCode.Ordinary)]
-    [InlineData(JobKindCode.Permanent)]
-    public async Task A_job_its_handler_fails_after_the_retire_lands_failed_with_the_handlers_reason(JobKindCode kind)
+    [InlineData(JobKind.Ordinary)]
+    [InlineData(JobKind.Permanent)]
+    public async Task A_job_its_handler_fails_after_the_retire_lands_failed_with_the_handlers_reason(JobKind kind)
     {
         var harness = new WorkerExecutorHarness(jobKind: kind);
 
@@ -91,15 +91,15 @@ public sealed class WorkerExecutorRetiredDefinitionTests
         Assert.Equal(RunOnceStatus.Failed, outcome);
         Assert.Equal(EventCode.JobFailed, harness.Completion.EventCode);
         Assert.Equal(
-            JobStatusCode.Failed,
-            kind == JobKindCode.Permanent ? harness.Completion.FinalStatus : (JobStatusCode?)harness.Completion.HandlerStatusCode
+            JobStatus.Failed,
+            kind == JobKind.Permanent ? harness.Completion.FinalStatus : (JobStatus?)harness.Completion.HandlerStatusCode
         );
         Assert.Equal("corrupt payload", harness.Completion.EventMessage);
     }
 
     private static void AssertCancelledByRetirement(BoundCompletion completion)
     {
-        Assert.Equal((byte)JobStatusCode.Cancelled, completion.HandlerStatusCode);
+        Assert.Equal((byte)JobStatus.Cancelled, completion.HandlerStatusCode);
         Assert.Equal(EventReason.DefinitionRetired, completion.Reason);
         Assert.Equal("The job's definition is retired, so the job does not run again.", completion.EventMessage);
         Assert.Null(completion.RescheduleEventCode);

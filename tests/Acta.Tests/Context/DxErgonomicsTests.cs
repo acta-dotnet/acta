@@ -34,7 +34,7 @@ public sealed class DxErgonomicsTests
         await ctx.AlertAsync("Payment delayed", "Gateway took longer than expected.");
 
         var alert = Assert.Single(ctx.Alerts);
-        Assert.Equal(AlertSeverityCode.Warning, alert.Severity);
+        Assert.Equal(AlertSeverity.Warning, alert.Severity);
         Assert.Equal("Payment delayed", alert.Title);
     }
 

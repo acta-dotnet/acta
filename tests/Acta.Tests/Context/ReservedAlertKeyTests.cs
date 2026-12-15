@@ -45,9 +45,9 @@ public sealed class ReservedAlertKeyTests
     }
 
     [Theory]
-    [InlineData(AlertSeverityCode.Unspecified)]
-    [InlineData((AlertSeverityCode)42)]
-    public async Task A_severity_that_is_not_specified_is_refused(AlertSeverityCode severity)
+    [InlineData(AlertSeverity.Unspecified)]
+    [InlineData((AlertSeverity)42)]
+    public async Task A_severity_that_is_not_specified_is_refused(AlertSeverity severity)
     {
         var ctx = new RecordingJobContext();
 

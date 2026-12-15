@@ -41,7 +41,7 @@ public sealed class ExplainJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         Assert.NotNull(data);
         Assert.Equal(jobId, data!.Header.JobId);
-        Assert.Equal(JobStatusCode.Ready, data.Header.Status);
+        Assert.Equal(JobStatus.Ready, data.Header.Status);
         Assert.Equal(TestNamespace, data.Header.JobNamespace);
         Assert.Equal("add-numbers", data.Header.JobName);
         Assert.Null(data.Header.LeasedByWorkerId);
@@ -106,8 +106,8 @@ public sealed class ExplainJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
                 {
                     var (step, checkpoint) =
                         Volatile.Read(ref flips) % 2 == 0
-                            ? ((byte)StepStatusCode.Succeeded, (byte)CheckpointStatusCode.Set)
-                            : ((byte)StepStatusCode.Pending, (byte)CheckpointStatusCode.Pending);
+                            ? ((byte)StepStatus.Succeeded, (byte)CheckpointStatus.Set)
+                            : ((byte)StepStatus.Pending, (byte)CheckpointStatus.Pending);
                     await WriteAsync(
                         [
                             $"UPDATE {Db.Qualify("steps")} SET step_status_code = {step} WHERE job_id = {job.JobId}",
@@ -129,7 +129,7 @@ public sealed class ExplainJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
                 var data = Assert.IsType<ExplainJobRows>(await handler.ReadAsync(job.JobId, ct));
                 var step = Assert.Single(data.Steps).StepStatus;
                 var checkpoint = Assert.Single(data.Checkpoints).CheckpointStatus;
-                Assert.Equal(step == StepStatusCode.Succeeded, checkpoint == CheckpointStatusCode.Set);
+                Assert.Equal(step == StepStatus.Succeeded, checkpoint == CheckpointStatus.Set);
             }
             Assert.True(reads >= 20 && Volatile.Read(ref flips) >= 20, $"{reads} reads and {Volatile.Read(ref flips)} flips in the gate");
         }
@@ -184,13 +184,13 @@ public sealed class ExplainJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FlakyRecoverProbe.Attempts(TestNamespace), 2, ct);
 
         // The restart takes a lower id than the first failure, so a count by id would take in the failures before it.
-        var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job.JobId).ToListAsync(ct);
+        var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == job.JobId).ToListAsync(ct);
         var first = Assert.Single(events, e => e.EventCode == EventCode.JobExecutionFailed && e.ExecutionNumber == 1);
         var restart = Assert.Single(events, e => e.EventCode == EventCode.JobRestarted);
         await StagedEvents.ReverseIdsAsync(Db, [first, restart], [first.CreatedAtUtc, restart.CreatedAtUtc], ct);
 
         var header = (await Services.GetRequiredService<ExplainJobHandler>().ReadAsync(job.JobId, ct))!.Header;
-        Assert.Equal(JobStatusCode.Succeeded, header.Status);
+        Assert.Equal(JobStatus.Succeeded, header.Status);
         Assert.Equal(1, header.FailedExecutions);
     }
 }

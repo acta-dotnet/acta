@@ -47,12 +47,12 @@ internal sealed class CancelJobHandler(
         {
             var released =
                 row is { ParentJobId: { } parentId, JobRef: { } jobRef }
-                && await RaiseChildLatch.Run(signals, jobRef, parentId, JobStatusCode.Cancelled, CancellationToken.None);
+                && await RaiseChildLatch.Run(signals, jobRef, parentId, JobStatus.Cancelled, CancellationToken.None);
             await JobControl.WakeWorkersIfAsync(wakeup, released || row.LanePromoted, CancellationToken.None);
         }
 
         // An already-cancelled job walks too, so cancelling it again resumes a walk a crash cut short.
-        if (row.Status == JobStatusCode.Cancelled)
+        if (row.Status == JobStatus.Cancelled)
         {
             await CancelDescendantsAsync(jobId, ParentCancelled, CancellationToken.None);
         }
@@ -149,7 +149,7 @@ internal sealed class CancelJobHandler(
             if (row is { Action: ControlAction.Applied, JobRef: { } childRef })
             {
                 // A parent the raise released needs a worker as a promoted lane member does.
-                var released = await RaiseChildLatch.Run(signals, childRef, parentJobId, JobStatusCode.Cancelled, ct);
+                var released = await RaiseChildLatch.Run(signals, childRef, parentJobId, JobStatus.Cancelled, ct);
                 promoted |= released || row.LanePromoted;
             }
 
@@ -173,13 +173,13 @@ internal sealed class CancelJobHandler(
 internal sealed class CancelJobRow
 {
     public readonly ControlAction Action;
-    public readonly JobStatusCode? Status;
+    public readonly JobStatus? Status;
     public readonly long? ParentJobId;
     public readonly Guid? JobRef;
     public readonly long? Version;
     public readonly bool LanePromoted;
 
-    public CancelJobRow(ControlAction Action, JobStatusCode? Status, long? ParentJobId, Guid? JobRef, long? Version, bool LanePromoted)
+    public CancelJobRow(ControlAction Action, JobStatus? Status, long? ParentJobId, Guid? JobRef, long? Version, bool LanePromoted)
     {
         this.Action = Action;
         this.Status = Status;

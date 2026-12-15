@@ -13,12 +13,12 @@ public sealed class ClearJobSignalResponse : IJobControlResponse
     public ControlAction Action { get; init; }
 
     /// <summary>The job's status after the call; null when the job was not found.</summary>
-    public JobStatusCode? Status { get; init; }
+    public JobStatus? Status { get; init; }
 
     /// <summary>Why a rejected clear was rejected: job-not-finished or system-job; null otherwise.</summary>
     public string? Reason { get; init; }
 
-    public ClearJobSignalResponse(long JobId, ControlAction Action, JobStatusCode? Status, string? Reason = null)
+    public ClearJobSignalResponse(long JobId, ControlAction Action, JobStatus? Status, string? Reason = null)
     {
         this.JobId = JobId;
         this.Action = Action;

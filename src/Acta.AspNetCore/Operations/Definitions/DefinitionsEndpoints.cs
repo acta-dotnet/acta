@@ -20,7 +20,7 @@ internal static class DefinitionsEndpoints
             static query => new ListDefinitionsQuery(
                 JobNamespace: query.Text("jobNamespace"),
                 NameContains: query.Text("nameContains"),
-                Status: query.Code("status", DefinitionStatusCodeExtensions.FromCode),
+                Status: query.Code("status", DefinitionStatusExtensions.FromCode),
                 PageSize: query.Int("pageSize"),
                 Cursor: query.Text("cursor"),
                 IncludeTotal: query.Bool("includeTotal") ?? false,

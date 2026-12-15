@@ -28,12 +28,12 @@ public class FailureCountSaturationTests
     public void A_failed_firing_at_the_ceiling_returns_the_slot_to_idle_without_climbing(int failureCount, int expected)
     {
         var failed = new ExecutionCompletion(CompletionKind.Failed) { Reason = EventReason.UnhandledException };
-        var slot = Job(failureCount) with { Kind = JobKindCode.Permanent };
+        var slot = Job(failureCount) with { Kind = JobKind.Permanent };
 
         var retry = WorkerFinalizer.PlanFailureRetry(Descriptor(1), slot);
         var command = WorkerFinalizer.BuildCommand(Descriptor(1), slot, failed, retry);
 
-        Assert.Equal(JobStatusCode.Idle, command.FinalStatus);
+        Assert.Equal(JobStatus.Idle, command.FinalStatus);
         Assert.Equal(expected, command.FailureCount);
     }
 
@@ -75,12 +75,12 @@ public class FailureCountSaturationTests
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: maxAttempts,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

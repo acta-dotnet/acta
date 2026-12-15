@@ -17,7 +17,7 @@ internal sealed class GetCalendarPublicationHandler(IDbSession session)
             ct
         );
         return new(
-            rows.FirstOrDefault(row => row.Status == CalendarStatusCode.Published),
+            rows.FirstOrDefault(row => row.Status == CalendarStatus.Published),
             rows.FirstOrDefault(row => row.Version == query.Version)
         );
     }

@@ -26,12 +26,12 @@ public sealed class CountOutboxBacklogSpec : OutboxSpecBase
             TableName,
             DueRow(Unique("claimed")) with
             {
-                StatusCode = (byte)OutboxStatusCode.Claimed,
+                StatusCode = (byte)OutboxStatus.Claimed,
                 ClaimToken = Guid.NewGuid(),
                 ClaimUntilUtc = DateTime.UtcNow.AddMinutes(5),
             }
         );
-        await Fixture.SeedOutboxRowAsync(TableName, DueRow(Unique("stuck"), status: (byte)OutboxStatusCode.Quarantined));
+        await Fixture.SeedOutboxRowAsync(TableName, DueRow(Unique("stuck"), status: (byte)OutboxStatus.Quarantined));
 
         Assert.Equal(2L, await Store.CountBacklogAsync(ct));
     }

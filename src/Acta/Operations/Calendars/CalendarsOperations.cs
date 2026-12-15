@@ -31,7 +31,7 @@ internal sealed class CalendarsOperations(
 
     public Task<SaveCalendarDraftResponse> SaveDraftAsync(
         CalendarLookup calendar,
-        CalendarRoleCode role,
+        CalendarRole role,
         string definition,
         long? expectedLatestVersion = null,
         string? reasonMessage = null,
@@ -55,7 +55,7 @@ internal sealed class CalendarsOperations(
         CalendarLookup calendar,
         long candidateVersion,
         long? expectedCurrentVersion = null,
-        OverdueDecisionCode overdue = OverdueDecisionCode.Refuse,
+        OverdueDecision overdue = OverdueDecision.Refuse,
         string? reasonMessage = null,
         CancellationToken ct = default
     ) =>

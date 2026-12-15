@@ -8,28 +8,28 @@ SELECT
     r.job_status_code AS from_status,
     r.version AS from_version,
     CASE
-        WHEN r.job_status_code = 50 /* JobStatusCode.Executing */ THEN 1
+        WHEN r.job_status_code = 50 /* JobStatus.Executing */ THEN 1
         -- A job past its Strict deadline would be cancelled again at admission, so it is not restarted: a new job is.
-        WHEN j.job_kind_code <> 20 /* JobKindCode.Permanent */ AND EXISTS (
+        WHEN j.job_kind_code <> 20 /* JobKind.Permanent */ AND EXISTS (
             SELECT 1
             FROM {{schema}}.definitions d
             WHERE
                 d.definition_id = j.definition_id
-                AND d.deadline_behavior_code_effective = 10 /* DeadlineBehaviorCode.Strict */
+                AND d.deadline_behavior_code_effective = 10 /* DeadlineBehavior.Strict */
                 AND d.deadline_seconds_effective > 0
                 AND j.created_at_utc + d.deadline_seconds_effective * 1000 <= {{now}}
         ) THEN 1
         -- A slot whose firing is still outstanding is not restarted around it; one with none restarts Idle, for admission.
-        WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ AND EXISTS (
+        WHEN j.job_kind_code = 20 /* JobKind.Permanent */ AND EXISTS (
             SELECT 1
             FROM {{schema}}.checkpoints cp
-            WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+            WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+                AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
         ) THEN 1
         ELSE 0
     END AS rejected,
     CASE
-        WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ THEN 40 /* JobStatusCode.Idle */
+        WHEN j.job_kind_code = 20 /* JobKind.Permanent */ THEN 40 /* JobStatus.Idle */
         WHEN
             r.lane_id IS NOT NULL
             AND EXISTS (
@@ -39,29 +39,29 @@ SELECT
                     o.lane_id = r.lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                     )
                     AND o.job_id <> r.job_id
                     AND (
                         o.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                            50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                            50 /* JobStatus.Executing */
                         )
                         OR (
                             r.job_status_code NOT IN (
-                                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */
+                                10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */
                             )
                             AND o.lane_position < r.lane_position
                         )
                     )
             )
-            THEN 15 /* JobStatusCode.Blocked */
-        ELSE 10 /* JobStatusCode.Ready */
+            THEN 15 /* JobStatus.Blocked */
+        ELSE 10 /* JobStatus.Ready */
     END AS to_status,
     -- A finished charged root runs again as a new firing of its schedule, charged to it again.
     CASE
-        WHEN j.schedule_id IS NOT NULL AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+        WHEN j.schedule_id IS NOT NULL AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
             THEN 1
         ELSE 0
     END AS recharge
@@ -82,8 +82,8 @@ WHERE
         JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
         WHERE
             j.job_id = @p_job_id
-            AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-            AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+            AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+            AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
             AND st.outstanding_count < js.max_outstanding
     );
 
@@ -92,7 +92,7 @@ WHERE
 UPDATE temp._restart_job
 SET rejected = 1
 WHERE
-    from_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+    from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
     AND EXISTS (
         WITH RECURSIVE
             ancestors (job_id, parent_job_id) AS (
@@ -125,8 +125,8 @@ WHERE
         WHERE
             lr.lane_id = r.lane_id
             AND lr.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
             )
     );
 
@@ -148,7 +148,7 @@ SELECT
     19 /* EventCode.JobRestarted */,
     {{now}},
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -171,9 +171,9 @@ WHERE
 DELETE FROM {{schema}}.checkpoints
 WHERE
     job_id = @p_job_id
-    AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
-    AND checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
-    AND (SELECT s.from_status FROM temp._restart_job s) IN (200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+    AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */
+    AND checkpoint_status_code = 150 /* CheckpointStatus.Expired */
+    AND (SELECT s.from_status FROM temp._restart_job s) IN (200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
     AND (SELECT s.rejected FROM temp._restart_job s) = 0
     AND (@p_expected_version IS NULL OR (SELECT s.from_version FROM temp._restart_job s) = @p_expected_version)
     AND checkpoint_name = (
@@ -181,7 +181,7 @@ WHERE
         FROM {{schema}}.events f
         JOIN {{schema}}.jobs_state r ON r.job_id = f.entity_id
         WHERE
-            f.entity_code = 4 /* EntityCode.Job */
+            f.entity_code = 4 /* EntityKind.Job */
             AND f.entity_id = @p_job_id
             AND f.event_code IN (13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
             AND f.execution_number = r.execution_number
@@ -198,7 +198,7 @@ WHERE
 DELETE FROM {{schema}}.steps
 WHERE
     job_id = @p_job_id
-    AND step_status_code = 200 /* StepStatusCode.Failed */
+    AND step_status_code = 200 /* StepStatus.Failed */
     AND (SELECT s.rejected FROM temp._restart_job s) = 0
     AND (@p_expected_version IS NULL OR (SELECT s.from_version FROM temp._restart_job s) = @p_expected_version);
 
@@ -207,7 +207,7 @@ SET
     job_status_code = (SELECT s.to_status FROM temp._restart_job s),
     failure_count = 0,
     next_run_at_utc = CASE
-        WHEN (SELECT s.to_status FROM temp._restart_job s) = 40 /* JobStatusCode.Idle */ THEN NULL
+        WHEN (SELECT s.to_status FROM temp._restart_job s) = 40 /* JobStatus.Idle */ THEN NULL
         ELSE COALESCE(@p_next_run_at_utc, {{now}})
     END,
     leased_by_worker_id = NULL,
@@ -226,7 +226,7 @@ WHERE
 -- parent's next replay waits for this job to land again instead of reading a result the restart cleared.
 UPDATE {{schema}}.checkpoints
 SET
-    checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
+    checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
     value_format_id = 0 /* JobPayloadFormat.None */,
     value = NULL,
     execution_number = NULL,
@@ -236,8 +236,8 @@ WHERE
     (job_id, checkpoint_name) = (
         SELECT j.parent_job_id, 'sys.child.' || replace(j.job_ref, '-', '') FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id
     )
-    AND checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-    AND checkpoint_status_code = 110 /* CheckpointStatusCode.Set */
+    AND checkpoint_kind_code = 50 /* CheckpointKind.Child */
+    AND checkpoint_status_code = 110 /* CheckpointStatus.Set */
     AND EXISTS (
         SELECT 1
         FROM temp._restart_job s
@@ -248,16 +248,16 @@ WHERE
 -- the envelope rows the update moved, which changes() counts.
 UPDATE {{schema}}.checkpoints
 SET
-    checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
+    checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
     execution_number = NULL,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
     job_id = @p_job_id
-    AND checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+    AND checkpoint_kind_code = 60 /* CheckpointKind.Firing */
     AND checkpoint_name = 'sys.firing'
     AND checkpoint_status_code IN (
-        100 /* CheckpointStatusCode.Succeeded */, 200 /* CheckpointStatusCode.Failed */, 220 /* CheckpointStatusCode.Cancelled */
+        100 /* CheckpointStatus.Succeeded */, 200 /* CheckpointStatus.Failed */, 220 /* CheckpointStatus.Cancelled */
     )
     AND EXISTS (
         SELECT 1
@@ -278,18 +278,18 @@ WHERE
 UPDATE {{schema}}.schedules_state
 SET
     next_evaluation_at_utc = {{now}},
-    evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+    evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
     schedule_id IN (SELECT js.schedule_id FROM {{schema}}.schedules js WHERE js.job_id = @p_job_id)
-    AND evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */)
+    AND evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */)
     AND EXISTS (
         SELECT 1
         FROM temp._restart_job s
         WHERE
             s.rejected = 0
-            AND s.to_status = 40 /* JobStatusCode.Idle */
+            AND s.to_status = 40 /* JobStatus.Idle */
             AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
     );
 

@@ -59,12 +59,12 @@ public sealed class SqlServerRaiseAlertLockTests : ActaStorageTestBase<SqlServer
         RaiseAlertCommand.Create(
             TestNamespace,
             null,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             "gap",
             "gap",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             key,
             sourceExecutionNumber: null
         );

@@ -59,9 +59,9 @@ BEGIN TRY
 
     IF
         @from_status IN (
-            100 /* JobStatusCode.Succeeded */,
-            200 /* JobStatusCode.Failed */,
-            220 /* JobStatusCode.Cancelled */
+            100 /* JobStatus.Succeeded */,
+            200 /* JobStatus.Failed */,
+            220 /* JobStatus.Cancelled */
         )
         BEGIN
 
@@ -89,7 +89,7 @@ BEGIN TRY
     )
     VALUES (
         17 /* EventCode.JobReprioritized */, @now, @namespace_id,
-        4 /* EntityCode.Job */, @p_job_id,
+        4 /* EntityKind.Job */, @p_job_id,
         @definition_id, @tenant_id, @lineage_root_job_id,
         @execution_number,
         @p_event_message, @p_actor, @p_details_format_id, @p_details

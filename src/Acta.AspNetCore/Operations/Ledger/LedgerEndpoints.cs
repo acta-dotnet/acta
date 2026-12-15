@@ -29,7 +29,7 @@ internal static class LedgerEndpoints
                     (
                         Query: new ListJobsQuery(
                             JobNamespace: query.Text("jobNamespace"),
-                            Status: query.Code("status", JobStatusCodeExtensions.FromCode),
+                            Status: query.Code("status", JobStatusExtensions.FromCode),
                             JobName: query.Text("jobName"),
                             TenantName: query.Text("tenantName"),
                             CorrelationKey: query.Text("correlationKey"),
@@ -38,7 +38,7 @@ internal static class LedgerEndpoints
                             IncludeTotal: query.Bool("includeTotal") ?? false,
                             Tags: query.Tags(),
                             Finished: query.Bool("finished"),
-                            Kind: query.Code("kind", JobKindCodeExtensions.FromCode),
+                            Kind: query.Code("kind", JobKindExtensions.FromCode),
                             Lane: query.Text("lane")
                         ),
                         Parent: query.Job("parentJobRef")
@@ -84,7 +84,7 @@ internal static class LedgerEndpoints
                             JobNamespace: query.Text("jobNamespace"),
                             EventCode: query.Code("eventCode", EventCodeExtensions.FromCode),
                             TenantName: query.Text("tenantName"),
-                            Entity: query.Code("entity", EntityCodeExtensions.FromCode),
+                            Entity: query.Code("entity", EntityKindExtensions.FromCode),
                             EntityId: query.Long("entityId"),
                             CreatedFromUtc: query.DateTime("createdFromUtc"),
                             CreatedToUtc: query.DateTime("createdToUtc"),

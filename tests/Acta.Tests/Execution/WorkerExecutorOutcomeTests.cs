@@ -23,7 +23,7 @@ public sealed class WorkerExecutorOutcomeTests
         );
 
         Assert.Equal(RunOnceStatus.Failed, outcome);
-        Assert.Equal((byte)JobStatusCode.Failed, harness.Completion.HandlerStatusCode);
+        Assert.Equal((byte)JobStatus.Failed, harness.Completion.HandlerStatusCode);
         Assert.Equal(EventReason.HandlerFailed, harness.Completion.Reason);
         Assert.Equal(EventCode.JobFailed, harness.Completion.EventCode);
     }
@@ -48,7 +48,7 @@ public sealed class WorkerExecutorOutcomeTests
         );
 
         Assert.Equal(RunOnceStatus.Failed, outcome);
-        Assert.Equal((byte)JobStatusCode.Failed, harness.Completion.HandlerStatusCode);
+        Assert.Equal((byte)JobStatus.Failed, harness.Completion.HandlerStatusCode);
         Assert.Equal(EventReason.NonRetryableException, harness.Completion.Reason);
         Assert.Contains("went on after RescheduleAsync", harness.Completion.EventMessage, StringComparison.Ordinal);
     }
@@ -211,7 +211,7 @@ public sealed class WorkerExecutorOutcomeTests
     // wait, and throws again.
     public static TheoryData<Exception> WaitedJobFailures =>
         [
-            new JobFailedException(7, JobRef.New(), JobStatusCode.Failed),
+            new JobFailedException(7, JobRef.New(), JobStatus.Failed),
             new ChildGroupException([]),
             new JobWaitTimeoutException(7, JobRef.New()),
             new JobResultMissingException(7, JobRef.New()),
@@ -276,10 +276,10 @@ public sealed class WorkerExecutorOutcomeTests
     // no more and executes or has succeeded is the job's next attempt, which is the retry itself: this attempt's
     // write landed and lost its answer.
     [Theory]
-    [InlineData(JobStatusCode.Cancelled, true)]
-    [InlineData(JobStatusCode.Executing, false)]
-    [InlineData(JobStatusCode.Succeeded, false)]
-    public async Task A_retry_announced_for_a_job_cancelled_meanwhile_is_taken_back(JobStatusCode rowStatus, bool takenBack)
+    [InlineData(JobStatus.Cancelled, true)]
+    [InlineData(JobStatus.Executing, false)]
+    [InlineData(JobStatus.Succeeded, false)]
+    public async Task A_retry_announced_for_a_job_cancelled_meanwhile_is_taken_back(JobStatus rowStatus, bool takenBack)
     {
         var harness = new WorkerExecutorHarness(
             maxAttempts: 3,
@@ -417,7 +417,7 @@ public sealed class WorkerExecutorOutcomeTests
         var outcome = await harness.RunAsync(
             (_, _) =>
             {
-                harness.OverlayAlertProfile(AlertProfileCode.None);
+                harness.OverlayAlertProfile(AlertProfile.None);
                 return Task.CompletedTask;
             }
         );

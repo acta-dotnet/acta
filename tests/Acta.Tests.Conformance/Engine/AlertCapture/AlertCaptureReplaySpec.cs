@@ -60,7 +60,7 @@ public sealed class AlertCaptureReplaySpec : ActaRuntimeTestBase<ConformanceFixt
         // Fixed, the next pass replays it before reading on, and the record goes.
         await AlertCaptureOps.OverrideChannelAsync(Db, job.JobId, null, ct);
         await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
-        Assert.Equal(AlertKindCode.FinalFailure, Assert.Single(await AlertCaptureOps.AlertsAsync(Services, job.JobId, ct)).Kind);
+        Assert.Equal(AlertKind.FinalFailure, Assert.Single(await AlertCaptureOps.AlertsAsync(Services, job.JobId, ct)).Kind);
         Assert.Equal(0, await CountVariableAsync(projector, AlertTestOps.SkipVariableName(failed.Id), ct));
 
         await AlertCaptureOps.SweepUntilGoneAsync(Services, Db, NamespaceId, job.JobId, ct);
@@ -75,7 +75,7 @@ public sealed class AlertCaptureReplaySpec : ActaRuntimeTestBase<ConformanceFixt
         FlakyRecoverProbe.Reset(TestNamespace, failingAttempts: 1);
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "flaky-recover", JobPayload.None), ct);
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FlakyRecoverProbe.Attempts(TestNamespace), 2, ct);
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
         await AlertCaptureOps.AgeAsync(Db, job.JobId, ct);
         var events = await AlertCaptureOps.JobEventsAsync(Db, job.JobId, ct);
         var failed = Assert.Single(events, e => e.EventCode == EventCode.JobExecutionFailed);
@@ -174,7 +174,7 @@ public sealed class AlertCaptureReplaySpec : ActaRuntimeTestBase<ConformanceFixt
             .UpdateOnlyAsync(() => new EventEntity { DetailsFormatId = JobPayloadFormat.Json.Id, Details = new byte[] { 0xff } }, ct);
         await Db.From<DefinitionEntity>()
             .Where(d => d.Id == failed.DefinitionId)
-            .UpdateOnlyAsync(() => new DefinitionEntity { AlertProfileOverride = AlertProfileCode.None }, ct);
+            .UpdateOnlyAsync(() => new DefinitionEntity { AlertProfileOverride = AlertProfile.None }, ct);
 
         await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
         Assert.Equal(0, await CountVariableAsync(projector, AlertTestOps.SkipVariableName(failed.Id), ct));
@@ -210,7 +210,7 @@ public sealed class AlertCaptureReplaySpec : ActaRuntimeTestBase<ConformanceFixt
         FlakyRecoverProbe.Reset(TestNamespace, failingAttempts: 0);
         var unrelated = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "flaky-recover", JobPayload.None), ct);
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, unrelated, () => FlakyRecoverProbe.Attempts(TestNamespace), 1, ct);
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(unrelated, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(unrelated, ct))?.Status);
         await AlertCaptureOps.AgeAsync(Db, unrelated.JobId, ct);
         await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
 

@@ -56,7 +56,7 @@ public sealed class SchedulePauseFireRaceChaosSpec : ActaRuntimeTestBase<Conform
         Assert.NotNull(due.NextOccurrenceAtUtc);
         Clock.AdvanceTo(due.NextOccurrenceAtUtc!.Value);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         var admitted = await ScheduleAsync(Db, slotId, ct);
 
         // The pause lands while the attempt runs, before the completion settles the firing. An operator who pauses
@@ -73,13 +73,13 @@ public sealed class SchedulePauseFireRaceChaosSpec : ActaRuntimeTestBase<Conform
         Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
 
         var after = await ScheduleAsync(Db, slotId, ct);
-        Assert.Equal(ScheduleStatusCode.Paused, after.Status);
+        Assert.Equal(ScheduleStatus.Paused, after.Status);
         Assert.Null(after.PausedUntilUtc);
         Assert.Null(after.NextEvaluationAtUtc);
 
         // The cursor stays where the admission left it: completion never computes an occurrence.
         Assert.Equal(admitted.NextOccurrenceAtUtc, after.NextOccurrenceAtUtc);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
 
         // And the timeline must not claim an expiry. Nothing expired: an operator paused it.
         var events = await GetEventsByJobId.Run(Services, slotId, ct);

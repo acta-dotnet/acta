@@ -5,14 +5,14 @@ internal sealed class UpdateAlertDeliveryCommand
 {
     public readonly long AlertId;
     public readonly long ExpectedVersion;
-    public readonly AlertDeliveryStatusCode Status;
+    public readonly AlertDeliveryStatus Status;
     public readonly int RetryCount;
     public readonly DateTime? RetryAfterUtc;
 
     public UpdateAlertDeliveryCommand(
         long AlertId,
         long ExpectedVersion,
-        AlertDeliveryStatusCode Status,
+        AlertDeliveryStatus Status,
         int RetryCount,
         DateTime? RetryAfterUtc
     )

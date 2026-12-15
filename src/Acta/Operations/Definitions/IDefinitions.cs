@@ -18,7 +18,7 @@ public interface IDefinitions
 
     /// <summary>
     /// Retire the definition named by <paramref name="jobNamespace"/> and <paramref name="jobName"/>, guarded by
-    /// <paramref name="expectedVersion"/>: it moves to <see cref="DefinitionStatusCode.Retired"/>, enqueue is rejected with
+    /// <paramref name="expectedVersion"/>: it moves to <see cref="DefinitionStatus.Retired"/>, enqueue is rejected with
     /// <see cref="EnqueueRejectionReason.DefinitionRetired"/>, and before the call returns its parked jobs (Ready, Blocked,
     /// Suspended, Paused) are cancelled without their descendants, in passes that each commit. Until a worker's next heartbeat it
     /// can still start one no pass has reached. A running attempt finishes and lands Cancelled. A registration makes the definition

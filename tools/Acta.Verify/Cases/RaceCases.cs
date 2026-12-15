@@ -93,7 +93,7 @@ internal static class RaceCases
                 else
                 {
                     await FaultCaseRunner.WaitAsync(
-                        async () => (await jobs.GetAsync(root, ct))?.Status == JobStatusCode.Suspended,
+                        async () => (await jobs.GetAsync(root, ct))?.Status == JobStatus.Suspended,
                         plan.Deadline(expected.Length, 0, state.DrainRate),
                         ct
                     );
@@ -121,7 +121,7 @@ internal static class RaceCases
                 {
                     await effects.ReleaseAsync(ct);
                     await FaultCaseRunner.WaitAsync(
-                        async () => (await jobs.GetAsync(root, ct))?.Status == JobStatusCode.Suspended,
+                        async () => (await jobs.GetAsync(root, ct))?.Status == JobStatus.Suspended,
                         plan.Deadline(expected.Length, 0, state.DrainRate),
                         ct
                     );
@@ -136,7 +136,7 @@ internal static class RaceCases
             else
             {
                 await FaultCaseRunner.WaitAsync(
-                    async () => (await jobs.GetAsync(root, ct))?.Status == JobStatusCode.Suspended,
+                    async () => (await jobs.GetAsync(root, ct))?.Status == JobStatus.Suspended,
                     plan.Deadline(expected.Length, 0, state.DrainRate),
                     ct
                 );

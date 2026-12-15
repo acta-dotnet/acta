@@ -10,7 +10,7 @@ WHERE
     c.job_id = @p_job_id
     AND c.checkpoint_kind_code = @p_checkpoint_kind_code
     AND c.checkpoint_name = @p_checkpoint_name
-    AND c.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */;
+    AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */;
 
 -- Only the checkpoint the job waits on releases it, so whether it was Pending is captured before the upsert too.
 DROP TABLE IF EXISTS temp._raise_pending;
@@ -22,7 +22,7 @@ WHERE
     c.job_id = @p_job_id
     AND c.checkpoint_kind_code = @p_checkpoint_kind_code
     AND c.checkpoint_name = @p_checkpoint_name
-    AND c.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */;
+    AND c.checkpoint_status_code = 10 /* CheckpointStatus.Pending */;
 
 -- A child latch for an outcome the child no longer holds writes nothing: the child was restarted since, and its
 -- next landing raises the latch itself. A purged child has no row, and its latch is raised.
@@ -41,7 +41,7 @@ CREATE TEMP TABLE _raise_settled AS
 SELECT
     CASE
         WHEN
-            c.checkpoint_status_code = 110 /* CheckpointStatusCode.Set */
+            c.checkpoint_status_code = 110 /* CheckpointStatus.Set */
             AND c.value_format_id = @p_value_format_id
             AND c.value IS @p_value
             THEN 6 /* ControlAction.AlreadyInState */
@@ -52,8 +52,8 @@ WHERE
     c.job_id = @p_job_id
     AND c.checkpoint_kind_code = @p_checkpoint_kind_code
     AND c.checkpoint_name = @p_checkpoint_name
-    AND @p_checkpoint_kind_code <> 50 /* CheckpointKindCode.Child */
-    AND c.checkpoint_status_code IN (110 /* CheckpointStatusCode.Set */, 150 /* CheckpointStatusCode.Expired */);
+    AND @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
+    AND c.checkpoint_status_code IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */);
 
 -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
 DROP TABLE IF EXISTS temp._raise_landing;
@@ -67,8 +67,8 @@ SELECT COALESCE(
     )
     || ' '
     || CASE @p_child_status
-        WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
-        WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
+        WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
+        WHEN 200 /* JobStatus.Failed */ THEN 'failed'
         ELSE 'cancelled'
     END || '.'
 ) AS message;
@@ -81,7 +81,7 @@ SELECT
     @p_job_id,
     @p_checkpoint_kind_code,
     @p_checkpoint_name,
-    110 /* CheckpointStatusCode.Set */,
+    110 /* CheckpointStatus.Set */,
     @p_value_format_id,
     @p_value,
     NULL,
@@ -95,8 +95,8 @@ WHERE
             j.job_id = @p_job_id
             -- A finished job takes no signal, but still a child's latch, which a restart of it reads.
             AND (
-                r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-                OR @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+                r.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+                OR @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
             )
     )
     AND NOT EXISTS (SELECT 1 FROM temp._raise_expired)
@@ -104,7 +104,7 @@ WHERE
     AND NOT EXISTS (SELECT 1 FROM temp._raise_settled)
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE
 SET
-    checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
+    checkpoint_status_code = 110 /* CheckpointStatus.Set */,
     value_format_id = @p_value_format_id,
     value = @p_value,
     execution_number = NULL,
@@ -130,7 +130,7 @@ SELECT
     22 /* EventCode.JobSignalRaised */,
     {{now}},
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -153,8 +153,8 @@ SELECT
                 json_object(
                     'child', 'job_' || replace(@p_child_job_ref, '-', ''),
                     'status', CASE @p_child_status
-                        WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
-                        WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
+                        WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
+                        WHEN 200 /* JobStatus.Failed */ THEN 'failed'
                         ELSE 'cancelled'
                     END
                 )
@@ -166,10 +166,10 @@ JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE
     j.job_id = @p_job_id
     AND (
-        r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-        OR @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+        r.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+        OR @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
     )
-    AND j.event_recording_code = 20 /* EventRecordingCode.Audit */
+    AND j.event_recording_code = 20 /* EventRecording.Audit */
     AND NOT EXISTS (SELECT 1 FROM temp._raise_stale)
     AND NOT EXISTS (SELECT 1 FROM temp._raise_settled);
 
@@ -192,7 +192,7 @@ SELECT
     20 /* EventCode.JobResumed */,
     {{now}},
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -206,20 +206,20 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE
     j.job_id = @p_job_id
-    AND r.job_status_code = 20 /* JobStatusCode.Suspended */
-    AND j.event_recording_code = 20 /* EventRecordingCode.Audit */
+    AND r.job_status_code = 20 /* JobStatus.Suspended */
+    AND j.event_recording_code = 20 /* EventRecording.Audit */
     AND EXISTS (SELECT 1 FROM temp._raise_pending)
     AND NOT EXISTS (SELECT 1 FROM temp._raise_stale);
 
 UPDATE {{schema}}.jobs_state
 SET
-    job_status_code = 10 /* JobStatusCode.Ready */,
+    job_status_code = 10 /* JobStatus.Ready */,
     next_run_at_utc = {{now}},
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
     job_id = @p_job_id
-    AND job_status_code = 20 /* JobStatusCode.Suspended */
+    AND job_status_code = 20 /* JobStatus.Suspended */
     AND EXISTS (SELECT 1 FROM temp._raise_pending)
     AND NOT EXISTS (SELECT 1 FROM temp._raise_stale);
 
@@ -230,8 +230,8 @@ SELECT
         -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it comes.
         WHEN (SELECT s.action FROM temp._raise_settled s) = 6 /* ControlAction.AlreadyInState */ THEN 6 /* ControlAction.AlreadyInState */
         WHEN
-            r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-            AND @p_checkpoint_kind_code <> 50 /* CheckpointKindCode.Child */
+            r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+            AND @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
             THEN 3 /* ControlAction.Rejected */
         WHEN EXISTS (SELECT 1 FROM temp._raise_settled) THEN (SELECT s.action FROM temp._raise_settled s)
         ELSE 1 /* ControlAction.Applied */

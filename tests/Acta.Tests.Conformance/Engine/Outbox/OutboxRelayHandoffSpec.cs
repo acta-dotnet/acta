@@ -34,7 +34,7 @@ public sealed class OutboxRelayHandoffSpec : OutboxRelayIntegrationBase
         Assert.Equal(0, await CountLedgerJobsAsync(idempotencyKey, ct));
         var released = await Fixture.ReadOutboxRowAsync(SourceTable, seed.JobRef);
         Assert.True(released.Exists);
-        Assert.Equal((byte)OutboxStatusCode.Pending, released.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, released.StatusCode);
 
         // Tick 2: the target is healthy -> the reclaimed row is delivered once and deleted.
         target.FailInstead = null;

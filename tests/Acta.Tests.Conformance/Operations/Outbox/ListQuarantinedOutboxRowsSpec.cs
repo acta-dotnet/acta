@@ -31,7 +31,7 @@ public sealed class ListQuarantinedOutboxRowsSpec : OutboxSpecBase
     {
         var ct = TestContext.Current.CancellationToken;
         var stagedAt = new DateTime(2021, 6, 1, 12, 0, 0, DateTimeKind.Utc);
-        var seeded = DueRow(Unique("seeded"), status: (byte)OutboxStatusCode.Quarantined, failureCount: 4) with { CreatedAtUtc = stagedAt };
+        var seeded = DueRow(Unique("seeded"), status: (byte)OutboxStatus.Quarantined, failureCount: 4) with { CreatedAtUtc = stagedAt };
         await Fixture.SeedOutboxRowAsync(TableName, seeded);
         var relayed = await SeedAndQuarantineAsync(Unique("relayed"), "poison payload", ct);
         await Fixture.SeedOutboxRowAsync(TableName, DueRow(Unique("pending")));
@@ -104,7 +104,7 @@ public sealed class ListQuarantinedOutboxRowsSpec : OutboxSpecBase
         var ids = new HashSet<Guid>();
         for (var i = 0; i < count; i++)
         {
-            var row = DueRow(Unique($"stuck-{i}"), status: (byte)OutboxStatusCode.Quarantined, failureCount: 5);
+            var row = DueRow(Unique($"stuck-{i}"), status: (byte)OutboxStatus.Quarantined, failureCount: 5);
             await Fixture.SeedOutboxRowAsync(TableName, row);
             ids.Add(row.JobRef);
         }

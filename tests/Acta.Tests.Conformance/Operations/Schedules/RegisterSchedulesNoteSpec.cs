@@ -31,9 +31,9 @@ public sealed class RegisterSchedulesNoteSpec : ActaStorageTestBase<ConformanceF
     private static SlotSchedule Slot(
         string name,
         DateTime? cursor,
-        MisfireStrategyCode misfire = MisfireStrategyCode.Skip,
+        MisfireStrategy misfire = MisfireStrategy.Skip,
         string? description = null
-    ) => new(name, Cron5, null, misfire, ScheduleExpressionKindCode.Cron, description, cursor);
+    ) => new(name, Cron5, null, misfire, ScheduleExpressionKind.Cron, description, cursor);
 
     private async Task<int> CreateDefinitionAsync(IDbSession db, ISqlDialect dialect, string jobName, CancellationToken ct)
     {
@@ -55,7 +55,7 @@ public sealed class RegisterSchedulesNoteSpec : ActaStorageTestBase<ConformanceF
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Schedules: schedules
         );
         await ScheduleTestOps.RegisterAsync(Services, [definition], ct);
@@ -77,16 +77,7 @@ public sealed class RegisterSchedulesNoteSpec : ActaStorageTestBase<ConformanceF
         var storedForDef = stored.Where(s => s.DefinitionId == defId).ToDictionary(s => s.ScheduleName, s => s, StringComparer.Ordinal);
         var declared = new[]
         {
-            new ScheduleDescriptor(
-                jobName,
-                "only",
-                Cron5,
-                null,
-                MisfireStrategyCode.Skip,
-                ScheduleExpressionKindCode.Cron,
-                description,
-                []
-            ),
+            new ScheduleDescriptor(jobName, "only", Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, description, []),
         };
         await RegisterAsync(
             db,
@@ -123,12 +114,12 @@ public sealed class RegisterSchedulesNoteSpec : ActaStorageTestBase<ConformanceF
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

@@ -55,11 +55,11 @@ public sealed class WorkerRuntimeHostStartupTests
             Assert.NotNull(extra);
             Assert.Equal(0, extra!.WorkersWhenItRan);
             Assert.True(await CountAsync(connectionString, "definitions", ct) > 0, "startup registered no definitions.");
-            Assert.Equal(WorkerStatusCode.Active, await WorkerStatusAsync(connectionString, ct));
+            Assert.Equal(WorkerStatus.Active, await WorkerStatusAsync(connectionString, ct));
 
             await host.StopAsync(ct);
 
-            Assert.Equal(WorkerStatusCode.Stopped, await WorkerStatusAsync(connectionString, ct));
+            Assert.Equal(WorkerStatus.Stopped, await WorkerStatusAsync(connectionString, ct));
         }
         finally
         {
@@ -99,7 +99,7 @@ public sealed class WorkerRuntimeHostStartupTests
             await provider.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, dryRun: false, ct);
             await host.StartAsync(ct);
 
-            Assert.Equal(WorkerStatusCode.Active, await WorkerStatusAsync(connectionString, ct));
+            Assert.Equal(WorkerStatus.Active, await WorkerStatusAsync(connectionString, ct));
             await host.StopAsync(ct);
         }
         finally
@@ -186,7 +186,7 @@ public sealed class WorkerRuntimeHostStartupTests
         return Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
-    private static async Task<WorkerStatusCode> WorkerStatusAsync(string connectionString, CancellationToken ct)
+    private static async Task<WorkerStatus> WorkerStatusAsync(string connectionString, CancellationToken ct)
     {
         await using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync(ct);
@@ -197,6 +197,6 @@ public sealed class WorkerRuntimeHostStartupTests
         command.Parameters.AddWithValue("@namespace", WorkerNamespace);
         var status = await command.ExecuteScalarAsync(ct);
         Assert.NotNull(status);
-        return (WorkerStatusCode)Convert.ToByte(status, CultureInfo.InvariantCulture);
+        return (WorkerStatus)Convert.ToByte(status, CultureInfo.InvariantCulture);
     }
 }

@@ -65,14 +65,14 @@ public sealed class GetJobStepStateSpec : ActaRuntimeTestBase<ConformanceFixture
 
         Assert.Equal(0, state.ResetCount);
         Assert.Equal(["done-typed", "done-void", "failed-step", "still-pending"], byName.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal(StepStatusCode.Succeeded, byName["done-typed"].Status);
+        Assert.Equal(StepStatus.Succeeded, byName["done-typed"].Status);
         Assert.Equal(JobPayloadFormat.Json.Id, byName["done-typed"].ResultFormatId);
         Assert.Equal("\"ok\"", Encoding.UTF8.GetString(byName["done-typed"].Result!));
-        Assert.Equal(StepStatusCode.Succeeded, byName["done-void"].Status);
+        Assert.Equal(StepStatus.Succeeded, byName["done-void"].Status);
         Assert.Equal((byte)0, byName["done-void"].ResultFormatId);
         Assert.Null(byName["done-void"].Result);
-        Assert.Equal(StepStatusCode.Pending, byName["still-pending"].Status);
-        Assert.Equal(StepStatusCode.Failed, byName["failed-step"].Status);
+        Assert.Equal(StepStatus.Pending, byName["still-pending"].Status);
+        Assert.Equal(StepStatus.Failed, byName["failed-step"].Status);
         Assert.Null(byName["failed-step"].Result);
     }
 

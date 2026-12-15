@@ -60,7 +60,7 @@ public sealed class ScheduleDueWalkTests
         ["cron in a fold whose winter is the shifted time"] = Cron("*/20 * * * *", "Europe/Dublin"),
         ["cron weekly"] = Cron("0 6 * * 1", Ljubljana),
         ["cron that ends"] = new(
-            new ScheduleTiming("*/5 * * * *", ScheduleExpressionKindCode.Cron, "UTC", null, EndBeforeUtc: Utc(2027, 3, 28, 1)),
+            new ScheduleTiming("*/5 * * * *", ScheduleExpressionKind.Cron, "UTC", null, EndBeforeUtc: Utc(2027, 3, 28, 1)),
             null,
             null
         ),
@@ -73,15 +73,15 @@ public sealed class ScheduleDueWalkTests
             """{"kind":"explicit-instants","instants":["2027-01-04T10:00:00Z","2027-01-05T10:00:00Z","2027-03-28T01:30:00Z","2027-11-07T06:00:00Z"]}""",
             "UTC"
         ),
-        ["cron within office hours"] = Available("*/10 * * * *", ScheduleExpressionKindCode.Cron, OfficeHours, Ljubljana),
-        ["interval within office hours"] = Available("PT25M", ScheduleExpressionKindCode.Interval, OfficeHours, Ljubljana, Utc(2027, 1, 1)),
+        ["cron within office hours"] = Available("*/10 * * * *", ScheduleExpressionKind.Cron, OfficeHours, Ljubljana),
+        ["interval within office hours"] = Available("PT25M", ScheduleExpressionKind.Interval, OfficeHours, Ljubljana, Utc(2027, 1, 1)),
         ["calendar within weekend nights"] = new(
-            new ScheduleTiming("daily", ScheduleExpressionKindCode.Calendar, NewYork, null, AvailabilityCalendarName: "nights"),
+            new ScheduleTiming("daily", ScheduleExpressionKind.Calendar, NewYork, null, AvailabilityCalendarName: "nights"),
             Occurrence("""{"kind":"daily-local-time","times":["00:30","01:30","03:45","12:00"]}"""),
             Availability(Nights)
         ),
-        ["interval anchored"] = new(new ScheduleTiming("PT7M", ScheduleExpressionKindCode.Interval, null, Utc(2027, 1, 1)), null, null),
-        ["interval unanchored"] = new(new ScheduleTiming("PT1H", ScheduleExpressionKindCode.Interval, null, null), null, null),
+        ["interval anchored"] = new(new ScheduleTiming("PT7M", ScheduleExpressionKind.Interval, null, Utc(2027, 1, 1)), null, null),
+        ["interval unanchored"] = new(new ScheduleTiming("PT1H", ScheduleExpressionKind.Interval, null, null), null, null),
     };
 
     [Theory]
@@ -110,7 +110,7 @@ public sealed class ScheduleDueWalkTests
                 // With no steps the search answers alone, which a backlog short of DueSteps would never ask of it.
                 var searched = ScheduleEvaluator.LatestDue(source, from, now, dueSteps: 0);
                 Assert.True(due == searched, $"{context}: searched {searched.Latest:O} after {searched.Before:O}, stepped {due.Latest:O}");
-                if (source.Timing.ExpressionKind != ScheduleExpressionKindCode.Interval || source.Availability is not null)
+                if (source.Timing.ExpressionKind != ScheduleExpressionKind.Interval || source.Availability is not null)
                 {
                     Assert.True(previous == due.Before, $"{context}: before {due.Before:O}, expected {previous:O}");
                 }
@@ -119,23 +119,17 @@ public sealed class ScheduleDueWalkTests
                 var skipped = previous is null ? ((DateTime?)null, (DateTime?)null) : (from, previous);
                 AssertEvaluation(
                     context,
-                    Evaluate(source, MisfireStrategyCode.CatchUpOnce, from, now),
+                    Evaluate(source, MisfireStrategy.CatchUpOnce, from, now),
                     (from, latest),
                     (null, null),
                     following
                 );
-                AssertEvaluation(
-                    context,
-                    Evaluate(source, MisfireStrategyCode.CatchUpLatest, from, now),
-                    (latest, latest),
-                    skipped,
-                    following
-                );
+                AssertEvaluation(context, Evaluate(source, MisfireStrategy.CatchUpLatest, from, now), (latest, latest), skipped, following);
                 // Within the grace the latest occurrence fires and the earlier ones are skipped; past it, all are.
                 var onTime = latest >= now - ScheduleEvaluator.MisfireGrace;
                 AssertEvaluation(
                     context,
-                    Evaluate(source, MisfireStrategyCode.Skip, from, now),
+                    Evaluate(source, MisfireStrategy.Skip, from, now),
                     onTime ? (latest, latest) : null,
                     onTime ? skipped : (from, latest),
                     following
@@ -158,15 +152,15 @@ public sealed class ScheduleDueWalkTests
         var following = latest.AddSeconds(1);
 
         Assert.Equal((latest, (DateTime?)previous), ScheduleEvaluator.LatestDue(source, from, now));
-        AssertEvaluation("once", Evaluate(source, MisfireStrategyCode.CatchUpOnce, from, now), (from, latest), (null, null), following);
+        AssertEvaluation("once", Evaluate(source, MisfireStrategy.CatchUpOnce, from, now), (from, latest), (null, null), following);
         AssertEvaluation(
             "latest",
-            Evaluate(source, MisfireStrategyCode.CatchUpLatest, from, now),
+            Evaluate(source, MisfireStrategy.CatchUpLatest, from, now),
             (latest, latest),
             (from, previous),
             following
         );
-        AssertEvaluation("skip", Evaluate(source, MisfireStrategyCode.Skip, from, now), (latest, latest), (from, previous), following);
+        AssertEvaluation("skip", Evaluate(source, MisfireStrategy.Skip, from, now), (latest, latest), (from, previous), following);
     }
 
     // Registration anchors every interval, so only the search is held to an unanchored one: it must stay on the
@@ -174,7 +168,7 @@ public sealed class ScheduleDueWalkTests
     [Fact]
     public void An_unanchored_interval_within_availability_is_searched_on_the_cursors_grid()
     {
-        var source = Available("PT25M", ScheduleExpressionKindCode.Interval, OfficeHours, Ljubljana);
+        var source = Available("PT25M", ScheduleExpressionKind.Interval, OfficeHours, Ljubljana);
         var from = Assert.IsType<DateTime>(NextOccurrenceCalculator.Next(source, Utc(2027, 1, 4, 5)));
         var latest = ReferenceLatestDue(source, from, from.AddDays(9));
 
@@ -209,7 +203,7 @@ public sealed class ScheduleDueWalkTests
         var source = Cron("0 0 * * *", "Pacific/Apia");
         var cursor = new DateTime(2011, 12, 31, 10, 0, 0, DateTimeKind.Utc);
 
-        var e = Evaluate(source, MisfireStrategyCode.CatchUpAll, cursor, cursor.AddHours(1));
+        var e = Evaluate(source, MisfireStrategy.CatchUpAll, cursor, cursor.AddHours(1));
 
         Assert.True(e.Error is not null || e.NextOccurrenceAtUtc > cursor, $"The cursor stayed at {e.NextOccurrenceAtUtc:O}.");
         Assert.Equal(e.Error is null, e.Admit is not null);
@@ -238,7 +232,7 @@ public sealed class ScheduleDueWalkTests
     {
         var everySecond = new EverySecond();
         var source = new ScheduleSource(
-            new ScheduleTiming("every-second", ScheduleExpressionKindCode.Calendar, "UTC", null),
+            new ScheduleTiming("every-second", ScheduleExpressionKind.Calendar, "UTC", null),
             everySecond,
             null
         );
@@ -297,11 +291,11 @@ public sealed class ScheduleDueWalkTests
         Assert.True(following == e.NextOccurrenceAtUtc, $"{context}: next {e.NextOccurrenceAtUtc:O}, expected {following:O}");
     }
 
-    private static ScheduleEvaluation Evaluate(ScheduleSource source, MisfireStrategyCode misfire, DateTime from, DateTime now) =>
+    private static ScheduleEvaluation Evaluate(ScheduleSource source, MisfireStrategy misfire, DateTime from, DateTime now) =>
         ScheduleEvaluator.Evaluate(
             source,
-            new SchedulePolicy(misfire, null, ScheduleExpireActionCode.Unspecified),
-            new ScheduleCursor(from, ScheduleStatusCode.Active, null),
+            new SchedulePolicy(misfire, null, ScheduleExpireAction.Unspecified),
+            new ScheduleCursor(from, ScheduleStatus.Active, null),
             AdmissionCapacity.Available,
             now
         );
@@ -310,7 +304,7 @@ public sealed class ScheduleDueWalkTests
     private static DateTime ReferenceLatestDue(ScheduleSource source, DateTime fromUtc, DateTime nowUtc)
     {
         var timing = source.Timing;
-        if (timing.ExpressionKind == ScheduleExpressionKindCode.Interval && source.Availability is null)
+        if (timing.ExpressionKind == ScheduleExpressionKind.Interval && source.Availability is null)
         {
             var interval = NextOccurrenceCalculator.ParseInterval(timing.Expression);
             var anchor = DateTime.SpecifyKind(timing.IntervalAnchorAtUtc ?? fromUtc, DateTimeKind.Utc);
@@ -333,7 +327,7 @@ public sealed class ScheduleDueWalkTests
     /// <summary>The occurrence before the latest as the evaluator found it before, by a second walk from the cursor.</summary>
     private static DateTime ReferencePreviousDue(ScheduleSource source, DateTime fromUtc, DateTime latestUtc)
     {
-        if (source.Timing.ExpressionKind == ScheduleExpressionKindCode.Interval && source.Availability is null)
+        if (source.Timing.ExpressionKind == ScheduleExpressionKind.Interval && source.Availability is null)
         {
             return latestUtc - NextOccurrenceCalculator.ParseInterval(source.Timing.Expression);
         }
@@ -358,21 +352,21 @@ public sealed class ScheduleDueWalkTests
     }
 
     private static ScheduleSource Cron(string expression, string zone) =>
-        new(new ScheduleTiming(expression, ScheduleExpressionKindCode.Cron, zone, null), null, null);
+        new(new ScheduleTiming(expression, ScheduleExpressionKind.Cron, zone, null), null, null);
 
     private static ScheduleSource Calendar(string json, string zone) =>
-        new(new ScheduleTiming("calendar", ScheduleExpressionKindCode.Calendar, zone, null), Occurrence(json), null);
+        new(new ScheduleTiming("calendar", ScheduleExpressionKind.Calendar, zone, null), Occurrence(json), null);
 
     private static ScheduleSource Available(
         string expression,
-        ScheduleExpressionKindCode kind,
+        ScheduleExpressionKind kind,
         string availability,
         string zone,
         DateTime? anchor = null
     ) => new(new ScheduleTiming(expression, kind, zone, anchor, AvailabilityCalendarName: "office"), null, Availability(availability));
 
-    private static IActaCalendar Occurrence(string json) => CalendarDefinition.Compile(CalendarRoleCode.Occurrence, json).Calendar!;
+    private static IActaCalendar Occurrence(string json) => CalendarDefinition.Compile(CalendarRole.Occurrence, json).Calendar!;
 
     private static IActaAvailabilityCalendar Availability(string json) =>
-        CalendarDefinition.Compile(CalendarRoleCode.Availability, json).Availability!;
+        CalendarDefinition.Compile(CalendarRole.Availability, json).Availability!;
 }

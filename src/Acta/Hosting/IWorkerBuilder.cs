@@ -81,9 +81,9 @@ public sealed class ScheduleOptions
     public string? TimeZoneId { get; set; } = "UTC";
 
     /// <summary>
-    /// How missed occurrences after downtime or a pause are handled. Defaults to <see cref="MisfireStrategyCode.Skip"/>.
+    /// How missed occurrences after downtime or a pause are handled. Defaults to <see cref="MisfireStrategy.Skip"/>.
     /// </summary>
-    public MisfireStrategyCode MisfireStrategy { get; set; } = MisfireStrategyCode.Skip;
+    public MisfireStrategy MisfireStrategy { get; set; } = MisfireStrategy.Skip;
 
     /// <summary>
     /// Maximum unsettled root jobs this schedule may hold at once. Defaults to 1; permanent delivery allows only 1.
@@ -92,9 +92,9 @@ public sealed class ScheduleOptions
 
     /// <summary>
     /// What admission does when <see cref="MaxOutstanding"/> is already occupied. Defaults to
-    /// <see cref="ScheduleFullBehaviorCode.Wait"/>.
+    /// <see cref="ScheduleFullBehavior.Wait"/>.
     /// </summary>
-    public ScheduleFullBehaviorCode FullBehavior { get; set; } = ScheduleFullBehaviorCode.Wait;
+    public ScheduleFullBehavior FullBehavior { get; set; } = ScheduleFullBehavior.Wait;
 
     /// <summary>
     /// Optional age past a nominal occurrence after which admission drops it instead of running it late. Must be a
@@ -103,10 +103,10 @@ public sealed class ScheduleOptions
     public TimeSpan? ExpireAfter { get; set; }
 
     /// <summary>
-    /// What follows an expired occurrence: <see cref="ScheduleExpireActionCode.Continue"/> or
-    /// <see cref="ScheduleExpireActionCode.Pause"/>. Required when <see cref="ExpireAfter"/> is set.
+    /// What follows an expired occurrence: <see cref="ScheduleExpireAction.Continue"/> or
+    /// <see cref="ScheduleExpireAction.Pause"/>. Required when <see cref="ExpireAfter"/> is set.
     /// </summary>
-    public ScheduleExpireActionCode ExpireAction { get; set; } = ScheduleExpireActionCode.Unspecified;
+    public ScheduleExpireAction ExpireAction { get; set; } = ScheduleExpireAction.Unspecified;
 
     /// <summary>
     /// Optional availability calendar name gating when occurrences may fire. Null means always available.
@@ -143,9 +143,9 @@ public sealed class AlertChannelOptions
 {
     /// <summary>
     /// Delivery-side severity floor: alerts below this severity are not delivered to the channel.
-    /// Default <see cref="AlertSeverityCode.Info"/> delivers everything.
+    /// Default <see cref="AlertSeverity.Info"/> delivers everything.
     /// </summary>
-    public AlertSeverityCode MinSeverity { get; set; } = AlertSeverityCode.Info;
+    public AlertSeverity MinSeverity { get; set; } = AlertSeverity.Info;
 
     /// <summary>
     /// Whether the channel delivers. A disabled channel stays declared, so the jobs that name it still deploy, and its alerts are suppressed. Default true.

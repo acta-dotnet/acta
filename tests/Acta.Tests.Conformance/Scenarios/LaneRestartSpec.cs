@@ -31,22 +31,22 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var waiting = await Jobs.EnqueueAsync(Step("orders", "c"), ct);
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(head.JobId, ct));
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(head.JobId, ct));
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(head.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(head.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
 
         var restarted = await Jobs.RestartAsync(head, "run it again", ct: ct);
 
         Assert.Equal(ControlAction.Applied, restarted.Action);
-        Assert.Equal(JobStatusCode.Blocked, restarted.Status);
+        Assert.Equal(JobStatus.Blocked, restarted.Status);
         var detail = (await Jobs.GetAsync(head, ct))!;
         Assert.Equal(0, detail.FailureCount);
         Assert.Equal(next.JobRef, detail.BlockedBehindJobRef);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(next.JobId, ct));
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(head.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(head.JobId, ct)).Status);
         var follower = (await Jobs.GetAsync(waiting, ct))!;
-        Assert.Equal(JobStatusCode.Blocked, follower.Status);
+        Assert.Equal(JobStatus.Blocked, follower.Status);
         Assert.Equal(head.JobRef, follower.BlockedBehindJobRef);
     }
 
@@ -62,8 +62,8 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var restartedDone = await Jobs.RestartAsync(done, ct: ct);
         var restartedCancelled = await Jobs.RestartAsync(cancelled, ct: ct);
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Ready), (restartedDone.Action, restartedDone.Status));
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Ready), (restartedCancelled.Action, restartedCancelled.Status));
+        Assert.Equal((ControlAction.Applied, JobStatus.Ready), (restartedDone.Action, restartedDone.Status));
+        Assert.Equal((ControlAction.Applied, JobStatus.Ready), (restartedCancelled.Action, restartedCancelled.Status));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(done.JobId, ct));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(cancelled.JobId, ct));
     }
@@ -80,7 +80,7 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             var waiting = await Jobs.EnqueueAsync(Step(lane, $"waiting-{round}"), ct);
             Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(failed.JobId, ct));
             Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(failed.JobId, ct));
-            Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(failed.JobId, ct)).Status);
+            Assert.Equal(JobStatus.Failed, (await ReadJobAsync(failed.JobId, ct)).Status);
             var complete = await StartedAsync(head, ct);
 
             var completion = complete();
@@ -89,9 +89,9 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
             Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
             Assert.Equal(ControlAction.Applied, (await restart).Action);
-            JobStatusCode[] statuses = [(await ReadJobAsync(failed.JobId, ct)).Status, (await ReadJobAsync(waiting.JobId, ct)).Status];
-            Assert.Single(statuses, s => s == JobStatusCode.Ready);
-            Assert.Single(statuses, s => s == JobStatusCode.Blocked);
+            JobStatus[] statuses = [(await ReadJobAsync(failed.JobId, ct)).Status, (await ReadJobAsync(waiting.JobId, ct)).Status];
+            Assert.Single(statuses, s => s == JobStatus.Ready);
+            Assert.Single(statuses, s => s == JobStatus.Blocked);
         }
     }
 
@@ -126,14 +126,14 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         var restarted = await Jobs.RestartAsync(child, ct: ct);
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Ready), (restarted.Action, restarted.Status));
+        Assert.Equal((ControlAction.Applied, JobStatus.Ready), (restarted.Action, restarted.Status));
         Assert.Equal(parent.JobRef, (await Jobs.GetAsync(child, ct))!.ParentJobRef);
         var rejected = await Assert.ThrowsAsync<EnqueueRejectedException>(async () =>
             await Jobs.EnqueueAsync(Step("orders", "gc") with { ParentJobId = child.JobId }, ct)
         );
         Assert.Equal(EnqueueRejectionReason.AncestorLane, rejected.Reason);
         var elsewhere = await Jobs.EnqueueAsync(Step("billing", "gc2") with { ParentJobId = child.JobId }, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(elsewhere.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(elsewhere.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A finished job with an unfinished descendant in its lane is not restarted")]
@@ -145,15 +145,15 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(ancestor.JobId, ct));
         var head = await Jobs.EnqueueAsync(Step("orders", "x"), ct);
         var descendant = await Jobs.EnqueueAsync(Step("orders", "d") with { ParentJobId = middle.JobId }, ct);
-        Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(descendant.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await ReadJobAsync(descendant.JobId, ct)).Status);
         var finished = (await Jobs.GetAsync(ancestor, ct))!;
 
         var restarted = await Jobs.RestartAsync(ancestor, ct: ct);
 
-        Assert.Equal((ControlAction.Rejected, JobStatusCode.Succeeded), (restarted.Action, restarted.Status));
+        Assert.Equal((ControlAction.Rejected, JobStatus.Succeeded), (restarted.Action, restarted.Status));
         Assert.Equal(finished.Version, (await Jobs.GetAsync(ancestor, ct))!.Version);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(head.JobId, ct));
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(descendant.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(descendant.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A finished job with an unfinished ancestor in its lane is not restarted")]
@@ -169,8 +169,8 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         var restarted = await Jobs.RestartAsync(descendant, ct: ct);
 
-        Assert.Equal((ControlAction.Rejected, JobStatusCode.Succeeded), (restarted.Action, restarted.Status));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(descendant.JobId, ct)).Status);
+        Assert.Equal((ControlAction.Rejected, JobStatus.Succeeded), (restarted.Action, restarted.Status));
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(descendant.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "Pausing the running member hands the lane to an older restarted job at once")]
@@ -182,9 +182,9 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         var paused = await Jobs.PauseAsync(restarted.Head, ct: ct);
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Paused), (paused.Action, paused.Status));
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(restarted.Older.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(follower.JobId, ct)).Status);
+        Assert.Equal((ControlAction.Applied, JobStatus.Paused), (paused.Action, paused.Status));
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(restarted.Older.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await ReadJobAsync(follower.JobId, ct)).Status);
         Assert.Equal(0, await LaneRepairedEventsAsync(ct));
     }
 
@@ -202,8 +202,8 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(restarted.Head.JobId, ct));
 
-        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(restarted.Head.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(restarted.Older.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Paused, (await ReadJobAsync(restarted.Head.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(restarted.Older.JobId, ct)).Status);
         Assert.Equal(0, await LaneRepairedEventsAsync(ct));
     }
 
@@ -216,7 +216,7 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(head, ct: ct)).Action);
 
-        Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(follower.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await ReadJobAsync(follower.JobId, ct)).Status);
     }
 
     // An older job fails in the lane, the given head becomes the lane's running member, and the older job
@@ -230,11 +230,11 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var older = await DoomedAsync(lane, ct);
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(older.JobId, ct));
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(older.JobId, ct));
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(older.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(older.JobId, ct)).Status);
         var running = await Jobs.EnqueueAsync(head, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(running.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(running.JobId, ct)).Status);
         var restarted = await Jobs.RestartAsync(older, ct: ct);
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Blocked), (restarted.Action, restarted.Status));
+        Assert.Equal((ControlAction.Applied, JobStatus.Blocked), (restarted.Action, restarted.Status));
         return (older, running);
     }
 

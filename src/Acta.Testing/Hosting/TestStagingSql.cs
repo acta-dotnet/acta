@@ -10,9 +10,9 @@ namespace Acta.Testing;
 /// </summary>
 internal static class TestStagingSql
 {
-    internal readonly struct PendingCheckpoint(CheckpointKindCode kind, string checkpointName, DateTime? dueAtUtc)
+    internal readonly struct PendingCheckpoint(CheckpointKind kind, string checkpointName, DateTime? dueAtUtc)
     {
-        public readonly CheckpointKindCode Kind = kind;
+        public readonly CheckpointKind Kind = kind;
         public readonly string CheckpointName = checkpointName;
         public readonly DateTime? DueAtUtc = dueAtUtc;
     }
@@ -24,7 +24,7 @@ internal static class TestStagingSql
             (cmd, dialect) =>
             {
                 cmd.Add(dialect, ActaSchema.JobState.NamespaceId, namespaceId);
-                cmd.Add(dialect, ActaSchema.JobState.JobStatusCode, JobStatusCode.Ready);
+                cmd.Add(dialect, ActaSchema.JobState.JobStatus, JobStatus.Ready);
                 cmd.Add(dialect, ActaSchema.JobState.NextRunAtUtc, now);
             },
             ct
@@ -57,7 +57,7 @@ internal static class TestStagingSql
     public static Task<int> SetCheckpointDueAsync(
         IDbSession db,
         long jobId,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string checkpointName,
         DateTime dueAtUtc,
         CancellationToken ct
@@ -95,8 +95,8 @@ internal static class TestStagingSql
             (cmd, dialect) =>
             {
                 cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
-                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKindCode, CheckpointKindCode.Timer);
-                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatusCode, CheckpointStatusCode.Pending);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKind, CheckpointKind.Timer);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatus, CheckpointStatus.Pending);
             },
             ReadPendingCheckpoint,
             ct
@@ -109,9 +109,9 @@ internal static class TestStagingSql
             (cmd, dialect) =>
             {
                 cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
-                cmd.Parameters.Add(dialect.CreateParameter(new DbParameterSpec("p_kind_signal", CheckpointKindCode.Signal, DbKind.Byte)));
-                cmd.Parameters.Add(dialect.CreateParameter(new DbParameterSpec("p_kind_child", CheckpointKindCode.Child, DbKind.Byte)));
-                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatusCode, CheckpointStatusCode.Pending);
+                cmd.Parameters.Add(dialect.CreateParameter(new DbParameterSpec("p_kind_signal", CheckpointKind.Signal, DbKind.Byte)));
+                cmd.Parameters.Add(dialect.CreateParameter(new DbParameterSpec("p_kind_child", CheckpointKind.Child, DbKind.Byte)));
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatus, CheckpointStatus.Pending);
             },
             ReadPendingCheckpoint,
             ct
@@ -164,7 +164,7 @@ internal static class TestStagingSql
 
     private static PendingCheckpoint ReadPendingCheckpoint(DbDataReader r) =>
         new(
-            CheckpointKindCodeExtensions.FromId(Convert.ToByte(r.GetValue(0), CultureInfo.InvariantCulture)),
+            CheckpointKindExtensions.FromId(Convert.ToByte(r.GetValue(0), CultureInfo.InvariantCulture)),
             r.GetString(1),
             r.IsDBNull(2) ? null : DbCellCoercion.GetDateTimeUtc(r, 2)
         );

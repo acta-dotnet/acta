@@ -27,7 +27,7 @@ public sealed partial class PgAlertableEventsPlanTests : ActaStorageTestBase<PgC
         );
 
         var ct = TestContext.Current.CancellationToken;
-        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "plan-alertable-def", AlertProfileCode.OnFailure, ct);
+        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "plan-alertable-def", AlertProfile.OnFailure, ct);
         var (jobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
 
         await using var conn = new NpgsqlConnection(Schema.ConnectionString);

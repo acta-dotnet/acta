@@ -110,7 +110,7 @@ internal sealed class HandlerInvocation(
                 CompletionKind.Failed,
                 EventReason.StepInterrupted,
                 interrupted.Message,
-                JobStatusCode.Failed
+                JobStatus.Failed
             ) with
             {
                 ReasonFacts = ReasonFacts(interrupted, jobContext),
@@ -283,25 +283,20 @@ internal sealed class HandlerInvocation(
             case HandlerFailException fail:
                 // Deliberate terminal Failed: no retry, budget untouched. Distinct from an unhandled
                 // exception (JobUnhandledException reason); both land Failed but the reason tells them apart.
-                return ExecutionCompletion.Terminal(
-                    CompletionKind.Failed,
-                    EventReason.HandlerFailed,
-                    fail.ReasonMessage,
-                    JobStatusCode.Failed
-                );
+                return ExecutionCompletion.Terminal(CompletionKind.Failed, EventReason.HandlerFailed, fail.ReasonMessage, JobStatus.Failed);
             case HandlerCancelException cancel:
                 return ExecutionCompletion.Terminal(
                     CompletionKind.Cancelled,
                     EventReason.HandlerCancelled,
                     cancel.ReasonMessage,
-                    JobStatusCode.Cancelled
+                    JobStatus.Cancelled
                 );
             case HandlerPauseException pause:
                 return ExecutionCompletion.Terminal(
                     CompletionKind.Paused,
                     EventReason.HandlerPaused,
                     pause.ReasonMessage,
-                    JobStatusCode.Paused
+                    JobStatus.Paused
                 );
             default:
                 throw new UnreachableException($"Control signal {control.GetType().Name} has no completion.");
@@ -369,7 +364,7 @@ internal sealed class HandlerInvocation(
             ReasonMessage = (
                 inputDeserialized ? ex.FailureText() : $"Input deserialization failed ({ex.GetType().Name}): {ex.FailureText()}"
             ).Truncate(ActaTextLimits.EventMessage),
-            HandlerStatusCode = nonRetryable ? JobStatusCode.Failed : null,
+            HandlerStatusCode = nonRetryable ? JobStatus.Failed : null,
             HandlerException = inputDeserialized ? ex : null,
         };
     }

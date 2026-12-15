@@ -47,16 +47,8 @@ public sealed class CompletionCommandTests
         Assert.Null(expected.HandlerStatusCode);
         Assert.Null(expected.FinalStatus);
 
-        var cancelled = WorkerFinalizer.BuildCommand(
-            descriptor,
-            job,
-            completion with
-            {
-                HandlerStatusCode = JobStatusCode.Cancelled,
-            },
-            default
-        );
-        Assert.Equal((byte)JobStatusCode.Cancelled, cancelled.HandlerStatusCode);
+        var cancelled = WorkerFinalizer.BuildCommand(descriptor, job, completion with { HandlerStatusCode = JobStatus.Cancelled }, default);
+        Assert.Equal((byte)JobStatus.Cancelled, cancelled.HandlerStatusCode);
         Assert.True(cancelled.Result.IsEmpty);
         var rescheduled = WorkerFinalizer.BuildCommand(
             descriptor,
@@ -117,16 +109,16 @@ public sealed class CompletionCommandTests
             null!,
             null
         );
-        var job = ClaimTestOps.Claimed(kind: JobKindCode.Permanent, executionNumber: 2);
-        var completion = ExecutionCompletion.Terminal(CompletionKind.Failed, reason, "no", JobStatusCode.Failed);
+        var job = ClaimTestOps.Claimed(kind: JobKind.Permanent, executionNumber: 2);
+        var completion = ExecutionCompletion.Terminal(CompletionKind.Failed, reason, "no", JobStatus.Failed);
 
         var slot = WorkerFinalizer.BuildCommand(descriptor, job, completion, default);
-        var oneShot = WorkerFinalizer.BuildCommand(descriptor, job with { Kind = JobKindCode.Ordinary }, completion, default);
+        var oneShot = WorkerFinalizer.BuildCommand(descriptor, job with { Kind = JobKind.Ordinary }, completion, default);
 
         // The firing failed for good and the slot waits for its next one; the same exception ends a one-shot job.
-        Assert.Equal((JobStatusCode.Idle, EventCode.JobExecutionFailed, false), (slot.FinalStatus, slot.EventCode, slot.Succeeded));
+        Assert.Equal((JobStatus.Idle, EventCode.JobExecutionFailed, false), (slot.FinalStatus, slot.EventCode, slot.Succeeded));
         Assert.Null(slot.FailureCount);
-        Assert.Equal((byte)JobStatusCode.Failed, oneShot.HandlerStatusCode);
+        Assert.Equal((byte)JobStatus.Failed, oneShot.HandlerStatusCode);
         Assert.Null(oneShot.FinalStatus);
     }
 

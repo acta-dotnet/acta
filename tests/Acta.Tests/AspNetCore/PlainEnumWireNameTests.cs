@@ -39,7 +39,7 @@ public sealed class PlainEnumWireNameTests
     [Fact]
     public void A_control_response_under_default_options_writes_the_action_as_the_api_does()
     {
-        var body = JsonSerializer.Serialize(new CancelJobResponse(42, ControlAction.Rejected, JobStatusCode.Succeeded, 1));
+        var body = JsonSerializer.Serialize(new CancelJobResponse(42, ControlAction.Rejected, JobStatus.Succeeded, 1));
 
         Assert.Contains("\"Action\":\"rejected\"", body);
         Assert.Contains("\"Status\":\"succeeded\"", body);

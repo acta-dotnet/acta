@@ -19,30 +19,30 @@ SELECT
     29 /* EventCode.NamespaceSuspended */,
     {{now}},
     s.namespace_id,
-    5 /* EntityCode.Namespace */,
+    5 /* EntityKind.Namespace */,
     s.namespace_id,
     @p_event_message,
     @p_actor,
     @p_details_format_id,
     @p_details
 FROM temp._suspend_namespace s
-WHERE s.from_status <> 20 /* NamespaceStatusCode.Suspended */;
+WHERE s.from_status <> 20 /* NamespaceStatus.Suspended */;
 
 UPDATE {{schema}}.namespaces
-SET namespace_status_code = 20 /* NamespaceStatusCode.Suspended */, modified_at_utc = {{now}}, version = version + 1
+SET namespace_status_code = 20 /* NamespaceStatus.Suspended */, modified_at_utc = {{now}}, version = version + 1
 WHERE
     namespace_name = @p_namespace_name
-    AND namespace_status_code <> 20 /* NamespaceStatusCode.Suspended */;
+    AND namespace_status_code <> 20 /* NamespaceStatus.Suspended */;
 
 SELECT
     CASE
         WHEN s.namespace_id IS NULL THEN 2 /* ControlAction.NotFound */
-        WHEN s.from_status = 20 /* NamespaceStatusCode.Suspended */ THEN 6 /* ControlAction.AlreadyInState */
+        WHEN s.from_status = 20 /* NamespaceStatus.Suspended */ THEN 6 /* ControlAction.AlreadyInState */
         ELSE 1 /* ControlAction.Applied */
     END AS action,
     CASE
         WHEN s.namespace_id IS NULL THEN NULL
-        WHEN s.from_status = 20 /* NamespaceStatusCode.Suspended */ THEN s.from_version
+        WHEN s.from_status = 20 /* NamespaceStatus.Suspended */ THEN s.from_version
         ELSE s.from_version + 1
     END AS version
 FROM (SELECT 1) one

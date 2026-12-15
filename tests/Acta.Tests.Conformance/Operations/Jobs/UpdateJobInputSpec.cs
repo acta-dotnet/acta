@@ -32,7 +32,7 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
         var result = await Jobs.As("spec-actor").UpdateInputAsync(enqueued, newInput, "corrected operands", ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
-        Assert.Equal(JobStatusCode.Ready, result.Status);
+        Assert.Equal(JobStatus.Ready, result.Status);
 
         var job = await ReadJobRowAsync(enqueued.JobId, ct);
         Assert.Equal(newInput.Format.Id, job.InputFormatId);
@@ -83,7 +83,7 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(oldInput.Data.Length, doc.RootElement.GetProperty("bytes").GetInt32());
 
         // No surviving event row or API projection carries the marker anywhere.
-        var rows = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == enqueued.JobId).ToListAsync(ct);
+        var rows = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == enqueued.JobId).ToListAsync(ct);
         Assert.NotEmpty(rows);
         foreach (var row in rows)
         {
@@ -110,12 +110,12 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
         var newInput = JobPayload.Json(new AddNumbers(9, 9));
         var oldInput = JobPayload.Json(new AddNumbers(1, 1));
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", oldInput), ct);
-        await SetJobStatusAsync(enqueued.JobId, (byte)JobStatusCode.Executing, ct);
+        await SetJobStatusAsync(enqueued.JobId, (byte)JobStatus.Executing, ct);
 
         var result = await Jobs.UpdateInputAsync(enqueued, newInput, "should not apply", ct: ct);
 
         Assert.Equal(ControlAction.Rejected, result.Action);
-        Assert.Equal(JobStatusCode.Executing, result.Status);
+        Assert.Equal(JobStatus.Executing, result.Status);
 
         var job = await ReadJobRowAsync(enqueued.JobId, ct);
         Assert.Equal(oldInput.Data.ToArray(), job.Input);
@@ -131,14 +131,14 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))),
             ct
         );
-        await SetJobStatusAsync(enqueued.JobId, (byte)JobStatusCode.Failed, ct);
+        await SetJobStatusAsync(enqueued.JobId, (byte)JobStatus.Failed, ct);
 
         var update = await Jobs.UpdateInputAsync(enqueued, JobPayload.Json(new AddNumbers(10, 20)), "retry with new operands", ct: ct);
         Assert.Equal(ControlAction.Applied, update.Action);
 
         var restart = await Jobs.RestartAsync(enqueued, ct: ct);
         Assert.Equal(ControlAction.Applied, restart.Action);
-        Assert.Equal(JobStatusCode.Ready, restart.Status);
+        Assert.Equal(JobStatus.Ready, restart.Status);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued.JobId, ct));
 

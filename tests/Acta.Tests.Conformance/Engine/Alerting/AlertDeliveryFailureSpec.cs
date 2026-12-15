@@ -82,7 +82,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var row1 = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Retrying, row1.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Retrying, row1.DeliveryStatusCode);
         Assert.Equal(1, row1.RetryCount);
         // The retry curve starts at thirty seconds, a tenth of it jitter either way.
         Assert.NotNull(row1.RetryAfterUtc);
@@ -93,7 +93,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var row2 = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Retrying, row2.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Retrying, row2.DeliveryStatusCode);
         Assert.Equal(2, row2.RetryCount);
         Assert.NotNull(row2.RetryAfterUtc);
     }
@@ -122,13 +122,13 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
             ct
         );
         var hung = Assert.Single(first, a => a.ChannelName == "ch-hang");
-        Assert.Equal((AlertDeliveryStatusCode.Retrying, 1), (hung.DeliveryStatusCode, hung.RetryCount));
-        Assert.Equal(AlertDeliveryStatusCode.Pending, Assert.Single(first, a => a.ChannelName == "ch-log").DeliveryStatusCode);
+        Assert.Equal((AlertDeliveryStatus.Retrying, 1), (hung.DeliveryStatusCode, hung.RetryCount));
+        Assert.Equal(AlertDeliveryStatus.Pending, Assert.Single(first, a => a.ChannelName == "ch-log").DeliveryStatusCode);
 
         // A pass with time to spare gives the hung endpoint its limit again and then reaches the alert behind it.
         await RunDeliveryAsync(maxRetries: 5, ct, budget with { Pass = TimeSpan.FromMinutes(1) });
         var second = await ReadAlertsAsync(TestNamespaceId, ct);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, Assert.Single(second, a => a.ChannelName == "ch-log").DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, Assert.Single(second, a => a.ChannelName == "ch-log").DeliveryStatusCode);
     }
 
     [Theory(DisplayName = "A channel that misses its limit is asked once a pass, and the alerts of another channel still deliver")]
@@ -151,10 +151,10 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
 
         // One limit is spent on the dead endpoint, not one per alert queued for it: the second is left due and uncharged.
         var hung = (await ReadAlertsAsync(TestNamespaceId, ct)).Where(a => a.ChannelName == "ch-hang").InStampOrder().ToList();
-        Assert.Equal((AlertDeliveryStatusCode.Retrying, 1), (hung[0].DeliveryStatusCode, hung[0].RetryCount));
-        Assert.Equal((AlertDeliveryStatusCode.Pending, 0), (hung[1].DeliveryStatusCode, hung[1].RetryCount));
+        Assert.Equal((AlertDeliveryStatus.Retrying, 1), (hung[0].DeliveryStatusCode, hung[0].RetryCount));
+        Assert.Equal((AlertDeliveryStatus.Pending, 0), (hung[1].DeliveryStatusCode, hung[1].RetryCount));
         var delivered = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct), a => a.ChannelName == "ch-log");
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, delivered.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, delivered.DeliveryStatusCode);
     }
 
     [Fact(DisplayName = "Transport throws at max retries and marks the alert terminal Failed")]
@@ -169,7 +169,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RunDeliveryAsync(maxRetries: 2, ct);
 
         var row1 = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Retrying, row1.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Retrying, row1.DeliveryStatusCode);
         Assert.Equal(1, row1.RetryCount);
 
         // Pass 2 → retry_count=2 (2 >= 2), terminal Failed.
@@ -177,7 +177,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RunDeliveryAsync(maxRetries: 2, ct);
 
         var row2 = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Failed, row2.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Failed, row2.DeliveryStatusCode);
         Assert.Equal(2, row2.RetryCount);
         // Out of retries, but the incident is open, so the row carries a reminder instant rather than
         // nothing. Parked forward because this spec's clock lives in its own era, which would otherwise
@@ -188,7 +188,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         // Pass 3: Failed is terminal for the retry path: a further pass leaves it unchanged.
         await RunDeliveryAsync(maxRetries: 2, ct);
         var row3 = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Failed, row3.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Failed, row3.DeliveryStatusCode);
         Assert.Equal(2, row3.RetryCount);
     }
 
@@ -204,7 +204,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Failed, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Failed, row.DeliveryStatusCode);
         Assert.Equal(0, row.RetryCount);
         // A reminder is still scheduled: the transport may be registered by the time it comes round.
         Assert.NotNull(row.RetryAfterUtc);
@@ -220,7 +220,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Failed, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Failed, row.DeliveryStatusCode);
         Assert.Equal(0, row.RetryCount);
         // As above: a reminder is scheduled, because the channel may be configured before it comes round.
         Assert.NotNull(row.RetryAfterUtc);
@@ -231,13 +231,13 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
     {
         var ct = TestContext.Current.CancellationToken;
 
-        RegisterChannel("ch-disabled", "log", enabled: false, AlertSeverityCode.Info);
+        RegisterChannel("ch-disabled", "log", enabled: false, AlertSeverity.Info);
         await RaiseAlertAsync(Db, "ch-disabled", jobId: null, ct);
 
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, row.DeliveryStatusCode);
         Assert.Empty(await DueAsync(ct));
     }
 
@@ -246,17 +246,17 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
     {
         var ct = TestContext.Current.CancellationToken;
 
-        RegisterChannel("ch-floor", "log", enabled: true, AlertSeverityCode.Error);
+        RegisterChannel("ch-floor", "log", enabled: true, AlertSeverity.Error);
         await AlertTestOps.RaiseAsync(
             Services,
             TestNamespace,
             jobId: null,
-            AlertSeverityCode.Info,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Info,
+            AlertKind.FinalFailure,
             title: "test-alert",
             message: "test-message",
             channelName: "ch-floor",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey: null,
             ct
         );
@@ -264,7 +264,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, row.DeliveryStatusCode);
         Assert.Empty(await DueAsync(ct));
     }
 
@@ -286,7 +286,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, row.DeliveryStatusCode);
         Assert.Equal(0, row.RetryCount);
         Assert.Null(row.JobId);
     }
@@ -301,7 +301,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
 
         var firstPass = await RunDeliveryAsync(maxRetries: 5, ct);
         var delivered = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, delivered.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, delivered.DeliveryStatusCode);
         // The settlement wrote the next notification's instant, one interval out on the job's own clock.
         AssertScheduledOneIntervalOut(delivered.RetryAfterUtc, firstPass);
 
@@ -318,7 +318,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         var reminderPass = await RunDeliveryAsync(maxRetries: 5, ct);
 
         var reminded = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, reminded.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, reminded.DeliveryStatusCode);
         Assert.Equal(0, reminded.RetryCount);
         Assert.Equal(due.Version + 1, reminded.Version);
         // Bounded by the pass that wrote it, not the one before: each settlement measures from its own.
@@ -343,7 +343,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         // the send cost. Measured from that instant instead it would land exactly on it, having eaten
         // the send's own time - and a short backoff so measured can be stamped already elapsed.
         var delivered = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, delivered.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, delivered.DeliveryStatusCode);
         Assert.NotNull(delivered.RetryAfterUtc);
         Assert.True(
             delivered.RetryAfterUtc > passStart + ReminderInterval,
@@ -367,14 +367,14 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
 
         await SeedChannelAsync(Db, "ch-log", "log", ct);
-        await RaiseAlertAsync(Db, "ch-log", jobId: null, ct, AlertKindCode.Manual);
+        await RaiseAlertAsync(Db, "ch-log", jobId: null, ct, AlertKind.Manual);
 
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         // One notification per incident, and no schedule left behind. A ctx.AlertAsync is one handler's
         // statement at one moment; Acta cannot tell whether it still holds, so it does not nag about it.
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, row.DeliveryStatusCode);
         Assert.Null(row.RetryAfterUtc);
         Assert.Null(row.ResolvedAtUtc);
 
@@ -389,12 +389,12 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
 
         await SeedChannelAsync(Db, "ch-log", "log", ct);
-        await RaiseAlertAsync(Db, "ch-log", jobId: null, ct, AlertKindCode.Condition);
+        await RaiseAlertAsync(Db, "ch-log", jobId: null, ct, AlertKind.Condition);
 
         var pass = await RunDeliveryAsync(maxRetries: 5, ct);
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, row.DeliveryStatusCode);
         AssertScheduledOneIntervalOut(row.RetryAfterUtc, pass);
     }
 
@@ -405,21 +405,21 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
 
         // No transport for this kind: the send fails permanently on the first pass.
         await SeedChannelAsync(Db, "ch-manual", MissingKind, ct);
-        await RaiseAlertAsync(Db, "ch-manual", jobId: null, ct, AlertKindCode.Manual);
+        await RaiseAlertAsync(Db, "ch-manual", jobId: null, ct, AlertKind.Manual);
 
         var failingPass = await RunDeliveryAsync(maxRetries: 5, ct);
         var failed = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Failed, failed.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Failed, failed.DeliveryStatusCode);
         // The manual kind does not exempt a failed send: nobody has been told yet, so it is scheduled to try again.
         AssertScheduledOneIntervalOut(failed.RetryAfterUtc, failingPass);
 
         // The instant comes round with the transport now available, and the alert finally lands.
         await ScheduleAsync(failed.Id, LongPast, ct);
-        RegisterChannel("ch-manual", "log", enabled: true, AlertSeverityCode.Info);
+        RegisterChannel("ch-manual", "log", enabled: true, AlertSeverity.Info);
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var landed = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, landed.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, landed.DeliveryStatusCode);
         // Delivered and manual: the re-attempts stop here rather than turning into a daily reminder.
         Assert.Null(landed.RetryAfterUtc);
     }
@@ -442,18 +442,18 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         // The fifth attempt lands. retry_count is the budget for a send series, and that series is over.
         await RunDeliveryAsync(maxRetries: 5, ct);
         var delivered = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, delivered.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, delivered.DeliveryStatusCode);
         Assert.Equal(0, delivered.RetryCount);
 
         // The reminder comes round, the incident is still open, and the channel's transport now throws.
         // Carrying the old count would have put this reminder at 5 of 5 on its first throw - terminal
         // without ever being retried. With a fresh budget it enters the curve like any first attempt.
         await ScheduleAsync(delivered.Id, LongPast, ct);
-        RegisterChannel("ch-swap", ThrowingKind, enabled: true, AlertSeverityCode.Info);
+        RegisterChannel("ch-swap", ThrowingKind, enabled: true, AlertSeverity.Info);
         await RunDeliveryAsync(maxRetries: 5, ct);
 
         var reminded = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Retrying, reminded.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Retrying, reminded.DeliveryStatusCode);
         Assert.Equal(1, reminded.RetryCount);
         Assert.NotNull(reminded.RetryAfterUtc);
     }
@@ -481,7 +481,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
                             new AlertEntity
                             {
                                 ResolvedAtUtc = DateTime.UtcNow,
-                                DeliveryStatusCode = AlertDeliveryStatusCode.Suppressed,
+                                DeliveryStatusCode = AlertDeliveryStatus.Suppressed,
                                 RetryAfterUtc = null,
                                 Version = raised.Version + 1,
                             },
@@ -495,7 +495,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         // The settle lost the compare-and-swap, so the resolved row keeps the state the resolve left it in.
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.NotNull(row.ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, row.DeliveryStatusCode);
         Assert.Equal(0, row.RetryCount);
         Assert.Equal(raised.Version + 1, row.Version);
 
@@ -508,11 +508,11 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
 
     private Task SeedChannelAsync(IDbSession db, string name, string transportKind, CancellationToken ct)
     {
-        RegisterChannel(name, transportKind, enabled: true, AlertSeverityCode.Info);
+        RegisterChannel(name, transportKind, enabled: true, AlertSeverity.Info);
         return Task.CompletedTask;
     }
 
-    private void RegisterChannel(string name, string transportKind, bool enabled, AlertSeverityCode minSeverity) =>
+    private void RegisterChannel(string name, string transportKind, bool enabled, AlertSeverity minSeverity) =>
         Channels[name] = new AlertChannelDeclaration(name, transportKind, Endpoint: "endpoint", enabled, minSeverity);
 
     private async Task<IReadOnlyList<DeliverableAlert>> DueAsync(CancellationToken ct)
@@ -528,18 +528,18 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         string channel,
         long? jobId,
         CancellationToken ct,
-        AlertKindCode kind = AlertKindCode.FinalFailure
+        AlertKind kind = AlertKind.FinalFailure
     ) =>
         AlertTestOps.RaiseAsync(
             Services,
             TestNamespace,
             jobId,
-            AlertSeverityCode.Error,
+            AlertSeverity.Error,
             kind,
             title: "test-alert",
             message: "test-message",
             channelName: channel,
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey: null,
             ct
         );

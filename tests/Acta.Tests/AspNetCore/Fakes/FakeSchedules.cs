@@ -18,12 +18,12 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
         Pause = static (schedule, untilUtc, _, _, _) =>
             Task.FromResult(
                 Staged(schedule, static (action, status) => new PauseScheduleResponse(action, status, null, null, null))
-                    ?? new PauseScheduleResponse(ControlAction.Applied, ScheduleStatusCode.Paused, untilUtc, NextOccurrence, 3)
+                    ?? new PauseScheduleResponse(ControlAction.Applied, ScheduleStatus.Paused, untilUtc, NextOccurrence, 3)
             );
         Resume = static (schedule, _, _, _) =>
             Task.FromResult(
                 Staged(schedule, static (action, status) => new ResumeScheduleResponse(action, status, null, null, null))
-                    ?? new ResumeScheduleResponse(ControlAction.Applied, ScheduleStatusCode.Active, null, NextOccurrence, 3)
+                    ?? new ResumeScheduleResponse(ControlAction.Applied, ScheduleStatus.Active, null, NextOccurrence, 3)
             );
         Trigger = (schedule, reason, actor, _) => Task.FromResult(Triggered(schedule, reason, actor));
         List = static (_, _) => Task.FromResult(new ListSchedulesResponse([], null, false, 50, null));
@@ -73,7 +73,7 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
 
         var key = $"{schedule.JobNamespace}/{schedule.JobName}/{schedule.ScheduleName}";
         var created = _created.Add(key);
-        return new UpsertScheduleResponse(ControlAction.Applied, created, ScheduleStatusCode.Active, null, NextOccurrence, created ? 1 : 2);
+        return new UpsertScheduleResponse(ControlAction.Applied, created, ScheduleStatus.Active, null, NextOccurrence, created ? 1 : 2);
     }
 
     /// <summary>Applied triggers; a staged outcome records nothing.</summary>
@@ -161,14 +161,14 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
             JobNamespace: schedule.JobNamespace,
             JobName: schedule.JobName,
             ScheduleName: schedule.ScheduleName,
-            ExpressionKind: ScheduleExpressionKindCode.Cron,
+            ExpressionKind: ScheduleExpressionKind.Cron,
             Expression: "0 9 * * *",
             TimeZoneId: "UTC",
-            MisfireStrategy: MisfireStrategyCode.Skip,
+            MisfireStrategy: MisfireStrategy.Skip,
             NextOccurrenceAtUtc: NextOccurrence,
             NextEvaluationAtUtc: NextOccurrence,
-            EvaluationStatus: ScheduleEvaluationStatusCode.Scheduled,
-            Status: ScheduleStatusCode.Active,
+            EvaluationStatus: ScheduleEvaluationStatus.Scheduled,
+            Status: ScheduleStatus.Active,
             PausedUntilUtc: null,
             CreatedAtUtc: NextOccurrence.AddDays(-1),
             ModifiedAtUtc: NextOccurrence.AddDays(-1),
@@ -176,8 +176,8 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
             JobRef: SlotJobRef,
             MaxOutstanding: 1,
             OutstandingCount: 0,
-            FullBehavior: ScheduleFullBehaviorCode.Wait,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            FullBehavior: ScheduleFullBehavior.Wait,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             ExpireAfterSeconds: null,
             ExpireAction: null,
             AvailabilityCalendarName: null,
@@ -187,13 +187,13 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
 
     /// <summary>The two staged outcomes every schedule verb shares; null means the verb applies, so each verb keeps its
     /// own applied shape.</summary>
-    private static T? Staged<T>(ScheduleLookup schedule, Func<ControlAction, ScheduleStatusCode?, T> response)
+    private static T? Staged<T>(ScheduleLookup schedule, Func<ControlAction, ScheduleStatus?, T> response)
         where T : class =>
         schedule.ScheduleName switch
         {
             "missing" => response(ControlAction.NotFound, null),
-            "rejected" => response(ControlAction.Rejected, ScheduleStatusCode.Paused),
-            "unchanged" => response(ControlAction.AlreadyInState, ScheduleStatusCode.Paused),
+            "rejected" => response(ControlAction.Rejected, ScheduleStatus.Paused),
+            "unchanged" => response(ControlAction.AlreadyInState, ScheduleStatus.Paused),
             _ => null,
         };
 
@@ -205,6 +205,6 @@ internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
         }
 
         TriggerCalls.Add((schedule.ScheduleName, reasonMessage, actor));
-        return new TriggerScheduleResponse(ControlAction.Applied, ScheduleStatusCode.Active, null, NextOccurrence, 3, SlotJobRef);
+        return new TriggerScheduleResponse(ControlAction.Applied, ScheduleStatus.Active, null, NextOccurrence, 3, SlotJobRef);
     }
 }

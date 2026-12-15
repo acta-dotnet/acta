@@ -27,7 +27,7 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
         );
 
         var ct = TestContext.Current.CancellationToken;
-        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "plan-events-cluster-def", AlertProfileCode.OnFailure, ct);
+        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "plan-events-cluster-def", AlertProfile.OnFailure, ct);
         var (jobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
 
         await using var conn = new NpgsqlConnection(Schema.ConnectionString);
@@ -103,7 +103,7 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
             TestNamespace,
             workerId: 1,
             eventCode: EventCode.WorkerStarted,
-            entity: EntityCode.Worker,
+            entity: EntityKind.Worker,
             entityId: 1,
             take: 20,
             ct: ct
@@ -160,7 +160,7 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
         string namespaceName,
         int? workerId = null,
         EventCode? eventCode = null,
-        EntityCode? entity = null,
+        EntityKind? entity = null,
         long? entityId = null,
         int take = 50,
         CancellationToken ct = default

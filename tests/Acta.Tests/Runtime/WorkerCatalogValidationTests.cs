@@ -59,7 +59,7 @@ public sealed class WorkerCatalogValidationTests
         var perOccurrence = Descriptor("hourly-report", typeof(HandlerA)) with
         {
             DeadlineSeconds = 1800,
-            ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence,
+            ScheduledDelivery = ScheduledDelivery.PerOccurrence,
             Schedules =
             [
                 new ScheduleDescriptor(
@@ -67,8 +67,8 @@ public sealed class WorkerCatalogValidationTests
                     "default",
                     "0 * * * *",
                     TimeZoneId: null,
-                    MisfireStrategyCode.Skip,
-                    ScheduleExpressionKindCode.Cron,
+                    MisfireStrategy.Skip,
+                    ScheduleExpressionKind.Cron,
                     Description: null,
                     Environments: []
                 ),
@@ -93,8 +93,8 @@ public sealed class WorkerCatalogValidationTests
                     "default",
                     "0 0 * * *",
                     TimeZoneId: null,
-                    MisfireStrategyCode.Skip,
-                    ScheduleExpressionKindCode.Cron,
+                    MisfireStrategy.Skip,
+                    ScheduleExpressionKind.Cron,
                     Description: null,
                     Environments: []
                 ),
@@ -120,8 +120,8 @@ public sealed class WorkerCatalogValidationTests
                     "default",
                     "0 0 * * *",
                     TimeZoneId: null,
-                    MisfireStrategyCode.Skip,
-                    ScheduleExpressionKindCode.Cron,
+                    MisfireStrategy.Skip,
+                    ScheduleExpressionKind.Cron,
                     Description: null,
                     Environments: []
                 ),
@@ -142,10 +142,10 @@ public sealed class WorkerCatalogValidationTests
         var hourly = Hourly("year-end", "push");
         var schedule = member switch
         {
-            "ExpressionKind" => hourly with { ExpressionKind = ScheduleExpressionKindCode.Unspecified },
-            "MisfireStrategy" => hourly with { MisfireStrategy = (MisfireStrategyCode)250 },
-            "FullBehavior" => hourly with { FullBehavior = ScheduleFullBehaviorCode.Unspecified },
-            _ => hourly with { ExpireAfterSeconds = 3600, ExpireAction = ScheduleExpireActionCode.Unspecified },
+            "ExpressionKind" => hourly with { ExpressionKind = ScheduleExpressionKind.Unspecified },
+            "MisfireStrategy" => hourly with { MisfireStrategy = (MisfireStrategy)250 },
+            "FullBehavior" => hourly with { FullBehavior = ScheduleFullBehavior.Unspecified },
+            _ => hourly with { ExpireAfterSeconds = 3600, ExpireAction = ScheduleExpireAction.Unspecified },
         };
         var built = Descriptor("year-end", typeof(HandlerA)) with { Schedules = [schedule] };
 
@@ -158,7 +158,7 @@ public sealed class WorkerCatalogValidationTests
     [Fact]
     public void A_hand_built_schedule_that_expires_after_no_time_fails_startup()
     {
-        var expiring = Hourly("year-end", "push") with { ExpireAfterSeconds = 0, ExpireAction = ScheduleExpireActionCode.Continue };
+        var expiring = Hourly("year-end", "push") with { ExpireAfterSeconds = 0, ExpireAction = ScheduleExpireAction.Continue };
         var built = Descriptor("year-end", typeof(HandlerA)) with { Schedules = [expiring] };
 
         var ex = Assert.Throws<InvalidOperationException>(() => CatalogRegistrar.ValidateScheduleDeclarations([built]));
@@ -177,7 +177,7 @@ public sealed class WorkerCatalogValidationTests
     [Fact]
     public void A_hand_built_interval_that_does_not_parse_fails_startup_naming_its_schedule()
     {
-        var every = Hourly("year-end", "push") with { ExpressionKind = ScheduleExpressionKindCode.Interval, Expression = "P1M" };
+        var every = Hourly("year-end", "push") with { ExpressionKind = ScheduleExpressionKind.Interval, Expression = "P1M" };
         var built = Descriptor("year-end", typeof(HandlerA)) with { Schedules = [every] };
 
         var ex = Assert.Throws<InvalidOperationException>(() => CatalogRegistrar.ValidateScheduleDeclarations([built]));
@@ -191,7 +191,7 @@ public sealed class WorkerCatalogValidationTests
     {
         var every = Hourly("year-end", "push") with
         {
-            ExpressionKind = ScheduleExpressionKindCode.Interval,
+            ExpressionKind = ScheduleExpressionKind.Interval,
             Expression = "PT5M",
             TimeZoneId = "Nowhere/Unknown",
             AvailabilityCalendarName = "office-hours",
@@ -209,7 +209,7 @@ public sealed class WorkerCatalogValidationTests
     {
         var every = Hourly("year-end", "push") with
         {
-            ExpressionKind = ScheduleExpressionKindCode.Interval,
+            ExpressionKind = ScheduleExpressionKind.Interval,
             Expression = "PT5M",
             TimeZoneId = "Café",
         };
@@ -284,14 +284,14 @@ public sealed class WorkerCatalogValidationTests
     [Fact]
     public void A_definition_declaring_another_delivery_than_it_registered_fails_startup_naming_a_new_job_name()
     {
-        var changed = Descriptor("nightly", typeof(HandlerA)) with { ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence };
+        var changed = Descriptor("nightly", typeof(HandlerA)) with { ScheduledDelivery = ScheduledDelivery.PerOccurrence };
         var unchanged = Descriptor("hourly", typeof(HandlerB));
 
         var ex = Assert.Throws<InvalidOperationException>(() =>
             CatalogRegistrar.ValidateScheduledDelivery(
                 "billing",
                 [changed, unchanged],
-                [Stored("nightly", ScheduledDeliveryCode.Permanent), Stored("hourly", ScheduledDeliveryCode.Permanent)]
+                [Stored("nightly", ScheduledDelivery.Permanent), Stored("hourly", ScheduledDelivery.Permanent)]
             )
         );
 
@@ -303,13 +303,13 @@ public sealed class WorkerCatalogValidationTests
     [Fact]
     public void A_definition_keeping_its_delivery_or_registering_for_the_first_time_passes()
     {
-        var kept = Descriptor("nightly", typeof(HandlerA)) with { ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence };
-        var fresh = Descriptor("hourly", typeof(HandlerB)) with { ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence };
+        var kept = Descriptor("nightly", typeof(HandlerA)) with { ScheduledDelivery = ScheduledDelivery.PerOccurrence };
+        var fresh = Descriptor("hourly", typeof(HandlerB)) with { ScheduledDelivery = ScheduledDelivery.PerOccurrence };
 
-        CatalogRegistrar.ValidateScheduledDelivery("billing", [kept, fresh], [Stored("nightly", ScheduledDeliveryCode.PerOccurrence)]);
+        CatalogRegistrar.ValidateScheduledDelivery("billing", [kept, fresh], [Stored("nightly", ScheduledDelivery.PerOccurrence)]);
     }
 
-    private static StoredDefinitionContract Stored(string name, ScheduledDeliveryCode delivery) =>
+    private static StoredDefinitionContract Stored(string name, ScheduledDelivery delivery) =>
         new(
             DefinitionName: name,
             Contract: new DefinitionContract(
@@ -322,9 +322,9 @@ public sealed class WorkerCatalogValidationTests
             ),
             DefinitionId: 1,
             DefinitionHash: "hash",
-            Status: DefinitionStatusCode.Active,
+            Status: DefinitionStatus.Active,
             Effective: new EffectiveJobPolicy(
-                JobPriorityCode.Normal,
+                JobPriority.Normal,
                 MaxAttempts: 1,
                 ConcurrencyLimit: null,
                 RateLimit: null,
@@ -332,11 +332,11 @@ public sealed class WorkerCatalogValidationTests
                 Backoff: JobDefinitionRegistration.DefaultBackoffExpression,
                 ExecutionTimeoutSeconds: JobDefinitionRegistration.DefaultExecutionTimeoutSeconds,
                 DeadlineSeconds: 0,
-                DeadlineBehavior: DeadlineBehaviorCode.Strict,
+                DeadlineBehavior: DeadlineBehavior.Strict,
                 JobRetentionSeconds: 3600,
-                EventRecording: EventRecordingCode.Audit,
-                AlertProfile: AlertProfileCode.None,
-                FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+                EventRecording: EventRecording.Audit,
+                AlertProfile: AlertProfile.None,
+                FiringFailurePolicy: FiringFailurePolicy.Continue,
                 ScheduledDelivery: delivery,
                 AlertChannelName: null,
                 RunbookUrl: null
@@ -349,8 +349,8 @@ public sealed class WorkerCatalogValidationTests
             scheduleName,
             "0 * * * *",
             TimeZoneId: null,
-            MisfireStrategyCode.Skip,
-            ScheduleExpressionKindCode.Cron,
+            MisfireStrategy.Skip,
+            ScheduleExpressionKind.Cron,
             Description: null,
             Environments: []
         );
@@ -368,12 +368,12 @@ public sealed class WorkerCatalogValidationTests
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: static async (_, _, _, _) =>
             {
                 await Task.CompletedTask;

@@ -30,7 +30,7 @@ public sealed class PurgeExpiredWorkersSpec : ActaRuntimeTestBase<ConformanceFix
         // second one so the single-row query still addresses it unambiguously.
         var worker = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == ns).SingleOrDefaultAsync(ct);
         Assert.NotNull(worker);
-        Assert.Equal(WorkerStatusCode.Active, worker!.Status);
+        Assert.Equal(WorkerStatus.Active, worker!.Status);
 
         // Active workers are never purged, even with the cutoff in the future.
         var active = await RetentionTestOps.PurgeAsync(Services, ns, -1, 1000, 50, ct);
@@ -62,10 +62,7 @@ public sealed class PurgeExpiredWorkersSpec : ActaRuntimeTestBase<ConformanceFix
             .Where(w => w.Id == worker.Id)
             .UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = agedAt, ExpiresAtUtc = agedAt }, ct);
         await workers.MarkDeadWorkersAsync(1800, ct);
-        Assert.Equal(
-            WorkerStatusCode.Stopped,
-            (await Db.From<WorkerEntity>().Where(w => w.Id == stoppedId).SingleOrDefaultAsync(ct))!.Status
-        );
+        Assert.Equal(WorkerStatus.Stopped, (await Db.From<WorkerEntity>().Where(w => w.Id == stoppedId).SingleOrDefaultAsync(ct))!.Status);
 
         // The sweep takes both terminal rows: the window applies to Stopped and Dead alike. Drained, because a single
         // sweep passes over a row another transaction holds under READPAST.

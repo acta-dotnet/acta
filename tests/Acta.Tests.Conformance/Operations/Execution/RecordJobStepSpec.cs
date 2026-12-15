@@ -37,7 +37,7 @@ public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded), done);
         var step = await ReadStepAsync(job, ct);
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Equal(JobPayloadFormat.Json.Id, step.ResultFormatId);
         Assert.Equal(Result, step.Result);
         Assert.Null(step.FailureMessage);
@@ -55,7 +55,7 @@ public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.Failed), failed);
         var step = await ReadStepAsync(job, ct);
-        Assert.Equal(StepStatusCode.Failed, step.Status);
+        Assert.Equal(StepStatus.Failed, step.Status);
         Assert.Equal(Reason, step.FailureMessage);
         Assert.Null(step.Result);
         Assert.Equal(start.Version + 1, step.Version);
@@ -77,7 +77,7 @@ public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.StaleVersion), success);
         Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.StaleVersion), failure);
         var after = await ReadStepAsync(job, ct);
-        Assert.Equal(StepStatusCode.Succeeded, after.Status);
+        Assert.Equal(StepStatus.Succeeded, after.Status);
         Assert.Equal(before.Version, after.Version);
         Assert.Equal(Result, after.Result);
         Assert.Null(after.FailureMessage);
@@ -93,7 +93,7 @@ public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded), done);
         var step = await ReadStepAsync(job, ct);
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Equal(JobPayloadFormat.Json.Id, step.ResultFormatId);
         Assert.Equal(Result, step.Result);
         Assert.Null(step.StartedExecutionNumber);
@@ -112,7 +112,7 @@ public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.StaleVersion), overStart);
         var pending = await ReadStepAsync(job, ct);
-        Assert.Equal(StepStatusCode.Pending, pending.Status);
+        Assert.Equal(StepStatus.Pending, pending.Status);
         Assert.Equal(started.Version, pending.Version);
 
         await SucceedAsync(job, started.Version, ct);
@@ -140,7 +140,7 @@ public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var current = await RecordAsync(job, reset.ResetCount, ct);
 
         Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded), current);
-        Assert.Equal(StepStatusCode.Succeeded, (await ReadStepAsync(job, ct)).Status);
+        Assert.Equal(StepStatus.Succeeded, (await ReadStepAsync(job, ct)).Status);
     }
 
     [Fact(DisplayName = "A started step's record is refused once a reset removed its row and the name was started again")]
@@ -160,7 +160,7 @@ public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, 
         );
 
         Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.StaleVersion), stale);
-        Assert.Equal(StepStatusCode.Pending, (await ReadStepAsync(job, ct)).Status);
+        Assert.Equal(StepStatus.Pending, (await ReadStepAsync(job, ct)).Status);
 
         var current = await Execution.RecordJobStepAsync(
             new RecordJobStepCommand(job, StepName, true, JobPayloadFormat.Json.Id, Result, null, second.Version, reset.ResetCount),

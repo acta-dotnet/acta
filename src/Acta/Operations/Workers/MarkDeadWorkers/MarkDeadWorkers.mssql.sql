@@ -10,14 +10,14 @@ BEGIN TRY
 
     UPDATE {{schema}}.workers WITH (UPDLOCK, ROWLOCK, READPAST)
     SET
-        worker_status_code = 200 /* WorkerStatusCode.Dead */,
+        worker_status_code = 200 /* WorkerStatus.Dead */,
         modified_at_utc = SYSUTCDATETIME(),
         version = version + 1
     OUTPUT INSERTED.worker_id, INSERTED.namespace_id INTO @marked (worker_id, namespace_id)
     WHERE
         -- A worker that stopped heartbeating mid-drain, killed or past its host's shutdown budget, is as
         -- dead as an active one; nothing else ever moves a Draining row.
-        worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
+        worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */)
         AND expires_at_utc < DATEADD(SECOND, -@p_past_expiry_seconds, SYSUTCDATETIME());
 
     INSERT INTO {{schema}}.events (
@@ -32,7 +32,7 @@ BEGIN TRY
         SYSUTCDATETIME(),
         m.namespace_id,
         m.worker_id,
-        7 /* EntityCode.Worker */,
+        7 /* EntityKind.Worker */,
         m.worker_id
     FROM @marked m;
 

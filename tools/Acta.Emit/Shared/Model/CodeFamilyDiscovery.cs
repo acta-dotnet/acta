@@ -10,7 +10,7 @@ internal static class CodeFamilyDiscovery
 {
     public static IReadOnlyList<CodeFamilyModel> DiscoverAll()
     {
-        var asm = typeof(Acta.JobStatusCode).Assembly;
+        var asm = typeof(Acta.JobStatus).Assembly;
         return asm.GetTypes()
             .Where(type => type.IsEnum)
             .Select(TryReadActaCodeFamily)

@@ -41,10 +41,10 @@ public sealed class ReclaimStuckJobsScheduleLockSpec : ActaStorageTestBase<Confo
                     DefinitionId: defId,
                     InputFormatId: 0,
                     Input: ReadOnlyMemory<byte>.Empty,
-                    ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+                    ScheduledDelivery: ScheduledDelivery.PerOccurrence,
                     Schedules:
                     [
-                        new SlotSchedule("only", Cron5, null, MisfireStrategyCode.Skip, ScheduleExpressionKindCode.Cron, null, cursor),
+                        new SlotSchedule("only", Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor),
                     ]
                 ),
             ],
@@ -65,7 +65,7 @@ public sealed class ReclaimStuckJobsScheduleLockSpec : ActaStorageTestBase<Confo
         await ExecuteAsync(
             connection,
             retire,
-            $"UPDATE {Db.Qualify("definitions")} SET definition_status_code = {(byte)DefinitionStatusCode.Retired}, version = version + 1 WHERE definition_id = {defId}",
+            $"UPDATE {Db.Qualify("definitions")} SET definition_status_code = {(byte)DefinitionStatus.Retired}, version = version + 1 WHERE definition_id = {defId}",
             ct
         );
         await ExecuteAsync(
@@ -82,9 +82,9 @@ public sealed class ReclaimStuckJobsScheduleLockSpec : ActaStorageTestBase<Confo
         await retire.CommitAsync(ct);
 
         Assert.Equal(1, (await reclaim).Reclaimed);
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(rootId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(rootId, ct)).Status);
         var schedule = Assert.Single(await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == defId).ToListAsync(ct));
-        Assert.Equal((ScheduleStatusCode.Active, null), (schedule.Status, schedule.PauseMessage));
+        Assert.Equal((ScheduleStatus.Active, null), (schedule.Status, schedule.PauseMessage));
         Assert.Equal(0, await CountEventsAsync(rootId, EventCode.SchedulePaused, ct));
     }
 
@@ -108,7 +108,7 @@ public sealed class ReclaimStuckJobsScheduleLockSpec : ActaStorageTestBase<Confo
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, execution_number = 1, leased_by_worker_id = @p_worker, "
                 + "lease_expires_at_utc = @p_expires WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Executing),
+            ("@p_status", (byte)JobStatus.Executing),
             ("@p_worker", workerId),
             ("@p_expires", DateTime.UtcNow.AddMinutes(-5)),
             ("@p_id", jobId)
@@ -133,12 +133,12 @@ public sealed class ReclaimStuckJobsScheduleLockSpec : ActaStorageTestBase<Confo
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Pause,
-            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Pause,
+            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

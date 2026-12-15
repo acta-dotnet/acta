@@ -8,7 +8,7 @@ namespace Acta;
 /// </summary>
 public sealed record ListTenantsQuery(
     string? NameContains = null,
-    TenantStatusCode? Status = null,
+    TenantStatus? Status = null,
     int? PageSize = null,
     string? Cursor = null,
     bool IncludeTotal = false,

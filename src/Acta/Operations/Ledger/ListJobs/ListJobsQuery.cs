@@ -10,7 +10,7 @@ namespace Acta;
 /// </summary>
 public sealed record ListJobsQuery(
     string? JobNamespace = null,
-    JobStatusCode? Status = null,
+    JobStatus? Status = null,
     string? JobName = null,
     JobLookup? Parent = null,
     int? TenantId = null,
@@ -21,6 +21,6 @@ public sealed record ListJobsQuery(
     bool IncludeTotal = false,
     IReadOnlyList<TagFilter>? Tags = null,
     bool? Finished = null,
-    JobKindCode? Kind = null,
+    JobKind? Kind = null,
     string? Lane = null
 );

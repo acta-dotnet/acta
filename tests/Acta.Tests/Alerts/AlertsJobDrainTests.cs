@@ -260,7 +260,7 @@ public sealed class AlertsJobDrainTests
                 JobId: 101,
                 JobRef: Guid.CreateVersion7(),
                 JobName: "probe",
-                AlertProfile: AlertProfileCode.OnFinalFailure,
+                AlertProfile: AlertProfile.OnFinalFailure,
                 AlertChannelName: null,
                 EventCode: EventCode.JobFailed,
                 ExecutionNumber: eventId,

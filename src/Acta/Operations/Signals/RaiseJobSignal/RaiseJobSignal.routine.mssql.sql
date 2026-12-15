@@ -69,15 +69,15 @@ BEGIN
         -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it comes.
         -- It still takes a child's latch, which a restart of it reads, and is not woken.
         IF
-            @from_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-            AND @p_checkpoint_kind_code <> 50 /* CheckpointKindCode.Child */
+            @from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+            AND @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
             BEGIN
 
                 SELECT
                     CAST(
                         CASE
                             WHEN
-                                @existing = 110 /* CheckpointStatusCode.Set */
+                                @existing = 110 /* CheckpointStatus.Set */
                                 AND @fmt = @p_value_format_id
                                 AND (
                                     (@val IS NULL AND @p_value IS NULL)
@@ -109,14 +109,14 @@ BEGIN
         -- same value and rejected with another or at an expired wait, while a child's latch keeps rewriting. Lengths are
         -- compared too, so a value that differs only in trailing zero bytes is never taken for the same one.
         IF
-            @p_checkpoint_kind_code <> 50 /* CheckpointKindCode.Child */
-            AND @existing IN (110 /* CheckpointStatusCode.Set */, 150 /* CheckpointStatusCode.Expired */)
+            @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
+            AND @existing IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
             BEGIN
                 SELECT
                     CAST(
                         CASE
                             WHEN
-                                @existing = 110 /* CheckpointStatusCode.Set */
+                                @existing = 110 /* CheckpointStatus.Set */
                                 AND @fmt = @p_value_format_id
                                 AND (
                                     (@val IS NULL AND @p_value IS NULL)
@@ -133,7 +133,7 @@ BEGIN
         /* No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no
            value and releases no job. The landing still happened, so it is still recorded: the event below
            carries a message saying why it changed nothing, and the verb reports the unchanged status. */
-        SET @expired = CASE WHEN @existing = 150 /* CheckpointStatusCode.Expired */ THEN 1 ELSE 0 END;
+        SET @expired = CASE WHEN @existing = 150 /* CheckpointStatus.Expired */ THEN 1 ELSE 0 END;
         -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
         DECLARE @child_ref VARCHAR(36) = 'job_' + LOWER(REPLACE(CONVERT(CHAR(36), @p_child_job_ref), '-', ''));
         SET @landing = COALESCE(
@@ -145,8 +145,8 @@ BEGIN
             )
             + N' '
             + CASE @p_child_status
-                WHEN 100 /* JobStatusCode.Succeeded */ THEN N'succeeded'
-                WHEN 200 /* JobStatusCode.Failed */ THEN N'failed'
+                WHEN 100 /* JobStatus.Succeeded */ THEN N'succeeded'
+                WHEN 200 /* JobStatus.Failed */ THEN N'failed'
                 ELSE N'cancelled'
             END + N'.'
         );
@@ -164,13 +164,13 @@ BEGIN
                         execution_number, created_at_utc, modified_at_utc, version
                     )
                     VALUES (
-                        @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, 110 /* CheckpointStatusCode.Set */,
+                        @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, 110 /* CheckpointStatus.Set */,
                         @p_value_format_id, @p_value, NULL, @now, @now, 0
                     );
                 ELSE
                     UPDATE {{schema}}.checkpoints
                     SET
-                        checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
+                        checkpoint_status_code = 110 /* CheckpointStatus.Set */,
                         value_format_id = @p_value_format_id,
                         value = @p_value,
                         execution_number = NULL,
@@ -187,15 +187,15 @@ BEGIN
             SET @details = CAST(
                 '{"child":"' + @child_ref + '","status":"'
                 + CASE @p_child_status
-                    WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
-                    WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
+                    WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
+                    WHEN 200 /* JobStatus.Failed */ THEN 'failed'
                     ELSE 'cancelled'
                 END
                 + '"}'
                 AS VARBINARY(MAX)
             );
 
-        IF @event_recording = 20 /* EventRecordingCode.Audit */
+        IF @event_recording = 20 /* EventRecording.Audit */
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,
                 entity_code, entity_id,
@@ -205,7 +205,7 @@ BEGIN
             )
             VALUES (
                 22 /* EventCode.JobSignalRaised */, @now, @namespace_id,
-                4 /* EntityCode.Job */, @p_job_id,
+                4 /* EntityKind.Job */, @p_job_id,
                 @definition_id, @tenant_id, @lineage_root_job_id,
                 @execution_number,
                 @message, @p_actor,
@@ -214,17 +214,17 @@ BEGIN
             );
 
         -- Only the checkpoint the job waits on releases it; any other raise is stored for the wait that will read it.
-        IF @from_status = 20 /* JobStatusCode.Suspended */ AND @existing = 10 /* CheckpointStatusCode.Pending */
+        IF @from_status = 20 /* JobStatus.Suspended */ AND @existing = 10 /* CheckpointStatus.Pending */
             BEGIN
                 UPDATE {{schema}}.jobs_state
                 SET
-                    job_status_code = 10 /* JobStatusCode.Ready */,
+                    job_status_code = 10 /* JobStatus.Ready */,
                     next_run_at_utc = @now,
                     modified_at_utc = @now,
                     version = version + 1
                 WHERE job_id = @p_job_id;
 
-                IF @event_recording = 20 /* EventRecordingCode.Audit */
+                IF @event_recording = 20 /* EventRecording.Audit */
                     INSERT INTO {{schema}}.events (
                         event_code, created_at_utc, namespace_id,
                         entity_code, entity_id,
@@ -234,7 +234,7 @@ BEGIN
                     )
                     VALUES (
                         20 /* EventCode.JobResumed */, @now, @namespace_id,
-                        4 /* EntityCode.Job */, @p_job_id,
+                        4 /* EntityKind.Job */, @p_job_id,
                         @definition_id, @tenant_id, @lineage_root_job_id,
                         @execution_number,
                         @landing, @p_actor, @p_details_format_id, @p_details
@@ -242,7 +242,7 @@ BEGIN
 
                 SELECT
                     CAST(1 /* ControlAction.Applied */ AS TINYINT) AS action,
-                    CAST(10 /* JobStatusCode.Ready */ AS TINYINT) AS status;
+                    CAST(10 /* JobStatus.Ready */ AS TINYINT) AS status;
                 GOTO Finish;
             END
 

@@ -25,7 +25,7 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
     {
         await base.AfterInitializeAsync();
         var ct = TestContext.Current.CancellationToken;
-        DefId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "poison-def", AlertProfileCode.OnFailure, ct);
+        DefId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "poison-def", AlertProfile.OnFailure, ct);
         (JobIdValue, JobRefValue) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
         (OtherJobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
     }
@@ -41,7 +41,7 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
         var row = Assert.Single(await ReadAsync(TestNamespaceId, (failure, JobIdValue), ct));
         Assert.Equal((failure, JobIdValue, (Guid?)JobRefValue), (row.EventId, row.JobId, row.JobRef));
         Assert.Equal("poison-def", row.JobName);
-        Assert.Equal(AlertProfileCode.OnFailure, row.AlertProfile);
+        Assert.Equal(AlertProfile.OnFailure, row.AlertProfile);
         Assert.Equal(EventReason.UnhandledException, row.Reason());
         Assert.False(row.Superseded);
 
@@ -80,7 +80,7 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
             {
                 EventCode = code,
                 NamespaceId = TestNamespaceId,
-                EntityCode = EntityCode.Job,
+                EntityCode = EntityKind.Job,
                 EntityId = jobId,
                 DefinitionId = DefId,
                 ExecutionNumber = executionNumber,

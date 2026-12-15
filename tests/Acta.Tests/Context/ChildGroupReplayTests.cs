@@ -86,7 +86,7 @@ public sealed class ChildGroupReplayTests
             }
 
             Events.Add($"wait:{existing.JobId}");
-            return Task.FromResult(new SignalCheckpointState(0, ChildOutcomeEnvelope.Write(JobStatusCode.Succeeded, 1)));
+            return Task.FromResult(new SignalCheckpointState(0, ChildOutcomeEnvelope.Write(JobStatus.Succeeded, 1)));
         }
     }
 

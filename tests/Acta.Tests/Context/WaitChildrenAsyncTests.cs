@@ -28,7 +28,7 @@ public sealed class WaitChildrenAsyncTests
     [Fact]
     public async Task Join_returns_failed_outcomes_without_throwing()
     {
-        var ctx = new RecordingJobContext(new Dictionary<string, JobStatusCode> { ["charge-card"] = JobStatusCode.Failed });
+        var ctx = new RecordingJobContext(new Dictionary<string, JobStatus> { ["charge-card"] = JobStatus.Failed });
         var a = await ctx.EnqueueChildAsync("reserve-inventory", new Probe());
         var b = await ctx.EnqueueChildAsync("charge-card", new Probe());
 
@@ -37,13 +37,13 @@ public sealed class WaitChildrenAsyncTests
         Assert.False(joined.Succeeded);
         var failed = Assert.Single(joined.Failed);
         Assert.Equal(b.JobId, failed.JobId);
-        Assert.Equal(JobStatusCode.Failed, failed.Status);
+        Assert.Equal(JobStatus.Failed, failed.Status);
     }
 
     [Fact]
     public async Task ThrowIfAnyFailed_throws_with_failed_outcomes()
     {
-        var ctx = new RecordingJobContext(new Dictionary<string, JobStatusCode> { ["charge-card"] = JobStatusCode.Cancelled });
+        var ctx = new RecordingJobContext(new Dictionary<string, JobStatus> { ["charge-card"] = JobStatus.Cancelled });
         var a = await ctx.EnqueueChildAsync("reserve-inventory", new Probe());
         var b = await ctx.EnqueueChildAsync("charge-card", new Probe());
 

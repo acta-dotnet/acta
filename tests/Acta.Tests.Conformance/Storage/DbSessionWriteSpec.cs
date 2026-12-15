@@ -32,7 +32,7 @@ public sealed class DbSessionWriteSpec : ActaStorageTestBase<ConformanceFixture>
                 {
                     NamespaceName = $"{TestNamespace}-insert",
                     OwnerTeam = "team-a",
-                    Status = NamespaceStatusCode.Active,
+                    Status = NamespaceStatus.Active,
                     CreatedAtUtc = now,
                     ModifiedAtUtc = now,
                 },
@@ -135,7 +135,7 @@ public sealed class DbSessionWriteSpec : ActaStorageTestBase<ConformanceFixture>
                 {
                     NamespaceName = $"{TestNamespace}-delete",
                     OwnerTeam = "team-b",
-                    Status = NamespaceStatusCode.Active,
+                    Status = NamespaceStatus.Active,
                     CreatedAtUtc = now,
                     ModifiedAtUtc = now,
                 },

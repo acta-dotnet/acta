@@ -248,14 +248,14 @@ public abstract partial class JobContext
     public async Task<AlertRef> AlertAsync(
         string title,
         string message,
-        AlertSeverityCode severityCode = AlertSeverityCode.Warning,
+        AlertSeverity severityCode = AlertSeverity.Warning,
         string? channelName = null,
         string? deduplicationKey = null
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
-        if (severityCode == AlertSeverityCode.Unspecified || !Enum.IsDefined(severityCode))
+        if (severityCode == AlertSeverity.Unspecified || !Enum.IsDefined(severityCode))
         {
             throw new ArgumentException($"Alert severity {severityCode:D} is not a specified severity.", nameof(severityCode));
         }
@@ -270,15 +270,7 @@ public abstract partial class JobContext
             channelName = NameSyntax.Canonicalize(channelName, nameof(channelName), maxLength: NameSyntax.ExtendedMaxLength);
         }
 
-        return await RaiseAlertCoreAsync(
-            AlertKindCode.Manual,
-            severityCode,
-            title,
-            message,
-            channelName,
-            deduplicationKey,
-            CancellationToken
-        );
+        return await RaiseAlertCoreAsync(AlertKind.Manual, severityCode, title, message, channelName, deduplicationKey, CancellationToken);
     }
 
     /// <summary>
@@ -288,18 +280,18 @@ public abstract partial class JobContext
     internal Task<AlertRef> AlertConditionAsync(
         string title,
         string message,
-        AlertSeverityCode severityCode,
+        AlertSeverity severityCode,
         string? channelName,
         string deduplicationKey
-    ) => RaiseAlertCoreAsync(AlertKindCode.Condition, severityCode, title, message, channelName, deduplicationKey, CancellationToken);
+    ) => RaiseAlertCoreAsync(AlertKind.Condition, severityCode, title, message, channelName, deduplicationKey, CancellationToken);
 
     /// <summary>
     /// Subclass sink: persist the alert and answer its ref. Bounded text fields are truncated to their column widths and
     /// the deduplication key is normalized in the concrete implementation.
     /// </summary>
     private protected abstract Task<AlertRef> RaiseAlertCoreAsync(
-        AlertKindCode kindCode,
-        AlertSeverityCode severityCode,
+        AlertKind kindCode,
+        AlertSeverity severityCode,
         string title,
         string message,
         string? channelName,

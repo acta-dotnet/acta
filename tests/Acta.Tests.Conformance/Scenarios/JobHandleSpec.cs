@@ -81,7 +81,7 @@ public sealed class JobHandleSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var outcome = await handle.WaitAsync(TimeSpan.FromMilliseconds(300), ct);
 
         Assert.True(outcome.TimedOut);
-        Assert.Equal(JobStatusCode.Ready, outcome.Status);
+        Assert.Equal(JobStatus.Ready, outcome.Status);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(handle, ct));
         Assert.True((await handle.WaitAsync(ct: ct)).Succeeded);
     }
@@ -96,7 +96,7 @@ public sealed class JobHandleSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await handle.WaitAsync(TimeSpan.FromSeconds(30), stop.Token));
 
-        Assert.Equal(JobStatusCode.Ready, (await handle.GetStatusAsync(ct))!.Status);
+        Assert.Equal(JobStatus.Ready, (await handle.GetStatusAsync(ct))!.Status);
     }
 
     [Fact(DisplayName = "A handle rebuilt from the ref addresses the same job, and an unknown ref has none")]

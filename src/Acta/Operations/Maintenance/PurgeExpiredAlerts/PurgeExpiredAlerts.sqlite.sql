@@ -17,6 +17,6 @@ DELETE FROM {{schema}}.alerts WHERE alert_id IN (SELECT p.alert_id FROM temp._pu
 
 SELECT
     COUNT(*) AS deleted_count,
-    COUNT(CASE WHEN delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */) THEN 1 END)
+    COUNT(CASE WHEN delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */) THEN 1 END)
         AS undelivered_count
 FROM temp._purge_alerts;

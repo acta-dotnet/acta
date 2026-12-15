@@ -9,7 +9,7 @@ WITH free AS (
         FROM {{schema}}.locks held
         WHERE
             held.namespace_id = @p_namespace_id
-            AND held.lock_kind_code = 20 /* LockKindCode.Concurrency */
+            AND held.lock_kind_code = 20 /* LockKind.Concurrency */
             AND held.lock_key = @p_lock_key
             AND held.slot = s.i
             AND held.expires_at_utc > now()
@@ -21,7 +21,7 @@ taken AS (
     INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
     SELECT
         @p_namespace_id,
-        20 /* LockKindCode.Concurrency */,
+        20 /* LockKind.Concurrency */,
         @p_lock_key,
         free.i,
         @p_job_id,

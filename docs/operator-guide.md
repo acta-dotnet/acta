@@ -76,7 +76,7 @@ SELECT worker_id, host_name, deployment_version, created_at_utc, modified_at_utc
 ```
 
 The same rows are readable through `IJobs.Workers.ListAsync`, filtered with
-`new ListWorkersQuery(Status: WorkerStatusCode.Dead)`.
+`new ListWorkersQuery(Status: WorkerStatus.Dead)`.
 
 ## Common queries
 
@@ -193,7 +193,7 @@ await jobs.RestartAsync(job);                           // resets failure budget
 await jobs.RaiseSignalAsync(job, "approval", payload);  // releases a Suspended WaitSignalAsync
 await jobs.RescheduleAsync(job, inTwoHours);             // move a waiting job's next run (re-arms Ready)
 await jobs.RescheduleAsync(job);                         // run now: an idle permanent job takes a manual firing
-await jobs.ReprioritizeAsync(job, JobPriorityCode.High); // change claim priority in place
+await jobs.ReprioritizeAsync(job, JobPriority.High); // change claim priority in place
 
 await jobs.As("alice").CancelAsync(job, "Duplicate order"); // the cancel's event names alice as its actor
 ```
@@ -583,7 +583,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261214175222_init to schema acta
+applied M20261215122758_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1065,7 +1065,7 @@ An alert of kind `Condition` reports a state Acta watches itself, such as quaran
 ```csharp
 w.AddAlertChannel("ops-slack", AlertTransportKinds.SlackWebhook,
     endpoint: builder.Configuration["Alerts:SlackWebhookUrl"]!,
-    o => o.MinSeverity = AlertSeverityCode.Warning);
+    o => o.MinSeverity = AlertSeverity.Warning);
 ```
 
 - Route a job with `[Job(AlertChannelName = "ops-slack")]`. Without one it goes to the namespace's implicit `default` channel, which logs, so failures reach the logs with no setup. `RunbookUrl` on the job travels with the notification.

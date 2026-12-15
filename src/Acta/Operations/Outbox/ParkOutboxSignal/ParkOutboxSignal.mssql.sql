@@ -21,7 +21,7 @@ BEGIN TRY
 
     SELECT @modified = modified_at_utc, @replaceable = CASE WHEN value = @p_replaceable_value THEN 1 ELSE 0 END
     FROM {{schema}}.checkpoints WITH (UPDLOCK)
-    WHERE job_id = @p_job_id AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */ AND checkpoint_name = @p_checkpoint_name;
+    WHERE job_id = @p_job_id AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */ AND checkpoint_name = @p_checkpoint_name;
 
     IF @modified IS NULL
         INSERT INTO {{schema}}.checkpoints (
@@ -29,19 +29,19 @@ BEGIN TRY
             execution_number, created_at_utc, modified_at_utc, version
         )
         VALUES (
-            @p_job_id, 20 /* CheckpointKindCode.Signal */, @p_checkpoint_name, 110 /* CheckpointStatusCode.Set */,
+            @p_job_id, 20 /* CheckpointKind.Signal */, @p_checkpoint_name, 110 /* CheckpointStatus.Set */,
             @p_value_format_id, @p_value, NULL, @now, @now, 0
         );
     ELSE IF @modified <= @p_stale_before_utc AND @replaceable = 1
         UPDATE {{schema}}.checkpoints
         SET
-            checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
+            checkpoint_status_code = 110 /* CheckpointStatus.Set */,
             value_format_id = @p_value_format_id,
             value = @p_value,
             execution_number = NULL,
             modified_at_utc = @now,
             version = version + 1
-        WHERE job_id = @p_job_id AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */ AND checkpoint_name = @p_checkpoint_name;
+        WHERE job_id = @p_job_id AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */ AND checkpoint_name = @p_checkpoint_name;
 
     /* The minted command id inside @p_value makes the payload unique, so value equality is the
        "my write landed" test; a losing park reads the incumbent's park instant as the rejection age. */
@@ -50,7 +50,7 @@ BEGIN TRY
             AS action,
         c.modified_at_utc AS pending_since_utc
     FROM {{schema}}.checkpoints c
-    WHERE c.job_id = @p_job_id AND c.checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */ AND c.checkpoint_name = @p_checkpoint_name;
+    WHERE c.job_id = @p_job_id AND c.checkpoint_kind_code = 20 /* CheckpointKind.Signal */ AND c.checkpoint_name = @p_checkpoint_name;
 
     IF @entry_trancount = 0
         COMMIT TRANSACTION;

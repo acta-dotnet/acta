@@ -17,7 +17,7 @@ INNER JOIN {{schema}}.definitions jd ON jd.definition_id = e.definition_id
 LEFT JOIN {{schema}}.jobs j ON j.job_id = e.entity_id
 WHERE
     e.namespace_id = @p_namespace_id
-    AND jd.alert_profile_code_effective <> 10 /* AlertProfileCode.None */
+    AND jd.alert_profile_code_effective <> 10 /* AlertProfile.None */
     /* Cursored by (created_at_utc, execution_number, event_id), never by id alone: one writer at a time makes SQLite
        immune to the commit-order race the other two providers have, but the walk is written once for all three.
        created_at_utc, and both instant parameters the dialect binds against it, are epoch milliseconds. */
@@ -35,7 +35,7 @@ WHERE
     /* A success resolves only its own job's failures, and a first attempt follows none, so only a retry's
        success enters ix_events_alertable or is read here; at Audit every first-attempt success stays out
        of the index and the projector's path. */
-    AND e.entity_code = 4 /* EntityCode.Job */
+    AND e.entity_code = 4 /* EntityKind.Job */
     AND (e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */)
         OR (e.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND e.execution_number > 1))
 ORDER BY e.created_at_utc, e.execution_number, e.event_id

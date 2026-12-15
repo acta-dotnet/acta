@@ -7,9 +7,9 @@ INNER JOIN {{schema}}.definitions d ON d.definition_id = j.definition_id AND d.d
 LEFT JOIN {{schema}}.checkpoints c
     ON
         c.job_id = j.job_id
-        AND c.checkpoint_kind_code = 10 /* CheckpointKindCode.Variable */
+        AND c.checkpoint_kind_code = 10 /* CheckpointKind.Variable */
         AND (c.checkpoint_name = 'alerts-cursor' OR c.checkpoint_name LIKE 'alerts-skip-%')
 WHERE
     j.namespace_id = @p_namespace_id
-    AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+    AND j.job_kind_code = 20 /* JobKind.Permanent */
 ORDER BY c.checkpoint_name;

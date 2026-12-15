@@ -31,9 +31,9 @@ public sealed class ResumeScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     private static SlotSchedule Slot(
         string name,
         DateTime? cursor,
-        MisfireStrategyCode misfire = MisfireStrategyCode.Skip,
+        MisfireStrategy misfire = MisfireStrategy.Skip,
         string? description = null
-    ) => new(name, Cron5, null, misfire, ScheduleExpressionKindCode.Cron, description, cursor);
+    ) => new(name, Cron5, null, misfire, ScheduleExpressionKind.Cron, description, cursor);
 
     private async Task<int> CreateDefinitionAsync(IDbSession db, ISqlDialect dialect, string jobName, CancellationToken ct)
     {
@@ -55,7 +55,7 @@ public sealed class ResumeScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Schedules: schedules
         );
         await ScheduleTestOps.RegisterAsync(Services, [definition], ct);
@@ -77,16 +77,7 @@ public sealed class ResumeScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var storedForDef = stored.Where(s => s.DefinitionId == defId).ToDictionary(s => s.ScheduleName, s => s, StringComparer.Ordinal);
         var declared = new[]
         {
-            new ScheduleDescriptor(
-                jobName,
-                "only",
-                Cron5,
-                null,
-                MisfireStrategyCode.Skip,
-                ScheduleExpressionKindCode.Cron,
-                description,
-                []
-            ),
+            new ScheduleDescriptor(jobName, "only", Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, description, []),
         };
         await RegisterAsync(
             db,
@@ -123,12 +114,12 @@ public sealed class ResumeScheduleSpec : ActaStorageTestBase<ConformanceFixture>
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null
@@ -137,14 +128,14 @@ public sealed class ResumeScheduleSpec : ActaStorageTestBase<ConformanceFixture>
     [Theory(
         DisplayName = "Resume keeps the remembered cursor, whatever the misfire policy, and puts the schedule back in the admitter's seek now"
     )]
-    [InlineData(MisfireStrategyCode.Skip)]
-    [InlineData(MisfireStrategyCode.CatchUpOnce)]
-    public async Task Resume_keeps_the_cursor_and_returns_the_schedule_to_the_admitter(MisfireStrategyCode misfire)
+    [InlineData(MisfireStrategy.Skip)]
+    [InlineData(MisfireStrategy.CatchUpOnce)]
+    public async Task Resume_keeps_the_cursor_and_returns_the_schedule_to_the_admitter(MisfireStrategy misfire)
     {
         var ct = TestContext.Current.CancellationToken;
         var (db, dialect) = Store();
         var now = FloorSeconds(await NowAsync(ct));
-        var jobName = Unique(misfire == MisfireStrategyCode.Skip ? "skip" : "catch");
+        var jobName = Unique(misfire == MisfireStrategy.Skip ? "skip" : "catch");
         var defId = await CreateDefinitionAsync(db, dialect, jobName, ct);
         var missed = now.AddMinutes(-35);
         await RegisterAsync(db, dialect, defId, jobName, [Slot("only", missed, misfire)], ct);
@@ -153,14 +144,14 @@ public sealed class ResumeScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         var resumed = await Schedules.ResumeAsync(Lookup(jobName, "only"), ct: ct);
 
         Assert.Equal(ControlAction.Applied, resumed.Action);
-        Assert.Equal(ScheduleStatusCode.Active, resumed.Status);
+        Assert.Equal(ScheduleStatus.Active, resumed.Status);
         // The missed occurrence is the admitter's to decide under the policy at its next pass, not the verb's.
         Assert.Equal(missed, resumed.NextOccurrenceAtUtc);
         var schedule = await ScheduleAsync(Db, jobName, "only", ct);
         Assert.Equal(missed, schedule.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Resumed, schedule.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Resumed, schedule.EvaluationStatus);
         Assert.InRange(schedule.NextEvaluationAtUtc!.Value, now, now.AddMinutes(1));
         var slot = await SlotAsync(jobName, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
     }
 }

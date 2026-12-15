@@ -13,9 +13,9 @@ public sealed class CalendarSourceTests
 {
     private static DateTime Utc(int h, int m, int s = 0) => new(2024, 1, 1, h, m, s, DateTimeKind.Utc);
 
-    private static readonly ScheduleTiming Fixed = new("fixed", ScheduleExpressionKindCode.Calendar, "UTC", null);
+    private static readonly ScheduleTiming Fixed = new("fixed", ScheduleExpressionKind.Calendar, "UTC", null);
 
-    private static ScheduleSource Available(string expression, ScheduleExpressionKindCode kind, DateTime? anchor, Windows windows) =>
+    private static ScheduleSource Available(string expression, ScheduleExpressionKind kind, DateTime? anchor, Windows windows) =>
         new(new ScheduleTiming(expression, kind, "UTC", anchor, "office"), null, windows);
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class CalendarSourceTests
     public void An_availability_window_omits_cron_ticks_outside_it_and_keeps_the_one_at_the_opening()
     {
         var office = new Windows((Utc(9, 0), Utc(12, 0)), (Utc(13, 0), Utc(17, 0)));
-        var source = Available("*/30 * * * *", ScheduleExpressionKindCode.Cron, null, office);
+        var source = Available("*/30 * * * *", ScheduleExpressionKind.Cron, null, office);
 
         Assert.Equal(Utc(9, 0), NextOccurrenceCalculator.Next(source, Utc(8, 10)));
         Assert.Equal(Utc(13, 0), NextOccurrenceCalculator.Next(source, Utc(11, 30)));
@@ -79,7 +79,7 @@ public sealed class CalendarSourceTests
     {
         // Ticks every 50 minutes from 08:00: 08:50 is closed, 09:40 open, 10:30 closed, 11:20 open; no tick moves to an opening.
         var office = new Windows((Utc(9, 0), Utc(10, 0)), (Utc(11, 0), Utc(12, 0)));
-        var source = Available("PT50M", ScheduleExpressionKindCode.Interval, Utc(8, 0), office);
+        var source = Available("PT50M", ScheduleExpressionKind.Interval, Utc(8, 0), office);
 
         Assert.Equal(Utc(9, 40), NextOccurrenceCalculator.FirstAfter(source, Utc(8, 0), Utc(8, 0)));
         Assert.Equal(Utc(11, 20), NextOccurrenceCalculator.Next(source, Utc(9, 40)));
@@ -116,7 +116,7 @@ public sealed class CalendarSourceTests
         Assert.Equal(a, TimingFingerprint.Compute(Fixed with { }));
         Assert.NotEqual(a, TimingFingerprint.Compute(Fixed with { Expression = "other" }));
         Assert.NotEqual(a, TimingFingerprint.Compute(Fixed with { AvailabilityCalendarName = "office" }));
-        var bare = new ScheduleTiming("PT5M", ScheduleExpressionKindCode.Interval, "UTC", Utc(9, 0));
+        var bare = new ScheduleTiming("PT5M", ScheduleExpressionKind.Interval, "UTC", Utc(9, 0));
         Assert.Equal(a.Length, TimingFingerprint.Compute(bare).Length);
         Assert.Equal(TimingFingerprint.Compute(bare), TimingFingerprint.Compute(bare with { TimeZoneId = "Europe/Ljubljana" }));
         var windowed = bare with { AvailabilityCalendarName = "office" };
@@ -131,8 +131,8 @@ public sealed class CalendarSourceTests
             "daily",
             "spec.days",
             null,
-            MisfireStrategyCode.Skip,
-            ScheduleExpressionKindCode.Calendar,
+            MisfireStrategy.Skip,
+            ScheduleExpressionKind.Calendar,
             null,
             []
         );
@@ -158,7 +158,7 @@ public sealed class CalendarSourceTests
                 1,
                 "daily",
                 Utc(13, 0),
-                ExpressionKind: ScheduleExpressionKindCode.Calendar,
+                ExpressionKind: ScheduleExpressionKind.Calendar,
                 TimingFingerprint: planned.TimingFingerprint
             ),
         };
@@ -174,7 +174,7 @@ public sealed class CalendarSourceTests
         // Published and readable, but its exclusions cover every window from the first day on.
         var closed = CalendarDefinition
             .Compile(
-                CalendarRoleCode.Availability,
+                CalendarRole.Availability,
                 """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday"],"windows":[["09:00","17:00"]]}],"excludedRanges":[{"from":"2024-01-01","to":"9999-12-31"}]}"""
             )
             .Availability;
@@ -183,8 +183,8 @@ public sealed class CalendarSourceTests
             "hourly",
             "0 * * * *",
             null,
-            MisfireStrategyCode.Skip,
-            ScheduleExpressionKindCode.Cron,
+            MisfireStrategy.Skip,
+            ScheduleExpressionKind.Cron,
             null,
             [],
             AvailabilityCalendarName: "office"

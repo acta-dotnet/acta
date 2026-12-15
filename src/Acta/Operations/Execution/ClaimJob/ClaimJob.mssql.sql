@@ -43,14 +43,14 @@ BEGIN TRY
         WHERE
             r.job_id = @p_job_id
             AND r.namespace_id = @p_namespace_id
-            AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+            AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
             AND r.next_run_at_utc IS NOT NULL
             AND r.next_run_at_utc <= @due_now
     )
 
     UPDATE r
     SET
-        job_status_code = 50 /* JobStatusCode.Executing */,
+        job_status_code = 50 /* JobStatus.Executing */,
         execution_number = r.execution_number + 1,
         leased_by_worker_id = @p_leased_by_worker_id,
         lease_expires_at_utc = @lease_expires,

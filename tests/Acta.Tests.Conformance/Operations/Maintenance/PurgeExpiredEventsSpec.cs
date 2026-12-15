@@ -72,7 +72,7 @@ public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixt
         // Tenant events belong to the sys namespace, where no worker runs a sweep of its own.
         await tenants.SuspendAsync(key, ct: ct);
         var aged = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Tenant && e.EntityId == tenantId && e.EventCode == EventCode.TenantSuspended)
+            .Where(e => e.EntityCode == EntityKind.Tenant && e.EntityId == tenantId && e.EventCode == EventCode.TenantSuspended)
             .SingleOrDefaultAsync(ct);
         Assert.Equal(1, aged!.NamespaceId);
         var agedAt = DateTime.UtcNow.AddDays(-(WindowDays + 1));
@@ -98,7 +98,7 @@ public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Null(await Db.From<EventEntity>().Where(e => e.Id == aged.Id).SingleOrDefaultAsync(ct));
         Assert.NotNull(
             await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Tenant && e.EntityId == tenantId && e.EventCode == EventCode.TenantResumed)
+                .Where(e => e.EntityCode == EntityKind.Tenant && e.EntityId == tenantId && e.EventCode == EventCode.TenantResumed)
                 .SingleOrDefaultAsync(ct)
         );
     }
@@ -122,7 +122,7 @@ public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixt
                 {
                     EventCode = EventCode.JobNoteRecorded,
                     NamespaceId = ns,
-                    EntityCode = EntityCode.Job,
+                    EntityCode = EntityKind.Job,
                     EntityId = job,
                 },
                 details: null,

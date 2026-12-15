@@ -140,7 +140,7 @@ public sealed class PostgresDialectTests
         var dialect = new PostgresDialect();
         using var leaseCmd = new NpgsqlCommand();
         var token = Guid.NewGuid();
-        dialect.BindHeldLeases(leaseCmd, [(10L, 2L), (20L, 3L)], [new LockToken(LockKindCode.Concurrency, "k", 0, token)]);
+        dialect.BindHeldLeases(leaseCmd, [(10L, 2L), (20L, 3L)], [new LockToken(LockKind.Concurrency, "k", 0, token)]);
 
         Assert.Equal([10L, 20L], Assert.IsType<long[]>(leaseCmd.Parameters["@p_job_ids"].Value));
         Assert.Equal([2L, 3L], Assert.IsType<long[]>(leaseCmd.Parameters["@p_execution_numbers"].Value));

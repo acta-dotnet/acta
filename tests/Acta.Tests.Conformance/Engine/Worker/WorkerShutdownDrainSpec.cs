@@ -67,7 +67,7 @@ public sealed class WorkerShutdownDrainSpec : ActaRuntimeTestBase<ConformanceFix
         // The worker wrote NO completion: the row is still Executing and still leased, exactly the
         // reclaimable state crash recovery keys on, not a terminal Failed with an attempt event.
         var after = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Executing, after.Status);
+        Assert.Equal(JobStatus.Executing, after.Status);
         Assert.NotNull(after.LeasedByWorkerId);
         Assert.Equal(0, after.FailureCount);
         Assert.DoesNotContain(await GetEventsByJobId.Run(Services, enqueued.JobId, ct), e =>
@@ -93,7 +93,7 @@ public sealed class WorkerShutdownDrainSpec : ActaRuntimeTestBase<ConformanceFix
         // Reclaim re-armed it to Ready (a retry) with failure_count bumped and an orphaned attempt event,
         // never a terminal Failed.
         var reclaimed = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, reclaimed.Status);
+        Assert.Equal(JobStatus.Ready, reclaimed.Status);
         Assert.Null(reclaimed.LeasedByWorkerId);
         Assert.Equal(1, reclaimed.FailureCount);
         Assert.Equal(1, await CountEventsAsync(enqueued.JobId, EventCode.JobExecutionOrphaned, ct));

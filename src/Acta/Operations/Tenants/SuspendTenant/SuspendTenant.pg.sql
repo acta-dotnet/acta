@@ -22,9 +22,9 @@ WITH target AS (
 ),
 changed AS (
     UPDATE {{schema}}.tenants AS t
-    SET tenant_status_code = 20 /* TenantStatusCode.Suspended */, modified_at_utc = now(), version = t.version + 1
+    SET tenant_status_code = 20 /* TenantStatus.Suspended */, modified_at_utc = now(), version = t.version + 1
     FROM target x
-    WHERE t.tenant_id = x.tenant_id AND x.tenant_status_code <> 20 /* TenantStatusCode.Suspended */
+    WHERE t.tenant_id = x.tenant_id AND x.tenant_status_code <> 20 /* TenantStatus.Suspended */
     RETURNING t.tenant_id, t.version
 ),
 audit AS (
@@ -35,7 +35,7 @@ audit AS (
     )
     SELECT
         45 /* EventCode.TenantSuspended */, now(), 1,
-        6 /* EntityCode.Tenant */, c.tenant_id,
+        6 /* EntityKind.Tenant */, c.tenant_id,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     FROM changed c
     RETURNING 1
@@ -59,7 +59,7 @@ FROM changed c
 UNION ALL
 SELECT 6 /* ControlAction.AlreadyInState */::SMALLINT AS action, x.version AS version
 FROM target x
-WHERE x.tenant_status_code = 20 /* TenantStatusCode.Suspended */
+WHERE x.tenant_status_code = 20 /* TenantStatus.Suspended */
 UNION ALL
 SELECT 2 /* ControlAction.NotFound */::SMALLINT AS action, NULL::BIGINT AS version
 WHERE NOT EXISTS (SELECT 1 FROM target);

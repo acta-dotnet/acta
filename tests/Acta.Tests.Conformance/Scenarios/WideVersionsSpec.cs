@@ -217,18 +217,11 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 );
                 var read = Assert.Single(due.Alerts, a => a.AlertId == alert.Id);
                 Assert.Equal(Planted, read.Version);
-                var settled = await delivery.UpdateAlertDeliveryAsync(
-                    alert.Id,
-                    read.Version,
-                    AlertDeliveryStatusCode.Delivered,
-                    0,
-                    null,
-                    ct
-                );
+                var settled = await delivery.UpdateAlertDeliveryAsync(alert.Id, read.Version, AlertDeliveryStatus.Delivered, 0, null, ct);
                 Assert.True(settled.Updated);
                 break;
             case "settle-stale":
-                var stale = await delivery.UpdateAlertDeliveryAsync(alert.Id, Planted - 1, AlertDeliveryStatusCode.Delivered, 0, null, ct);
+                var stale = await delivery.UpdateAlertDeliveryAsync(alert.Id, Planted - 1, AlertDeliveryStatus.Delivered, 0, null, ct);
                 Assert.False(stale.Updated);
                 stored = Planted;
                 break;
@@ -442,7 +435,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
             case "trigger":
                 // A manual firing of the slot reads the declaration's version and writes neither row.
                 AssertControl(await schedules.TriggerAsync(lookup, ct: ct), ControlAction.Applied, Planted);
-                Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+                Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
                 break;
             default:
                 await Db.ExecuteRawAsync(
@@ -454,14 +447,14 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 );
                 // The admission compares both versions as its plan read them and moves the cursor's.
                 await Runtime.AdmitOnceAsync(TestNamespace, ct);
-                Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+                Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
                 Assert.Equal(Planted + 1, Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Cursor.Version);
                 // The firing record is the slot's checkpoint, which the settlement moves.
                 await PlantAsync("checkpoints", "job_id", slotId, ct);
 
                 Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
 
-                Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+                Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
                 Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
                 var firing = Assert.Single(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId).ToListAsync(ct));
                 Assert.Equal(Planted + 1, firing.Version);
@@ -493,7 +486,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 break;
             case "stop":
                 await workers.StopWorkerAsync(NamespaceId, workerId, ct);
-                Assert.Equal(WorkerStatusCode.Stopped, (await WorkerRowAsync(workerId, ct)).Status);
+                Assert.Equal(WorkerStatus.Stopped, (await WorkerRowAsync(workerId, ct)).Status);
                 break;
             case "mark-dead":
                 await Db.ExecuteRawAsync(
@@ -509,13 +502,13 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
                         await workers.MarkDeadWorkersAsync(3600, ct);
                         return (await WorkerRowAsync(workerId, ct)).Status;
                     },
-                    status => status == WorkerStatusCode.Dead,
+                    status => status == WorkerStatus.Dead,
                     ct
                 );
                 break;
             case "release-gone":
                 await workers.ReleaseGoneWorkersAsync([workerId], ct);
-                Assert.Equal(WorkerStatusCode.Dead, (await WorkerRowAsync(workerId, ct)).Status);
+                Assert.Equal(WorkerStatus.Dead, (await WorkerRowAsync(workerId, ct)).Status);
                 break;
             default:
                 var job = await EnqueueAddNumbersAsync(ct);
@@ -544,12 +537,12 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: maxAttempts,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null
@@ -594,7 +587,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
             new AccessJobCheckpointCommand(
                 action,
                 fence,
-                CheckpointKindCode.Variable,
+                CheckpointKind.Variable,
                 VariableName,
                 value is null ? (byte)0 : Json,
                 value is null ? null : Value(value)
@@ -606,7 +599,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Execution.ArmOrConsumeJobSleepTimerAsync(new ArmOrConsumeJobSleepTimerCommand(fence, TimerName, 600, null), ct);
 
     private Task<WaitJobSignalResponse> WaitSignalAsync(ExecutionFence fence, CancellationToken ct) =>
-        Services.GetRequiredService<SignalsOperations>().WaitJobSignalAsync(fence, CheckpointKindCode.Signal, "go", 600, null, ct);
+        Services.GetRequiredService<SignalsOperations>().WaitJobSignalAsync(fence, CheckpointKind.Signal, "go", 600, null, ct);
 
     private Task<ParkOutboxSignalResponse> ParkAsync(
         long jobId,
@@ -635,12 +628,12 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
             Services,
             TestNamespace,
             jobId,
-            AlertSeverityCode.Error,
-            AlertKindCode.Manual,
+            AlertSeverity.Error,
+            AlertKind.Manual,
             "wide alert",
             "an alert past a 32-bit version",
             "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             key,
             ct
         );

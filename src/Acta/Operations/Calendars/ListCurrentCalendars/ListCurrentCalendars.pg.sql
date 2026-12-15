@@ -5,5 +5,5 @@ SELECT
 FROM {{schema}}.calendars c
 WHERE
     c.namespace_id IN (@p_namespace_id, 1 /* NameSyntax.SystemNamespaceId */)
-    AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */
+    AND c.calendar_status_code = 20 /* CalendarStatus.Published */
 ORDER BY c.calendar_name;

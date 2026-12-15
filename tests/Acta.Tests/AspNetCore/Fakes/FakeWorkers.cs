@@ -27,7 +27,7 @@ internal sealed class FakeWorkers : IWorkers
             KnownWorkerRef,
             42,
             "billing",
-            WorkerStatusCode.Active,
+            WorkerStatus.Active,
             "worker-host",
             "deploy-42",
             "engine-1",

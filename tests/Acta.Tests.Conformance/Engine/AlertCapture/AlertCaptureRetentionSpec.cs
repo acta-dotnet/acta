@@ -39,7 +39,7 @@ public sealed class AlertCaptureRetentionSpec : ActaRuntimeTestBase<ConformanceF
 
         // The projector comes back and raises from the kept event.
         await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
-        Assert.Equal(AlertKindCode.FinalFailure, Assert.Single(await AlertCaptureOps.AlertsAsync(Services, job.JobId, ct)).Kind);
+        Assert.Equal(AlertKind.FinalFailure, Assert.Single(await AlertCaptureOps.AlertsAsync(Services, job.JobId, ct)).Kind);
 
         // Consumed, the event and its job are ordinary expired rows again once the next pass's empty read has moved the
         // floor off the stamp the first pass stopped on.
@@ -57,7 +57,7 @@ public sealed class AlertCaptureRetentionSpec : ActaRuntimeTestBase<ConformanceF
         var definitionId = (await ReadJobAsync(job.JobId, ct)).DefinitionId;
         await Db.From<DefinitionEntity>()
             .Where(d => d.Id == definitionId)
-            .UpdateOnlyAsync(() => new DefinitionEntity { AlertProfileOverride = AlertProfileCode.None }, ct);
+            .UpdateOnlyAsync(() => new DefinitionEntity { AlertProfileOverride = AlertProfile.None }, ct);
 
         // The projector owes this job nothing, but retention reads one instant for the namespace, not per job.
         await AlertCaptureOps.AgeAsync(Db, job.JobId, ct);
@@ -89,12 +89,12 @@ public sealed class AlertCaptureRetentionSpec : ActaRuntimeTestBase<ConformanceF
             Services,
             TestNamespace,
             jobId: null,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             title: "held-back",
             message: "held-back",
             channelName: "default",
-            AlertDeliveryStatusCode.Delivered,
+            AlertDeliveryStatus.Delivered,
             deduplicationKey: null,
             ct
         );

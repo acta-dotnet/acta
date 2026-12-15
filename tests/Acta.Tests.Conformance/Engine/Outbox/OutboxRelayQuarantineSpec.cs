@@ -34,7 +34,7 @@ public sealed class OutboxRelayQuarantineSpec : OutboxRelayIntegrationBase
         {
             await Relay(store.Source, OwnedSubmission).RunTickAsync(TickOptions(), ct);
             var pending = await Fixture.ReadOutboxRowAsync(SourceTable, seed.JobRef);
-            Assert.Equal((byte)OutboxStatusCode.Pending, pending.StatusCode);
+            Assert.Equal((byte)OutboxStatus.Pending, pending.StatusCode);
             Assert.Equal(attempt, pending.FailureCount);
             await Fixture.RewindOutboxAsync(SourceTable); // make it due for the next tick
         }
@@ -46,7 +46,7 @@ public sealed class OutboxRelayQuarantineSpec : OutboxRelayIntegrationBase
 
         var row = await Fixture.ReadOutboxRowAsync(SourceTable, seed.JobRef);
         Assert.True(row.Exists);
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, row.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, row.StatusCode);
         Assert.Equal(5, row.FailureCount);
     }
 
@@ -81,7 +81,7 @@ public sealed class OutboxRelayQuarantineSpec : OutboxRelayIntegrationBase
         {
             var row = await Fixture.ReadOutboxRowAsync(SourceTable, seed.JobRef);
             Assert.True(row.Exists);
-            Assert.Equal((byte)OutboxStatusCode.Quarantined, row.StatusCode);
+            Assert.Equal((byte)OutboxStatus.Quarantined, row.StatusCode);
             Assert.Equal(0, row.FailureCount); // immediate quarantine, no retry churn
         }
 

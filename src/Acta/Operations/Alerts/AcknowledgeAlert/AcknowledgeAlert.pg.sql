@@ -11,7 +11,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     1 /* EventCode.AlertAcknowledged */, now(), a.namespace_id,
-    1 /* EntityCode.Alert */, a.alert_id,
+    1 /* EntityKind.Alert */, a.alert_id,
     j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, a.job_id),
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM {{schema}}.alerts a

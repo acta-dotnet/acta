@@ -35,7 +35,7 @@ public sealed class ScheduleSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, ct));
         var job = await Jobs.GetAsync(handle, ct);
-        Assert.Equal(JobStatusCode.Ready, job!.Status);
+        Assert.Equal(JobStatus.Ready, job!.Status);
         // One second of slack on each side absorbs SQL Server's datetime2(3) column against the clock read.
         Assert.InRange(job.NextRunAtUtc!.Value, before.AddSeconds(59), after.AddSeconds(61));
     }

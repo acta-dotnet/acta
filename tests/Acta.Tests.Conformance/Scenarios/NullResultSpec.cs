@@ -81,7 +81,7 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Succeeded, snapshot!.Status);
+        Assert.Equal(JobStatus.Succeeded, snapshot!.Status);
         Assert.Equal(0, snapshot.ResultFormatId);
         Assert.Null(snapshot.ResultByteLength);
         Assert.False((await Jobs.TryGetResultAsync<JsonNullValue>(enqueued, ct)).Found);
@@ -160,7 +160,7 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(parent, ct));
 
         var job = await ReadJobAsync(parent.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         var failed = await ReadLatestEventAsync(parent.JobId, EventCode.JobFailed, ct);
         Assert.Equal(EventReason.NonRetryableException, EventDetail(failed, "reason"));
@@ -189,11 +189,11 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         // The restart took back the success with no value, so the parent neither answers it nor is retried: it waits.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
         var waiting = await ReadJobAsync(parent.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, waiting.Status);
+        Assert.Equal(JobStatus.Suspended, waiting.Status);
         Assert.Equal(0, waiting.FailureCount);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(new ChildValueSeen(true, true, 5, null), await Jobs.GetResultAsync<ChildValueSeen>(parent, ct));
     }
@@ -305,7 +305,7 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             ct
         );
         Assert.Null(stale);
-        Assert.Equal((JobStatusCode.Succeeded, 2L), (staleNow!.Status, staleNow.ExecutionNumber));
+        Assert.Equal((JobStatus.Succeeded, 2L), (staleNow!.Status, staleNow.ExecutionNumber));
 
         var (current, _) = await JobRunAndWait.SuccessAsync<NullResultOutput>(
             Jobs,
@@ -362,7 +362,7 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Db.ExecuteRawAsync(
             "UPDATE {schema}.checkpoints SET value = @p_value WHERE job_id = @p_parent AND checkpoint_name = @p_name",
             ct,
-            ("@p_value", ChildOutcomeEnvelope.Write(JobStatusCode.Succeeded, executionNumber: null)),
+            ("@p_value", ChildOutcomeEnvelope.Write(JobStatus.Succeeded, executionNumber: null)),
             ("@p_parent", parentId),
             ("@p_name", RaiseChildLatch.Name(childRef))
         );

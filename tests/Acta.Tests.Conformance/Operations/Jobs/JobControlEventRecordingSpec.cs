@@ -31,14 +31,14 @@ public sealed class JobControlEventRecordingSpec : ActaRuntimeTestBase<Conforman
     public async Task Control_verb_records_its_event_below_audit(string verb, EventCode recorded)
     {
         var ct = TestContext.Current.CancellationToken;
-        var job = await EnqueueAsync(parentJobId: null, EventRecordingCode.Failures, ct);
+        var job = await EnqueueAsync(parentJobId: null, EventRecording.Failures, ct);
         if (verb == "resume")
         {
-            await JobStateStaging.SetStatusAsync(Db, job.JobId, (byte)JobStatusCode.Paused, ct);
+            await JobStateStaging.SetStatusAsync(Db, job.JobId, (byte)JobStatus.Paused, ct);
         }
         else if (verb == "restart")
         {
-            await JobStateStaging.SetStatusAsync(Db, job.JobId, (byte)JobStatusCode.Succeeded, ct);
+            await JobStateStaging.SetStatusAsync(Db, job.JobId, (byte)JobStatus.Succeeded, ct);
         }
 
         var action = verb switch
@@ -48,7 +48,7 @@ public sealed class JobControlEventRecordingSpec : ActaRuntimeTestBase<Conforman
             "cancel" => (await Jobs.As("op").CancelAsync(job, "why", ct: ct)).Action,
             "restart" => (await Jobs.As("op").RestartAsync(job, "why", ct: ct)).Action,
             "reschedule" => (await Jobs.As("op").RescheduleAsync(job, DateTime.UtcNow.AddHours(1), "why", ct: ct)).Action,
-            "reprioritize" => (await Jobs.As("op").ReprioritizeAsync(job, JobPriorityCode.High, "why", ct: ct)).Action,
+            "reprioritize" => (await Jobs.As("op").ReprioritizeAsync(job, JobPriority.High, "why", ct: ct)).Action,
             _ => (await Jobs.As("op").UpdateInputAsync(job, JobPayload.Json(new AddNumbers(4, 5)), "why", ct: ct)).Action,
         };
 
@@ -60,15 +60,15 @@ public sealed class JobControlEventRecordingSpec : ActaRuntimeTestBase<Conforman
     public async Task Cascaded_cancel_is_recorded_only_at_audit()
     {
         var ct = TestContext.Current.CancellationToken;
-        var parent = await EnqueueAsync(parentJobId: null, EventRecordingCode.Failures, ct);
-        var quietChild = await EnqueueAsync(parent.JobId, EventRecordingCode.Failures, ct);
-        var auditedChild = await EnqueueAsync(parent.JobId, EventRecordingCode.Audit, ct);
+        var parent = await EnqueueAsync(parentJobId: null, EventRecording.Failures, ct);
+        var quietChild = await EnqueueAsync(parent.JobId, EventRecording.Failures, ct);
+        var auditedChild = await EnqueueAsync(parent.JobId, EventRecording.Audit, ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.As("op").CancelAsync(parent, "why", ct: ct)).Action);
 
         // One cancel of a wide tree must not write an event per descendant where the definitions asked for quiet.
         Assert.Equal(1, await CountEventsAsync(parent.JobId, EventCode.JobCancelled, ct));
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(quietChild.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(quietChild.JobId, ct)).Status);
         Assert.Equal(0, await CountEventsAsync(quietChild.JobId, EventCode.JobCancelled, ct));
         Assert.Equal(1, await CountEventsAsync(auditedChild.JobId, EventCode.JobCancelled, ct));
     }
@@ -77,7 +77,7 @@ public sealed class JobControlEventRecordingSpec : ActaRuntimeTestBase<Conforman
     public async Task Cancel_of_an_executing_job_below_audit_records_no_yield()
     {
         var ct = TestContext.Current.CancellationToken;
-        var job = await EnqueueAsync(parentJobId: null, EventRecordingCode.Failures, ct);
+        var job = await EnqueueAsync(parentJobId: null, EventRecording.Failures, ct);
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var worker = Assert.IsType<WorkerEntity>(await Db.From<WorkerEntity>().Where(w => w.NamespaceId == ns).SingleOrDefaultAsync(ct));
         var claimed = await Services.GetRequiredService<ExecutionOperations>().ClaimJobAsync(ns, worker.Id, 30, job.JobId, ct);
@@ -95,29 +95,29 @@ public sealed class JobControlEventRecordingSpec : ActaRuntimeTestBase<Conforman
     {
         var ct = TestContext.Current.CancellationToken;
         var input = new JobControlInput("test", null, "event recording gate test");
-        var quietId = (await EnqueueAsync(parentJobId: null, EventRecordingCode.Failures, ct)).JobId;
-        var auditedId = (await EnqueueAsync(parentJobId: null, EventRecordingCode.Audit, ct)).JobId;
+        var quietId = (await EnqueueAsync(parentJobId: null, EventRecording.Failures, ct)).JobId;
+        var auditedId = (await EnqueueAsync(parentJobId: null, EventRecording.Audit, ct)).JobId;
         var signals = Services.GetRequiredService<SignalsOperations>();
 
         var quiet = await signals.RaiseJobSignalAsync(
-            new RaiseJobSignalCheckpoint(quietId, CheckpointKindCode.Signal, "gate", 0, null, input),
+            new RaiseJobSignalCheckpoint(quietId, CheckpointKind.Signal, "gate", 0, null, input),
             ct
         );
         var audited = await signals.RaiseJobSignalAsync(
-            new RaiseJobSignalCheckpoint(auditedId, CheckpointKindCode.Signal, "gate", 0, null, input),
+            new RaiseJobSignalCheckpoint(auditedId, CheckpointKind.Signal, "gate", 0, null, input),
             ct
         );
 
         Assert.Equal(ControlAction.Applied, quiet.Action);
-        Assert.Equal(CheckpointStatusCode.Set, (await ReadSignalsAsync(quietId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(quietId, ct)).Single().Status);
         Assert.Equal(0, await CountEventsAsync(quietId, EventCode.JobSignalRaised, ct));
 
         Assert.Equal(ControlAction.Applied, audited.Action);
-        Assert.Equal(CheckpointStatusCode.Set, (await ReadSignalsAsync(auditedId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(auditedId, ct)).Single().Status);
         Assert.Equal(1, await CountEventsAsync(auditedId, EventCode.JobSignalRaised, ct));
     }
 
-    private async Task<EnqueueJobResponse> EnqueueAsync(long? parentJobId, EventRecordingCode recording, CancellationToken ct)
+    private async Task<EnqueueJobResponse> EnqueueAsync(long? parentJobId, EventRecording recording, CancellationToken ct)
     {
         var request = new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3)), ParentJobId: parentJobId);
         var job = await Jobs.EnqueueAsync(request, ct);

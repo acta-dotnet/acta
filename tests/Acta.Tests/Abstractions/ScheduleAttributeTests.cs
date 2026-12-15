@@ -13,7 +13,7 @@ public sealed class ScheduleAttributeTests
     public void Misfire_defaults_to_skip_when_unset()
     {
         var attr = new ScheduleAttribute("nightly", "PT5M");
-        Assert.Equal(MisfireStrategyCode.Skip, attr.MisfireStrategy);
+        Assert.Equal(MisfireStrategy.Skip, attr.MisfireStrategy);
     }
 
     [Fact]

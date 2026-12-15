@@ -19,7 +19,7 @@ public sealed class RaiseJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
     private async Task<CheckpointEntity> ReadCheckpointAsync(long jobId, string name, CancellationToken ct) =>
         Assert.Single(
             await Db.From<CheckpointEntity>()
-                .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Signal && c.CheckpointName == name)
+                .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Signal && c.CheckpointName == name)
                 .ToListAsync(ct)
         );
 
@@ -33,11 +33,11 @@ public sealed class RaiseJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
         var raise = await Jobs.As("Jože Kovač").RaiseSignalAsync(enqueued, "review", payload, ct: ct);
 
         Assert.Equal(ControlAction.Applied, raise.Action);
-        Assert.Equal(JobStatusCode.Ready, raise.Status);
+        Assert.Equal(JobStatus.Ready, raise.Status);
         Assert.Equal(enqueued.JobId, raise.JobId);
 
         var checkpoint = await ReadCheckpointAsync(enqueued.JobId, "review", ct);
-        Assert.Equal(CheckpointStatusCode.Set, checkpoint.Status);
+        Assert.Equal(CheckpointStatus.Set, checkpoint.Status);
         Assert.Equal(payload.Format.Id, checkpoint.ValueFormatId);
         Assert.Equal(payload.Data.ToArray(), checkpoint.Value);
 
@@ -85,7 +85,7 @@ public sealed class RaiseJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         var finished = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Rejected, finished.Action);
-        Assert.Equal(JobStatusCode.Cancelled, finished.Status);
+        Assert.Equal(JobStatus.Cancelled, finished.Status);
         Assert.Equal("job-finished", finished.Reason);
         Assert.Empty(await ReadSignalsAsync(enqueued.JobId, ct));
         Assert.Equal(0, await CountEventsAsync(enqueued.JobId, EventCode.JobSignalRaised, ct));
@@ -105,13 +105,13 @@ public sealed class RaiseJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
             .RaiseJobSignalAsync(
                 new RaiseJobSignalCheckpoint(
                     parent.JobId,
-                    CheckpointKindCode.Child,
+                    CheckpointKind.Child,
                     RaiseChildLatch.Name(missing.Value),
                     0,
                     null,
                     input,
                     missing.Value,
-                    JobStatusCode.Failed
+                    JobStatus.Failed
                 ),
                 ct
             );

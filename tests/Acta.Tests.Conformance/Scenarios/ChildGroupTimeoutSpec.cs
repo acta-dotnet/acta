@@ -70,7 +70,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
             unboundedReport.Children.Select(c => (c.Status, c.TimedOut, c.Succeeded)),
             boundedReport.Children.Select(c => (c.Status, c.TimedOut, c.Succeeded))
         );
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(bounded.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(bounded.JobId, ct)).Status);
         Assert.Equal(0, await CountReasonAsync(bounded.JobId, EventReason.WaitTimedOut, ct));
         Assert.Empty(await ReadDeadlineCheckpointsAsync(unbounded.JobId, ct));
     }
@@ -96,7 +96,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         // The parent is the one thing a group timeout must never touch.
         var parentJob = await ReadJobAsync(parent.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, parentJob.Status);
+        Assert.Equal(JobStatus.Succeeded, parentJob.Status);
         Assert.Equal(0, parentJob.FailureCount);
         Assert.Equal(1, await CountVariableAsync(parent.JobId, "ran.after", ct));
         Assert.Equal(0, await CountEventsAsync(parent.JobId, EventCode.JobCancelled, ct));
@@ -113,7 +113,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         foreach (var cancelledId in (long[])[deep, grandchild])
         {
-            Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(cancelledId, ct)).Status);
+            Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(cancelledId, ct)).Status);
             Assert.Equal(1, await CountEventsAsync(cancelledId, EventCode.JobCancelled, ct));
             Assert.Equal(
                 EventReason.WaitTimedOut,
@@ -122,7 +122,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         }
 
         // The sibling was started by the same parent but never joined the group, so nothing reaches it.
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(sibling, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(sibling, ct)).Status);
         Assert.Equal(0, await CountEventsAsync(sibling, EventCode.JobCancelled, ct));
     }
 
@@ -210,7 +210,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         // pass, so the parent overshoots its deadline by one claim whatever the group's size, not by one suspension a member.
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
         var parentJob = await ReadJobAsync(parent.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, parentJob.Status);
+        Assert.Equal(JobStatus.Succeeded, parentJob.Status);
         Assert.Equal(2, parentJob.ExecutionNumber);
 
         // Every member, the one armed before the expiry and those armed after it, carries the group's instant as its due.
@@ -220,7 +220,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Contains(latches, l => l.CheckpointName == first.CheckpointName);
         Assert.All(latches, l =>
         {
-            Assert.Equal(CheckpointStatusCode.Expired, l.Status);
+            Assert.Equal(CheckpointStatus.Expired, l.Status);
             AssertDueAtGroupDeadline(l, deadlineAtUtc);
         });
 
@@ -230,7 +230,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.All(report.Children, c => Assert.True(c.TimedOut));
         foreach (var member in (await ChildIdsAsync(parent.JobId, ct)).Values)
         {
-            Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(member, ct)).Status);
+            Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(member, ct)).Status);
         }
     }
 
@@ -258,7 +258,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         foreach (var member in members)
         {
             Assert.Equal(1, await CountEventsAsync(member, EventCode.JobCancelled, ct));
-            Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(member, ct)).Status);
+            Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(member, ct)).Status);
         }
         Assert.True((await Jobs.GetResultAsync<ChildGroupReport>(parent, ct)).TimedOut);
     }
@@ -311,10 +311,10 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.True(report.Second.TimedOut);
         foreach (var landed in (long[])[members["a0"], members["a1"]])
         {
-            Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(landed, ct)).Status);
+            Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(landed, ct)).Status);
             Assert.Equal(0, await CountEventsAsync(landed, EventCode.JobCancelled, ct));
         }
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(members["b0"], ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(members["b0"], ct)).Status);
     }
 
     [Fact(DisplayName = "Re-waiting the same children reuses the stored deadline and resolves off the latches")]
@@ -353,7 +353,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.True(expiredReport.Second.TimedOut);
         Assert.Single(await ReadDeadlineCheckpointsAsync(expired.JobId, ct));
         Assert.Equal(1, await CountEventsAsync(member, EventCode.JobCancelled, ct));
-        Assert.Equal(CheckpointStatusCode.Expired, Assert.Single(await ReadLatchesAsync(expired.JobId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Expired, Assert.Single(await ReadLatchesAsync(expired.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A bounded CallChild reports the timeout on its job outcome")]
@@ -374,9 +374,9 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         var report = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
         Assert.True(report.TimedOut);
         Assert.False(report.Succeeded);
-        Assert.Equal(JobStatusCode.Cancelled, report.Status);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(child, ct)).Status);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, report.Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(child, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A bounded Map reports the timeout while keeping its item keying")]
@@ -392,7 +392,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         var latch = Assert.Single(await ReadLatchesAsync(bounded.JobId, ct));
         var boundedMap = await Jobs.GetLineageMapAsync(bounded, ct: ct);
         Assert.NotNull(boundedMap!.ActiveWait);
-        Assert.Equal(CheckpointKindCode.Child, boundedMap.ActiveWait!.Kind);
+        Assert.Equal(CheckpointKind.Child, boundedMap.ActiveWait!.Kind);
         Assert.Equal(boundedMap.ActiveWait.ChildName, boundedMap.ActiveWait.Name);
         Assert.NotEqual(latch.CheckpointName, boundedMap.ActiveWait.Name);
         Assert.Equal(latch.DueAtUtc, boundedMap.ActiveWait.DueAtUtc);
@@ -402,7 +402,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         var unboundedMap = await Jobs.GetLineageMapAsync(unbounded, ct: ct);
         Assert.NotNull(unboundedMap!.ActiveWait);
-        Assert.Equal(CheckpointKindCode.Child, unboundedMap.ActiveWait!.Kind);
+        Assert.Equal(CheckpointKind.Child, unboundedMap.ActiveWait!.Kind);
         Assert.Null(unboundedMap.ActiveWait.DueAtUtc);
 
         // The child is named as its parent called it, by name and ref, on every read of the wait.
@@ -445,8 +445,8 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.True(report.Children[0].Succeeded);
         Assert.False(report.Children[0].TimedOut);
         Assert.True(report.Children[1].TimedOut);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(fast, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(fast, ct)).Status);
     }
 
     private async Task<EnqueueJobResponse> StartGroupParentAsync(string parentJobName, string[] childJobNames, CancellationToken ct) =>
@@ -474,16 +474,14 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
 
     private async Task<IReadOnlyList<CheckpointEntity>> ReadDeadlineCheckpointsAsync(long jobId, CancellationToken ct)
     {
-        var variables = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Variable)
-            .ToListAsync(ct);
+        var variables = await Db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Variable).ToListAsync(ct);
         // The framework's own constant, not a copy: a spec that recognised the checkpoint by a stale literal
         // would stop finding it and quietly assert nothing.
         return [.. variables.Where(c => c.CheckpointName.StartsWith(JobContext.GroupDeadlinePrefix, StringComparison.Ordinal))];
     }
 
     private async Task<IReadOnlyList<CheckpointEntity>> ReadLatchesAsync(long jobId, CancellationToken ct) =>
-        [.. (await ReadSignalsAsync(jobId, ct)).Where(c => c.Kind == CheckpointKindCode.Child)];
+        [.. (await ReadSignalsAsync(jobId, ct)).Where(c => c.Kind == CheckpointKind.Child)];
 
     // A member's latch is armed with the group's stored instant itself, so its due is that instant to the
     // millisecond every provider stores, however long the walk took to reach it.
@@ -523,7 +521,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         {
             await Db.ExecuteRawAsync(
                 "UPDATE {schema}.checkpoints SET value = @p_value"
-                    + " WHERE job_id = @p_id AND checkpoint_kind_code = 10 /* CheckpointKindCode.Variable */ AND checkpoint_name = @p_name",
+                    + " WHERE job_id = @p_id AND checkpoint_kind_code = 10 /* CheckpointKind.Variable */ AND checkpoint_name = @p_name",
                 ct,
                 ("@p_value", JsonSerializer.SerializeToUtf8Bytes(deadlineAtUtc)),
                 ("@p_id", parentId),
@@ -537,7 +535,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         var past = DateTime.UtcNow.AddMinutes(-1);
         await Db.ExecuteRawAsync(
             "UPDATE {schema}.checkpoints SET due_at_utc = @p_due"
-                + " WHERE job_id = @p_id AND checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ AND checkpoint_name = @p_name",
+                + " WHERE job_id = @p_id AND checkpoint_kind_code = 50 /* CheckpointKind.Child */ AND checkpoint_name = @p_name",
             ct,
             ("@p_due", past),
             ("@p_id", parentId),
@@ -558,7 +556,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         Db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, next_run_at_utc = @p_now WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Ready),
+            ("@p_status", (byte)JobStatus.Ready),
             ("@p_now", DateTime.UtcNow.AddMinutes(-1)),
             ("@p_id", jobId)
         );

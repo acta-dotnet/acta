@@ -19,11 +19,11 @@ FROM (
             INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
             WHERE
                 (s.namespace_id = c.namespace_id OR c.namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
-                AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-                AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                AND s.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+                AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
                 AND (
                     (
-                        s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
+                        s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */
                         AND s.expression = c.calendar_name
                     )
                     OR s.availability_calendar_name = c.calendar_name
@@ -34,7 +34,7 @@ FROM (
     WHERE
         n.namespace_name = @p_namespace_name
         AND c.calendar_name = @p_calendar_name
-        AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */
+        AND c.calendar_status_code = 20 /* CalendarStatus.Published */
 ) t;
 
 INSERT INTO {{schema}}.events (
@@ -51,7 +51,7 @@ SELECT
     3 /* EventCode.CalendarArchived */,
     {{now}},
     t.namespace_id,
-    2 /* EntityCode.Calendar */,
+    2 /* EntityKind.Calendar */,
     t.calendar_id,
     @p_event_message,
     @p_actor,
@@ -61,7 +61,7 @@ FROM temp._archive_calendar t
 WHERE t.applies = 1;
 
 UPDATE {{schema}}.calendars
-SET calendar_status_code = 240 /* CalendarStatusCode.Archived */, modified_at_utc = {{now}}
+SET calendar_status_code = 240 /* CalendarStatus.Archived */, modified_at_utc = {{now}}
 WHERE calendar_id IN (SELECT t.calendar_id FROM temp._archive_calendar t WHERE t.applies = 1);
 
 SELECT

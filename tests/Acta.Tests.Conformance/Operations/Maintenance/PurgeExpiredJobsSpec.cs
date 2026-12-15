@@ -48,14 +48,14 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
             new AccessJobCheckpointCommand(
                 AccessJobCheckpointAction.Set,
                 fence,
-                CheckpointKindCode.Variable,
+                CheckpointKind.Variable,
                 "seed-variable",
                 JobPayloadFormat.Json.Id,
                 "1"u8.ToArray()
             ),
             ct
         );
-        await JobStateStaging.SetStatusAsync(Db, jobId, JobStatusCode.Succeeded, ct);
+        await JobStateStaging.SetStatusAsync(Db, jobId, JobStatus.Succeeded, ct);
         await RetentionTestOps.AgeJobAsync(Services, jobId, ct);
 
         // Drain rather than assert a single call deletes it: one sweep can pass an eligible row over,
@@ -77,7 +77,7 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Empty(await Db.From<StepEntity>().Where(s => s.JobId == jobId).ToListAsync(ct));
         Assert.Empty(await Db.From<CheckpointEntity>().Where(c => c.JobId == jobId).ToListAsync(ct));
         Assert.Empty((await Jobs.Tags.ListAsync(new ListTagsQuery(TagTarget.ForJob(JobLookup.ById(jobId))), ct)).Items);
-        Assert.Empty(await Db.From<TagEntity>().Where(t => t.EntityCode == EntityCode.Job && t.EntityId == jobId).ToListAsync(ct));
+        Assert.Empty(await Db.From<TagEntity>().Where(t => t.EntityCode == EntityKind.Job && t.EntityId == jobId).ToListAsync(ct));
     }
 
     [Fact(DisplayName = "Retention keeps a job while an alert of it is undelivered, and takes its settled alerts with it")]
@@ -88,10 +88,10 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var waiting = (await EnqueueAndRunAsync("purge-now", new PurgeProbe("waiting"), ct)).JobId;
         var retrying = (await EnqueueAndRunAsync("purge-now", new PurgeProbe("retrying"), ct)).JobId;
         var told = (await EnqueueAndRunAsync("purge-now", new PurgeProbe("told"), ct)).JobId;
-        await RaiseForJobAsync(waiting, AlertDeliveryStatusCode.Pending, key: null, ct);
-        await RaiseForJobAsync(retrying, AlertDeliveryStatusCode.Retrying, key: null, ct);
+        await RaiseForJobAsync(waiting, AlertDeliveryStatus.Pending, key: null, ct);
+        await RaiseForJobAsync(retrying, AlertDeliveryStatus.Retrying, key: null, ct);
         // Keyed, as every automatic alert is: on SQL Server its identity row is locked before the row.
-        await RaiseForJobAsync(told, AlertDeliveryStatusCode.Delivered, Unique("told"), ct);
+        await RaiseForJobAsync(told, AlertDeliveryStatus.Delivered, Unique("told"), ct);
         foreach (var jobId in (long[])[waiting, retrying, told])
         {
             await RetentionTestOps.AgeJobAsync(Services, jobId, ct);
@@ -119,13 +119,13 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Empty(await Db.From<AlertEntity>().Where(a => a.JobId == told).ToListAsync(ct));
     }
 
-    private Task RaiseForJobAsync(long jobId, AlertDeliveryStatusCode delivery, string? key, CancellationToken ct) =>
+    private Task RaiseForJobAsync(long jobId, AlertDeliveryStatus delivery, string? key, CancellationToken ct) =>
         AlertTestOps.RaiseAsync(
             Services,
             TestNamespace,
             jobId,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             title: "retention",
             message: "retention",
             channelName: "default",
@@ -309,18 +309,10 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
                     DefinitionId: defId,
                     InputFormatId: 0,
                     Input: ReadOnlyMemory<byte>.Empty,
-                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    ScheduledDelivery: ScheduledDelivery.Permanent,
                     Schedules:
                     [
-                        new SlotSchedule(
-                            "only",
-                            "0 * * * *",
-                            null,
-                            MisfireStrategyCode.Skip,
-                            ScheduleExpressionKindCode.Cron,
-                            null,
-                            cursor
-                        ),
+                        new SlotSchedule("only", "0 * * * *", null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor),
                     ]
                 ),
             ],
@@ -332,7 +324,7 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         await Db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, next_run_at_utc = NULL, retention_until_utc = @p_until WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Cancelled),
+            ("@p_status", (byte)JobStatus.Cancelled),
             ("@p_until", DateTime.UtcNow.AddDays(-1)),
             ("@p_id", slotId)
         );
@@ -344,7 +336,7 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         await Db.ExecuteRawAsync(
             "UPDATE {schema}.definitions SET definition_status_code = @p_status WHERE definition_id = @p_id",
             ct,
-            ("@p_status", (byte)DefinitionStatusCode.Retired),
+            ("@p_status", (byte)DefinitionStatus.Retired),
             ("@p_id", defId)
         );
         var purged = await RetentionTestOps.PurgeUntilAsync(
@@ -369,12 +361,12 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

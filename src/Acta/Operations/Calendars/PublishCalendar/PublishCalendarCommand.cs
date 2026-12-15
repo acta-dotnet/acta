@@ -9,7 +9,7 @@ internal sealed class PublishCalendarCommand
     public readonly CalendarLookup Calendar;
     public readonly long CandidateVersion;
     public readonly long? ExpectedCurrentVersion;
-    public readonly OverdueDecisionCode Overdue;
+    public readonly OverdueDecision Overdue;
     public readonly string? ReasonMessage;
     public readonly string? Actor;
 
@@ -17,7 +17,7 @@ internal sealed class PublishCalendarCommand
         CalendarLookup Calendar,
         long CandidateVersion,
         long? ExpectedCurrentVersion,
-        OverdueDecisionCode Overdue,
+        OverdueDecision Overdue,
         string? ReasonMessage,
         string? Actor
     )

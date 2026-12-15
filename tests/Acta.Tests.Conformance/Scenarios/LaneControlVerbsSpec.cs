@@ -30,12 +30,12 @@ public sealed class LaneControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(paused, ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(head.JobId, ct));
 
-        Assert.Equal(JobStatusCode.Paused, await StatusAsync(paused, ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(last, ct));
+        Assert.Equal(JobStatus.Paused, await StatusAsync(paused, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(last, ct));
 
         var resumed = await Jobs.ResumeAsync(paused, ct: ct);
-        Assert.Equal(JobStatusCode.Ready, resumed.Status);
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(last, ct));
+        Assert.Equal(JobStatus.Ready, resumed.Status);
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(last, ct));
     }
 
     [Fact(DisplayName = "Resume, reschedule, and restart leave a follower Blocked while an older member is unfinished")]
@@ -46,15 +46,15 @@ public sealed class LaneControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var follower = await StepAsync("b", ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(follower, ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Blocked, (await Jobs.ResumeAsync(follower, ct: ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await Jobs.ResumeAsync(follower, ct: ct)).Status);
 
-        Assert.Equal(JobStatusCode.Blocked, (await Jobs.RescheduleAsync(follower, DateTime.UtcNow.AddMinutes(-1), ct: ct)).Status);
-        Assert.Equal(JobStatusCode.Blocked, (await Jobs.RestartAsync(follower, ct: ct)).Status);
-        Assert.Equal(ControlAction.Applied, (await Jobs.ReprioritizeAsync(follower, JobPriorityCode.Critical, ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(follower, ct));
+        Assert.Equal(JobStatus.Blocked, (await Jobs.RescheduleAsync(follower, DateTime.UtcNow.AddMinutes(-1), ct: ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await Jobs.RestartAsync(follower, ct: ct)).Status);
+        Assert.Equal(ControlAction.Applied, (await Jobs.ReprioritizeAsync(follower, JobPriority.Critical, ct: ct)).Action);
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(follower, ct));
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(head.JobId, ct));
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(follower, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(follower, ct));
     }
 
     [Fact(DisplayName = "A rescheduled follower keeps its later instant when it is promoted")]
@@ -65,11 +65,11 @@ public sealed class LaneControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var follower = await StepAsync("b", ct);
         var later = DateTime.UtcNow.AddHours(1);
 
-        Assert.Equal(JobStatusCode.Blocked, (await Jobs.RescheduleAsync(follower, later, ct: ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await Jobs.RescheduleAsync(follower, later, ct: ct)).Status);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(head.JobId, ct));
 
         var row = await ReadJobAsync(follower.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, row.Status);
+        Assert.Equal(JobStatus.Ready, row.Status);
         Assert.True(row.NextRunAtUtc >= later.AddSeconds(-1), $"promotion moved the instant to {row.NextRunAtUtc:O}");
     }
 
@@ -79,6 +79,6 @@ public sealed class LaneControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixtur
             ct
         );
 
-    private async Task<JobStatusCode> StatusAsync(EnqueueJobResponse outcome, CancellationToken ct) =>
+    private async Task<JobStatus> StatusAsync(EnqueueJobResponse outcome, CancellationToken ct) =>
         (await ReadJobAsync(outcome.JobId, ct)).Status;
 }

@@ -41,11 +41,11 @@ public sealed class OutboxRelaySignalApplySpec : OutboxRelayIntegrationBase
         // evidence event carries the operator's actor, justification, and the applied id.
         Assert.Null(await signals.GetOutboxSignalAsync(slotJobId, OutboxSignalNames.Requeue, ct));
         var state = await Fixture.ReadOutboxRowAsync(SourceTable, row.JobRef);
-        Assert.Equal((byte)OutboxStatusCode.Pending, state.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, state.StatusCode);
         Assert.Equal(0, state.FailureCount);
 
         var evidence = Assert.Single(
-            await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == slotJobId).ToListAsync(ct)
+            await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == slotJobId).ToListAsync(ct)
         );
         Assert.Equal(EventCode.OutboxRequeued, evidence.EventCode);
         Assert.Equal("marko", evidence.Actor);

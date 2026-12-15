@@ -92,7 +92,7 @@ public abstract partial class JobContext
         }
 
         await CancelTimedOutChildCoreAsync(child, CancellationToken);
-        return (JobOutcome.Expired(child.JobId, child.JobRef, JobStatusCode.Cancelled), null);
+        return (JobOutcome.Expired(child.JobId, child.JobRef, JobStatus.Cancelled), null);
     }
 
     private static void ValidateChild(EnqueueJobResponse child, string paramName)

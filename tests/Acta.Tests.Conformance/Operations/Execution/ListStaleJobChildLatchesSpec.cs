@@ -38,7 +38,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
         await LandUnraisedAsync(child, ct);
 
         var stale = Assert.Single((await StaleAsync(ct)).Latches, l => l.ParentJobId == parent);
-        Assert.Equal(new ListStaleJobChildLatchesItem(parent, childRef, JobStatusCode.Failed), stale);
+        Assert.Equal(new ListStaleJobChildLatchesItem(parent, childRef, JobStatus.Failed), stale);
         Assert.DoesNotContain((await Execution.ListStaleJobChildLatchesAsync(int.MaxValue, ct)).Latches, l => l.ParentJobId == parent);
     }
 
@@ -56,7 +56,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
         await Services.GetRequiredService<RecoveryPass>().RunAsync(NamespaceId, TestNamespace, releasedWorkerIds: null, ct);
         var after = Assert.Single(await ReadSignalsAsync(parent, ct));
         Assert.Equal((cancelled.Status, cancelled.Version), (after.Status, after.Version));
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(parent, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(parent, ct)).Status);
     }
 
     [Fact(
@@ -76,7 +76,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
         Assert.Equal(
             1,
             await Db.ExecuteRawAsync(
-                "UPDATE {schema}.checkpoints SET checkpoint_name = @p_name WHERE job_id = @p_job AND checkpoint_kind_code = 50 /* CheckpointKindCode.Child */",
+                "UPDATE {schema}.checkpoints SET checkpoint_name = @p_name WHERE job_id = @p_job AND checkpoint_kind_code = 50 /* CheckpointKind.Child */",
                 ct,
                 ("@p_name", RaiseChildLatch.Name(stranger.JobRef.Value)),
                 ("@p_job", parent)
@@ -86,8 +86,8 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
         Assert.DoesNotContain((await StaleAsync(ct)).Latches, l => l.ParentJobId == parent);
 
         await Services.GetRequiredService<RecoveryPass>().RunAsync(NamespaceId, TestNamespace, releasedWorkerIds: null, ct);
-        Assert.Equal(CheckpointStatusCode.Pending, Assert.Single(await ReadSignalsAsync(parent, ct)).Status);
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(parent, ct)).Status);
+        Assert.Equal(CheckpointStatus.Pending, Assert.Single(await ReadSignalsAsync(parent, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(parent, ct)).Status);
     }
 
     [Fact(DisplayName = "A Pending latch whose child row is gone is reported with no child status")]
@@ -110,7 +110,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child, ct));
 
-        Assert.Equal(CheckpointStatusCode.Set, Assert.Single(await ReadSignalsAsync(parent, ct)).Status);
+        Assert.Equal(CheckpointStatus.Set, Assert.Single(await ReadSignalsAsync(parent, ct)).Status);
         Assert.DoesNotContain((await StaleAsync(ct)).Latches, l => l.ParentJobId == parent);
     }
 
@@ -123,7 +123,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
             1,
             await Db.From<JobStateEntity>()
                 .Where(r => r.Id == child)
-                .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatusCode.Failed }, ct)
+                .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatus.Failed }, ct)
         );
 
     /// <summary>Runs a parent once so it starts its child and suspends on that child's Pending latch.</summary>
@@ -134,7 +134,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
         Assert.Equal(RaiseChildLatch.Name(child.JobRef), latch.CheckpointName);
-        Assert.Equal(CheckpointStatusCode.Pending, latch.Status);
+        Assert.Equal(CheckpointStatus.Pending, latch.Status);
         return (parent.JobId, child.Id, child.JobRef);
     }
 }

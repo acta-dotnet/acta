@@ -60,7 +60,7 @@ public sealed class LaneRetentionSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
             var job = await Jobs.GetAsync(await enqueue, ct);
             Assert.Equal(lane, job!.Lane);
-            Assert.Equal(JobStatusCode.Ready, job.Status);
+            Assert.Equal(JobStatus.Ready, job.Status);
             Assert.True(await LaneExistsAsync(lane, ct));
         }
     }

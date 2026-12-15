@@ -141,7 +141,7 @@ internal sealed class QueryReader(HttpRequest request)
 
     /// <summary>
     /// A <c>[Code]</c>-family enum by its exact dotted-kebab wire name, through the family's generated <c>FromCode</c>
-    /// parser (such as <c>EntityCodeExtensions.FromCode</c>) rather than the .NET member name; an unknown code is the 400, and so is
+    /// parser (such as <c>EntityKindExtensions.FromCode</c>) rather than the .NET member name; an unknown code is the 400, and so is
     /// <c>unspecified</c>, which no stored row carries.
     /// </summary>
     public TEnum? Code<TEnum>(string name, Func<string, TEnum> fromCode)

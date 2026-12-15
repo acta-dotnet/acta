@@ -409,7 +409,7 @@ public sealed partial class CalendarDefinitionSchemaTests
 
     private static bool Compiles(string json)
     {
-        foreach (var role in new[] { CalendarRoleCode.Occurrence, CalendarRoleCode.Availability })
+        foreach (var role in new[] { CalendarRole.Occurrence, CalendarRole.Availability })
         {
             try
             {

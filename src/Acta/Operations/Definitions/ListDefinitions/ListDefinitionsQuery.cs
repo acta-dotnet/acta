@@ -9,7 +9,7 @@ namespace Acta;
 public sealed record ListDefinitionsQuery(
     string? JobNamespace = null,
     string? NameContains = null,
-    DefinitionStatusCode? Status = null,
+    DefinitionStatus? Status = null,
     int? PageSize = null,
     string? Cursor = null,
     bool IncludeTotal = false,

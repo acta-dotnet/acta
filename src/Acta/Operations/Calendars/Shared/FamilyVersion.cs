@@ -6,11 +6,11 @@ internal sealed class FamilyVersion
 {
     public readonly int NamespaceId;
     public readonly int Version;
-    public readonly CalendarRoleCode Role;
-    public readonly CalendarStatusCode Status;
+    public readonly CalendarRole Role;
+    public readonly CalendarStatus Status;
     public readonly ReadOnlyMemory<byte> Definition;
 
-    public FamilyVersion(int NamespaceId, int Version, CalendarRoleCode Role, CalendarStatusCode Status, ReadOnlyMemory<byte> Definition)
+    public FamilyVersion(int NamespaceId, int Version, CalendarRole Role, CalendarStatus Status, ReadOnlyMemory<byte> Definition)
     {
         this.NamespaceId = NamespaceId;
         this.Version = Version;

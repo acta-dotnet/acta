@@ -115,7 +115,7 @@ public sealed class ConsumeOutboxSignalSpec : ActaStorageTestBase<ConformanceFix
 
         // The seeded job records no events, which proves the evidence event has no recording gate.
         var evidence = Assert.Single(
-            await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct)
+            await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct)
         );
         Assert.Equal(EventCode.OutboxDiscarded, evidence.EventCode);
         Assert.Equal("marko", evidence.Actor);
@@ -155,7 +155,7 @@ public sealed class ConsumeOutboxSignalSpec : ActaStorageTestBase<ConformanceFix
 
     private async Task<IReadOnlyList<CheckpointEntity>> RowsAsync(long jobId, string name, CancellationToken ct) =>
         await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Signal && c.CheckpointName == name)
+            .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Signal && c.CheckpointName == name)
             .ToListAsync(ct);
 
     private async Task<int> CountAsync(long jobId, string name, CancellationToken ct) => (await RowsAsync(jobId, name, ct)).Count;
@@ -170,8 +170,8 @@ public sealed class ConsumeOutboxSignalSpec : ActaStorageTestBase<ConformanceFix
                 {
                     Id = jobId,
                     NamespaceId = TestNamespaceId,
-                    Status = JobStatusCode.Ready,
-                    Priority = JobPriorityCode.Critical,
+                    Status = JobStatus.Ready,
+                    Priority = JobPriority.Critical,
                     // Ready carries its due instant the way register_schedules writes the real
                     // slot row; ck_jobs_state_ready_due rejects the pair otherwise.
                     NextRunAtUtc = DateTime.UtcNow,

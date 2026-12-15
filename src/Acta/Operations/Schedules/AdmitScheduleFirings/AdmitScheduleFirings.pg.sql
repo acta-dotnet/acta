@@ -36,7 +36,7 @@ FROM set_config('acta.admit_schedule_firings_locked', ARRAY(
 -- what a capacity or policy change bumps, so what the plan applied still holds.
 WITH slots AS (
     -- An admitting slot group needs the slot Idle at the version it read; a cursor-only group needs only the version.
-    SELECT g.job_id, r.version = g.expected_job_version AND (NOT g.admit OR r.job_status_code = 40 /* JobStatusCode.Idle */) AS valid
+    SELECT g.job_id, r.version = g.expected_job_version AND (NOT g.admit OR r.job_status_code = 40 /* JobStatus.Idle */) AS valid
     FROM json_to_recordset(@p_groups::json) AS g (job_id BIGINT, expected_job_version BIGINT, admit BOOLEAN)
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = g.job_id
     WHERE g.job_id IS NOT NULL
@@ -73,7 +73,7 @@ FROM set_config('acta.admit_schedule_firings_valid', ARRAY(
         -- statement read the status, or waits for this transaction.
         AND EXISTS (
             SELECT 1 FROM {{schema}}.namespaces n
-            WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+            WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
         )
         -- A suspended tenant admits nothing: the schedule holds until the tenant resumes.
         AND (
@@ -82,7 +82,7 @@ FROM set_config('acta.admit_schedule_firings_valid', ARRAY(
                 SELECT 1
                 FROM {{schema}}.schedules js
                 INNER JOIN {{schema}}.tenants t ON t.tenant_id = js.tenant_id
-                WHERE js.schedule_id = g.schedule_id AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+                WHERE js.schedule_id = g.schedule_id AND t.tenant_status_code <> 10 /* TenantStatus.Active */
             )
         )
 )::TEXT, true);
@@ -109,7 +109,7 @@ FROM set_config('acta.admit_schedule_firings_rooted', ARRAY(
 
 UPDATE {{schema}}.jobs_state r
 SET
-    job_status_code = 10 /* JobStatusCode.Ready */,
+    job_status_code = 10 /* JobStatus.Ready */,
     next_run_at_utc = now(),
     failure_count = 0,
     modified_at_utc = now(),
@@ -124,7 +124,7 @@ INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id, tenant_id,
     input_format_id, input, event_recording_code, created_at_utc)
 SELECT
-    30 /* JobKindCode.Occurrence */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id, js.tenant_id,
+    30 /* JobKind.Occurrence */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id, js.tenant_id,
     COALESCE(js.input_format_id, jd.default_input_format_id),
     CASE WHEN js.input_format_id IS NOT NULL THEN js.input ELSE jd.default_input END,
     jd.event_recording_code_effective, now()
@@ -143,7 +143,7 @@ INSERT INTO {{schema}}.jobs_state (
     job_id, namespace_id, lane_id, job_status_code, job_priority_code, next_run_at_utc,
     execution_number, failure_count, retention_until_utc, modified_at_utc, version)
 SELECT
-    j.job_id, j.namespace_id, NULL, 10 /* JobStatusCode.Ready */, jd.job_priority_code_effective, now(),
+    j.job_id, j.namespace_id, NULL, 10 /* JobStatus.Ready */, jd.job_priority_code_effective, now(),
     0, 0, NULL, now(), 0
 FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, admit BOOLEAN, job_ref UUID)
 INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
@@ -160,7 +160,7 @@ INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
     value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
 SELECT
-    COALESCE(g.job_id, root.job_id), 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
+    COALESCE(g.job_id, root.job_id), 60 /* CheckpointKind.Firing */, 'sys.firing', 10 /* CheckpointStatus.Pending */,
     1 /* JobPayloadFormat.Json */, convert_to(g.envelope, 'UTF8'), NULL, now(), now(), 0
 FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, admit BOOLEAN, envelope TEXT, job_ref UUID)
 INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
@@ -216,26 +216,26 @@ WHERE
 -- An elapsed timed pause ends here, the one place the admitter touches the schedules row.
 UPDATE {{schema}}.schedules js
 SET
-    schedule_status_code = 10 /* ScheduleStatusCode.Active */,
+    schedule_status_code = 10 /* ScheduleStatus.Active */,
     paused_until_utc = NULL,
     pause_message = NULL,
     modified_at_utc = now(),
     version = js.version + 1
 FROM json_to_recordset(@p_rows::json) AS a (group_ordinal INT4, schedule_id INT4, pause_ended BOOLEAN)
 INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = a.group_ordinal
-WHERE js.schedule_id = a.schedule_id AND a.pause_ended AND js.schedule_status_code = 30 /* ScheduleStatusCode.Paused */;
+WHERE js.schedule_id = a.schedule_id AND a.pause_ended AND js.schedule_status_code = 30 /* ScheduleStatus.Paused */;
 
 -- An occurrence that expired unadmitted under the Pause action stops the schedule for an operator.
 UPDATE {{schema}}.schedules js
 SET
-    schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+    schedule_status_code = 30 /* ScheduleStatus.Paused */,
     paused_until_utc = NULL,
     pause_message = 'Paused by the expiration policy: an occurrence expired unadmitted.',
     modified_at_utc = now(),
     version = js.version + 1
 FROM json_to_recordset(@p_rows::json) AS a (group_ordinal INT4, schedule_id INT4, expire_paused BOOLEAN)
 INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = a.group_ordinal
-WHERE js.schedule_id = a.schedule_id AND a.expire_paused AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */;
+WHERE js.schedule_id = a.schedule_id AND a.expire_paused AND js.schedule_status_code = 10 /* ScheduleStatus.Active */;
 
 -- Decision evidence: an expired or skipped range and an admission at Audit, and from ordinal 4 on, at every level, a
 -- pause that ends, an expiry pause, a manual trigger, a failing evaluation. A slot's decisions hang on the slot, a
@@ -264,7 +264,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     k.event_code, now(), @p_namespace_id,
-    CASE WHEN k.on_job IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+    CASE WHEN k.on_job IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
     COALESCE(k.on_job, k.definition_id),
     k.definition_id, k.tenant_id, k.lineage_root_job_id,
     k.execution_number,
@@ -315,7 +315,7 @@ FROM (
     LEFT JOIN {{schema}}.jobs_state r ON r.job_id = g.job_id
     LEFT JOIN {{schema}}.jobs root ON root.job_ref = g.job_ref
 ) k
-WHERE (k.event_recording_code = 20 /* EventRecordingCode.Audit */ OR k.ord >= 4) AND k.details IS NOT NULL
+WHERE (k.event_recording_code = 20 /* EventRecording.Audit */ OR k.ord >= 4) AND k.details IS NOT NULL
 ORDER BY k.schedule_id, k.ord;
 
 SELECT g.ordinal, (v.ordinal IS NOT NULL) AS applied

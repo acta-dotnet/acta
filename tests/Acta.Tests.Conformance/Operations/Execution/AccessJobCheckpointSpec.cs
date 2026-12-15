@@ -30,7 +30,7 @@ public sealed class AccessJobCheckpointSpec : ActaRuntimeTestBase<ConformanceFix
 
         Assert.Equal(1, (await CheckpointAsync(AccessJobCheckpointAction.Set, job, "color", Value("red"), ct)).Found);
         var inserted = Assert.Single(await CheckpointsAsync(job, ct));
-        Assert.Equal(CheckpointKindCode.Variable, inserted.Kind);
+        Assert.Equal(CheckpointKind.Variable, inserted.Kind);
         Assert.Null(inserted.Status);
         Assert.Equal(Value("red"), inserted.Value);
         Assert.Equal(0, inserted.Version);
@@ -110,14 +110,14 @@ public sealed class AccessJobCheckpointSpec : ActaRuntimeTestBase<ConformanceFix
             0,
             (
                 await Execution.AccessJobCheckpointAsync(
-                    Command(AccessJobCheckpointAction.Exists, job, "shared", null, CheckpointKindCode.Progress),
+                    Command(AccessJobCheckpointAction.Exists, job, "shared", null, CheckpointKind.Progress),
                     ct
                 )
             ).Found
         );
 
         await Execution.AccessJobCheckpointAsync(
-            Command(AccessJobCheckpointAction.Set, job, "shared", Value("progress"), CheckpointKindCode.Progress),
+            Command(AccessJobCheckpointAction.Set, job, "shared", Value("progress"), CheckpointKind.Progress),
             ct
         );
 
@@ -133,13 +133,13 @@ public sealed class AccessJobCheckpointSpec : ActaRuntimeTestBase<ConformanceFix
 
         await Assert.ThrowsAnyAsync<DbException>(() =>
             Execution.AccessJobCheckpointAsync(
-                new AccessJobCheckpointCommand(AccessJobCheckpointAction.Set, job, CheckpointKindCode.Variable, "empty", 0, null),
+                new AccessJobCheckpointCommand(AccessJobCheckpointAction.Set, job, CheckpointKind.Variable, "empty", 0, null),
                 ct
             )
         );
         await Assert.ThrowsAnyAsync<DbException>(() =>
             Execution.AccessJobCheckpointAsync(
-                new AccessJobCheckpointCommand(AccessJobCheckpointAction.GetOrSet, job, CheckpointKindCode.Variable, "empty", Json, null),
+                new AccessJobCheckpointCommand(AccessJobCheckpointAction.GetOrSet, job, CheckpointKind.Variable, "empty", Json, null),
                 ct
             )
         );
@@ -162,7 +162,7 @@ public sealed class AccessJobCheckpointSpec : ActaRuntimeTestBase<ConformanceFix
         ExecutionFence job,
         string name,
         byte[]? value,
-        CheckpointKindCode kind = CheckpointKindCode.Variable
+        CheckpointKind kind = CheckpointKind.Variable
     ) => new(action, job, kind, name, value is null ? (byte)0 : Json, value);
 
     private Task<AccessJobCheckpointResponse> CheckpointAsync(

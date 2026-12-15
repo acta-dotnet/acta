@@ -63,7 +63,7 @@ public sealed class SignalSuspendHandoffRaceChaosSpec : ActaRuntimeTestBase<Conf
 
             // Still Executing, so the raise has no Suspended row to release: it can set the checkpoint and
             // nothing more. Whether the job runs again is the completion's re-read to decide.
-            Assert.Equal(JobStatusCode.Executing, raise.Status);
+            Assert.Equal(JobStatus.Executing, raise.Status);
         });
 
         // The attempt asked to suspend - Rearmed is what a suspend reports - and the routine overruled
@@ -71,7 +71,7 @@ public sealed class SignalSuspendHandoffRaceChaosSpec : ActaRuntimeTestBase<Conf
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.NotNull(job.NextRunAtUtc);
         Assert.Null(job.LeasedByWorkerId);
 
@@ -89,9 +89,9 @@ public sealed class SignalSuspendHandoffRaceChaosSpec : ActaRuntimeTestBase<Conf
         // And the wake is not the claim: the next tick replays the handler over the Set checkpoint and
         // finishes with the payload the raise carried, so nothing was consumed by the race.
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(decision, await Jobs.GetResultAsync<ReviewDecision>(enqueued, ct));
-        Assert.Equal(CheckpointStatusCode.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
     }
 
     [Fact(DisplayName = "The same completion with nothing raised in the window still parks the job Suspended")]
@@ -105,7 +105,7 @@ public sealed class SignalSuspendHandoffRaceChaosSpec : ActaRuntimeTestBase<Conf
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, job.Status);
+        Assert.Equal(JobStatus.Suspended, job.Status);
         Assert.Null(job.NextRunAtUtc);
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(enqueued, ct));
 

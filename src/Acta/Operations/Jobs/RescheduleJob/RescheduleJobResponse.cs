@@ -13,12 +13,12 @@ public sealed class RescheduleJobResponse : IJobControlResponse
     public ControlAction Action { get; init; }
 
     /// <summary>The job's status after the call; null when the job was not found.</summary>
-    public JobStatusCode? Status { get; init; }
+    public JobStatus? Status { get; init; }
 
     /// <summary>The job's version after the call; on a version conflict, the version it has now; null when the job was not found.</summary>
     public long? Version { get; init; }
 
-    public RescheduleJobResponse(long JobId, ControlAction Action, JobStatusCode? Status, long? Version)
+    public RescheduleJobResponse(long JobId, ControlAction Action, JobStatus? Status, long? Version)
     {
         this.JobId = JobId;
         this.Action = Action;

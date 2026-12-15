@@ -39,7 +39,7 @@ BEGIN TRY
     -- committed it.
     SELECT @firing_status = cp.checkpoint_status_code
     FROM {{schema}}.checkpoints cp
-    WHERE cp.job_id = @p_job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */ AND cp.checkpoint_name = 'sys.firing';
+    WHERE cp.job_id = @p_job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */ AND cp.checkpoint_name = 'sys.firing';
 
     SELECT
         @found = 1,
@@ -52,21 +52,21 @@ BEGIN TRY
     INNER JOIN {{schema}}.schedules_state st ON st.schedule_id = js.schedule_id
     WHERE
         js.schedule_id = @p_schedule_id
-        AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-        AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */;
+        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */;
 
     -- Only an Idle slot takes a manual firing: a busy one is Rejected rather than queued behind, and a held, cancelled,
     -- or finished one needs its operator verb first. A paused schedule is Rejected too, and so is a suspended
     -- namespace, read here after the lock a suspension holds exclusive.
     SET @action = CASE
         WHEN @found = 0 THEN 2 /* ControlAction.NotFound */
-        WHEN @status = 30 /* ScheduleStatusCode.Paused */ THEN 3 /* ControlAction.Rejected */
+        WHEN @status = 30 /* ScheduleStatus.Paused */ THEN 3 /* ControlAction.Rejected */
         WHEN NOT EXISTS (
             SELECT 1 FROM {{schema}}.namespaces n
-            WHERE n.namespace_id = @ns AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+            WHERE n.namespace_id = @ns AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
         )
             THEN 3 /* ControlAction.Rejected */
-        WHEN @slot_status = 40 /* JobStatusCode.Idle */ AND COALESCE(@firing_status, 0) <> 10 /* CheckpointStatusCode.Pending */
+        WHEN @slot_status = 40 /* JobStatus.Idle */ AND COALESCE(@firing_status, 0) <> 10 /* CheckpointStatus.Pending */
             THEN 1 /* ControlAction.Applied */
         ELSE 3 /* ControlAction.Rejected */
     END;
@@ -76,7 +76,7 @@ BEGIN TRY
             UPDATE {{schema}}.jobs_state
             SET
                 next_run_at_utc = @now,
-                job_status_code = 10 /* JobStatusCode.Ready */,
+                job_status_code = 10 /* JobStatus.Ready */,
                 failure_count = 0,
                 modified_at_utc = @now,
                 version = version + 1
@@ -85,7 +85,7 @@ BEGIN TRY
             -- The JSON is ASCII by construction, so the VARCHAR cast is its UTF-8.
             UPDATE {{schema}}.checkpoints
             SET
-                checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
+                checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
                 value_format_id = 1 /* JobPayloadFormat.Json */,
                 value = CAST(CAST(@p_envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)),
                 execution_number = NULL,
@@ -93,7 +93,7 @@ BEGIN TRY
                 version = version + 1
             WHERE
                 job_id = @p_job_id
-                AND checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+                AND checkpoint_kind_code = 60 /* CheckpointKind.Firing */
                 AND checkpoint_name = 'sys.firing';
 
             IF @@ROWCOUNT = 0
@@ -101,7 +101,7 @@ BEGIN TRY
                     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
                     value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
                 VALUES (
-                    @p_job_id, 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
+                    @p_job_id, 60 /* CheckpointKind.Firing */, 'sys.firing', 10 /* CheckpointStatus.Pending */,
                     1 /* JobPayloadFormat.Json */, CAST(CAST(@p_envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)), NULL, @now, @now, 0);
 
             INSERT INTO {{schema}}.events (
@@ -113,7 +113,7 @@ BEGIN TRY
             )
             VALUES (
                 42 /* EventCode.ScheduleTriggered */, @now, @ns,
-                4 /* EntityCode.Job */, @p_job_id,
+                4 /* EntityKind.Job */, @p_job_id,
                 @def, @lineage,
                 @en,
                 @p_event_message, @p_actor, @p_details_format_id, @p_details

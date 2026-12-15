@@ -44,17 +44,17 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await RaisePendingAsync("ops", AlertSeverityCode.Error, ct);
+        await RaisePendingAsync("ops", AlertSeverity.Error, ct);
 
         var due = Assert.Single(await DueAsync(ct));
         Assert.Equal("ops", due.ChannelName);
-        Assert.Equal(AlertSeverityCode.Error, due.Severity);
+        Assert.Equal(AlertSeverity.Error, due.Severity);
 
-        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatusCode.Delivered, due.RetryCount, null, ct));
+        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatus.Delivered, due.RetryCount, null, ct));
 
         Assert.Empty(await DueAsync(ct));
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, row.DeliveryStatusCode);
     }
 
     [Fact(DisplayName = "Retrying redelivers only when due")]
@@ -62,17 +62,17 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await RaisePendingAsync("ops", AlertSeverityCode.Error, ct);
+        await RaisePendingAsync("ops", AlertSeverity.Error, ct);
 
         var due = Assert.Single(await DueAsync(ct));
 
         // Park with a future retry instant - not yet due, so the next read skips it.
-        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatusCode.Retrying, 1, FutureInstant, ct));
+        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatus.Retrying, 1, FutureInstant, ct));
         Assert.Empty(await DueAsync(ct));
 
         // Re-park with an elapsed instant - now due again, carrying the bumped retry count. The settle
         // rides the version the previous settle left behind, which is what the next selection would hand out.
-        Assert.True(await SettleAsync(due.AlertId, due.Version + 1, AlertDeliveryStatusCode.Retrying, 1, PastInstant, ct));
+        Assert.True(await SettleAsync(due.AlertId, due.Version + 1, AlertDeliveryStatus.Retrying, 1, PastInstant, ct));
         var again = Assert.Single(await DueAsync(ct));
         Assert.Equal(1, again.RetryCount);
         Assert.Equal(due.Version + 2, again.Version);
@@ -83,10 +83,10 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await RaisePendingAsync("ops", AlertSeverityCode.Error, ct);
+        await RaisePendingAsync("ops", AlertSeverity.Error, ct);
 
         var due = Assert.Single(await DueAsync(ct));
-        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatusCode.Failed, 5, FutureInstant, ct));
+        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatus.Failed, 5, FutureInstant, ct));
 
         // Terminal for the retry path: arm 1 does not take a Failed row at all, and the reminder arm
         // only takes it once the instant this settle scheduled has come.
@@ -98,10 +98,10 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await RaisePendingAsync("ops", AlertSeverityCode.Error, ct);
+        await RaisePendingAsync("ops", AlertSeverity.Error, ct);
 
         var due = Assert.Single(await DueAsync(ct));
-        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatusCode.Suppressed, 0, null, ct));
+        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatus.Suppressed, 0, null, ct));
 
         Assert.Empty(await DueAsync(ct));
 
@@ -125,7 +125,7 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Empty(await DueAsync(ct));
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.NotNull(row.ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, row.DeliveryStatusCode);
         Assert.Null(row.RetryAfterUtc);
     }
 
@@ -136,10 +136,10 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
 
         // One incident per starting status, each on its own job so one resolve closes exactly one row.
         var pending = await StageAsync(null, retryAfter: null, ct);
-        var retrying = await StageAsync(AlertDeliveryStatusCode.Retrying, FutureInstant, ct);
-        var delivered = await StageAsync(AlertDeliveryStatusCode.Delivered, null, ct);
-        var failed = await StageAsync(AlertDeliveryStatusCode.Failed, null, ct);
-        var suppressed = await StageAsync(AlertDeliveryStatusCode.Suppressed, null, ct);
+        var retrying = await StageAsync(AlertDeliveryStatus.Retrying, FutureInstant, ct);
+        var delivered = await StageAsync(AlertDeliveryStatus.Delivered, null, ct);
+        var failed = await StageAsync(AlertDeliveryStatus.Failed, null, ct);
+        var suppressed = await StageAsync(AlertDeliveryStatus.Suppressed, null, ct);
 
         foreach (var jobId in new[] { pending, retrying, delivered, failed, suppressed })
         {
@@ -147,11 +147,11 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
         }
 
         var rows = (await ReadAlertsAsync(TestNamespaceId, ct)).ToDictionary(a => a.JobId!.Value);
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, rows[pending].DeliveryStatusCode);
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, rows[retrying].DeliveryStatusCode);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, rows[delivered].DeliveryStatusCode);
-        Assert.Equal(AlertDeliveryStatusCode.Failed, rows[failed].DeliveryStatusCode);
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, rows[suppressed].DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, rows[pending].DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, rows[retrying].DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, rows[delivered].DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Failed, rows[failed].DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, rows[suppressed].DeliveryStatusCode);
         Assert.All(rows.Values, r => Assert.NotNull(r.ResolvedAtUtc));
         Assert.All(rows.Values, r => Assert.Null(r.RetryAfterUtc));
         Assert.Empty(await DueAsync(ct));
@@ -169,11 +169,11 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(1, await ResolveAsync(ct));
 
         // The transport came back after the resolve landed. The CAS misses, so nothing is written.
-        Assert.False(await SettleAsync(inFlight.AlertId, inFlight.Version, AlertDeliveryStatusCode.Delivered, 1, null, ct));
+        Assert.False(await SettleAsync(inFlight.AlertId, inFlight.Version, AlertDeliveryStatus.Delivered, 1, null, ct));
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.NotNull(row.ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, row.DeliveryStatusCode);
         Assert.Equal(0, row.RetryCount);
         Assert.Null(row.RetryAfterUtc);
     }
@@ -188,14 +188,14 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
 
         // Settling schedules the next notification; until that instant, the incident is open but has
         // just been notified about, so nothing is due.
-        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatusCode.Delivered, due.RetryCount, FutureInstant, ct));
+        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatus.Delivered, due.RetryCount, FutureInstant, ct));
         Assert.Empty(await DueAsync(ct));
 
         // The instant arrives and the incident is still open, so it is re-notified.
         await ScheduleAsync(due.AlertId, PastInstant, ct);
         var reminder = Assert.Single(await DueAsync(ct));
         Assert.Equal(due.AlertId, reminder.AlertId);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, (await ReadAlertsAsync(TestNamespaceId, ct))[0].DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, (await ReadAlertsAsync(TestNamespaceId, ct))[0].DeliveryStatusCode);
     }
 
     [Fact(DisplayName = "A repeat landing after the delivery settled does not postpone the reminder")]
@@ -205,14 +205,14 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
 
         await RaiseAutomaticAsync("repeat-vs-reminder", ct);
         var due = Assert.Single(await DueAsync(ct));
-        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatusCode.Delivered, due.RetryCount, PastInstant, ct));
+        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatus.Delivered, due.RetryCount, PastInstant, ct));
 
         // The condition fires again while the incident is open. The raise collapses onto the same row,
         // bumping occurrence_count, modified_at_utc, and version - and leaving delivery alone.
         await RaiseAutomaticAsync("repeat-vs-reminder", ct);
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.Equal(2, row.OccurrenceCount);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, row.DeliveryStatusCode);
 
         // The reminder still fires. This is the whole reason the schedule lives on retry_after_utc: a job
         // failing faster than the reminder interval re-stamps modified_at_utc on every repeat, so an
@@ -229,7 +229,7 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
 
         await RaiseAutomaticAsync("failed-reminder", ct);
         var due = Assert.Single(await DueAsync(ct));
-        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatusCode.Failed, 5, PastInstant, ct));
+        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatus.Failed, 5, PastInstant, ct));
 
         var reminder = Assert.Single(await DueAsync(ct));
         Assert.Equal(due.AlertId, reminder.AlertId);
@@ -243,7 +243,7 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
 
         await RaiseAutomaticAsync("resolved-no-reminder", ct);
         var due = Assert.Single(await DueAsync(ct));
-        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatusCode.Delivered, due.RetryCount, PastInstant, ct));
+        Assert.True(await SettleAsync(due.AlertId, due.Version, AlertDeliveryStatus.Delivered, due.RetryCount, PastInstant, ct));
 
         // Due for a reminder at the moment it resolves - the tightest version of the race.
         Assert.Single(await DueAsync(ct));
@@ -251,7 +251,7 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
 
         Assert.Empty(await DueAsync(ct));
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, row.DeliveryStatusCode);
         Assert.Null(row.RetryAfterUtc);
     }
 
@@ -262,7 +262,7 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
 
         await RaiseAutomaticAsync("fresh-incident", ct);
         var first = Assert.Single(await DueAsync(ct));
-        Assert.True(await SettleAsync(first.AlertId, first.Version, AlertDeliveryStatusCode.Failed, 5, null, ct));
+        Assert.True(await SettleAsync(first.AlertId, first.Version, AlertDeliveryStatus.Failed, 5, null, ct));
         Assert.Equal(1, await ResolveAsync(ct));
         Assert.Empty(await DueAsync(ct));
 
@@ -273,15 +273,15 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
         var fresh = Assert.Single(await DueAsync(ct));
         Assert.NotEqual(first.AlertId, fresh.AlertId);
         Assert.Equal(0, fresh.RetryCount);
-        Assert.True(await SettleAsync(fresh.AlertId, fresh.Version, AlertDeliveryStatusCode.Delivered, fresh.RetryCount, null, ct));
+        Assert.True(await SettleAsync(fresh.AlertId, fresh.Version, AlertDeliveryStatus.Delivered, fresh.RetryCount, null, ct));
 
         var rows = await ReadAlertsAsync(TestNamespaceId, ct);
         Assert.Equal(2, rows.Count);
         var closed = Assert.Single(rows, a => a.Id == first.AlertId);
-        Assert.Equal(AlertDeliveryStatusCode.Failed, closed.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Failed, closed.DeliveryStatusCode);
         Assert.NotNull(closed.ResolvedAtUtc);
         var delivered = Assert.Single(rows, a => a.Id == fresh.AlertId);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, delivered.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, delivered.DeliveryStatusCode);
         Assert.Null(delivered.ResolvedAtUtc);
     }
 
@@ -298,7 +298,7 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
     private async Task<bool> SettleAsync(
         long alertId,
         long expectedVersion,
-        AlertDeliveryStatusCode status,
+        AlertDeliveryStatus status,
         int retryCount,
         DateTime? retryAfterUtc,
         CancellationToken ct
@@ -335,7 +335,7 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
 
     // One incident on its own job, left in the requested delivery state; returns the job id the resolve
     // verb needs. A null status leaves the row as raised (Pending).
-    private async Task<long> StageAsync(AlertDeliveryStatusCode? status, DateTime? retryAfter, CancellationToken ct)
+    private async Task<long> StageAsync(AlertDeliveryStatus? status, DateTime? retryAfter, CancellationToken ct)
     {
         var (jobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
         await RaiseAutomaticAsync($"settlement-{status?.ToString() ?? "pending"}", jobId, ct);
@@ -349,17 +349,17 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
         return jobId;
     }
 
-    private Task RaisePendingAsync(string channel, AlertSeverityCode severity, CancellationToken ct) =>
+    private Task RaisePendingAsync(string channel, AlertSeverity severity, CancellationToken ct) =>
         AlertTestOps.RaiseAsync(
             Services,
             TestNamespace,
             jobId: null,
             severity,
-            AlertKindCode.FinalFailure,
+            AlertKind.FinalFailure,
             title: "t",
             message: "m",
             channelName: channel,
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey: null,
             ct
         );
@@ -374,12 +374,12 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
             Services,
             TestNamespace,
             jobId,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             title: "t",
             message: "m",
             channelName: "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey,
             ct
         );

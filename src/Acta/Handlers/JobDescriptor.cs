@@ -17,12 +17,12 @@ public sealed record JobDescriptor(
     Type? ResultType,
     JobPayloadFormat InputPayloadFormat,
     JobPayloadFormat? ResultPayloadFormat,
-    JobPriorityCode Priority,
+    JobPriority Priority,
     int MaxAttempts,
-    EventRecordingCode EventRecording,
-    AlertProfileCode AlertProfile,
-    FiringFailurePolicyCode FiringFailurePolicy,
-    ScheduledDeliveryCode ScheduledDelivery,
+    EventRecording EventRecording,
+    AlertProfile AlertProfile,
+    FiringFailurePolicy FiringFailurePolicy,
+    ScheduledDelivery ScheduledDelivery,
     JobHandlerInvokeDelegate Invoker,
     Func<IJobPayloadSerializer, JobPayload, object> DeserializeInput,
     Func<IJobPayloadSerializer, object?, JobPayload>? SerializeResult
@@ -32,7 +32,7 @@ public sealed record JobDescriptor(
     /// Whether jobs of this definition must, may, or must not carry a tenant; synced from
     /// <c>[Job(TenantRequirement = ...)]</c> and enforced at the enqueue boundary in the database.
     /// </summary>
-    public TenantRequirementCode TenantRequirement { get; init; } = TenantRequirementCode.Optional;
+    public TenantRequirement TenantRequirement { get; init; } = TenantRequirement.Optional;
 
     /// <summary>
     /// How many attempts of this definition may execute at once. Null = unlimited unless the job row
@@ -132,7 +132,7 @@ public sealed record JobDescriptor(
     /// How the engine treats a job past its deadline. Default <c>Strict</c>; meaningful only when
     /// <see cref="DeadlineSeconds"/> is set.
     /// </summary>
-    public DeadlineBehaviorCode DeadlineBehavior { get; init; } = DeadlineBehaviorCode.Strict;
+    public DeadlineBehavior DeadlineBehavior { get; init; } = DeadlineBehavior.Strict;
 
     /// <summary>
     /// How long terminal Jobs are retained, in whole seconds. Null = framework default at registration.

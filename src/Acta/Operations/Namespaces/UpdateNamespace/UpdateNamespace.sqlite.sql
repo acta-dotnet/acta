@@ -19,7 +19,7 @@ SELECT
     30 /* EventCode.NamespaceUpdated */,
     {{now}},
     s.namespace_id,
-    5 /* EntityCode.Namespace */,
+    5 /* EntityKind.Namespace */,
     s.namespace_id,
     @p_event_message,
     @p_actor,

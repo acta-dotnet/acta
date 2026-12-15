@@ -27,7 +27,7 @@ public sealed class ResumeNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
         await Jobs.As("op-1").Namespaces.SuspendAsync(TestNamespace, null, ct);
         var outcome = await Jobs.As("op-1").Namespaces.ResumeAsync(TestNamespace, "back", ct);
         Assert.Equal(ControlAction.Applied, outcome.Action);
-        Assert.Equal(NamespaceStatusCode.Active, (await ReadNsAsync(ct))!.Status);
+        Assert.Equal(NamespaceStatus.Active, (await ReadNsAsync(ct))!.Status);
         Assert.Equal(
             1,
             await Db.From<EventEntity>().Where(e => e.NamespaceId == nsId && e.EventCode == EventCode.NamespaceResumed).CountAsync(ct)
@@ -43,7 +43,7 @@ public sealed class ResumeNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
         await Assert.ThrowsAsync<ArgumentException>(async () => await Jobs.Namespaces.ResumeAsync("sys", null, ct));
 
         var after = await Db.From<NamespaceEntity>().Where(n => n.Id == 1).SingleOrDefaultAsync(ct);
-        Assert.Equal(NamespaceStatusCode.Active, after!.Status);
+        Assert.Equal(NamespaceStatus.Active, after!.Status);
         Assert.Equal(before!.Version, after.Version);
     }
 }

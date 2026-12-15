@@ -15,7 +15,7 @@ internal static class JobStateStaging
     public const int StagedWorkerId = int.MaxValue;
 
     public static Task SetStatusAsync(IDbSession db, long jobId, byte statusCode, CancellationToken ct) =>
-        statusCode is (byte)JobStatusCode.Executing
+        statusCode is (byte)JobStatus.Executing
             ? db.ExecuteRawAsync(
                 "UPDATE {schema}.jobs_state SET job_status_code = @p_status, leased_by_worker_id = @p_worker, lease_expires_at_utc = @p_expires "
                     + "WHERE job_id = @p_id",
@@ -33,7 +33,7 @@ internal static class JobStateStaging
                 ("@p_id", jobId)
             );
 
-    public static Task SetStatusAsync(IDbSession db, long jobId, JobStatusCode status, CancellationToken ct) =>
+    public static Task SetStatusAsync(IDbSession db, long jobId, JobStatus status, CancellationToken ct) =>
         SetStatusAsync(db, jobId, (byte)status, ct);
 
     /// <summary>The job's position in its lane.</summary>
@@ -49,7 +49,7 @@ internal static class JobStateStaging
     }
 
     /// <summary>Records <paramref name="jobId"/> at <paramref name="recording"/>, the level its definition snapshots at enqueue.</summary>
-    public static Task SetEventRecordingAsync(IDbSession db, long jobId, EventRecordingCode recording, CancellationToken ct) =>
+    public static Task SetEventRecordingAsync(IDbSession db, long jobId, EventRecording recording, CancellationToken ct) =>
         db.ExecuteRawAsync(
             "UPDATE {schema}.jobs SET event_recording_code = @p_level WHERE job_id = @p_id",
             ct,

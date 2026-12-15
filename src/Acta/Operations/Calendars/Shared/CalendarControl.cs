@@ -16,7 +16,7 @@ internal static class CalendarControl
     }
 
     /// <summary>A calendar event's details: the calendar by name, the version, and the role when the event records one.</summary>
-    public static byte[]? Details(string calendarName, long version, CalendarRoleCode? role) =>
+    public static byte[]? Details(string calendarName, long version, CalendarRole? role) =>
         EventDetails.Write(
             ("calendar", calendarName),
             ("version", version.ToString(CultureInfo.InvariantCulture)),

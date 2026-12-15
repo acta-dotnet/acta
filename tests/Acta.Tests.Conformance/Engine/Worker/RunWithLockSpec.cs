@@ -34,7 +34,7 @@ public sealed class RunWithLockSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
             Assert.Single(
                 await Db.From<LockEntity>()
-                    .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Lock && l.Key == LockHolder.LockName)
+                    .Where(l => l.NamespaceId == ns && l.Kind == LockKind.Lock && l.Key == LockHolder.LockName)
                     .ToListAsync(ct)
             );
 

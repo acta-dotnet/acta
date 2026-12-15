@@ -16,11 +16,11 @@ SELECT
         INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
         WHERE
             (s.namespace_id = f.namespace_id OR f.namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
-            AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-            AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+            AND s.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+            AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
             AND (
                 (
-                    s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
+                    s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */
                     AND s.expression = f.calendar_name
                 )
                 OR s.availability_calendar_name = f.calendar_name
@@ -73,7 +73,7 @@ LEFT JOIN {{schema}}.calendars cur
     ON
         cur.namespace_id = f.namespace_id
         AND cur.calendar_name = f.calendar_name
-        AND cur.calendar_status_code = 20 /* CalendarStatusCode.Published */
+        AND cur.calendar_status_code = 20 /* CalendarStatus.Published */
 ORDER BY f.calendar_name ASC, f.namespace_name ASC;
 
 SELECT CASE WHEN @p_include_total IS NOT NULL THEN (

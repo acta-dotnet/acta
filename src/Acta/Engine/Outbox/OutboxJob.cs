@@ -23,9 +23,9 @@ internal sealed class OutboxJob(
 
     [Job(
         "sys.outbox",
-        Priority = JobPriorityCode.Realtime,
-        EventRecording = EventRecordingCode.Failures,
-        AlertProfile = AlertProfileCode.Critical,
+        Priority = JobPriority.Realtime,
+        EventRecording = EventRecording.Failures,
+        AlertProfile = AlertProfile.Critical,
         Backoff = SystemJobs.Backoff
     )]
     [Schedule("default", "*/5 * * * * *")]
@@ -92,7 +92,7 @@ internal sealed class OutboxJob(
         await ctx.AlertConditionAsync(
             $"Outbox source '{source}' quarantined rows",
             message,
-            AlertSeverityCode.Critical,
+            AlertSeverity.Critical,
             channel,
             QuarantineAlertKey
         );

@@ -49,12 +49,12 @@ public sealed class PgAlertControlLockSpec : ActaStorageTestBase<PgConformanceFi
             Services,
             TestNamespace,
             null,
-            AlertSeverityCode.Info,
-            AlertKindCode.Manual,
+            AlertSeverity.Info,
+            AlertKind.Manual,
             "lock",
             "lock",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -81,7 +81,7 @@ public sealed class PgAlertControlLockSpec : ActaStorageTestBase<PgConformanceFi
         Assert.Equal(
             0,
             await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Alert && e.EntityId == alert.Id && e.EventCode == audit)
+                .Where(e => e.EntityCode == EntityKind.Alert && e.EntityId == alert.Id && e.EventCode == audit)
                 .CountAsync(ct)
         );
     }

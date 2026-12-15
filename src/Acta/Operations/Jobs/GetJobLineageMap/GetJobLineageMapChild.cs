@@ -16,7 +16,7 @@ public sealed class GetJobLineageMapChild
     public string JobName { get; init; }
 
     /// <summary>The job's status.</summary>
-    public JobStatusCode Status { get; init; }
+    public JobStatus Status { get; init; }
 
     /// <summary>When the row was created, in UTC.</summary>
     public DateTime CreatedAtUtc { get; init; }
@@ -34,7 +34,7 @@ public sealed class GetJobLineageMapChild
         long JobId,
         JobRef JobRef,
         string JobName,
-        JobStatusCode Status,
+        JobStatus Status,
         DateTime CreatedAtUtc,
         DateTime ModifiedAtUtc,
         string? ChildName = null,

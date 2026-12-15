@@ -37,7 +37,7 @@ internal sealed class ClaimJobRow : IClaimColumns
 {
     public long? JobId { get; init; }
     public JobRef? JobRef { get; init; }
-    public JobKindCode? JobKindCode { get; init; }
+    public JobKind? JobKindCode { get; init; }
     public int? DefinitionId { get; init; }
     public long? ParentJobId { get; init; }
     public int? TenantId { get; init; }
@@ -45,9 +45,9 @@ internal sealed class ClaimJobRow : IClaimColumns
     public string? ConcurrencyKey { get; init; }
     public byte? InputFormatId { get; init; }
     public byte[]? Input { get; init; }
-    public EventRecordingCode? EventRecordingCode { get; init; }
+    public EventRecording? EventRecordingCode { get; init; }
     public long? LaneId { get; init; }
-    public JobPriorityCode? JobPriorityCode { get; init; }
+    public JobPriority? JobPriorityCode { get; init; }
     public DateTime? NextRunAtUtc { get; init; }
     public long? ExecutionNumber { get; init; }
     public int? FailureCount { get; init; }
@@ -57,7 +57,7 @@ internal sealed class ClaimJobRow : IClaimColumns
     public ClaimJobRow(
         long? JobId,
         JobRef? JobRef,
-        JobKindCode? JobKindCode,
+        JobKind? JobKindCode,
         int? DefinitionId,
         long? ParentJobId,
         int? TenantId,
@@ -65,9 +65,9 @@ internal sealed class ClaimJobRow : IClaimColumns
         string? ConcurrencyKey,
         byte? InputFormatId,
         byte[]? Input,
-        EventRecordingCode? EventRecordingCode,
+        EventRecording? EventRecordingCode,
         long? LaneId,
-        JobPriorityCode? JobPriorityCode,
+        JobPriority? JobPriorityCode,
         DateTime? NextRunAtUtc,
         long? ExecutionNumber,
         int? FailureCount,

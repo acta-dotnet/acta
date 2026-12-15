@@ -75,19 +75,19 @@ public sealed class PurgeExpiredJobsWalkSpec : ActaRuntimeTestBase<ConformanceFi
         var (ns, definition) = await SeedNamespaceAsync(Unique("walk"), ct);
         // A finished child of a parent still waiting stays for the parent's replay, and a job stays while an alert of it is
         // undelivered; both expired first, so they sit at the old end of the index.
-        var parent = await SeedJobAsync(ns, definition, retentionUntilUtc: null, ct, JobStatusCode.Suspended);
+        var parent = await SeedJobAsync(ns, definition, retentionUntilUtc: null, ct, JobStatus.Suspended);
         var child = await SeedJobAsync(ns, definition, now - (3 * Hour), ct, parentJobId: parent);
         var alerted = await SeedJobAsync(ns, definition, now - (2 * Hour), ct);
         await AlertTestOps.RaiseAsync(
             Services,
             (await Db.From<NamespaceEntity>().Where(n => n.Id == ns).SingleOrDefaultAsync(ct))!.NamespaceName,
             alerted,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             title: "walk",
             message: "walk",
             channelName: "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey: null,
             ct
         );
@@ -198,7 +198,7 @@ public sealed class PurgeExpiredJobsWalkSpec : ActaRuntimeTestBase<ConformanceFi
         int definition,
         DateTime? retentionUntilUtc,
         CancellationToken ct,
-        JobStatusCode status = JobStatusCode.Succeeded,
+        JobStatus status = JobStatus.Succeeded,
         long? parentJobId = null
     )
     {
@@ -213,7 +213,7 @@ public sealed class PurgeExpiredJobsWalkSpec : ActaRuntimeTestBase<ConformanceFi
                     LineageRootJobId = parentJobId,
                     InputFormatId = 1,
                     Input = [0],
-                    EventRecording = EventRecordingCode.Failures,
+                    EventRecording = EventRecording.Failures,
                 },
                 ct
             );
@@ -224,7 +224,7 @@ public sealed class PurgeExpiredJobsWalkSpec : ActaRuntimeTestBase<ConformanceFi
                     Id = jobId,
                     NamespaceId = ns,
                     Status = status,
-                    Priority = JobPriorityCode.Normal,
+                    Priority = JobPriority.Normal,
                     ExecutionNumber = 1,
                     RetentionUntilUtc = retentionUntilUtc,
                 },

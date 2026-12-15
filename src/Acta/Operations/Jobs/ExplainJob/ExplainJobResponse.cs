@@ -22,7 +22,7 @@ public sealed class ExplainJobResponse
     public string JobName { get; init; }
 
     /// <summary>The job's status.</summary>
-    public JobStatusCode Status { get; init; }
+    public JobStatus Status { get; init; }
 
     /// <summary>What the job's status means, in a sentence.</summary>
     public string StatusMeaning { get; init; }
@@ -56,7 +56,7 @@ public sealed class ExplainJobResponse
         JobRef JobRef,
         string JobNamespace,
         string JobName,
-        JobStatusCode Status,
+        JobStatus Status,
         string StatusMeaning,
         string Headline,
         ExplainJobWait? ActiveWait,

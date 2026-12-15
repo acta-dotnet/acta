@@ -22,7 +22,7 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
 [Deploys("add-numbers")]
 public sealed class LedgerForwardCodeReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<LedgerForwardCodeReadSpec>>
 {
-    // No member of EventCode or AlertKindCode holds this id, and neither column carries an IN-list
+    // No member of EventCode or AlertKind holds this id, and neither column carries an IN-list
     // CHECK, so a newer Acta may write it.
     private const byte UnassignedId = 200;
 
@@ -41,7 +41,7 @@ public sealed class LedgerForwardCodeReadSpec : ActaRuntimeTestBase<ConformanceF
         var jobId = enqueued.JobId;
 
         var rewritten = await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId)
             .UpdateOnlyAsync(() => new EventEntity { EventCode = (EventCode)UnassignedId }, ct);
         Assert.True(rewritten > 0);
 
@@ -50,7 +50,7 @@ public sealed class LedgerForwardCodeReadSpec : ActaRuntimeTestBase<ConformanceF
         Assert.All(page.Items, e => Assert.Equal(EventCode.Unspecified, e.EventCode));
         Assert.Contains("\"eventCode\":\"unspecified\"", JsonSerializer.Serialize(page, WebJson));
 
-        var rows = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct);
+        var rows = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct);
         Assert.All(rows, e => Assert.Equal(EventCode.Unspecified, e.EventCode));
     }
 
@@ -66,12 +66,12 @@ public sealed class LedgerForwardCodeReadSpec : ActaRuntimeTestBase<ConformanceF
             Services,
             TestNamespace,
             enqueued.JobId,
-            AlertSeverityCode.Info,
-            AlertKindCode.Manual,
+            AlertSeverity.Info,
+            AlertKind.Manual,
             "forward-read alert",
             "forward-read message",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -79,20 +79,20 @@ public sealed class LedgerForwardCodeReadSpec : ActaRuntimeTestBase<ConformanceF
         var jobRef = enqueued.JobRef.Value;
         var rewritten = await Db.From<AlertEntity>()
             .Where(a => a.JobRef == jobRef)
-            .UpdateOnlyAsync(() => new AlertEntity { Kind = (AlertKindCode)UnassignedId }, ct);
+            .UpdateOnlyAsync(() => new AlertEntity { Kind = (AlertKind)UnassignedId }, ct);
         Assert.Equal(1, rewritten);
 
         var list = await Jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace), ct);
         var item = Assert.Single(list.Items, a => a.JobRef == enqueued.JobRef);
-        Assert.Equal(AlertKindCode.Unspecified, item.Kind);
+        Assert.Equal(AlertKind.Unspecified, item.Kind);
         Assert.Contains("\"kind\":\"unspecified\"", JsonSerializer.Serialize(list, WebJson));
 
         var detail = await Jobs.Alerts.GetAsync(item.AlertRef, ct);
         Assert.NotNull(detail);
-        Assert.Equal(AlertKindCode.Unspecified, detail!.Kind);
+        Assert.Equal(AlertKind.Unspecified, detail!.Kind);
         Assert.Contains("\"kind\":\"unspecified\"", JsonSerializer.Serialize(detail, WebJson));
 
         var row = await Db.From<AlertEntity>().Where(a => a.JobRef == jobRef).SingleOrDefaultAsync(ct);
-        Assert.Equal(AlertKindCode.Unspecified, row!.Kind);
+        Assert.Equal(AlertKind.Unspecified, row!.Kind);
     }
 }

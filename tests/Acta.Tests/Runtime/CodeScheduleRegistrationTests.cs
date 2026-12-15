@@ -56,7 +56,7 @@ public sealed class CodeScheduleRegistrationTests
                     w.AddSchedule<CodeScheduleDefaultDto>("every-morning", "0 0 6 * * *", o =>
                     {
                         o.TimeZoneId = "UTC";
-                        o.MisfireStrategy = MisfireStrategyCode.CatchUpOnce;
+                        o.MisfireStrategy = MisfireStrategy.CatchUpOnce;
                         o.Description = "Morning batch";
                     });
                     // Bounded cron schedule verifying StartAtUtc / EndBeforeUtc persistence.
@@ -70,9 +70,9 @@ public sealed class CodeScheduleRegistrationTests
                     {
                         o.TimeZoneId = null; // falls back to UTC
                         o.MaxOutstanding = 3;
-                        o.FullBehavior = ScheduleFullBehaviorCode.Skip;
+                        o.FullBehavior = ScheduleFullBehavior.Skip;
                         o.ExpireAfter = TimeSpan.FromMinutes(10);
-                        o.ExpireAction = ScheduleExpireActionCode.Continue;
+                        o.ExpireAction = ScheduleExpireAction.Continue;
                     });
                     // Mixing [Schedule("from-attr")] with code schedule on the same job.
                     w.AddSchedule("code-schedule-mixed", "from-code", "PT15M");
@@ -84,11 +84,11 @@ public sealed class CodeScheduleRegistrationTests
 
             var dtoSchedule = await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-dto", "every-morning"), ct);
             Assert.NotNull(dtoSchedule);
-            Assert.Equal(ScheduleStatusCode.Active, dtoSchedule.Status);
+            Assert.Equal(ScheduleStatus.Active, dtoSchedule.Status);
             Assert.Equal("0 0 6 * * *", dtoSchedule.Expression);
-            Assert.Equal(ScheduleExpressionKindCode.Cron, dtoSchedule.ExpressionKind);
+            Assert.Equal(ScheduleExpressionKind.Cron, dtoSchedule.ExpressionKind);
             Assert.Equal("UTC", dtoSchedule.TimeZoneId);
-            Assert.Equal(MisfireStrategyCode.CatchUpOnce, dtoSchedule.MisfireStrategy);
+            Assert.Equal(MisfireStrategy.CatchUpOnce, dtoSchedule.MisfireStrategy);
 
             var bounded = await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-dto", "bounded-window"), ct);
             Assert.NotNull(bounded);
@@ -97,13 +97,13 @@ public sealed class CodeScheduleRegistrationTests
 
             var perOcc = await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-per-occurrence", "every-5m"), ct);
             Assert.NotNull(perOcc);
-            Assert.Equal(ScheduleExpressionKindCode.Interval, perOcc.ExpressionKind);
+            Assert.Equal(ScheduleExpressionKind.Interval, perOcc.ExpressionKind);
             Assert.Equal("5m", perOcc.Expression);
             Assert.Equal("UTC", perOcc.TimeZoneId);
             Assert.Equal(3, perOcc.MaxOutstanding);
-            Assert.Equal(ScheduleFullBehaviorCode.Skip, perOcc.FullBehavior);
+            Assert.Equal(ScheduleFullBehavior.Skip, perOcc.FullBehavior);
             Assert.Equal(600, perOcc.ExpireAfterSeconds);
-            Assert.Equal(ScheduleExpireActionCode.Continue, perOcc.ExpireAction);
+            Assert.Equal(ScheduleExpireAction.Continue, perOcc.ExpireAction);
 
             // Both [Schedule] attribute and AddSchedule coexist on code-schedule-mixed.
             Assert.NotNull(await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-mixed", "from-attr"), ct));
@@ -125,7 +125,7 @@ public sealed class CodeScheduleRegistrationTests
             );
             Assert.Equal(ControlAction.Applied, triggered.Action);
             var done = await host.RunToCompletionAsync(triggered.JobRef!.Value, ct: ct);
-            Assert.Equal(JobStatusCode.Succeeded, done.Status);
+            Assert.Equal(JobStatus.Succeeded, done.Status);
             Assert.Contains("nightly", CodeScheduleProbes.SeenTags);
 
             // Unscheduled default-constructible jobs persist default_input so runtime dynamic schedules can inherit it,
@@ -190,7 +190,7 @@ public sealed class CodeScheduleRegistrationTests
             {
                 var s1 = await host1.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-dto", "config-nightly"), ct);
                 Assert.NotNull(s1);
-                Assert.Equal(ScheduleStatusCode.Active, s1.Status);
+                Assert.Equal(ScheduleStatus.Active, s1.Status);
             }
 
             // Startup 2: feature flag off -> schedule omitted -> Orphaned.
@@ -198,7 +198,7 @@ public sealed class CodeScheduleRegistrationTests
             {
                 var s2 = await host2.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-dto", "config-nightly"), ct);
                 Assert.NotNull(s2);
-                Assert.Equal(ScheduleStatusCode.Orphaned, s2.Status);
+                Assert.Equal(ScheduleStatus.Orphaned, s2.Status);
             }
 
             // Startup 3: re-enabled with updated cron -> Active again with new expression.
@@ -208,7 +208,7 @@ public sealed class CodeScheduleRegistrationTests
             {
                 var s3 = await host3.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-dto", "config-nightly"), ct);
                 Assert.NotNull(s3);
-                Assert.Equal(ScheduleStatusCode.Active, s3.Status);
+                Assert.Equal(ScheduleStatus.Active, s3.Status);
                 Assert.Equal("0 4 * * *", s3.Expression);
             }
         }
@@ -241,7 +241,7 @@ public sealed class CodeScheduleRegistrationTests
             {
                 var occDraft = await seed.Jobs.Calendars.SaveDraftAsync(
                     new CalendarLookup(Ns, "billing-days"),
-                    CalendarRoleCode.Occurrence,
+                    CalendarRole.Occurrence,
                     occurrenceCalendar,
                     ct: ct
                 );
@@ -249,7 +249,7 @@ public sealed class CodeScheduleRegistrationTests
 
                 var availDraft = await seed.Jobs.Calendars.SaveDraftAsync(
                     new CalendarLookup(Ns, "office-hours"),
-                    CalendarRoleCode.Availability,
+                    CalendarRole.Availability,
                     availabilityCalendar,
                     ct: ct
                 );
@@ -270,9 +270,9 @@ public sealed class CodeScheduleRegistrationTests
 
             var cal = await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-dto", "mid-month"), ct);
             Assert.NotNull(cal);
-            Assert.Equal(ScheduleExpressionKindCode.Calendar, cal.ExpressionKind);
+            Assert.Equal(ScheduleExpressionKind.Calendar, cal.ExpressionKind);
             Assert.Equal("billing-days", cal.Expression);
-            Assert.Equal(ScheduleStatusCode.Active, cal.Status);
+            Assert.Equal(ScheduleStatus.Active, cal.Status);
 
             var gated = await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-per-occurrence", "mid-month-gated"), ct);
             Assert.NotNull(gated);
@@ -314,7 +314,7 @@ public sealed class CodeScheduleRegistrationTests
             {
                 var found = await prod.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-dto", "prod-only"), ct);
                 Assert.NotNull(found);
-                Assert.Equal(ScheduleStatusCode.Active, found.Status);
+                Assert.Equal(ScheduleStatus.Active, found.Status);
             }
         }
         finally
@@ -362,32 +362,32 @@ public sealed class CodeScheduleRegistrationTests
             BuildWorker(w => w.AddSchedule("code-schedule-dto", "tz-nul", "5m", o => o.TimeZoneId = "UTC\0"))
         );
         Assert.Throws<ArgumentException>(() =>
-            BuildWorker(w => w.AddSchedule("code-schedule-dto", "misfire", "0 0 * * *", o => o.MisfireStrategy = (MisfireStrategyCode)250))
+            BuildWorker(w => w.AddSchedule("code-schedule-dto", "misfire", "0 0 * * *", o => o.MisfireStrategy = (MisfireStrategy)250))
         );
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             BuildWorker(w => w.AddSchedule("code-schedule-dto", "max", "0 0 * * *", o => o.MaxOutstanding = 0))
         );
         Assert.Throws<ArgumentException>(() =>
             BuildWorker(w =>
-                w.AddSchedule("code-schedule-dto", "full", "0 0 * * *", o => o.FullBehavior = ScheduleFullBehaviorCode.Unspecified)
+                w.AddSchedule("code-schedule-dto", "full", "0 0 * * *", o => o.FullBehavior = ScheduleFullBehavior.Unspecified)
             )
         );
         Assert.Throws<ArgumentOutOfRangeException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "exp-zero", "0 0 * * *", o =>
                 {
                     o.ExpireAfter = TimeSpan.Zero;
-                    o.ExpireAction = ScheduleExpireActionCode.Continue;
+                    o.ExpireAction = ScheduleExpireAction.Continue;
                 })));
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "exp-frac", "0 0 * * *", o =>
                 {
                     o.ExpireAfter = TimeSpan.FromMilliseconds(1500);
-                    o.ExpireAction = ScheduleExpireActionCode.Continue;
+                    o.ExpireAction = ScheduleExpireAction.Continue;
                 })));
         Assert.Throws<ArgumentException>(() =>
             BuildWorker(w => w.AddSchedule("code-schedule-dto", "exp-no-action", "0 0 * * *", o => o.ExpireAfter = TimeSpan.FromMinutes(5)))
         );
         Assert.Throws<ArgumentException>(() =>
             BuildWorker(w =>
-                w.AddSchedule("code-schedule-dto", "action-no-exp", "0 0 * * *", o => o.ExpireAction = ScheduleExpireActionCode.Pause)
+                w.AddSchedule("code-schedule-dto", "action-no-exp", "0 0 * * *", o => o.ExpireAction = ScheduleExpireAction.Pause)
             )
         );
         Assert.Throws<ArgumentException>(() =>

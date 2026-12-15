@@ -443,7 +443,7 @@ internal static class CrossNodeStampCase
         await using var command = connection.CreateCommand();
         command.CommandText =
             $"SELECT worker_id FROM {state.Table("events")} "
-            + "WHERE entity_code = 4 /* EntityCode.Job */ AND entity_id = @jobId "
+            + "WHERE entity_code = 4 /* EntityKind.Job */ AND entity_id = @jobId "
             + "AND event_code = 9 /* EventCode.JobExecutionFailed */ AND execution_number = 1 LIMIT 1;";
         var parameter = command.CreateParameter();
         parameter.ParameterName = "@jobId";
@@ -498,7 +498,7 @@ internal static class CrossNodeStampCase
             + $"FROM {state.Table("events")} e "
             + $"JOIN {state.Table("jobs")} j ON j.job_id = e.entity_id "
             + $"JOIN {state.Table("definitions")} d ON d.definition_id = j.definition_id "
-            + "WHERE e.entity_code = 4 /* EntityCode.Job */ "
+            + "WHERE e.entity_code = 4 /* EntityKind.Job */ "
             + "AND d.definition_name = 'work' "
             + "AND e.event_code IN (9 /* EventCode.JobExecutionFailed */, 11 /* EventCode.JobExecutionSucceeded */) "
             + "ORDER BY j.job_id, e.execution_number, e.event_id;";

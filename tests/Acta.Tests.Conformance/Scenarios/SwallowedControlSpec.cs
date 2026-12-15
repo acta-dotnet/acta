@@ -72,12 +72,12 @@ public sealed class SwallowedControlManifest : IJobManifest
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 5,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.OnFailure,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.OnFailure,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: async (_, _, ctx, ct) =>
             {
                 await run(ctx, ct);
@@ -113,7 +113,7 @@ public sealed class SwallowedControlSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         var failed = await ReadSingleEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
         Assert.Equal(EventReason.NonRetryableException, EventDetail(failed, "reason"));
@@ -136,8 +136,8 @@ public sealed class SwallowedControlSpec : ActaRuntimeTestBase<ConformanceFixtur
                 .Where(s => s.JobId == enqueued.JobId && s.StepName == SwallowedControlHandler.StepName)
                 .ToListAsync(ct)
         );
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A finally that runs a step as a wait unwinds still suspends the job")]
@@ -151,6 +151,6 @@ public sealed class SwallowedControlSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 }

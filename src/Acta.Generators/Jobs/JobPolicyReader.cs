@@ -138,7 +138,7 @@ internal static class JobPolicyReader
                 draft.PriorityName = ReadCode(
                     named,
                     DefaultPriorityName,
-                    "The value is not a defined `JobPriorityCode`.",
+                    "The value is not a defined `JobPriority`.",
                     draft.PriorityName,
                     diagnostics,
                     location
@@ -149,7 +149,7 @@ internal static class JobPolicyReader
                 draft.EventRecordingName = ReadCode(
                     named,
                     DefaultEventRecordingName,
-                    "The level is `EventRecordingCode.Failures` or `EventRecordingCode.Audit`.",
+                    "The level is `EventRecording.Failures` or `EventRecording.Audit`.",
                     draft.EventRecordingName,
                     diagnostics,
                     location
@@ -165,7 +165,7 @@ internal static class JobPolicyReader
                             ManifestDiagnostics.InvalidPolicyValue(
                                 named.Key,
                                 tr.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                                "The value is not a defined `TenantRequirementCode`.",
+                                "The value is not a defined `TenantRequirement`.",
                                 location
                             )
                         );
@@ -181,7 +181,7 @@ internal static class JobPolicyReader
                 draft.AlertProfileName = ReadCode(
                     named,
                     DefaultAlertProfileName,
-                    "The value is not a defined `AlertProfileCode`.",
+                    "The value is not a defined `AlertProfile`.",
                     draft.AlertProfileName,
                     diagnostics,
                     location
@@ -192,7 +192,7 @@ internal static class JobPolicyReader
                 draft.FiringFailurePolicyName = ReadCode(
                     named,
                     DefaultFiringFailurePolicyName,
-                    "The policy is `FiringFailurePolicyCode.Continue` or `FiringFailurePolicyCode.Pause`.",
+                    "The policy is `FiringFailurePolicy.Continue` or `FiringFailurePolicy.Pause`.",
                     draft.FiringFailurePolicyName,
                     diagnostics,
                     location
@@ -203,7 +203,7 @@ internal static class JobPolicyReader
                 draft.ScheduledDeliveryName = ReadCode(
                     named,
                     DefaultScheduledDeliveryName,
-                    "The delivery is `ScheduledDeliveryCode.Permanent` or `ScheduledDeliveryCode.PerOccurrence`.",
+                    "The delivery is `ScheduledDelivery.Permanent` or `ScheduledDelivery.PerOccurrence`.",
                     draft.ScheduledDeliveryName,
                     diagnostics,
                     location

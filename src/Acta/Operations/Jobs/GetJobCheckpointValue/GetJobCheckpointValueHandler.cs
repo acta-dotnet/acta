@@ -10,7 +10,7 @@ internal sealed class GetJobCheckpointValueHandler(GetJobIdHandler getJobId, IDb
         await ReadAsync(query.Job, query.Kind, query.Name, ct) is { } row ? new GetJobCheckpointValueResponse(row.Payload) : null;
 
     /// <summary>The checkpoint's stored value with the time of its write, or null as the public read answers it.</summary>
-    internal async ValueTask<GetJobCheckpointValueRow?> ReadAsync(JobLookup job, CheckpointKindCode kind, string name, CancellationToken ct)
+    internal async ValueTask<GetJobCheckpointValueRow?> ReadAsync(JobLookup job, CheckpointKind kind, string name, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(name);
 

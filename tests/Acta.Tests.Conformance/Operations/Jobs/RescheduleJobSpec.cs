@@ -36,11 +36,11 @@ public sealed class RescheduleJobSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var result = await Jobs.As("spec-actor").RescheduleAsync(enqueued, withOffset, "ops", ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
-        Assert.Equal(JobStatusCode.Ready, result.Status);
+        Assert.Equal(JobStatus.Ready, result.Status);
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
         Assert.NotNull(snapshot);
-        Assert.Equal(JobStatusCode.Ready, snapshot!.Status);
+        Assert.Equal(JobStatus.Ready, snapshot!.Status);
         Assert.NotNull(snapshot.NextRunAtUtc);
         Assert.InRange(snapshot.NextRunAtUtc!.Value, near.AddSeconds(-1), near.AddSeconds(1));
 
@@ -58,7 +58,7 @@ public sealed class RescheduleJobSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var ct = TestContext.Current.CancellationToken;
 
         var executingJob = await EnqueueAsync(ct);
-        await SetJobStatusAsync(Db, executingJob, (byte)JobStatusCode.Executing, ct);
+        await SetJobStatusAsync(Db, executingJob, (byte)JobStatus.Executing, ct);
         var beforeExecuting = await ReadJobAsync(executingJob, ct);
 
         var completedJob = (await EnqueueAndRunAsync("add-numbers", new AddNumbers(2, 3), ct)).JobId;
@@ -69,9 +69,9 @@ public sealed class RescheduleJobSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var resultCompleted = await Jobs.RescheduleAsync(JobLookup.ById(completedJob), next, ct: ct);
 
         Assert.Equal(ControlAction.Rejected, resultExecuting.Action);
-        Assert.Equal(JobStatusCode.Executing, resultExecuting.Status);
+        Assert.Equal(JobStatus.Executing, resultExecuting.Status);
         Assert.Equal(ControlAction.Rejected, resultCompleted.Action);
-        Assert.Equal(JobStatusCode.Succeeded, resultCompleted.Status);
+        Assert.Equal(JobStatus.Succeeded, resultCompleted.Status);
 
         var afterExecuting = await ReadJobAsync(executingJob, ct);
         Assert.Equal(beforeExecuting.Version, afterExecuting.Version);

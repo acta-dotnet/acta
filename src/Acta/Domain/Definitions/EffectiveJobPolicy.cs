@@ -8,7 +8,7 @@ namespace Acta;
 /// </summary>
 internal sealed class EffectiveJobPolicy
 {
-    public readonly JobPriorityCode Priority;
+    public readonly JobPriority Priority;
     public readonly int MaxAttempts;
     public readonly int? ConcurrencyLimit;
     public readonly string? RateLimit;
@@ -16,17 +16,17 @@ internal sealed class EffectiveJobPolicy
     public readonly string Backoff;
     public readonly int ExecutionTimeoutSeconds;
     public readonly int DeadlineSeconds;
-    public readonly DeadlineBehaviorCode DeadlineBehavior;
+    public readonly DeadlineBehavior DeadlineBehavior;
     public readonly int JobRetentionSeconds;
-    public readonly EventRecordingCode EventRecording;
-    public readonly AlertProfileCode AlertProfile;
-    public readonly FiringFailurePolicyCode FiringFailurePolicy;
-    public readonly ScheduledDeliveryCode ScheduledDelivery;
+    public readonly EventRecording EventRecording;
+    public readonly AlertProfile AlertProfile;
+    public readonly FiringFailurePolicy FiringFailurePolicy;
+    public readonly ScheduledDelivery ScheduledDelivery;
     public readonly string? AlertChannelName;
     public readonly string? RunbookUrl;
 
     public EffectiveJobPolicy(
-        JobPriorityCode Priority,
+        JobPriority Priority,
         int MaxAttempts,
         int? ConcurrencyLimit,
         string? RateLimit,
@@ -34,12 +34,12 @@ internal sealed class EffectiveJobPolicy
         string Backoff,
         int ExecutionTimeoutSeconds,
         int DeadlineSeconds,
-        DeadlineBehaviorCode DeadlineBehavior,
+        DeadlineBehavior DeadlineBehavior,
         int JobRetentionSeconds,
-        EventRecordingCode EventRecording,
-        AlertProfileCode AlertProfile,
-        FiringFailurePolicyCode FiringFailurePolicy,
-        ScheduledDeliveryCode ScheduledDelivery,
+        EventRecording EventRecording,
+        AlertProfile AlertProfile,
+        FiringFailurePolicy FiringFailurePolicy,
+        ScheduledDelivery ScheduledDelivery,
         string? AlertChannelName,
         string? RunbookUrl
     )

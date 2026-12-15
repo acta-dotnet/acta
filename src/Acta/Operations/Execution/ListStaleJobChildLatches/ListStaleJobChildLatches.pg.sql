@@ -10,15 +10,15 @@ INNER JOIN {{schema}}.jobs_state pr ON pr.job_id = js.job_id
 LEFT JOIN {{schema}}.jobs c ON c.job_ref = l.child_job_ref
 LEFT JOIN {{schema}}.jobs_state cr ON cr.job_id = c.job_id
 WHERE
-    js.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+    js.checkpoint_kind_code = 50 /* CheckpointKind.Child */
     AND l.child_job_ref IS NOT NULL
-    AND js.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+    AND js.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     -- A terminal parent waits on nothing, and a job that is not the parent's child never raises the latch.
-    AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+    AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
     AND (
         c.job_id IS NULL
         OR (
             c.parent_job_id = js.job_id
-            AND cr.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+            AND cr.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         )
     );

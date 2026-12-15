@@ -44,7 +44,7 @@ internal static class WaitTimeoutStaging
                 {
                     cmd.Add(dialect, ActaSchema.Checkpoint.Value, value);
                     cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
-                    cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKindCode, CheckpointKindCode.Variable);
+                    cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKind, CheckpointKind.Variable);
                     cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointName, name);
                 },
                 ct
@@ -58,8 +58,8 @@ internal static class WaitTimeoutStaging
             {
                 cmd.Add(dialect, ActaSchema.Checkpoint.DueAtUtc, dueAtUtc);
                 cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
-                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKindCode, CheckpointKindCode.Child);
-                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatusCode, CheckpointStatusCode.Pending);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKind, CheckpointKind.Child);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatus, CheckpointStatus.Pending);
             },
             ct
         );
@@ -84,7 +84,7 @@ internal static class WaitTimeoutStaging
             (cmd, dialect) =>
             {
                 cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
-                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKindCode, CheckpointKindCode.Variable);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKind, CheckpointKind.Variable);
             },
             static r => (CheckpointName: r.GetString(0), ValueFormatId: Convert.ToByte(r.GetValue(1), CultureInfo.InvariantCulture)),
             ct

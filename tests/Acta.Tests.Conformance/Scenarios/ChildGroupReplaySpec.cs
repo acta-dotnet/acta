@@ -86,7 +86,7 @@ public sealed class ChildGroupReplaySpec : ActaRuntimeTestBase<ConformanceFixtur
         Db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, next_run_at_utc = @p_now WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Ready),
+            ("@p_status", (byte)JobStatus.Ready),
             ("@p_now", DateTime.UtcNow.AddMinutes(-1)),
             ("@p_id", jobId)
         );

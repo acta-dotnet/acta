@@ -81,7 +81,7 @@ internal static partial class CliOutput
 
         // The snapshot reports state, not why. On a failed or cancelled job, point the operator at
         // the event timeline, which still carries the reason code and message.
-        if (snapshot.Status is JobStatusCode.Failed or JobStatusCode.Cancelled)
+        if (snapshot.Status is JobStatus.Failed or JobStatus.Cancelled)
         {
             writer.WriteLine($"explain: run 'jobs explain {snapshot.JobRef}' for a plain-English account and next action");
             writer.WriteLine($"events: run 'jobs events {snapshot.JobRef}' for the timeline and failure reason");
@@ -194,7 +194,7 @@ internal static partial class CliOutput
             writer.WriteLine($"- Last executed on worker {lastWorker}.");
         }
 
-        if (x.Steps.Count > 0 || x.ActiveWait?.Kind == CheckpointKindCode.Timer)
+        if (x.Steps.Count > 0 || x.ActiveWait?.Kind == CheckpointKind.Timer)
         {
             writer.WriteLine();
             writer.WriteLine("Durable work:");
@@ -206,7 +206,7 @@ internal static partial class CliOutput
             {
                 writer.WriteLine("- Older steps are not shown.");
             }
-            if (x.ActiveWait?.Kind == CheckpointKindCode.Timer && x.Lease is null)
+            if (x.ActiveWait?.Kind == CheckpointKind.Timer && x.Lease is null)
             {
                 writer.WriteLine("- The job holds no executor while waiting.");
             }
@@ -356,7 +356,7 @@ internal static partial class CliOutput
     /// Writes a debug-run verdict: the targeted job, the single-run outcome, and the job's
     /// status after the run (null when the row is gone).
     /// </summary>
-    public static void WriteDebugRun(TextWriter writer, JobRef jobRef, string run, JobStatusCode? status, bool json)
+    public static void WriteDebugRun(TextWriter writer, JobRef jobRef, string run, JobStatus? status, bool json)
     {
         var runCode = JsonNamingPolicy.KebabCaseLower.ConvertName(run);
         if (json)
@@ -375,7 +375,7 @@ internal static partial class CliOutput
         writer.WriteLine($"status: {(status is { } p ? p.Code : "(none)")}");
     }
 
-    public static void WriteStatus(TextWriter writer, JobRef jobRef, JobStatusCode status, bool json)
+    public static void WriteStatus(TextWriter writer, JobRef jobRef, JobStatus status, bool json)
     {
         if (json)
         {

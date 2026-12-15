@@ -7,25 +7,25 @@ SELECT FROM set_config(
         ARRAY(
             SELECT remove_tag_lock.tenant_id::BIGINT
             FROM {{schema}}.tenants remove_tag_lock
-            WHERE @p_entity_code = 6 /* EntityCode.Tenant */ AND remove_tag_lock.tenant_name = @p_lookup_name
+            WHERE @p_entity_code = 6 /* EntityKind.Tenant */ AND remove_tag_lock.tenant_name = @p_lookup_name
             FOR UPDATE
         )
         || ARRAY(
             SELECT remove_tag_lock.namespace_id::BIGINT
             FROM {{schema}}.namespaces remove_tag_lock
-            WHERE @p_entity_code = 5 /* EntityCode.Namespace */ AND remove_tag_lock.namespace_name = @p_lookup_name
+            WHERE @p_entity_code = 5 /* EntityKind.Namespace */ AND remove_tag_lock.namespace_name = @p_lookup_name
             FOR UPDATE
         )
         || ARRAY(
             SELECT remove_tag_lock.definition_id::BIGINT
             FROM {{schema}}.definitions remove_tag_lock
-            WHERE @p_entity_code = 3 /* EntityCode.Definition */ AND remove_tag_lock.definition_id = @p_lookup_id
+            WHERE @p_entity_code = 3 /* EntityKind.Definition */ AND remove_tag_lock.definition_id = @p_lookup_id
             FOR UPDATE
         )
         || ARRAY(
             SELECT remove_tag_lock.job_id
             FROM {{schema}}.jobs remove_tag_lock
-            WHERE @p_entity_code = 4 /* EntityCode.Job */ AND remove_tag_lock.job_id = @p_lookup_id
+            WHERE @p_entity_code = 4 /* EntityKind.Job */ AND remove_tag_lock.job_id = @p_lookup_id
             FOR UPDATE
         )
     )::TEXT,

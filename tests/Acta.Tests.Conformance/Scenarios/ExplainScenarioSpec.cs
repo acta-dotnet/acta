@@ -30,9 +30,9 @@ public sealed class ExplainScenarioSpec : ActaRuntimeTestBase<ConformanceFixture
         var x = await Jobs.ExplainAsync(JobLookup.ById(enqueued.JobId), ct);
 
         Assert.NotNull(x);
-        Assert.Equal(JobStatusCode.Suspended, x!.Status);
+        Assert.Equal(JobStatus.Suspended, x!.Status);
         Assert.NotNull(x.ActiveWait);
-        Assert.Equal(CheckpointKindCode.Signal, x.ActiveWait!.Kind);
+        Assert.Equal(CheckpointKind.Signal, x.ActiveWait!.Kind);
         Assert.Equal("go", x.ActiveWait.Name);
         Assert.Null(x.Lease);
         Assert.Contains(x.NextActions, a => a.Kind == "raise-signal");
@@ -54,7 +54,7 @@ public sealed class ExplainScenarioSpec : ActaRuntimeTestBase<ConformanceFixture
         var x = await Jobs.ExplainAsync(JobLookup.ById(enqueued.JobId), ct);
 
         Assert.NotNull(x);
-        Assert.Equal(JobStatusCode.Succeeded, x!.Status);
+        Assert.Equal(JobStatus.Succeeded, x!.Status);
         Assert.Equal("Succeeded.", x.Headline);
         Assert.Null(x.ActiveWait);
     }
@@ -79,8 +79,8 @@ public sealed class ExplainScenarioSpec : ActaRuntimeTestBase<ConformanceFixture
         // The live path, not just the pure function: this also proves the Child rows reach the
         // explanation projection at all, which no signal-only fact could show.
         Assert.NotNull(x);
-        Assert.Equal(JobStatusCode.Suspended, x!.Status);
-        Assert.Equal(CheckpointKindCode.Child, x.ActiveWait!.Kind);
+        Assert.Equal(JobStatus.Suspended, x!.Status);
+        Assert.Equal(CheckpointKind.Child, x.ActiveWait!.Kind);
         Assert.Equal(child.IdempotencyKey, x.ActiveWait.Name);
         Assert.NotNull(x.ActiveWait.DueAtUtc);
         Assert.Contains($"waiting for child '{child.IdempotencyKey}' ({new JobRef(child.JobRef)})", x.Headline, StringComparison.Ordinal);
@@ -99,10 +99,10 @@ public sealed class ExplainScenarioSpec : ActaRuntimeTestBase<ConformanceFixture
         var x = await Jobs.ExplainAsync(JobLookup.ById(enqueued.JobId), ct);
 
         Assert.NotNull(x);
-        Assert.Equal(JobStatusCode.Succeeded, x!.Status);
+        Assert.Equal(JobStatus.Succeeded, x!.Status);
         var step = Assert.Single(x.Steps);
         Assert.Equal("compute", step.Name);
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Contains("will not rerun", step.Explanation);
     }
 }

@@ -31,10 +31,10 @@ public sealed class RequeueOutboxSpec : OutboxRelayIntegrationBase
                     JobRef = jobRef,
                     NamespaceId = NamespaceId,
                     DefinitionId = definitionId,
-                    Kind = JobKindCode.Permanent,
+                    Kind = JobKind.Permanent,
                     InputFormatId = 1,
                     Input = [0],
-                    EventRecording = EventRecordingCode.Failures,
+                    EventRecording = EventRecording.Failures,
                     CreatedAtUtc = DateTime.UtcNow,
                 },
                 ct
@@ -45,8 +45,8 @@ public sealed class RequeueOutboxSpec : OutboxRelayIntegrationBase
                 {
                     Id = jobId,
                     NamespaceId = NamespaceId,
-                    Status = JobStatusCode.Ready,
-                    Priority = JobPriorityCode.Critical,
+                    Status = JobStatus.Ready,
+                    Priority = JobPriority.Critical,
                     // Ready carries its due instant the way register_schedules writes the real
                     // slot row; ck_jobs_state_ready_due rejects the pair otherwise.
                     NextRunAtUtc = DateTime.UtcNow,
@@ -88,10 +88,10 @@ public sealed class RequeueOutboxSpec : OutboxRelayIntegrationBase
         var (requeued, discarded) = await new OutboxSignalApplier(SourceStore, signals).ApplyAsync(slotJobId, ct);
         Assert.Equal(1, requeued);
         Assert.Equal(0, discarded);
-        Assert.Equal((byte)OutboxStatusCode.Pending, (await Fixture.ReadOutboxRowAsync(SourceTable, row.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(SourceTable, row.JobRef)).StatusCode);
 
         var evidence = Assert.Single(
-            await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == slotJobId).ToListAsync(ct)
+            await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == slotJobId).ToListAsync(ct)
         );
         Assert.Equal("Jože Kovač", evidence.Actor);
         Assert.Null(EventDetail(evidence, "actor"));

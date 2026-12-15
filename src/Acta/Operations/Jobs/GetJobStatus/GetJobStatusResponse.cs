@@ -4,9 +4,9 @@ namespace Acta;
 public sealed class GetJobStatusResponse
 {
     /// <summary>The job's current status.</summary>
-    public JobStatusCode Status { get; init; }
+    public JobStatus Status { get; init; }
 
-    public GetJobStatusResponse(JobStatusCode Status)
+    public GetJobStatusResponse(JobStatus Status)
     {
         this.Status = Status;
     }

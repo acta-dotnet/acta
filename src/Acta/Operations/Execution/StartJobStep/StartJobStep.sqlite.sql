@@ -5,7 +5,7 @@ WHERE NOT EXISTS (
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = @p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = @p_execution_number
         AND r.leased_by_worker_id = @p_leased_by_worker_id
 );
@@ -14,7 +14,7 @@ WHERE NOT EXISTS (
 -- rather than re-invoking; an ordinary one runs again, its row unchanged.
 UPDATE {{schema}}.steps
 SET
-    step_status_code = 230 /* StepStatusCode.Interrupted */,
+    step_status_code = 230 /* StepStatus.Interrupted */,
     failure_message = 'At-most-once step re-entered before completion; outcome unknown.',
     recorded_execution_number = @p_execution_number,
     modified_at_utc = {{now}},
@@ -22,7 +22,7 @@ SET
 WHERE
     @p_at_most_once
     AND job_id = @p_job_id AND step_name = @p_step_name
-    AND step_status_code = 10 /* StepStatusCode.Pending */;
+    AND step_status_code = 10 /* StepStatus.Pending */;
 
 INSERT INTO {{schema}}.steps (
     job_id, step_name, step_status_code,
@@ -32,7 +32,7 @@ INSERT INTO {{schema}}.steps (
 SELECT
     @p_job_id,
     @p_step_name,
-    10 /* StepStatusCode.Pending */,
+    10 /* StepStatus.Pending */,
     0 /* JobPayloadFormat.None */,
     @p_execution_number,
     NULL,
@@ -47,19 +47,19 @@ WHERE NOT EXISTS (
 -- changes() counts the rows of the INSERT just above, the last write statement: 1 when this call opened the step.
 SELECT
     CASE
-        WHEN a.step_status_code = 100 /* StepStatusCode.Succeeded */ THEN 3 /* StartJobStepOutcomeCode.ReplaySuccess */
-        WHEN a.step_status_code = 200 /* StepStatusCode.Failed */ THEN 4 /* StartJobStepOutcomeCode.Failed */
-        WHEN a.step_status_code = 230 /* StepStatusCode.Interrupted */ THEN 5 /* StartJobStepOutcomeCode.Interrupted */
+        WHEN a.step_status_code = 100 /* StepStatus.Succeeded */ THEN 3 /* StartJobStepOutcomeCode.ReplaySuccess */
+        WHEN a.step_status_code = 200 /* StepStatus.Failed */ THEN 4 /* StartJobStepOutcomeCode.Failed */
+        WHEN a.step_status_code = 230 /* StepStatus.Interrupted */ THEN 5 /* StartJobStepOutcomeCode.Interrupted */
         ELSE CASE WHEN changes() = 1 THEN 1 /* StartJobStepOutcomeCode.Invoke */ ELSE 2 /* StartJobStepOutcomeCode.InvokeAgain */ END
     END AS outcome_code,
     a.version AS version,
     CASE
-        WHEN a.step_status_code = 100 /* StepStatusCode.Succeeded */
+        WHEN a.step_status_code = 100 /* StepStatus.Succeeded */
             THEN a.result_format_id
         ELSE 0 /* JobPayloadFormat.None */
     END AS result_format_id,
-    CASE WHEN a.step_status_code = 100 /* StepStatusCode.Succeeded */ THEN a.result ELSE NULL END AS result,
-    CASE WHEN a.step_status_code = 200 /* StepStatusCode.Failed */ THEN a.failure_message ELSE NULL END AS failure_message,
+    CASE WHEN a.step_status_code = 100 /* StepStatus.Succeeded */ THEN a.result ELSE NULL END AS result,
+    CASE WHEN a.step_status_code = 200 /* StepStatus.Failed */ THEN a.failure_message ELSE NULL END AS failure_message,
     a.started_execution_number
 FROM {{schema}}.steps a
 WHERE a.job_id = @p_job_id AND a.step_name = @p_step_name;

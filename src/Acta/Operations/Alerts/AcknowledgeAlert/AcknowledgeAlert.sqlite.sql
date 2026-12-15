@@ -30,7 +30,7 @@ SELECT
     1 /* EventCode.AlertAcknowledged */,
     t.now_utc,
     t.namespace_id,
-    1 /* EntityCode.Alert */,
+    1 /* EntityKind.Alert */,
     t.alert_id,
     j.definition_id,
     j.tenant_id,

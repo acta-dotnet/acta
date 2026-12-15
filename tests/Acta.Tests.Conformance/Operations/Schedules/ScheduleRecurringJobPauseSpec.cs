@@ -37,9 +37,9 @@ public sealed class ScheduleRecurringJobPauseSpec : ActaRuntimeTestBase<Conforma
         // A second development start of the same build re-runs the deploy's schedule reconcile.
         await CatalogTestOps.DeployAndStartAsync(Services, Runtime, ct);
 
-        Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
+        Assert.Equal(JobStatus.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
         Assert.Equal(ControlAction.Applied, (await Jobs.ResumeAsync(await SlotAsync(ct), ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Idle, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
+        Assert.Equal(JobStatus.Idle, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
     }
 
     [Fact(DisplayName = "Pausing and resuming the only schedule of a paused recurring job leaves the job paused")]
@@ -52,9 +52,9 @@ public sealed class ScheduleRecurringJobPauseSpec : ActaRuntimeTestBase<Conforma
         Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.PauseAsync(lookup, ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.ResumeAsync(lookup, ct: ct)).Action);
 
-        Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
+        Assert.Equal(JobStatus.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
         Assert.Equal(ControlAction.Applied, (await Jobs.ResumeAsync(await SlotAsync(ct), ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Idle, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
+        Assert.Equal(JobStatus.Idle, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
     }
 
     [Fact(DisplayName = "Pausing, resuming, or triggering a schedule of a paused recurring job leaves the job paused")]
@@ -65,12 +65,12 @@ public sealed class ScheduleRecurringJobPauseSpec : ActaRuntimeTestBase<Conforma
         var lookup = Schedule;
 
         Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.PauseAsync(lookup, ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
+        Assert.Equal(JobStatus.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
         Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.ResumeAsync(lookup, ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
+        Assert.Equal(JobStatus.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
 
         Assert.Equal(ControlAction.Rejected, (await Jobs.Schedules.TriggerAsync(lookup, ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
+        Assert.Equal(JobStatus.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
     }
 
     [Fact(DisplayName = "A cancelled recurring job stays cancelled through a deploy and a worker start")]
@@ -81,7 +81,7 @@ public sealed class ScheduleRecurringJobPauseSpec : ActaRuntimeTestBase<Conforma
 
         await CatalogTestOps.DeployAndStartAsync(Services, Runtime, ct);
 
-        Assert.Equal(JobStatusCode.Cancelled, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
+        Assert.Equal(JobStatus.Cancelled, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
     }
 
     [Fact(
@@ -98,18 +98,18 @@ public sealed class ScheduleRecurringJobPauseSpec : ActaRuntimeTestBase<Conforma
         }
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, JobName, ct);
         var idle = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, idle.Status);
+        Assert.Equal(JobStatus.Idle, idle.Status);
         Assert.Null(idle.NextRunAtUtc);
         var orphaned = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Orphaned, orphaned.Status);
+        Assert.Equal(ScheduleStatus.Orphaned, orphaned.Status);
         Assert.Null(orphaned.NextEvaluationAtUtc);
 
         // The schedule comes back with the next deploy, due for the admitter again.
         await CatalogTestOps.DeployAsync(Services, ct);
 
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         var back = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Active, back.Status);
+        Assert.Equal(ScheduleStatus.Active, back.Status);
         Assert.NotNull(back.NextEvaluationAtUtc);
     }
 }

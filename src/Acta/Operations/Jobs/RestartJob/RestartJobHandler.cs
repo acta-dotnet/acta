@@ -37,10 +37,10 @@ internal sealed class RestartJobHandler(GetJobIdHandler getJobId, IDbSession ses
 internal sealed class RestartJobRow
 {
     public readonly ControlAction Action;
-    public readonly JobStatusCode? Status;
+    public readonly JobStatus? Status;
     public readonly long? Version;
 
-    public RestartJobRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    public RestartJobRow(ControlAction Action, JobStatus? Status, long? Version)
     {
         this.Action = Action;
         this.Status = Status;

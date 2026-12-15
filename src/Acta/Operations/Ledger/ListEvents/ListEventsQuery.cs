@@ -12,7 +12,7 @@ public sealed record ListEventsQuery(
     JobLookup? Job = null,
     string? JobNamespace = null,
     EventCode? EventCode = null,
-    EntityCode? Entity = null,
+    EntityKind? Entity = null,
     long? EntityId = null,
     int? DefinitionId = null,
     int? TenantId = null,

@@ -2,7 +2,7 @@
 -- serializes every catalog write in the namespace (docs/sql-internals.md, "Schedule lock"), so the latest version the
 -- family read finds is still its latest when the draft lands. A namespace no worker has run in yet is created here.
 INSERT INTO {{schema}}.namespaces (namespace_name, namespace_status_code, created_at_utc, modified_at_utc, version)
-SELECT @p_namespace_name, 10 /* NamespaceStatusCode.Active */, now(), now(), 0
+SELECT @p_namespace_name, 10 /* NamespaceStatus.Active */, now(), now(), 0
 WHERE NOT EXISTS (SELECT 1 FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
 ON CONFLICT (namespace_name) DO NOTHING;
 
@@ -27,7 +27,7 @@ WITH draft_family AS (
         COALESCE(
             l.content_hash = @p_content_hash
             AND l.calendar_role_code = @p_calendar_role_code
-            AND l.calendar_status_code <> 240 /* CalendarStatusCode.Archived */,
+            AND l.calendar_status_code <> 240 /* CalendarStatus.Archived */,
             false
         ) AS unchanged,
         (
@@ -72,7 +72,7 @@ saved AS (
         @p_definition_format_id,
         @p_definition,
         @p_content_hash,
-        10 /* CalendarStatusCode.Draft */,
+        10 /* CalendarStatus.Draft */,
         now(),
         now()
     FROM draft_family f
@@ -91,7 +91,7 @@ audit AS (
     )
     SELECT
         4 /* EventCode.CalendarDraftSaved */, now(), s.namespace_id,
-        2 /* EntityCode.Calendar */, s.calendar_id,
+        2 /* EntityKind.Calendar */, s.calendar_id,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     FROM saved s
     RETURNING 1

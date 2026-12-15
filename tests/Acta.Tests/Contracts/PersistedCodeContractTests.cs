@@ -9,32 +9,32 @@ namespace Acta.Tests.Contracts;
 public sealed class PersistedCodeContractTests
 {
     private const string ExpectedContract = """
-        AlertDeliveryStatusCode.Unspecified=0|unspecified
-        AlertDeliveryStatusCode.Pending=10|pending
-        AlertDeliveryStatusCode.Retrying=20|retrying
-        AlertDeliveryStatusCode.Delivered=100|delivered
-        AlertDeliveryStatusCode.Suppressed=150|suppressed
-        AlertDeliveryStatusCode.Failed=200|failed
-        AlertKindCode.Unspecified=0|unspecified
-        AlertKindCode.FirstFailure=10|first-failure
-        AlertKindCode.ThresholdReached=20|threshold-reached
-        AlertKindCode.FinalFailure=30|final-failure
-        AlertKindCode.Manual=40|manual
-        AlertKindCode.Condition=50|condition
-        AlertSeverityCode.Unspecified=0|unspecified
-        AlertSeverityCode.Info=10|info
-        AlertSeverityCode.Warning=20|warning
-        AlertSeverityCode.Error=30|error
-        AlertSeverityCode.Critical=40|critical
-        AlertProfileCode.Unspecified=0|unspecified
-        AlertProfileCode.None=10|none
-        AlertProfileCode.OnFailure=20|on-failure
-        AlertProfileCode.Info=30|info
-        AlertProfileCode.OnFinalFailure=40|on-final-failure
-        AlertProfileCode.Critical=50|critical
-        DefinitionStatusCode.Unspecified=0|unspecified
-        DefinitionStatusCode.Active=10|active
-        DefinitionStatusCode.Retired=240|retired
+        AlertDeliveryStatus.Unspecified=0|unspecified
+        AlertDeliveryStatus.Pending=10|pending
+        AlertDeliveryStatus.Retrying=20|retrying
+        AlertDeliveryStatus.Delivered=100|delivered
+        AlertDeliveryStatus.Suppressed=150|suppressed
+        AlertDeliveryStatus.Failed=200|failed
+        AlertKind.Unspecified=0|unspecified
+        AlertKind.FirstFailure=10|first-failure
+        AlertKind.ThresholdReached=20|threshold-reached
+        AlertKind.FinalFailure=30|final-failure
+        AlertKind.Manual=40|manual
+        AlertKind.Condition=50|condition
+        AlertSeverity.Unspecified=0|unspecified
+        AlertSeverity.Info=10|info
+        AlertSeverity.Warning=20|warning
+        AlertSeverity.Error=30|error
+        AlertSeverity.Critical=40|critical
+        AlertProfile.Unspecified=0|unspecified
+        AlertProfile.None=10|none
+        AlertProfile.OnFailure=20|on-failure
+        AlertProfile.Info=30|info
+        AlertProfile.OnFinalFailure=40|on-final-failure
+        AlertProfile.Critical=50|critical
+        DefinitionStatus.Unspecified=0|unspecified
+        DefinitionStatus.Active=10|active
+        DefinitionStatus.Retired=240|retired
         EventCode.Unspecified=0|unspecified
         EventCode.AlertAcknowledged=1|alert.acknowledged
         EventCode.AlertResolved=2|alert.resolved
@@ -85,134 +85,134 @@ public sealed class PersistedCodeContractTests
         EventCode.WorkerDied=47|worker.died
         EventCode.WorkerStarted=48|worker.started
         EventCode.WorkerStopped=49|worker.stopped
-        CheckpointKindCode.Unspecified=0|unspecified
-        CheckpointKindCode.Variable=10|variable
-        CheckpointKindCode.Signal=20|signal
-        CheckpointKindCode.Timer=30|timer
-        CheckpointKindCode.Progress=40|progress
-        CheckpointKindCode.Child=50|child
-        CheckpointKindCode.Firing=60|firing
-        CheckpointKindCode.Reset=70|reset
-        CheckpointStatusCode.Unspecified=0|unspecified
-        CheckpointStatusCode.Pending=10|pending
-        CheckpointStatusCode.Succeeded=100|succeeded
-        CheckpointStatusCode.Set=110|set
-        CheckpointStatusCode.Consumed=120|consumed
-        CheckpointStatusCode.Expired=150|expired
-        CheckpointStatusCode.Failed=200|failed
-        CheckpointStatusCode.Cancelled=220|cancelled
-        StepStatusCode.Unspecified=0|unspecified
-        StepStatusCode.Pending=10|pending
-        StepStatusCode.Succeeded=100|succeeded
-        StepStatusCode.Failed=200|failed
-        StepStatusCode.Interrupted=230|interrupted
-        DeadlineBehaviorCode.Unspecified=0|unspecified
-        DeadlineBehaviorCode.Strict=10|strict
-        DeadlineBehaviorCode.Advisory=20|advisory
-        EventRecordingCode.Unspecified=0|unspecified
-        EventRecordingCode.Failures=10|failures
-        EventRecordingCode.Audit=20|audit
-        FiringFailurePolicyCode.Unspecified=0|unspecified
-        FiringFailurePolicyCode.Continue=10|continue
-        FiringFailurePolicyCode.Pause=20|pause
-        JobKindCode.Unspecified=0|unspecified
-        JobKindCode.Ordinary=10|ordinary
-        JobKindCode.Permanent=20|permanent
-        JobKindCode.Occurrence=30|occurrence
-        JobPriorityCode.Unspecified=0|unspecified
-        JobPriorityCode.Bulk=10|bulk
-        JobPriorityCode.Normal=50|normal
-        JobPriorityCode.High=70|high
-        JobPriorityCode.Critical=90|critical
-        JobPriorityCode.Realtime=100|realtime
-        TenantRequirementCode.Unspecified=0|unspecified
-        TenantRequirementCode.Optional=10|optional
-        TenantRequirementCode.Required=20|required
-        TenantRequirementCode.Forbidden=30|forbidden
-        JobStatusCode.Unspecified=0|unspecified
-        JobStatusCode.Ready=10|ready
-        JobStatusCode.Blocked=15|blocked
-        JobStatusCode.Suspended=20|suspended
-        JobStatusCode.Paused=30|paused
-        JobStatusCode.Idle=40|idle
-        JobStatusCode.Executing=50|executing
-        JobStatusCode.Succeeded=100|succeeded
-        JobStatusCode.Failed=200|failed
-        JobStatusCode.Cancelled=220|cancelled
-        OutboxStatusCode.Unspecified=0|unspecified
-        OutboxStatusCode.Pending=10|pending
-        OutboxStatusCode.Claimed=20|claimed
-        OutboxStatusCode.Quarantined=90|quarantined
-        NamespaceStatusCode.Unspecified=0|unspecified
-        NamespaceStatusCode.Active=10|active
-        NamespaceStatusCode.Suspended=20|suspended
-        MisfireStrategyCode.Unspecified=0|unspecified
-        MisfireStrategyCode.Skip=10|skip
-        MisfireStrategyCode.CatchUpOnce=20|catch-up-once
-        MisfireStrategyCode.CatchUpLatest=30|catch-up-latest
-        MisfireStrategyCode.CatchUpAll=40|catch-up-all
-        ScheduleExpressionKindCode.Unspecified=0|unspecified
-        ScheduleExpressionKindCode.Cron=10|cron
-        ScheduleExpressionKindCode.Interval=20|interval
-        ScheduleExpressionKindCode.Calendar=30|calendar
-        ScheduleOriginCode.Unspecified=0|unspecified
-        ScheduleOriginCode.Declared=10|declared
-        ScheduleOriginCode.Dynamic=20|dynamic
-        ScheduleStatusCode.Unspecified=0|unspecified
-        ScheduleStatusCode.Active=10|active
-        ScheduleStatusCode.Paused=30|paused
-        ScheduleStatusCode.Orphaned=240|orphaned
-        ScheduledDeliveryCode.Unspecified=0|unspecified
-        ScheduledDeliveryCode.Permanent=10|permanent
-        ScheduledDeliveryCode.PerOccurrence=20|per-occurrence
-        ScheduleFullBehaviorCode.Unspecified=0|unspecified
-        ScheduleFullBehaviorCode.Wait=10|wait
-        ScheduleFullBehaviorCode.Skip=20|skip
-        ScheduleExpireActionCode.Unspecified=0|unspecified
-        ScheduleExpireActionCode.Continue=10|continue
-        ScheduleExpireActionCode.Pause=20|pause
-        CalendarRoleCode.Unspecified=0|unspecified
-        CalendarRoleCode.Occurrence=10|occurrence
-        CalendarRoleCode.Availability=20|availability
-        CalendarStatusCode.Unspecified=0|unspecified
-        CalendarStatusCode.Draft=10|draft
-        CalendarStatusCode.Published=20|published
-        CalendarStatusCode.Superseded=150|superseded
-        CalendarStatusCode.Archived=240|archived
-        OverdueDecisionCode.Unspecified=0|unspecified
-        OverdueDecisionCode.Refuse=10|refuse
-        OverdueDecisionCode.Skip=20|skip
-        ScheduleEvaluationStatusCode.Unspecified=0|unspecified
-        ScheduleEvaluationStatusCode.Scheduled=10|scheduled
-        ScheduleEvaluationStatusCode.WaitingForCapacity=20|waiting-for-capacity
-        ScheduleEvaluationStatusCode.Exhausted=30|exhausted
-        ScheduleEvaluationStatusCode.Failing=40|failing
-        ScheduleEvaluationStatusCode.JobUnavailable=50|job-unavailable
-        ScheduleEvaluationStatusCode.Resumed=60|resumed
-        EntityCode.Unspecified=0|unspecified
-        EntityCode.Alert=1|alert
-        EntityCode.Calendar=2|calendar
-        EntityCode.Definition=3|definition
-        EntityCode.Job=4|job
-        EntityCode.Namespace=5|namespace
-        EntityCode.Tenant=6|tenant
-        EntityCode.Worker=7|worker
-        TenantStatusCode.Unspecified=0|unspecified
-        TenantStatusCode.Active=10|active
-        TenantStatusCode.Suspended=20|suspended
-        WorkerStatusCode.Unspecified=0|unspecified
-        WorkerStatusCode.Active=10|active
-        WorkerStatusCode.Draining=80|draining
-        WorkerStatusCode.Stopped=100|stopped
-        WorkerStatusCode.Dead=200|dead
-        LockKindCode.Unspecified=0|unspecified
-        LockKindCode.Lock=10|lock
-        LockKindCode.Concurrency=20|concurrency
-        LockKindCode.Rate=30|rate
-        LockKindCode.Turn=40|turn
+        CheckpointKind.Unspecified=0|unspecified
+        CheckpointKind.Variable=10|variable
+        CheckpointKind.Signal=20|signal
+        CheckpointKind.Timer=30|timer
+        CheckpointKind.Progress=40|progress
+        CheckpointKind.Child=50|child
+        CheckpointKind.Firing=60|firing
+        CheckpointKind.Reset=70|reset
+        CheckpointStatus.Unspecified=0|unspecified
+        CheckpointStatus.Pending=10|pending
+        CheckpointStatus.Succeeded=100|succeeded
+        CheckpointStatus.Set=110|set
+        CheckpointStatus.Consumed=120|consumed
+        CheckpointStatus.Expired=150|expired
+        CheckpointStatus.Failed=200|failed
+        CheckpointStatus.Cancelled=220|cancelled
+        StepStatus.Unspecified=0|unspecified
+        StepStatus.Pending=10|pending
+        StepStatus.Succeeded=100|succeeded
+        StepStatus.Failed=200|failed
+        StepStatus.Interrupted=230|interrupted
+        DeadlineBehavior.Unspecified=0|unspecified
+        DeadlineBehavior.Strict=10|strict
+        DeadlineBehavior.Advisory=20|advisory
+        EventRecording.Unspecified=0|unspecified
+        EventRecording.Failures=10|failures
+        EventRecording.Audit=20|audit
+        FiringFailurePolicy.Unspecified=0|unspecified
+        FiringFailurePolicy.Continue=10|continue
+        FiringFailurePolicy.Pause=20|pause
+        JobKind.Unspecified=0|unspecified
+        JobKind.Ordinary=10|ordinary
+        JobKind.Permanent=20|permanent
+        JobKind.Occurrence=30|occurrence
+        JobPriority.Unspecified=0|unspecified
+        JobPriority.Bulk=10|bulk
+        JobPriority.Normal=50|normal
+        JobPriority.High=70|high
+        JobPriority.Critical=90|critical
+        JobPriority.Realtime=100|realtime
+        TenantRequirement.Unspecified=0|unspecified
+        TenantRequirement.Optional=10|optional
+        TenantRequirement.Required=20|required
+        TenantRequirement.Forbidden=30|forbidden
+        JobStatus.Unspecified=0|unspecified
+        JobStatus.Ready=10|ready
+        JobStatus.Blocked=15|blocked
+        JobStatus.Suspended=20|suspended
+        JobStatus.Paused=30|paused
+        JobStatus.Idle=40|idle
+        JobStatus.Executing=50|executing
+        JobStatus.Succeeded=100|succeeded
+        JobStatus.Failed=200|failed
+        JobStatus.Cancelled=220|cancelled
+        OutboxStatus.Unspecified=0|unspecified
+        OutboxStatus.Pending=10|pending
+        OutboxStatus.Claimed=20|claimed
+        OutboxStatus.Quarantined=90|quarantined
+        NamespaceStatus.Unspecified=0|unspecified
+        NamespaceStatus.Active=10|active
+        NamespaceStatus.Suspended=20|suspended
+        MisfireStrategy.Unspecified=0|unspecified
+        MisfireStrategy.Skip=10|skip
+        MisfireStrategy.CatchUpOnce=20|catch-up-once
+        MisfireStrategy.CatchUpLatest=30|catch-up-latest
+        MisfireStrategy.CatchUpAll=40|catch-up-all
+        ScheduleExpressionKind.Unspecified=0|unspecified
+        ScheduleExpressionKind.Cron=10|cron
+        ScheduleExpressionKind.Interval=20|interval
+        ScheduleExpressionKind.Calendar=30|calendar
+        ScheduleOrigin.Unspecified=0|unspecified
+        ScheduleOrigin.Declared=10|declared
+        ScheduleOrigin.Dynamic=20|dynamic
+        ScheduleStatus.Unspecified=0|unspecified
+        ScheduleStatus.Active=10|active
+        ScheduleStatus.Paused=30|paused
+        ScheduleStatus.Orphaned=240|orphaned
+        ScheduledDelivery.Unspecified=0|unspecified
+        ScheduledDelivery.Permanent=10|permanent
+        ScheduledDelivery.PerOccurrence=20|per-occurrence
+        ScheduleFullBehavior.Unspecified=0|unspecified
+        ScheduleFullBehavior.Wait=10|wait
+        ScheduleFullBehavior.Skip=20|skip
+        ScheduleExpireAction.Unspecified=0|unspecified
+        ScheduleExpireAction.Continue=10|continue
+        ScheduleExpireAction.Pause=20|pause
+        CalendarRole.Unspecified=0|unspecified
+        CalendarRole.Occurrence=10|occurrence
+        CalendarRole.Availability=20|availability
+        CalendarStatus.Unspecified=0|unspecified
+        CalendarStatus.Draft=10|draft
+        CalendarStatus.Published=20|published
+        CalendarStatus.Superseded=150|superseded
+        CalendarStatus.Archived=240|archived
+        OverdueDecision.Unspecified=0|unspecified
+        OverdueDecision.Refuse=10|refuse
+        OverdueDecision.Skip=20|skip
+        ScheduleEvaluationStatus.Unspecified=0|unspecified
+        ScheduleEvaluationStatus.Scheduled=10|scheduled
+        ScheduleEvaluationStatus.WaitingForCapacity=20|waiting-for-capacity
+        ScheduleEvaluationStatus.Exhausted=30|exhausted
+        ScheduleEvaluationStatus.Failing=40|failing
+        ScheduleEvaluationStatus.JobUnavailable=50|job-unavailable
+        ScheduleEvaluationStatus.Resumed=60|resumed
+        EntityKind.Unspecified=0|unspecified
+        EntityKind.Alert=1|alert
+        EntityKind.Calendar=2|calendar
+        EntityKind.Definition=3|definition
+        EntityKind.Job=4|job
+        EntityKind.Namespace=5|namespace
+        EntityKind.Tenant=6|tenant
+        EntityKind.Worker=7|worker
+        TenantStatus.Unspecified=0|unspecified
+        TenantStatus.Active=10|active
+        TenantStatus.Suspended=20|suspended
+        WorkerStatus.Unspecified=0|unspecified
+        WorkerStatus.Active=10|active
+        WorkerStatus.Draining=80|draining
+        WorkerStatus.Stopped=100|stopped
+        WorkerStatus.Dead=200|dead
+        LockKind.Unspecified=0|unspecified
+        LockKind.Lock=10|lock
+        LockKind.Concurrency=20|concurrency
+        LockKind.Rate=30|rate
+        LockKind.Turn=40|turn
         """;
 
-    private const string ExpectedDescriptionHash = "B852E30D11163728CD9E82EDACE4482A151E6D4D7C05FF8FD963D2B06D932F01";
+    private const string ExpectedDescriptionHash = "6D35B48A17D5F54E99E22B40DF6C5EB021E0ED0DFDFC986EC44C697A9FA8E848";
 
     [Fact]
     public void Frozen_contract_covers_every_family_and_value()
@@ -239,11 +239,11 @@ public sealed class PersistedCodeContractTests
         Assert.Equal(201, CodeManifests.All.Count);
         Assert.Equal(50, Enum.GetValues<EventCode>().Length);
 
-        Assert.Equal((byte)200, (byte)JobStatusCode.Failed);
-        Assert.Equal((byte)200, (byte)StepStatusCode.Failed);
-        Assert.Equal((byte)200, (byte)CheckpointStatusCode.Failed);
-        Assert.Equal((byte)200, (byte)AlertDeliveryStatusCode.Failed);
-        Assert.Equal((byte)200, (byte)WorkerStatusCode.Dead);
+        Assert.Equal((byte)200, (byte)JobStatus.Failed);
+        Assert.Equal((byte)200, (byte)StepStatus.Failed);
+        Assert.Equal((byte)200, (byte)CheckpointStatus.Failed);
+        Assert.Equal((byte)200, (byte)AlertDeliveryStatus.Failed);
+        Assert.Equal((byte)200, (byte)WorkerStatus.Dead);
 
         var payloads = new[] { JobPayloadFormat.None, JobPayloadFormat.Json, JobPayloadFormat.Bytes };
         Assert.Equal(204, actual.Count + payloads.Length);
@@ -307,8 +307,8 @@ public sealed class PersistedCodeContractTests
         // A value with no member can still reach Code or the JSON writer by a cast; the family names it
         // by its id-0 member instead of throwing.
         Assert.Equal("unspecified", ((EventCode)200).Code);
-        Assert.Equal("unspecified", ((JobStatusCode)250).Code);
-        Assert.Equal("unspecified", ((AlertProfileCode)250).Code);
+        Assert.Equal("unspecified", ((JobStatus)250).Code);
+        Assert.Equal("unspecified", ((AlertProfile)250).Code);
 
         foreach (var family in CodeFamilies())
         {
@@ -335,7 +335,7 @@ public sealed class PersistedCodeContractTests
 
     [Theory]
     [InlineData(typeof(EventCode))]
-    [InlineData(typeof(EntityCode))]
+    [InlineData(typeof(EntityKind))]
     public void A_catalogue_family_is_one_run_from_one(Type family)
     {
         // Unspecified is 0 and the members follow without a gap, so a new one takes the highest id plus one.
@@ -361,25 +361,23 @@ public sealed class PersistedCodeContractTests
     public void An_unknown_status_is_inert()
     {
         // An old worker reads a newer build's status as Unspecified; it must not treat it as finished.
-        Assert.False(JobStatusCode.Unspecified.IsFinished);
+        Assert.False(JobStatus.Unspecified.IsFinished);
     }
 
     [Fact]
     public void Lifecycle_classification_is_explicit_and_exhaustive()
     {
-        Assert.False(JobStatusCode.Ready.IsFinished);
-        Assert.False(JobStatusCode.Blocked.IsFinished);
-        Assert.All([JobStatusCode.Succeeded, JobStatusCode.Failed, JobStatusCode.Cancelled], status => Assert.True(status.IsFinished));
+        Assert.False(JobStatus.Ready.IsFinished);
+        Assert.False(JobStatus.Blocked.IsFinished);
+        Assert.All([JobStatus.Succeeded, JobStatus.Failed, JobStatus.Cancelled], status => Assert.True(status.IsFinished));
 
-        Assert.All([WorkerStatusCode.Unspecified, WorkerStatusCode.Active, WorkerStatusCode.Draining], status =>
-            Assert.False(status.IsFinished)
-        );
-        Assert.All([WorkerStatusCode.Stopped, WorkerStatusCode.Dead], status => Assert.True(status.IsFinished));
+        Assert.All([WorkerStatus.Unspecified, WorkerStatus.Active, WorkerStatus.Draining], status => Assert.False(status.IsFinished));
+        Assert.All([WorkerStatus.Stopped, WorkerStatus.Dead], status => Assert.True(status.IsFinished));
     }
 
     private static Type[] CodeFamilies() =>
         [
-            .. typeof(JobStatusCode)
+            .. typeof(JobStatus)
                 .Assembly.GetTypes()
                 .Where(type => type.IsEnum && type.GetCustomAttribute<CodeKindAttribute>() is not null)
                 .OrderBy(type => type.Name, StringComparer.Ordinal),

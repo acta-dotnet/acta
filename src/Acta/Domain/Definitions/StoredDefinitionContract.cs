@@ -11,7 +11,7 @@ internal sealed class StoredDefinitionContract
     public readonly DefinitionContract Contract;
     public readonly int DefinitionId;
     public readonly string DefinitionHash;
-    public readonly DefinitionStatusCode Status;
+    public readonly DefinitionStatus Status;
     public readonly EffectiveJobPolicy Effective;
 
     public StoredDefinitionContract(
@@ -19,7 +19,7 @@ internal sealed class StoredDefinitionContract
         DefinitionContract Contract,
         int DefinitionId,
         string DefinitionHash,
-        DefinitionStatusCode Status,
+        DefinitionStatus Status,
         EffectiveJobPolicy Effective
     )
     {

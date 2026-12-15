@@ -21,9 +21,9 @@ WITH target AS (
 ),
 suspended AS (
     UPDATE {{schema}}.namespaces AS n
-    SET namespace_status_code = 20 /* NamespaceStatusCode.Suspended */, modified_at_utc = now(), version = n.version + 1
+    SET namespace_status_code = 20 /* NamespaceStatus.Suspended */, modified_at_utc = now(), version = n.version + 1
     FROM target t
-    WHERE n.namespace_id = t.namespace_id AND t.namespace_status_code <> 20 /* NamespaceStatusCode.Suspended */
+    WHERE n.namespace_id = t.namespace_id AND t.namespace_status_code <> 20 /* NamespaceStatus.Suspended */
     RETURNING n.namespace_id, n.version
 ),
 audit AS (
@@ -34,7 +34,7 @@ audit AS (
     )
     SELECT
         29 /* EventCode.NamespaceSuspended */, now(), s.namespace_id,
-        5 /* EntityCode.Namespace */, s.namespace_id,
+        5 /* EntityKind.Namespace */, s.namespace_id,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     FROM suspended s
     RETURNING 1
@@ -44,7 +44,7 @@ FROM suspended s
 UNION ALL
 SELECT 6 /* ControlAction.AlreadyInState */::SMALLINT AS action, t.version AS version
 FROM target t
-WHERE t.namespace_status_code = 20 /* NamespaceStatusCode.Suspended */
+WHERE t.namespace_status_code = 20 /* NamespaceStatus.Suspended */
 UNION ALL
 SELECT 2 /* ControlAction.NotFound */::SMALLINT AS action, NULL::BIGINT AS version
 WHERE NOT EXISTS (SELECT 1 FROM target);

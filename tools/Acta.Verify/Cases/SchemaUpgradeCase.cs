@@ -152,8 +152,8 @@ public static class SchemaUpgradeCase
 
             await FaultCaseRunner.WaitAsync(
                 async () =>
-                    (await jobs.GetAsync(preDoneHandle, ct))?.Status == JobStatusCode.Succeeded
-                    && (await jobs.GetAsync(preParkedHandle, ct))?.Status == JobStatusCode.Suspended,
+                    (await jobs.GetAsync(preDoneHandle, ct))?.Status == JobStatus.Succeeded
+                    && (await jobs.GetAsync(preParkedHandle, ct))?.Status == JobStatus.Suspended,
                 plan.Deadline(3, 0, state.DrainRate),
                 ct
             );
@@ -240,7 +240,7 @@ public static class SchemaUpgradeCase
 
             var scheduledBeforeCancel = await jobs.GetAsync(preScheduledHandle, ct);
             var scheduledPreserved =
-                scheduledBeforeCancel is { Status: JobStatusCode.Ready, NextRunAtUtc: not null }
+                scheduledBeforeCancel is { Status: JobStatus.Ready, NextRunAtUtc: not null }
                 && Math.Abs((scheduledBeforeCancel.NextRunAtUtc.Value - scheduledRunAt).TotalSeconds) < 5;
             checks.Add(
                 new(
@@ -256,7 +256,7 @@ public static class SchemaUpgradeCase
                 new(
                     "scheduled-job-cancelled",
                     preScheduled.Key,
-                    cancelled.Action == ControlAction.Applied && cancelled.Status == JobStatusCode.Cancelled,
+                    cancelled.Action == ControlAction.Applied && cancelled.Status == JobStatus.Cancelled,
                     $"Operator cancel on pre-upgrade scheduled job answered action={cancelled.Action} status={cancelled.Status}."
                 )
             );

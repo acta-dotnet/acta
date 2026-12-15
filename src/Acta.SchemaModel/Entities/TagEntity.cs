@@ -15,7 +15,7 @@ internal sealed class TagEntity : IEntity
 {
     /// <summary>Kind of the tagged entity.</summary>
     [DbColumn("entity_code")]
-    public EntityCode EntityCode { get; init; }
+    public EntityKind EntityCode { get; init; }
 
     /// <summary>Tagged row id, with smaller entity identifiers widened to bigint.</summary>
     [DbColumn("entity_id", DbKind.Int64)]

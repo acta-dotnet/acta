@@ -489,7 +489,7 @@ FROM {{schema}}.jobs j
 INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE
     j.job_id = @p_job_id
-    AND r.job_status_code = 10 /* JobStatusCode.Ready */
+    AND r.job_status_code = 10 /* JobStatus.Ready */
 ORDER BY j.job_id
 LIMIT 1;
 ```
@@ -639,7 +639,7 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   This is why a job or schedule pauses while a namespace or tenant suspends, and why the outbox relay
   would pause rather than suspend. A job's `suspended` status keeps the word for a second meaning: the
   job is on a durable wait for a signal or for child jobs.
-- **A scheduled definition's one reusable job row is a permanent job** (`JobKindCode.Permanent`), by that name
+- **A scheduled definition's one reusable job row is a permanent job** (`JobKind.Permanent`), by that name
   in everything a user reads: docs, the site, code descriptions, the dashboard, public XML docs, and messages.
   "slot" never names it there; SQL, internal identifiers, and body comments may keep the word. A counted lock's
   holds are lock slots, or concurrency slots where a `ConcurrencyLimit` sizes them, never a bare "slot"; a
@@ -649,9 +649,9 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
 - **An execution completes; the finalizer writes the completion.** `CompleteExecutions` is the
   operation, `ExecutionCompletion` is what an attempt leaves for it, and `WorkerFinalizer` writes it.
   "Settle" is retired for executions; alert delivery keeps its own settlement vocabulary.
-- **`State` is in memory, `Code` is persisted.** An enum a running process keeps for itself takes
-  `State` (`InFlightJobState`); one the ledger stores takes `Code` (`JobStatusCode`), and the two
-  never share members by accident.
+- **`State` is in memory; persisted enums live under `Domain/Codes/`.** An enum a running process keeps for itself takes
+  `State` (`InFlightJobState`); one the ledger stores carries `[CodeKind("...")]` (`JobStatus`, `EntityKind`,
+  `EventCode`, mapping columns like `job_status_code`), and the two never share members by accident.
 - **A background loop is named for its agent; a channel for what crosses it.** A worker's own agents
   take the `Worker` prefix, as its runtime and context do: `WorkerClaimer`, `WorkerExecutor`,
   `WorkerFinalizer`, `WorkerHeartbeat` (the established word, kept over an invented agent noun). A loop
@@ -689,7 +689,7 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   `JobEnqueueOptionsBuilder` appears only as an inferred lambda parameter and affords its length.
 - **A handler's `JobContext` is named `ctx` and its token `ct`,** in code and in samples.
 - **No `Job` prefix on types that are not jobs.** The prefix marks the job aggregate's own types and
-  what describes one job (`JobStatusCode`, `JobContext`, `InFlightJob`); never a type that merely
+  what describes one job (`JobStatus`, `JobContext`, `InFlightJob`); never a type that merely
   belongs to Acta or acts on many jobs, which a worker's agents do.
 - **An `Operations/` group is plural, an `Engine/` box is singular.** A group is the aggregate
   (`Jobs`, `Workers`, `Alerts`); a box is named for its capability (`Worker` holds one worker's runtime,
@@ -738,7 +738,7 @@ A type is `{Subject}{Role}`, one suffix per role.
 | HTTP request body of a route | `Request` | `PauseJobRequest`, `UpsertTagRequest` |
 | Route table of a group / one route | `Endpoints`, `Endpoint` | `JobsEndpoints`, `EnqueueJobEndpoint` |
 | Table model, one class per table, named by the table's singular | `Entity` | `JobEntity`, `JobStateEntity` |
-| Persisted enum, options, fluent builder, error, attribute | `Code`, `Options`, `Builder`, `Exception`, `Attribute` | `JobStatusCode` |
+| Persisted enum, options, fluent builder, error, attribute | bare domain noun (`EventCode` keeps `Code`), `Options`, `Builder`, `Exception`, `Attribute` | `JobStatus` |
 | How a job, an attempt, or a wait ended, for handler code only | `Outcome` | `JobOutcome`, `SignalWaitOutcome` |
 | An in-memory registry, built at startup or kept by a running worker | `Registry` | `JobDescriptorRegistry`, `IJobPayloadSerializerRegistry` |
 
@@ -748,7 +748,7 @@ A type is `{Subject}{Role}`, one suffix per role.
 - A command's answer is its `XResponse`, its one member named for what it means; a command that answers nothing returns nothing.
 - A route reads its own `XRequest`, which the routes serving one operation share, and answers with the SDK's `XResponse`; a route that only renders the payload its operation answers is that operation, under its name, and answers the payload itself as the body; a route that composes several operations is its own operation. `EnqueueJobRequest` is the one `Request` outside `Acta.AspNetCore`.
 - Every `*Row` carries `[DbProjection]`, lives in its operation's folder, and is never public.
-- A type takes the subject of the table it describes (`StepStatusCode` maps `steps.step_status_code`); `Job` prefixes only what describes a job.
+- A type takes the subject of the table it describes (`StepStatus` maps `steps.step_status_code`); `Job` prefixes only what describes a job.
 - Banned suffixes: `Result`, `Dto`, `Data`, `Info`, `Model`, `Record`, `ListItem`, `Detail`, `Snapshot`, `Set`, `Store`, `Service`, `Api`, `Page`, `PageRequest`, `Decision`, `HttpRequest`, `HttpResponse`, and `Entity` or `Item` outside their roles.
 - `TypeNamingTests`, `HandlerResponseTests`, and `RouteBodyTests` enforce these.
 

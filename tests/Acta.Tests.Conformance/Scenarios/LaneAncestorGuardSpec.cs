@@ -33,8 +33,8 @@ public sealed class LaneAncestorGuardSpec : ActaRuntimeTestBase<ConformanceFixtu
         var other = await Jobs.EnqueueAsync(Step("billing", "c2", lane: "billing") with { ParentJobId = parent.JobId }, ct);
         var unlaned = await Jobs.EnqueueAsync(Step("none", "c3", lane: null) with { ParentJobId = parent.JobId }, ct);
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(other.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(unlaned.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(other.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(unlaned.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A grandchild in its grandparent's lane is rejected, single and batched")]
@@ -79,7 +79,7 @@ public sealed class LaneAncestorGuardSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Equal(EnqueueRejectionReason.AncestorLane, rejected.Reason);
 
         var overridden = await Jobs.EnqueueAsync(Defined("c2", lane: "elsewhere") with { ParentJobId = parent.JobId }, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(overridden.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(overridden.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A finished ancestor's lane is open to its descendants")]
@@ -89,14 +89,14 @@ public sealed class LaneAncestorGuardSpec : ActaRuntimeTestBase<ConformanceFixtu
         var grandparent = await Jobs.EnqueueAsync(Step("orders", "g", lane: "orders"), ct);
         var parent = await Jobs.EnqueueAsync(Step("none", "p", lane: null) with { ParentJobId = grandparent.JobId }, ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(grandparent.JobId, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(grandparent.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(grandparent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         var single = await Jobs.EnqueueAsync(Step("orders", "gc", lane: "orders") with { ParentJobId = parent.JobId }, ct);
         var batched = (await Jobs.EnqueueJobsAsync([Step("orders", "gc2", lane: "orders") with { ParentJobId = parent.JobId }], ct)).Jobs;
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(single.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(batched[0].JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(single.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await ReadJobAsync(batched[0].JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "The guard walks a lineage deeper than one hundred generations, single and batched")]
@@ -112,8 +112,8 @@ public sealed class LaneAncestorGuardSpec : ActaRuntimeTestBase<ConformanceFixtu
         var single = await Jobs.EnqueueAsync(Step("deep", "single", lane: "deep") with { ParentJobId = tip.JobId }, ct);
         var batched = (await Jobs.EnqueueJobsAsync([Step("deeper", "batched", lane: "deeper") with { ParentJobId = tip.JobId }], ct)).Jobs;
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(single.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(batched[0].JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(single.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(batched[0].JobId, ct)).Status);
     }
 
     private EnqueueJobRequest Step(string probeLane, string label, string? lane) =>

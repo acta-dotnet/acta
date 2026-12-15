@@ -22,9 +22,9 @@ FROM set_config('acta.cancel_definition_jobs_slice', ARRAY(
         AND j.definition_id = @p_definition_id
         AND j.job_id > @p_after_job_id
         AND r.job_id > @p_after_job_id
-        AND j.job_kind_code <> 20 /* JobKindCode.Permanent */
+        AND j.job_kind_code <> 20 /* JobKind.Permanent */
         AND r.job_status_code IN (
-            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */, 30 /* JobStatusCode.Paused */, 40 /* JobStatusCode.Idle */
+            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */, 40 /* JobStatus.Idle */
         )
         AND EXISTS (
             SELECT 1
@@ -32,7 +32,7 @@ FROM set_config('acta.cancel_definition_jobs_slice', ARRAY(
             WHERE
                 jd.definition_id = @p_definition_id
                 AND jd.namespace_id = @p_namespace_id
-                AND jd.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+                AND jd.definition_status_code = 240 /* DefinitionStatus.Retired */
         )
     ORDER BY j.job_id
     LIMIT @p_pass_size
@@ -74,7 +74,7 @@ WITH parked AS (
     WHERE
         j.job_id = ANY (current_setting('acta.cancel_definition_jobs_slice')::BIGINT[])
         AND r.job_status_code IN (
-            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */, 30 /* JobStatusCode.Paused */, 40 /* JobStatusCode.Idle */
+            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */, 40 /* JobStatus.Idle */
         )
     -- Locked here, in id order, so the execution_number each event records is the one the sweep below cancels.
     ORDER BY j.job_id
@@ -83,7 +83,7 @@ WITH parked AS (
 swept AS (
     UPDATE {{schema}}.jobs_state r
     SET
-        job_status_code = 220 /* JobStatusCode.Cancelled */,
+        job_status_code = 220 /* JobStatus.Cancelled */,
         next_run_at_utc = NULL,
         leased_by_worker_id = NULL,
         lease_expires_at_utc = NULL,
@@ -95,7 +95,7 @@ swept AS (
     WHERE
         r.job_id = p.job_id
         AND r.job_status_code IN (
-            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */, 30 /* JobStatusCode.Paused */, 40 /* JobStatusCode.Idle */
+            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */, 40 /* JobStatus.Idle */
         )
     RETURNING r.job_id
 ),
@@ -103,16 +103,16 @@ swept AS (
 settled AS (
     UPDATE {{schema}}.checkpoints cp
     SET
-        checkpoint_status_code = 220 /* CheckpointStatusCode.Cancelled */,
+        checkpoint_status_code = 220 /* CheckpointStatus.Cancelled */,
         execution_number = NULL,
         modified_at_utc = now(),
         version = cp.version + 1
     FROM swept sw
     WHERE
         cp.job_id = sw.job_id
-        AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+        AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
         AND cp.checkpoint_name = 'sys.firing'
-        AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+        AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     RETURNING cp.job_id
 ),
 -- Each envelope settled above releases its schedule's capacity, one write per state row. The retire exhausted the
@@ -152,7 +152,7 @@ cancel_events AS (
         8 /* EventCode.JobCancelled */,
         now(),
         p.namespace_id,
-        4 /* EntityCode.Job */,
+        4 /* EntityKind.Job */,
         p.job_id,
         p.definition_id,
         p.tenant_id,
@@ -164,7 +164,7 @@ cancel_events AS (
         @p_details
     FROM parked p
     INNER JOIN swept s ON s.job_id = p.job_id
-    WHERE p.event_recording_code = 20 /* EventRecordingCode.Audit */
+    WHERE p.event_recording_code = 20 /* EventRecording.Audit */
     RETURNING 1
 )
 SELECT
@@ -183,12 +183,12 @@ FROM set_config('acta.cancel_definition_jobs_cancelled', COALESCE((
 WITH promoted AS (
     UPDATE {{schema}}.jobs_state pr
     SET
-        job_status_code = 10 /* JobStatusCode.Ready */,
+        job_status_code = 10 /* JobStatus.Ready */,
         next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
         modified_at_utc = now(),
         version = pr.version + 1
     WHERE
-        pr.job_status_code = 15 /* JobStatusCode.Blocked */
+        pr.job_status_code = 15 /* JobStatus.Blocked */
         AND NOT EXISTS (
             SELECT 1
             FROM {{schema}}.jobs_state o
@@ -196,8 +196,8 @@ WITH promoted AS (
                 o.lane_id = pr.lane_id
                 AND o.lane_id IS NOT NULL
                 AND o.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                    50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                    50 /* JobStatus.Executing */
                 )
         )
         AND pr.job_id IN (
@@ -208,8 +208,8 @@ WITH promoted AS (
                     m.lane_id = rl.lane_id
                     AND m.lane_id IS NOT NULL
                     AND m.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                     )
                 ORDER BY m.lane_position
                 LIMIT 1

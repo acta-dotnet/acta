@@ -30,12 +30,12 @@ public sealed class ResolveAlertSpec : ActaRuntimeTestBase<ConformanceFixture, J
             Services,
             TestNamespace,
             enqueued.JobId,
-            AlertSeverityCode.Info,
-            AlertKindCode.Manual,
+            AlertSeverity.Info,
+            AlertKind.Manual,
             "ack-resolve-spec alert",
             "ack-resolve-spec message",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -68,7 +68,7 @@ public sealed class ResolveAlertSpec : ActaRuntimeTestBase<ConformanceFixture, J
             .Where(e => e.LineageRootJobId == jobId && e.EventCode == EventCode.AlertResolved)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(evt);
-        Assert.Equal(EntityCode.Alert, evt!.EntityCode);
+        Assert.Equal(EntityKind.Alert, evt!.EntityCode);
         Assert.Equal("spec-actor", evt.Actor);
         Assert.Null(EventDetail(evt, "actor"));
         Assert.Contains($"alert {alertRef}", evt.EventMessage);
@@ -109,7 +109,7 @@ public sealed class ResolveAlertSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 await store.UpdateAlertDeliveryAsync(
                     queued.Id,
                     queued.Version,
-                    AlertDeliveryStatusCode.Retrying,
+                    AlertDeliveryStatus.Retrying,
                     retryCount: 2,
                     retryAfterUtc: new DateTime(2999, 1, 1, 0, 0, 0, DateTimeKind.Utc),
                     ct
@@ -121,7 +121,7 @@ public sealed class ResolveAlertSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 await store.UpdateAlertDeliveryAsync(
                     sent.Id,
                     sent.Version,
-                    AlertDeliveryStatusCode.Delivered,
+                    AlertDeliveryStatus.Delivered,
                     retryCount: 0,
                     retryAfterUtc: null,
                     ct
@@ -135,13 +135,13 @@ public sealed class ResolveAlertSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // The queued notification is cancelled: the condition it was about has been declared cleared.
         var resolvedQueued = await AlertRowAsync(queuedJobId, ct);
         Assert.NotNull(resolvedQueued.ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, resolvedQueued.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, resolvedQueued.DeliveryStatusCode);
         Assert.Null(resolvedQueued.RetryAfterUtc);
         Assert.Equal(2, resolvedQueued.RetryCount);
 
         // The delivered one keeps its status: it records what actually happened to the send.
         var resolvedSent = await AlertRowAsync(sentJobId, ct);
         Assert.NotNull(resolvedSent.ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, resolvedSent.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Delivered, resolvedSent.DeliveryStatusCode);
     }
 }

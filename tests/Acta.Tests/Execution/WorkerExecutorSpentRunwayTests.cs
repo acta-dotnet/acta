@@ -28,7 +28,7 @@ public sealed class WorkerExecutorSpentRunwayTests
     [Fact]
     public async Task An_attempt_that_ends_while_its_setup_repeats_a_failing_read_goes_back_uncharged()
     {
-        var harness = new WorkerExecutorHarness(maxAttempts: 1, jobKind: JobKindCode.Permanent, leaseLostOnFiringRead: true);
+        var harness = new WorkerExecutorHarness(maxAttempts: 1, jobKind: JobKind.Permanent, leaseLostOnFiringRead: true);
 
         Assert.Equal(
             RunOnceStatus.Rearmed,

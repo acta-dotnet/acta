@@ -19,7 +19,7 @@ public sealed class ResumeTenantSpec : ActaStorageTestBase<ConformanceFixture>
 
     private async Task<int> EventCountAsync(int tenantId, EventCode code, CancellationToken ct) =>
         await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Tenant && e.EntityId == tenantId && e.EventCode == code)
+            .Where(e => e.EntityCode == EntityKind.Tenant && e.EntityId == tenantId && e.EventCode == code)
             .CountAsync(ct);
 
     [Fact(DisplayName = "Resuming a suspended tenant applies and emits one tenant.resumed")]
@@ -33,7 +33,7 @@ public sealed class ResumeTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var outcome = await Services.GetRequiredService<IJobs>().As("op-1").Tenants.ResumeAsync(key, "back", ct);
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
-        Assert.Equal(TenantStatusCode.Active, (await ReadTenantAsync(key, ct))!.Status);
+        Assert.Equal(TenantStatus.Active, (await ReadTenantAsync(key, ct))!.Status);
         Assert.Equal(1, await EventCountAsync(id, EventCode.TenantResumed, ct));
     }
 

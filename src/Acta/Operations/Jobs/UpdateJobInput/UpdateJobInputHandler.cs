@@ -52,10 +52,10 @@ internal sealed class UpdateJobInputHandler(GetJobIdHandler getJobId, IDbSession
 internal sealed class UpdateJobInputRow
 {
     public readonly ControlAction Action;
-    public readonly JobStatusCode? Status;
+    public readonly JobStatus? Status;
     public readonly long? Version;
 
-    public UpdateJobInputRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    public UpdateJobInputRow(ControlAction Action, JobStatus? Status, long? Version)
     {
         this.Action = Action;
         this.Status = Status;

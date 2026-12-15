@@ -46,7 +46,7 @@ internal sealed class CalendarEntity : IEntity<int>
 
     /// <summary>Whether the calendar supplies occurrences or availability windows; the same on every row of a family.</summary>
     [DbColumn("calendar_role_code")]
-    public CalendarRoleCode Role { get; init; }
+    public CalendarRole Role { get; init; }
 
     /// <summary>The payload format of <see cref="Definition"/>: JSON (1).</summary>
     [DbColumn("definition_format_id", DbKind.Byte, Default = DbDefault.Zero)]
@@ -62,7 +62,7 @@ internal sealed class CalendarEntity : IEntity<int>
 
     /// <summary>Draft, Published (the family's current version), Superseded, or Archived.</summary>
     [DbColumn("calendar_status_code")]
-    public CalendarStatusCode Status { get; init; }
+    public CalendarStatus Status { get; init; }
 
     /// <summary>When the version was saved. Set server-side.</summary>
     [DbColumn("created_at_utc", DbKind.UtcInstant, Default = DbDefault.UtcNow)]

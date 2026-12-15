@@ -90,7 +90,7 @@
     <!-- Sites in three shapes. One is not a nested type anyone wrote: it is the container Roslyn
          synthesizes for a C# extension block, which is why the diagnostic names no type at all
          - the message reads "Do not nest type ." with the name blank. That block is the members on
-         JobStatusCode, and the flagged type has no
+         JobStatus, and the flagged type has no
          name to rename, no accessibility to set and no file to move to; the rule fires on the
          language feature itself, wherever it is used. Two are
          AttemptIdentity and NoteDetail, the note payload of one [Job] handler each, nested in the

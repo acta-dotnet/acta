@@ -34,7 +34,7 @@ public sealed class PgUpsertTagLockSpec : ActaStorageTestBase<PgConformanceFixtu
             cmd.Transaction = holder;
             cmd.CommandText =
                 $"INSERT INTO {Db.Qualify("tags")} (entity_code, entity_id, tag_name) "
-                + $"VALUES ({(byte)EntityCode.Namespace}, {TestNamespaceId}, 'last')";
+                + $"VALUES ({(byte)EntityKind.Namespace}, {TestNamespaceId}, 'last')";
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
@@ -44,7 +44,7 @@ public sealed class PgUpsertTagLockSpec : ActaStorageTestBase<PgConformanceFixtu
 
         await Assert.ThrowsAsync<ArgumentException>(() => upserting.WaitAsync(SpecWaits.Gate, ct));
         var stored = await Db.From<TagEntity>()
-            .Where(t => t.EntityCode == EntityCode.Namespace && t.EntityId == TestNamespaceId)
+            .Where(t => t.EntityCode == EntityKind.Namespace && t.EntityId == TestNamespaceId)
             .ToListAsync(ct);
         Assert.Equal(TagLimits.MaxTagsPerTarget, stored.Count);
         Assert.DoesNotContain(stored, t => t.TagName == "over");

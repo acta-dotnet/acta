@@ -65,7 +65,7 @@ public sealed class StartDeploymentSpec : ActaStorageTestBase<ConformanceFixture
         var ns = await Db.From<NamespaceEntity>().Where(n => n.NamespaceName == name).SingleOrDefaultAsync(ct);
         Assert.NotNull(ns);
         Assert.Equal(start.NamespaceId, ns!.Id);
-        Assert.Equal(NamespaceStatusCode.Active, ns.Status);
+        Assert.Equal(NamespaceStatus.Active, ns.Status);
         Assert.Equal(0, ns.Version);
         Assert.Null(ns.DeploymentVersion);
     }

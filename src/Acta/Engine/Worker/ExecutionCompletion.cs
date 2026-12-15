@@ -24,7 +24,7 @@ internal sealed record ExecutionCompletion(CompletionKind Outcome)
 
     public string? WaitSignalName { get; init; }
 
-    public JobStatusCode? HandlerStatusCode { get; init; }
+    public JobStatus? HandlerStatusCode { get; init; }
 
     public int DurationMs { get; init; }
 
@@ -35,7 +35,7 @@ internal sealed record ExecutionCompletion(CompletionKind Outcome)
     public Exception? HandlerException { get; init; }
 
     /// <summary>A deliberate terminal or hold: the target status overrides the outcome's, and the budget stays untouched.</summary>
-    public static ExecutionCompletion Terminal(CompletionKind outcome, string reason, string? message, JobStatusCode status) =>
+    public static ExecutionCompletion Terminal(CompletionKind outcome, string reason, string? message, JobStatus status) =>
         new(outcome)
         {
             Reason = reason,

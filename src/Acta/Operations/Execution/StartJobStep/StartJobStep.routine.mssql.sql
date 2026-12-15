@@ -30,7 +30,7 @@ BEGIN
             FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
             WHERE
                 r.job_id = @p_job_id
-                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.execution_number = @p_execution_number
                 AND r.leased_by_worker_id = @p_leased_by_worker_id
         )
@@ -54,7 +54,7 @@ BEGIN
                     created_at_utc, modified_at_utc, version
                 )
                 VALUES (
-                    @p_job_id, @p_step_name, 10 /* StepStatusCode.Pending */,
+                    @p_job_id, @p_step_name, 10 /* StepStatus.Pending */,
                     0 /* JobPayloadFormat.None */, @p_execution_number, NULL,
                     @now, @now, 0
                 );
@@ -66,18 +66,18 @@ BEGIN
                 SET @result = NULL;
                 SET @rmsg = NULL;
             END
-        ELSE IF @state = 100 /* StepStatusCode.Succeeded */
+        ELSE IF @state = 100 /* StepStatus.Succeeded */
             BEGIN
                 SET @outcome = 3 /* StartJobStepOutcomeCode.ReplaySuccess */;
                 SET @rmsg = NULL;
             END
-        ELSE IF @state = 200 /* StepStatusCode.Failed */
+        ELSE IF @state = 200 /* StepStatus.Failed */
             BEGIN
                 SET @outcome = 4 /* StartJobStepOutcomeCode.Failed */;
                 SET @rfid = 0 /* JobPayloadFormat.None */;
                 SET @result = NULL;
             END
-        ELSE IF @state = 230 /* StepStatusCode.Interrupted */
+        ELSE IF @state = 230 /* StepStatus.Interrupted */
             BEGIN
             -- Terminal at-most-once ambiguity from an earlier replay; re-throw consistently, no mutation.
                 SET @outcome = 5 /* StartJobStepOutcomeCode.Interrupted */;
@@ -92,7 +92,7 @@ BEGIN
             -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
                 UPDATE {{schema}}.steps
                 SET
-                    step_status_code = 230 /* StepStatusCode.Interrupted */,
+                    step_status_code = 230 /* StepStatus.Interrupted */,
                     failure_message = N'At-most-once step re-entered before completion; outcome unknown.',
                     recorded_execution_number = @p_execution_number,
                     modified_at_utc = @now,

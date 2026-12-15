@@ -59,6 +59,6 @@ public sealed class StartJobStepRaceSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(StartJobStepOutcomeCode.InvokeAgain, (await second).Outcome);
         var jobId = job.JobId;
         var step = Assert.Single(await Db.From<StepEntity>().Where(s => s.JobId == jobId && s.StepName == StepName).ToListAsync(ct));
-        Assert.Equal(StepStatusCode.Pending, step.Status);
+        Assert.Equal(StepStatus.Pending, step.Status);
     }
 }

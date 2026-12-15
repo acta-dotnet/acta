@@ -20,7 +20,7 @@ SELECT
     46 /* EventCode.TenantUpdated */,
     {{now}},
     1,
-    6 /* EntityCode.Tenant */,
+    6 /* EntityKind.Tenant */,
     s.tenant_id,
     @p_event_message,
     @p_actor,

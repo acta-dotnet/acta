@@ -51,7 +51,7 @@ internal static class TransactionCases
         if (scenario.Id == "transactional-enqueue-commit")
         {
             await FaultCaseRunner.WaitAsync(
-                async () => (await jobs.GetAsync(JobLookup.ByIdempotencyKey("verify", "root"), ct))?.Status == JobStatusCode.Succeeded,
+                async () => (await jobs.GetAsync(JobLookup.ByIdempotencyKey("verify", "root"), ct))?.Status == JobStatus.Succeeded,
                 plan.Deadline(1, 0, state.DrainRate),
                 ct
             );

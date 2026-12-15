@@ -22,7 +22,7 @@ internal static class AlertCaptureOps
     {
         var job = await jobs.EnqueueAsync(new EnqueueJobRequest(jobNamespace, "job-throw-not-implemented", JobPayload.None), ct);
         await runtime.RunOnceAsync(job, ct);
-        Assert.Equal(JobStatusCode.Failed, (await jobs.GetStatusAsync(job, ct))?.Status);
+        Assert.Equal(JobStatus.Failed, (await jobs.GetStatusAsync(job, ct))?.Status);
         return job;
     }
 
@@ -37,7 +37,7 @@ internal static class AlertCaptureOps
     public static async Task AgeAsync(IDbSession db, long jobId, DateTime agedUtc, CancellationToken ct)
     {
         await db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId)
             .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = agedUtc }, ct);
         await db.ExecuteRawAsync(
             "UPDATE {schema}.jobs SET created_at_utc = @p_created WHERE job_id = @p_id",
@@ -69,7 +69,7 @@ internal static class AlertCaptureOps
         );
 
     public static Task<IReadOnlyList<EventEntity>> JobEventsAsync(IDbSession db, long jobId, CancellationToken ct) =>
-        db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct);
+        db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct);
 
     /// <summary>
     /// Points the job's definition at an alert channel name that fails canonicalization, which makes every raise for it

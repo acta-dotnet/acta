@@ -28,7 +28,7 @@ public sealed class CancelDescendantsWalkTests
                     case "CancelJob":
                         return new CancelJobRow(
                             ControlAction.Applied,
-                            JobStatusCode.Cancelled,
+                            JobStatus.Cancelled,
                             call.Get(ActaSchema.Job.JobId) == 1 ? 9 : null,
                             Guid.CreateVersion7(),
                             1,
@@ -37,7 +37,7 @@ public sealed class CancelDescendantsWalkTests
                     case "RaiseJobSignal":
                         latching.TrySetResult();
                         await resume.Task.WaitAsync(token);
-                        return new RaiseJobSignalRow(ControlAction.Applied, JobStatusCode.Ready);
+                        return new RaiseJobSignalRow(ControlAction.Applied, JobStatus.Ready);
                     case "ListChildJobIds":
                         var parent = call.Get(ActaSchema.Job.ParentJobId);
                         if (parent == 3)

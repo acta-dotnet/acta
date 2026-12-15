@@ -511,8 +511,8 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.NotNull(await ReadTurnAsync(meter, enqueued.JobId, ct));
 
         // The concurrency slot was taken before the meter was asked, so a denial must leave no lock row behind.
-        Assert.Null(await ReadLockAsync(LockKindCode.Concurrency, meter, 0, ct));
-        Assert.Null(await ReadLockAsync(LockKindCode.Concurrency, meter, 1, ct));
+        Assert.Null(await ReadLockAsync(LockKind.Concurrency, meter, 0, ct));
+        Assert.Null(await ReadLockAsync(LockKind.Concurrency, meter, 1, ct));
 
         // Bring the booked turn just past its instant, and the job with it: the meter's bookings are still minutes
         // ahead, so an admission here can only come from the turn, and the slot has to be taken again. Its start
@@ -528,7 +528,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(
             1,
             await Db.From<Acta.LockEntity>()
-                .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Turn && l.Key == meter && l.Slot == jobId)
+                .Where(l => l.NamespaceId == ns && l.Kind == LockKind.Turn && l.Key == meter && l.Slot == jobId)
                 .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = justPast }, ct)
         );
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, ct: ct)).Action);
@@ -536,7 +536,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Single(RateLimitProbes.AdmittedAt(TestNamespace));
         Assert.Null(await ReadTurnAsync(meter, jobId, ct));
-        Assert.Null(await ReadLockAsync(LockKindCode.Concurrency, meter, 0, ct));
+        Assert.Null(await ReadLockAsync(LockKind.Concurrency, meter, 0, ct));
     }
 
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
@@ -579,7 +579,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(
             1,
             await Db.From<Acta.LockEntity>()
-                .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Rate && l.Key == meter && l.Slot == 0)
+                .Where(l => l.NamespaceId == ns && l.Kind == LockKind.Rate && l.Key == meter && l.Slot == 0)
                 .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = bookingAt, NextStartAtUtc = nextStartAt }, ct)
         );
     }
@@ -599,7 +599,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var expires = turn.AddSeconds(graceSeconds);
         var ns = NamespaceId;
         var affected = await Db.From<Acta.LockEntity>()
-            .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Turn && l.Key == meter && l.Slot == jobId)
+            .Where(l => l.NamespaceId == ns && l.Kind == LockKind.Turn && l.Key == meter && l.Slot == jobId)
             .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = expires }, ct);
         Assert.Equal(1, affected);
         return turn;
@@ -608,12 +608,12 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     private Task PurgeAsync(CancellationToken ct) =>
         RetentionTestOps.PurgeAsync(Services, NamespaceId, retentionDays: 3650, batchSize: 500, maxIterations: 20, ct);
 
-    private Task<Acta.LockEntity?> ReadMeterAsync(string meter, CancellationToken ct) => ReadLockAsync(LockKindCode.Rate, meter, 0, ct);
+    private Task<Acta.LockEntity?> ReadMeterAsync(string meter, CancellationToken ct) => ReadLockAsync(LockKind.Rate, meter, 0, ct);
 
     private Task<Acta.LockEntity?> ReadTurnAsync(string meter, long jobId, CancellationToken ct) =>
-        ReadLockAsync(LockKindCode.Turn, meter, jobId, ct);
+        ReadLockAsync(LockKind.Turn, meter, jobId, ct);
 
-    private Task<Acta.LockEntity?> ReadLockAsync(LockKindCode kind, string key, long slot, CancellationToken ct)
+    private Task<Acta.LockEntity?> ReadLockAsync(LockKind kind, string key, long slot, CancellationToken ct)
     {
         var ns = NamespaceId;
         return Db.From<Acta.LockEntity>()
@@ -626,7 +626,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     private async Task<int> CountRateLimitedAsync(long jobId, CancellationToken ct) =>
         (
             await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId && e.EventCode == EventCode.JobRescheduled)
+                .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId && e.EventCode == EventCode.JobRescheduled)
                 .ToListAsync(ct)
         ).Count(e => EventDetail(e, "reason") == EventReason.RateLimited);
 
@@ -639,12 +639,12 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 3,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.OnFailure,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.OnFailure,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: static (_, _, _, _) => ValueTask.FromResult(new JobHandlerOutput(false, null)),
             DeserializeInput: static (_, _) => string.Empty,
             SerializeResult: null

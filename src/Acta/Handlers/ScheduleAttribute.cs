@@ -2,10 +2,10 @@ namespace Acta;
 
 /// <summary>
 /// Declares a named recurring schedule on a <c>[Job]</c> handler. Several may decorate one handler; each becomes a
-/// <c>schedules</c> row with its own cursor. Under the default <see cref="ScheduledDeliveryCode.Permanent"/> delivery
+/// <c>schedules</c> row with its own cursor. Under the default <see cref="ScheduledDelivery.Permanent"/> delivery
 /// the admission engine admits one firing of the definition's single permanent job at a time, and schedules due
 /// together contribute to the same firing, which the handler reads via <see cref="JobContext.TriggeringSchedules"/>;
-/// under <see cref="ScheduledDeliveryCode.PerOccurrence"/> each admitted occurrence is a fresh root job instead.
+/// under <see cref="ScheduledDelivery.PerOccurrence"/> each admitted occurrence is a fresh root job instead.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class ScheduleAttribute : Attribute
@@ -90,9 +90,9 @@ public sealed class ScheduleAttribute : Attribute
     /// <summary>
     /// Behavior when occurrences were missed during downtime, or held back by a full schedule under
     /// <see cref="FullBehavior"/> <c>Wait</c>: skip them (the default), fire once for all of them, fire once as the latest
-    /// of them, or fire each in order. Each <see cref="MisfireStrategyCode"/> member says exactly what it does.
+    /// of them, or fire each in order. Each <see cref="MisfireStrategy"/> member says exactly what it does.
     /// </summary>
-    public MisfireStrategyCode MisfireStrategy { get; init; } = MisfireStrategyCode.Skip;
+    public MisfireStrategy MisfireStrategy { get; init; } = MisfireStrategy.Skip;
 
     /// <summary>
     /// How many admitted occurrences of this schedule may be unsettled at once; a Permanent definition's schedules
@@ -105,7 +105,7 @@ public sealed class ScheduleAttribute : Attribute
     /// until a settlement frees capacity, when <see cref="MisfireStrategy"/> decides the held-back occurrences
     /// (<c>CatchUpAll</c> keeps every one); <c>Skip</c> passes over it, audited, and moves on.
     /// </summary>
-    public ScheduleFullBehaviorCode FullBehavior { get; init; } = ScheduleFullBehaviorCode.Wait;
+    public ScheduleFullBehavior FullBehavior { get; init; } = ScheduleFullBehavior.Wait;
 
     /// <summary>
     /// The age an occurrence may reach past its instant before it expires unadmitted, in Acta duration syntax, e.g.
@@ -119,5 +119,5 @@ public sealed class ScheduleAttribute : Attribute
     /// audited, and moves on; <c>Pause</c> skips it, audited, and pauses the schedule until an operator resumes it.
     /// Default <c>Unspecified</c>, no expiry.
     /// </summary>
-    public ScheduleExpireActionCode ExpireAction { get; init; }
+    public ScheduleExpireAction ExpireAction { get; init; }
 }

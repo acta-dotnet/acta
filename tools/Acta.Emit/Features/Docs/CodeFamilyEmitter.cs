@@ -58,14 +58,14 @@ internal static class CodeFamilyEmitter
         sb.AppendLine("  - `230`, interruption;");
         sb.AppendLine("  - `240`, retirement.");
         sb.AppendLine("- The same word has the same id in every status family.");
-        sb.AppendLine("- A kind or policy family is spaced by ten from `10`; `JobPriorityCode` alone keeps wider bands.");
+        sb.AppendLine("- A kind or policy family is spaced by ten from `10`; `JobPriority` alone keeps wider bands.");
         sb.AppendLine(
-            "- `EventCode` and `EntityCode` are one run from `1`, sorted by code at the 1.0 freeze; a new member takes the highest id plus one."
+            "- `EventCode` and `EntityKind` are one run from `1`, sorted by code at the 1.0 freeze; a new member takes the highest id plus one."
         );
         sb.AppendLine("- `255` is reserved and rejected in closed code families.");
         sb.AppendLine();
         sb.AppendLine(
-            "Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCode` and `CheckpointKindCode` are ordered; application code reads every other family by member and must not compare its ids."
+            "Treat the arrangement as a reading aid. Only `JobPriority`, `AlertSeverity` and `CheckpointKind` are ordered; application code reads every other family by member and must not compare its ids."
         );
         sb.AppendLine();
         sb.AppendLine(

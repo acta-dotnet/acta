@@ -60,10 +60,10 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
         // Unspecified says nothing, so it overrides nothing: the definition's own value applies.
         overrides = overrides with
         {
-            Priority = overrides.Priority == JobPriorityCode.Unspecified ? null : overrides.Priority,
-            AlertProfile = overrides.AlertProfile == AlertProfileCode.Unspecified ? null : overrides.AlertProfile,
-            DeadlineBehavior = overrides.DeadlineBehavior == DeadlineBehaviorCode.Unspecified ? null : overrides.DeadlineBehavior,
-            EventRecording = overrides.EventRecording == EventRecordingCode.Unspecified ? null : overrides.EventRecording,
+            Priority = overrides.Priority == JobPriority.Unspecified ? null : overrides.Priority,
+            AlertProfile = overrides.AlertProfile == AlertProfile.Unspecified ? null : overrides.AlertProfile,
+            DeadlineBehavior = overrides.DeadlineBehavior == DeadlineBehavior.Unspecified ? null : overrides.DeadlineBehavior,
+            EventRecording = overrides.EventRecording == EventRecording.Unspecified ? null : overrides.EventRecording,
         };
         // A code with no member is stored and then read by nothing: no claim reads a priority outside the bands, so every
         // later job of the definition would wait for good, and the reads that name a code would fail on it.

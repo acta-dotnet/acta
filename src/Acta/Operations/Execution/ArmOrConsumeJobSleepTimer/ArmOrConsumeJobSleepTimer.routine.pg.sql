@@ -25,7 +25,7 @@ BEGIN
     FROM {{schema}}.jobs_state r0
     WHERE
         r0.job_id = p_job_id
-        AND r0.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r0.job_status_code = 50 /* JobStatus.Executing */
         AND r0.execution_number = p_execution_number
         AND r0.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR UPDATE;
@@ -39,23 +39,23 @@ BEGIN
     FROM {{schema}}.checkpoints jt
     WHERE
         jt.job_id = p_job_id
-        AND jt.checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */
+        AND jt.checkpoint_kind_code = 30 /* CheckpointKind.Timer */
         AND jt.checkpoint_name = p_checkpoint_name;
 
-    IF v_state = 10 /* CheckpointStatusCode.Pending */ AND v_existing_due > v_now THEN
+    IF v_state = 10 /* CheckpointStatus.Pending */ AND v_existing_due > v_now THEN
 
         RETURN QUERY SELECT 1 /* ArmOrConsumeJobSleepTimerOutcomeCode.Suspend */::SMALLINT, v_existing_due;
-    ELSIF v_state = 10 /* CheckpointStatusCode.Pending */ THEN
+    ELSIF v_state = 10 /* CheckpointStatus.Pending */ THEN
 
         UPDATE {{schema}}.checkpoints jt
         SET
-            checkpoint_status_code = 120 /* CheckpointStatusCode.Consumed */,
+            checkpoint_status_code = 120 /* CheckpointStatus.Consumed */,
             execution_number = p_execution_number,
             modified_at_utc = now(),
             version = jt.version + 1
         WHERE
             jt.job_id = p_job_id
-            AND jt.checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */
+            AND jt.checkpoint_kind_code = 30 /* CheckpointKind.Timer */
             AND jt.checkpoint_name = p_checkpoint_name;
         /* Only the worker still executing may clear the instant. A reclaimed row is Ready again on an
            instant the reclaim owns, and ck_jobs_state_ready_due requires a Ready row to keep one. */
@@ -66,7 +66,7 @@ BEGIN
             version = r2.version + 1
         WHERE
             r2.job_id = p_job_id
-            AND r2.job_status_code = 50 /* JobStatusCode.Executing */;
+            AND r2.job_status_code = 50 /* JobStatus.Executing */;
         RETURN QUERY SELECT 2 /* ArmOrConsumeJobSleepTimerOutcomeCode.Continue */::SMALLINT, NULL::TIMESTAMPTZ;
     ELSIF v_state IS NOT NULL THEN
 
@@ -74,7 +74,7 @@ BEGIN
     ELSIF v_due <= v_now THEN
 
         RETURN QUERY SELECT 2 /* ArmOrConsumeJobSleepTimerOutcomeCode.Continue */::SMALLINT, NULL::TIMESTAMPTZ;
-    ELSIF EXISTS (SELECT 1 FROM {{schema}}.checkpoints jt WHERE jt.job_id = p_job_id AND jt.checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND jt.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */) THEN
+    ELSIF EXISTS (SELECT 1 FROM {{schema}}.checkpoints jt WHERE jt.job_id = p_job_id AND jt.checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND jt.checkpoint_status_code = 10 /* CheckpointStatus.Pending */) THEN
         RETURN QUERY SELECT 3 /* ArmOrConsumeJobSleepTimerOutcomeCode.Reject */::SMALLINT, NULL::TIMESTAMPTZ;
     ELSE
         -- CockroachDB needs a write-back on the locked job row to refresh waiting snapshots; PostgreSQL and YugabyteDB
@@ -96,9 +96,9 @@ BEGIN
             version)
         VALUES (
             p_job_id,
-            30 /* CheckpointKindCode.Timer */,
+            30 /* CheckpointKind.Timer */,
             p_checkpoint_name,
-            10 /* CheckpointStatusCode.Pending */,
+            10 /* CheckpointStatus.Pending */,
             v_due,
             p_execution_number,
             now(),

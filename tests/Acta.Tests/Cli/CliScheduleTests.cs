@@ -68,11 +68,11 @@ public sealed class CliScheduleTests
         Assert.Equal("0 9 * * *", cmd.Schedule.Expression);
         Assert.Null(cmd.Schedule.Calendar);
         Assert.Equal("Europe/Ljubljana", cmd.Schedule.TimeZoneId);
-        Assert.Equal(MisfireStrategyCode.CatchUpOnce, cmd.Schedule.MisfireStrategy);
+        Assert.Equal(MisfireStrategy.CatchUpOnce, cmd.Schedule.MisfireStrategy);
         Assert.Equal(3, cmd.Schedule.MaxOutstanding);
-        Assert.Equal(ScheduleFullBehaviorCode.Skip, cmd.Schedule.FullBehavior);
+        Assert.Equal(ScheduleFullBehavior.Skip, cmd.Schedule.FullBehavior);
         Assert.Equal(TimeSpan.FromMinutes(10), cmd.Schedule.ExpireAfter);
-        Assert.Equal(ScheduleExpireActionCode.Continue, cmd.Schedule.ExpireAction);
+        Assert.Equal(ScheduleExpireAction.Continue, cmd.Schedule.ExpireAction);
         Assert.Equal("office-hours", cmd.Schedule.Availability);
         Assert.Equal(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero), cmd.Schedule.StartAtUtc);
         Assert.Equal(new DateTimeOffset(2028, 1, 1, 0, 0, 0, TimeSpan.Zero), cmd.Schedule.EndBeforeUtc);
@@ -111,7 +111,7 @@ public sealed class CliScheduleTests
         Assert.True(listCmd.IsRead);
         Assert.Equal("billing", listCmd.Namespace);
         Assert.Equal("digest", listCmd.Schedule!.JobName);
-        Assert.Equal(ScheduleOriginCode.Dynamic, listCmd.Schedule.Origin);
+        Assert.Equal(ScheduleOrigin.Dynamic, listCmd.Schedule.Origin);
         Assert.Equal("acme", listCmd.Schedule.TenantName);
         Assert.True(listCmd.Schedule.All);
         Assert.Equal(20, listCmd.Take);
@@ -433,7 +433,7 @@ public sealed class CliScheduleTests
         jobs.Schedules.Upsert = (_, _, actor, _) =>
         {
             actors.Add(actor);
-            return Task.FromResult(new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatusCode.Active, null, null, 1));
+            return Task.FromResult(new UpsertScheduleResponse(ControlAction.Applied, true, ScheduleStatus.Active, null, null, 1));
         };
 
         await ExecAsync(jobs, ["schedule", "remove", "billing/digest/nightly", "--actor", "dana"], ct);

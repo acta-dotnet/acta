@@ -915,11 +915,11 @@ public sealed class DashboardApiEndpointTests
 
         var permanent = await client.GetAsync("/acta/api/v1/jobs?kind=permanent", ct);
         Assert.Equal(HttpStatusCode.OK, permanent.StatusCode);
-        Assert.Equal(JobKindCode.Permanent, fakes.Jobs.LastJobsQuery!.Kind);
+        Assert.Equal(JobKind.Permanent, fakes.Jobs.LastJobsQuery!.Kind);
 
         var ordinary = await client.GetAsync("/acta/api/v1/jobs?kind=ordinary", ct);
         Assert.Equal(HttpStatusCode.OK, ordinary.StatusCode);
-        Assert.Equal(JobKindCode.Ordinary, fakes.Jobs.LastJobsQuery!.Kind);
+        Assert.Equal(JobKind.Ordinary, fakes.Jobs.LastJobsQuery!.Kind);
 
         foreach (var refused in new[] { "Permanent", "PERMANENT", "20", "permanent-slot" })
         {

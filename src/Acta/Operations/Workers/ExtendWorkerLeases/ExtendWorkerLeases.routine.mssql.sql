@@ -29,9 +29,9 @@ BEGIN
             -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
             -- moment it heartbeats; Stopped stays Stopped.
             worker_status_code = CASE
-                WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatusCode.Active */, 200 /* WorkerStatusCode.Dead */)
-                    THEN 80 /* WorkerStatusCode.Draining */
-                WHEN worker_status_code = 200 /* WorkerStatusCode.Dead */ THEN 10 /* WorkerStatusCode.Active */
+                WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
+                    THEN 80 /* WorkerStatus.Draining */
+                WHEN worker_status_code = 200 /* WorkerStatus.Dead */ THEN 10 /* WorkerStatus.Active */
                 ELSE worker_status_code
             END,
             modified_at_utc = @now,
@@ -40,11 +40,11 @@ BEGIN
         WHERE worker_id = @p_leased_by_worker_id;
 
         -- A worker marked Dead that heartbeats is alive again, and says so as its registration did.
-        IF EXISTS (SELECT 1 FROM @replaced WHERE worker_status_code = 200 /* WorkerStatusCode.Dead */)
+        IF EXISTS (SELECT 1 FROM @replaced WHERE worker_status_code = 200 /* WorkerStatus.Dead */)
             INSERT INTO {{schema}}.events (event_code, created_at_utc, namespace_id, worker_id, entity_code, entity_id)
             VALUES (
                 48 /* EventCode.WorkerStarted */, @now, @namespace_id, @p_leased_by_worker_id,
-                7 /* EntityCode.Worker */, @p_leased_by_worker_id
+                7 /* EntityKind.Worker */, @p_leased_by_worker_id
             );
 
         /* The held executions and lock holds arrive as JSON array text, expanded once into keyed tables. A process
@@ -105,7 +105,7 @@ BEGIN
             CASE
                 WHEN r.execution_number = h.execution_number
                     AND r.leased_by_worker_id = @p_leased_by_worker_id
-                    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                    AND r.job_status_code = 50 /* JobStatus.Executing */
                     THEN 1
                 ELSE 0
             END
@@ -122,7 +122,7 @@ BEGIN
         INNER JOIN @seen m ON m.job_id = r.job_id AND m.execution_number = r.execution_number AND m.matched = 1
         WHERE
             r.leased_by_worker_id = @p_leased_by_worker_id
-            AND r.job_status_code = 50 /* JobStatusCode.Executing */;
+            AND r.job_status_code = 50 /* JobStatus.Executing */;
 
         -- Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it.
         -- A namespace row another transaction holds is skipped, so the heartbeat never waits on it.

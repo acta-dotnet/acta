@@ -9,8 +9,8 @@ public sealed class LogAlertTransportTests
         AlertRef: new AlertRef(new Guid("019826f0-0000-7000-8000-000000000001")),
         JobNamespace: "orders",
         JobRef: new JobRef(new Guid("019826f0-0000-7000-8000-00000000002a")),
-        Severity: AlertSeverityCode.Error,
-        Kind: AlertKindCode.FinalFailure,
+        Severity: AlertSeverity.Error,
+        Kind: AlertKind.FinalFailure,
         Title: "Job failed",
         Message: "boom",
         RunbookUrl: "https://runbook.example/job-failed",
@@ -62,11 +62,11 @@ public sealed class LogAlertTransportTests
 
     // A log rule routes on the kind as the API, the events, and the views spell it.
     [Theory]
-    [InlineData(AlertKindCode.FirstFailure, "first-failure")]
-    [InlineData(AlertKindCode.ThresholdReached, "threshold-reached")]
-    [InlineData(AlertKindCode.FinalFailure, "final-failure")]
-    [InlineData(AlertKindCode.Manual, "manual")]
-    public async Task SendAsync_logs_the_kind_in_its_wire_spelling(AlertKindCode kind, string wire)
+    [InlineData(AlertKind.FirstFailure, "first-failure")]
+    [InlineData(AlertKind.ThresholdReached, "threshold-reached")]
+    [InlineData(AlertKind.FinalFailure, "final-failure")]
+    [InlineData(AlertKind.Manual, "manual")]
+    public async Task SendAsync_logs_the_kind_in_its_wire_spelling(AlertKind kind, string wire)
     {
         var logger = new RecordingLogger();
 

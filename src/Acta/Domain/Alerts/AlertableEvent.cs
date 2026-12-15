@@ -15,7 +15,7 @@ internal sealed record AlertableEvent(
     long JobId,
     Guid? JobRef,
     string JobName,
-    AlertProfileCode AlertProfile,
+    AlertProfile AlertProfile,
     string? AlertChannelName,
     EventCode EventCode,
     long ExecutionNumber,

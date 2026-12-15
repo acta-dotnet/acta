@@ -55,7 +55,7 @@ internal static class SchedulingCases
                 IdempotencyKey: input[i].Key,
                 Lane: lane,
                 ConcurrencyKey: scenario.Id == "concurrency-key-limit" ? "hot" : null,
-                Priority: scenario.Id == "priority-tenant-contention" && i % 2 == 0 ? JobPriorityCode.High : JobPriorityCode.Normal,
+                Priority: scenario.Id == "priority-tenant-contention" && i % 2 == 0 ? JobPriority.High : JobPriority.Normal,
                 TenantName: scenario.Id == "priority-tenant-contention"
                     ? i % 3 == 0
                         ? "two"

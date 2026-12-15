@@ -1,9 +1,9 @@
 namespace Acta;
 
-public static class WorkerStatusExtensions
+public static partial class WorkerStatusExtensions
 {
-    extension(WorkerStatusCode value)
+    extension(WorkerStatus value)
     {
-        public bool IsFinished => value is WorkerStatusCode.Stopped or WorkerStatusCode.Dead;
+        public bool IsFinished => value is WorkerStatus.Stopped or WorkerStatus.Dead;
     }
 }

@@ -21,11 +21,11 @@ public static class DynamicScheduleProbes
         StringComparer.Ordinal
     );
 
-    [Job("dynamic-report", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
+    [Job("dynamic-report", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
     public static Task<DynamicReportOutcome> Report(DynamicReportInput input, JobContext ctx) =>
         Task.FromResult(new DynamicReportOutcome(input.Region, ctx.TenantName));
 
-    [Job("dynamic-gate", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
+    [Job("dynamic-gate", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
     public static async Task<DynamicGateOutcome> Gate(DynamicGateInput input, JobContext ctx, CancellationToken ct)
     {
         if (Gates.TryGetValue(input.GateKey, out var gate))

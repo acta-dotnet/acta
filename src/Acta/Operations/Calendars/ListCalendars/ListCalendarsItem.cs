@@ -12,7 +12,7 @@ public sealed class ListCalendarsItem
     public string CalendarName { get; init; }
 
     /// <summary>The calendar family's role, which says how schedules use it.</summary>
-    public CalendarRoleCode Role { get; init; }
+    public CalendarRole Role { get; init; }
 
     /// <summary>The number of the published version in force; null when none is published. The publish and the archive take it as expectedCurrentVersion, and a publish sends 0 when none is published.</summary>
     public long? CurrentVersion { get; init; }
@@ -21,7 +21,7 @@ public sealed class ListCalendarsItem
     public long LatestVersion { get; init; }
 
     /// <summary>The status of the family's newest version.</summary>
-    public CalendarStatusCode LatestStatus { get; init; }
+    public CalendarStatus LatestStatus { get; init; }
 
     /// <summary>When the version in force was published, in UTC; null when none is published.</summary>
     public DateTime? PublishedAtUtc { get; init; }
@@ -35,10 +35,10 @@ public sealed class ListCalendarsItem
     public ListCalendarsItem(
         string JobNamespace,
         string CalendarName,
-        CalendarRoleCode Role,
+        CalendarRole Role,
         long? CurrentVersion,
         long LatestVersion,
-        CalendarStatusCode LatestStatus,
+        CalendarStatus LatestStatus,
         DateTime? PublishedAtUtc,
         DateTime ModifiedAtUtc,
         int DependentCount

@@ -235,7 +235,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
 
         Assert.Contains((await mutationTask).Action, new[] { ControlAction.Applied, ControlAction.NotFound });
         Assert.Null(await Db.From<JobEntity>().Where(x => x.Id == jobId).SingleOrDefaultAsync(ct));
-        Assert.Empty(await Db.From<TagEntity>().Where(x => x.EntityCode == EntityCode.Job && x.EntityId == jobId).ToListAsync(ct));
+        Assert.Empty(await Db.From<TagEntity>().Where(x => x.EntityCode == EntityKind.Job && x.EntityId == jobId).ToListAsync(ct));
     }
 
     private async Task<TestTargets> CreateTargetsAsync(CancellationToken ct)

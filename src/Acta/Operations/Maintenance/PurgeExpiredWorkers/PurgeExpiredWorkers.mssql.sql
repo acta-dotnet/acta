@@ -15,7 +15,7 @@ BEGIN TRY
     FROM {{schema}}.workers w WITH (UPDLOCK, READPAST)
     WHERE
         w.namespace_id = @p_namespace_id
-        AND w.worker_status_code IN (100 /* WorkerStatusCode.Stopped */, 200 /* WorkerStatusCode.Dead */)
+        AND w.worker_status_code IN (100 /* WorkerStatus.Stopped */, 200 /* WorkerStatus.Dead */)
         AND w.last_seen_at_utc <= @p_cutoff_utc
         AND w.modified_at_utc <= @p_cutoff_utc
         AND NOT EXISTS (
@@ -25,7 +25,7 @@ BEGIN TRY
                 r.leased_by_worker_id = w.worker_id
                 -- ix_jobs_state_worker_inflight's filter restated: a filtered index serves only a query that states it.
                 AND r.leased_by_worker_id IS NOT NULL
-                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.job_status_code = 50 /* JobStatus.Executing */
         )
     ORDER BY w.last_seen_at_utc, w.worker_id;
     DELETE w FROM {{schema}}.workers w WITH (FORCESEEK) INNER JOIN @worker_del d ON d.worker_id = w.worker_id;

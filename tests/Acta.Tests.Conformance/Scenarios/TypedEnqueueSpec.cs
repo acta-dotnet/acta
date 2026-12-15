@@ -100,7 +100,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var first = await Jobs.EnqueueAsync(
             new AddNumbers(1, 1),
-            o => o.IdempotencyKey("typed-invoice-1").Priority(JobPriorityCode.High).Tag("billing").Tag("team", "payments"),
+            o => o.IdempotencyKey("typed-invoice-1").Priority(JobPriority.High).Tag("billing").Tag("team", "payments"),
             ct
         );
         Assert.Equal(EnqueueJobAction.Inserted, first.Action);
@@ -123,7 +123,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var future = await Jobs.EnqueueAsync(new AddNumbers(2, 2), o => o.NextRunAt(DateTime.UtcNow.AddHours(1)), ct);
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, future.JobId, ct));
         var stillReady = await Jobs.GetAsync(future, ct);
-        Assert.Equal(JobStatusCode.Ready, stillReady!.Status);
+        Assert.Equal(JobStatus.Ready, stillReady!.Status);
 
         // A due (past) next_run_at_utc is immediately claimable.
         var due = await Jobs.EnqueueAsync(new AddNumbers(3, 4), o => o.NextRunAt(DateTime.UtcNow.AddMinutes(-1)), ct);
@@ -142,7 +142,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(outcome, ct));
 
         var snapshot = await Jobs.GetAsync(outcome, ct);
-        Assert.Equal(JobStatusCode.Succeeded, snapshot!.Status);
+        Assert.Equal(JobStatus.Succeeded, snapshot!.Status);
         Assert.Equal(0, snapshot.ResultFormatId);
         Assert.Null(snapshot.ResultByteLength);
         Assert.False((await Jobs.TryGetResultAsync<NullResultOutput>(outcome, ct)).Found);
@@ -240,7 +240,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(first, ct));
 
         var outcome = await waiting;
-        Assert.Equal(JobStatusCode.Failed, outcome.Status);
+        Assert.Equal(JobStatus.Failed, outcome.Status);
         Assert.False(outcome.TryGetValue(out _));
     }
 
@@ -253,7 +253,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         // The wait's read sees the success; the restart lands before the result read and clears the result.
         var seen = await Jobs.GetAsync(job, ct);
-        Assert.Equal(JobStatusCode.Succeeded, seen!.Status);
+        Assert.Equal(JobStatus.Succeeded, seen!.Status);
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(job, ct: ct)).Action);
         var jobs = StaleReads.Wrap(Jobs, seen, alternate: false);
 
@@ -268,7 +268,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         );
 
         Assert.True(outcome.TimedOut);
-        Assert.Equal(JobStatusCode.Ready, outcome.Status);
+        Assert.Equal(JobStatus.Ready, outcome.Status);
     }
 
     [Fact(DisplayName = "A typed wait that sees a restarted success on every read answers TimedOut at its budget")]
@@ -294,7 +294,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         );
 
         Assert.True(outcome.TimedOut);
-        Assert.Equal(JobStatusCode.Ready, outcome.Status);
+        Assert.Equal(JobStatus.Ready, outcome.Status);
     }
 
     /// <summary>

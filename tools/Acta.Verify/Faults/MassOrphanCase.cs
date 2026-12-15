@@ -292,11 +292,11 @@ internal static class MassOrphanCase
             JOIN {state.Table("jobs")} j ON j.job_id = r.job_id
             JOIN {state.Table("definitions")} d ON d.definition_id = j.definition_id
             WHERE d.definition_name = 'work'
-              AND r.job_status_code = 50 /* JobStatusCode.Executing */
+              AND r.job_status_code = 50 /* JobStatus.Executing */
               AND r.leased_by_worker_id IS NOT NULL
               AND r.execution_number = 1
               AND EXISTS (SELECT 1 FROM {state.Table("events")} e
-                          WHERE e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = r.job_id
+                          WHERE e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = r.job_id
                             AND e.event_code = 15 /* EventCode.JobNoteRecorded */ AND e.execution_number = 1)
             """,
             ct
@@ -309,7 +309,7 @@ internal static class MassOrphanCase
             $"""
             SELECT COUNT(*)
             FROM {state.Table("events")}
-            WHERE entity_code = 4 /* EntityCode.Job */
+            WHERE entity_code = 4 /* EntityKind.Job */
               AND event_code IN (10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */)
               AND execution_number = 1
             """,
@@ -345,7 +345,7 @@ internal static class MassOrphanCase
                       FROM {state.Table("jobs")} j
                       JOIN {state.Table("definitions")} d ON d.definition_id = j.definition_id
                       LEFT JOIN {state.Table("events")} e
-                        ON e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = j.job_id AND e.execution_number = 1
+                        ON e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = j.job_id AND e.execution_number = 1
                        AND e.event_code IN (10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */)
                       WHERE d.definition_name = 'work'
                       GROUP BY j.job_id) t
@@ -366,7 +366,7 @@ internal static class MassOrphanCase
             SELECT COUNT(*), COALESCE(MAX(t.orphaned), 0)
             FROM (SELECT COUNT(*) AS orphaned
                   FROM {state.Table("events")}
-                  WHERE entity_code = 4 /* EntityCode.Job */ AND event_code = 10 /* EventCode.JobExecutionOrphaned */
+                  WHERE entity_code = 4 /* EntityKind.Job */ AND event_code = 10 /* EventCode.JobExecutionOrphaned */
                   GROUP BY namespace_id, created_at_utc) t
             """;
         await using var counts = await instants.ExecuteReaderAsync(ct);

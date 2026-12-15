@@ -53,7 +53,7 @@ internal sealed record CompleteExecutionsValues(
     {
         HasLane = job.LaneId is not null;
         HasParent = job.ParentJobId is not null;
-        HasSchedule = job.Kind == JobKindCode.Occurrence;
+        HasSchedule = job.Kind == JobKind.Occurrence;
         DefinitionId = job.DefinitionId;
         TenantId = job.TenantId;
         EventRecording = job.EventRecording;
@@ -72,7 +72,7 @@ internal sealed record CompleteExecutionsValues(
 
     public byte? HandlerStatusCode { get; init; }
 
-    public JobStatusCode? FinalStatus { get; init; }
+    public JobStatus? FinalStatus { get; init; }
 
     public DateTime? JobNextRunAtUtc { get; init; }
 
@@ -92,7 +92,7 @@ internal sealed record CompleteExecutionsValues(
     public int? TenantId { get; init; }
 
     /// <summary>The job's event recording, as its claim read it (<see cref="ClaimedJob"/>).</summary>
-    public EventRecordingCode EventRecording { get; init; }
+    public EventRecording EventRecording { get; init; }
 
     /// <summary>
     /// The job's definition raises alerts, as the worker's descriptor reads its effective alert profile: a success past

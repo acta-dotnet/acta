@@ -34,7 +34,7 @@ internal sealed class StepEntity : IEntity
     /// <c>Pending</c> until the step succeeds; <c>Succeeded</c>, <c>Failed</c>, or <c>Interrupted</c> on terminal.
     /// </summary>
     [DbColumn("step_status_code")]
-    public StepStatusCode Status { get; set; }
+    public StepStatus Status { get; set; }
 
     /// <summary>
     /// Operator-readable failure of an at-most-once step, set on its terminal <c>Failed</c> or <c>Interrupted</c>

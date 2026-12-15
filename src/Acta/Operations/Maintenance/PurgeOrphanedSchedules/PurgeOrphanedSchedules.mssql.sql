@@ -26,8 +26,8 @@ BEGIN TRY
         d.namespace_id = @p_namespace_id
         AND s.job_id IS NULL
         AND (
-            s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */
-            OR d.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+            s.schedule_status_code = 240 /* ScheduleStatus.Orphaned */
+            OR d.definition_status_code = 240 /* DefinitionStatus.Retired */
         )
         AND st.outstanding_count = 0
         AND s.modified_at_utc < @cutoff_utc
@@ -42,7 +42,7 @@ BEGIN TRY
     )
     SELECT
         38 /* EventCode.ScheduleRemoved */, @now, s.namespace_id,
-        3 /* EntityCode.Definition */, s.definition_id,
+        3 /* EntityKind.Definition */, s.definition_id,
         s.definition_id, s.tenant_id, NULL,
         'Purged by retention after the schedule was orphaned or its definition retired.',
         1 /* JobPayloadFormat.Json */,

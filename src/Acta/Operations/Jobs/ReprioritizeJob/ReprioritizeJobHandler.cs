@@ -30,7 +30,7 @@ internal sealed class ReprioritizeJobHandler(GetJobIdHandler getJobId, IDbSessio
     }
 
     // No claim reads a priority that is not a band, so the job would be stored and never run.
-    private static void RequireBand(JobPriorityCode priority)
+    private static void RequireBand(JobPriority priority)
     {
         if (!priority.IsSpecified)
         {
@@ -44,10 +44,10 @@ internal sealed class ReprioritizeJobHandler(GetJobIdHandler getJobId, IDbSessio
 internal sealed class ReprioritizeJobRow
 {
     public readonly ControlAction Action;
-    public readonly JobStatusCode? Status;
+    public readonly JobStatus? Status;
     public readonly long? Version;
 
-    public ReprioritizeJobRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    public ReprioritizeJobRow(ControlAction Action, JobStatus? Status, long? Version)
     {
         this.Action = Action;
         this.Status = Status;

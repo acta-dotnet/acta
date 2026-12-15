@@ -66,8 +66,8 @@ internal static class ScheduleRate
 
     private static string WhatFiringsKeep(DiscoveredJob job) =>
         job.ScheduledDeliveryName == "Permanent"
-            ? "and every firing writes events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which events to keep, for example `EventRecording = EventRecordingCode.Failures`."
-            : "and every firing makes a new job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, for example `EventRecording = EventRecordingCode.Failures, JobRetention = \"1d\"`.";
+            ? "and every firing writes events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which events to keep, for example `EventRecording = EventRecording.Failures`."
+            : "and every firing makes a new job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`.";
 
     /// <summary>
     /// A cron with a seconds field can fire more than once a minute unless that field is one plain number, and so

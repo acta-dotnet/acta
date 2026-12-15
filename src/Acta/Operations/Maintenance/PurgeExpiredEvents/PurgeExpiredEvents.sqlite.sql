@@ -12,7 +12,7 @@ WHERE
     AND (e.created_at_utc > @p_after_created_utc OR e.event_id > @p_after_event_id)
     AND (
         @p_protected_job_ids IS NULL
-        OR e.entity_code <> 4 /* EntityCode.Job */
+        OR e.entity_code <> 4 /* EntityKind.Job */
         OR NOT EXISTS (
             SELECT 1 FROM json_each(@p_protected_job_ids) p WHERE json_extract(p.value, '$.job_id') = e.entity_id
         )

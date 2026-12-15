@@ -28,15 +28,15 @@ public sealed class CalendarPreloadSpec : ActaStorageTestBase<ConformanceFixture
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("pay-days"));
-        var timing = new ScheduleTiming(calendar.CalendarName, ScheduleExpressionKindCode.Calendar, "UTC", null);
+        var timing = new ScheduleTiming(calendar.CalendarName, ScheduleExpressionKind.Calendar, "UTC", null);
         var operations = Services.GetRequiredService<CalendarsOperations>();
         var after = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
         Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(calendar, 1, ct: ct)).Action);
         var before = await operations.PreloadAsync(TestNamespaceId, [calendar.CalendarName], ct);
 
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, SecondVersion, 1, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, SecondVersion, 1, ct: ct);
         Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(calendar, 2, ct: ct)).Action);
         var later = await operations.PreloadAsync(TestNamespaceId, [calendar.CalendarName], ct);
 

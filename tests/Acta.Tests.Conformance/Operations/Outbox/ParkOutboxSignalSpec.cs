@@ -39,7 +39,7 @@ public sealed class ParkOutboxSignalSpec : ActaStorageTestBase<ConformanceFixtur
         var row = await RowAsync(jobId, OutboxSignalNames.Requeue, ct);
         Assert.Equal((byte)ControlAction.Applied, admission.Action);
         Assert.Equal(row.ModifiedAtUtc, admission.PendingSinceUtc);
-        Assert.Equal(CheckpointStatusCode.Set, row.Status);
+        Assert.Equal(CheckpointStatus.Set, row.Status);
         Assert.Equal(Json, row.ValueFormatId);
         Assert.Equal(command, row.Value);
         Assert.Equal(0, row.Version);
@@ -153,12 +153,12 @@ public sealed class ParkOutboxSignalSpec : ActaStorageTestBase<ConformanceFixtur
         await ParkAsync(jobId, OutboxSignalNames.Requeue, read, NothingIsStale, ct);
         Assert.Null((await RowAsync(jobId, OutboxSignalNames.Requeue, ct)).ExecutionNumber);
 
-        await CheckpointExecutionStaging.CreditAsync(Db, jobId, CheckpointKindCode.Signal, ct);
+        await CheckpointExecutionStaging.CreditAsync(Db, jobId, CheckpointKind.Signal, ct);
         var outbox = Services.GetRequiredService<OutboxOperations>();
         Assert.True((await outbox.PlanOutboxSignalAsync(jobId, OutboxSignalNames.Requeue, read, planned, ct)).Planned);
         Assert.Null((await RowAsync(jobId, OutboxSignalNames.Requeue, ct)).ExecutionNumber);
 
-        await CheckpointExecutionStaging.CreditAsync(Db, jobId, CheckpointKindCode.Signal, ct);
+        await CheckpointExecutionStaging.CreditAsync(Db, jobId, CheckpointKind.Signal, ct);
         var superseded = await ParkAsync(jobId, OutboxSignalNames.Requeue, [2], EverythingIsStale, ct, replacing: planned);
         Assert.Equal((byte)ControlAction.Applied, superseded.Action);
         Assert.Null((await RowAsync(jobId, OutboxSignalNames.Requeue, ct)).ExecutionNumber);
@@ -179,7 +179,7 @@ public sealed class ParkOutboxSignalSpec : ActaStorageTestBase<ConformanceFixtur
     private async Task<CheckpointEntity> RowAsync(long jobId, string name, CancellationToken ct) =>
         Assert.Single(
             await Db.From<CheckpointEntity>()
-                .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Signal && c.CheckpointName == name)
+                .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Signal && c.CheckpointName == name)
                 .ToListAsync(ct)
         );
 

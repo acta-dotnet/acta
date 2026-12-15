@@ -8,23 +8,23 @@ namespace Acta;
 internal sealed class RaiseJobSignalCheckpoint
 {
     public readonly long JobId;
-    public readonly CheckpointKindCode Kind;
+    public readonly CheckpointKind Kind;
     public readonly string Name;
     public readonly byte ValueFormatId;
     public readonly byte[]? Value;
     public readonly JobControlInput Input;
     public readonly Guid? ChildJobRef;
-    public readonly JobStatusCode? ChildStatus;
+    public readonly JobStatus? ChildStatus;
 
     public RaiseJobSignalCheckpoint(
         long JobId,
-        CheckpointKindCode Kind,
+        CheckpointKind Kind,
         string Name,
         byte ValueFormatId,
         byte[]? Value,
         JobControlInput Input,
         Guid? ChildJobRef = null,
-        JobStatusCode? ChildStatus = null
+        JobStatus? ChildStatus = null
     )
     {
         this.JobId = JobId;

@@ -16,36 +16,34 @@ public sealed class DefinitionOverrideValidationTests
 
     [Fact]
     public void An_unspecified_deadline_behavior_overrides_nothing() =>
-        Assert.Null(Normalize(new DefinitionPolicyOverrides(DeadlineBehavior: DeadlineBehaviorCode.Unspecified)).DeadlineBehavior);
+        Assert.Null(Normalize(new DefinitionPolicyOverrides(DeadlineBehavior: DeadlineBehavior.Unspecified)).DeadlineBehavior);
 
     [Fact]
     public void An_unspecified_event_recording_overrides_nothing() =>
-        Assert.Null(Normalize(new DefinitionPolicyOverrides(EventRecording: EventRecordingCode.Unspecified)).EventRecording);
+        Assert.Null(Normalize(new DefinitionPolicyOverrides(EventRecording: EventRecording.Unspecified)).EventRecording);
 
     [Fact]
     public void An_unspecified_priority_overrides_nothing() =>
-        Assert.Null(Normalize(new DefinitionPolicyOverrides(Priority: JobPriorityCode.Unspecified)).Priority);
+        Assert.Null(Normalize(new DefinitionPolicyOverrides(Priority: JobPriority.Unspecified)).Priority);
 
     [Fact]
     public void An_unspecified_alert_profile_overrides_nothing() =>
-        Assert.Null(Normalize(new DefinitionPolicyOverrides(AlertProfile: AlertProfileCode.Unspecified)).AlertProfile);
+        Assert.Null(Normalize(new DefinitionPolicyOverrides(AlertProfile: AlertProfile.Unspecified)).AlertProfile);
 
     [Fact]
     public void An_event_recording_with_no_member_is_rejected() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => Normalize(new DefinitionPolicyOverrides(EventRecording: (EventRecordingCode)42)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Normalize(new DefinitionPolicyOverrides(EventRecording: (EventRecording)42)));
 
     [Fact]
     public void A_priority_that_is_not_a_band_is_rejected() =>
         // No claim reads between two bands, so every later job of the definition would be stored and never run.
-        Assert.Throws<ArgumentOutOfRangeException>(() => Normalize(new DefinitionPolicyOverrides(Priority: (JobPriorityCode)60)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Normalize(new DefinitionPolicyOverrides(Priority: (JobPriority)60)));
 
     [Fact]
     public void A_deadline_behavior_or_an_alert_profile_with_no_member_is_rejected()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Normalize(new DefinitionPolicyOverrides(DeadlineBehavior: (DeadlineBehaviorCode)42))
-        );
-        Assert.Throws<ArgumentOutOfRangeException>(() => Normalize(new DefinitionPolicyOverrides(AlertProfile: (AlertProfileCode)42)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Normalize(new DefinitionPolicyOverrides(DeadlineBehavior: (DeadlineBehavior)42)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Normalize(new DefinitionPolicyOverrides(AlertProfile: (AlertProfile)42)));
     }
 
     [Fact]

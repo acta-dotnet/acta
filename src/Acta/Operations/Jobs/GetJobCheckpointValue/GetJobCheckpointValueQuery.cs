@@ -4,10 +4,10 @@ namespace Acta;
 internal sealed class GetJobCheckpointValueQuery
 {
     public readonly JobLookup Job;
-    public readonly CheckpointKindCode Kind;
+    public readonly CheckpointKind Kind;
     public readonly string Name;
 
-    public GetJobCheckpointValueQuery(JobLookup Job, CheckpointKindCode Kind, string Name)
+    public GetJobCheckpointValueQuery(JobLookup Job, CheckpointKind Kind, string Name)
     {
         this.Job = Job;
         this.Kind = Kind;

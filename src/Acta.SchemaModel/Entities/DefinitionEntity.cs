@@ -53,7 +53,7 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// by registration, so a definition absent from a manifest keeps running.
     /// </summary>
     [DbColumn("definition_status_code")]
-    public DefinitionStatusCode Status { get; internal set; }
+    public DefinitionStatus Status { get; internal set; }
 
     /// <summary>
     /// SHA-256 hex over everything the code declares for the job: all code-owned columns (policy defaults + contract +
@@ -123,7 +123,7 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// contract-adjacent, and an operator flip would break handler assumptions about tenant scope.
     /// </summary>
     [DbColumn("tenant_requirement_code")]
-    public TenantRequirementCode TenantRequirement { get; internal set; }
+    public TenantRequirement TenantRequirement { get; internal set; }
 
     /// <summary>
     /// The durable names the job's handler records, as the deploying build read them: the descriptor's
@@ -153,15 +153,15 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// enqueue and post-enqueue.
     /// </summary>
     [DbColumn("job_priority_code")]
-    public JobPriorityCode Priority { get; internal set; }
+    public JobPriority Priority { get; internal set; }
 
     /// <summary>Operator override of <see cref="Priority"/>; NULL = inherit the default.</summary>
     [DbColumn("job_priority_code_override")]
-    public JobPriorityCode? PriorityOverride { get; internal set; }
+    public JobPriority? PriorityOverride { get; internal set; }
 
     /// <summary>Effective priority (DB-computed); read-only.</summary>
     [DbColumn("job_priority_code_effective", Generated = "COALESCE(job_priority_code_override, job_priority_code)")]
-    public JobPriorityCode PriorityEffective { get; internal set; }
+    public JobPriority PriorityEffective { get; internal set; }
 
     /// <summary>
     /// Cap on consecutive failures before terminal <c>Status = Failed</c> for one-off jobs; resets on
@@ -281,15 +281,15 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// How the engine treats a job past its deadline.
     /// </summary>
     [DbColumn("deadline_behavior_code")]
-    public DeadlineBehaviorCode DeadlineBehavior { get; internal set; }
+    public DeadlineBehavior DeadlineBehavior { get; internal set; }
 
     /// <summary>Operator override of <see cref="DeadlineBehavior"/>; NULL = inherit.</summary>
     [DbColumn("deadline_behavior_code_override")]
-    public DeadlineBehaviorCode? DeadlineBehaviorOverride { get; internal set; }
+    public DeadlineBehavior? DeadlineBehaviorOverride { get; internal set; }
 
     /// <summary>Effective deadline behavior (DB-computed); read-only.</summary>
     [DbColumn("deadline_behavior_code_effective", Generated = "COALESCE(deadline_behavior_code_override, deadline_behavior_code)")]
-    public DeadlineBehaviorCode DeadlineBehaviorEffective { get; internal set; }
+    public DeadlineBehavior DeadlineBehaviorEffective { get; internal set; }
 
     /// <summary>
     /// How long terminal <c>Job</c> rows are kept before <c>sys.retention</c> deletes them.
@@ -310,44 +310,44 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// level records the events the alert projector reads.
     /// </summary>
     [DbColumn("event_recording_code")]
-    public EventRecordingCode EventRecording { get; internal set; }
+    public EventRecording EventRecording { get; internal set; }
 
     /// <summary>Operator override of <see cref="EventRecording"/>; NULL = inherit.</summary>
     [DbColumn("event_recording_code_override")]
-    public EventRecordingCode? EventRecordingOverride { get; internal set; }
+    public EventRecording? EventRecordingOverride { get; internal set; }
 
     /// <summary>Effective event recording (DB-computed); read-only.</summary>
     [DbColumn("event_recording_code_effective", Generated = "COALESCE(event_recording_code_override, event_recording_code)")]
-    public EventRecordingCode EventRecordingEffective { get; internal set; }
+    public EventRecording EventRecordingEffective { get; internal set; }
 
     /// <summary>
     /// Automatic-alert behavior for state-mutating operations (<c>None</c> / <c>OnFailure</c> /
     /// <c>Info</c> / <c>OnFinalFailure</c> / <c>Critical</c>).
     /// </summary>
     [DbColumn("alert_profile_code")]
-    public AlertProfileCode AlertProfile { get; internal set; }
+    public AlertProfile AlertProfile { get; internal set; }
 
     /// <summary>Operator override of <see cref="AlertProfile"/>; NULL = inherit.</summary>
     [DbColumn("alert_profile_code_override")]
-    public AlertProfileCode? AlertProfileOverride { get; internal set; }
+    public AlertProfile? AlertProfileOverride { get; internal set; }
 
     /// <summary>Effective alert profile (DB-computed); read-only.</summary>
     [DbColumn("alert_profile_code_effective", Generated = "COALESCE(alert_profile_code_override, alert_profile_code)")]
-    public AlertProfileCode AlertProfileEffective { get; internal set; }
+    public AlertProfile AlertProfileEffective { get; internal set; }
 
     /// <summary>
     /// What a firing that fails for good does to the definition's schedules (<c>Continue</c> /
     /// <c>Pause</c>). Code-owned and deliberately without an override triple.
     /// </summary>
     [DbColumn("firing_failure_policy_code")]
-    public FiringFailurePolicyCode FiringFailurePolicy { get; internal set; }
+    public FiringFailurePolicy FiringFailurePolicy { get; internal set; }
 
     /// <summary>
     /// How the definition's schedules deliver its work (one <c>Permanent</c> job / <c>PerOccurrence</c> roots).
     /// Code-owned, without an override triple, and immutable once registered: a deploy refuses a changed mode.
     /// </summary>
     [DbColumn("scheduled_delivery_code")]
-    public ScheduledDeliveryCode ScheduledDelivery { get; internal set; }
+    public ScheduledDelivery ScheduledDelivery { get; internal set; }
 
     /// <summary>
     /// The descriptor's default input, serialized at registration: the bytes a per-occurrence

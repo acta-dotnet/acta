@@ -44,19 +44,19 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(2, alerts.Count);
         Assert.All(alerts, a => Assert.Equal(job.JobId, a.JobId));
 
-        var final = Assert.Single(alerts, a => a.Kind == AlertKindCode.FinalFailure);
-        Assert.Equal(AlertSeverityCode.Error, final.SeverityCode);
+        var final = Assert.Single(alerts, a => a.Kind == AlertKind.FinalFailure);
+        Assert.Equal(AlertSeverity.Error, final.SeverityCode);
         Assert.Equal(1, final.OccurrenceCount);
         Assert.Null(final.ResolvedAtUtc);
 
-        var first = Assert.Single(alerts, a => a.Kind == AlertKindCode.FirstFailure);
-        Assert.Equal(AlertSeverityCode.Warning, first.SeverityCode);
+        var first = Assert.Single(alerts, a => a.Kind == AlertKind.FirstFailure);
+        Assert.Equal(AlertSeverity.Warning, first.SeverityCode);
         Assert.Equal(2, first.OccurrenceCount); // two non-terminal failures collapsed onto one row
 
         // The final failure supersedes the first-failure incident in the same pass, before its send: it is resolved and
         // its notification never goes out, so a job that failed for good leaves one open alert.
         Assert.NotNull(first.ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Suppressed, first.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Suppressed, first.DeliveryStatusCode);
     }
 
     [Fact(DisplayName = "Cursor advance stops re-emission on a second pass")]
@@ -103,7 +103,7 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         var alerts = await ReadAlertsAsync(NamespaceId, ct);
         Assert.NotEmpty(alerts);
         Assert.All(alerts, a => Assert.Equal("default", a.ChannelName));
-        Assert.All(alerts, a => Assert.Equal(AlertDeliveryStatusCode.Delivered, a.DeliveryStatusCode));
+        Assert.All(alerts, a => Assert.Equal(AlertDeliveryStatus.Delivered, a.DeliveryStatusCode));
     }
 
     [Fact(DisplayName = "Success resolves the open failure and writes no new alert")]
@@ -118,7 +118,7 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FlakyRecoverProbe.Attempts(TestNamespace), 1, ct);
         await RunAlertsAsync(job.JobId, ct);
         var afterFail = await ReadAlertsAsync(NamespaceId, ct);
-        var firstFailure = Assert.Single(afterFail, a => a.Kind == AlertKindCode.FirstFailure);
+        var firstFailure = Assert.Single(afterFail, a => a.Kind == AlertKind.FirstFailure);
         Assert.Null(firstFailure.ResolvedAtUtc);
 
         // Attempt 2 succeeds. Project it: the open failure resolves and nothing new is written.
@@ -131,7 +131,7 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         // would be unfalsifiable - it would pass even if projection stopped working entirely.
         var afterSuccess = await ReadAlertsAsync(NamespaceId, ct);
         var resolvedFirstFailure = Assert.Single(afterSuccess);
-        Assert.Equal(AlertKindCode.FirstFailure, resolvedFirstFailure.Kind);
+        Assert.Equal(AlertKind.FirstFailure, resolvedFirstFailure.Kind);
         Assert.Equal(job.JobId, resolvedFirstFailure.JobId);
         Assert.NotNull(resolvedFirstFailure.ResolvedAtUtc);
 
@@ -139,7 +139,7 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         await RunAlertsAsync(job.JobId, ct);
         var afterIdle = await ReadAlertsAsync(NamespaceId, ct);
         var stillOnlyRow = Assert.Single(afterIdle);
-        Assert.Equal(AlertKindCode.FirstFailure, stillOnlyRow.Kind);
+        Assert.Equal(AlertKind.FirstFailure, stillOnlyRow.Kind);
         Assert.NotNull(stillOnlyRow.ResolvedAtUtc);
     }
 
@@ -156,7 +156,7 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         // Two failures, the success, and the failure after the restart, a second apart behind the horizon and each
         // under a lower id than the one before it.
-        var written = (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job.JobId).ToListAsync(ct))
+        var written = (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == job.JobId).ToListAsync(ct))
             .Where(e => e.EventCode is EventCode.JobExecutionFailed or EventCode.JobExecutionSucceeded)
             .OrderBy(e => e.ExecutionNumber)
             .ToList();
@@ -166,7 +166,7 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         await RunAlertsAsync(job.JobId, ct);
 
-        var incidents = (await ReadAlertsAsync(NamespaceId, ct)).Where(a => a.Kind == AlertKindCode.FirstFailure).ToList();
+        var incidents = (await ReadAlertsAsync(NamespaceId, ct)).Where(a => a.Kind == AlertKind.FirstFailure).ToList();
         Assert.Equal(2, Assert.Single(incidents, a => a.ResolvedAtUtc is not null).OccurrenceCount);
         Assert.Equal(1, Assert.Single(incidents, a => a.ResolvedAtUtc is null).OccurrenceCount);
     }
@@ -182,7 +182,7 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         await RunAlertsAsync(job.JobId, ct);
 
         var alert = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertKindCode.FirstFailure, alert.Kind);
+        Assert.Equal(AlertKind.FirstFailure, alert.Kind);
         Assert.NotNull(alert.ResolvedAtUtc);
     }
 
@@ -232,7 +232,7 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         FlakyRecoverProbe.Reset(TestNamespace);
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "flaky-recover", JobPayload.None), ct);
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FlakyRecoverProbe.Attempts(TestNamespace), 2, ct);
-        var written = (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job.JobId).ToListAsync(ct))
+        var written = (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == job.JobId).ToListAsync(ct))
             .Where(e => e.EventCode is EventCode.JobExecutionFailed or EventCode.JobExecutionSucceeded)
             .OrderBy(e => e.ExecutionNumber)
             .ToList();

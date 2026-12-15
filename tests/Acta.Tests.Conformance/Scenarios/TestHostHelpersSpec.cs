@@ -32,16 +32,13 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
 
         var sleep = await host.Jobs.EnqueueAsync(TestJobsManifest.JobSleepBasic(), ct: ct);
         Assert.Equal(ActaRunStatus.Rearmed, await host.RunOnceAsync(sleep, ct));
-        var timer = Assert.Single(await CheckpointsAsync(host, sleep.JobId, CheckpointKindCode.Timer, ct));
-        Assert.Equal(("nap", CheckpointStatusCode.Pending), (timer.CheckpointName, timer.Status));
+        var timer = Assert.Single(await CheckpointsAsync(host, sleep.JobId, CheckpointKind.Timer, ct));
+        Assert.Equal(("nap", CheckpointStatus.Pending), (timer.CheckpointName, timer.Status));
 
         // Every helper takes the job as IJobs does: the enqueue's handle, its ref, or a lookup.
         await host.ForceTimerDueAsync(sleep.JobRef, ct: ct);
-        await RunUntilAsync(host, sleep, JobStatusCode.Succeeded, ct);
-        Assert.Equal(
-            CheckpointStatusCode.Consumed,
-            Assert.Single(await CheckpointsAsync(host, sleep.JobId, CheckpointKindCode.Timer, ct)).Status
-        );
+        await RunUntilAsync(host, sleep, JobStatus.Succeeded, ct);
+        Assert.Equal(CheckpointStatus.Consumed, Assert.Single(await CheckpointsAsync(host, sleep.JobId, CheckpointKind.Timer, ct)).Status);
     }
 
     [Fact(DisplayName = "A helper given a ref no job carries throws instead of driving nothing")]
@@ -67,10 +64,10 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         Assert.NotNull((await RunUntilWaitingAsync(host, bounded, "go", ct)).DueAtUtc);
 
         await host.ForceWaitTimeoutDueAsync(bounded, "go", ct);
-        await RunUntilAsync(host, bounded, JobStatusCode.Succeeded, ct);
+        await RunUntilAsync(host, bounded, JobStatus.Succeeded, ct);
         Assert.Equal(
-            CheckpointStatusCode.Expired,
-            Assert.Single(await CheckpointsAsync(host, bounded.JobId, CheckpointKindCode.Signal, ct)).Status
+            CheckpointStatus.Expired,
+            Assert.Single(await CheckpointsAsync(host, bounded.JobId, CheckpointKind.Signal, ct)).Status
         );
 
         // An unbounded wait has no expiration to move, so the helper must say so rather than no-op into
@@ -91,17 +88,14 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
 
         // The helper reads the awaited checkpoint by kind, so a child latch stages exactly like a signal does;
         // its name is the framework-owned sys.child key rather than anything the handler chose.
-        var latch = Assert.Single(await CheckpointsAsync(host, parent.JobId, CheckpointKindCode.Child, ct));
+        var latch = Assert.Single(await CheckpointsAsync(host, parent.JobId, CheckpointKind.Child, ct));
         Assert.NotNull(latch.DueAtUtc);
 
         await host.ForceWaitTimeoutDueAsync(parent, latch.CheckpointName, ct);
-        await RunUntilAsync(host, parent, JobStatusCode.Succeeded, ct);
+        await RunUntilAsync(host, parent, JobStatus.Succeeded, ct);
 
         Assert.True((await host.Jobs.GetResultAsync<ChildWaitReport>(JobLookup.ById(parent.JobId), ct)).TimedOut);
-        Assert.Equal(
-            CheckpointStatusCode.Expired,
-            Assert.Single(await CheckpointsAsync(host, parent.JobId, CheckpointKindCode.Child, ct)).Status
-        );
+        Assert.Equal(CheckpointStatus.Expired, Assert.Single(await CheckpointsAsync(host, parent.JobId, CheckpointKind.Child, ct)).Status);
     }
 
     [Fact(DisplayName = "The group wait-timeout helper expires a whole group and rejects a job without one")]
@@ -119,7 +113,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         // A group spends one stored deadline, so the helper takes no wait name; rewinding one latch by
         // hand would leave the deadline in the future and let the second member start over.
         await host.ForceGroupWaitTimeoutDueAsync(parent, ct);
-        await RunUntilAsync(host, parent, JobStatusCode.Succeeded, ct);
+        await RunUntilAsync(host, parent, JobStatus.Succeeded, ct);
 
         var report = await host.Jobs.GetResultAsync<ChildGroupReport>(JobLookup.ById(parent.JobId), ct);
         Assert.True(report.TimedOut);
@@ -147,23 +141,23 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         var lookup = new ScheduleLookup(TestNamespace, "recurring-ping", "Every-5-Minutes");
         var slot = (await host.Jobs.Schedules.GetAsync(lookup, ct))!.JobRef!.Value;
 
-        Assert.Equal(JobStatusCode.Idle, (await host.Jobs.GetStatusAsync(slot, ct))?.Status);
+        Assert.Equal(JobStatus.Idle, (await host.Jobs.GetStatusAsync(slot, ct))?.Status);
         Assert.Equal(0, (await host.AdmitOnceAsync(TestNamespace, ct)).Admitted);
 
         await host.ForceScheduleDueAsync(lookup, ct);
         Assert.Equal(1, (await host.AdmitOnceAsync(TestNamespace, ct)).Admitted);
-        Assert.Equal(JobStatusCode.Ready, (await host.Jobs.GetStatusAsync(slot, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await host.Jobs.GetStatusAsync(slot, ct))?.Status);
 
         Assert.Equal(ActaRunStatus.Completed, await host.RunOnceAsync(slot, ct));
         var settled = (await host.Jobs.GetAsync(slot, ct))!;
-        Assert.Equal((JobStatusCode.Idle, 1), (settled.Status, settled.ExecutionNumber));
+        Assert.Equal((JobStatus.Idle, 1), (settled.Status, settled.ExecutionNumber));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             host.ForceScheduleDueAsync(new ScheduleLookup(TestNamespace, "recurring-ping", "no-such-schedule"), ct)
         );
     }
 
-    private static async Task RunUntilAsync(IActaTestHost host, EnqueueJobResponse job, JobStatusCode expected, CancellationToken ct)
+    private static async Task RunUntilAsync(IActaTestHost host, EnqueueJobResponse job, JobStatus expected, CancellationToken ct)
     {
         for (var tick = 0; tick < MaxTicks; tick++)
         {
@@ -185,12 +179,12 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
     {
         for (var tick = 0; ; tick++)
         {
-            var waiting = (await CheckpointsAsync(host, job.JobId, CheckpointKindCode.Signal, ct)).SingleOrDefault(c =>
+            var waiting = (await CheckpointsAsync(host, job.JobId, CheckpointKind.Signal, ct)).SingleOrDefault(c =>
                 c.CheckpointName == signal
             );
-            if (waiting is { Status: CheckpointStatusCode.Pending } || tick == MaxTicks)
+            if (waiting is { Status: CheckpointStatus.Pending } || tick == MaxTicks)
             {
-                Assert.True(waiting is { Status: CheckpointStatusCode.Pending }, $"Job {job.JobId} never waited for signal '{signal}'.");
+                Assert.True(waiting is { Status: CheckpointStatus.Pending }, $"Job {job.JobId} never waited for signal '{signal}'.");
                 return waiting;
             }
             await host.RunOnceAsync(job, ct);
@@ -200,7 +194,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
     private static async Task<IReadOnlyList<CheckpointEntity>> CheckpointsAsync(
         IActaTestHost host,
         long jobId,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         CancellationToken ct
     ) =>
         await host

@@ -34,7 +34,7 @@ public sealed class ClaimOutboxLeaseRecoverySpec : OutboxSpecBase
         await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(() => ClaimAsync(Guid.NewGuid(), -1, ct));
 
         var state = await Fixture.ReadOutboxRowAsync(TableName, expired.JobRef);
-        Assert.Equal((byte)OutboxStatusCode.Claimed, state.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Claimed, state.StatusCode);
         Assert.Equal(oldToken, state.ClaimToken);
         Assert.Single(await ClaimAsync(Guid.NewGuid(), 1, ct));
     }
@@ -54,7 +54,7 @@ public sealed class ClaimOutboxLeaseRecoverySpec : OutboxSpecBase
         Assert.Equal(expired.JobRef, one.JobRef);
 
         var state = await Fixture.ReadOutboxRowAsync(TableName, expired.JobRef);
-        Assert.Equal((byte)OutboxStatusCode.Claimed, state.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Claimed, state.StatusCode);
         Assert.Equal(freshToken, state.ClaimToken);
         Assert.NotEqual(staleToken, state.ClaimToken);
     }
@@ -66,7 +66,7 @@ public sealed class ClaimOutboxLeaseRecoverySpec : OutboxSpecBase
         var owner = Guid.NewGuid();
         var live = DueRow(Unique("live")) with
         {
-            StatusCode = (byte)OutboxStatusCode.Claimed,
+            StatusCode = (byte)OutboxStatus.Claimed,
             ClaimToken = owner,
             ClaimUntilUtc = DateTime.UtcNow.AddMinutes(30),
         };
@@ -76,7 +76,7 @@ public sealed class ClaimOutboxLeaseRecoverySpec : OutboxSpecBase
 
         Assert.Empty(claimed);
         var state = await Fixture.ReadOutboxRowAsync(TableName, live.JobRef);
-        Assert.Equal((byte)OutboxStatusCode.Claimed, state.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Claimed, state.StatusCode);
         Assert.Equal(owner, state.ClaimToken);
     }
 }

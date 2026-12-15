@@ -35,7 +35,7 @@ public sealed class LastAttemptSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         Assert.False(LastAttemptProbes.Reads[(enqueued.JobId, 1)]);
         Assert.False(LastAttemptProbes.Reads[(enqueued.JobId, 2)]);
         Assert.True(LastAttemptProbes.Reads[(enqueued.JobId, 3)]);
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "IsLastAttempt is true when the retry's backoff would pass a Strict deadline")]
@@ -49,7 +49,7 @@ public sealed class LastAttemptSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         // Four attempts of the budget remain, but the completion cancels the job rather than re-arm it past the deadline.
         Assert.True(LastAttemptProbes.Reads[(enqueued.JobId, 1)]);
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Cancelled, job.Status);
+        Assert.Equal(JobStatus.Cancelled, job.Status);
         Assert.Equal(0, job.FailureCount);
     }
 
@@ -76,7 +76,7 @@ public sealed class LastAttemptSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
             conclusive++;
             Assert.Equal(delay > untilDeadline.Value, last);
-            Assert.Equal(last ? JobStatusCode.Cancelled : JobStatusCode.Ready, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+            Assert.Equal(last ? JobStatus.Cancelled : JobStatus.Ready, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         }
     }
 }

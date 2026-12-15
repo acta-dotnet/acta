@@ -26,15 +26,15 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
     public async Task Lane_runs_in_enqueue_order_whatever_the_priority()
     {
         var ct = TestContext.Current.CancellationToken;
-        var a = await EnqueueStepAsync("orders", "a", JobPriorityCode.Bulk, ct);
-        var b = await EnqueueStepAsync("orders", "b", JobPriorityCode.High, ct);
-        var c = await EnqueueStepAsync("orders", "c", JobPriorityCode.Critical, ct);
-        var other = await EnqueueStepAsync("billing", "x", JobPriorityCode.Normal, ct);
+        var a = await EnqueueStepAsync("orders", "a", JobPriority.Bulk, ct);
+        var b = await EnqueueStepAsync("orders", "b", JobPriority.High, ct);
+        var c = await EnqueueStepAsync("orders", "c", JobPriority.Critical, ct);
+        var other = await EnqueueStepAsync("billing", "x", JobPriority.Normal, ct);
 
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(a, ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(b, ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(c, ct));
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(other, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(a, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(b, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(c, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(other, ct));
 
         await DrainAsync([a, b, c, other], ct);
 
@@ -47,12 +47,12 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var head = await EnqueueAsync("lane-flaky", new LaneFlakyStep("orders", "f", Failures: 2), "orders", ct);
-        var next = await EnqueueStepAsync("orders", "b", JobPriorityCode.Normal, ct);
+        var next = await EnqueueStepAsync("orders", "b", JobPriority.Normal, ct);
 
         await DrainAsync([head, next], ct);
 
         Assert.Equal(["f#1", "f#2", "f#3", "b"], LaneProbes.Ran(TestNamespace));
-        Assert.Equal(JobStatusCode.Succeeded, await StatusAsync(head, ct));
+        Assert.Equal(JobStatus.Succeeded, await StatusAsync(head, ct));
     }
 
     [Fact(DisplayName = "A head that fails for good promotes the next member")]
@@ -60,30 +60,30 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var head = await EnqueueAsync("lane-doomed", new LaneDoomedStep("orders", "d"), "orders", ct);
-        var next = await EnqueueStepAsync("orders", "b", JobPriorityCode.Normal, ct);
+        var next = await EnqueueStepAsync("orders", "b", JobPriority.Normal, ct);
 
         await DrainAsync([head, next], ct);
 
         Assert.Equal(["d", "d", "b"], LaneProbes.Ran(TestNamespace));
-        Assert.Equal(JobStatusCode.Failed, await StatusAsync(head, ct));
-        Assert.Equal(JobStatusCode.Succeeded, await StatusAsync(next, ct));
+        Assert.Equal(JobStatus.Failed, await StatusAsync(head, ct));
+        Assert.Equal(JobStatus.Succeeded, await StatusAsync(next, ct));
     }
 
     [Fact(DisplayName = "Cancelling a follower promotes nothing; cancelling the head promotes the next live member")]
     public async Task Cancel_of_a_follower_and_of_the_head()
     {
         var ct = TestContext.Current.CancellationToken;
-        var a = await EnqueueStepAsync("orders", "a", JobPriorityCode.Normal, ct);
-        var b = await EnqueueStepAsync("orders", "b", JobPriorityCode.Normal, ct);
-        var c = await EnqueueStepAsync("orders", "c", JobPriorityCode.Normal, ct);
+        var a = await EnqueueStepAsync("orders", "a", JobPriority.Normal, ct);
+        var b = await EnqueueStepAsync("orders", "b", JobPriority.Normal, ct);
+        var c = await EnqueueStepAsync("orders", "c", JobPriority.Normal, ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(b, ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(a, ct));
-        Assert.Equal(JobStatusCode.Cancelled, await StatusAsync(b, ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(c, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(a, ct));
+        Assert.Equal(JobStatus.Cancelled, await StatusAsync(b, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(c, ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(a, ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(c, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(c, ct));
 
         await DrainAsync([c], ct);
         Assert.Equal(["c"], LaneProbes.Ran(TestNamespace));
@@ -94,9 +94,9 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var head = await Jobs.EnqueueAsync(Request("lane-step", new LaneStep("orders", "a"), "orders") with { DelaySeconds = 3600 }, ct);
-        var next = await EnqueueStepAsync("orders", "b", JobPriorityCode.Normal, ct);
+        var next = await EnqueueStepAsync("orders", "b", JobPriority.Normal, ct);
 
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(next, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(next, ct));
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, ct));
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, next.JobId, ct));
 
@@ -117,7 +117,7 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
             horizon.NextReadyAtUtc > horizon.DbNowUtc.AddMinutes(30),
             $"horizon {horizon.NextReadyAtUtc:O} counted the Blocked member"
         );
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(head, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(head, ct));
     }
 
     [Fact(DisplayName = "A batch lands its lane members in batch order")]
@@ -136,10 +136,10 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
             )
         ).Jobs;
 
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(outcomes[0], ct));
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(outcomes[1], ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(outcomes[2], ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(outcomes[3], ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(outcomes[0], ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(outcomes[1], ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(outcomes[2], ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(outcomes[3], ct));
 
         await DrainAsync(outcomes, ct);
         Assert.Equal(["p1", "p2", "p3"], LaneProbes.Ran(TestNamespace).Where(l => l != "q"));
@@ -174,8 +174,8 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         Assert.Equal(EnqueueJobAction.Deduplicated, outcomes[0].Action);
         Assert.Equal(finished.JobId, outcomes[0].JobId);
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(outcomes[1], ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(outcomes[2], ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(outcomes[1], ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(outcomes[2], ct));
     }
 
     [Fact(DisplayName = "Concurrent producers into one lane: the lane runs in position order")]
@@ -187,7 +187,7 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var outcomes = await Task.WhenAll(
             Enumerable
                 .Range(0, producers)
-                .Select(i => Task.Run(async () => await EnqueueStepAsync("orders", $"p{i}", JobPriorityCode.Normal, ct), ct))
+                .Select(i => Task.Run(async () => await EnqueueStepAsync("orders", $"p{i}", JobPriority.Normal, ct), ct))
         );
 
         var statuses = await StatusesAsync(outcomes, ct);
@@ -196,8 +196,8 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
         {
             positions.Add((await ReadJobAsync(outcome.JobId, ct)).JobState.LanePosition);
         }
-        Assert.Single(statuses, s => s == JobStatusCode.Ready);
-        Assert.Equal(positions.Min(), positions[statuses.IndexOf(JobStatusCode.Ready)]);
+        Assert.Single(statuses, s => s == JobStatus.Ready);
+        Assert.Equal(positions.Min(), positions[statuses.IndexOf(JobStatus.Ready)]);
 
         await DrainAsync(outcomes, ct);
 
@@ -210,11 +210,11 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
     public async Task Lane_names_fold_case()
     {
         var ct = TestContext.Current.CancellationToken;
-        var upper = await EnqueueStepAsync("Customer-42", "u", JobPriorityCode.Normal, ct);
-        var lower = await EnqueueStepAsync("customer-42", "l", JobPriorityCode.Normal, ct);
+        var upper = await EnqueueStepAsync("Customer-42", "u", JobPriority.Normal, ct);
+        var lower = await EnqueueStepAsync("customer-42", "l", JobPriority.Normal, ct);
 
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(upper, ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(lower, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(upper, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(lower, ct));
     }
 
     [Fact(DisplayName = "A lane that is not a dotted kebab name is refused at enqueue")]
@@ -222,8 +222,8 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await Assert.ThrowsAnyAsync<ArgumentException>(async () => await EnqueueStepAsync("orders 42", "x", JobPriorityCode.Normal, ct));
-        await Assert.ThrowsAnyAsync<ArgumentException>(async () => await EnqueueStepAsync("orders:42", "x", JobPriorityCode.Normal, ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(async () => await EnqueueStepAsync("orders 42", "x", JobPriority.Normal, ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(async () => await EnqueueStepAsync("orders:42", "x", JobPriority.Normal, ct));
     }
 
     [Fact(DisplayName = "A definition lane orders its jobs, and an enqueue lane overrides it")]
@@ -234,9 +234,9 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var second = await Jobs.EnqueueAsync(Request("lane-defined", new LaneDefinedStep("d2"), lane: null), ct);
         var elsewhere = await Jobs.EnqueueAsync(Request("lane-defined", new LaneDefinedStep("e"), "elsewhere"), ct);
 
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(first, ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(second, ct));
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(elsewhere, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(first, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(second, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(elsewhere, ct));
 
         await DrainAsync([first, second, elsewhere], ct);
         Assert.Equal(["d1", "d2"], LaneProbes.Ran(TestNamespace).Where(l => l != "e"));
@@ -248,15 +248,15 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
     private async Task<EnqueueJobResponse> EnqueueAsync<TInput>(string jobName, TInput input, string lane, CancellationToken ct)
         where TInput : notnull => await Jobs.EnqueueAsync(Request(jobName, input, lane), ct);
 
-    private async Task<EnqueueJobResponse> EnqueueStepAsync(string lane, string label, JobPriorityCode priority, CancellationToken ct) =>
+    private async Task<EnqueueJobResponse> EnqueueStepAsync(string lane, string label, JobPriority priority, CancellationToken ct) =>
         await Jobs.EnqueueAsync(Request("lane-step", new LaneStep(lane, label), lane) with { Priority = priority }, ct);
 
-    private async Task<JobStatusCode> StatusAsync(EnqueueJobResponse outcome, CancellationToken ct) =>
+    private async Task<JobStatus> StatusAsync(EnqueueJobResponse outcome, CancellationToken ct) =>
         (await ReadJobAsync(outcome.JobId, ct)).Status;
 
-    private async Task<List<JobStatusCode>> StatusesAsync(IReadOnlyList<EnqueueJobResponse> jobs, CancellationToken ct)
+    private async Task<List<JobStatus>> StatusesAsync(IReadOnlyList<EnqueueJobResponse> jobs, CancellationToken ct)
     {
-        var statuses = new List<JobStatusCode>(jobs.Count);
+        var statuses = new List<JobStatus>(jobs.Count);
         foreach (var job in jobs)
         {
             statuses.Add(await StatusAsync(job, ct));

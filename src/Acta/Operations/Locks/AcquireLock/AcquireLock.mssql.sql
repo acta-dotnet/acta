@@ -16,7 +16,7 @@ BEGIN TRY
             FROM {{schema}}.jobs_state WITH (UPDLOCK, ROWLOCK)
             WHERE
                 job_id = @p_job_id
-                AND job_status_code = 50 /* JobStatusCode.Executing */
+                AND job_status_code = 50 /* JobStatus.Executing */
                 AND execution_number = @p_execution_number
                 AND leased_by_worker_id = @p_leased_by_worker_id
         )
@@ -32,7 +32,7 @@ BEGIN TRY
     OUTPUT INSERTED.hold_token INTO @out
     WHERE
         namespace_id = @p_namespace_id
-        AND lock_kind_code = 10 /* LockKindCode.Lock */
+        AND lock_kind_code = 10 /* LockKind.Lock */
         AND lock_key = @p_lock_key
         AND slot = 0
         AND expires_at_utc <= @now;
@@ -41,7 +41,7 @@ BEGIN TRY
         SELECT 1 FROM {{schema}}.locks
         WHERE
             namespace_id = @p_namespace_id
-            AND lock_kind_code = 10 /* LockKindCode.Lock */
+            AND lock_kind_code = 10 /* LockKind.Lock */
             AND lock_key = @p_lock_key
             AND slot = 0
     )
@@ -50,7 +50,7 @@ BEGIN TRY
             OUTPUT INSERTED.hold_token INTO @out
             VALUES (
                 @p_namespace_id,
-                10 /* LockKindCode.Lock */,
+                10 /* LockKind.Lock */,
                 @p_lock_key,
                 0,
                 @p_job_id,

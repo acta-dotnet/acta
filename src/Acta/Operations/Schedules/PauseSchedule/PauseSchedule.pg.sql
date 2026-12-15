@@ -31,8 +31,8 @@ FROM (
     INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
     WHERE
         js.schedule_id = @p_schedule_id
-        AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-        AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
     FOR UPDATE OF js
 ) pause_schedule_lock;
 
@@ -41,7 +41,7 @@ SELECT
 FROM set_config('acta.pause_schedule_action', COALESCE((
     SELECT
         CASE
-            WHEN js.schedule_status_code = 30 /* ScheduleStatusCode.Paused */
+            WHEN js.schedule_status_code = 30 /* ScheduleStatus.Paused */
                 AND js.paused_until_utc IS NOT DISTINCT FROM @p_paused_until_utc
                 THEN 6 /* ControlAction.AlreadyInState */
             ELSE 1 /* ControlAction.Applied */
@@ -50,8 +50,8 @@ FROM set_config('acta.pause_schedule_action', COALESCE((
     INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
     WHERE
         js.schedule_id = @p_schedule_id
-        AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-        AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
 ), 2 /* ControlAction.NotFound */)::TEXT, true);
 
 UPDATE {{schema}}.schedules_state
@@ -65,7 +65,7 @@ WHERE
 
 UPDATE {{schema}}.schedules
 SET
-    schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+    schedule_status_code = 30 /* ScheduleStatus.Paused */,
     paused_until_utc = @p_paused_until_utc,
     pause_message = @p_pause_message,
     modified_at_utc = now(),
@@ -84,7 +84,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     37 /* EventCode.SchedulePaused */, now(), js.namespace_id,
-    CASE WHEN js.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+    CASE WHEN js.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
     COALESCE(js.job_id, js.definition_id),
     js.definition_id, COALESCE(j.tenant_id, js.tenant_id), COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,

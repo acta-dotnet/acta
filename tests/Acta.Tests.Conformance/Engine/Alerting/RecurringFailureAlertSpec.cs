@@ -45,11 +45,11 @@ public sealed class RecurringFailureAlertSpec : ActaRuntimeTestBase<ConformanceF
         await FailOneFireAsync(slotId, expectedFires: 1, ct);
 
         var afterFirst = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Ready, afterFirst.Status);
+        Assert.Equal(JobStatus.Ready, afterFirst.Status);
         Assert.Equal(1, afterFirst.FailureCount);
 
         var firstEvent = await ReadLatestEventAsync(slotId, EventCode.JobExecutionFailed, ct);
-        Assert.Equal(JobStatusCode.Ready.Code, EventDetail(firstEvent, "to"));
+        Assert.Equal(JobStatus.Ready.Code, EventDetail(firstEvent, "to"));
         Assert.Equal(EventReason.UnhandledException, EventDetail(firstEvent, "reason"));
         Assert.NotNull(firstEvent.EventMessage);
 
@@ -58,8 +58,8 @@ public sealed class RecurringFailureAlertSpec : ActaRuntimeTestBase<ConformanceF
         await RunAlertsAsync(slotId, ct);
 
         var raised = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertKindCode.FirstFailure, raised.Kind);
-        Assert.Equal(AlertSeverityCode.Warning, raised.SeverityCode);
+        Assert.Equal(AlertKind.FirstFailure, raised.Kind);
+        Assert.Equal(AlertSeverity.Warning, raised.SeverityCode);
         Assert.Equal(slotId, raised.JobId);
         Assert.Equal(1, raised.OccurrenceCount);
         Assert.Null(raised.ResolvedAtUtc);
@@ -71,15 +71,15 @@ public sealed class RecurringFailureAlertSpec : ActaRuntimeTestBase<ConformanceF
         await FailOneFireAsync(slotId, expectedFires: 2, ct);
 
         var secondEvent = await ReadLatestEventAsync(slotId, EventCode.JobExecutionFailed, ct);
-        Assert.Equal(JobStatusCode.Idle.Code, EventDetail(secondEvent, "to"));
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle.Code, EventDetail(secondEvent, "to"));
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(EventReason.UnhandledException, EventDetail(secondEvent, "reason"));
 
         await RunAlertsAsync(slotId, ct);
 
         var repeated = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
         Assert.Equal(raised.Id, repeated.Id);
-        Assert.Equal(AlertKindCode.FirstFailure, repeated.Kind);
+        Assert.Equal(AlertKind.FirstFailure, repeated.Kind);
         Assert.Equal(2, repeated.OccurrenceCount);
         Assert.Null(repeated.ResolvedAtUtc);
     }

@@ -27,17 +27,17 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var now = await NowAsync(ct);
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var waiting = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct);
-        var undue = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now + (24 * Hour), ct);
+        var waiting = await SeedAsync(TestNamespaceId, definition, JobStatus.Suspended, null, ct);
+        var undue = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now + (24 * Hour), ct);
         var kept = new List<long> { waiting.Id, undue.Id };
         foreach (var root in new[] { waiting, undue })
         {
-            var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, root);
-            var leaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Failed, now - (3 * Hour), ct, middle);
+            var middle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, root);
+            var leaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Failed, now - (3 * Hour), ct, middle);
             kept.AddRange([middle.Id, leaf.Id]);
         }
         // An expired job outside any tree goes on the same walks.
-        await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
+        await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct);
 
         await DrainAsync(TestNamespaceId, ct);
 
@@ -50,13 +50,13 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var now = await NowAsync(ct);
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var root = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
-        var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, root);
-        await SeedAsync(TestNamespaceId, definition, JobStatusCode.Cancelled, now - (3 * Hour), ct, middle);
+        var root = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct);
+        var middle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, root);
+        await SeedAsync(TestNamespaceId, definition, JobStatus.Cancelled, now - (3 * Hour), ct, middle);
         // The root's rule alone would let this child go, and its waiting parent would run it again on resuming.
-        var dueRoot = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
-        var waitingMiddle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct, dueRoot);
-        var child = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, waitingMiddle);
+        var dueRoot = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct);
+        var waitingMiddle = await SeedAsync(TestNamespaceId, definition, JobStatus.Suspended, null, ct, dueRoot);
+        var child = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, waitingMiddle);
 
         await DrainAsync(TestNamespaceId, ct);
 
@@ -69,20 +69,20 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var cutoff = await NowAsync(ct);
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var root = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff, ct);
-        var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff - (2 * Hour), ct, root);
-        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff - (3 * Hour), ct, middle);
+        var root = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, cutoff, ct);
+        var middle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, cutoff - (2 * Hour), ct, root);
+        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, cutoff - (3 * Hour), ct, middle);
         // Under a permanent root the non-permanent ancestors above a job decide.
         var permanent = await SeedAsync(
             TestNamespaceId,
             await DefinitionAsync(TestNamespaceId, ct, "slot-def"),
-            JobStatusCode.Idle,
+            JobStatus.Idle,
             null,
             ct,
-            kind: JobKindCode.Permanent
+            kind: JobKind.Permanent
         );
-        var parent = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff, ct, permanent);
-        var child = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff - (2 * Hour), ct, parent);
+        var parent = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, cutoff, ct, permanent);
+        var child = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, cutoff - (2 * Hour), ct, parent);
 
         await DrainAsync(TestNamespaceId, ct, cutoff);
 
@@ -98,8 +98,8 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var now = await NowAsync(ct);
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var parent = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct);
-        await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct, parent);
+        var parent = await SeedAsync(TestNamespaceId, definition, JobStatus.Suspended, null, ct);
+        await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct, parent);
         // Lineage carries no foreign key, so a parent removed by hand leaves its child's parent and root ids dangling.
         await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs_state WHERE job_id = @p_id", ct, ("@p_id", parent.Id));
         await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs WHERE job_id = @p_id", ct, ("@p_id", parent.Id));
@@ -117,14 +117,14 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var permanent = await SeedAsync(
             TestNamespaceId,
             await DefinitionAsync(TestNamespaceId, ct, "slot-def"),
-            JobStatusCode.Idle,
+            JobStatus.Idle,
             null,
             ct,
-            kind: JobKindCode.Permanent
+            kind: JobKind.Permanent
         );
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var child = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, permanent);
-        await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, child);
+        var child = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, permanent);
+        await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, child);
 
         await DrainAsync(TestNamespaceId, ct);
 
@@ -140,18 +140,18 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var permanent = await SeedAsync(
             TestNamespaceId,
             await DefinitionAsync(TestNamespaceId, ct, "slot-def"),
-            JobStatusCode.Idle,
+            JobStatus.Idle,
             null,
             ct,
-            kind: JobKindCode.Permanent
+            kind: JobKind.Permanent
         );
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var waiting = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct, permanent);
-        var waitingMiddle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, waiting);
-        var waitingLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, waitingMiddle);
-        var undue = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now + (24 * Hour), ct, permanent);
-        var undueMiddle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, undue);
-        var undueLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, undueMiddle);
+        var waiting = await SeedAsync(TestNamespaceId, definition, JobStatus.Suspended, null, ct, permanent);
+        var waitingMiddle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, waiting);
+        var waitingLeaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, waitingMiddle);
+        var undue = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now + (24 * Hour), ct, permanent);
+        var undueMiddle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, undue);
+        var undueLeaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, undueMiddle);
 
         await DrainAsync(TestNamespaceId, ct);
         Assert.Equal(
@@ -172,14 +172,14 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var now = await NowAsync(ct);
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var waitingRoot = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
-        var waiting = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct, waitingRoot);
-        var waitingMiddle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, waiting);
-        var waitingLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, waitingMiddle);
-        var undueRoot = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
-        var undue = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now + (24 * Hour), ct, undueRoot);
-        var undueMiddle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, undue);
-        var undueLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, undueMiddle);
+        var waitingRoot = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct);
+        var waiting = await SeedAsync(TestNamespaceId, definition, JobStatus.Suspended, null, ct, waitingRoot);
+        var waitingMiddle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, waiting);
+        var waitingLeaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, waitingMiddle);
+        var undueRoot = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct);
+        var undue = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now + (24 * Hour), ct, undueRoot);
+        var undueMiddle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, undue);
+        var undueLeaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, undueMiddle);
 
         await DrainAsync(TestNamespaceId, ct);
         Assert.Equal(
@@ -209,10 +209,10 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var now = await NowAsync(ct);
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var root = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct);
-        var missing = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, root);
-        var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, missing);
-        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, middle);
+        var root = await SeedAsync(TestNamespaceId, definition, JobStatus.Suspended, null, ct);
+        var missing = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, root);
+        var middle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, missing);
+        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, middle);
         await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs_state WHERE job_id = @p_id", ct, ("@p_id", missing.Id));
         await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs WHERE job_id = @p_id", ct, ("@p_id", missing.Id));
 
@@ -238,15 +238,15 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
                     DefinitionId: definition,
                     InputFormatId: 0,
                     Input: ReadOnlyMemory<byte>.Empty,
-                    ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+                    ScheduledDelivery: ScheduledDelivery.PerOccurrence,
                     Schedules:
                     [
                         new SlotSchedule(
                             Unique("hourly"),
                             "0 * * * *",
                             null,
-                            MisfireStrategyCode.Skip,
-                            ScheduleExpressionKindCode.Cron,
+                            MisfireStrategy.Skip,
+                            ScheduleExpressionKind.Cron,
                             null,
                             now + (6 * Hour)
                         ),
@@ -260,14 +260,14 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var root = await SeedAsync(
             TestNamespaceId,
             definition,
-            JobStatusCode.Suspended,
+            JobStatus.Suspended,
             null,
             ct,
-            kind: JobKindCode.Occurrence,
+            kind: JobKind.Occurrence,
             scheduleId: schedule.Id
         );
-        var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, root);
-        await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, middle);
+        var middle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, root);
+        await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, middle);
 
         await DrainAsync(TestNamespaceId, ct);
         Assert.Equal(3, (await JobsOfAsync(TestNamespaceId, ct)).Count);
@@ -283,10 +283,10 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var now = await NowAsync(ct);
         var rootNamespace = await Seeder.SeedJobNamespaceAsync(Unique("root-ns"), ct: ct);
-        var root = await SeedAsync(rootNamespace, await DefinitionAsync(rootNamespace, ct), JobStatusCode.Suspended, null, ct);
+        var root = await SeedAsync(rootNamespace, await DefinitionAsync(rootNamespace, ct), JobStatus.Suspended, null, ct);
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, root);
-        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, middle);
+        var middle = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, root);
+        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, middle);
 
         await DrainAsync(TestNamespaceId, ct);
         Assert.Equal(new[] { middle.Id, leaf.Id }.Order(), await JobsOfAsync(TestNamespaceId, ct));
@@ -307,11 +307,11 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var now = await NowAsync(ct);
         var definition = await DefinitionAsync(TestNamespaceId, ct);
-        var root = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
-        var first = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, root);
-        var second = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, root);
-        var gone = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (4 * Hour), ct, first);
-        var reached = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, second);
+        var root = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct);
+        var first = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, root);
+        var second = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, root);
+        var gone = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (4 * Hour), ct, first);
+        var reached = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (3 * Hour), ct, second);
 
         // One job a batch, oldest first: the sweep has removed one leaf when the root is restarted.
         var walked = await WalkAsync(TestNamespaceId, batchSize: 1, after: null, ct);
@@ -331,14 +331,14 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var now = await NowAsync(ct);
         var definition = await DefinitionAsync(TestNamespaceId, ct);
         // The cycle sits under a finished, due root so lineage_root_job_id cannot keep leaf on its own.
-        var dueRoot = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
-        var first = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct, dueRoot);
-        var second = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct, first);
-        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, second);
+        var dueRoot = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct);
+        var first = await SeedAsync(TestNamespaceId, definition, JobStatus.Suspended, null, ct, dueRoot);
+        var second = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct, first);
+        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, second);
         await Db.From<JobEntity>().Where(j => j.Id == first.Id).UpdateOnlyAsync(() => new JobEntity { ParentJobId = second.Id }, ct);
 
-        var selfLoop = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
-        var selfLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, selfLoop);
+        var selfLoop = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct);
+        var selfLeaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, selfLoop);
         await Db.From<JobEntity>().Where(j => j.Id == selfLoop.Id).UpdateOnlyAsync(() => new JobEntity { ParentJobId = selfLoop.Id }, ct);
 
         await DrainAsync(TestNamespaceId, ct);
@@ -357,11 +357,11 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
     private async Task<Node> SeedAsync(
         int ns,
         int definition,
-        JobStatusCode status,
+        JobStatus status,
         DateTime? retentionUntilUtc,
         CancellationToken ct,
         Node? parent = null,
-        JobKindCode kind = JobKindCode.Ordinary,
+        JobKind kind = JobKind.Ordinary,
         int? scheduleId = null
     )
     {
@@ -378,7 +378,7 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
                     ScheduleId = scheduleId,
                     InputFormatId = 1,
                     Input = [0],
-                    EventRecording = EventRecordingCode.Failures,
+                    EventRecording = EventRecording.Failures,
                 },
                 ct
             );
@@ -389,7 +389,7 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
                     Id = jobId,
                     NamespaceId = ns,
                     Status = status,
-                    Priority = JobPriorityCode.Normal,
+                    Priority = JobPriority.Normal,
                     ExecutionNumber = 1,
                     RetentionUntilUtc = retentionUntilUtc,
                 },
@@ -402,7 +402,7 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         Db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, retention_until_utc = @p_until WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Succeeded),
+            ("@p_status", (byte)JobStatus.Succeeded),
             ("@p_until", retentionUntilUtc),
             ("@p_id", job.Id)
         );

@@ -29,6 +29,6 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     27 /* EventCode.NamespaceDeployed */, now(), @p_namespace_id,
-    5 /* EntityCode.Namespace */, @p_namespace_id,
+    5 /* EntityKind.Namespace */, @p_namespace_id,
     @p_event_message, @p_details_format_id, @p_details
 WHERE @p_deployment_version IS NOT NULL;

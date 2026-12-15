@@ -192,10 +192,7 @@ public static class ActaTestHost
                 }
 
                 var madeProgress = false;
-                if (
-                    current.Status == JobStatusCode.Ready
-                    || (current.Status == JobStatusCode.Suspended && current.NextRunAtUtc is not null)
-                )
+                if (current.Status == JobStatus.Ready || (current.Status == JobStatus.Suspended && current.NextRunAtUtc is not null))
                 {
                     var targetRuntime = ResolveRuntime(current.JobNamespace);
                     madeProgress = await targetRuntime.RunOnceAsync(current.JobNamespace, jobId, ct) != RunOnceStatus.NothingClaimed;
@@ -300,7 +297,7 @@ public static class ActaTestHost
             var affected = await TestStagingSql.SetCheckpointDueAsync(
                 Db,
                 jobId,
-                CheckpointKindCode.Timer,
+                CheckpointKind.Timer,
                 timer.CheckpointName,
                 DateTime.UtcNow.AddMinutes(-1),
                 ct
@@ -369,7 +366,7 @@ public static class ActaTestHost
             var path = $"{schedule.JobNamespace}/{schedule.JobName}/{schedule.ScheduleName}";
             var target = await provider.GetRequiredService<SchedulesOperations>().GetScheduleTargetAsync(schedule, ct)
                 ?? throw new InvalidOperationException($"Schedule '{path}' does not exist; register it before forcing it due.");
-            if (target.Timing.ExpressionKind == ScheduleExpressionKindCode.Calendar || target.Timing.AvailabilityCalendarName is not null)
+            if (target.Timing.ExpressionKind == ScheduleExpressionKind.Calendar || target.Timing.AvailabilityCalendarName is not null)
             {
                 // The admitter skips a cursor the calendar does not produce, so an arbitrary instant can never be due.
                 throw new InvalidOperationException(
@@ -569,7 +566,7 @@ internal static class TestRunners
     // retrying a row due within it, such as a one-second wait timeout.
     private static async ValueTask<bool> StillClaimableAsync(IJobs jobs, ClockOperations clock, long jobId, CancellationToken ct) =>
         await jobs.GetAsync(JobLookup.ById(jobId), ct) is { } job
-        && (job.Status == JobStatusCode.Ready || (job.Status == JobStatusCode.Suspended && job.NextRunAtUtc is not null))
+        && (job.Status == JobStatus.Ready || (job.Status == JobStatus.Suspended && job.NextRunAtUtc is not null))
         && (job.NextRunAtUtc is not { } due || due <= (await clock.GetUtcNowAsync(ct)).AddSeconds(1));
 
     /// <summary>

@@ -54,7 +54,7 @@ public sealed class WorkerStartWritesNoCatalogSpec : ActaTestBase<ConformanceFix
 
         Assert.Equal(before, await SnapshotAsync(nsId, ct));
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, nsId, UnscheduledPingManifest.JobName, ct);
-        Assert.Equal(ScheduleStatusCode.Active, Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Status);
+        Assert.Equal(ScheduleStatus.Active, Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Status);
     }
 
     [Fact(DisplayName = "A deploy of a changed manifest waits for the schedule lock and then writes its schedules")]
@@ -81,7 +81,7 @@ public sealed class WorkerStartWritesNoCatalogSpec : ActaTestBase<ConformanceFix
 
         Assert.NotEqual(before, await SnapshotAsync(nsId, ct));
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, nsId, UnscheduledPingManifest.JobName, ct);
-        Assert.Equal(ScheduleStatusCode.Orphaned, Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Status);
+        Assert.Equal(ScheduleStatus.Orphaned, Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Status);
     }
 
     private async Task<int> DeployAsync(ServiceProvider build, string ns, CancellationToken ct)

@@ -167,7 +167,7 @@ public sealed class RecordDeploymentSpec : ActaStorageTestBase<ConformanceFixtur
             ["1.0.0 deployed", "1.1.0 deployed over 1.0.0", "1.1.0 deployed again", "1.0.0 deployed over 1.1.0"],
             events.Select(e => e.EventMessage)
         );
-        Assert.All(events, e => Assert.Equal((EntityCode.Namespace, (long)TestNamespaceId), (e.EntityCode, e.EntityId)));
+        Assert.All(events, e => Assert.Equal((EntityKind.Namespace, (long)TestNamespaceId), (e.EntityCode, e.EntityId)));
 
         Assert.Equal("1.0.0", EventDetail(events[0], "deploymentVersion"));
         Assert.Null(EventDetail(events[0], "previousDeploymentVersion"));

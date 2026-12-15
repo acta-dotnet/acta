@@ -139,7 +139,7 @@ public sealed class OutboxDdlSpec : ActaTestBase<ConformanceFixture>
             ct
         );
         var rescheduled = await Fixture.ReadOutboxRowAsync(table, toReschedule.JobRef);
-        Assert.Equal((byte)OutboxStatusCode.Pending, rescheduled.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, rescheduled.StatusCode);
         Assert.Equal(1, rescheduled.FailureCount);
 
         // Claim then quarantine.
@@ -151,7 +151,7 @@ public sealed class OutboxDdlSpec : ActaTestBase<ConformanceFixture>
             new QuarantineOutboxCommand(quarantineToken, [new OutboxQuarantine(toQuarantine.JobRef, 5, "poison")]),
             ct
         );
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(table, toQuarantine.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(table, toQuarantine.JobRef)).StatusCode);
     }
 
     // A due Pending row staged in the past so the claim predicate is satisfied at once; a none payload keeps

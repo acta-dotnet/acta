@@ -57,7 +57,7 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
 
         var execution = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         var step = Assert.Single((await Jobs.ListStepsAsync(new ListJobStepsQuery(enqueued), ct)).Items);
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Equal(((long?)null, (long?)execution), (step.StartedExecutionNumber, step.RecordedExecutionNumber));
     }
 
@@ -77,7 +77,7 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
         var recorded = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         Assert.True(recorded > failed, "the retry ran under a later execution");
         var step = Assert.Single((await Jobs.ListStepsAsync(new ListJobStepsQuery(enqueued), ct)).Items);
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Equal(((long?)null, (long?)recorded), (step.StartedExecutionNumber, step.RecordedExecutionNumber));
     }
 
@@ -91,7 +91,7 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
 
         var execution = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         var step = Assert.Single(await ReadStepsAsync(enqueued.JobId, ct));
-        Assert.Equal(StepStatusCode.Failed, step.Status);
+        Assert.Equal(StepStatus.Failed, step.Status);
         Assert.Equal(((long?)execution, (long?)execution), (step.StartedExecutionNumber, step.RecordedExecutionNumber));
     }
 

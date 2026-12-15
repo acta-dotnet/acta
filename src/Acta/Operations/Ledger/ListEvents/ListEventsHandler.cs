@@ -66,7 +66,7 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
         );
 
         // Every non-zero worker_id event belongs to that worker's immutable namespace, and every worker lifecycle
-        // event (WorkerStarted, WorkerStopped, WorkerDied) carries subject (EntityCode.Worker, worker_id). Binding
+        // event (WorkerStarted, WorkerStopped, WorkerDied) carries subject (EntityKind.Worker, worker_id). Binding
         // those implied predicates lets PostgreSQL, SQL Server, and SQLite seek ix_events_entity_timeline,
         // pk_events, or ix_events_namespace_created directly instead of scanning events across all namespaces.
         var sqlNamespace = jobNamespace ?? resolvedWorker?.JobNamespace;
@@ -79,11 +79,11 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
                     query.Entity is null
                     && query.EntityId is null
                     && query.EventCode is EventCode.WorkerStarted or EventCode.WorkerStopped or EventCode.WorkerDied
-                ) || (query.Entity == EntityCode.Worker && query.EntityId is null)
+                ) || (query.Entity == EntityKind.Worker && query.EntityId is null)
             )
         )
         {
-            sqlEntity = EntityCode.Worker;
+            sqlEntity = EntityKind.Worker;
             sqlEntityId = wid;
         }
 
@@ -128,7 +128,7 @@ internal sealed class ListEventsRow
     public readonly EventCode EventCode;
     public readonly DateTime CreatedAtUtc;
     public readonly string JobNamespace;
-    public readonly EntityCode EntityCode;
+    public readonly EntityKind EntityCode;
     public readonly long EntityId;
     public readonly string? JobName;
     public readonly JobRef? JobRef;
@@ -154,7 +154,7 @@ internal sealed class ListEventsRow
         EventCode EventCode,
         DateTime CreatedAtUtc,
         string JobNamespace,
-        EntityCode EntityCode,
+        EntityKind EntityCode,
         long EntityId,
         string? JobName,
         JobRef? JobRef,
@@ -235,13 +235,13 @@ internal sealed class ListEventsRow
     private string? Subject() =>
         EntityCode switch
         {
-            EntityCode.Job => JobRef?.ToString(),
-            EntityCode.Worker => WorkerRef?.ToString(),
-            EntityCode.Alert => AlertRef?.ToString(),
-            EntityCode.Namespace => JobNamespace,
-            EntityCode.Tenant => TenantName,
-            EntityCode.Definition => JobName is null ? null : $"{JobNamespace}/{JobName}",
-            EntityCode.Calendar => CalendarName is null ? null : $"{JobNamespace}/{CalendarName}",
+            EntityKind.Job => JobRef?.ToString(),
+            EntityKind.Worker => WorkerRef?.ToString(),
+            EntityKind.Alert => AlertRef?.ToString(),
+            EntityKind.Namespace => JobNamespace,
+            EntityKind.Tenant => TenantName,
+            EntityKind.Definition => JobName is null ? null : $"{JobNamespace}/{JobName}",
+            EntityKind.Calendar => CalendarName is null ? null : $"{JobNamespace}/{CalendarName}",
             _ => null,
         };
 }

@@ -13,7 +13,7 @@ SELECT
 FROM {{schema}}.checkpoints c
 WHERE
     c.job_id = @p_job_id
-    AND c.checkpoint_kind_code NOT IN (60 /* CheckpointKindCode.Firing */, 70 /* CheckpointKindCode.Reset */)
+    AND c.checkpoint_kind_code NOT IN (60 /* CheckpointKind.Firing */, 70 /* CheckpointKind.Reset */)
     AND (
         @p_cursor_kind IS NULL
         OR c.checkpoint_kind_code > @p_cursor_kind
@@ -27,5 +27,5 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
     FROM {{schema}}.checkpoints c
     WHERE
         c.job_id = @p_job_id
-        AND c.checkpoint_kind_code NOT IN (60 /* CheckpointKindCode.Firing */, 70 /* CheckpointKindCode.Reset */)
+        AND c.checkpoint_kind_code NOT IN (60 /* CheckpointKind.Firing */, 70 /* CheckpointKind.Reset */)
 ) END;

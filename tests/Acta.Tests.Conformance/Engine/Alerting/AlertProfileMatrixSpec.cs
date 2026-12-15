@@ -42,8 +42,8 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var alerts = await ReadAlertsAsync(NamespaceId, ct);
         var final = Assert.Single(alerts);
-        Assert.Equal(AlertKindCode.FinalFailure, final.Kind);
-        Assert.Equal(AlertSeverityCode.Error, final.SeverityCode);
+        Assert.Equal(AlertKind.FinalFailure, final.Kind);
+        Assert.Equal(AlertSeverity.Error, final.SeverityCode);
         Assert.Equal(1, final.OccurrenceCount);
         Assert.Null(final.ResolvedAtUtc);
     }
@@ -67,8 +67,8 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var alerts = await ReadAlertsAsync(NamespaceId, ct);
         var final = Assert.Single(alerts);
-        Assert.Equal(AlertKindCode.FinalFailure, final.Kind);
-        Assert.Equal(AlertSeverityCode.Info, final.SeverityCode);
+        Assert.Equal(AlertKind.FinalFailure, final.Kind);
+        Assert.Equal(AlertSeverity.Info, final.SeverityCode);
         Assert.Equal(1, final.OccurrenceCount);
         Assert.Null(final.ResolvedAtUtc);
     }
@@ -87,8 +87,8 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var afterFirst = await ReadAlertsAsync(NamespaceId, ct);
         var firstFailure = Assert.Single(afterFirst);
-        Assert.Equal(AlertKindCode.FirstFailure, firstFailure.Kind);
-        Assert.Equal(AlertSeverityCode.Critical, firstFailure.SeverityCode);
+        Assert.Equal(AlertKind.FirstFailure, firstFailure.Kind);
+        Assert.Equal(AlertSeverity.Critical, firstFailure.SeverityCode);
         Assert.Equal(1, firstFailure.OccurrenceCount);
 
         // Attempt 2: terminal Failed. Critical adds a FinalFailure at Critical; FirstFailure stays.
@@ -97,11 +97,11 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var afterTerminal = await ReadAlertsAsync(NamespaceId, ct);
         Assert.Equal(2, afterTerminal.Count);
-        var finalFailure = Assert.Single(afterTerminal, a => a.Kind == AlertKindCode.FinalFailure);
-        Assert.Equal(AlertSeverityCode.Critical, finalFailure.SeverityCode);
+        var finalFailure = Assert.Single(afterTerminal, a => a.Kind == AlertKind.FinalFailure);
+        Assert.Equal(AlertSeverity.Critical, finalFailure.SeverityCode);
         Assert.Equal(1, finalFailure.OccurrenceCount);
         Assert.Null(finalFailure.ResolvedAtUtc);
-        Assert.All(afterTerminal, a => Assert.Equal(AlertSeverityCode.Critical, a.SeverityCode));
+        Assert.All(afterTerminal, a => Assert.Equal(AlertSeverity.Critical, a.SeverityCode));
     }
 
     [Fact(DisplayName = "A resolved OnFinalFailure FinalFailure stays resolved and the same key's next firing opens a second incident")]
@@ -117,7 +117,7 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
 
         // Capture the emitted alert's incident identity.
         var alerts = await ReadAlertsAsync(NamespaceId, ct);
-        var seeded = Assert.Single(alerts, a => a.Kind == AlertKindCode.FinalFailure);
+        var seeded = Assert.Single(alerts, a => a.Kind == AlertKind.FinalFailure);
         Assert.Equal(1, seeded.OccurrenceCount);
         Assert.Null(seeded.ResolvedAtUtc);
         Assert.NotNull(seeded.DeduplicationKey);
@@ -128,7 +128,7 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
             .GetRequiredService<AlertsOperations>()
             .ResolveAlertsAsync(NamespaceId, job.JobId, await NextExecutionNumberAsync(job.JobId, ct), ct);
         var afterResolve = await ReadAlertsAsync(NamespaceId, ct);
-        var resolved = Assert.Single(afterResolve, a => a.Kind == AlertKindCode.FinalFailure);
+        var resolved = Assert.Single(afterResolve, a => a.Kind == AlertKind.FinalFailure);
         Assert.NotNull(resolved.ResolvedAtUtc);
 
         // Re-raise on the identical deduplication key. Resolution is terminal, so this cannot land on the
@@ -137,12 +137,12 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
             Services,
             TestNamespace,
             job.JobId,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             seeded.Title,
             seeded.AlertMessage,
             seeded.ChannelName,
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             seeded.DeduplicationKey,
             ct
         );
@@ -151,7 +151,7 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
         // counting from 1. The resolved timestamp is asserted equal, not merely non-null, because a raise
         // that re-stamped it would look identical to one that left it alone.
         var afterRefire = await ReadAlertsAsync(NamespaceId, ct);
-        var incidents = afterRefire.Where(a => a.Kind == AlertKindCode.FinalFailure).ToList();
+        var incidents = afterRefire.Where(a => a.Kind == AlertKind.FinalFailure).ToList();
         Assert.Equal(2, incidents.Count);
         var closed = Assert.Single(incidents, a => a.Id == seeded.Id);
         Assert.Equal(resolved.ResolvedAtUtc, closed.ResolvedAtUtc);

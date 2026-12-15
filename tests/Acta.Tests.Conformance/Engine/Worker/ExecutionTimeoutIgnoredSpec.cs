@@ -56,7 +56,7 @@ public sealed class ExecutionTimeoutIgnoredSpec : ActaRuntimeTestBase<Conformanc
         Assert.Equal(RunOnceStatus.Completed, await run.WaitAsync(SpecWaits.Gate, ct));
         var landed = await Jobs.GetAsync(head, ct);
         Assert.NotNull(landed);
-        Assert.Equal(JobStatusCode.Succeeded, landed!.Status);
+        Assert.Equal(JobStatus.Succeeded, landed!.Status);
         Assert.Equal(1, landed.ExecutionNumber);
         Assert.Equal(0, landed.FailureCount);
         Assert.Equal(TimeoutIgnoredProbe.Result, await Jobs.GetResultAsync<string>(head, ct));

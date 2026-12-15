@@ -13,7 +13,7 @@ public sealed class GetNamespaceResponse
     public string JobNamespace { get; init; }
 
     /// <summary>The namespace's status.</summary>
-    public NamespaceStatusCode Status { get; init; }
+    public NamespaceStatus Status { get; init; }
 
     /// <summary>The team that owns the namespace, when one is recorded.</summary>
     public string? OwnerTeam { get; init; }
@@ -30,7 +30,7 @@ public sealed class GetNamespaceResponse
     public GetNamespaceResponse(
         int NamespaceId,
         string JobNamespace,
-        NamespaceStatusCode Status,
+        NamespaceStatus Status,
         string? OwnerTeam,
         string? Description,
         string? DeploymentVersion,

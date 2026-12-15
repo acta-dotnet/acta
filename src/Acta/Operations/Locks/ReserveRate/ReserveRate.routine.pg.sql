@@ -47,7 +47,7 @@ BEGIN
         FROM {{schema}}.locks l
         WHERE
             l.namespace_id = p_namespace_id
-            AND l.lock_kind_code = 30 /* LockKindCode.Rate */
+            AND l.lock_kind_code = 30 /* LockKind.Rate */
             AND l.lock_key = p_lock_key
             AND l.slot = 0
         FOR UPDATE;
@@ -66,7 +66,7 @@ BEGIN
         )
         VALUES (
             p_namespace_id,
-            30 /* LockKindCode.Rate */,
+            30 /* LockKind.Rate */,
             p_lock_key,
             0,
             p_job_id,
@@ -91,7 +91,7 @@ BEGIN
         SET job_id = t.job_id
         WHERE
             t.namespace_id = p_namespace_id
-            AND t.lock_kind_code = 40 /* LockKindCode.Turn */
+            AND t.lock_kind_code = 40 /* LockKind.Turn */
             AND t.lock_key = p_lock_key
             AND t.slot = p_job_id
         RETURNING t.expires_at_utc - v_grace AS booked_turn INTO v_turn;
@@ -101,7 +101,7 @@ BEGIN
         FROM {{schema}}.locks t
         WHERE
             t.namespace_id = p_namespace_id
-            AND t.lock_kind_code = 40 /* LockKindCode.Turn */
+            AND t.lock_kind_code = 40 /* LockKind.Turn */
             AND t.lock_key = p_lock_key
             AND t.slot = p_job_id
         FOR UPDATE;
@@ -139,7 +139,7 @@ BEGIN
             next_start_at_utc = v_next_start
         WHERE
             namespace_id = p_namespace_id
-            AND lock_kind_code = 30 /* LockKindCode.Rate */
+            AND lock_kind_code = 30 /* LockKind.Rate */
             AND lock_key = p_lock_key
             AND slot = 0
         RETURNING 1 INTO v_charged;
@@ -156,7 +156,7 @@ BEGIN
             DELETE FROM {{schema}}.locks
             WHERE
                 namespace_id = p_namespace_id
-                AND lock_kind_code = 40 /* LockKindCode.Turn */
+                AND lock_kind_code = 40 /* LockKind.Turn */
                 AND lock_key = p_lock_key
                 AND slot = p_job_id;
         END IF;
@@ -167,7 +167,7 @@ BEGIN
 
     IF v_write_turn THEN
         INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
-        VALUES (p_namespace_id, 40 /* LockKindCode.Turn */, p_lock_key, p_job_id, p_job_id, v_turn + v_grace, p_hold_token)
+        VALUES (p_namespace_id, 40 /* LockKind.Turn */, p_lock_key, p_job_id, p_job_id, v_turn + v_grace, p_hold_token)
         ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE SET
             job_id = EXCLUDED.job_id,
             expires_at_utc = EXCLUDED.expires_at_utc,

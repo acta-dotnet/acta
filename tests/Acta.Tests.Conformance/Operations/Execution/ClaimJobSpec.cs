@@ -33,7 +33,7 @@ public sealed class ClaimJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var claimed = Assert.Single(await ClaimUntilTakenAsync(new ClaimOptions(NamespaceId, workerId, MaxBatch: 1), enqueued.JobId, ct));
 
         var after = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Executing, after.Status);
+        Assert.Equal(JobStatus.Executing, after.Status);
         Assert.Equal(workerId, after.LeasedByWorkerId);
         Assert.True(after.LeaseExpiresAtUtc > DateTime.UtcNow);
         Assert.Equal(before.ExecutionNumber + 1, after.ExecutionNumber);
@@ -47,7 +47,7 @@ public sealed class ClaimJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.False(claimed.Input.IsEmpty);
 
         // Even at Audit recording, which records every outcome, the jobs_state row is the live attempt's only record.
-        Assert.Equal(EventRecordingCode.Audit, after.EventRecording);
+        Assert.Equal(EventRecording.Audit, after.EventRecording);
         Assert.Equal(0, await EventCountAsync(enqueued.JobId, ct));
     }
 
@@ -63,7 +63,7 @@ public sealed class ClaimJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await SuspendAsync(unbounded.JobId, nextRunAtUtc: null, ct);
 
         Assert.Equal(deadlinePassed.JobId, Assert.Single(await ClaimUntilTakenAsync(request, deadlinePassed.JobId, ct)).JobId);
-        Assert.Equal(JobStatusCode.Executing, (await ReadJobAsync(deadlinePassed.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Executing, (await ReadJobAsync(deadlinePassed.JobId, ct)).Status);
 
         var waiting = await ReadJobAsync(unbounded.JobId, ct);
         Assert.Empty((await Execution.ClaimJobAsync(request, LeaseTtlSeconds, unbounded.JobId, ct)).Jobs);
@@ -139,7 +139,7 @@ public sealed class ClaimJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(0, await EventCountAsync(claimed.JobId, ct));
         foreach (var other in enqueued.Where(id => id != claimed.JobId))
         {
-            Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(other, ct)).Status);
+            Assert.Equal(JobStatus.Ready, (await ReadJobAsync(other, ct)).Status);
         }
     }
 
@@ -164,7 +164,7 @@ public sealed class ClaimJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var affected = await Db.From<JobStateEntity>()
             .Where(r => r.Id == jobId)
-            .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatusCode.Suspended, NextRunAtUtc = nextRunAtUtc }, ct);
+            .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatus.Suspended, NextRunAtUtc = nextRunAtUtc }, ct);
         Assert.Equal(1, affected);
     }
 
@@ -178,7 +178,7 @@ public sealed class ClaimJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     }
 
     private Task<int> EventCountAsync(long jobId, CancellationToken ct) =>
-        Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).CountAsync(ct);
+        Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).CountAsync(ct);
 
     private async Task<int> WorkerIdAsync(CancellationToken ct)
     {

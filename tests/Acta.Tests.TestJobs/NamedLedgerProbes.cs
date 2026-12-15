@@ -19,7 +19,7 @@ public static class NamedLedgerProbes
     [Job("named-ledger-probe")]
     public static async Task Probe(JobContext ctx, CancellationToken ct)
     {
-        var alert = await ctx.AlertAsync("Probe alert", "The probe raised it.", AlertSeverityCode.Warning, deduplicationKey: "probe");
+        var alert = await ctx.AlertAsync("Probe alert", "The probe raised it.", AlertSeverity.Warning, deduplicationKey: "probe");
         await ctx.ResolveAlertAsync("probe");
         var child = await ctx.EnqueueChildAsync("child", new ChildEcho(1));
         Handed[ctx.JobId] = (ctx.JobRef, child.JobRef, alert);
@@ -51,7 +51,7 @@ public static class NamedLedgerProbes
         (await ctx.CallChildAsync("doomed", TestJobsManifest.JobChildFail())).ThrowIfFailed();
 
     /// <summary>A schedule whose every occurrence is a root of its own, so a manual trigger mints the root's ref.</summary>
-    [Job("named-ledger-scheduled", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
+    [Job("named-ledger-scheduled", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
     [Schedule("daily", "0 0 * * *")]
     public static Task Scheduled(CancellationToken ct) => Task.CompletedTask;
 }

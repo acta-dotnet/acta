@@ -63,10 +63,10 @@ public sealed class GoldenPathSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.NotNull(snapshot);
         Assert.Equal("add-numbers", snapshot!.JobName);
         Assert.Equal(TestNamespace, snapshot.JobNamespace);
-        Assert.Equal(JobStatusCode.Succeeded, snapshot.Status);
+        Assert.Equal(JobStatus.Succeeded, snapshot.Status);
 
         var status = (await Jobs.GetStatusAsync(enqueued, ct))?.Status;
-        Assert.Equal(JobStatusCode.Succeeded, status);
+        Assert.Equal(JobStatus.Succeeded, status);
 
         var jobId = enqueued.JobId;
 

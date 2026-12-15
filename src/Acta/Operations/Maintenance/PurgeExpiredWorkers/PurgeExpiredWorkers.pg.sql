@@ -6,7 +6,7 @@ WITH worker_del AS MATERIALIZED (
     FROM {{schema}}.workers w
     WHERE
         w.namespace_id = @p_namespace_id
-        AND w.worker_status_code IN (100 /* WorkerStatusCode.Stopped */, 200 /* WorkerStatusCode.Dead */)
+        AND w.worker_status_code IN (100 /* WorkerStatus.Stopped */, 200 /* WorkerStatus.Dead */)
         AND w.last_seen_at_utc <= @p_cutoff_utc
         AND w.modified_at_utc <= @p_cutoff_utc
         AND NOT EXISTS (
@@ -16,7 +16,7 @@ WITH worker_del AS MATERIALIZED (
                 r.leased_by_worker_id = w.worker_id
                 -- ix_jobs_state_worker_inflight's filter restated: a partial index serves only a query that states it.
                 AND r.leased_by_worker_id IS NOT NULL
-                AND r.job_status_code = 50 /* JobStatusCode.Executing */
+                AND r.job_status_code = 50 /* JobStatus.Executing */
         )
     ORDER BY w.last_seen_at_utc, w.worker_id
     LIMIT @p_batch_size

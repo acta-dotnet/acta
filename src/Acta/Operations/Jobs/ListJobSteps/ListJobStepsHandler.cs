@@ -55,7 +55,7 @@ internal sealed class ListJobStepsHandler(GetJobIdHandler getJobId, IDbSession s
 internal sealed class ListJobStepsRow
 {
     public readonly string Name;
-    public readonly StepStatusCode Status;
+    public readonly StepStatus Status;
     public readonly string? FailureMessage;
     public readonly DateTime CreatedAtUtc;
     public readonly DateTime ModifiedAtUtc;
@@ -66,7 +66,7 @@ internal sealed class ListJobStepsRow
 
     public ListJobStepsRow(
         string Name,
-        StepStatusCode Status,
+        StepStatus Status,
         string? FailureMessage,
         DateTime CreatedAtUtc,
         DateTime ModifiedAtUtc,

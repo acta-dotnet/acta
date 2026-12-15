@@ -17,7 +17,7 @@ public sealed class SqliteAlertableEventsPlanTests : ActaStorageTestBase<SqliteC
     public async Task ListAlertableEvents_searches_narrowed_ix_events_alertable()
     {
         var ct = TestContext.Current.CancellationToken;
-        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "sqlite-alertable-plan-def", AlertProfileCode.OnFailure, ct);
+        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "sqlite-alertable-plan-def", AlertProfile.OnFailure, ct);
         var (jobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
 
         await using var conn = new SqliteConnection(SqliteIntegrationSchema.BootstrappedConnectionString);

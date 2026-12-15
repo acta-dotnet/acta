@@ -42,11 +42,11 @@ BEGIN
 
         DECLARE @candidates TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
         DECLARE
-            @band_realtime TINYINT = 100 /* JobPriorityCode.Realtime */,
-            @band_critical TINYINT = 90 /* JobPriorityCode.Critical */,
-            @band_high TINYINT = 70 /* JobPriorityCode.High */,
-            @band_normal TINYINT = 50 /* JobPriorityCode.Normal */,
-            @band_bulk TINYINT = 10 /* JobPriorityCode.Bulk */;
+            @band_realtime TINYINT = 100 /* JobPriority.Realtime */,
+            @band_critical TINYINT = 90 /* JobPriority.Critical */,
+            @band_high TINYINT = 70 /* JobPriority.High */,
+            @band_normal TINYINT = 50 /* JobPriority.Normal */,
+            @band_bulk TINYINT = 10 /* JobPriority.Bulk */;
 
         /* Five per-band TOP seeks joined by UNION ALL in descending priority order: under MAXDOP 1,
            Concatenation + outer TOP pulls bands lazily and stops as soon as @p_claim_limit rows are
@@ -62,7 +62,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_realtime
                     AND @band_realtime >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -85,7 +85,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_critical
                     AND @band_critical >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -108,7 +108,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_high
                     AND @band_high >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -131,7 +131,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_normal
                     AND @band_normal >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -154,7 +154,7 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_bulk
                     AND @band_bulk >= @lowest_band
-                    AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                    AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
                     AND r.next_run_at_utc >= @claim_from
@@ -188,7 +188,7 @@ BEGIN
             BEGIN
                 UPDATE r
                 SET
-                    job_status_code = 50 /* JobStatusCode.Executing */,
+                    job_status_code = 50 /* JobStatus.Executing */,
                     execution_number = r.execution_number + 1,
                     leased_by_worker_id = @p_leased_by_worker_id,
                     lease_expires_at_utc = @lease_expires,
@@ -280,7 +280,7 @@ BEGIN
                             WHERE
                                 r.namespace_id = @p_namespace_id
                                 AND r.job_priority_code = b.job_priority_code
-                                AND r.job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                                AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                                 AND r.next_run_at_utc IS NOT NULL
                                 AND (
                                     @excluded_count = 0

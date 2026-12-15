@@ -6,7 +6,7 @@ WITH reset_job_state_lock AS (
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = @p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = @p_execution_number
         AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
     FOR UPDATE
@@ -26,7 +26,7 @@ WITH target AS (
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id
     WHERE
         r.job_id = @p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = @p_execution_number
         AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
 ),
@@ -40,7 +40,7 @@ cleared_checkpoints AS (
         FROM {{schema}}.checkpoints k
         WHERE
             k.job_id IN (SELECT t.job_id FROM target t)
-            AND k.checkpoint_kind_code NOT IN (60 /* CheckpointKindCode.Firing */, 70 /* CheckpointKindCode.Reset */)
+            AND k.checkpoint_kind_code NOT IN (60 /* CheckpointKind.Firing */, 70 /* CheckpointKind.Reset */)
         FOR UPDATE SKIP LOCKED
     ) free
     WHERE
@@ -63,12 +63,12 @@ recorded AS (
     )
     SELECT
         24 /* EventCode.JobStateReset */, now(), t.namespace_id,
-        4 /* EntityCode.Job */, t.job_id,
+        4 /* EntityKind.Job */, t.job_id,
         t.definition_id, t.tenant_id, t.lineage_root_job_id,
         t.execution_number,
         'job_' || replace(t.job_ref::text, '-', '')
     FROM target t
-    WHERE t.event_recording_code = 20 /* EventRecordingCode.Audit */
+    WHERE t.event_recording_code = 20 /* EventRecording.Audit */
     RETURNING 1
 )
 SELECT FROM target;
@@ -81,13 +81,13 @@ INSERT INTO {{schema}}.checkpoints (
     created_at_utc, modified_at_utc, version
 )
 SELECT
-    r.job_id, 70 /* CheckpointKindCode.Reset */, 'sys.reset',
+    r.job_id, 70 /* CheckpointKind.Reset */, 'sys.reset',
     0 /* JobPayloadFormat.None */, r.execution_number,
     now(), now(), 1
 FROM {{schema}}.jobs_state r
 WHERE
     r.job_id = @p_job_id
-    AND r.job_status_code = 50 /* JobStatusCode.Executing */
+    AND r.job_status_code = 50 /* JobStatus.Executing */
     AND r.execution_number = @p_execution_number
     AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET

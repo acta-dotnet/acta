@@ -31,7 +31,7 @@ BEGIN
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = p_execution_number
         AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR SHARE;
@@ -69,7 +69,7 @@ BEGIN
         VALUES (
             p_job_id,
             p_step_name,
-            10 /* StepStatusCode.Pending */,
+            10 /* StepStatus.Pending */,
             0 /* JobPayloadFormat.None */,
             p_execution_number,
             NULL,
@@ -102,15 +102,15 @@ BEGIN
         FOR UPDATE;
     END IF;
 
-    IF v_state = 100 /* StepStatusCode.Succeeded */ THEN
+    IF v_state = 100 /* StepStatus.Succeeded */ THEN
 
         RETURN QUERY SELECT 3 /* StartJobStepOutcomeCode.ReplaySuccess */::SMALLINT, v_version,
             v_rfid, v_result, NULL::VARCHAR, v_started;
-    ELSIF v_state = 200 /* StepStatusCode.Failed */ THEN
+    ELSIF v_state = 200 /* StepStatus.Failed */ THEN
 
         RETURN QUERY SELECT 4 /* StartJobStepOutcomeCode.Failed */::SMALLINT, v_version,
             0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, v_rmsg, v_started;
-    ELSIF v_state = 230 /* StepStatusCode.Interrupted */ THEN
+    ELSIF v_state = 230 /* StepStatus.Interrupted */ THEN
         -- Terminal at-most-once ambiguity from an earlier replay; re-throw consistently, no mutation.
         RETURN QUERY SELECT 5 /* StartJobStepOutcomeCode.Interrupted */::SMALLINT, v_version,
             0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
@@ -120,7 +120,7 @@ BEGIN
         -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
         UPDATE {{schema}}.steps a
         SET
-            step_status_code = 230 /* StepStatusCode.Interrupted */,
+            step_status_code = 230 /* StepStatus.Interrupted */,
             failure_message = 'At-most-once step re-entered before completion; outcome unknown.',
             recorded_execution_number = p_execution_number,
             modified_at_utc = v_now,

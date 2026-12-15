@@ -72,7 +72,7 @@ internal sealed class JobEntity : IEntity<long>
     /// Written at insert, never mutated: what the row is does not depend on the schedules it owns or on its key.
     /// </summary>
     [DbColumn("job_kind_code")]
-    public JobKindCode Kind { get; init; }
+    public JobKind Kind { get; init; }
 
     // ---------- Scope / routing ----------
 
@@ -173,7 +173,7 @@ internal sealed class JobEntity : IEntity<long>
     /// or catalog event is written whatever this column says.
     /// </summary>
     [DbColumn("event_recording_code")]
-    public EventRecordingCode EventRecording { get; init; }
+    public EventRecording EventRecording { get; init; }
 
     // ---------- Audit ----------
 

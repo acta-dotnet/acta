@@ -2,10 +2,10 @@
    and leaving next_attempt_at_utc unchanged. Best-effort: lease expiry and token-CAS keep it safe. */
 UPDATE {{table_ref}}
 SET
-    outbox_status_code = 10 /* OutboxStatusCode.Pending */,
+    outbox_status_code = 10 /* OutboxStatus.Pending */,
     claim_token = NULL,
     claim_until_utc = NULL
 WHERE
     claim_token = @p_claim_token
-    AND outbox_status_code = 20 /* OutboxStatusCode.Claimed */
+    AND outbox_status_code = 20 /* OutboxStatus.Claimed */
     AND job_ref IN (SELECT value::uuid FROM jsonb_array_elements_text(@p_job_refs::jsonb));

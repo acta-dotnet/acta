@@ -36,13 +36,13 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var head = await StepAsync("orders", "a", ct);
         var follower = await StepAsync("orders", "b", ct);
         var last = await StepAsync("orders", "c", ct);
-        await SetStatusAsync(head, JobStatusCode.Succeeded, ct);
+        await SetStatusAsync(head, JobStatus.Succeeded, ct);
         var before = _wakeups.Published.Count;
 
         await PassAsync(ct);
 
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(follower, ct));
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(last, ct));
+        Assert.Equal(JobStatus.Ready, await StatusAsync(follower, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(last, ct));
         var repaired = await ReadSingleEventAsync(follower.JobId, EventCode.JobResumed, ct);
         Assert.Equal(EventReason.LaneRepaired, EventDetail(repaired, "reason"));
         Assert.Null(repaired.Actor);
@@ -70,7 +70,7 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var suspended = await StepAsync("suspended-lane", "a", ct);
         var behindSuspended = await StepAsync("suspended-lane", "b", ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(paused, ct: ct)).Action);
-        await SetStatusAsync(suspended, JobStatusCode.Suspended, ct);
+        await SetStatusAsync(suspended, JobStatus.Suspended, ct);
 
         await PassAsync(ct);
 
@@ -84,7 +84,7 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var ct = TestContext.Current.CancellationToken;
         var head = await StepAsync("orders", "a", ct);
         var follower = await StepAsync("orders", "b", ct);
-        await SetStatusAsync(head, JobStatusCode.Succeeded, ct);
+        await SetStatusAsync(head, JobStatus.Succeeded, ct);
         var otherName = Unique("other");
         var otherId = await new ActaTestSeeder(Db).SeedJobNamespaceAsync(otherName, "test", ct);
 
@@ -115,7 +115,7 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         await JobStateStaging.UpdateAsync(
             Db,
             enqueued.Where((_, i) => i % 2 == 0).Select(head => head.JobId),
-            "job_status_code = 100 /* JobStatusCode.Succeeded */",
+            "job_status_code = 100 /* JobStatus.Succeeded */",
             ct
         );
 
@@ -127,7 +127,7 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         foreach (var chunk in enqueued.Where((_, i) => i % 2 == 1).Select(follower => follower.JobId).Chunk(100))
         {
             List<long> followers = [.. chunk];
-            ready += await Db.From<JobStateEntity>().Where(r => followers.Contains(r.Id) && r.Status == JobStatusCode.Ready).CountAsync(ct);
+            ready += await Db.From<JobStateEntity>().Where(r => followers.Contains(r.Id) && r.Status == JobStatus.Ready).CountAsync(ct);
         }
 
         Assert.Equal(100, ready);
@@ -143,12 +143,12 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
     private async Task AssertUntouchedAsync(EnqueueJobResponse follower, CancellationToken ct)
     {
-        Assert.Equal(JobStatusCode.Blocked, await StatusAsync(follower, ct));
+        Assert.Equal(JobStatus.Blocked, await StatusAsync(follower, ct));
         Assert.Equal(0, await CountReasonAsync(follower.JobId, EventReason.LaneRepaired, ct));
     }
 
     // A hand UPDATE, the way an operator or a bug strands a lane: no settle runs, so nothing promotes.
-    private Task SetStatusAsync(EnqueueJobResponse job, JobStatusCode status, CancellationToken ct) =>
+    private Task SetStatusAsync(EnqueueJobResponse job, JobStatus status, CancellationToken ct) =>
         Db.ExecuteRawAsync(
             $"UPDATE {{schema}}.jobs_state SET job_status_code = {(int)status} WHERE job_id = @p_id",
             ct,
@@ -161,6 +161,6 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             ct
         );
 
-    private async Task<JobStatusCode> StatusAsync(EnqueueJobResponse outcome, CancellationToken ct) =>
+    private async Task<JobStatus> StatusAsync(EnqueueJobResponse outcome, CancellationToken ct) =>
         (await ReadJobAsync(outcome.JobId, ct)).Status;
 }

@@ -56,7 +56,7 @@ internal sealed class ListOutboxSourcesHandler(
         // One read answers the tick summary and the time of the write that stored it, so both come from the same pass.
         var written = await getJobCheckpointValue.ReadAsync(
             JobLookup.ById(slot.JobId),
-            CheckpointKindCode.Variable,
+            CheckpointKind.Variable,
             OutboxTickSummary.VariableName,
             ct
         );

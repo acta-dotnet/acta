@@ -55,7 +55,7 @@ public sealed class ControlBodyStrictnessTests
         Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, pascal.StatusCode);
         Assert.Equal(HttpStatusCode.OK, exact.StatusCode);
-        Assert.Equal(JobPriorityCode.High, Assert.Single(fakes.Jobs.ReprioritizeCalls).Item2);
+        Assert.Equal(JobPriority.High, Assert.Single(fakes.Jobs.ReprioritizeCalls).Item2);
     }
 
     [Fact]

@@ -7,7 +7,7 @@ internal sealed class ReprioritizeJobRequest : IControlRequest
 {
     /// <summary>The priority to give the job.</summary>
     [JsonRequired]
-    public JobPriorityCode Priority { get; init; }
+    public JobPriority Priority { get; init; }
 
     /// <summary>Why the operator made this call, recorded on the event the call writes.</summary>
     public string? ReasonMessage { get; init; }
@@ -18,7 +18,7 @@ internal sealed class ReprioritizeJobRequest : IControlRequest
     /// </summary>
     public long? ExpectedVersion { get; init; }
 
-    public ReprioritizeJobRequest(JobPriorityCode Priority, string? ReasonMessage = null, long? ExpectedVersion = null)
+    public ReprioritizeJobRequest(JobPriority Priority, string? ReasonMessage = null, long? ExpectedVersion = null)
     {
         this.Priority = Priority;
         this.ReasonMessage = ReasonMessage;

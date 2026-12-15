@@ -11,7 +11,7 @@ internal static class PrioritySlotHandler
 }
 
 /// <summary>
-/// Hand-written manifest for a single recurring job that declares <see cref="JobPriorityCode.Critical"/>.
+/// Hand-written manifest for a single recurring job that declares <see cref="JobPriority.Critical"/>.
 /// Isolated from <c>TestJobsManifest</c> so sibling specs that count slots/schedules are unaffected.
 /// </summary>
 public sealed class ScheduledSlotPriorityManifest : IJobManifest
@@ -31,12 +31,12 @@ public sealed class ScheduledSlotPriorityManifest : IJobManifest
                     ResultType: null,
                     InputPayloadFormat: JobPayloadFormat.None,
                     ResultPayloadFormat: null,
-                    Priority: JobPriorityCode.Critical,
+                    Priority: JobPriority.Critical,
                     MaxAttempts: 2,
-                    EventRecording: EventRecordingCode.Audit,
-                    AlertProfile: AlertProfileCode.OnFailure,
-                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    EventRecording: EventRecording.Audit,
+                    AlertProfile: AlertProfile.OnFailure,
+                    FiringFailurePolicy: FiringFailurePolicy.Continue,
+                    ScheduledDelivery: ScheduledDelivery.Permanent,
                     Invoker: static async (_, _, ctx, ct) =>
                     {
                         await PrioritySlotHandler.Run(ctx, ct);
@@ -53,8 +53,8 @@ public sealed class ScheduledSlotPriorityManifest : IJobManifest
                             ScheduleName: ScheduleName,
                             Expression: "PT30S",
                             TimeZoneId: null,
-                            MisfireStrategy: MisfireStrategyCode.Skip,
-                            ExpressionKind: ScheduleExpressionKindCode.Interval,
+                            MisfireStrategy: MisfireStrategy.Skip,
+                            ExpressionKind: ScheduleExpressionKind.Interval,
                             Description: null,
                             Environments: []
                         ),
@@ -91,7 +91,7 @@ public sealed class ScheduledSlotPrioritySpec : ActaRuntimeTestBase<ConformanceF
         var slotId = await SlotIdAsync(ct);
 
         var runtime = await Db.From<JobStateEntity>().Where(r => r.Id == slotId).SingleOrDefaultAsync(ct);
-        Assert.Equal(JobPriorityCode.Critical, runtime!.Priority);
+        Assert.Equal(JobPriority.Critical, runtime!.Priority);
     }
 
     [Fact(DisplayName = "Re-registration after the definition priority changes updates the existing slot jobs_state row")]
@@ -103,17 +103,17 @@ public sealed class ScheduledSlotPrioritySpec : ActaRuntimeTestBase<ConformanceF
 
         var def = await Db.From<DefinitionEntity>().Where(d => d.NamespaceId == ns && d.DefinitionName == JobName).SingleOrDefaultAsync(ct);
         Assert.NotNull(def);
-        Assert.Equal(JobPriorityCode.Critical, def!.PriorityEffective);
+        Assert.Equal(JobPriority.Critical, def!.PriorityEffective);
 
         // A worker redeploy lowers the declared [Job] priority; the effective column recomputes.
         await Db.From<DefinitionEntity>()
             .Where(d => d.Id == def.Id)
-            .UpdateOnlyAsync(() => new DefinitionEntity { Priority = JobPriorityCode.High }, ct);
+            .UpdateOnlyAsync(() => new DefinitionEntity { Priority = JobPriority.High }, ct);
 
         await ReRegisterAsync(ns, def.Id, ct);
 
         var runtime = await Db.From<JobStateEntity>().Where(r => r.Id == slotId).SingleOrDefaultAsync(ct);
-        Assert.Equal(JobPriorityCode.High, runtime!.Priority);
+        Assert.Equal(JobPriority.High, runtime!.Priority);
     }
 
     private Task<long> SlotIdAsync(CancellationToken ct) => ScheduleTestOps.SlotIdAsync(Db, TestNamespace, JobName, ct);
@@ -144,7 +144,7 @@ public sealed class ScheduledSlotPrioritySpec : ActaRuntimeTestBase<ConformanceF
             definitionId,
             slot!.InputFormatId,
             slot.Input is null ? ReadOnlyMemory<byte>.Empty : slot.Input,
-            ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery.Permanent,
             slotSchedules
         );
 

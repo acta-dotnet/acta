@@ -20,45 +20,45 @@ WHERE
     j.definition_id IN (
         SELECT s.definition_id
         FROM temp._retire_definition s
-        WHERE s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+        WHERE s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatus.Retired */
     )
-    AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+    AND j.job_kind_code = 20 /* JobKind.Permanent */
     AND r.job_status_code IN (
-        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */, 30 /* JobStatusCode.Paused */
+        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */
     );
 
 UPDATE {{schema}}.definitions
 SET
-    definition_status_code = 240 /* DefinitionStatusCode.Retired */,
+    definition_status_code = 240 /* DefinitionStatus.Retired */,
     -- Past the namespace's newest stamp (docs/sql-internals.md, "Schedule lock").
     modified_at_utc = MAX({{now}}, COALESCE((SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = (SELECT x.namespace_id FROM {{schema}}.definitions x WHERE x.definition_id = @p_definition_id)), 0) + 1),
     version = version + 1
 WHERE
     definition_id = @p_definition_id
     AND version = @p_version
-    AND definition_status_code <> 240 /* DefinitionStatusCode.Retired */;
+    AND definition_status_code <> 240 /* DefinitionStatus.Retired */;
 
 UPDATE {{schema}}.jobs_state
 SET
-    job_status_code = 40 /* JobStatusCode.Idle */,
+    job_status_code = 40 /* JobStatus.Idle */,
     next_run_at_utc = NULL,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
     job_id IN (SELECT rs.job_id FROM temp._retire_slots rs)
-    AND job_status_code <> 30 /* JobStatusCode.Paused */;
+    AND job_status_code <> 30 /* JobStatus.Paused */;
 
 -- The slot's outstanding firing settles with the retire. A slot holds no schedule's capacity, so no count moves.
 UPDATE {{schema}}.checkpoints
 SET
-    checkpoint_status_code = 220 /* CheckpointStatusCode.Cancelled */,
+    checkpoint_status_code = 220 /* CheckpointStatus.Cancelled */,
     execution_number = NULL,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
-    checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+    checkpoint_kind_code = 60 /* CheckpointKind.Firing */
     AND checkpoint_name = 'sys.firing'
-    AND checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+    AND checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     AND job_id IN (SELECT rs.job_id FROM temp._retire_slots rs);
 
 -- The schedules lose their timing fingerprint, so a build that registers the definition again retimes them from
@@ -71,7 +71,7 @@ SET
 WHERE definition_id IN (
     SELECT s.definition_id
     FROM temp._retire_definition s
-    WHERE s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+    WHERE s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatus.Retired */
 );
 
 UPDATE {{schema}}.schedules_state AS st
@@ -80,7 +80,7 @@ SET
 
     next_evaluation_at_utc = NULL,
 
-    evaluation_status_code = 30 /* ScheduleEvaluationStatusCode.Exhausted */,
+    evaluation_status_code = 30 /* ScheduleEvaluationStatus.Exhausted */,
 
     version = st.version + 1,
     modified_at_utc = {{now}}
@@ -90,7 +90,7 @@ WHERE
     AND s.definition_id IN (
         SELECT d.definition_id
         FROM temp._retire_definition d
-        WHERE d.version = @p_version AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+        WHERE d.version = @p_version AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
     );
 
 INSERT INTO {{schema}}.events (
@@ -108,7 +108,7 @@ SELECT
     7 /* EventCode.DefinitionRetired */,
     {{now}},
     s.namespace_id,
-    3 /* EntityCode.Definition */,
+    3 /* EntityKind.Definition */,
     s.definition_id,
     s.definition_id,
     @p_event_message,
@@ -116,7 +116,7 @@ SELECT
     @p_details_format_id,
     @p_details
 FROM temp._retire_definition s
-WHERE s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatusCode.Retired */;
+WHERE s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatus.Retired */;
 
 SELECT
     CASE
@@ -125,7 +125,7 @@ SELECT
         ELSE 1 /* DefinitionOverrideAction.Applied */
     END AS action,
     CASE
-        WHEN s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatusCode.Retired */ THEN s.version + 1
+        WHEN s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatus.Retired */ THEN s.version + 1
         ELSE s.version
     END AS version,
     s.namespace_id AS namespace_id

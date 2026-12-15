@@ -12,8 +12,8 @@ namespace Acta;
 internal sealed class DeliverableAlert
 {
     public long AlertId { get; init; }
-    public AlertSeverityCode Severity { get; init; }
-    public AlertKindCode Kind { get; init; }
+    public AlertSeverity Severity { get; init; }
+    public AlertKind Kind { get; init; }
     public string Title { get; init; }
     public string Message { get; init; }
     public string? RunbookUrl { get; init; }
@@ -27,8 +27,8 @@ internal sealed class DeliverableAlert
 
     public DeliverableAlert(
         long AlertId,
-        AlertSeverityCode Severity,
-        AlertKindCode Kind,
+        AlertSeverity Severity,
+        AlertKind Kind,
         string Title,
         string Message,
         string? RunbookUrl,

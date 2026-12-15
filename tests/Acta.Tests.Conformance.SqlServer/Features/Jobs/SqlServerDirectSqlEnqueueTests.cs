@@ -25,7 +25,7 @@ public sealed class SqlServerDirectSqlEnqueueTests
 
         Assert.Equal(1, action);
         var read = await ReadAsync(jobId, ct);
-        Assert.Equal((jobRef, (byte)1, JobPriorityCode.Normal), (read.JobRef.Value, read.InputFormatId, read.Priority));
+        Assert.Equal((jobRef, (byte)1, JobPriority.Normal), (read.JobRef.Value, read.InputFormatId, read.Priority));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(jobId, ct));
     }
 
@@ -98,7 +98,7 @@ public sealed class SqlServerDirectSqlEnqueueTests
         );
 
         var read = await ReadAsync(jobId, ct);
-        Assert.Equal((JobPriorityCode.High, trace, lane), (read.Priority, read.CorrelationKey, read.Lane));
+        Assert.Equal((JobPriority.High, trace, lane), (read.Priority, read.CorrelationKey, read.Lane));
     }
 
     [Theory(DisplayName = "@p_next_run_at_utc and @p_delay_seconds hold the job until then")]

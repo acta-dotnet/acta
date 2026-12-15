@@ -12,7 +12,7 @@ public sealed class TriggerScheduleResponse : IScheduleControlResponse
     public ControlAction Action { get; init; }
 
     /// <summary>The schedule's status after the call; null when the schedule was not found.</summary>
-    public ScheduleStatusCode? Status { get; init; }
+    public ScheduleStatus? Status { get; init; }
 
     /// <summary>When the schedule's pause ends, in UTC; null when it is not paused or is paused until resumed.</summary>
     public DateTime? PausedUntilUtc { get; init; }
@@ -28,7 +28,7 @@ public sealed class TriggerScheduleResponse : IScheduleControlResponse
 
     public TriggerScheduleResponse(
         ControlAction Action,
-        ScheduleStatusCode? Status,
+        ScheduleStatus? Status,
         DateTime? PausedUntilUtc,
         DateTime? NextOccurrenceAtUtc,
         long? Version,

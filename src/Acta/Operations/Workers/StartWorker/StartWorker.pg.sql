@@ -25,7 +25,7 @@ w AS (
     SELECT
         ns.namespace_id,
         @p_worker_ref,
-        10 /* WorkerStatusCode.Active */,
+        10 /* WorkerStatus.Active */,
         @p_deployment_version,
         @p_host_name,
         @p_engine_version,
@@ -60,7 +60,7 @@ evt AS (
         now(),
         w.namespace_id,
         w.worker_id,
-        7 /* EntityCode.Worker */,
+        7 /* EntityKind.Worker */,
         w.worker_id
     FROM w
     RETURNING 1

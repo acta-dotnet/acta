@@ -20,8 +20,8 @@ FROM (
     INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
     WHERE
         js.schedule_id = @p_schedule_id
-        AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-        AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
     FOR UPDATE OF js
 ) trigger_schedule_lock;
 
@@ -35,16 +35,16 @@ FROM set_config('acta.trigger_schedule_decision', (
         SELECT
             CASE
                 WHEN t.schedule_id IS NULL THEN 2 /* ControlAction.NotFound */
-                WHEN t.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN 3 /* ControlAction.Rejected */
+                WHEN t.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN 3 /* ControlAction.Rejected */
                 WHEN NOT EXISTS (
                     SELECT 1
                     FROM {{schema}}.namespaces n
                     INNER JOIN {{schema}}.jobs j ON j.namespace_id = n.namespace_id
-                    WHERE j.job_id = @p_job_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+                    WHERE j.job_id = @p_job_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
                 )
                     THEN 3 /* ControlAction.Rejected */
-                WHEN r.job_status_code = 40 /* JobStatusCode.Idle */
-                    AND cp.checkpoint_status_code IS DISTINCT FROM 10 /* CheckpointStatusCode.Pending */
+                WHEN r.job_status_code = 40 /* JobStatus.Idle */
+                    AND cp.checkpoint_status_code IS DISTINCT FROM 10 /* CheckpointStatus.Pending */
                     THEN 1 /* ControlAction.Applied */
                 ELSE 3 /* ControlAction.Rejected */
             END AS action,
@@ -56,19 +56,19 @@ FROM set_config('acta.trigger_schedule_decision', (
             INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
             WHERE
                 js.schedule_id = @p_schedule_id
-                AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-                AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+                AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
         ) t ON true
         LEFT JOIN {{schema}}.jobs_state r ON r.job_id = @p_job_id
         LEFT JOIN {{schema}}.checkpoints cp
-            ON cp.job_id = r.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */ AND cp.checkpoint_name = 'sys.firing'
+            ON cp.job_id = r.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */ AND cp.checkpoint_name = 'sys.firing'
     ) x
 ), true);
 
 UPDATE {{schema}}.jobs_state AS r
 SET
     next_run_at_utc = now(),
-    job_status_code = 10 /* JobStatusCode.Ready */,
+    job_status_code = 10 /* JobStatus.Ready */,
     failure_count = 0,
     modified_at_utc = now(),
     version = r.version + 1
@@ -79,7 +79,7 @@ INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
     value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
 SELECT
-    @p_job_id, 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
+    @p_job_id, 60 /* CheckpointKind.Firing */, 'sys.firing', 10 /* CheckpointStatus.Pending */,
     1 /* JobPayloadFormat.Json */, convert_to(@p_envelope, 'UTF8'), NULL, now(), now(), 0
 FROM json_to_recordset(current_setting('acta.trigger_schedule_decision')::json) AS s (action SMALLINT)
 WHERE s.action = 1 /* ControlAction.Applied */
@@ -100,7 +100,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     42 /* EventCode.ScheduleTriggered */, now(), j.namespace_id,
-    4 /* EntityCode.Job */, j.job_id,
+    4 /* EntityKind.Job */, j.job_id,
     j.definition_id, COALESCE(j.lineage_root_job_id, j.job_id),
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details

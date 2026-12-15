@@ -52,7 +52,7 @@ public sealed partial class ChildNamesByRefSpec : ActaRuntimeTestBase<Conformanc
 
         var checkpoints = await Db.From<CheckpointEntity>().Where(c => treeIds.Contains(c.JobId)).ToListAsync(ct);
         var events = await Db.From<EventEntity>()
-            .Where(e => e.LineageRootJobId == parent.JobId || (e.EntityCode == EntityCode.Job && e.EntityId == parent.JobId))
+            .Where(e => e.LineageRootJobId == parent.JobId || (e.EntityCode == EntityKind.Job && e.EntityId == parent.JobId))
             .ToListAsync(ct);
         var texts = new List<(string Where, string Text)>();
         foreach (var c in checkpoints)
@@ -85,7 +85,7 @@ public sealed partial class ChildNamesByRefSpec : ActaRuntimeTestBase<Conformanc
         Assert.True(strays.Count == 0, "stored texts hold a job id:\n" + string.Join("\n", strays));
 
         // Every child, the unnamed one included, set its latch on the parent under its ref, with no id in the outcome.
-        var latches = checkpoints.Where(c => c.JobId == parent.JobId && c.Kind == CheckpointKindCode.Child).ToList();
+        var latches = checkpoints.Where(c => c.JobId == parent.JobId && c.Kind == CheckpointKind.Child).ToList();
         Assert.Equal(
             tree.Where(j => j.ParentJobId == parent.JobId).Select(j => "sys.child." + j.JobRef.ToString("N")).Order(StringComparer.Ordinal),
             latches.Select(c => c.CheckpointName).Order(StringComparer.Ordinal)
@@ -117,7 +117,7 @@ public sealed partial class ChildNamesByRefSpec : ActaRuntimeTestBase<Conformanc
         var landing = await UnderLatchLockAsync(parent.JobId, name, "complete_executions", () => Runtime.RunOnceAsync(child.Id, ct), ct);
         Assert.Equal(RunOnceStatus.Completed, landing);
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
-        Assert.Equal((name, CheckpointStatusCode.Set), (latch.CheckpointName, latch.Status));
+        Assert.Equal((name, CheckpointStatus.Set), (latch.CheckpointName, latch.Status));
 
         var restart = await UnderLatchLockAsync(
             parent.JobId,
@@ -128,7 +128,7 @@ public sealed partial class ChildNamesByRefSpec : ActaRuntimeTestBase<Conformanc
         );
         Assert.Equal(ControlAction.Applied, restart.Action);
         latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
-        Assert.Equal((name, CheckpointStatusCode.Pending), (latch.CheckpointName, latch.Status));
+        Assert.Equal((name, CheckpointStatus.Pending), (latch.CheckpointName, latch.Status));
     }
 
     // Holds the latch's lock in a transaction of the spec's own until the act waits for it, then lets the act through.

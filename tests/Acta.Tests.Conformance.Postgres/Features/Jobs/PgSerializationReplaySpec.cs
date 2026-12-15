@@ -44,7 +44,7 @@ public sealed class PgSerializationReplaySpec : ActaRuntimeTestBase<PgConformanc
         Assert.Equal(ControlAction.Applied, (await ReprioritizeBehindACommittedWriteAsync(host, job, ct)).Action);
 
         var after = await ReadJobAsync(job.JobId, ct);
-        Assert.Equal(JobPriorityCode.Critical, after.Priority);
+        Assert.Equal(JobPriority.Critical, after.Priority);
         Assert.Equal(before.Version + 1, after.Version);
         Assert.Equal(1, await CountEventsAsync(job.JobId, EventCode.JobReprioritized, ct));
     }
@@ -93,7 +93,7 @@ public sealed class PgSerializationReplaySpec : ActaRuntimeTestBase<PgConformanc
             Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
         }
 
-        var reprioritized = host.GetRequiredService<IJobs>().ReprioritizeAsync(job, JobPriorityCode.Critical, ct: ct);
+        var reprioritized = host.GetRequiredService<IJobs>().ReprioritizeAsync(job, JobPriority.Critical, ct: ct);
         await LockWaitProbe.WaitAsync(Db, "reprioritize_job_lock", LockWait.Row, reprioritized, write, ct);
         await write.CommitAsync(ct);
         return await reprioritized;

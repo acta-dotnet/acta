@@ -20,19 +20,19 @@ public sealed class PreviewCalendarSpec : ActaStorageTestBase<ConformanceFixture
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
         var mornings = """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday"],"windows":[["08:00","12:00"]]}]}""";
         Assert.Equal(
             ControlAction.Applied,
-            (await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, mornings, 1, ct: ct)).Action
+            (await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, mornings, 1, ct: ct)).Action
         );
         var from = new DateTime(2027, 1, 4, 0, 0, 0, DateTimeKind.Utc);
 
         var preview = await Calendars.PreviewAsync(calendar, 2, from, 3, ct: ct);
 
         Assert.NotNull(preview);
-        Assert.Equal((CalendarRoleCode.Availability, 2, 1), (preview.Role, preview.Version, preview.CurrentVersion));
+        Assert.Equal((CalendarRole.Availability, 2, 1), (preview.Role, preview.Version, preview.CurrentVersion));
         Assert.Equal(3, preview.Windows.Count);
         Assert.Equal(new DateTime(2027, 1, 4, 8, 0, 0, DateTimeKind.Utc), preview.Windows[0].StartUtc);
         Assert.Equal(new DateTime(2027, 1, 11, 8, 0, 0, DateTimeKind.Utc), preview.Windows[1].StartUtc);
@@ -52,7 +52,7 @@ public sealed class PreviewCalendarSpec : ActaStorageTestBase<ConformanceFixture
             """{"kind":"weekly-availability","timeZone":"UTC","weekly":[{"days":["Monday"],"windows":[["09:00","17:00"]]}],"excludedRanges":[{"from":"2000-01-01","to":"2100-01-01"}]}""";
         Assert.Equal(
             ControlAction.Applied,
-            (await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, closed, 0, ct: ct)).Action
+            (await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, closed, 0, ct: ct)).Action
         );
 
         var ex = await Assert.ThrowsAsync<ScheduleEvaluationException>(async () => await Calendars.PreviewAsync(calendar, 1, ct: ct));

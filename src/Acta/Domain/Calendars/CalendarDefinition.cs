@@ -27,16 +27,16 @@ internal static partial class CalendarDefinition
     internal static readonly string[] OccurrenceKinds = ["explicit-instants", "daily-local-time", "business-day", "at-opening", "union"];
 
     /// <summary>Compiles <paramref name="json"/> for <paramref name="role"/>, or throws <see cref="CalendarDefinitionException"/> listing every problem.</summary>
-    public static CompiledCalendar Compile(CalendarRoleCode role, string json)
+    public static CompiledCalendar Compile(CalendarRole role, string json)
     {
         ArgumentNullException.ThrowIfNull(json);
         return Compile(role, Encoding.UTF8.GetBytes(json));
     }
 
     /// <summary>The same compile over the definition as a row stores it, so a reader never decodes it only to encode it again.</summary>
-    public static CompiledCalendar Compile(CalendarRoleCode role, ReadOnlyMemory<byte> utf8)
+    public static CompiledCalendar Compile(CalendarRole role, ReadOnlyMemory<byte> utf8)
     {
-        if (role is not (CalendarRoleCode.Occurrence or CalendarRoleCode.Availability))
+        if (role is not (CalendarRole.Occurrence or CalendarRole.Availability))
         {
             throw new ArgumentOutOfRangeException(nameof(role), role, "A calendar is an occurrence source or an availability calendar.");
         }
@@ -85,7 +85,7 @@ internal static partial class CalendarDefinition
             }
 
             var reader = new DefinitionReader();
-            var compiled = role == CalendarRoleCode.Availability ? reader.Availability(root, "$") : (object?)reader.Occurrence(root, "$");
+            var compiled = role == CalendarRole.Availability ? reader.Availability(root, "$") : (object?)reader.Occurrence(root, "$");
             if (reader.Problems.Count > 0)
             {
                 throw new CalendarDefinitionException(reader.Problems);

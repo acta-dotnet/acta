@@ -60,8 +60,8 @@ public sealed class GetScheduleHorizonSpec : ActaStorageTestBase<ConformanceFixt
             DefinitionId: defId,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
-            Schedules: [new SlotSchedule("only", Cron5, null, MisfireStrategyCode.Skip, ScheduleExpressionKindCode.Cron, null, cursor)]
+            ScheduledDelivery: ScheduledDelivery.Permanent,
+            Schedules: [new SlotSchedule("only", Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor)]
         );
         await ScheduleTestOps.RegisterAsync(Services, [definition], ct);
     }
@@ -77,12 +77,12 @@ public sealed class GetScheduleHorizonSpec : ActaStorageTestBase<ConformanceFixt
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

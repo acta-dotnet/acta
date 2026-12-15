@@ -11,7 +11,7 @@ public sealed class ListJobStepsItem
     public string Name { get; init; }
 
     /// <summary>The step's status.</summary>
-    public StepStatusCode Status { get; init; }
+    public StepStatus Status { get; init; }
 
     /// <summary>Why an at-most-once step ended failed or interrupted; null for every other step.</summary>
     public string? FailureMessage { get; init; }
@@ -33,7 +33,7 @@ public sealed class ListJobStepsItem
 
     public ListJobStepsItem(
         string Name,
-        StepStatusCode Status,
+        StepStatus Status,
         string? FailureMessage,
         DateTime CreatedAtUtc,
         DateTime ModifiedAtUtc,

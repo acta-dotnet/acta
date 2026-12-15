@@ -16,7 +16,7 @@ public sealed class GetJobResponse
     public JobRef JobRef { get; init; }
 
     /// <summary>Whether the job is an ordinary job or a scheduled definition's permanent job.</summary>
-    public JobKindCode Kind { get; init; }
+    public JobKind Kind { get; init; }
 
     /// <summary>The namespace of the job's definition.</summary>
     public string JobNamespace { get; init; }
@@ -71,10 +71,10 @@ public sealed class GetJobResponse
     public long? ResultByteLength { get; init; }
 
     /// <summary>The job's status.</summary>
-    public JobStatusCode Status { get; init; }
+    public JobStatus Status { get; init; }
 
     /// <summary>The job's priority.</summary>
-    public JobPriorityCode Priority { get; init; }
+    public JobPriority Priority { get; init; }
 
     /// <summary>The lane the job runs in, or null; a lane runs one job at a time, in enqueue order.</summary>
     public string? Lane { get; init; }
@@ -123,7 +123,7 @@ public sealed class GetJobResponse
     public GetJobResponse(
         long JobId,
         JobRef JobRef,
-        JobKindCode Kind,
+        JobKind Kind,
         string JobNamespace,
         int DefinitionId,
         string JobName,
@@ -140,8 +140,8 @@ public sealed class GetJobResponse
         long? InputByteLength,
         byte ResultFormatId,
         long? ResultByteLength,
-        JobStatusCode Status,
-        JobPriorityCode Priority,
+        JobStatus Status,
+        JobPriority Priority,
         string? Lane,
         long? BlockedBehindJobId,
         JobRef? BlockedBehindJobRef,

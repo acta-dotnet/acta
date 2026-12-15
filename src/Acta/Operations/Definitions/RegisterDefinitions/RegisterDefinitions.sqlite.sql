@@ -38,7 +38,7 @@ INSERT INTO {{schema}}.definitions (
 SELECT
     @p_namespace_id,
     json_extract(d.value, '$.definition_name'),
-    10 /* DefinitionStatusCode.Active */,
+    10 /* DefinitionStatus.Active */,
     json_extract(d.value, '$.input_type_name'),
     json_extract(d.value, '$.result_type_name'),
     json_extract(d.value, '$.input_format_id'),
@@ -78,7 +78,7 @@ SELECT
 FROM json_each(@p_definitions) d
 WHERE true
 ON CONFLICT (namespace_id, definition_name) DO UPDATE SET
-    definition_status_code = 10 /* DefinitionStatusCode.Active */,
+    definition_status_code = 10 /* DefinitionStatus.Active */,
     input_type_name = excluded.input_type_name,
     result_type_name = excluded.result_type_name,
     input_format_id = excluded.input_format_id,
@@ -116,7 +116,7 @@ ON CONFLICT (namespace_id, definition_name) DO UPDATE SET
 -- An unchanged Active row is left as it is: version and modified_at_utc stay, so no operator CAS fails and no worker
 -- reloads.
 WHERE
-    {{schema}}.definitions.definition_status_code <> 10 /* DefinitionStatusCode.Active */
+    {{schema}}.definitions.definition_status_code <> 10 /* DefinitionStatus.Active */
     OR {{schema}}.definitions.definition_hash IS NOT excluded.definition_hash;
 
 -- CROSS JOIN keeps the batch the outer loop, one index seek per name: a plain join lets the planner walk the

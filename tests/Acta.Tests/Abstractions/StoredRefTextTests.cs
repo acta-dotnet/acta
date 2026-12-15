@@ -38,8 +38,8 @@ public class StoredRefTextTests
     {
         var late = new JobRef(Guid.CreateVersion7(), "eu");
         var group = new ChildGroupException([
-            JobOutcome.Landed(7, Addressed, JobStatusCode.Failed),
-            JobOutcome.Expired(8, late, JobStatusCode.Cancelled),
+            JobOutcome.Landed(7, Addressed, JobStatus.Failed),
+            JobOutcome.Expired(8, late, JobStatus.Cancelled),
         ]);
 
         Assert.Equal($"2 child job(s) did not succeed: {Addressed.Bare}:Failed, {late.Bare}:TimedOut.", group.Message);
@@ -48,10 +48,10 @@ public class StoredRefTextTests
     [Fact]
     public void A_wait_exception_prints_the_bare_ref_and_keeps_the_address()
     {
-        var failed = new JobFailedException(7, Addressed, JobStatusCode.Failed);
+        var failed = new JobFailedException(7, Addressed, JobStatus.Failed);
         var timedOut = new JobWaitTimeoutException(7, Addressed);
         var missing = new JobResultMissingException(7, Addressed);
-        var group = new ChildGroupException([JobOutcome.Landed(7, Addressed, JobStatusCode.Failed)]);
+        var group = new ChildGroupException([JobOutcome.Landed(7, Addressed, JobStatus.Failed)]);
 
         Assert.Equal((Addressed, Addressed, Addressed), (failed.JobRef, timedOut.JobRef, missing.JobRef));
         Assert.All(new[] { failed.Message, timedOut.Message, missing.Message, group.Message }, message =>

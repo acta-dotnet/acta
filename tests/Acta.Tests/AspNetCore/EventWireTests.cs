@@ -22,7 +22,7 @@ public sealed class EventWireTests
         EventCode: EventCode.DefinitionOverridesUpdated,
         CreatedAtUtc: new DateTime(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc),
         JobNamespace: "billing",
-        Entity: EntityCode.Definition,
+        Entity: EntityKind.Definition,
         EntityId: EntityId,
         Subject: "billing/send-invoice",
         JobName: "send-invoice",
@@ -108,7 +108,7 @@ public sealed class EventWireTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(
-            (EntityCode.Definition, (long?)EntityId),
+            (EntityKind.Definition, (long?)EntityId),
             (fakes.Ledger.LastEventsQuery!.Entity, fakes.Ledger.LastEventsQuery.EntityId)
         );
     }

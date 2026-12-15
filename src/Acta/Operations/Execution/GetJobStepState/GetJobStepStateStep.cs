@@ -4,11 +4,11 @@ namespace Acta;
 internal sealed class GetJobStepStateStep
 {
     public readonly string StepName;
-    public readonly StepStatusCode Status;
+    public readonly StepStatus Status;
     public readonly byte ResultFormatId;
     public readonly byte[]? Result;
 
-    public GetJobStepStateStep(string StepName, StepStatusCode Status, byte ResultFormatId, byte[]? Result)
+    public GetJobStepStateStep(string StepName, StepStatus Status, byte ResultFormatId, byte[]? Result)
     {
         this.StepName = StepName;
         this.Status = Status;

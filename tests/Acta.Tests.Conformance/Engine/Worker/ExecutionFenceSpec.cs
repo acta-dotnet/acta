@@ -103,7 +103,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         await AssertFencedOutAsync(old, () => old.Ctx.SetProgressAsync(99), ct);
 
         await current.Ctx.SetProgressAsync(6);
-        var progress = await CheckpointAccess.GetAsync(Execution, current.Fence, CheckpointKindCode.Progress, "sys.progress", ct);
+        var progress = await CheckpointAccess.GetAsync(Execution, current.Fence, CheckpointKind.Progress, "sys.progress", ct);
         Assert.NotNull(progress);
         Assert.Equal("6", Encoding.UTF8.GetString(progress.Value));
         await AssertCompletionAcceptedAsync(current, ct);
@@ -148,11 +148,11 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
             ct
         );
         Assert.False(bodyRan);
-        Assert.Equal(StepStatusCode.Pending, (await ReadStepAsync(current.Claim.JobId, "charge", ct)).Status);
+        Assert.Equal(StepStatus.Pending, (await ReadStepAsync(current.Claim.JobId, "charge", ct)).Status);
 
         release.TrySetResult();
         Assert.Equal(42, await running.WaitAsync(SpecWaits.Gate, ct));
-        Assert.Equal(StepStatusCode.Succeeded, (await ReadStepAsync(current.Claim.JobId, "charge", ct)).Status);
+        Assert.Equal(StepStatus.Succeeded, (await ReadStepAsync(current.Claim.JobId, "charge", ct)).Status);
         await AssertCompletionAcceptedAsync(current, ct);
     }
 
@@ -193,7 +193,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         Assert.Equal(7, await current.Ctx.RunStepAsync("ship", step => Task.FromResult(7)));
         var step = await ReadStepAsync(current.Claim.JobId, "ship", ct);
-        Assert.Equal(StepStatusCode.Succeeded, step.Status);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
         await AssertCompletionAcceptedAsync(current, ct);
     }
 
@@ -270,7 +270,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
             Services.GetRequiredService<JobsOperations>().CancelTreeAsync(child.JobId, WaitTimedOut, old.Fence, ct)
         );
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadStateAsync(child.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadStateAsync(child.JobId, ct)).Status);
         Assert.Equal(parentBefore, await DurableStateAsync(current.Claim.JobId, ct));
     }
 
@@ -292,9 +292,9 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         await Services.GetRequiredService<JobsOperations>().CancelTreeAsync(child.JobId, WaitTimedOut, attempt.Fence, ct);
 
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadStateAsync(child.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadStateAsync(grandchild.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Executing, (await ReadStateAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadStateAsync(child.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadStateAsync(grandchild.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Executing, (await ReadStateAsync(parent.JobId, ct)).Status);
     }
 
     [Theory(DisplayName = "A superseded child start creates no child, so the current attempt's child is its own")]
@@ -380,7 +380,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Null(await ExecutionFenceProbe.Wrote(jobId, 2).WaitAsync(SpecWaits.Gate, ct));
         Assert.Equal(RunOnceStatus.Completed, await next.WaitAsync(SpecWaits.Gate, ct));
         var settled = await ReadStateAsync(jobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, settled.Status);
+        Assert.Equal(JobStatus.Succeeded, settled.Status);
         Assert.Equal(0, settled.FailureCount);
         Assert.Equal("\"attempt-2\"", await ReceiptAsync(jobId, ct));
     }
@@ -401,7 +401,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
             await Execution.ClaimJobAsync(Runtime.RegisteredNamespaceIds[TestNamespace], otherWorker, LeaseTtlSeconds, enqueued, ct)
         );
         var current = new ExecutionFence(jobId, claimed.ExecutionNumber, otherWorker);
-        await CheckpointAccess.SetAsync(Execution, current, CheckpointKindCode.Variable, Receipt, JobPayload.Json("current"), ct);
+        await CheckpointAccess.SetAsync(Execution, current, CheckpointKind.Variable, Receipt, JobPayload.Json("current"), ct);
 
         ExecutionFenceProbe.Release(jobId, 1);
         Assert.IsType<ExecutionFencedException>(await ExecutionFenceProbe.Wrote(jobId, 1).WaitAsync(SpecWaits.Gate, ct));
@@ -414,7 +414,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
             (await Execution.CompleteAsync(otherWorker, CompletionTestOps.Landing(claimed), ct)).Action
         );
         var settled = await ReadStateAsync(jobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, settled.Status);
+        Assert.Equal(JobStatus.Succeeded, settled.Status);
         Assert.Equal(0, settled.FailureCount);
     }
 
@@ -473,13 +473,13 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
     {
         var landed = await Execution.CompleteAsync(current.WorkerId, CompletionTestOps.Landing(current.Claim), ct);
         Assert.Equal(CompleteExecutionsAction.Completed, landed.Action);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadStateAsync(current.Claim.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadStateAsync(current.Claim.JobId, ct)).Status);
     }
 
     // Execution 1's events, which the operator cancel writes when it takes the job from that attempt.
     private async Task<long[]> FirstAttemptEventIdsAsync(long jobId, CancellationToken ct) =>
         [
-            .. (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct))
+            .. (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct))
                 .Where(e => e.ExecutionNumber == 1)
                 .Select(e => e.Id)
                 .Order(),
@@ -491,7 +491,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
     {
         Assert.Equal(cancelled, await FirstAttemptEventIdsAsync(jobId, ct));
         var state = await ReadStateAsync(jobId, ct);
-        Assert.Equal(JobStatusCode.Executing, state.Status);
+        Assert.Equal(JobStatus.Executing, state.Status);
         Assert.Equal(2, state.ExecutionNumber);
         Assert.Equal(0, state.FailureCount);
     }
@@ -501,7 +501,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
     private async Task<IReadOnlyList<EventEntity>> NotesAsync(long jobId, CancellationToken ct) =>
         await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId && e.EventCode == EventCode.JobNoteRecorded)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId && e.EventCode == EventCode.JobNoteRecorded)
             .ToListAsync(ct);
 
     private async Task<JobStateEntity> ReadStateAsync(long jobId, CancellationToken ct) =>
@@ -512,7 +512,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
     private async Task<string?> ReceiptAsync(long jobId, CancellationToken ct)
     {
-        var row = await CheckpointAccess.GetAsync(Execution, new ExecutionFence(jobId, 0, 0), CheckpointKindCode.Variable, Receipt, ct);
+        var row = await CheckpointAccess.GetAsync(Execution, new ExecutionFence(jobId, 0, 0), CheckpointKind.Variable, Receipt, ct);
         return row is null ? null : Encoding.UTF8.GetString(row.Value);
     }
 }

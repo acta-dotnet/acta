@@ -32,7 +32,7 @@ internal sealed partial class RuntimeJobContext
 
     private protected override Task ReleaseLockCoreAsync(string key, Guid holdToken, CancellationToken ct)
     {
-        var token = new LockToken(LockKindCode.Lock, LockKey(key), 0, holdToken);
+        var token = new LockToken(LockKind.Lock, LockKey(key), 0, holdToken);
         // Untrack before the store release so a heartbeat tick racing this release sees Holds()==false
         // and does not mistake the normal release for a steal.
         inFlightJob?.UntrackLock(token);

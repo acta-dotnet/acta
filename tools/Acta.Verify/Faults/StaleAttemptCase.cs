@@ -38,7 +38,7 @@ internal static class StaleAttemptCase
             using var replacement = OwnedWorker.Start(state, effects);
             await replacement.ReadyAsync(ct);
             await FaultCaseRunner.WaitAsync(
-                async () => (await jobs.GetAsync(root, ct)) is { Status: JobStatusCode.Succeeded, ExecutionNumber: > 1 },
+                async () => (await jobs.GetAsync(root, ct)) is { Status: JobStatus.Succeeded, ExecutionNumber: > 1 },
                 plan.Deadline(1, original.Settings!.LeaseSeconds, state.DrainRate),
                 ct
             );

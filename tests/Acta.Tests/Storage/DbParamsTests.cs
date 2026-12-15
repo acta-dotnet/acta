@@ -11,7 +11,7 @@ public class DbParamsTests
     [Fact]
     public void For_column_uses_generated_parameter_name()
     {
-        var p = DbParams.For(ActaSchema.JobState.JobStatusCode, JobStatusCode.Ready);
+        var p = DbParams.For(ActaSchema.JobState.JobStatusCode, JobStatus.Ready);
 
         Assert.Equal("p_job_status_code", p.Name);
     }
@@ -28,8 +28,8 @@ public class DbParamsTests
     [Fact]
     public void For_coded_column_uses_the_enums_physical_width()
     {
-        var byteBacked = DbParams.For(ActaSchema.JobState.JobStatusCode, JobStatusCode.Executing);
-        var priority = DbParams.For(ActaSchema.JobState.JobPriorityCode, JobPriorityCode.Normal);
+        var byteBacked = DbParams.For(ActaSchema.JobState.JobStatusCode, JobStatus.Executing);
+        var priority = DbParams.For(ActaSchema.JobState.JobPriorityCode, JobPriority.Normal);
 
         Assert.Equal(DbKind.Byte, byteBacked.Kind);
         Assert.Equal(DbKind.Byte, priority.Kind);
@@ -73,14 +73,14 @@ public class DbParamsTests
     [Fact]
     public void Coerce_byte_backed_enum_returns_byte()
     {
-        var p = new DbParameterSpec("p_x", JobStatusCode.Executing, DbKind.Byte);
+        var p = new DbParameterSpec("p_x", JobStatus.Executing, DbKind.Byte);
         Assert.IsType<byte>(DbParams.Coerce(p));
     }
 
     [Fact]
     public void Coerce_short_backed_enum_returns_short()
     {
-        var p = new DbParameterSpec("p_x", JobPriorityCode.Normal, DbKind.Int16);
+        var p = new DbParameterSpec("p_x", JobPriority.Normal, DbKind.Int16);
         Assert.IsType<short>(DbParams.Coerce(p));
     }
 

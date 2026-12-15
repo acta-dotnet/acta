@@ -8,7 +8,7 @@ internal sealed class AccessJobCheckpointCommand
 {
     public readonly AccessJobCheckpointAction Action;
     public readonly ExecutionFence Fence;
-    public readonly CheckpointKindCode Kind;
+    public readonly CheckpointKind Kind;
     public readonly string Name;
     public readonly byte ValueFormatId;
     public readonly byte[]? Value;
@@ -16,7 +16,7 @@ internal sealed class AccessJobCheckpointCommand
     public AccessJobCheckpointCommand(
         AccessJobCheckpointAction Action,
         ExecutionFence Fence,
-        CheckpointKindCode Kind,
+        CheckpointKind Kind,
         string Name,
         byte ValueFormatId,
         byte[]? Value

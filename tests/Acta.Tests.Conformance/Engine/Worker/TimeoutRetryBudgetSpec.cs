@@ -32,14 +32,14 @@ public sealed class TimeoutRetryBudgetSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var after1 = await Jobs.GetAsync(enqueued, ct);
         Assert.NotNull(after1);
-        Assert.Equal(JobStatusCode.Ready, after1!.Status);
+        Assert.Equal(JobStatus.Ready, after1!.Status);
         Assert.Equal(1, after1.FailureCount);
         Assert.NotNull(after1.NextRunAtUtc);
 
         var events1 = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
         var failed1 = Assert.Single(events1, e => e.EventCode == EventCode.JobExecutionFailed);
         Assert.Equal(EventReason.ExecutionTimeout, failed1.Reason);
-        Assert.Equal(JobStatusCode.Ready.Code, failed1.To);
+        Assert.Equal(JobStatus.Ready.Code, failed1.To);
 
         // Attempt 2: claim+run again (zero backoff, so the job is immediately claimable).
         // Budget exhausted (2 >= MaxAttempts=2): job lands terminal Failed, failure_count 1→2.
@@ -47,7 +47,7 @@ public sealed class TimeoutRetryBudgetSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var after2 = await Jobs.GetAsync(enqueued, ct);
         Assert.NotNull(after2);
-        Assert.Equal(JobStatusCode.Failed, after2!.Status);
+        Assert.Equal(JobStatus.Failed, after2!.Status);
         Assert.Equal(2, after2.FailureCount);
 
         var events2 = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);

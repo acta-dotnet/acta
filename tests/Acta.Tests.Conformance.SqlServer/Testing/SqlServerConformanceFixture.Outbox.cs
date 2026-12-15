@@ -198,7 +198,7 @@ public sealed partial class SqlServerConformanceFixture
         await c.OpenAsync();
         await using var cmd = c.CreateCommand();
         cmd.CommandText =
-            $"UPDATE {Schema}.{table} SET next_attempt_at_utc = DATEADD(hour, -1, SYSUTCDATETIME()) WHERE outbox_status_code = 10 /* OutboxStatusCode.Pending */;";
+            $"UPDATE {Schema}.{table} SET next_attempt_at_utc = DATEADD(hour, -1, SYSUTCDATETIME()) WHERE outbox_status_code = 10 /* OutboxStatus.Pending */;";
         await cmd.ExecuteNonQueryAsync();
     }
 

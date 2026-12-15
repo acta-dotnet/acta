@@ -43,7 +43,7 @@ public sealed class EnqueueJobNamespaceSpec : ActaRuntimeTestBase<ConformanceFix
         return await Db.From<JobEntity>().Where(j => j.NamespaceId == namespaceId).CountAsync(ct);
     }
 
-    private Task SetNamespaceStatusAsync(NamespaceStatusCode status, CancellationToken ct)
+    private Task SetNamespaceStatusAsync(NamespaceStatus status, CancellationToken ct)
     {
         var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
         return Db.ExecuteRawAsync(
@@ -59,7 +59,7 @@ public sealed class EnqueueJobNamespaceSpec : ActaRuntimeTestBase<ConformanceFix
     {
         var ct = TestContext.Current.CancellationToken;
         var (db, dialect) = Store();
-        await SetNamespaceStatusAsync(NamespaceStatusCode.Suspended, ct);
+        await SetNamespaceStatusAsync(NamespaceStatus.Suspended, ct);
         var before = await CountJobsAsync(ct);
 
         await Assert.ThrowsAnyAsync<Exception>(() => EnqueueTestOps.EnqueueJobsAsync(Services, [Row()], ct));
@@ -72,7 +72,7 @@ public sealed class EnqueueJobNamespaceSpec : ActaRuntimeTestBase<ConformanceFix
     {
         var ct = TestContext.Current.CancellationToken;
         var (db, dialect) = Store();
-        await SetNamespaceStatusAsync(NamespaceStatusCode.Suspended, ct);
+        await SetNamespaceStatusAsync(NamespaceStatus.Suspended, ct);
         var before = await CountJobsAsync(ct);
 
         await Assert.ThrowsAnyAsync<Exception>(() => EnqueueTestOps.EnqueueJobAsync(Services, Row(), ct));
@@ -85,10 +85,10 @@ public sealed class EnqueueJobNamespaceSpec : ActaRuntimeTestBase<ConformanceFix
     {
         var ct = TestContext.Current.CancellationToken;
         var (db, dialect) = Store();
-        await SetNamespaceStatusAsync(NamespaceStatusCode.Suspended, ct);
+        await SetNamespaceStatusAsync(NamespaceStatus.Suspended, ct);
         await Assert.ThrowsAnyAsync<Exception>(() => EnqueueTestOps.EnqueueJobsAsync(Services, [Row()], ct));
 
-        await SetNamespaceStatusAsync(NamespaceStatusCode.Active, ct);
+        await SetNamespaceStatusAsync(NamespaceStatus.Active, ct);
         var result = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row()], ct)).Jobs;
         var job = await ReadJobAsync(result[0].JobId, ct);
 
@@ -128,7 +128,7 @@ public sealed class EnqueueJobNamespaceSpec : ActaRuntimeTestBase<ConformanceFix
             ct
         );
         await LockWaitProbe.WaitAsync(Db, "enqueue_jobs", LockWait.Row, batch, blocker, ct);
-        await SetNamespaceStatusAsync(NamespaceStatusCode.Suspended, ct);
+        await SetNamespaceStatusAsync(NamespaceStatus.Suspended, ct);
         await blocker.RollbackAsync(ct);
 
         // Staging drops no row whose namespace changed since the gate, so the batch is all or nothing.

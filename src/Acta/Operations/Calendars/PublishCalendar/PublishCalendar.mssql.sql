@@ -49,11 +49,11 @@ BEGIN TRY
     DECLARE @candidate_id INT = (
         SELECT c.calendar_id FROM {{schema}}.calendars c WITH (UPDLOCK, HOLDLOCK)
         WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name AND c.version = @p_candidate_version
-          AND c.calendar_status_code = 10 /* CalendarStatusCode.Draft */);
+          AND c.calendar_status_code = 10 /* CalendarStatus.Draft */);
     DECLARE @current_id INT = (
         SELECT c.calendar_id FROM {{schema}}.calendars c WITH (UPDLOCK, HOLDLOCK)
         WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name
-          AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */);
+          AND c.calendar_status_code = 20 /* CalendarStatus.Published */);
     DECLARE @current_version INT = (SELECT c.version FROM {{schema}}.calendars c WHERE c.calendar_id = @current_id);
 
     DECLARE @valid BIT = 0;
@@ -76,10 +76,10 @@ BEGIN TRY
                 @p_namespace_id <> 1 /* NameSyntax.SystemNamespaceId */
                 AND d.namespace_id = @p_namespace_id
                 AND (
-                    (s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */ AND s.expression = @p_calendar_name)
+                    (s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */ AND s.expression = @p_calendar_name)
                     OR s.availability_calendar_name = @p_calendar_name
                 )
-                AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
                 AND s.schedule_id NOT IN (SELECT r.schedule_id FROM @rows r))
         AND NOT EXISTS (
             SELECT 1
@@ -88,21 +88,21 @@ BEGIN TRY
             WHERE
                 @p_namespace_id = 1 /* NameSyntax.SystemNamespaceId */
                 AND (
-                    (s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */ AND s.expression = @p_calendar_name)
+                    (s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */ AND s.expression = @p_calendar_name)
                     OR s.availability_calendar_name = @p_calendar_name
                 )
-                AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
                 AND s.schedule_id NOT IN (SELECT r.schedule_id FROM @rows r))
         SET @valid = 1;
 
     IF @valid = 1
     BEGIN
         UPDATE {{schema}}.calendars
-        SET calendar_status_code = 150 /* CalendarStatusCode.Superseded */, modified_at_utc = @now
+        SET calendar_status_code = 150 /* CalendarStatus.Superseded */, modified_at_utc = @now
         WHERE calendar_id = @current_id;
 
         UPDATE {{schema}}.calendars
-        SET calendar_status_code = 20 /* CalendarStatusCode.Published */, published_at_utc = @now, modified_at_utc = @now
+        SET calendar_status_code = 20 /* CalendarStatus.Published */, published_at_utc = @now, modified_at_utc = @now
         WHERE calendar_id = @candidate_id;
 
         -- The retime events are written before the cursor moves, as registration does, from the rows the plan carries.
@@ -116,7 +116,7 @@ BEGIN TRY
         )
         SELECT
             e.event_code, @now, s.namespace_id,
-            CASE WHEN s.job_id IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END,
+            CASE WHEN s.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
             COALESCE(s.job_id, s.definition_id),
             s.definition_id, COALESCE(j.tenant_id, s.tenant_id), COALESCE(j.lineage_root_job_id, j.job_id),
             jr.execution_number,
@@ -133,7 +133,7 @@ BEGIN TRY
         ) e
         WHERE
             e.details IS NOT NULL
-            AND COALESCE(j.event_recording_code, d.event_recording_code_effective) = 20 /* EventRecordingCode.Audit */
+            AND COALESCE(j.event_recording_code, d.event_recording_code_effective) = 20 /* EventRecording.Audit */
         ORDER BY r.schedule_id, e.ord;
 
         UPDATE s
@@ -149,9 +149,9 @@ BEGIN TRY
         SET
             next_occurrence_at_utc = r.next_occurrence_at_utc,
             next_evaluation_at_utc = CASE
-                WHEN s.schedule_status_code = 30 /* ScheduleStatusCode.Paused */ THEN s.paused_until_utc
+                WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc
                 ELSE r.next_occurrence_at_utc END,
-            evaluation_status_code = CASE WHEN r.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatusCode.Exhausted */ ELSE 10 /* ScheduleEvaluationStatusCode.Scheduled */ END,
+            evaluation_status_code = CASE WHEN r.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
             version = st.version + 1,
             modified_at_utc = @now
         FROM {{schema}}.schedules_state st WITH (FORCESEEK)
@@ -166,7 +166,7 @@ BEGIN TRY
         )
         VALUES (
             5 /* EventCode.CalendarPublished */, @now, @p_namespace_id,
-            2 /* EntityCode.Calendar */, @candidate_id,
+            2 /* EntityKind.Calendar */, @candidate_id,
             @p_event_message, @p_actor, @p_details_format_id, @p_details
         );
     END

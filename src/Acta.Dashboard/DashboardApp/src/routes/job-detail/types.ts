@@ -44,7 +44,7 @@ export interface JobWait {
   childName?: string | null;
 }
 
-// One step; status is the kebab StepStatusCode.
+// One step; status is the kebab StepStatus.
 export interface JobStep {
   name: string;
   status: string;

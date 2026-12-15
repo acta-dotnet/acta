@@ -10,7 +10,7 @@ internal interface IClaimColumns
 
     JobRef? JobRef { get; }
 
-    JobKindCode? JobKindCode { get; }
+    JobKind? JobKindCode { get; }
 
     int? DefinitionId { get; }
 
@@ -26,11 +26,11 @@ internal interface IClaimColumns
 
     byte[]? Input { get; }
 
-    EventRecordingCode? EventRecordingCode { get; }
+    EventRecording? EventRecordingCode { get; }
 
     long? LaneId { get; }
 
-    JobPriorityCode? JobPriorityCode { get; }
+    JobPriority? JobPriorityCode { get; }
 
     DateTime? NextRunAtUtc { get; }
 

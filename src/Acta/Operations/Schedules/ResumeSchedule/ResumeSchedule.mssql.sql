@@ -38,13 +38,13 @@ BEGIN TRY
     -- A resume of a schedule that is not paused writes nothing.
     SELECT
         @found = 1,
-        @unchanged = CASE WHEN js.schedule_status_code <> 30 /* ScheduleStatusCode.Paused */ THEN 1 ELSE 0 END
+        @unchanged = CASE WHEN js.schedule_status_code <> 30 /* ScheduleStatus.Paused */ THEN 1 ELSE 0 END
     FROM {{schema}}.schedules js WITH (UPDLOCK, ROWLOCK)
     INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
     WHERE
         js.schedule_id = @p_schedule_id
-        AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-        AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */;
+        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */;
 
     IF @found = 0
         BEGIN
@@ -85,14 +85,14 @@ BEGIN TRY
     SET
         -- The remembered cursor stays; the admitter applies the misfire policy to it at its next pass.
         next_evaluation_at_utc = @now,
-        evaluation_status_code = 60 /* ScheduleEvaluationStatusCode.Resumed */,
+        evaluation_status_code = 60 /* ScheduleEvaluationStatus.Resumed */,
         version = version + 1,
         modified_at_utc = @now
     WHERE schedule_id = @p_schedule_id;
 
     UPDATE {{schema}}.schedules
     SET
-        schedule_status_code = 10 /* ScheduleStatusCode.Active */,
+        schedule_status_code = 10 /* ScheduleStatus.Active */,
         paused_until_utc = NULL,
         pause_message = NULL,
         modified_at_utc = @now,
@@ -119,7 +119,7 @@ BEGIN TRY
     )
     VALUES (
         39 /* EventCode.ScheduleResumed */, @now, @ns,
-        CASE WHEN @slot IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END, COALESCE(@slot, @def),
+        CASE WHEN @slot IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END, COALESCE(@slot, @def),
         @def, @tenant, @lineage,
         @en,
         @p_event_message, @p_actor, @p_details_format_id, @p_details

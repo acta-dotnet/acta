@@ -455,7 +455,7 @@ public sealed class ManifestClassNamespaceTests
 
                     Assert.Equal(ActaRunStatus.Completed, await host.RunOnceAsync(job, ct));
                     var ran = await host.Jobs.GetAsync(job, ct);
-                    Assert.Equal((jobNamespace, "sync", JobStatusCode.Succeeded), (ran!.JobNamespace, ran.JobName, ran.Status));
+                    Assert.Equal((jobNamespace, "sync", JobStatus.Succeeded), (ran!.JobNamespace, ran.JobName, ran.Status));
                 }
             }
             finally

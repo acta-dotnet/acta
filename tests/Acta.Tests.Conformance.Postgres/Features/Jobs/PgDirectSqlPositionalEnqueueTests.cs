@@ -25,7 +25,7 @@ public sealed class PgDirectSqlPositionalEnqueueTests : ActaRuntimeTestBase<PgCo
 
         Assert.Equal(1, action);
         var read = await ReadAsync(jobId, ct);
-        Assert.Equal((jobRef, (byte)1, JobPriorityCode.Normal), (read.JobRef.Value, read.InputFormatId, read.Priority));
+        Assert.Equal((jobRef, (byte)1, JobPriority.Normal), (read.JobRef.Value, read.InputFormatId, read.Priority));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(jobId, ct));
     }
 
@@ -54,7 +54,7 @@ public sealed class PgDirectSqlPositionalEnqueueTests : ActaRuntimeTestBase<PgCo
 
         var read = await ReadAsync(first.JobId, ct);
         Assert.Equal(
-            (givenRef, idempotencyKey, correlationKey, concurrencyKey, JobPriorityCode.High, lane, (byte)1),
+            (givenRef, idempotencyKey, correlationKey, concurrencyKey, JobPriority.High, lane, (byte)1),
             (read.JobRef.Value, read.IdempotencyKey, read.CorrelationKey, read.ConcurrencyKey, read.Priority, read.Lane, read.InputFormatId)
         );
         Assert.True(read.NextRunAtUtc > read.CreatedAtUtc.AddMinutes(59), $"next run {read.NextRunAtUtc:O} is not an hour out");

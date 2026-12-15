@@ -59,7 +59,7 @@ internal static class OutboxRequestReconstruction
             IdempotencyKey: row.IdempotencyKey,
             CorrelationKey: row.CorrelationKey,
             ConcurrencyKey: row.ConcurrencyKey,
-            Priority: row.PriorityCode is { } p ? (JobPriorityCode)p : null,
+            Priority: row.PriorityCode is { } p ? (JobPriority)p : null,
             NextRunAtUtc: row.NextRunAtUtc,
             DelaySeconds: row.DelaySeconds,
             Tags: tags,

@@ -44,9 +44,9 @@ internal sealed class ClearJobSignalHandler(IDbSession session, GetJobHandler ge
 internal sealed class ClearJobSignalRow
 {
     public readonly ControlAction Action;
-    public readonly JobStatusCode? Status;
+    public readonly JobStatus? Status;
 
-    public ClearJobSignalRow(ControlAction Action, JobStatusCode? Status)
+    public ClearJobSignalRow(ControlAction Action, JobStatus? Status)
     {
         this.Action = Action;
         this.Status = Status;

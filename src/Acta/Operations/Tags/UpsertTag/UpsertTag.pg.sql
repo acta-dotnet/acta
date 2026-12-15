@@ -7,25 +7,25 @@ SELECT FROM set_config(
         ARRAY(
             SELECT upsert_tag_lock.tenant_id::BIGINT
             FROM {{schema}}.tenants upsert_tag_lock
-            WHERE @p_entity_code = 6 /* EntityCode.Tenant */ AND upsert_tag_lock.tenant_name = @p_lookup_name
+            WHERE @p_entity_code = 6 /* EntityKind.Tenant */ AND upsert_tag_lock.tenant_name = @p_lookup_name
             FOR UPDATE
         )
         || ARRAY(
             SELECT upsert_tag_lock.namespace_id::BIGINT
             FROM {{schema}}.namespaces upsert_tag_lock
-            WHERE @p_entity_code = 5 /* EntityCode.Namespace */ AND upsert_tag_lock.namespace_name = @p_lookup_name
+            WHERE @p_entity_code = 5 /* EntityKind.Namespace */ AND upsert_tag_lock.namespace_name = @p_lookup_name
             FOR UPDATE
         )
         || ARRAY(
             SELECT upsert_tag_lock.definition_id::BIGINT
             FROM {{schema}}.definitions upsert_tag_lock
-            WHERE @p_entity_code = 3 /* EntityCode.Definition */ AND upsert_tag_lock.definition_id = @p_lookup_id
+            WHERE @p_entity_code = 3 /* EntityKind.Definition */ AND upsert_tag_lock.definition_id = @p_lookup_id
             FOR UPDATE
         )
         || ARRAY(
             SELECT upsert_tag_lock.job_id
             FROM {{schema}}.jobs upsert_tag_lock
-            WHERE @p_entity_code = 4 /* EntityCode.Job */ AND upsert_tag_lock.job_id = @p_lookup_id
+            WHERE @p_entity_code = 4 /* EntityKind.Job */ AND upsert_tag_lock.job_id = @p_lookup_id
             FOR UPDATE
         )
     )::TEXT,

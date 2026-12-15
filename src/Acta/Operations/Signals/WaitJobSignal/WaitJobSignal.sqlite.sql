@@ -16,7 +16,7 @@ WHERE NOT EXISTS (
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = @p_job_id
-        AND r.job_status_code = 50 /* JobStatusCode.Executing */
+        AND r.job_status_code = 50 /* JobStatus.Executing */
         AND r.execution_number = @p_execution_number
         AND r.leased_by_worker_id = @p_leased_by_worker_id
 );
@@ -30,13 +30,13 @@ WHERE c.job_id = @p_job_id AND c.checkpoint_kind_code = @p_checkpoint_kind_code 
 
 UPDATE {{schema}}.checkpoints
 SET
-    checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */,
+    checkpoint_status_code = 150 /* CheckpointStatus.Expired */,
     execution_number = @p_execution_number,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
     job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name
-    AND checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+    AND checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     AND due_at_utc IS NOT NULL
     AND due_at_utc <= {{now}};
 
@@ -47,8 +47,8 @@ INSERT INTO {{schema}}.checkpoints (
 VALUES (
     @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name,
     CASE
-        WHEN COALESCE(@p_due_at_utc, {{now}} + (@p_timeout_seconds) * 1000) <= {{now}} THEN 150 /* CheckpointStatusCode.Expired */
-        ELSE 10 /* CheckpointStatusCode.Pending */
+        WHEN COALESCE(@p_due_at_utc, {{now}} + (@p_timeout_seconds) * 1000) <= {{now}} THEN 150 /* CheckpointStatus.Expired */
+        ELSE 10 /* CheckpointStatus.Pending */
     END,
     COALESCE(@p_due_at_utc, {{now}} + (@p_timeout_seconds) * 1000),
     0 /* JobPayloadFormat.None */,
@@ -59,8 +59,8 @@ ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING;
 UPDATE {{schema}}.checkpoints
 SET
     checkpoint_status_code = CASE
-        WHEN COALESCE(@p_due_at_utc, {{now}} + (@p_timeout_seconds) * 1000) <= {{now}} THEN 150 /* CheckpointStatusCode.Expired */
-        ELSE 10 /* CheckpointStatusCode.Pending */
+        WHEN COALESCE(@p_due_at_utc, {{now}} + (@p_timeout_seconds) * 1000) <= {{now}} THEN 150 /* CheckpointStatus.Expired */
+        ELSE 10 /* CheckpointStatus.Pending */
     END,
     due_at_utc = COALESCE(@p_due_at_utc, {{now}} + (@p_timeout_seconds) * 1000),
     execution_number = @p_execution_number,
@@ -68,7 +68,7 @@ SET
     version = version + 1
 WHERE
     job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name
-    AND checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+    AND checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     AND due_at_utc IS NULL
     AND COALESCE(@p_due_at_utc, @p_timeout_seconds) IS NOT NULL;
 
@@ -81,7 +81,7 @@ SELECT
     26 /* EventCode.JobWaitExpired */,
     {{now}},
     j.namespace_id,
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
@@ -90,7 +90,7 @@ SELECT
     @p_execution_number,
     'The wait for '
     || CASE
-        WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+        WHEN @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
             THEN 'child ' || COALESCE('''' || ch.idempotency_key || '''', 'job_' || substr(@p_checkpoint_name, 11))
         ELSE 'signal ''' || @p_checkpoint_name || ''''
     END || ' expired.',
@@ -100,7 +100,7 @@ SELECT
         json_patch(
             '{}',
             json_object(
-                'kind', CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ THEN 'child' ELSE 'signal' END,
+                'kind', CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */ THEN 'child' ELSE 'signal' END,
                 'name', COALESCE(ch.idempotency_key, @p_checkpoint_name),
                 'child', 'job_' || replace(ch.job_ref, '-', ''),
                 'dueAtUtc', strftime('%Y-%m-%dT%H:%M:%fZ', c.due_at_utc / 1000.0, 'unixepoch')
@@ -111,31 +111,31 @@ FROM {{schema}}.checkpoints c
 JOIN {{schema}}.jobs j ON j.job_id = c.job_id
 LEFT JOIN {{schema}}.jobs ch
     ON
-        @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+        @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
         AND ch.parent_job_id = j.job_id
         -- A seek on the child's ref, the latch name's tail in the dashed form job_ref stores, so no sibling row is read.
         AND ch.job_ref = substr(@p_checkpoint_name, 11, 8) || '-' || substr(@p_checkpoint_name, 19, 4) || '-'
         || substr(@p_checkpoint_name, 23, 4) || '-' || substr(@p_checkpoint_name, 27, 4) || '-' || substr(@p_checkpoint_name, 31)
 WHERE
     c.job_id = @p_job_id AND c.checkpoint_kind_code = @p_checkpoint_kind_code AND c.checkpoint_name = @p_checkpoint_name
-    AND c.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
-    AND NOT EXISTS (SELECT 1 FROM temp._wait_before b WHERE b.status = 150 /* CheckpointStatusCode.Expired */)
-    AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
+    AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
+    AND NOT EXISTS (SELECT 1 FROM temp._wait_before b WHERE b.status = 150 /* CheckpointStatus.Expired */)
+    AND j.event_recording_code = 20 /* EventRecording.Audit */;
 
 SELECT
     CASE
-        WHEN js.checkpoint_status_code = 110 /* CheckpointStatusCode.Set */
+        WHEN js.checkpoint_status_code = 110 /* CheckpointStatus.Set */
             THEN 2 /* WaitJobSignalOutcomeCode.ContinueSet */
-        WHEN js.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
+        WHEN js.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
             THEN 3 /* WaitJobSignalOutcomeCode.TimedOut */
         ELSE 1 /* WaitJobSignalOutcomeCode.SuspendPending */
     END AS outcome_code,
     CASE
-        WHEN js.checkpoint_status_code = 110 /* CheckpointStatusCode.Set */ THEN js.value_format_id
+        WHEN js.checkpoint_status_code = 110 /* CheckpointStatus.Set */ THEN js.value_format_id
         ELSE 0 /* JobPayloadFormat.None */
     END AS value_format_id,
     CASE
-        WHEN js.checkpoint_status_code = 110 /* CheckpointStatusCode.Set */ THEN js.value
+        WHEN js.checkpoint_status_code = 110 /* CheckpointStatus.Set */ THEN js.value
         ELSE NULL
     END AS value
 FROM {{schema}}.checkpoints js

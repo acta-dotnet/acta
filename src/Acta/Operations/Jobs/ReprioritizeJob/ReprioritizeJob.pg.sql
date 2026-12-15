@@ -32,7 +32,7 @@ FROM json_to_recordset(current_setting('acta.reprioritize_job_decision')::json) 
 WHERE
     r.job_id = @p_job_id
     AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
-    AND s.from_status NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+    AND s.from_status NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
 
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
@@ -43,7 +43,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     17 /* EventCode.JobReprioritized */, now(), j.namespace_id,
-    4 /* EntityCode.Job */, @p_job_id,
+    4 /* EntityKind.Job */, @p_job_id,
     j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
@@ -52,13 +52,13 @@ FROM json_to_recordset(current_setting('acta.reprioritize_job_decision')::json) 
 JOIN {{schema}}.jobs j ON j.job_id = @p_job_id
 WHERE
     (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
-    AND s.from_status NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+    AND s.from_status NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
 
 SELECT
     CASE
         WHEN s.from_status IS NULL THEN 2 /* ControlAction.NotFound */
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN 5 /* ControlAction.VersionConflict */
-        WHEN s.from_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+        WHEN s.from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
             THEN 3 /* ControlAction.Rejected */
         ELSE 1 /* ControlAction.Applied */
     END::SMALLINT AS action,
@@ -66,7 +66,7 @@ SELECT
     CASE
         WHEN s.from_status IS NULL THEN NULL
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN s.from_version
-        WHEN s.from_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+        WHEN s.from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
             THEN s.from_version
         ELSE s.from_version + 1
     END AS version

@@ -23,16 +23,16 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
 public sealed class JobControlStatusMatrixSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<JobControlStatusMatrixSpec>>
 {
     // The table's columns for an ordinary job, in its order: R B S P X, then the three finished statuses.
-    private static readonly JobStatusCode[] Statuses =
+    private static readonly JobStatus[] Statuses =
     [
-        JobStatusCode.Ready,
-        JobStatusCode.Blocked,
-        JobStatusCode.Suspended,
-        JobStatusCode.Paused,
-        JobStatusCode.Executing,
-        JobStatusCode.Succeeded,
-        JobStatusCode.Failed,
-        JobStatusCode.Cancelled,
+        JobStatus.Ready,
+        JobStatus.Blocked,
+        JobStatus.Suspended,
+        JobStatus.Paused,
+        JobStatus.Executing,
+        JobStatus.Succeeded,
+        JobStatus.Failed,
+        JobStatus.Cancelled,
     ];
 
     [Theory(
@@ -76,7 +76,7 @@ public sealed class JobControlStatusMatrixSpec : ActaRuntimeTestBase<Conformance
     {
         var ct = TestContext.Current.CancellationToken;
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, "recurring-ping", ct);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
 
         Assert.Equal(expected, Mark(await ApplyAsync(verb, JobLookup.ById(slotId), ct)));
     }
@@ -85,13 +85,13 @@ public sealed class JobControlStatusMatrixSpec : ActaRuntimeTestBase<Conformance
     /// The table's "Result on applied": where the verb leaves the job. A lane follower stays behind its head, and a staged
     /// Suspended job waits on nothing a signal could release.
     /// </summary>
-    private static JobStatusCode After(string verb, JobStatusCode from) =>
+    private static JobStatus After(string verb, JobStatus from) =>
         verb switch
         {
-            "pause" => JobStatusCode.Paused,
-            "resume" => JobStatusCode.Ready,
-            "cancel" => JobStatusCode.Cancelled,
-            "restart" or "reschedule" => from == JobStatusCode.Blocked ? JobStatusCode.Blocked : JobStatusCode.Ready,
+            "pause" => JobStatus.Paused,
+            "resume" => JobStatus.Ready,
+            "cancel" => JobStatus.Cancelled,
+            "restart" or "reschedule" => from == JobStatus.Blocked ? JobStatus.Blocked : JobStatus.Ready,
             _ => from,
         };
 
@@ -112,25 +112,25 @@ public sealed class JobControlStatusMatrixSpec : ActaRuntimeTestBase<Conformance
             "restart" => (await Jobs.RestartAsync(job, ct: ct)).Action,
             "cancel" => (await Jobs.CancelAsync(job, ct: ct)).Action,
             "reschedule" => (await Jobs.RescheduleAsync(job, DateTime.UtcNow.AddHours(1), ct: ct)).Action,
-            "reprioritize" => (await Jobs.ReprioritizeAsync(job, JobPriorityCode.High, ct: ct)).Action,
+            "reprioritize" => (await Jobs.ReprioritizeAsync(job, JobPriority.High, ct: ct)).Action,
             "input" => (await Jobs.UpdateInputAsync(job, JobPayload.Json(new LaneStep("", "updated")), ct: ct)).Action,
             _ => (await Jobs.RaiseSignalAsync(job, "go", JobPayload.None, ct: ct)).Action,
         };
 
     /// <summary>A job standing in <paramref name="status"/>: Blocked behind its lane's head, the others by their stored status.</summary>
-    private async Task<JobLookup> StageAsync(JobStatusCode status, CancellationToken ct)
+    private async Task<JobLookup> StageAsync(JobStatus status, CancellationToken ct)
     {
-        if (status == JobStatusCode.Blocked)
+        if (status == JobStatus.Blocked)
         {
             var lane = Unique("matrix");
             await Jobs.EnqueueAsync(Step(lane), ct);
             var follower = await Jobs.EnqueueAsync(Step(lane), ct);
-            Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(follower.JobId, ct)).Status);
+            Assert.Equal(JobStatus.Blocked, (await ReadJobAsync(follower.JobId, ct)).Status);
             return follower;
         }
 
         var job = await Jobs.EnqueueAsync(Step(lane: null), ct);
-        if (status != JobStatusCode.Ready)
+        if (status != JobStatus.Ready)
         {
             await JobStateStaging.SetStatusAsync(Db, job.JobId, status, ct);
         }

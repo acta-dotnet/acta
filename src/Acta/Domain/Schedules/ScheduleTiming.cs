@@ -10,7 +10,7 @@ namespace Acta;
 /// </summary>
 internal sealed record ScheduleTiming(
     string Expression,
-    ScheduleExpressionKindCode ExpressionKind,
+    ScheduleExpressionKind ExpressionKind,
     string? TimeZoneId,
     DateTime? IntervalAnchorAtUtc,
     string? AvailabilityCalendarName = null,
@@ -21,7 +21,7 @@ internal sealed record ScheduleTiming(
     /// <summary>The calendar names this timing binds: what must be resolved before the source is built.</summary>
     public IEnumerable<string> CalendarNames()
     {
-        if (ExpressionKind == ScheduleExpressionKindCode.Calendar)
+        if (ExpressionKind == ScheduleExpressionKind.Calendar)
         {
             yield return Expression;
         }

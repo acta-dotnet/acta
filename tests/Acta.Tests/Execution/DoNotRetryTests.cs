@@ -70,7 +70,7 @@ public sealed class DoNotRetryTests
 
         Assert.Equal(RunOnceStatus.Failed, outcome);
         Assert.Equal(EventReason.NonRetryableException, harness.Completion.Reason);
-        Assert.Equal((byte)JobStatusCode.Failed, harness.Completion.HandlerStatusCode);
+        Assert.Equal((byte)JobStatus.Failed, harness.Completion.HandlerStatusCode);
         Assert.Null(harness.Completion.RescheduleEventCode);
     }
 

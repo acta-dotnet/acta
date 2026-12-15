@@ -24,10 +24,10 @@ internal static class NextOccurrenceCalculator
     /// digit (<c>5m</c>) or <c>P</c>/<c>p</c> (<c>PT5M</c>) is an interval, and anything else is a cron. A token ends at
     /// any whitespace, as a cron's fields do: a cron written with tabs is still a cron.
     /// </summary>
-    internal static ScheduleExpressionKindCode InferKind(string expression) =>
+    internal static ScheduleExpressionKind InferKind(string expression) =>
         !expression.Any(char.IsWhiteSpace) && (expression[0] is 'P' or 'p' || char.IsDigit(expression[0]))
-            ? ScheduleExpressionKindCode.Interval
-            : ScheduleExpressionKindCode.Cron;
+            ? ScheduleExpressionKind.Interval
+            : ScheduleExpressionKind.Cron;
 
     /// <summary>
     /// Parses an interval expression to a <see cref="TimeSpan"/>: the human duration syntax (<c>5m</c>,
@@ -153,7 +153,7 @@ internal static class NextOccurrenceCalculator
         var timing = source.Timing;
         switch (timing.ExpressionKind)
         {
-            case ScheduleExpressionKindCode.Interval:
+            case ScheduleExpressionKind.Interval:
             {
                 var interval = ParseInterval(timing.Expression);
                 if (interval <= TimeSpan.Zero)
@@ -175,9 +175,9 @@ internal static class NextOccurrenceCalculator
 
                 return anchorUtc.AddTicks(interval.Ticks * steps);
             }
-            case ScheduleExpressionKindCode.Cron:
+            case ScheduleExpressionKind.Cron:
                 return ParseCron(timing.Expression).GetNextOccurrence(afterUtc, ResolveTimeZone(timing.TimeZoneId), inclusive: false);
-            case ScheduleExpressionKindCode.Calendar:
+            case ScheduleExpressionKind.Calendar:
                 return CalendarNext(source, afterUtc);
             default:
                 throw new NotSupportedException($"Schedule expression kind {timing.ExpressionKind} is not supported by this build.");

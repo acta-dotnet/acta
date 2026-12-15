@@ -22,8 +22,8 @@ internal static class AlertsEndpoints
                         Query: new ListAlertsQuery(
                             JobNamespace: query.Text("jobNamespace"),
                             UnresolvedOnly: query.Bool("unresolvedOnly"),
-                            SeverityAtLeast: query.Code("severityAtLeast", AlertSeverityCodeExtensions.FromCode),
-                            DeliveryStatus: query.Code("deliveryStatus", AlertDeliveryStatusCodeExtensions.FromCode),
+                            SeverityAtLeast: query.Code("severityAtLeast", AlertSeverityExtensions.FromCode),
+                            DeliveryStatus: query.Code("deliveryStatus", AlertDeliveryStatusExtensions.FromCode),
                             AcknowledgedOnly: query.Bool("acknowledgedOnly"),
                             PageSize: query.Int("pageSize"),
                             Cursor: query.Text("cursor"),

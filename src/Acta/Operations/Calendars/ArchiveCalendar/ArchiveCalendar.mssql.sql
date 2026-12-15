@@ -28,7 +28,7 @@ BEGIN TRY
             WHERE
                 c.namespace_id = @namespace_id
                 AND c.calendar_name = @p_calendar_name
-                AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */;
+                AND c.calendar_status_code = 20 /* CalendarStatus.Published */;
         END;
 
     IF @calendar_id IS NOT NULL
@@ -43,11 +43,11 @@ BEGIN TRY
             WHERE
                 @namespace_id <> 1 /* NameSyntax.SystemNamespaceId */
                 AND d.namespace_id = @namespace_id
-                AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-                AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                AND s.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+                AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
                 AND (
                     (
-                        s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
+                        s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */
                         AND s.expression = @p_calendar_name
                     )
                     OR s.availability_calendar_name = @p_calendar_name
@@ -59,11 +59,11 @@ BEGIN TRY
                     FROM {{schema}}.schedules s
                     INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
                     WHERE
-                        s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-                        AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                        s.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+                        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
                         AND (
                             (
-                                s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
+                                s.expression_kind_code = 30 /* ScheduleExpressionKind.Calendar */
                                 AND s.expression = @p_calendar_name
                             )
                             OR s.availability_calendar_name = @p_calendar_name
@@ -73,7 +73,7 @@ BEGIN TRY
             IF @version = @p_expected_current_version AND @dependent_count = 0
                 BEGIN
                     UPDATE {{schema}}.calendars
-                    SET calendar_status_code = 240 /* CalendarStatusCode.Archived */, modified_at_utc = @now
+                    SET calendar_status_code = 240 /* CalendarStatus.Archived */, modified_at_utc = @now
                     WHERE calendar_id = @calendar_id;
                     SET @archived = 1;
 
@@ -84,7 +84,7 @@ BEGIN TRY
                     )
                     VALUES (
                         3 /* EventCode.CalendarArchived */, @now, @namespace_id,
-                        2 /* EntityCode.Calendar */, @calendar_id,
+                        2 /* EntityKind.Calendar */, @calendar_id,
                         @p_event_message, @p_actor, @p_details_format_id, @p_details
                     );
                 END;

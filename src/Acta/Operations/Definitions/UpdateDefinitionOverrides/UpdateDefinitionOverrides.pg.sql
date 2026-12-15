@@ -79,11 +79,11 @@ SET
 FROM {{schema}}.definitions jd
 INNER JOIN json_to_recordset(current_setting('acta.update_definition_overrides_target')::json) AS t (version BIGINT)
     ON t.version = @p_version
-INNER JOIN {{schema}}.jobs j ON j.definition_id = jd.definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+INNER JOIN {{schema}}.jobs j ON j.definition_id = jd.definition_id AND j.job_kind_code = 20 /* JobKind.Permanent */
 WHERE
     jd.definition_id = @p_definition_id
     AND js.job_id = j.job_id
-    AND js.job_status_code = 40 /* JobStatusCode.Idle */
+    AND js.job_status_code = 40 /* JobStatus.Idle */
     AND js.job_priority_code <> jd.job_priority_code_effective;
 
 -- A recurring job's slot is one long-lived job, so it takes the new event recording here, at once, rather than at the
@@ -97,7 +97,7 @@ INNER JOIN json_to_recordset(current_setting('acta.update_definition_overrides_t
 WHERE
     jd.definition_id = @p_definition_id
     AND j.definition_id = jd.definition_id
-    AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+    AND j.job_kind_code = 20 /* JobKind.Permanent */
     AND j.event_recording_code <> jd.event_recording_code_effective;
 
 INSERT INTO {{schema}}.events (
@@ -108,7 +108,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     6 /* EventCode.DefinitionOverridesUpdated */, now(), t.namespace_id,
-    3 /* EntityCode.Definition */, @p_definition_id,
+    3 /* EntityKind.Definition */, @p_definition_id,
     @p_definition_id,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
 FROM json_to_recordset(current_setting('acta.update_definition_overrides_target')::json) AS t (namespace_id INT4, version BIGINT)

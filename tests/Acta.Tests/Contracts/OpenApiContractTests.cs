@@ -596,7 +596,7 @@ public sealed partial class OpenApiContractTests
         // No request may send the zero, and no text or example mentions it.
         Assert.DoesNotContain("unspecified", document.ToJsonString(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(34, enums.Count);
-        Assert.Contains("JobStatusCode", enums);
+        Assert.Contains("JobStatus", enums);
         Assert.Contains("ControlAction", enums);
         Assert.Contains("ProblemReasonCode", enums);
         Assert.Contains("DbProvider", enums);
@@ -1390,7 +1390,7 @@ public sealed partial class OpenApiContractTests
         };
         var (app, client) = await TestDashboardHost.StartAsync(options => options.EnableControls = true, fakes: fakes);
         await using var _ = app;
-        var sent = new DefinitionPolicyOverrides(MaxAttempts: 5, RateLimit: "10/s", DeadlineBehavior: DeadlineBehaviorCode.Advisory);
+        var sent = new DefinitionPolicyOverrides(MaxAttempts: 5, RateLimit: "10/s", DeadlineBehavior: DeadlineBehavior.Advisory);
         var overrides = JsonSerializer.Serialize(sent, ActaApiJsonContext.Default.DefinitionPolicyOverrides);
 
         var status = await SendControlAsync(
@@ -1467,7 +1467,7 @@ public sealed partial class OpenApiContractTests
         const string sent = $$"""
             { {{named}} "timeZone" : "UTC", "kind" : "daily-local-time", "description" : "Caf\u00e9 <closed>", "times" : [ "09:00" ] }
             """;
-        var compiled = CalendarDefinition.Compile(CalendarRoleCode.Occurrence, sent);
+        var compiled = CalendarDefinition.Compile(CalendarRole.Occurrence, sent);
         var stored = Encoding.UTF8.GetString(compiled.CanonicalJson.Span);
         var schema = JsonNode.Parse(await ActaOpenApiDocument.GenerateAsync())!["components"]!["schemas"]!["GetCalendarResponse"]!;
         var drafts = new List<string>();
@@ -1994,7 +1994,7 @@ public sealed partial class OpenApiContractTests
             () => CatalogValidation.ValidateNamespace(ns.OwnerTeam, ns.Description),
         ];
 
-        Assert.Equal(CalendarRoleCode.Availability, draft.Role);
+        Assert.Equal(CalendarRole.Availability, draft.Role);
         Assert.Empty(problems);
         Assert.All(checks, check => Assert.Null(Record.Exception(check)));
     }

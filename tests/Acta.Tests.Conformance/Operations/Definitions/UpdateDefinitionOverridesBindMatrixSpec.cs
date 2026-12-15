@@ -33,12 +33,12 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk, // Bulk = 0
+            Priority: JobPriority.Bulk, // Bulk = 0
             MaxAttempts: 3,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None, // None = 0
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None, // None = 0
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null
@@ -79,15 +79,15 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
         var description = "Operator description.";
 
         var written = new DefinitionPolicyOverrides(
-            Priority: JobPriorityCode.High, // ≠ Bulk base
+            Priority: JobPriority.High, // ≠ Bulk base
             MaxAttempts: 7, // ≠ 3 base
             Backoff: "5s..9m x4 ~20%", // distinct expression
             ExecutionTimeoutSeconds: 33, // distinct int 3
             DeadlineSeconds: 444, // distinct int 4
-            DeadlineBehavior: DeadlineBehaviorCode.Advisory, // ≠ Strict base
+            DeadlineBehavior: DeadlineBehavior.Advisory, // ≠ Strict base
             JobRetentionSeconds: 555, // distinct int 5
-            EventRecording: EventRecordingCode.Audit, // ≠ Failures base
-            AlertProfile: AlertProfileCode.OnFinalFailure, // ≠ None base
+            EventRecording: EventRecording.Audit, // ≠ Failures base
+            AlertProfile: AlertProfile.OnFinalFailure, // ≠ None base
             AlertChannelName: channelName,
             RunbookUrl: runbookUrl,
             DisplayName: displayName,
@@ -112,37 +112,37 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
         var after = await ReadAsync(name, ct);
 
         // --- Override columns: exactly what was written ---
-        Assert.Equal(JobPriorityCode.High, after.PriorityOverride);
+        Assert.Equal(JobPriority.High, after.PriorityOverride);
         Assert.Equal(7, after.MaxAttemptsOverride);
         Assert.Equal("5s..9m x4 ~20%", after.BackoffOverride);
         Assert.Equal(33, after.ExecutionTimeoutSecondsOverride);
         Assert.Equal(444, after.DeadlineSecondsOverride);
-        Assert.Equal(DeadlineBehaviorCode.Advisory, after.DeadlineBehaviorOverride);
+        Assert.Equal(DeadlineBehavior.Advisory, after.DeadlineBehaviorOverride);
         Assert.Equal(555, after.JobRetentionSecondsOverride);
-        Assert.Equal(EventRecordingCode.Audit, after.EventRecordingOverride);
-        Assert.Equal(AlertProfileCode.OnFinalFailure, after.AlertProfileOverride);
+        Assert.Equal(EventRecording.Audit, after.EventRecordingOverride);
+        Assert.Equal(AlertProfile.OnFinalFailure, after.AlertProfileOverride);
         Assert.Equal(channelName, after.AlertChannelNameOverride);
         Assert.Equal(runbookUrl, after.RunbookUrlOverride);
         Assert.Equal(displayName, after.DisplayNameOverride);
         Assert.Equal(description, after.DescriptionOverride);
 
         // --- Effective columns: COALESCE(override, base) = override when set ---
-        Assert.Equal(JobPriorityCode.High, after.PriorityEffective);
+        Assert.Equal(JobPriority.High, after.PriorityEffective);
         Assert.Equal(7, after.MaxAttemptsEffective);
         Assert.Equal("5s..9m x4 ~20%", after.BackoffEffective);
         Assert.Equal(33, after.ExecutionTimeoutSecondsEffective);
         Assert.Equal(444, after.DeadlineSecondsEffective);
-        Assert.Equal(DeadlineBehaviorCode.Advisory, after.DeadlineBehaviorEffective);
+        Assert.Equal(DeadlineBehavior.Advisory, after.DeadlineBehaviorEffective);
         Assert.Equal(555, after.JobRetentionSecondsEffective);
-        Assert.Equal(EventRecordingCode.Audit, after.EventRecordingEffective);
-        Assert.Equal(AlertProfileCode.OnFinalFailure, after.AlertProfileEffective);
+        Assert.Equal(EventRecording.Audit, after.EventRecordingEffective);
+        Assert.Equal(AlertProfile.OnFinalFailure, after.AlertProfileEffective);
         Assert.Equal(channelName, after.AlertChannelNameEffective);
         Assert.Equal(runbookUrl, after.RunbookUrlEffective);
         Assert.Equal(displayName, after.DisplayNameEffective);
         Assert.Equal(description, after.DescriptionEffective);
 
         // Base defaults untouched
-        Assert.Equal(JobPriorityCode.Bulk, after.Priority);
+        Assert.Equal(JobPriority.Bulk, after.Priority);
         Assert.Equal(3, after.MaxAttempts);
     }
 
@@ -161,15 +161,15 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
             name,
             v0,
             new DefinitionPolicyOverrides(
-                Priority: JobPriorityCode.High,
+                Priority: JobPriority.High,
                 MaxAttempts: 7,
                 Backoff: "5s..9m x4 ~20%",
                 ExecutionTimeoutSeconds: 33,
                 DeadlineSeconds: 444,
-                DeadlineBehavior: DeadlineBehaviorCode.Advisory,
+                DeadlineBehavior: DeadlineBehavior.Advisory,
                 JobRetentionSeconds: 555,
-                EventRecording: EventRecordingCode.Audit,
-                AlertProfile: AlertProfileCode.OnFinalFailure,
+                EventRecording: EventRecording.Audit,
+                AlertProfile: AlertProfile.OnFinalFailure,
                 AlertChannelName: "chan-" + TestId,
                 RunbookUrl: "https://rb/" + TestId,
                 DisplayName: "Renamed By Operator",
@@ -210,15 +210,15 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
         Assert.Null(cleared.DescriptionOverride);
 
         // --- Effective falls back to base values ---
-        Assert.Equal(JobPriorityCode.Bulk, cleared.PriorityEffective);
+        Assert.Equal(JobPriority.Bulk, cleared.PriorityEffective);
         Assert.Equal(3, cleared.MaxAttemptsEffective);
         Assert.Equal("1m..1d x2 ~10%", cleared.BackoffEffective); // framework default
         Assert.Equal(300, cleared.ExecutionTimeoutSecondsEffective); // framework default
         Assert.Equal(0, cleared.DeadlineSecondsEffective); // no deadline
-        Assert.Equal(DeadlineBehaviorCode.Strict, cleared.DeadlineBehaviorEffective);
+        Assert.Equal(DeadlineBehavior.Strict, cleared.DeadlineBehaviorEffective);
         Assert.Equal(7776000, cleared.JobRetentionSecondsEffective); // JobsOptions.Retention
-        Assert.Equal(EventRecordingCode.Failures, cleared.EventRecordingEffective);
-        Assert.Equal(AlertProfileCode.None, cleared.AlertProfileEffective);
+        Assert.Equal(EventRecording.Failures, cleared.EventRecordingEffective);
+        Assert.Equal(AlertProfile.None, cleared.AlertProfileEffective);
         Assert.Null(cleared.AlertChannelNameEffective);
         Assert.Null(cleared.RunbookUrlEffective);
         Assert.Null(cleared.DisplayNameEffective); // Def() sets no [Job] DisplayName

@@ -4,7 +4,7 @@ namespace Acta;
 public sealed class ExplainJobWait
 {
     /// <summary>What the job waits on: a signal, a child, or a timer.</summary>
-    public CheckpointKindCode Kind { get; init; }
+    public CheckpointKind Kind { get; init; }
 
     /// <summary>The name of the signal, child, or timer the job waits on, as the handler named it; for a child the parent gave no name, or one since purged, the wait's own name, sys.child. and the child's ref as 32 hex digits.</summary>
     public string Name { get; init; }
@@ -18,7 +18,7 @@ public sealed class ExplainJobWait
     /// <summary>The name the parent gave that child, the call's name or {map}/{key}; null where childJobRef is, and for a child the parent gave no name.</summary>
     public string? ChildName { get; init; }
 
-    public ExplainJobWait(CheckpointKindCode Kind, string Name, DateTime? DueAtUtc, JobRef? ChildJobRef = null, string? ChildName = null)
+    public ExplainJobWait(CheckpointKind Kind, string Name, DateTime? DueAtUtc, JobRef? ChildJobRef = null, string? ChildName = null)
     {
         this.Kind = Kind;
         this.Name = Name;

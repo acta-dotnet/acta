@@ -25,18 +25,15 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, Revision(2), 1, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, Revision(2), 1, ct: ct);
 
         var item = Assert.Single(await OwnAsync(new ListCalendarsQuery(TestNamespace), ct));
 
-        Assert.Equal(
-            (TestNamespace, calendar.CalendarName, CalendarRoleCode.Availability),
-            (item.JobNamespace, item.CalendarName, item.Role)
-        );
+        Assert.Equal((TestNamespace, calendar.CalendarName, CalendarRole.Availability), (item.JobNamespace, item.CalendarName, item.Role));
         Assert.Null(item.CurrentVersion);
         Assert.Null(item.PublishedAtUtc);
-        Assert.Equal((2, CalendarStatusCode.Draft, 0), (item.LatestVersion, item.LatestStatus, item.DependentCount));
+        Assert.Equal((2, CalendarStatus.Draft, 0), (item.LatestVersion, item.LatestStatus, item.DependentCount));
     }
 
     [Fact(DisplayName = "A published family lists its current version and counts the live schedules naming it")]
@@ -44,9 +41,9 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, Revision(2), 1, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, Revision(2), 1, ct: ct);
         var defId = await CalendarTestOps.BindAvailabilityAsync(
             Services,
             TestNamespaceId,
@@ -61,7 +58,7 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
 
         Assert.Equal(1, item.CurrentVersion);
         Assert.NotNull(item.PublishedAtUtc);
-        Assert.Equal((2, CalendarStatusCode.Draft), (item.LatestVersion, item.LatestStatus));
+        Assert.Equal((2, CalendarStatus.Draft), (item.LatestVersion, item.LatestStatus));
         Assert.Equal(1, item.DependentCount);
     }
 
@@ -70,7 +67,7 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         var defId = await CalendarTestOps.BindAvailabilityAsync(
             Services,
             TestNamespaceId,
@@ -84,7 +81,7 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
         // Retire the definition the way the operator verb leaves its row; its schedule stays as it was.
         await Db.From<DefinitionEntity>()
             .Where(d => d.Id == defId)
-            .UpdateOnlyAsync(() => new DefinitionEntity { Status = DefinitionStatusCode.Retired }, ct);
+            .UpdateOnlyAsync(() => new DefinitionEntity { Status = DefinitionStatus.Retired }, ct);
         var retired = Assert.Single(await OwnAsync(new ListCalendarsQuery(TestNamespace), ct));
 
         Assert.Equal((1, 0), (bound.DependentCount, retired.DependentCount));
@@ -97,27 +94,27 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
         string[] names = [Unique("a-hours"), Unique("b-days"), Unique("c-hours")];
         await Calendars.SaveDraftAsync(
             new(TestNamespace, names[0]),
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             CalendarTestOps.AvailabilityDefinition,
             0,
             ct: ct
         );
         await Calendars.SaveDraftAsync(
             new(TestNamespace, names[1]),
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             CalendarTestOps.OccurrenceDefinition,
             0,
             ct: ct
         );
         await Calendars.SaveDraftAsync(
             new(TestNamespace, names[2]),
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             CalendarTestOps.AvailabilityDefinition,
             0,
             ct: ct
         );
 
-        var availability = await OwnAsync(new ListCalendarsQuery(TestNamespace, Role: CalendarRoleCode.Availability), ct);
+        var availability = await OwnAsync(new ListCalendarsQuery(TestNamespace, Role: CalendarRole.Availability), ct);
         var days = await OwnAsync(new ListCalendarsQuery(TestNamespace, NameContains: "b-DAYS-" + TestId), ct);
         // The test's id is in every name it saves and in no other test's, so the search pages over this test's rows alone.
         var first = await Calendars.ListAsync(
@@ -148,7 +145,7 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
         var archived = new CalendarLookup(TestNamespace, Unique("d-archived"));
         foreach (var calendar in new[] { drafted, published, redrafted, archived })
         {
-            await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+            await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         }
 
         foreach (var calendar in new[] { published, redrafted, archived })
@@ -156,20 +153,20 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
             await Calendars.PublishAsync(calendar, 1, 0, ct: ct);
         }
 
-        await Calendars.SaveDraftAsync(redrafted, CalendarRoleCode.Availability, Revision(2), 1, ct: ct);
+        await Calendars.SaveDraftAsync(redrafted, CalendarRole.Availability, Revision(2), 1, ct: ct);
         await Calendars.ArchiveAsync(archived, 1, ct: ct);
 
         var drafts = new ListCalendarsQuery(
             TestNamespace,
             NameContains: TestId,
-            LatestStatus: CalendarStatusCode.Draft,
+            LatestStatus: CalendarStatus.Draft,
             PageSize: 1,
             IncludeTotal: true
         );
         var first = await Calendars.ListAsync(drafts, ct);
         var second = await Calendars.ListAsync(drafts with { Cursor = first.NextCursor }, ct);
-        var current = await OwnAsync(new ListCalendarsQuery(TestNamespace, LatestStatus: CalendarStatusCode.Published), ct);
-        var retired = await OwnAsync(new ListCalendarsQuery(TestNamespace, LatestStatus: CalendarStatusCode.Archived), ct);
+        var current = await OwnAsync(new ListCalendarsQuery(TestNamespace, LatestStatus: CalendarStatus.Published), ct);
+        var retired = await OwnAsync(new ListCalendarsQuery(TestNamespace, LatestStatus: CalendarStatus.Archived), ct);
 
         Assert.Equal([drafted.CalendarName], first.Items.Select(i => i.CalendarName));
         Assert.True(first.HasMore);
@@ -182,7 +179,7 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
         // The redrafted family's published version is not its latest, so the published filter leaves the family out.
         Assert.Equal([published.CalendarName], current.Select(i => i.CalendarName));
         Assert.Equal(
-            [(archived.CalendarName, CalendarStatusCode.Archived, (int?)null)],
+            [(archived.CalendarName, CalendarStatus.Archived, (int?)null)],
             retired.Select(i => (i.CalendarName, i.LatestStatus, i.CurrentVersion))
         );
     }
@@ -195,18 +192,12 @@ public sealed class ListCalendarsSpec : ActaStorageTestBase<ConformanceFixture>
         var hours = Unique("hours");
         await Calendars.SaveDraftAsync(
             new(TestNamespace, hours),
-            CalendarRoleCode.Availability,
+            CalendarRole.Availability,
             CalendarTestOps.AvailabilityDefinition,
             0,
             ct: ct
         );
-        await Calendars.SaveDraftAsync(
-            new(elsewhere, hours),
-            CalendarRoleCode.Availability,
-            CalendarTestOps.AvailabilityDefinition,
-            0,
-            ct: ct
-        );
+        await Calendars.SaveDraftAsync(new(elsewhere, hours), CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
 
         var scoped = await Calendars.ListAsync(new ListCalendarsQuery(TestNamespace, NameContains: TestId), ct);
         var everywhere = await Calendars.ListAsync(new ListCalendarsQuery(NameContains: TestId, IncludeTotal: true), ct);

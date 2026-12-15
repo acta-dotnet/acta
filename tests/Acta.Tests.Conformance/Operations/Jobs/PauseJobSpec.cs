@@ -48,22 +48,22 @@ public sealed class PauseJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var input = ControlInput("pause test");
 
         var jobId = await EnqueueAsync(ct);
-        await SetJobStatusAsync(Db, jobId, (byte)JobStatusCode.Suspended, ct);
+        await SetJobStatusAsync(Db, jobId, (byte)JobStatus.Suspended, ct);
 
         var firstPause = await Services.GetRequiredService<PauseJobHandler>().PauseAsync(jobId, input, ct);
         Assert.Equal(ControlAction.Applied, firstPause.Action);
-        Assert.Equal(JobStatusCode.Paused, firstPause.Status);
+        Assert.Equal(JobStatus.Paused, firstPause.Status);
 
         var afterFirst = await ReadJobAsync(jobId, ct);
-        Assert.Equal(JobStatusCode.Paused, afterFirst.Status);
+        Assert.Equal(JobStatus.Paused, afterFirst.Status);
 
         var secondPause = await Jobs.PauseAsync(JobLookup.ById(jobId), "pause again", ct: ct);
         Assert.Equal(ControlAction.AlreadyInState, secondPause.Action);
-        Assert.Equal(JobStatusCode.Paused, secondPause.Status);
+        Assert.Equal(JobStatus.Paused, secondPause.Status);
         Assert.Equal(afterFirst.Version, secondPause.Version);
 
         var afterSecond = await ReadJobAsync(jobId, ct);
-        Assert.Equal(JobStatusCode.Paused, afterSecond.Status);
+        Assert.Equal(JobStatus.Paused, afterSecond.Status);
         Assert.Equal(afterFirst.Version, afterSecond.Version);
         Assert.Equal(1, await CountEventsAsync(jobId, EventCode.JobPaused, ct));
     }

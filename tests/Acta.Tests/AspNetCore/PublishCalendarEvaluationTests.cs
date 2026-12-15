@@ -55,7 +55,7 @@ public sealed class PublishCalendarEvaluationTests
                   ]
                 }
                 """;
-            var v1 = await host.Jobs.Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, openAllDay, ct: ct);
+            var v1 = await host.Jobs.Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, openAllDay, ct: ct);
             Assert.Equal(ControlAction.Applied, v1.Action);
             var pub1 = await host.Jobs.Calendars.PublishAsync(calendar, v1.Version!.Value, ct: ct);
             Assert.Equal(ControlAction.Applied, pub1.Action);
@@ -81,7 +81,7 @@ public sealed class PublishCalendarEvaluationTests
                   ]
                 }
                 """;
-            var v2 = await host.Jobs.Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, daytimeOnly, ct: ct);
+            var v2 = await host.Jobs.Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, daytimeOnly, ct: ct);
             Assert.Equal(ControlAction.Applied, v2.Action);
 
             var builder = WebApplication.CreateBuilder();

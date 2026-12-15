@@ -21,12 +21,12 @@ internal static class AlertTestOps
         IServiceProvider services,
         string jobNamespace,
         long? jobId,
-        AlertSeverityCode severity,
-        AlertKindCode kind,
+        AlertSeverity severity,
+        AlertKind kind,
         string title,
         string message,
         string channelName,
-        AlertDeliveryStatusCode deliveryStatus,
+        AlertDeliveryStatus deliveryStatus,
         string? deduplicationKey,
         CancellationToken ct
     ) =>
@@ -306,7 +306,7 @@ internal static class AlertTestOps
             .GetRequiredService<IDbSession>()
             .From<JobStateEntity>()
             .Where(r => r.Id == slotId)
-            .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatusCode.Ready, NextRunAtUtc = due }, ct);
+            .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatus.Ready, NextRunAtUtc = due }, ct);
     }
 
     /// <summary>

@@ -7,7 +7,7 @@ WHERE
         FROM {{schema}}.jobs_state r
         WHERE
             r.job_id = @p_job_id
-            AND r.job_status_code = 50 /* JobStatusCode.Executing */
+            AND r.job_status_code = 50 /* JobStatus.Executing */
             AND r.execution_number = @p_execution_number
             AND r.leased_by_worker_id = @p_leased_by_worker_id
     );
@@ -15,7 +15,7 @@ WHERE
 INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
 VALUES (
     @p_namespace_id,
-    10 /* LockKindCode.Lock */,
+    10 /* LockKind.Lock */,
     @p_lock_key,
     0,
     @p_job_id,

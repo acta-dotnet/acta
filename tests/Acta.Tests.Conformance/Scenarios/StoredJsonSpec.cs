@@ -70,7 +70,7 @@ public sealed class StoredJsonSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         var own = $"job_id = {job.JobId}";
         var scheduled = $"namespace_name = '{TestNamespace}' AND definition_name = 'stored-json-scheduled'";
-        var note = $"entity_code = {(int)EntityCode.Job} AND entity_id = {job.JobId} AND event_code = {(int)EventCode.JobNoteRecorded}";
+        var note = $"entity_code = {(int)EntityKind.Job} AND entity_id = {job.JobId} AND event_code = {(int)EventCode.JobNoteRecorded}";
         string[] read =
         [
             .. await ViewTextAsync("jobs_view", "input_text", own, ct),

@@ -6,9 +6,9 @@ INSERT INTO {{schema}}.checkpoints (
 )
 VALUES (
     @p_job_id,
-    20 /* CheckpointKindCode.Signal */,
+    20 /* CheckpointKind.Signal */,
     @p_checkpoint_name,
-    110 /* CheckpointStatusCode.Set */,
+    110 /* CheckpointStatus.Set */,
     @p_value_format_id,
     @p_value,
     NULL,
@@ -18,7 +18,7 @@ VALUES (
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     value_format_id = excluded.value_format_id,
     value = excluded.value,
-    checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
+    checkpoint_status_code = 110 /* CheckpointStatus.Set */,
     execution_number = NULL,
     modified_at_utc = {{now}},
     version = {{schema}}_checkpoints.version + 1
@@ -30,4 +30,4 @@ SELECT
     CASE WHEN c.value = @p_value THEN 1 /* ControlAction.Applied */ ELSE 3 /* ControlAction.Rejected */ END AS action,
     c.modified_at_utc AS pending_since_utc
 FROM {{schema}}.checkpoints c
-WHERE c.job_id = @p_job_id AND c.checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */ AND c.checkpoint_name = @p_checkpoint_name;
+WHERE c.job_id = @p_job_id AND c.checkpoint_kind_code = 20 /* CheckpointKind.Signal */ AND c.checkpoint_name = @p_checkpoint_name;

@@ -65,26 +65,26 @@ public sealed class WorkerDrainSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         // The job is claimed and the handler is in-flight under an Active worker.
         await DrainGate.Entered(TestNamespace).WaitAsync(Timeout, ct);
-        Assert.Equal(WorkerStatusCode.Active, (await ReadWorkerAsync(ns, ct)).Status);
+        Assert.Equal(WorkerStatus.Active, (await ReadWorkerAsync(ns, ct)).Status);
 
         // Begin draining: stamp Draining and stop claiming, but the in-flight handler keeps running.
         Runtime.BeginDrain();
         await UntilAnsweredAsync(Runtime.StampDrainingAsync, ct);
 
-        Assert.Equal(WorkerStatusCode.Draining, (await ReadWorkerAsync(ns, ct)).Status);
-        Assert.Equal(JobStatusCode.Executing, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(WorkerStatus.Draining, (await ReadWorkerAsync(ns, ct)).Status);
+        Assert.Equal(JobStatus.Executing, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(1, Runtime.InFlightCount);
 
         // Let the handler finish: the drain runs it to completion (Succeeded), never cancel-and-reclaim.
         DrainGate.Release(TestNamespace);
-        await WaitForStatusAsync(enqueued.JobId, JobStatusCode.Succeeded, ct);
+        await WaitForStatusAsync(enqueued.JobId, JobStatus.Succeeded, ct);
         // Poll, not an instant assert: the finalizer writes Succeeded to the DB just before the
         // entry leaves the in-flight registry, so the count can lag the committed Succeeded read by a tick.
         await WaitForInFlightZeroAsync(ct);
 
         // Now stamp Stopped (Draining -> Stopped), then tear down the heartbeat.
         await Runtime.StopAsync(ct);
-        Assert.Equal(WorkerStatusCode.Stopped, (await ReadWorkerAsync(ns, ct)).Status);
+        Assert.Equal(WorkerStatus.Stopped, (await ReadWorkerAsync(ns, ct)).Status);
 
         await hostCts.CancelAsync();
         await run.WaitAsync(Timeout, ct);
@@ -107,7 +107,7 @@ public sealed class WorkerDrainSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         return worker!;
     }
 
-    private async Task WaitForStatusAsync(long jobId, JobStatusCode status, CancellationToken ct)
+    private async Task WaitForStatusAsync(long jobId, JobStatus status, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
         while (sw.Elapsed < Timeout)

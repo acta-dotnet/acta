@@ -73,7 +73,7 @@ public sealed class GetAlertFloorSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var ct = TestContext.Current.CancellationToken;
         var projector = await AlertTestOps.RecurringSlotIdAsync(Services, TestNamespace, "sys.alerts", ct);
         var seeder = new ActaTestSeeder(Db);
-        var definitionId = await seeder.SeedJobDefinitionAsync(NamespaceId, Unique("gone-probe"), AlertProfileCode.OnFinalFailure, ct);
+        var definitionId = await seeder.SeedJobDefinitionAsync(NamespaceId, Unique("gone-probe"), AlertProfile.OnFinalFailure, ct);
         var (jobId, _) = await seeder.SeedJobAsync(NamespaceId, definitionId, ct: ct);
         var recorded = await StageFailureAsync(definitionId, jobId, ct);
         var arriving = await StageFailureAsync(definitionId, jobId, ct);
@@ -98,7 +98,7 @@ public sealed class GetAlertFloorSpec : ActaRuntimeTestBase<ConformanceFixture, 
             {
                 EventCode = EventCode.JobFailed,
                 NamespaceId = NamespaceId,
-                EntityCode = EntityCode.Job,
+                EntityCode = EntityKind.Job,
                 EntityId = jobId,
                 DefinitionId = definitionId,
                 ExecutionNumber = 1,

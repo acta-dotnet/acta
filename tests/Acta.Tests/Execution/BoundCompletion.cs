@@ -18,7 +18,7 @@ internal sealed record BoundCompletion(
     int? RescheduleDelaySeconds,
     DateTime? RescheduleResumeAtUtc,
     byte? HandlerStatusCode,
-    JobStatusCode? FinalStatus,
+    JobStatus? FinalStatus,
     int? FailureCount,
     bool AlertsEnabled
 )
@@ -31,8 +31,8 @@ internal sealed record BoundCompletion(
         this switch
         {
             { Succeeded: true } => CompletionKind.Succeeded,
-            { HandlerStatusCode: (byte)JobStatusCode.Cancelled } => CompletionKind.Cancelled,
-            { HandlerStatusCode: (byte)JobStatusCode.Paused } => CompletionKind.Paused,
+            { HandlerStatusCode: (byte)JobStatus.Cancelled } => CompletionKind.Cancelled,
+            { HandlerStatusCode: (byte)JobStatus.Paused } => CompletionKind.Paused,
             { RescheduleEventCode: EventCode.JobSuspended or EventCode.JobSlept } => CompletionKind.Suspended,
             { RescheduleEventCode: not null, FailureCount: null } => CompletionKind.Rescheduled,
             _ => CompletionKind.Failed,
@@ -58,7 +58,7 @@ internal sealed record BoundCompletion(
             (int?)Number(row, "reschedule_delay_seconds"),
             Number(row, "reschedule_resume_at_utc") is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime : null,
             (byte?)Number(row, "handler_job_status_code"),
-            (JobStatusCode?)Number(row, "final_job_status_code"),
+            (JobStatus?)Number(row, "final_job_status_code"),
             (int?)Number(row, "failure_count"),
             row.GetProperty("alerts_enabled").GetBoolean()
         );

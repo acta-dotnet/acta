@@ -87,7 +87,7 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
         await CatalogTestOps.DeployAndStartAsync(Services, Runtime, ct);
 
         var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
-        var slots = (await Db.From<JobEntity>().Where(j => j.NamespaceId == namespaceId && j.Kind == JobKindCode.Permanent).ToListAsync(ct))
+        var slots = (await Db.From<JobEntity>().Where(j => j.NamespaceId == namespaceId && j.Kind == JobKind.Permanent).ToListAsync(ct))
             .Select(j => j.Id)
             .ToList();
         if (ParkScheduleSlots && slots.Count > 0)
@@ -103,7 +103,7 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
                 .Where(s => scheduleIds.Contains(s.Id) && s.NextOccurrenceAtUtc != null)
                 .UpdateOnlyAsync(() => new ScheduleStateEntity { NextOccurrenceAtUtc = parked, NextEvaluationAtUtc = parked }, ct);
             await Db.From<JobStateEntity>()
-                .Where(r => slots.Contains(r.Id) && r.Status == JobStatusCode.Ready)
+                .Where(r => slots.Contains(r.Id) && r.Status == JobStatus.Ready)
                 .UpdateOnlyAsync(() => new JobStateEntity { NextRunAtUtc = parked }, ct);
         }
     }
@@ -140,7 +140,7 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
     /// Overrides <paramref name="jobName"/>'s alert profile as an operator does, then runs an answered heartbeat: the
     /// override reaches the completions through the worker's descriptor, which the beat overlays.
     /// </summary>
-    protected async Task OverrideAlertProfileAsync(string jobName, AlertProfileCode profile, CancellationToken ct)
+    protected async Task OverrideAlertProfileAsync(string jobName, AlertProfile profile, CancellationToken ct)
     {
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, jobName, ct);
         await Jobs.Definitions.UpdateOverridesAsync(

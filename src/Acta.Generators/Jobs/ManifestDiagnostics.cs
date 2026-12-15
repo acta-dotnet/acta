@@ -480,14 +480,14 @@ internal static class ManifestDiagnostics
     public static DiagnosticRecord InvalidScheduleFullBehavior(DiscoveredJob job, string scheduleName, byte fullBehaviorId) =>
         new(
             InvalidSchedulePolicy,
-            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `FullBehavior` to `{fullBehaviorId}`. The behavior is `ScheduleFullBehaviorCode.Wait` or `ScheduleFullBehaviorCode.Skip`.",
+            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `FullBehavior` to `{fullBehaviorId}`. The behavior is `ScheduleFullBehavior.Wait` or `ScheduleFullBehavior.Skip`.",
             job.Location
         );
 
     public static DiagnosticRecord InvalidScheduleMisfireStrategy(DiscoveredJob job, string scheduleName, byte misfireStrategyId) =>
         new(
             InvalidSchedulePolicy,
-            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `MisfireStrategy` to `{misfireStrategyId}`. The strategy is `MisfireStrategyCode.Skip`, `CatchUpOnce`, `CatchUpLatest`, or `CatchUpAll`.",
+            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `MisfireStrategy` to `{misfireStrategyId}`. The strategy is `MisfireStrategy.Skip`, `CatchUpOnce`, `CatchUpLatest`, or `CatchUpAll`.",
             job.Location
         );
 
@@ -497,7 +497,7 @@ internal static class ManifestDiagnostics
     public static DiagnosticRecord PermanentScheduleCapacity(DiscoveredJob job, string scheduleName, int maxOutstanding) =>
         new(
             PermanentCapacity,
-            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `MaxOutstanding = {maxOutstanding}`, but the definition delivers through one permanent job, which holds one occurrence at a time. Drop `MaxOutstanding`, or declare `ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence` under a new job name.",
+            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `MaxOutstanding = {maxOutstanding}`, but the definition delivers through one permanent job, which holds one occurrence at a time. Drop `MaxOutstanding`, or declare `ScheduledDelivery = ScheduledDelivery.PerOccurrence` under a new job name.",
             job.Location
         );
 
@@ -507,7 +507,7 @@ internal static class ManifestDiagnostics
     public static DiagnosticRecord ScheduleExpireAfterWithoutAction(DiscoveredJob job, string scheduleName) =>
         new(
             InvalidScheduleExpiration,
-            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `ExpireAfter` but no `ExpireAction`. Say what the schedule does after an expired occurrence: `ScheduleExpireActionCode.Continue` or `ScheduleExpireActionCode.Pause`.",
+            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `ExpireAfter` but no `ExpireAction`. Say what the schedule does after an expired occurrence: `ScheduleExpireAction.Continue` or `ScheduleExpireAction.Pause`.",
             job.Location
         );
 
@@ -528,7 +528,7 @@ internal static class ManifestDiagnostics
     public static DiagnosticRecord InvalidScheduleExpireAction(DiscoveredJob job, string scheduleName, byte expireActionId) =>
         new(
             InvalidScheduleExpiration,
-            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `ExpireAction` to `{expireActionId}`. The action is `ScheduleExpireActionCode.Continue` or `ScheduleExpireActionCode.Pause`.",
+            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `ExpireAction` to `{expireActionId}`. The action is `ScheduleExpireAction.Continue` or `ScheduleExpireAction.Pause`.",
             job.Location
         );
 

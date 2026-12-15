@@ -29,8 +29,8 @@ internal static class ExecutionFenceStaging
                     {
                         Id = jobId,
                         NamespaceId = job.NamespaceId,
-                        Status = JobStatusCode.Ready,
-                        Priority = JobPriorityCode.Normal,
+                        Status = JobStatus.Ready,
+                        Priority = JobPriority.Normal,
                         NextRunAtUtc = DateTime.UtcNow,
                         ExecutionNumber = executionNumber,
                     },
@@ -43,7 +43,7 @@ internal static class ExecutionFenceStaging
                 + "leased_by_worker_id = @p_worker, lease_expires_at_utc = @p_expires, result_format_id = 0, result = NULL "
                 + "WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Executing),
+            ("@p_status", (byte)JobStatus.Executing),
             ("@p_execution", executionNumber),
             ("@p_worker", workerId),
             ("@p_expires", DateTime.UtcNow.AddMinutes(5)),

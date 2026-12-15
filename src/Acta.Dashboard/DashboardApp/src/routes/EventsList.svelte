@@ -19,7 +19,7 @@
   import JobRef from '../components/JobRef.svelte';
   import type { ColumnDef } from '../components/grid/types.ts';
 
-  // Kebab codes the backend's events filter accepts (EventCode, and the EntityCode kinds an event can
+  // Kebab codes the backend's events filter accepts (EventCode, and the EntityKind kinds an event can
   // have as its subject), less the never-written 'unspecified'.
   // Hardcoded rather than fetched: the code families are compile-time enums with no list endpoint.
   const EVENT_CODES = [

@@ -39,12 +39,12 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         Assert.Equal(0, applied.Ordinal);
         Assert.True(applied.Applied);
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Ready, slot.Status);
+        Assert.Equal(JobStatus.Ready, slot.Status);
         Assert.NotNull(slot.NextRunAtUtc);
         var firing = Assert.Single(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing).ToListAsync(ct)
+            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing).ToListAsync(ct)
         );
-        Assert.Equal(CheckpointStatusCode.Pending, firing.Status);
+        Assert.Equal(CheckpointStatus.Pending, firing.Status);
         var after = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Assert.True(after.NextOccurrenceAtUtc > now, "the admitted occurrence was not decided");
         Assert.Equal(before.Cursor.Version + 1, after.Cursor.Version);
@@ -67,7 +67,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         var stale = Assert.Single((await Admit(plan, ct)).Groups);
 
         Assert.False(stale.Applied);
-        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Paused, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Empty(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId).ToListAsync(ct));
         var after = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Assert.Equal(before.NextOccurrenceAtUtc, after.NextOccurrenceAtUtc);
@@ -91,7 +91,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
 
         Assert.True(Assert.Single((await Admit(plan, ct)).Groups).Applied);
         var member = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleEvaluationStatusCode.WaitingForCapacity, member.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.WaitingForCapacity, member.EvaluationStatus);
         Assert.Null(member.NextEvaluationAtUtc);
         var slotAfter = await ReadJobAsync(slotId, ct);
         Assert.Equal(slotBefore.Status, slotAfter.Status);
@@ -106,7 +106,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         var jobName = Unique("member");
         var due = Schedule("due", now.AddMinutes(-1));
         var later = Schedule("later", now.AddHours(6));
-        var slotId = (await RegisterAsync(jobName, ScheduledDeliveryCode.Permanent, [due, later], ct)).SlotId!.Value;
+        var slotId = (await RegisterAsync(jobName, ScheduledDelivery.Permanent, [due, later], ct)).SlotId!.Value;
         var before = await ScheduleTestOps.ReadAsync(Db, slotId, ct);
 
         var plan = await PlanAsync(now, ct);
@@ -114,17 +114,12 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         Assert.Contains(plan.Rows, r => r.ScheduleName == "later" && r.CheckOnly);
 
         // The misfire policy sits outside the timing fingerprint, so the change moves the declaration and no cursor.
-        await RegisterAsync(
-            jobName,
-            ScheduledDeliveryCode.Permanent,
-            [due, later with { MisfireStrategy = MisfireStrategyCode.CatchUpOnce }],
-            ct
-        );
+        await RegisterAsync(jobName, ScheduledDelivery.Permanent, [due, later with { MisfireStrategy = MisfireStrategy.CatchUpOnce }], ct);
         var registered = await ScheduleTestOps.ReadAsync(Db, slotId, ct);
         Assert.Equal(before.Select(s => s.Cursor.Version), registered.Select(s => s.Cursor.Version));
 
         Assert.False(Assert.Single((await Admit(plan, ct)).Groups).Applied);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(before.Select(s => s.Cursor.Version), (await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Select(s => s.Cursor.Version));
     }
 
@@ -135,7 +130,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         var now = FloorSeconds(DateTime.UtcNow);
         var jobName = Unique("capacity");
         var roomy = Schedule("only", now.AddMinutes(-1)) with { MaxOutstanding = 2 };
-        var (defId, _) = await RegisterAsync(jobName, ScheduledDeliveryCode.PerOccurrence, [roomy], ct);
+        var (defId, _) = await RegisterAsync(jobName, ScheduledDelivery.PerOccurrence, [roomy], ct);
         var scheduleId = (await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == defId).SingleOrDefaultAsync(ct))!.Id;
 
         // One root is outstanding, so the plan sees room for one more.
@@ -149,7 +144,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         Assert.True(Assert.Single(plan.Groups).Admit);
         var state = await Db.From<ScheduleStateEntity>().Where(s => s.Id == scheduleId).SingleOrDefaultAsync(ct);
 
-        await RegisterAsync(jobName, ScheduledDeliveryCode.PerOccurrence, [roomy with { MaxOutstanding = 1 }], ct);
+        await RegisterAsync(jobName, ScheduledDelivery.PerOccurrence, [roomy with { MaxOutstanding = 1 }], ct);
         Assert.Equal(
             state!.Version,
             (await Db.From<ScheduleStateEntity>().Where(s => s.Id == scheduleId).SingleOrDefaultAsync(ct))!.Version
@@ -168,7 +163,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var now = FloorSeconds(DateTime.UtcNow);
         var jobName = Unique("released");
-        var (defId, _) = await RegisterAsync(jobName, ScheduledDeliveryCode.PerOccurrence, [Schedule("only", now.AddMinutes(-1))], ct);
+        var (defId, _) = await RegisterAsync(jobName, ScheduledDelivery.PerOccurrence, [Schedule("only", now.AddMinutes(-1))], ct);
         var scheduleId = (await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == defId).SingleOrDefaultAsync(ct))!.Id;
         var schedules = Services.GetRequiredService<IJobs>().Schedules;
         var triggered = await schedules.TriggerAsync(new ScheduleLookup(TestNamespace, jobName, "only"), ct: ct);
@@ -176,7 +171,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
 
         var plan = await PlanAsync(now, ct);
         Assert.False(Assert.Single(plan.Groups).Admit);
-        Assert.Equal(ScheduleEvaluationStatusCode.WaitingForCapacity, Assert.Single(plan.Rows).EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.WaitingForCapacity, Assert.Single(plan.Rows).EvaluationStatus);
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(triggered.JobRef!.Value, ct: ct)).Action);
         var released = await Db.From<ScheduleStateEntity>().Where(s => s.Id == scheduleId).SingleOrDefaultAsync(ct);
 
@@ -185,7 +180,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         var state = await Db.From<ScheduleStateEntity>().Where(s => s.Id == scheduleId).SingleOrDefaultAsync(ct);
         Assert.Equal(released!.Version, state!.Version);
         Assert.Equal(0, state.OutstandingCount);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, state.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, state.EvaluationStatus);
         Assert.NotNull(state.NextEvaluationAtUtc);
 
         Assert.True(Assert.Single((await Admit(await PlanAsync(now, ct), ct)).Groups).Applied);
@@ -203,7 +198,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         var now = FloorSeconds(DateTime.UtcNow);
         // Room for three, so capacity would take every apply: only the versions the plan was read at stop the others.
         var roomy = Schedule("only", now.AddMinutes(-1)) with { MaxOutstanding = 3 };
-        var (defId, _) = await RegisterAsync(Unique("twice"), ScheduledDeliveryCode.PerOccurrence, [roomy], ct);
+        var (defId, _) = await RegisterAsync(Unique("twice"), ScheduledDelivery.PerOccurrence, [roomy], ct);
         var scheduleId = (await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == defId).SingleOrDefaultAsync(ct))!.Id;
         var before = await Db.From<ScheduleStateEntity>().Where(s => s.Id == scheduleId).SingleOrDefaultAsync(ct);
         var plan = await PlanAsync(now, ct);
@@ -248,7 +243,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         Assert.Equal(ControlAction.Applied, (await Namespaces.SuspendAsync(TestNamespace, ct: ct)).Action);
 
         Assert.False(Assert.Single((await Admit(plan, ct)).Groups).Applied);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Empty(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId).ToListAsync(ct));
         Assert.Equal(before.Cursor.Version, Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Cursor.Version);
     }
@@ -260,7 +255,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         var now = FloorSeconds(DateTime.UtcNow);
         var (defId, _) = await RegisterAsync(
             Unique("held-root"),
-            ScheduledDeliveryCode.PerOccurrence,
+            ScheduledDelivery.PerOccurrence,
             [Schedule("only", now.AddMinutes(-1))],
             ct
         );
@@ -292,7 +287,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         {
             cmd.Transaction = suspension;
             cmd.CommandText =
-                $"UPDATE {Db.Qualify("namespaces")} SET namespace_status_code = 20 /* NamespaceStatusCode.Suspended */ WHERE namespace_id = {TestNamespaceId}";
+                $"UPDATE {Db.Qualify("namespaces")} SET namespace_status_code = 20 /* NamespaceStatus.Suspended */ WHERE namespace_id = {TestNamespaceId}";
             Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
         }
 
@@ -302,7 +297,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         await suspension.CommitAsync(ct);
 
         Assert.False(Assert.Single((await pending).Groups).Applied);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     [Fact(DisplayName = "A suspension waits for an admission that holds the schedule lock, and the admission it waited for stands")]
@@ -342,7 +337,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         // a locking read would otherwise wait on until the suspension commits.
         var lookup = new ScheduleLookup(TestNamespace, jobName, "only");
         var target = await Services.GetRequiredService<GetScheduleTargetHandler>().HandleAsync(new GetScheduleTargetQuery(lookup), ct);
-        Assert.Equal(NamespaceStatusCode.Active, target!.NamespaceStatus);
+        Assert.Equal(NamespaceStatus.Active, target!.NamespaceStatus);
         var schedules = Services.GetRequiredService<IJobs>().Schedules;
         var pending = schedules.TriggerAsync(lookup, ct: ct);
         var firingSql = Db.Provider == DbProvider.SqlServer ? "@p_schedule_id" : "pg_advisory_xact_lock_shared";
@@ -351,14 +346,14 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         {
             cmd.Transaction = suspension;
             cmd.CommandText =
-                $"UPDATE {Db.Qualify("namespaces")} SET namespace_status_code = 20 /* NamespaceStatusCode.Suspended */ WHERE namespace_id = {TestNamespaceId}";
+                $"UPDATE {Db.Qualify("namespaces")} SET namespace_status_code = 20 /* NamespaceStatus.Suspended */ WHERE namespace_id = {TestNamespaceId}";
             Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
         }
 
         await suspension.CommitAsync(ct);
 
         Assert.Equal(ControlAction.Rejected, (await pending).Action);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Empty(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId).ToListAsync(ct));
     }
 
@@ -382,12 +377,12 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
 
     /// <summary>One definition with one Skip schedule whose cursor sits at <paramref name="cursor"/>; returns its slot.</summary>
     private async Task<long> RegisterAsync(string jobName, DateTime cursor, CancellationToken ct) =>
-        (await RegisterAsync(jobName, ScheduledDeliveryCode.Permanent, [Schedule("only", cursor)], ct)).SlotId!.Value;
+        (await RegisterAsync(jobName, ScheduledDelivery.Permanent, [Schedule("only", cursor)], ct)).SlotId!.Value;
 
     /// <summary>Registers the definition and its schedules again with each call; a per-occurrence definition has no slot.</summary>
     private async Task<(int DefinitionId, long? SlotId)> RegisterAsync(
         string jobName,
-        ScheduledDeliveryCode delivery,
+        ScheduledDelivery delivery,
         IReadOnlyList<SlotSchedule> schedules,
         CancellationToken ct
     )
@@ -406,11 +401,11 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
     }
 
     private static SlotSchedule Schedule(string name, DateTime cursor) =>
-        new(name, Cron5, null, MisfireStrategyCode.Skip, ScheduleExpressionKindCode.Cron, null, cursor);
+        new(name, Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor);
 
     private static DateTime FloorSeconds(DateTime t) => new(t.Ticks - (t.Ticks % TimeSpan.TicksPerSecond), t.Kind);
 
-    private static JobDescriptor Def(string name, ScheduledDeliveryCode delivery = ScheduledDeliveryCode.Permanent) =>
+    private static JobDescriptor Def(string name, ScheduledDelivery delivery = ScheduledDelivery.Permanent) =>
         new(
             JobName: name,
             HandlerType: typeof(object),
@@ -419,11 +414,11 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
             ScheduledDelivery: delivery,
             Invoker: null!,
             DeserializeInput: null!,

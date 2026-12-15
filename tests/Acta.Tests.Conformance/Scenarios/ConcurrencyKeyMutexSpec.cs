@@ -170,7 +170,7 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
         );
 
         var row = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, row.Status);
+        Assert.Equal(JobStatus.Ready, row.Status);
         Assert.NotNull(row.NextRunAtUtc);
         Assert.Equal(0, row.FailureCount);
 
@@ -198,8 +198,7 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
         return ids;
     }
 
-    private Task<int> InFlightCountAsync(string key, CancellationToken ct) =>
-        CountByStatusAsync(key, s => s is JobStatusCode.Executing, ct);
+    private Task<int> InFlightCountAsync(string key, CancellationToken ct) => CountByStatusAsync(key, s => s is JobStatus.Executing, ct);
 
     private async Task<int> TotalCountAsync(string key, CancellationToken ct)
     {
@@ -208,7 +207,7 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
 
     // Status lives on the jobs_state row since the jobs/jobs_state split; the fluent reader has no
     // joins, so resolve the key's job ids first and read each 1:1 jobs_state row (tiny per-test sets).
-    private async Task<int> CountByStatusAsync(string key, Func<JobStatusCode, bool> match, CancellationToken ct)
+    private async Task<int> CountByStatusAsync(string key, Func<JobStatus, bool> match, CancellationToken ct)
     {
         var jobs = await Db.From<JobEntity>().Where(j => j.ConcurrencyKey == key).ToListAsync(ct);
         var count = 0;

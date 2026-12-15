@@ -98,11 +98,11 @@ public sealed class DynamicScheduleEndpointsTests
         Assert.NotNull(captured);
         Assert.Equal("0 9 * * *", captured.Expression);
         Assert.Equal("Europe/Ljubljana", captured.TimeZoneId);
-        Assert.Equal(MisfireStrategyCode.CatchUpOnce, captured.MisfireStrategy);
+        Assert.Equal(MisfireStrategy.CatchUpOnce, captured.MisfireStrategy);
         Assert.Equal(3, captured.MaxOutstanding);
-        Assert.Equal(ScheduleFullBehaviorCode.Skip, captured.FullBehavior);
+        Assert.Equal(ScheduleFullBehavior.Skip, captured.FullBehavior);
         Assert.Equal(TimeSpan.FromSeconds(600), captured.ExpireAfter);
-        Assert.Equal(ScheduleExpireActionCode.Continue, captured.ExpireAction);
+        Assert.Equal(ScheduleExpireAction.Continue, captured.ExpireAction);
         Assert.Equal("office-hours", captured.Availability);
         Assert.Equal(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero), captured.StartAtUtc);
         Assert.Equal(new DateTimeOffset(2028, 1, 1, 0, 0, 0, TimeSpan.Zero), captured.EndBeforeUtc);
@@ -204,7 +204,7 @@ public sealed class DynamicScheduleEndpointsTests
         var response = await client.GetAsync($"{Prefix}?origin=dynamic&tenantName=acme", ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(captured);
-        Assert.Equal(ScheduleOriginCode.Dynamic, captured.Origin);
+        Assert.Equal(ScheduleOrigin.Dynamic, captured.Origin);
         Assert.Equal("acme", captured.TenantName);
 
         var invalid = await client.GetAsync($"{Prefix}?origin=unknown", ct);

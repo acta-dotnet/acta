@@ -12,5 +12,5 @@ public interface IJobControlResponse : IControlResponse
     long JobId { get; }
 
     /// <summary>The job's status after the attempt.</summary>
-    JobStatusCode? Status { get; }
+    JobStatus? Status { get; }
 }

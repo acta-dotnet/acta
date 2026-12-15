@@ -46,7 +46,7 @@ internal static class CalendarTestOps
         var publishedAtUtc = DateTime.UtcNow;
         await db.From<CalendarEntity>()
             .Where(c => c.NamespaceId == namespaceId && c.CalendarName == calendarName && c.Version == version)
-            .UpdateOnlyAsync(() => new CalendarEntity { Status = CalendarStatusCode.Published, PublishedAtUtc = publishedAtUtc }, ct);
+            .UpdateOnlyAsync(() => new CalendarEntity { Status = CalendarStatus.Published, PublishedAtUtc = publishedAtUtc }, ct);
     }
 
     /// <summary>
@@ -83,8 +83,8 @@ internal static class CalendarTestOps
                 name,
                 "*/5 * * * *",
                 null,
-                MisfireStrategyCode.Skip,
-                ScheduleExpressionKindCode.Cron,
+                MisfireStrategy.Skip,
+                ScheduleExpressionKind.Cron,
                 null,
                 cursor,
                 AvailabilityCalendarName: calendarName
@@ -92,7 +92,7 @@ internal static class CalendarTestOps
             .ToList();
         return ScheduleTestOps.RegisterAsync(
             services,
-            [new DefinitionSchedules(namespaceId, defId, 0, ReadOnlyMemory<byte>.Empty, ScheduledDeliveryCode.PerOccurrence, slots)],
+            [new DefinitionSchedules(namespaceId, defId, 0, ReadOnlyMemory<byte>.Empty, ScheduledDelivery.PerOccurrence, slots)],
             ct
         );
     }
@@ -106,12 +106,12 @@ internal static class CalendarTestOps
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null

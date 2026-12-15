@@ -203,7 +203,7 @@ internal sealed class JobsOperations(
 
     public Task<GetJobCheckpointValueResponse?> GetCheckpointValueAsync(
         JobLookup job,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         CancellationToken ct = default
     ) => getJobCheckpointValue.HandleAsync(new GetJobCheckpointValueQuery(job, kind, name), ct);
@@ -263,7 +263,7 @@ internal sealed class JobsOperations(
 
     public Task<ReprioritizeJobResponse> ReprioritizeAsync(
         JobLookup job,
-        JobPriorityCode priority,
+        JobPriority priority,
         string? reasonMessage = null,
         long? expectedVersion = null,
         CancellationToken ct = default

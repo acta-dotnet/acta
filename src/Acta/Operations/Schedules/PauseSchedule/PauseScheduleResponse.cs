@@ -7,7 +7,7 @@ public sealed class PauseScheduleResponse : IScheduleControlResponse
     public ControlAction Action { get; init; }
 
     /// <summary>The schedule's status after the call; null when the schedule was not found or the call was rejected.</summary>
-    public ScheduleStatusCode? Status { get; init; }
+    public ScheduleStatus? Status { get; init; }
 
     /// <summary>When the schedule's pause ends, in UTC; null when it is not paused or is paused until resumed.</summary>
     public DateTime? PausedUntilUtc { get; init; }
@@ -20,7 +20,7 @@ public sealed class PauseScheduleResponse : IScheduleControlResponse
 
     public PauseScheduleResponse(
         ControlAction Action,
-        ScheduleStatusCode? Status,
+        ScheduleStatus? Status,
         DateTime? PausedUntilUtc,
         DateTime? NextOccurrenceAtUtc,
         long? Version

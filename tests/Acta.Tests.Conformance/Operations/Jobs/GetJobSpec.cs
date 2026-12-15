@@ -50,7 +50,7 @@ public sealed class GetJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
 
         Assert.NotNull(snapshot);
         Assert.Equal(jobId, snapshot!.JobId);
-        Assert.Equal(JobStatusCode.Ready, snapshot.Status);
+        Assert.Equal(JobStatus.Ready, snapshot.Status);
         Assert.Equal(idempotencyKey, snapshot.IdempotencyKey);
         Assert.Equal(TestNamespace, snapshot.JobNamespace);
         Assert.Equal("add-numbers", snapshot.JobName);
@@ -60,7 +60,7 @@ public sealed class GetJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         Assert.Equal("add-numbers", definition!.JobName);
         Assert.Equal(TestNamespace, definition.JobNamespace);
         Assert.Equal(snapshot.DefinitionId, definition.DefinitionId);
-        Assert.Equal(JobPriorityCode.Normal, snapshot.Priority);
+        Assert.Equal(JobPriority.Normal, snapshot.Priority);
         Assert.Equal(0, snapshot.ExecutionNumber);
         Assert.Null(snapshot.ParentJobId);
         Assert.NotNull(snapshot.NextRunAtUtc);
@@ -176,7 +176,7 @@ public sealed class GetJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await Jobs.EnqueueAsync(new AddNumbers(1, 2), ct: ct);
-        await JobStateStaging.SetStatusAsync(Db, job.JobId, JobStatusCode.Executing, ct);
+        await JobStateStaging.SetStatusAsync(Db, job.JobId, JobStatus.Executing, ct);
         Assert.False((await Jobs.GetAsync(job, ct))!.LeaseLapsed);
 
         var past = DateTime.UtcNow.AddMinutes(-5);

@@ -25,12 +25,12 @@ public sealed class ReleaseClaimedOutboxSpec : OutboxSpecBase
         var before = await Fixture.ReadOutboxRowAsync(TableName, id);
 
         await Store.ReleaseClaimedAsync(new ReleaseClaimedOutboxCommand(Guid.NewGuid(), [id]), ct);
-        Assert.Equal((byte)OutboxStatusCode.Claimed, (await Fixture.ReadOutboxRowAsync(TableName, id)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Claimed, (await Fixture.ReadOutboxRowAsync(TableName, id)).StatusCode);
 
         await Store.ReleaseClaimedAsync(new ReleaseClaimedOutboxCommand(token, [id]), ct);
 
         var state = await Fixture.ReadOutboxRowAsync(TableName, id);
-        Assert.Equal((byte)OutboxStatusCode.Pending, state.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, state.StatusCode);
         Assert.Null(state.ClaimToken);
         Assert.Equal(before.NextAttemptAtUtc, state.NextAttemptAtUtc);
 

@@ -64,7 +64,7 @@ internal sealed class ListDefinitionsHandler(IDbSession session)
         ISqlDialect dialect,
         string? jobNamespace,
         string? nameSearch,
-        DefinitionStatusCode? status,
+        DefinitionStatus? status,
         string? tags,
         object[]? after,
         int take,

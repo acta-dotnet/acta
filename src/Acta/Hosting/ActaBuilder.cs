@@ -335,7 +335,7 @@ internal sealed class WorkerBuilder : IWorkerBuilder
 
         var kind = NextOccurrenceCalculator.InferKind(trimmed);
 
-        if (kind == ScheduleExpressionKindCode.Interval)
+        if (kind == ScheduleExpressionKind.Interval)
         {
             TimeSpan span;
             try
@@ -384,7 +384,7 @@ internal sealed class WorkerBuilder : IWorkerBuilder
     {
         scheduleName = NameSyntax.Canonicalize(scheduleName, nameof(scheduleName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
         calendarName = NameSyntax.Canonicalize(calendarName, nameof(calendarName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
-        return AddScheduleCore(jobName, inputType, scheduleName, calendarName, ScheduleExpressionKindCode.Calendar, configure);
+        return AddScheduleCore(jobName, inputType, scheduleName, calendarName, ScheduleExpressionKind.Calendar, configure);
     }
 
     private WorkerBuilder AddScheduleCore(
@@ -392,7 +392,7 @@ internal sealed class WorkerBuilder : IWorkerBuilder
         Type? inputType,
         string scheduleName,
         string expression,
-        ScheduleExpressionKindCode kind,
+        ScheduleExpressionKind kind,
         Action<ScheduleOptions>? configure
     )
     {
@@ -440,7 +440,7 @@ internal sealed class WorkerBuilder : IWorkerBuilder
             );
         }
 
-        if (options.ExpireAction != ScheduleExpireActionCode.Unspecified && !options.ExpireAction.IsSpecified)
+        if (options.ExpireAction != ScheduleExpireAction.Unspecified && !options.ExpireAction.IsSpecified)
         {
             throw new ArgumentException(
                 $"Schedule '{scheduleName}' declares ExpireAction {options.ExpireAction}, which is not a valid expire action.",
@@ -449,7 +449,7 @@ internal sealed class WorkerBuilder : IWorkerBuilder
         }
 
         int? expireAfterSeconds = null;
-        var expireAction = ScheduleExpireActionCode.Unspecified;
+        var expireAction = ScheduleExpireAction.Unspecified;
         if (options.ExpireAfter is { } expireAfter)
         {
             if (expireAfter <= TimeSpan.Zero)
@@ -489,7 +489,7 @@ internal sealed class WorkerBuilder : IWorkerBuilder
             expireAfterSeconds = (int)totalSeconds;
             expireAction = options.ExpireAction;
         }
-        else if (options.ExpireAction != ScheduleExpireActionCode.Unspecified)
+        else if (options.ExpireAction != ScheduleExpireAction.Unspecified)
         {
             throw new ArgumentException($"Schedule '{scheduleName}' sets ExpireAction without ExpireAfter.", nameof(configure));
         }

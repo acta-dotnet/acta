@@ -60,7 +60,7 @@ BEGIN TRY
         END;
 
     -- A pause of a job already paused writes nothing, as a repeat raise does not.
-    IF @from_status = 30 /* JobStatusCode.Paused */
+    IF @from_status = 30 /* JobStatus.Paused */
         BEGIN
 
             SELECT
@@ -73,10 +73,10 @@ BEGIN TRY
 
     IF
         @from_status NOT IN (
-            40 /* JobStatusCode.Idle */,
-            20 /* JobStatusCode.Suspended */,
-            10 /* JobStatusCode.Ready */,
-            15 /* JobStatusCode.Blocked */
+            40 /* JobStatus.Idle */,
+            20 /* JobStatus.Suspended */,
+            10 /* JobStatus.Ready */,
+            15 /* JobStatus.Blocked */
         )
         BEGIN
 
@@ -90,7 +90,7 @@ BEGIN TRY
 
     UPDATE {{schema}}.jobs_state
     SET
-        job_status_code = 30 /* JobStatusCode.Paused */,
+        job_status_code = 30 /* JobStatus.Paused */,
         -- Always a next run: a resume re-arms a one-shot at it, and a slot's resume decides Idle or Ready for itself.
         next_run_at_utc = COALESCE(next_run_at_utc, @now),
         modified_at_utc = @now,
@@ -102,7 +102,7 @@ BEGIN TRY
        to an older Blocked member, the one a restart left waiting (docs/sql-internals.md,
        "Lane lock order"). */
     DECLARE @head_id BIGINT, @head_status TINYINT, @promoted INT = 0;
-    WHILE @lane_id IS NOT NULL AND @from_status IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */) AND @promoted = 0
+    WHILE @lane_id IS NOT NULL AND @from_status IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */) AND @promoted = 0
         BEGIN
             SET @head_id = NULL;
             SET @head_status = NULL;
@@ -115,12 +115,12 @@ BEGIN TRY
                 m.lane_id = @lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position;
 
-            IF @head_status IS NULL OR @head_status <> 15 /* JobStatusCode.Blocked */
+            IF @head_status IS NULL OR @head_status <> 15 /* JobStatus.Blocked */
                 BREAK;
 
             IF EXISTS (
@@ -130,21 +130,21 @@ BEGIN TRY
                     o.lane_id = @lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
             )
                 BREAK;
 
             UPDATE {{schema}}.jobs_state
             SET
-                job_status_code = 10 /* JobStatusCode.Ready */,
+                job_status_code = 10 /* JobStatus.Ready */,
                 next_run_at_utc = CASE WHEN next_run_at_utc > @now THEN next_run_at_utc ELSE @now END,
                 modified_at_utc = @now,
                 version = version + 1
             WHERE
                 job_id = @head_id
-                AND job_status_code = 15 /* JobStatusCode.Blocked */;
+                AND job_status_code = 15 /* JobStatus.Blocked */;
 
             SET @promoted = @@ROWCOUNT;
         END;
@@ -158,7 +158,7 @@ BEGIN TRY
     )
     VALUES (
         16 /* EventCode.JobPaused */, @now, @namespace_id,
-        4 /* EntityCode.Job */, @p_job_id,
+        4 /* EntityKind.Job */, @p_job_id,
         @definition_id, @tenant_id, @lineage_root_job_id,
         @execution_number,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
@@ -166,7 +166,7 @@ BEGIN TRY
 
     SELECT
         CAST(1 /* ControlAction.Applied */ AS TINYINT) AS action,
-        CAST(30 /* JobStatusCode.Paused */ AS TINYINT) AS status,
+        CAST(30 /* JobStatus.Paused */ AS TINYINT) AS status,
         @version AS version,
         CAST(CASE WHEN @promoted > 0 THEN 1 ELSE 0 END AS TINYINT) AS lane_promoted;
 

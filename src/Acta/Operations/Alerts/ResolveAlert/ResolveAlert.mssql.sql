@@ -19,7 +19,7 @@ BEGIN TRY
             FROM {{schema}}.jobs_state WITH (UPDLOCK, ROWLOCK)
             WHERE
                 job_id = @p_job_id
-                AND job_status_code = 50 /* JobStatusCode.Executing */
+                AND job_status_code = 50 /* JobStatus.Executing */
                 AND execution_number = @p_execution_number
                 AND leased_by_worker_id = @p_leased_by_worker_id
         )
@@ -74,8 +74,8 @@ BEGIN TRY
            has declared cleared is cancelled, and an already-settled status stands as the record of
            what the send actually did. */
         delivery_status_code = CASE
-            WHEN delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */)
-                THEN 150 /* AlertDeliveryStatusCode.Suppressed */
+            WHEN delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
+                THEN 150 /* AlertDeliveryStatus.Suppressed */
             ELSE delivery_status_code
         END,
         retry_after_utc = NULL,
@@ -91,7 +91,7 @@ BEGIN TRY
     )
     VALUES (
         2 /* EventCode.AlertResolved */, @now, @namespace_id,
-        1 /* EntityCode.Alert */, @alert_id,
+        1 /* EntityKind.Alert */, @alert_id,
         @definition_id, @tenant_id, COALESCE(@lineage_root_job_id, @job_id),
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     );

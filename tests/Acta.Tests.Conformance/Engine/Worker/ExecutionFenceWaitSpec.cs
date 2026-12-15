@@ -66,7 +66,7 @@ public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixt
         await Assert.ThrowsAsync<ExecutionFencedException>(() => writing);
         Assert.True(attempt.Ctx.Fenced);
         Assert.Equal(before, await HandlerRows.RenderAsync(Services, job.JobId, withState: false, ct));
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(job.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(job.JobId, ct)).Status);
     }
 
     // What the attempt did while it held the job, and the write it makes after the reclaim took the job, with a fragment

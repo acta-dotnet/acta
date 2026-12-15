@@ -27,11 +27,11 @@ internal static class ScheduleRegistrationPlan
             // start, in whole milliseconds, the finest instant every provider stores, so the anchor read back hashes the same.
             var firstAnchor = new DateTime(nowUtc.Ticks - nowUtc.Ticks % TimeSpan.TicksPerMillisecond, nowUtc.Kind);
             DateTime? anchor =
-                d.ExpressionKind != ScheduleExpressionKindCode.Interval
+                d.ExpressionKind != ScheduleExpressionKind.Interval
                     ? null
                     : d.StartAtUtc
                         ?? (
-                            stored?.ExpressionKind == ScheduleExpressionKindCode.Interval
+                            stored?.ExpressionKind == ScheduleExpressionKind.Interval
                                 ? stored.IntervalAnchorAtUtc ?? firstAnchor
                                 : firstAnchor
                         );
@@ -72,7 +72,7 @@ internal static class ScheduleRegistrationPlan
                     d.MaxOutstanding,
                     d.FullBehavior,
                     d.ExpireAfterSeconds,
-                    d.ExpireAction == ScheduleExpireActionCode.Unspecified ? null : d.ExpireAction,
+                    d.ExpireAction == ScheduleExpireAction.Unspecified ? null : d.ExpireAction,
                     d.AvailabilityCalendarName,
                     d.StartAtUtc,
                     d.EndBeforeUtc

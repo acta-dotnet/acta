@@ -69,7 +69,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
                 worker.Id,
                 CompletionTestOps.Landing(c3, succeeded: false) with
                 {
-                    HandlerStatusCode = (byte)JobStatusCode.Failed,
+                    HandlerStatusCode = (byte)JobStatus.Failed,
                 },
                 ct
             );
@@ -79,14 +79,14 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
 
         // JobName scopes out the recurring-ping slot job so only seeded rows appear in the Ready set
         var readyPage = await queries.ListAsync(
-            new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Status: JobStatusCode.Ready, IncludeTotal: true),
+            new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Status: JobStatus.Ready, IncludeTotal: true),
             ct
         );
         Assert.Equal([j1, j2], readyPage.Items.Select(static i => i.JobId).ToHashSet());
         Assert.Equal(2L, readyPage.TotalCount);
 
         var failedPage = await queries.ListAsync(
-            new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Status: JobStatusCode.Failed),
+            new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Status: JobStatus.Failed),
             ct
         );
         Assert.Equal([j3], failedPage.Items.Select(static i => i.JobId).ToHashSet());
@@ -113,7 +113,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
             worker.Id,
             CompletionTestOps.Landing(claim, succeeded: false) with
             {
-                HandlerStatusCode = (byte)JobStatusCode.Failed,
+                HandlerStatusCode = (byte)JobStatus.Failed,
             },
             ct
         );
@@ -132,7 +132,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         // Kind: the recurring-ping permanent slot and the enqueued ordinary rows share the namespace, and each
         // is listed only under its own kind.
         var slotPage = await queries.ListAsync(
-            new ListJobsQuery(JobNamespace: TestNamespace, Kind: JobKindCode.Permanent, IncludeTotal: true),
+            new ListJobsQuery(JobNamespace: TestNamespace, Kind: JobKind.Permanent, IncludeTotal: true),
             ct
         );
         var slot = Assert.Single(slotPage.Items, static i => i.JobName == "recurring-ping");
@@ -140,7 +140,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal((long)slotPage.Items.Count, slotPage.TotalCount);
 
         var ordinaryPage = await queries.ListAsync(
-            new ListJobsQuery(JobNamespace: TestNamespace, Kind: JobKindCode.Ordinary, IncludeTotal: true),
+            new ListJobsQuery(JobNamespace: TestNamespace, Kind: JobKind.Ordinary, IncludeTotal: true),
             ct
         );
         var ordinaryIds = ordinaryPage.Items.Select(static i => i.JobId).ToHashSet();
@@ -172,7 +172,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
             worker.Id,
             CompletionTestOps.Landing(claim, succeeded: false) with
             {
-                HandlerStatusCode = (byte)JobStatusCode.Failed,
+                HandlerStatusCode = (byte)JobStatus.Failed,
             },
             ct
         );

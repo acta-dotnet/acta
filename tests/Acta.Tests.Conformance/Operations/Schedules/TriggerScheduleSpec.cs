@@ -53,13 +53,13 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         // The slot is claimable at once, carrying the manual firing's envelope for the attempt to read, and the answer
         // names it as the job the call fired.
         var slot = await SlotAsync(jobName, ct);
-        Assert.Equal(JobStatusCode.Ready, slot.Status);
+        Assert.Equal(JobStatus.Ready, slot.Status);
         Assert.Equal(new JobRef(slot.JobRef), result.JobRef);
         Assert.NotNull(slot.NextRunAtUtc);
         Assert.InRange(slot.NextRunAtUtc!.Value, tBefore.AddSeconds(-2), tAfter.AddSeconds(10));
         var slotId = await SlotIdAsync(jobName, ct);
         var firing = await FiringAsync(slotId, ct);
-        Assert.Equal(CheckpointStatusCode.Pending, firing.Status);
+        Assert.Equal(CheckpointStatus.Pending, firing.Status);
         var envelope = FiringEnvelope.FromJson(firing.Value);
         Assert.NotNull(envelope);
         Assert.Equal(FiringEnvelope.ManualKind, envelope.Kind);
@@ -74,7 +74,7 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         var after = await ScheduleAsync(Db, jobName, "only", ct);
         Assert.Equal(farFuture, after.NextOccurrenceAtUtc);
         Assert.Equal(before.Version, after.Version);
-        Assert.Equal(ScheduleStatusCode.Active, after.Status);
+        Assert.Equal(ScheduleStatus.Active, after.Status);
 
         var triggered = await ReadSingleEventAsync(slotId, EventCode.ScheduleTriggered, ct);
         Assert.Equal("only", EventDetail(triggered, "schedule"));
@@ -90,9 +90,9 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         var (db, dialect) = Store();
         var now = FloorSeconds(await NowAsync(ct));
         var jobName = Unique("roots");
-        var defId = await CreateDefinitionAsync(db, dialect, jobName, ct, ScheduledDeliveryCode.PerOccurrence);
+        var defId = await CreateDefinitionAsync(db, dialect, jobName, ct, ScheduledDelivery.PerOccurrence);
         var farFuture = now.AddHours(6);
-        await RegisterAsync(db, dialect, defId, jobName, [Slot("only", farFuture)], ct, ScheduledDeliveryCode.PerOccurrence);
+        await RegisterAsync(db, dialect, defId, jobName, [Slot("only", farFuture)], ct, ScheduledDelivery.PerOccurrence);
         var schedule = await Db.From<ScheduleEntity>()
             .Where(s => s.DefinitionId == defId && s.ScheduleName == "only")
             .SingleOrDefaultAsync(ct);
@@ -103,8 +103,8 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         Assert.Equal(ControlAction.Applied, result.Action);
         var root = Assert.Single(await Db.From<JobEntity>().Where(j => j.ScheduleId == schedule.Id).ToListAsync(ct));
         Assert.Equal(new JobRef(root.JobRef), result.JobRef);
-        Assert.Equal(JobKindCode.Occurrence, root.Kind);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(root.Id, ct)).Status);
+        Assert.Equal(JobKind.Occurrence, root.Kind);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(root.Id, ct)).Status);
         var state = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.Id).SingleOrDefaultAsync(ct);
         Assert.Equal(farFuture, state!.NextOccurrenceAtUtc);
 
@@ -122,8 +122,8 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         var (db, dialect) = Store();
         var now = FloorSeconds(await NowAsync(ct));
         var jobName = Unique("wide-roots");
-        var defId = await CreateDefinitionAsync(db, dialect, jobName, ct, ScheduledDeliveryCode.PerOccurrence);
-        await RegisterAsync(db, dialect, defId, jobName, [Slot("only", now.AddHours(6))], ct, ScheduledDeliveryCode.PerOccurrence);
+        var defId = await CreateDefinitionAsync(db, dialect, jobName, ct, ScheduledDelivery.PerOccurrence);
+        await RegisterAsync(db, dialect, defId, jobName, [Slot("only", now.AddHours(6))], ct, ScheduledDelivery.PerOccurrence);
         var schedule = await Db.From<ScheduleEntity>()
             .Where(s => s.DefinitionId == defId && s.ScheduleName == "only")
             .SingleOrDefaultAsync(ct);
@@ -152,7 +152,7 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         var defId = await CreateDefinitionAsync(db, dialect, jobName, ct);
         await RegisterAsync(db, dialect, defId, jobName, [Slot("only", FloorSeconds(await NowAsync(ct)).AddHours(6))], ct);
         var slotId = await SlotIdAsync(jobName, ct);
-        await JobStateStaging.SetEventRecordingAsync(Db, slotId, EventRecordingCode.Failures, ct);
+        await JobStateStaging.SetEventRecordingAsync(Db, slotId, EventRecording.Failures, ct);
 
         var result = await Services
             .GetRequiredService<IJobs>()
@@ -188,7 +188,7 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         Assert.Equal(beforeSlot.Version, afterSlot.Version);
 
         var schedule = await ScheduleAsync(Db, jobName, "only", ct);
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
     }
 
     [Fact(DisplayName = "Triggering a schedule whose slot is mid-execution is rejected because a fire is already in flight")]
@@ -203,13 +203,13 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         await RegisterAsync(db, dialect, defId, jobName, [Slot("only", farFuture)], ct);
 
         var slotId = await SlotIdAsync(jobName, ct);
-        await SetRuntimeStatusAsync(db, slotId, (byte)JobStatusCode.Executing, ct);
+        await SetRuntimeStatusAsync(db, slotId, (byte)JobStatus.Executing, ct);
 
         var result = await Schedules.TriggerAsync(Lookup(jobName, "only"), ct: ct);
         Assert.Equal(ControlAction.Rejected, result.Action);
 
         var slot = await SlotAsync(jobName, ct);
-        Assert.Equal(JobStatusCode.Executing, slot.Status); // untouched: the in-flight execution owns the row
+        Assert.Equal(JobStatus.Executing, slot.Status); // untouched: the in-flight execution owns the row
         Assert.Null(slot.NextRunAtUtc);
 
         var schedule = await ScheduleAsync(Db, jobName, "only", ct);
@@ -228,13 +228,13 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         await RegisterAsync(db, dialect, defId, jobName, [Slot("only", farFuture)], ct);
 
         var slotId = await SlotIdAsync(jobName, ct);
-        await SetRuntimeStatusAsync(db, slotId, (byte)JobStatusCode.Succeeded, ct);
+        await SetRuntimeStatusAsync(db, slotId, (byte)JobStatus.Succeeded, ct);
 
         var result = await Schedules.TriggerAsync(Lookup(jobName, "only"), ct: ct);
         Assert.Equal(ControlAction.Rejected, result.Action);
 
         var slot = await SlotAsync(jobName, ct);
-        Assert.Equal(JobStatusCode.Succeeded, slot.Status); // untouched
+        Assert.Equal(JobStatus.Succeeded, slot.Status); // untouched
         Assert.Null(slot.NextRunAtUtc); // no phantom cursor move
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.ScheduleTriggered, ct)); // no schedule.triggered
     }
@@ -261,12 +261,10 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
     private ScheduleLookup Lookup(string jobName, string scheduleName) => new(TestNamespace, jobName, scheduleName);
 
     private static SlotSchedule Slot(string name, DateTime? cursor) =>
-        new(name, Cron5, null, MisfireStrategyCode.Skip, ScheduleExpressionKindCode.Cron, null, cursor);
+        new(name, Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor);
 
     private async Task<CheckpointEntity> FiringAsync(long slotId, CancellationToken ct) =>
-        Assert.Single(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing).ToListAsync(ct)
-        );
+        Assert.Single(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing).ToListAsync(ct));
 
     private static Task SetRuntimeStatusAsync(IDbSession db, long jobId, byte statusCode, CancellationToken ct) =>
         JobStateStaging.SetStatusAsync(db, jobId, statusCode, ct);
@@ -276,7 +274,7 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         ISqlDialect dialect,
         string jobName,
         CancellationToken ct,
-        ScheduledDeliveryCode delivery = ScheduledDeliveryCode.Permanent
+        ScheduledDelivery delivery = ScheduledDelivery.Permanent
     )
     {
         var map = await DefinitionTestOps.RegisterAsync(Services, TestNamespaceId, [Def(jobName, delivery)], ct);
@@ -290,7 +288,7 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         string jobName,
         IReadOnlyList<SlotSchedule> schedules,
         CancellationToken ct,
-        ScheduledDeliveryCode delivery = ScheduledDeliveryCode.Permanent
+        ScheduledDelivery delivery = ScheduledDelivery.Permanent
     )
     {
         var definition = new DefinitionSchedules(
@@ -320,7 +318,7 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         return await ReadJobAsync(slotId, ct);
     }
 
-    private static JobDescriptor Def(string name, ScheduledDeliveryCode delivery) =>
+    private static JobDescriptor Def(string name, ScheduledDelivery delivery) =>
         new(
             JobName: name,
             HandlerType: typeof(object),
@@ -329,11 +327,11 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
             ScheduledDelivery: delivery,
             Invoker: null!,
             DeserializeInput: null!,

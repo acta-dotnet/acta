@@ -39,12 +39,12 @@ public sealed class SlotRearmManifest : IJobManifest
                     ResultType: null,
                     InputPayloadFormat: JobPayloadFormat.None,
                     ResultPayloadFormat: null,
-                    Priority: JobPriorityCode.Normal,
+                    Priority: JobPriority.Normal,
                     MaxAttempts: 1,
-                    EventRecording: EventRecordingCode.Audit,
-                    AlertProfile: AlertProfileCode.None,
-                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    EventRecording: EventRecording.Audit,
+                    AlertProfile: AlertProfile.None,
+                    FiringFailurePolicy: FiringFailurePolicy.Continue,
+                    ScheduledDelivery: ScheduledDelivery.Permanent,
                     Invoker: static async (_, _, ctx, ct) =>
                     {
                         await RearmingSlotHandler.Run(ctx, ct);
@@ -61,8 +61,8 @@ public sealed class SlotRearmManifest : IJobManifest
                             ScheduleName: "every-minute",
                             Expression: "* * * * *",
                             TimeZoneId: null,
-                            MisfireStrategy: MisfireStrategyCode.Skip,
-                            ExpressionKind: ScheduleExpressionKindCode.Cron,
+                            MisfireStrategy: MisfireStrategy.Skip,
+                            ExpressionKind: ScheduleExpressionKind.Cron,
                             Description: null,
                             Environments: []
                         ),
@@ -105,22 +105,22 @@ public sealed class SlotRearmSpec : ActaRuntimeTestBase<ConformanceFixture, Slot
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, SlotRearmManifest.JobName, ct);
         Clock.AdvanceTo(Clock.UtcNow.AddMinutes(1).AddSeconds(30));
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
 
         await Runtime.RunOnceAsync(slotId, ct);
         Assert.Equal(1, RearmingSlotHandler.Runs(TestNamespace));
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Pending, await FiringStatusAsync(slotId, ct));
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Pending, await FiringStatusAsync(slotId, ct));
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(2, RearmingSlotHandler.Runs(TestNamespace));
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
-        Assert.NotEqual(CheckpointStatusCode.Pending, await FiringStatusAsync(slotId, ct));
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.NotEqual(CheckpointStatus.Pending, await FiringStatusAsync(slotId, ct));
         Assert.Equal(1, await CountEventsAsync(slotId, EventCode.ScheduleAdmitted, ct));
     }
 
-    private async Task<CheckpointStatusCode?> FiringStatusAsync(long slotId, CancellationToken ct) =>
+    private async Task<CheckpointStatus?> FiringStatusAsync(long slotId, CancellationToken ct) =>
         (
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing).SingleOrDefaultAsync(ct)
+            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing).SingleOrDefaultAsync(ct)
         )?.Status;
 }

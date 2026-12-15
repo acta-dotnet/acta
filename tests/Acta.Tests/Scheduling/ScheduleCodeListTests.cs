@@ -39,11 +39,11 @@ public sealed partial class ScheduleCodeListTests
     // An orphaned schedule is this build's own and is left out on purpose; id 0 is what an unknown id decodes to.
     private static readonly Dictionary<string, int[]> Expected = new()
     {
-        ["schedule_status_code"] = Ids<ScheduleStatusCode>(ScheduleStatusCode.Orphaned),
-        ["expression_kind_code"] = Ids<ScheduleExpressionKindCode>(),
-        ["misfire_strategy_code"] = Ids<MisfireStrategyCode>(),
-        ["full_behavior_code"] = Ids<ScheduleFullBehaviorCode>(),
-        ["expire_action_code"] = Ids<ScheduleExpireActionCode>(),
+        ["schedule_status_code"] = Ids<ScheduleStatus>(ScheduleStatus.Orphaned),
+        ["expression_kind_code"] = Ids<ScheduleExpressionKind>(),
+        ["misfire_strategy_code"] = Ids<MisfireStrategy>(),
+        ["full_behavior_code"] = Ids<ScheduleFullBehavior>(),
+        ["expire_action_code"] = Ids<ScheduleExpireAction>(),
     };
 
     [Theory]

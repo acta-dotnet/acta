@@ -1,12 +1,12 @@
 WITH stopped AS (
     UPDATE {{schema}}.workers
     SET
-        worker_status_code = 100 /* WorkerStatusCode.Stopped */,
+        worker_status_code = 100 /* WorkerStatus.Stopped */,
         modified_at_utc = now(),
         version = version + 1
     WHERE
         worker_id = @p_worker_id
-        AND worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
+        AND worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */)
     RETURNING worker_id
 )
 INSERT INTO {{schema}}.events (
@@ -21,6 +21,6 @@ SELECT
     now(),
     @p_namespace_id,
     s.worker_id,
-    7 /* EntityCode.Worker */,
+    7 /* EntityKind.Worker */,
     s.worker_id
 FROM stopped s;

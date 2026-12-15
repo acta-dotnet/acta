@@ -70,7 +70,7 @@ internal static class ScheduleReader
                     case "Description" when named.Value.Value is string d && !string.IsNullOrWhiteSpace(d):
                         description = d;
                         break;
-                    // MisfireStrategyCode is byte-backed; read it through TryGetEnumByte rather than an
+                    // MisfireStrategy is byte-backed; read it through TryGetEnumByte rather than an
                     // `is int` pattern that never matches a boxed byte and silently drops the value.
                     case "MisfireStrategy" when TryGetEnumByte(named.Value, out var mf):
                         misfireStrategyId = mf;

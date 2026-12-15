@@ -13,10 +13,10 @@ public sealed class ScheduleBoundsTests
     private static DateTime Utc(int h, int m, int s = 0) => new(2024, 1, 1, h, m, s, DateTimeKind.Utc);
 
     private static ScheduleTiming Cron(string expression, DateTime? start = null, DateTime? end = null) =>
-        new(expression, ScheduleExpressionKindCode.Cron, "UTC", null, null, start, end);
+        new(expression, ScheduleExpressionKind.Cron, "UTC", null, null, start, end);
 
     private static ScheduleTiming Interval(string expression, DateTime anchor, DateTime? start = null, DateTime? end = null) =>
-        new(expression, ScheduleExpressionKindCode.Interval, null, anchor, null, start, end);
+        new(expression, ScheduleExpressionKind.Interval, null, anchor, null, start, end);
 
     private static ScheduleSource Bare(ScheduleTiming timing) => new(timing, null, null);
 
@@ -24,14 +24,14 @@ public sealed class ScheduleBoundsTests
         ScheduleTiming timing,
         DateTime cursor,
         DateTime now,
-        MisfireStrategyCode misfire,
+        MisfireStrategy misfire,
         TimeSpan? expireAfter = null,
-        ScheduleExpireActionCode expireAction = ScheduleExpireActionCode.Unspecified
+        ScheduleExpireAction expireAction = ScheduleExpireAction.Unspecified
     ) =>
         ScheduleEvaluator.Evaluate(
             Bare(timing),
             new SchedulePolicy(misfire, expireAfter, expireAction),
-            new ScheduleCursor(cursor, ScheduleStatusCode.Active, null),
+            new ScheduleCursor(cursor, ScheduleStatus.Active, null),
             AdmissionCapacity.Available,
             now
         );
@@ -70,8 +70,8 @@ public sealed class ScheduleBoundsTests
             "tick",
             "PT10M",
             null,
-            MisfireStrategyCode.Skip,
-            ScheduleExpressionKindCode.Interval,
+            MisfireStrategy.Skip,
+            ScheduleExpressionKind.Interval,
             null,
             [],
             StartAtUtc: Utc(12, 7)
@@ -92,7 +92,7 @@ public sealed class ScheduleBoundsTests
         // A stored anchor from before the start was declared gives way to the start.
         var stored = new Dictionary<string, StoredScheduleState>
         {
-            ["tick"] = new(1, "tick", Utc(12, 0), ExpressionKind: ScheduleExpressionKindCode.Interval, IntervalAnchorAtUtc: Utc(9, 0)),
+            ["tick"] = new(1, "tick", Utc(12, 0), ExpressionKind: ScheduleExpressionKind.Interval, IntervalAnchorAtUtc: Utc(9, 0)),
         };
         Assert.Equal(Utc(12, 7), Assert.Single(ScheduleRegistrationPlan.Plan([declared], stored, Utc(11, 0), Bare)).IntervalAnchorAtUtc);
     }
@@ -100,9 +100,9 @@ public sealed class ScheduleBoundsTests
     [Fact]
     public void A_bounded_interval_without_an_anchor_steps_on_its_cursors_grid()
     {
-        var timing = new ScheduleTiming("1s", ScheduleExpressionKindCode.Interval, null, null, EndBeforeUtc: Utc(13, 0));
+        var timing = new ScheduleTiming("1s", ScheduleExpressionKind.Interval, null, null, EndBeforeUtc: Utc(13, 0));
 
-        var actual = Evaluate(timing, Utc(12, 0), Utc(12, 0), MisfireStrategyCode.CatchUpAll);
+        var actual = Evaluate(timing, Utc(12, 0), Utc(12, 0), MisfireStrategy.CatchUpAll);
 
         Assert.Equal(new AdmittedOccurrence(Utc(12, 0), Utc(12, 0)), actual.Admit);
         Assert.Equal(Utc(12, 0, 1), actual.NextOccurrenceAtUtc);
@@ -118,8 +118,8 @@ public sealed class ScheduleBoundsTests
             "tick",
             "PT10M",
             null,
-            MisfireStrategyCode.CatchUpAll,
-            ScheduleExpressionKindCode.Interval,
+            MisfireStrategy.CatchUpAll,
+            ScheduleExpressionKind.Interval,
             null,
             []
         );
@@ -134,7 +134,7 @@ public sealed class ScheduleBoundsTests
                 1,
                 "tick",
                 Utc(11, 10),
-                ExpressionKind: ScheduleExpressionKindCode.Interval,
+                ExpressionKind: ScheduleExpressionKind.Interval,
                 IntervalAnchorAtUtc: first.IntervalAnchorAtUtc,
                 TimingFingerprint: first.TimingFingerprint
             ),
@@ -152,8 +152,8 @@ public sealed class ScheduleBoundsTests
             "tick",
             "*/5 * * * *",
             null,
-            MisfireStrategyCode.Skip,
-            ScheduleExpressionKindCode.Cron,
+            MisfireStrategy.Skip,
+            ScheduleExpressionKind.Cron,
             null,
             [],
             EndBeforeUtc: Utc(12, 0)
@@ -186,27 +186,27 @@ public sealed class ScheduleBoundsTests
     {
         // Every minute from 10:05, the end at 10:08, evaluated at 10:20: 10:05 to 10:07 are due, nothing follows.
         var cron = Cron("* * * * *", end: Utc(10, 8));
-        var once = Evaluate(cron, Utc(10, 5), Utc(10, 20), MisfireStrategyCode.CatchUpOnce);
+        var once = Evaluate(cron, Utc(10, 5), Utc(10, 20), MisfireStrategy.CatchUpOnce);
         Assert.Equal(new AdmittedOccurrence(Utc(10, 5), Utc(10, 7)), once.Admit);
         Assert.Null(once.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, once.Status);
+        Assert.Equal(ScheduleEvaluationStatus.Exhausted, once.Status);
 
-        var latest = Evaluate(cron, Utc(10, 5), Utc(10, 20), MisfireStrategyCode.CatchUpLatest);
+        var latest = Evaluate(cron, Utc(10, 5), Utc(10, 20), MisfireStrategy.CatchUpLatest);
         Assert.Equal(new AdmittedOccurrence(Utc(10, 7), Utc(10, 7)), latest.Admit);
         Assert.Equal(Utc(10, 6), latest.SkippedThroughUtc);
 
         // The interval shortcut is cut at the end too: 10:05, 10:06, 10:07 on the grid of 10:05.
         var interval = Interval("PT1M", Utc(10, 5), end: Utc(10, 8));
-        var covered = Evaluate(interval, Utc(10, 5), Utc(10, 20), MisfireStrategyCode.CatchUpOnce);
+        var covered = Evaluate(interval, Utc(10, 5), Utc(10, 20), MisfireStrategy.CatchUpOnce);
         Assert.Equal(new AdmittedOccurrence(Utc(10, 5), Utc(10, 7)), covered.Admit);
         Assert.Null(covered.NextOccurrenceAtUtc);
 
         // Skip beyond the grace skips the backlog and is exhausted; within the grace the last one before the end fires.
-        var skipped = Evaluate(interval, Utc(10, 5), Utc(10, 20), MisfireStrategyCode.Skip);
+        var skipped = Evaluate(interval, Utc(10, 5), Utc(10, 20), MisfireStrategy.Skip);
         Assert.Null(skipped.Admit);
         Assert.Equal(Utc(10, 7), skipped.SkippedThroughUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, skipped.Status);
-        var onTime = Evaluate(interval, Utc(10, 5), Utc(10, 7, 30), MisfireStrategyCode.Skip);
+        Assert.Equal(ScheduleEvaluationStatus.Exhausted, skipped.Status);
+        var onTime = Evaluate(interval, Utc(10, 5), Utc(10, 7, 30), MisfireStrategy.Skip);
         Assert.Equal(new AdmittedOccurrence(Utc(10, 7), Utc(10, 7)), onTime.Admit);
         Assert.Null(onTime.NextOccurrenceAtUtc);
     }
@@ -217,14 +217,14 @@ public sealed class ScheduleBoundsTests
         // The bound is on the occurrence's instant, not on when it is evaluated: the backlog runs out in order.
         var cron = Cron("* * * * *", end: Utc(10, 7));
 
-        var first = Evaluate(cron, Utc(10, 5), Utc(10, 30), MisfireStrategyCode.CatchUpAll);
+        var first = Evaluate(cron, Utc(10, 5), Utc(10, 30), MisfireStrategy.CatchUpAll);
         Assert.Equal(new AdmittedOccurrence(Utc(10, 5), Utc(10, 5)), first.Admit);
         Assert.Equal(Utc(10, 6), first.NextOccurrenceAtUtc);
 
-        var last = Evaluate(cron, Utc(10, 6), Utc(10, 30), MisfireStrategyCode.CatchUpAll);
+        var last = Evaluate(cron, Utc(10, 6), Utc(10, 30), MisfireStrategy.CatchUpAll);
         Assert.Equal(new AdmittedOccurrence(Utc(10, 6), Utc(10, 6)), last.Admit);
         Assert.Null(last.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, last.Status);
+        Assert.Equal(ScheduleEvaluationStatus.Exhausted, last.Status);
     }
 
     [Fact]
@@ -238,23 +238,23 @@ public sealed class ScheduleBoundsTests
             cron,
             Utc(10, 5),
             Utc(10, 30),
-            MisfireStrategyCode.CatchUpAll,
+            MisfireStrategy.CatchUpAll,
             TimeSpan.FromMinutes(10),
-            ScheduleExpireActionCode.Continue
+            ScheduleExpireAction.Continue
         );
         Assert.Null(expired.Admit);
         Assert.Equal(Utc(10, 5), expired.ExpiredFromUtc);
         Assert.Equal(Utc(10, 7), expired.ExpiredThroughUtc);
         Assert.Null(expired.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, expired.Status);
+        Assert.Equal(ScheduleEvaluationStatus.Exhausted, expired.Status);
 
         var paused = Evaluate(
             cron,
             Utc(10, 5),
             Utc(10, 30),
-            MisfireStrategyCode.CatchUpAll,
+            MisfireStrategy.CatchUpAll,
             TimeSpan.FromMinutes(10),
-            ScheduleExpireActionCode.Pause
+            ScheduleExpireAction.Pause
         );
         Assert.True(paused.PausedByExpiry);
         Assert.Equal(Utc(10, 7), paused.ExpiredThroughUtc);
@@ -265,12 +265,12 @@ public sealed class ScheduleBoundsTests
     public void A_cursor_at_the_start_is_admitted_as_the_sources_own_occurrence()
     {
         // The start itself is an occurrence when the source produces it, so the cursor is not healed as withdrawn.
-        var cron = Evaluate(Cron("* * * * *", start: Utc(10, 5)), Utc(10, 5), Utc(10, 5, 20), MisfireStrategyCode.Skip);
+        var cron = Evaluate(Cron("* * * * *", start: Utc(10, 5)), Utc(10, 5), Utc(10, 5, 20), MisfireStrategy.Skip);
         Assert.Equal(new AdmittedOccurrence(Utc(10, 5), Utc(10, 5)), cron.Admit);
         Assert.False(cron.SourceChanged);
         Assert.Equal(Utc(10, 6), cron.NextOccurrenceAtUtc);
 
-        var interval = Evaluate(Interval("PT1M", Utc(10, 5), start: Utc(10, 5)), Utc(10, 5), Utc(10, 5, 20), MisfireStrategyCode.Skip);
+        var interval = Evaluate(Interval("PT1M", Utc(10, 5), start: Utc(10, 5)), Utc(10, 5), Utc(10, 5, 20), MisfireStrategy.Skip);
         Assert.Equal(new AdmittedOccurrence(Utc(10, 5), Utc(10, 5)), interval.Admit);
         Assert.False(interval.SourceChanged);
         Assert.Equal(Utc(10, 6), interval.NextOccurrenceAtUtc);
@@ -280,14 +280,14 @@ public sealed class ScheduleBoundsTests
     public void A_cursor_outside_the_bounds_is_skipped_and_the_schedule_moves_inside_them()
     {
         // A planted cursor at the end: nothing follows, and the occurrence is audited as one the source does not produce.
-        var ended = Evaluate(Cron("* * * * *", end: Utc(10, 8)), Utc(10, 8), Utc(10, 20), MisfireStrategyCode.CatchUpAll);
+        var ended = Evaluate(Cron("* * * * *", end: Utc(10, 8)), Utc(10, 8), Utc(10, 20), MisfireStrategy.CatchUpAll);
         Assert.Null(ended.Admit);
         Assert.Equal(Utc(10, 8), ended.SkippedFromUtc);
         Assert.True(ended.SourceChanged);
-        Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, ended.Status);
+        Assert.Equal(ScheduleEvaluationStatus.Exhausted, ended.Status);
 
         // A planted cursor before the start moves to the first occurrence at or after it.
-        var early = Evaluate(Cron("* * * * *", start: Utc(10, 30)), Utc(10, 5), Utc(10, 20), MisfireStrategyCode.CatchUpAll);
+        var early = Evaluate(Cron("* * * * *", start: Utc(10, 30)), Utc(10, 5), Utc(10, 20), MisfireStrategy.CatchUpAll);
         Assert.Null(early.Admit);
         Assert.Equal(Utc(10, 30), early.NextOccurrenceAtUtc);
     }
@@ -300,7 +300,7 @@ public sealed class ScheduleBoundsTests
         var end = new DateTime(2026, 11, 6, 10, 8, 0, DateTimeKind.Utc);
         var timing = Interval("PT1M", anchor, end: end);
 
-        var d = Evaluate(timing, end.AddMinutes(-3), end.AddMinutes(12), MisfireStrategyCode.CatchUpLatest);
+        var d = Evaluate(timing, end.AddMinutes(-3), end.AddMinutes(12), MisfireStrategy.CatchUpLatest);
 
         Assert.Equal(new AdmittedOccurrence(end.AddMinutes(-1), end.AddMinutes(-1)), d.Admit);
         Assert.Null(d.NextOccurrenceAtUtc);
@@ -309,7 +309,7 @@ public sealed class ScheduleBoundsTests
     [Fact]
     public void A_seek_from_or_past_the_end_answers_null_without_asking_the_source()
     {
-        var timing = new ScheduleTiming("fixed", ScheduleExpressionKindCode.Calendar, "UTC", null, null, null, Utc(12, 0));
+        var timing = new ScheduleTiming("fixed", ScheduleExpressionKind.Calendar, "UTC", null, null, null, Utc(12, 0));
         var source = new ScheduleSource(timing, new Throwing(), null);
 
         Assert.Null(NextOccurrenceCalculator.Next(source, Utc(12, 0)));

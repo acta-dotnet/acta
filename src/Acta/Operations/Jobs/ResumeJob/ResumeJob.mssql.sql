@@ -11,7 +11,7 @@ BEGIN TRY
         @from_status TINYINT, @namespace_id INT,
         @lineage_root_job_id BIGINT, @definition_id INT, @tenant_id INT, @execution_number BIGINT,
         @version BIGINT;
-    DECLARE @lane_id BIGINT, @lane_position BIGINT, @to_status TINYINT = 10 /* JobStatusCode.Ready */;
+    DECLARE @lane_id BIGINT, @lane_position BIGINT, @to_status TINYINT = 10 /* JobStatus.Ready */;
 
     /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock
        order"). lane_id and lane_position never change, so the unlocked read is safe. */
@@ -57,7 +57,7 @@ BEGIN TRY
             GOTO Finish;
         END;
 
-    IF @from_status <> 30 /* JobStatusCode.Paused */
+    IF @from_status <> 30 /* JobStatus.Paused */
         BEGIN
 
             SELECT
@@ -68,14 +68,14 @@ BEGIN TRY
         END;
 
     -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to run it.
-    IF EXISTS (SELECT 1 FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */)
+    IF EXISTS (SELECT 1 FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKind.Permanent */)
         AND NOT EXISTS (
             SELECT 1
             FROM {{schema}}.checkpoints cp
-            WHERE cp.job_id = @p_job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+            WHERE cp.job_id = @p_job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+                AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
         )
-        SET @to_status = 40 /* JobStatusCode.Idle */;
+        SET @to_status = 40 /* JobStatus.Idle */;
 
     /* A laned job resumes Ready unless another member runs or an older member is unfinished
        (docs/sql-internals.md, "Lane lock order"). */
@@ -88,19 +88,19 @@ BEGIN TRY
                 o.lane_id = @lane_id
                 AND o.lane_id IS NOT NULL
                 AND o.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
                 AND o.job_id <> @p_job_id
                 AND (
                     o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
                     OR o.lane_position < @lane_position
                 )
         )
-        SET @to_status = 15 /* JobStatusCode.Blocked */;
+        SET @to_status = 15 /* JobStatus.Blocked */;
 
     UPDATE {{schema}}.jobs_state
     SET
@@ -109,13 +109,13 @@ BEGIN TRY
         -- signal or child wait's timeout, which the suspend copied there: the handler sees a raise or a child's landing
         -- that came while the job was paused, or suspends again until that timeout.
         next_run_at_utc = CASE
-            WHEN @to_status = 40 /* JobStatusCode.Idle */ THEN NULL
+            WHEN @to_status = 40 /* JobStatus.Idle */ THEN NULL
             WHEN EXISTS (
                 SELECT 1
                 FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
                 WHERE
                     cp.job_id = @p_job_id
-                    AND cp.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
+                    AND cp.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
                     AND cp.due_at_utc = jobs_state.next_run_at_utc
             ) THEN @now
             WHEN next_run_at_utc > @now THEN next_run_at_utc
@@ -127,18 +127,18 @@ BEGIN TRY
     SET @version = @version + 1;
 
     -- The members parked on the slot evaluate again now that it is Idle.
-    IF @to_status = 40 /* JobStatusCode.Idle */
+    IF @to_status = 40 /* JobStatus.Idle */
         UPDATE st
         SET
             next_evaluation_at_utc = @now,
-            evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+            evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
             modified_at_utc = @now,
             version = st.version + 1
         FROM {{schema}}.schedules_state st WITH (FORCESEEK)
         INNER JOIN {{schema}}.schedules js ON js.schedule_id = st.schedule_id
         WHERE
             js.job_id = @p_job_id
-            AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
+            AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,
@@ -149,7 +149,7 @@ BEGIN TRY
     )
     VALUES (
         20 /* EventCode.JobResumed */, @now, @namespace_id,
-        4 /* EntityCode.Job */, @p_job_id,
+        4 /* EntityKind.Job */, @p_job_id,
         @definition_id, @tenant_id, @lineage_root_job_id,
         @execution_number,
         @p_event_message, @p_actor, @p_details_format_id, @p_details

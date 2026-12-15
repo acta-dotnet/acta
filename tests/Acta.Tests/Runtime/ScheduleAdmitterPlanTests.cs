@@ -41,7 +41,7 @@ public sealed class ScheduleAdmitterPlanTests
         var due = ScheduleAdmitterLoopTests.Due();
 
         // At capacity under Skip, the occurrence a free schedule would have admitted.
-        var full = Plan(due with { OutstandingCount = 1, FullBehavior = ScheduleFullBehaviorCode.Skip });
+        var full = Plan(due with { OutstandingCount = 1, FullBehavior = ScheduleFullBehavior.Skip });
         Assert.False(Assert.Single(full.Groups).Admit);
         Assert.Null(Assert.Single(full.Rows).AdmittedDetails);
         Assert.Equal(
@@ -50,7 +50,7 @@ public sealed class ScheduleAdmitterPlanTests
         );
 
         // After downtime under the Skip misfire policy, every missed occurrence but the latest; the policy alone decided it.
-        var late = Plan(due with { MisfireStrategy = MisfireStrategyCode.Skip, NextOccurrenceAtUtc = Now.AddMinutes(-10) });
+        var late = Plan(due with { MisfireStrategy = MisfireStrategy.Skip, NextOccurrenceAtUtc = Now.AddMinutes(-10) });
         Assert.Equal(
             """{"schedule":"every-minute","from":"2026-11-07T11:50:00.000Z","through":"2026-11-07T11:59:00.000Z"}""",
             Assert.Single(late.Rows).SkippedDetails
@@ -73,7 +73,7 @@ public sealed class ScheduleAdmitterPlanTests
         {
             ScheduleId = scheduleId,
             JobId = jobId,
-            SlotStatus = JobStatusCode.Idle,
+            SlotStatus = JobStatus.Idle,
             SlotVersion = 1,
         };
 }

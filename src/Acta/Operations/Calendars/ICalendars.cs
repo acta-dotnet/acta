@@ -41,7 +41,7 @@ public interface ICalendars
     /// </summary>
     Task<SaveCalendarDraftResponse> SaveDraftAsync(
         CalendarLookup calendar,
-        CalendarRoleCode role,
+        CalendarRole role,
         string definition,
         long? expectedLatestVersion = null,
         string? reasonMessage = null,
@@ -70,13 +70,13 @@ public interface ICalendars
     /// Applied records <c>calendar.published</c>. The version already current answers AlreadyInState, whatever the expected version,
     /// and retimes nothing. NotFound when the version is not the family's. <paramref name="expectedCurrentVersion"/>, when given, is
     /// the current version the caller saw, 0 for none; another is VersionConflict. A bound schedule holding an undecided overdue
-    /// occurrence is Rejected under <see cref="OverdueDecisionCode.Refuse"/> and skipped as an audited range under <see cref="OverdueDecisionCode.Skip"/>.
+    /// occurrence is Rejected under <see cref="OverdueDecision.Refuse"/> and skipped as an audited range under <see cref="OverdueDecision.Skip"/>.
     /// </summary>
     Task<PublishCalendarResponse> PublishAsync(
         CalendarLookup calendar,
         long candidateVersion,
         long? expectedCurrentVersion = null,
-        OverdueDecisionCode overdue = OverdueDecisionCode.Refuse,
+        OverdueDecision overdue = OverdueDecision.Refuse,
         string? reasonMessage = null,
         CancellationToken ct = default
     );

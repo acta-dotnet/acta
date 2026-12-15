@@ -107,12 +107,12 @@ public sealed class RecoveryPassSpec : ActaRuntimeTestBase<ConformanceFixture, J
         await RunPassesUntilSettledAsync(stranded.JobId, parent.JobId, ct);
 
         var reclaimed = await ReadJobAsync(stranded.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, reclaimed.Status);
+        Assert.Equal(JobStatus.Ready, reclaimed.Status);
         Assert.Null(reclaimed.LeasedByWorkerId);
         Assert.Equal(1, reclaimed.FailureCount);
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Set, Assert.Single(await ReadSignalsAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Set, Assert.Single(await ReadSignalsAsync(parent.JobId, ct)).Status);
 
         var published = _wakeups.Published.Skip(before).Select(c => c.Kind).ToList();
         Assert.Contains(WorkerWakeupChannelKind.WorkerNamespace, published);
@@ -133,8 +133,8 @@ public sealed class RecoveryPassSpec : ActaRuntimeTestBase<ConformanceFixture, J
             await pass.RunAsync(TestNamespaceId, TestNamespace, releasedWorkerIds: null, ct);
 
             var settled =
-                (await ReadJobAsync(strandedId, ct)).Status == JobStatusCode.Ready
-                && (await ReadJobAsync(parentId, ct)).Status == JobStatusCode.Ready;
+                (await ReadJobAsync(strandedId, ct)).Status == JobStatus.Ready
+                && (await ReadJobAsync(parentId, ct)).Status == JobStatus.Ready;
             if (settled || Stopwatch.GetElapsedTime(started) >= SpecWaits.Converge)
             {
                 return;
@@ -162,7 +162,7 @@ public sealed class RecoveryPassSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, next_run_at_utc = @p_now WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Cancelled),
+            ("@p_status", (byte)JobStatus.Cancelled),
             ("@p_now", DateTime.UtcNow.AddMinutes(-1)),
             ("@p_id", jobId)
         );

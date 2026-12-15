@@ -41,14 +41,14 @@ public sealed class CancelDefinitionJobsSpec : ActaRuntimeTestBase<ConformanceFi
         var first = (await PassAsync(definitionId, 0, ct)).NextAfterJobId;
         Assert.Equal(jobs[1].JobId, first);
         Assert.Equal(
-            [JobStatusCode.Cancelled, JobStatusCode.Cancelled, JobStatusCode.Ready, JobStatusCode.Ready, JobStatusCode.Ready],
+            [JobStatus.Cancelled, JobStatus.Cancelled, JobStatus.Ready, JobStatus.Ready, JobStatus.Ready],
             await ReadStatusesAsync(jobs, ct)
         );
 
         var second = (await PassAsync(definitionId, first!.Value, ct)).NextAfterJobId;
         Assert.Equal(jobs[3].JobId, second);
         Assert.Null((await PassAsync(definitionId, second!.Value, ct)).NextAfterJobId);
-        Assert.All(await ReadStatusesAsync(jobs, ct), status => Assert.Equal(JobStatusCode.Cancelled, status));
+        Assert.All(await ReadStatusesAsync(jobs, ct), status => Assert.Equal(JobStatus.Cancelled, status));
     }
 
     [Fact(DisplayName = "A pass after a registration made the definition Active again finds and cancels nothing")]
@@ -62,7 +62,7 @@ public sealed class CancelDefinitionJobsSpec : ActaRuntimeTestBase<ConformanceFi
         await DefinitionTestOps.RegisterAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], descriptors, ct);
 
         Assert.Null((await PassAsync(definitionId, 0, ct)).NextAfterJobId);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parked.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(parked.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A pass with a mismatched namespace id finds and cancels nothing")]
@@ -77,7 +77,7 @@ public sealed class CancelDefinitionJobsSpec : ActaRuntimeTestBase<ConformanceFi
             .HandleAsync(new CancelDefinitionJobsCommand(definitionId, -1, 0, 2, "retired", "spec-operator"), ct);
 
         Assert.Null(response.NextAfterJobId);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parked.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(parked.JobId, ct)).Status);
     }
 
     [Fact(
@@ -103,7 +103,7 @@ public sealed class CancelDefinitionJobsSpec : ActaRuntimeTestBase<ConformanceFi
         }
 
         Assert.Null((await pending).NextAfterJobId);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(parked.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(parked.JobId, ct)).Status);
     }
 
     /// <summary>Text only the pass's statements carry, for <see cref="LockWaitProbe"/>.</summary>

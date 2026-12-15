@@ -47,7 +47,7 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
         for (var i = 1; i <= 3; i++)
         {
             await FireOnceAsync(slotId, ct);
-            Assert.Equal(JobStatusCode.Idle, (await Jobs.GetStatusAsync(JobLookup.ById(slotId), ct))?.Status);
+            Assert.Equal(JobStatus.Idle, (await Jobs.GetStatusAsync(JobLookup.ById(slotId), ct))?.Status);
         }
 
         // One stable slot row - no per-firing row inflation; execution_number tracked the fires.
@@ -72,7 +72,7 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(schedule.NextOccurrenceAtUtc, schedule.NextEvaluationAtUtc);
 
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
     }
 
@@ -133,7 +133,7 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
         // A failed attempt re-arms the firing for its second try and keeps no result.
         RecurringPingHandler.FailWhileSequenceAtMost[TestNamespace] = 3;
         await FireOnceAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Null(await Jobs.GetResultAsync(slot, ct));
     }
 
@@ -152,18 +152,18 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
 
         {
             var afterFailure = await ReadJobAsync(slotId, ct);
-            Assert.Equal(JobStatusCode.Ready, afterFailure.Status);
+            Assert.Equal(JobStatus.Ready, afterFailure.Status);
             Assert.Equal(1, afterFailure.FailureCount);
-            Assert.Equal(CheckpointStatusCode.Pending, (await FiringAsync(slotId, ct)).Status);
+            Assert.Equal(CheckpointStatus.Pending, (await FiringAsync(slotId, ct)).Status);
         }
 
         // The firing's second attempt succeeds, settles it, and resets the count.
         await RetryNowAsync(slotId, ct);
         {
             var afterSuccess = await ReadJobAsync(slotId, ct);
-            Assert.Equal(JobStatusCode.Idle, afterSuccess.Status);
+            Assert.Equal(JobStatus.Idle, afterSuccess.Status);
             Assert.Equal(0, afterSuccess.FailureCount);
-            Assert.Equal(CheckpointStatusCode.Succeeded, (await FiringAsync(slotId, ct)).Status);
+            Assert.Equal(CheckpointStatus.Succeeded, (await FiringAsync(slotId, ct)).Status);
         }
     }
 
@@ -181,14 +181,14 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
         await RetryNowAsync(slotId, ct); // attempt 2 fails: the budget of 2 is spent
 
         var spent = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, spent.Status);
+        Assert.Equal(JobStatus.Idle, spent.Status);
         Assert.Equal(2, spent.FailureCount);
-        Assert.Equal(CheckpointStatusCode.Failed, (await FiringAsync(slotId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Failed, (await FiringAsync(slotId, ct)).Status);
 
         // The next admission zeroes the count: each firing spends its own budget.
         await FireOnceAsync(slotId, ct);
         var next = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Ready, next.Status);
+        Assert.Equal(JobStatus.Ready, next.Status);
         Assert.Equal(1, next.FailureCount);
     }
 
@@ -201,16 +201,16 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
 
         // The first firing settles as usual; the second firing's handler calls ctx.CancelAsync.
         await FireOnceAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, (await Jobs.GetStatusAsync(JobLookup.ById(slotId), ct))?.Status);
+        Assert.Equal(JobStatus.Idle, (await Jobs.GetStatusAsync(JobLookup.ById(slotId), ct))?.Status);
 
         RecurringPingHandler.CancelOnSequence[TestNamespace] = 2;
         await FireOnceAsync(slotId, ct);
 
         // A deliberate handler cancel acts on the whole slot: terminal Cancelled, the firing settled with it.
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Cancelled, slot.Status);
+        Assert.Equal(JobStatus.Cancelled, slot.Status);
         Assert.Null(slot.NextRunAtUtc);
-        Assert.Equal(CheckpointStatusCode.Cancelled, (await FiringAsync(slotId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Cancelled, (await FiringAsync(slotId, ct)).Status);
 
         var events = await GetEventsByJobId.Run(Services, slotId, ct);
         var cancelEvent = Assert.Single(events, e => e.EventCode == EventCode.JobCancelled);
@@ -230,19 +230,19 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
         // A deliberate handler pause holds the whole slot: it keeps a next run, which marks it held, and its firing stays
         // outstanding, so admission does not take it for Idle.
         var held = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Paused, held.Status);
+        Assert.Equal(JobStatus.Paused, held.Status);
         Assert.NotNull(held.NextRunAtUtc);
-        Assert.Equal(CheckpointStatusCode.Pending, (await FiringAsync(slotId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Pending, (await FiringAsync(slotId, ct)).Status);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.ResumeAsync(JobLookup.ById(slotId), ct: ct)).Action);
 
         // The resume makes the held firing due, and its second attempt settles it.
         var resumed = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Ready, resumed.Status);
+        Assert.Equal(JobStatus.Ready, resumed.Status);
         Assert.NotNull(resumed.NextRunAtUtc);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Succeeded, (await FiringAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Succeeded, (await FiringAsync(slotId, ct)).Status);
     }
 
     private Task<long> SlotIdAsync(CancellationToken ct) => ScheduleTestOps.SlotIdAsync(Db, TestNamespace, JobName, ct);
@@ -255,9 +255,7 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
     }
 
     private async Task<CheckpointEntity> FiringAsync(long slotId, CancellationToken ct) =>
-        Assert.Single(
-            await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing).ToListAsync(ct)
-        );
+        Assert.Single(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing).ToListAsync(ct));
 
     // Advances the fake clock to the schedule's next occurrence and runs one admission pass, which admits the firing
     // and makes the slot due on the DB clock, then runs the attempt.
@@ -265,7 +263,7 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
     {
         Clock.AdvanceTo(await ScheduleCursorAsync(slotId, ct));
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(slotId, ct));
     }
 

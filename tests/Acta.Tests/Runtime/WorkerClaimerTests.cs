@@ -41,7 +41,7 @@ public sealed class WorkerClaimerTests
     {
         var (bands, sleptAfterCall) = await EmptyClaimFromAWatermarkAsync(HorizonNow.AddSeconds(-1), TestContext.Current.CancellationToken);
 
-        byte?[] expected = [null, (byte)JobPriorityCode.High, null];
+        byte?[] expected = [null, (byte)JobPriority.High, null];
         Assert.Equal(expected, bands);
         Assert.DoesNotContain(sleptAfterCall, n => n < 3);
     }
@@ -53,7 +53,7 @@ public sealed class WorkerClaimerTests
     {
         var (bands, sleptAfterCall) = await EmptyClaimFromAWatermarkAsync(HorizonNow.AddMinutes(1), TestContext.Current.CancellationToken);
 
-        byte?[] expected = [null, (byte)JobPriorityCode.High, null];
+        byte?[] expected = [null, (byte)JobPriority.High, null];
         Assert.Equal(expected, bands);
         Assert.Equal(2, sleptAfterCall[0]);
     }
@@ -94,7 +94,7 @@ public sealed class WorkerClaimerTests
             var n = Interlocked.Increment(ref calls);
             if (n == 1)
             {
-                return [ClaimRow(1, JobPriorityCode.High)];
+                return [ClaimRow(1, JobPriority.High)];
             }
             if (n == 2)
             {
@@ -527,11 +527,11 @@ public sealed class WorkerClaimerTests
         await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
     }
 
-    private static ClaimJobsRow ClaimRow(long jobId, JobPriorityCode priority = JobPriorityCode.Normal) =>
+    private static ClaimJobsRow ClaimRow(long jobId, JobPriority priority = JobPriority.Normal) =>
         new(
             JobId: jobId,
             JobRef: JobRef.New(),
-            JobKindCode: JobKindCode.Ordinary,
+            JobKind: JobKind.Ordinary,
             DefinitionId: 1,
             ParentJobId: null,
             TenantId: null,
@@ -539,7 +539,7 @@ public sealed class WorkerClaimerTests
             ConcurrencyKey: null,
             InputFormatId: 0,
             Input: null,
-            EventRecordingCode: EventRecordingCode.Audit,
+            EventRecording: EventRecording.Audit,
             LaneId: null,
             JobPriorityCode: priority,
             NextRunAtUtc: DateTime.UtcNow,
@@ -867,7 +867,7 @@ public sealed class WorkerClaimerTests
         var latest = new DateTime(2026, 10, 16, 12, 0, 1, DateTimeKind.Utc);
         ClaimedJob[] claimed = [Claimed(latest.AddMilliseconds(-500)), Claimed(latest), Claimed(latest.AddMilliseconds(-200))];
 
-        Assert.Equal((latest.AddMilliseconds(-10), JobPriorityCode.Normal), WorkerClaimer.NextClaimFrom(claimed, asked: 3));
+        Assert.Equal((latest.AddMilliseconds(-10), JobPriority.Normal), WorkerClaimer.NextClaimFrom(claimed, asked: 3));
     }
 
     [Fact(DisplayName = "A full claim across bands starts the next one in its lowest band, at that band's latest due instant")]
@@ -876,12 +876,12 @@ public sealed class WorkerClaimerTests
         var latest = new DateTime(2026, 10, 16, 12, 0, 1, DateTimeKind.Utc);
         ClaimedJob[] claimed =
         [
-            Claimed(latest, JobPriorityCode.High),
+            Claimed(latest, JobPriority.High),
             Claimed(latest.AddMilliseconds(-50)),
             Claimed(latest.AddMilliseconds(-30)),
         ];
 
-        Assert.Equal((latest.AddMilliseconds(-40), JobPriorityCode.Normal), WorkerClaimer.NextClaimFrom(claimed, asked: 3));
+        Assert.Equal((latest.AddMilliseconds(-40), JobPriority.Normal), WorkerClaimer.NextClaimFrom(claimed, asked: 3));
     }
 
     [Fact]
@@ -928,7 +928,7 @@ public sealed class WorkerClaimerTests
 
         Assert.Equal(
             TimeSpan.FromMilliseconds(nextMs),
-            WorkerClaimer.NextHeadClaimInterval(TimeSpan.FromMilliseconds(intervalMs), claimed, (watermark, JobPriorityCode.Normal))
+            WorkerClaimer.NextHeadClaimInterval(TimeSpan.FromMilliseconds(intervalMs), claimed, (watermark, JobPriority.Normal))
         );
     }
 
@@ -940,7 +940,7 @@ public sealed class WorkerClaimerTests
 
         Assert.Equal(
             TimeSpan.FromMilliseconds(150),
-            WorkerClaimer.NextHeadClaimInterval(TimeSpan.FromSeconds(1), claimed, (watermark, JobPriorityCode.Normal))
+            WorkerClaimer.NextHeadClaimInterval(TimeSpan.FromSeconds(1), claimed, (watermark, JobPriority.Normal))
         );
     }
 
@@ -948,19 +948,19 @@ public sealed class WorkerClaimerTests
     public void A_head_claim_that_takes_a_row_below_the_watermark_band_shortens_the_interval()
     {
         var watermark = new DateTime(2026, 10, 16, 12, 0, 0, DateTimeKind.Utc);
-        ClaimedJob[] claimed = [Claimed(watermark.AddMilliseconds(5), JobPriorityCode.High), Claimed(watermark.AddMilliseconds(5))];
+        ClaimedJob[] claimed = [Claimed(watermark.AddMilliseconds(5), JobPriority.High), Claimed(watermark.AddMilliseconds(5))];
 
         Assert.Equal(
             TimeSpan.FromMilliseconds(150),
-            WorkerClaimer.NextHeadClaimInterval(TimeSpan.FromSeconds(1), claimed, (watermark, JobPriorityCode.High))
+            WorkerClaimer.NextHeadClaimInterval(TimeSpan.FromSeconds(1), claimed, (watermark, JobPriority.High))
         );
     }
 
-    private static ClaimedJob Claimed(DateTime due, JobPriorityCode priority = JobPriorityCode.Normal) =>
+    private static ClaimedJob Claimed(DateTime due, JobPriority priority = JobPriority.Normal) =>
         new(
             JobId: 1,
             JobRef: JobRef.New(),
-            Kind: JobKindCode.Ordinary,
+            Kind: JobKind.Ordinary,
             DefinitionId: 1,
             ParentJobId: null,
             TenantId: null,
@@ -968,7 +968,7 @@ public sealed class WorkerClaimerTests
             ConcurrencyKey: null,
             InputFormatId: 0,
             Input: ReadOnlyMemory<byte>.Empty,
-            EventRecording: EventRecordingCode.Audit,
+            EventRecording: EventRecording.Audit,
             LaneId: null,
             Priority: priority,
             NextRunAtUtc: due,

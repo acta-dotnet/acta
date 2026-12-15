@@ -35,7 +35,7 @@ BEGIN TRY
         AND (e.created_at_utc > @after_utc OR e.event_id > @p_after_event_id)
         AND (
             @p_protected_job_ids IS NULL
-            OR e.entity_code <> 4 /* EntityCode.Job */
+            OR e.entity_code <> 4 /* EntityKind.Job */
             OR NOT EXISTS (SELECT 1 FROM @protected_jobs p WHERE p.job_id = e.entity_id)
         )
     ORDER BY e.created_at_utc, e.event_id;

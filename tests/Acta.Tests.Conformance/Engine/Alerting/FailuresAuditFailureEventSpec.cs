@@ -6,7 +6,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Engine.Alerting;
 
 /// <summary>
-/// Conformance for the write gate at <c>EventRecordingCode.Failures</c>, which decides whether alerting can see
+/// Conformance for the write gate at <c>EventRecording.Failures</c>, which decides whether alerting can see
 /// a job at all. Every failed attempt is written, the terminal one as <c>JobFailed</c>; a success is written when the
 /// job's failure count says it answers a failure, or, under the probes' enabled alert profile, when a one-shot
 /// succeeds past its first attempt, as after a restart; everything else is silent. The success is what lets an
@@ -44,13 +44,13 @@ public sealed class FailuresAuditFailureEventSpec : ActaRuntimeTestBase<Conforma
         var failures = await FailureEventsAsync(job.JobId, ct);
         Assert.Equal(Budget, failures.Count);
         Assert.All(failures.Take(Budget - 1), e => Assert.Equal(EventCode.JobExecutionFailed, e.EventCode));
-        Assert.All(failures.Take(Budget - 1), e => Assert.Equal(JobStatusCode.Ready.Code, e.To));
+        Assert.All(failures.Take(Budget - 1), e => Assert.Equal(JobStatus.Ready.Code, e.To));
         Assert.Equal(EventCode.JobFailed, failures[^1].EventCode);
         Assert.Equal(Budget, failures[^1].ExecutionNumber);
 
         await RunAlertsAsync(job.JobId, ct);
-        var final = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKindCode.FinalFailure);
-        Assert.Equal(AlertSeverityCode.Error, final.SeverityCode);
+        var final = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKind.FinalFailure);
+        Assert.Equal(AlertSeverity.Error, final.SeverityCode);
         Assert.Equal(job.JobId, final.JobId);
         Assert.Null(final.ResolvedAtUtc);
 
@@ -59,7 +59,7 @@ public sealed class FailuresAuditFailureEventSpec : ActaRuntimeTestBase<Conforma
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(job, ct: ct)).Action);
         FailuresAuditProbe.Reset(TestNamespace, failingAttempts: 0);
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FailuresAuditProbe.Attempts(TestNamespace), 1, ct);
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
         Assert.Equal(Budget + 1, Assert.Single(await SuccessEventsAsync(job.JobId, ct)).ExecutionNumber);
 
         await RunAlertsAsync(job.JobId, ct);
@@ -77,7 +77,7 @@ public sealed class FailuresAuditFailureEventSpec : ActaRuntimeTestBase<Conforma
 
         // The status is asserted beside the silence, because an attempt that never ran would also write
         // nothing. This is the asymmetry a success rule applied too widely would break.
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
         Assert.Empty(await GetEventsByJobId.Run(Services, job.JobId, ct));
 
         await RunAlertsAsync(job.JobId, ct);
@@ -95,14 +95,14 @@ public sealed class FailuresAuditFailureEventSpec : ActaRuntimeTestBase<Conforma
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, JobName, JobPayload.None), ct);
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FailuresAuditProbe.Attempts(TestNamespace), 3, ct);
 
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
         Assert.Equal(2, (await FailureEventsAsync(job.JobId, ct)).Count);
         var recovery = Assert.Single(await SuccessEventsAsync(job.JobId, ct));
         Assert.Equal(3, recovery.ExecutionNumber);
 
         await RunAlertsAsync(job.JobId, ct);
         var resolved = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertKindCode.FirstFailure, resolved.Kind);
+        Assert.Equal(AlertKind.FirstFailure, resolved.Kind);
         Assert.NotNull(resolved.ResolvedAtUtc);
     }
 
@@ -116,11 +116,11 @@ public sealed class FailuresAuditFailureEventSpec : ActaRuntimeTestBase<Conforma
         await FireAsync(slotId, expectedFires: 1, ct);
         var failure = Assert.Single(await FailureEventsAsync(slotId, ct));
         Assert.Equal(EventCode.JobExecutionFailed, failure.EventCode);
-        Assert.Equal(JobStatusCode.Idle.Code, failure.To);
+        Assert.Equal(JobStatus.Idle.Code, failure.To);
 
         await RunAlertsAsync(slotId, ct);
         var raised = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertKindCode.FirstFailure, raised.Kind);
+        Assert.Equal(AlertKind.FirstFailure, raised.Kind);
         Assert.Null(raised.ResolvedAtUtc);
 
         await FireAsync(slotId, expectedFires: 2, ct);

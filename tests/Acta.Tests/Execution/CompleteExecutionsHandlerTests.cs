@@ -16,7 +16,7 @@ public sealed class CompleteExecutionsHandlerTests
             2,
             7,
             CompleteExecutionsAction.NotOwner,
-            (byte)JobStatusCode.Cancelled,
+            (byte)JobStatus.Cancelled,
             null,
             new DateTime(2026, 7, 4, 12, 0, 0, DateTimeKind.Utc),
             ParentReleased: true,
@@ -35,13 +35,13 @@ public sealed class CompleteExecutionsHandlerTests
         Assert.Same(missed, response.Rows[1]);
         Assert.Equal(
             [
-                (1L, 3L, CompleteExecutionsAction.Completed, JobStatusCode.Succeeded, false, false),
-                (2L, 7L, CompleteExecutionsAction.NotOwner, JobStatusCode.Cancelled, true, true),
-                (2L, 8L, CompleteExecutionsAction.Completed, JobStatusCode.Failed, false, false),
-                (3L, 7L, CompleteExecutionsAction.Completed, JobStatusCode.Succeeded, false, false),
+                (1L, 3L, CompleteExecutionsAction.Completed, JobStatus.Succeeded, false, false),
+                (2L, 7L, CompleteExecutionsAction.NotOwner, JobStatus.Cancelled, true, true),
+                (2L, 8L, CompleteExecutionsAction.Completed, JobStatus.Failed, false, false),
+                (3L, 7L, CompleteExecutionsAction.Completed, JobStatus.Succeeded, false, false),
             ],
             response.Rows.Select(r =>
-                (r.JobId, r.ExecutionNumber, r.Action, (JobStatusCode)r.FinalJobStatusCode!.Value, r.ParentReleased, r.LanePromoted)
+                (r.JobId, r.ExecutionNumber, r.Action, (JobStatus)r.FinalJobStatusCode!.Value, r.ParentReleased, r.LanePromoted)
             )
         );
     }

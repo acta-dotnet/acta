@@ -14,7 +14,7 @@ public sealed class SlackAlertFormatterTests
     private static readonly JobRef TestJobRef = new(new Guid("019826f0-0000-7000-8000-00000000002a"));
 
     private static AlertNotification Notification(
-        AlertSeverityCode severity = AlertSeverityCode.Error,
+        AlertSeverity severity = AlertSeverity.Error,
         bool withJob = true,
         int occurrenceCount = 1,
         string? runbookUrl = null
@@ -24,7 +24,7 @@ public sealed class SlackAlertFormatterTests
             JobNamespace: "orders",
             JobRef: withJob ? TestJobRef : null,
             Severity: severity,
-            Kind: AlertKindCode.FinalFailure,
+            Kind: AlertKind.FinalFailure,
             Title: "Job 'charge' failed",
             Message: "Terminal failure: boom.",
             RunbookUrl: runbookUrl,
@@ -33,11 +33,11 @@ public sealed class SlackAlertFormatterTests
         );
 
     [Theory]
-    [InlineData(AlertSeverityCode.Critical, "#b00020")]
-    [InlineData(AlertSeverityCode.Error, "#d32f2f")]
-    [InlineData(AlertSeverityCode.Warning, "#f9a825")]
-    [InlineData(AlertSeverityCode.Info, "#2962ff")]
-    public void Severity_drives_attachment_color(AlertSeverityCode severity, string expectedColor)
+    [InlineData(AlertSeverity.Critical, "#b00020")]
+    [InlineData(AlertSeverity.Error, "#d32f2f")]
+    [InlineData(AlertSeverity.Warning, "#f9a825")]
+    [InlineData(AlertSeverity.Info, "#2962ff")]
+    public void Severity_drives_attachment_color(AlertSeverity severity, string expectedColor)
     {
         var msg = SlackAlertFormatter.Build(Notification(severity: severity));
 
@@ -61,7 +61,7 @@ public sealed class SlackAlertFormatterTests
         var fields = Assert.Single(msg.Attachments).Fields;
 
         Assert.Contains(fields, f => f.Title == "Alert" && f.Value == TestAlertRef.ToString());
-        Assert.Contains(fields, f => f.Title == "Kind" && f.Value == nameof(AlertKindCode.FinalFailure));
+        Assert.Contains(fields, f => f.Title == "Kind" && f.Value == nameof(AlertKind.FinalFailure));
         Assert.Contains(fields, f => f.Title == "Namespace" && f.Value == "orders");
         Assert.Contains(fields, f => f.Title == "Job" && f.Value == TestJobRef.ToString());
     }

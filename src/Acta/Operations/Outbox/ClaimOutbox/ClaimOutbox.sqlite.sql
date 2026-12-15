@@ -2,13 +2,13 @@
    under one BEGIN IMMEDIATE write lock. Instants are the canonical outbox SQLite ISO text, so the clock and
    lease use strftime, not the ledger's epoch-milliseconds encoding. */
 UPDATE {{table_ref}}
-SET outbox_status_code = 10 /* OutboxStatusCode.Pending */, claim_token = NULL, claim_until_utc = NULL
-WHERE outbox_status_code = 20 /* OutboxStatusCode.Claimed */ AND claim_until_utc <= STRFTIME('%Y-%m-%d %H:%M:%f', 'now');
+SET outbox_status_code = 10 /* OutboxStatus.Pending */, claim_token = NULL, claim_until_utc = NULL
+WHERE outbox_status_code = 20 /* OutboxStatus.Claimed */ AND claim_until_utc <= STRFTIME('%Y-%m-%d %H:%M:%f', 'now');
 
 /* A laned row waits while an older row of its lane is Pending or Claimed (OutboxOperations.Source.ClaimAsync). */
 UPDATE {{table_ref}}
 SET
-    outbox_status_code = 20 /* OutboxStatusCode.Claimed */,
+    outbox_status_code = 20 /* OutboxStatus.Claimed */,
     claim_token = @p_claim_token,
     claim_until_utc = STRFTIME('%Y-%m-%d %H:%M:%f', 'now', '+' || CAST(@p_lease_ttl_seconds AS TEXT) || ' seconds')
 WHERE
@@ -16,7 +16,7 @@ WHERE
         SELECT c.id
         FROM {{table_ref}} c
         WHERE
-            c.outbox_status_code = 10 /* OutboxStatusCode.Pending */
+            c.outbox_status_code = 10 /* OutboxStatus.Pending */
             AND c.next_attempt_at_utc <= STRFTIME('%Y-%m-%d %H:%M:%f', 'now')
             AND (
                 c.lane_name IS NULL
@@ -27,7 +27,7 @@ WHERE
                         e.namespace_name = c.namespace_name
                         AND e.lane_name = c.lane_name
                         AND e.id < c.id
-                        AND e.outbox_status_code IN (10 /* OutboxStatusCode.Pending */, 20 /* OutboxStatusCode.Claimed */)
+                        AND e.outbox_status_code IN (10 /* OutboxStatus.Pending */, 20 /* OutboxStatus.Claimed */)
                 )
             )
         ORDER BY c.next_attempt_at_utc ASC, c.id ASC

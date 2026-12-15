@@ -24,7 +24,7 @@ public sealed class OutboxLaneOrderSpec : OutboxRelayIntegrationBase
         var ct = TestContext.Current.CancellationToken;
         await Fixture.StageInOneTransactionAsync(
             SourceTable,
-            [Step("first-" + TestId, JobPriorityCode.Bulk), Step("second-" + TestId, JobPriorityCode.Critical)]
+            [Step("first-" + TestId, JobPriority.Bulk), Step("second-" + TestId, JobPriority.Critical)]
         );
 
         await SpecWaits.RepeatUntilAsync(
@@ -40,11 +40,11 @@ public sealed class OutboxLaneOrderSpec : OutboxRelayIntegrationBase
         var first = await ReadJobAsync((await JobAsync("first-" + TestId, ct)).JobId, ct);
         var second = await ReadJobAsync((await JobAsync("second-" + TestId, ct)).JobId, ct);
         Assert.True(first.LanePosition < second.LanePosition, "the row staged first was enqueued second");
-        Assert.Equal(JobStatusCode.Ready, first.Status);
-        Assert.Equal(JobStatusCode.Blocked, second.Status);
+        Assert.Equal(JobStatus.Ready, first.Status);
+        Assert.Equal(JobStatus.Blocked, second.Status);
     }
 
-    private EnqueueJobRequest Step(string idempotencyKey, JobPriorityCode priority) =>
+    private EnqueueJobRequest Step(string idempotencyKey, JobPriority priority) =>
         new(
             TestNamespace,
             "lane-step",

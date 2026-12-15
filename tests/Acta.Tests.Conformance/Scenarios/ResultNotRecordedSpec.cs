@@ -34,7 +34,7 @@ public sealed class ResultNotRecordedSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
         var failed = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
@@ -58,7 +58,7 @@ public sealed class ResultNotRecordedSpec : ActaRuntimeTestBase<ConformanceFixtu
         var steps = await Db.From<StepEntity>().Where(s => s.JobId == enqueued.JobId).ToListAsync(ct);
         // The step whose result was not recorded has no row: an ordinary step is written once, when it succeeds.
         var compensated = Assert.Single(steps);
-        Assert.Equal(("compensate", StepStatusCode.Succeeded), (compensated.StepName, compensated.Status));
+        Assert.Equal(("compensate", StepStatus.Succeeded), (compensated.StepName, compensated.Status));
     }
 
     [Fact(DisplayName = "An at-most-once step whose result cannot be recorded never runs again, a restart of its job included")]
@@ -78,7 +78,7 @@ public sealed class ResultNotRecordedSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
         var step = Assert.Single(await Db.From<StepEntity>().Where(s => s.JobId == enqueued.JobId).ToListAsync(ct));
-        Assert.Equal(StepStatusCode.Interrupted, step.Status);
+        Assert.Equal(StepStatus.Interrupted, step.Status);
     }
 
     [Fact(DisplayName = "A handler whose result cannot be serialized fails the job for good on that attempt")]
@@ -90,7 +90,7 @@ public sealed class ResultNotRecordedSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         var failed = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
         Assert.Contains("could not be serialized", failed.EventMessage, StringComparison.Ordinal);

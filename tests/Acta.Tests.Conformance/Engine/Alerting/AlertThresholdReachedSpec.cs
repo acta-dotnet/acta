@@ -46,20 +46,20 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
         // Exactly three alerts: FirstFailure + ThresholdReached + FinalFailure.
         Assert.Equal(3, alerts.Count);
 
-        var threshold = Assert.Single(alerts, a => a.Kind == AlertKindCode.ThresholdReached);
-        Assert.Equal(AlertSeverityCode.Error, threshold.SeverityCode);
+        var threshold = Assert.Single(alerts, a => a.Kind == AlertKind.ThresholdReached);
+        Assert.Equal(AlertSeverity.Error, threshold.SeverityCode);
         Assert.Equal(1, threshold.OccurrenceCount);
         Assert.Contains("threshold-reached", threshold.DeduplicationKey);
 
         // FirstFailure.OccurrenceCount == 2 proves both non-terminal failure events were processed,
         // confirming the single ThresholdReached (not missing events, not over-counting).
-        var first = Assert.Single(alerts, a => a.Kind == AlertKindCode.FirstFailure);
+        var first = Assert.Single(alerts, a => a.Kind == AlertKind.FirstFailure);
         Assert.Equal(2, first.OccurrenceCount);
 
         // The final failure supersedes both retrying incidents and stays the job's one open alert.
         Assert.NotNull(threshold.ResolvedAtUtc);
         Assert.NotNull(first.ResolvedAtUtc);
-        Assert.Null(Assert.Single(alerts, a => a.Kind == AlertKindCode.FinalFailure).ResolvedAtUtc);
+        Assert.Null(Assert.Single(alerts, a => a.Kind == AlertKind.FinalFailure).ResolvedAtUtc);
     }
 
     [Fact(DisplayName = "A further failure in the same incident does not re-emit ThresholdReached")]
@@ -80,15 +80,15 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
         // Exactly three alerts: FirstFailure + ThresholdReached + FinalFailure.
         Assert.Equal(3, alerts.Count);
 
-        var threshold = Assert.Single(alerts, a => a.Kind == AlertKindCode.ThresholdReached);
-        Assert.Equal(AlertSeverityCode.Error, threshold.SeverityCode);
-        Assert.Equal(AlertKindCode.ThresholdReached, threshold.Kind);
+        var threshold = Assert.Single(alerts, a => a.Kind == AlertKind.ThresholdReached);
+        Assert.Equal(AlertSeverity.Error, threshold.SeverityCode);
+        Assert.Equal(AlertKind.ThresholdReached, threshold.Kind);
         Assert.Equal(1, threshold.OccurrenceCount);
         Assert.Contains("threshold-reached", threshold.DeduplicationKey);
 
         // FirstFailure.OccurrenceCount == 2 proves the above-threshold occurrence was processed
         // but did not emit a second ThresholdReached: the suppression guard ran.
-        var first = Assert.Single(alerts, a => a.Kind == AlertKindCode.FirstFailure);
+        var first = Assert.Single(alerts, a => a.Kind == AlertKind.FirstFailure);
         Assert.Equal(2, first.OccurrenceCount);
     }
 
@@ -106,10 +106,10 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
 
         var alerts = await ReadAlertsAsync(NamespaceId, ct);
         Assert.Equal(2, alerts.Count);
-        Assert.DoesNotContain(alerts, a => a.Kind == AlertKindCode.ThresholdReached);
+        Assert.DoesNotContain(alerts, a => a.Kind == AlertKind.ThresholdReached);
 
         // FirstFailure.OccurrenceCount == 2 proves events were processed; threshold just wasn't reached.
-        var first = Assert.Single(alerts, a => a.Kind == AlertKindCode.FirstFailure);
+        var first = Assert.Single(alerts, a => a.Kind == AlertKind.FirstFailure);
         Assert.Equal(2, first.OccurrenceCount);
     }
 
@@ -128,7 +128,7 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
         // exactly once and the second escalation is the whole subject of this fact.
         await AlertTestOps.OrphanOneAttemptAsync(Services, NamespaceId, slotId, ct);
         await RunAlertsWithThresholdAsync(slotId, alertFailureThreshold: 1, ct);
-        var firstEscalation = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKindCode.ThresholdReached);
+        var firstEscalation = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKind.ThresholdReached);
         Assert.Equal(1, firstEscalation.OccurrenceCount);
         Assert.Null(firstEscalation.ResolvedAtUtc);
 
@@ -143,7 +143,7 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
         await AlertTestOps.OrphanOneAttemptAsync(Services, NamespaceId, slotId, ct);
         await RunAlertsWithThresholdAsync(slotId, alertFailureThreshold: 1, ct);
 
-        var escalations = (await ReadAlertsAsync(NamespaceId, ct)).Where(a => a.Kind == AlertKindCode.ThresholdReached).ToList();
+        var escalations = (await ReadAlertsAsync(NamespaceId, ct)).Where(a => a.Kind == AlertKind.ThresholdReached).ToList();
         Assert.Equal(2, escalations.Count);
         Assert.NotNull(Assert.Single(escalations, a => a.Id == firstEscalation.Id).ResolvedAtUtc);
         var second = Assert.Single(escalations, a => a.Id != firstEscalation.Id);
@@ -209,12 +209,12 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
             Services,
             TestNamespace,
             jobId,
-            AlertSeverityCode.Error,
-            AlertKindCode.ThresholdReached,
+            AlertSeverity.Error,
+            AlertKind.ThresholdReached,
             "Threshold test",
             "Repeated failures.",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey,
             ct
         );
@@ -230,8 +230,8 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
         await RunUntilAttemptsAsync(job, () => CriticalProbe.Attempts(TestNamespace), 1, ct);
         await RunAlertsWithThresholdAsync(job.JobId, alertFailureThreshold: 1, ct);
 
-        var threshold = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKindCode.ThresholdReached);
-        Assert.Equal(AlertSeverityCode.Critical, threshold.SeverityCode);
+        var threshold = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKind.ThresholdReached);
+        Assert.Equal(AlertSeverity.Critical, threshold.SeverityCode);
     }
 
     private async Task RunUntilAttemptsAsync(EnqueueJobResponse job, Func<int> attempts, int target, CancellationToken ct)

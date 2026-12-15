@@ -22,14 +22,14 @@ public sealed partial class CalendarDefinitionSchemaTests
             "CalendarDefinitionV1.frozen.json"
         );
         var entries = JsonNode.Parse(File.ReadAllText(baselinePath))!.AsArray();
-        var covered = new HashSet<(CalendarRoleCode Role, string Kind)>();
+        var covered = new HashSet<(CalendarRole Role, string Kind)>();
         var mismatches = new List<string>();
 
         foreach (var raw in entries)
         {
             var entry = raw!.AsObject();
             var name = entry["name"]!.GetValue<string>();
-            var role = entry["role"]!.GetValue<string>() == "availability" ? CalendarRoleCode.Availability : CalendarRoleCode.Occurrence;
+            var role = entry["role"]!.GetValue<string>() == "availability" ? CalendarRole.Availability : CalendarRole.Occurrence;
             var definitionJson = entry["definition"]!.ToJsonString();
             var expectedHash = entry["contentHash"]!.GetValue<string>();
             var atUtc = DateTime.Parse(
@@ -63,11 +63,11 @@ public sealed partial class CalendarDefinitionSchemaTests
 
         foreach (var kind in CalendarDefinition.AvailabilityKinds)
         {
-            Assert.Contains((CalendarRoleCode.Availability, kind), covered);
+            Assert.Contains((CalendarRole.Availability, kind), covered);
         }
         foreach (var kind in CalendarDefinition.OccurrenceKinds)
         {
-            Assert.Contains((CalendarRoleCode.Occurrence, kind), covered);
+            Assert.Contains((CalendarRole.Occurrence, kind), covered);
         }
 
         Assert.True(mismatches.Count == 0, string.Join("\n", mismatches));
@@ -77,7 +77,7 @@ public sealed partial class CalendarDefinitionSchemaTests
     {
         var results = new List<string>(count);
         var cursor = DateTime.SpecifyKind(atUtc, DateTimeKind.Utc);
-        if (compiled.Role == CalendarRoleCode.Occurrence)
+        if (compiled.Role == CalendarRole.Occurrence)
         {
             while (results.Count < count && compiled.Calendar!.GetNextOccurrence(new CalendarContext(cursor, zone)) is { } next)
             {

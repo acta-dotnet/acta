@@ -7,54 +7,54 @@ namespace Acta;
 internal sealed class GetScheduleUpsertTargetResponse
 {
     public readonly int NamespaceId;
-    public readonly NamespaceStatusCode NamespaceStatus;
+    public readonly NamespaceStatus NamespaceStatus;
     public readonly int? DefinitionId;
-    public readonly DefinitionStatusCode? DefinitionStatus;
-    public readonly ScheduledDeliveryCode? ScheduledDelivery;
-    public readonly TenantRequirementCode? TenantRequirement;
+    public readonly DefinitionStatus? DefinitionStatus;
+    public readonly ScheduledDelivery? ScheduledDelivery;
+    public readonly TenantRequirement? TenantRequirement;
     public readonly byte? DefinitionInputFormatId;
     public readonly byte? DefaultInputFormatId;
     public readonly int? DeadlineSeconds;
     public readonly string? LaneName;
     public readonly int? ScheduleId;
-    public readonly ScheduleOriginCode? ScheduleOrigin;
-    public readonly ScheduleStatusCode? ScheduleStatus;
-    public readonly ScheduleExpressionKindCode? ExpressionKind;
+    public readonly ScheduleOrigin? ScheduleOrigin;
+    public readonly ScheduleStatus? ScheduleStatus;
+    public readonly ScheduleExpressionKind? ExpressionKind;
     public readonly DateTime? IntervalAnchorAtUtc;
     public readonly string? TimingFingerprint;
     public readonly int? MaxOutstanding;
-    public readonly ScheduleFullBehaviorCode? FullBehavior;
+    public readonly ScheduleFullBehavior? FullBehavior;
     public readonly int? ExpireAfterSeconds;
-    public readonly ScheduleExpireActionCode? ExpireAction;
+    public readonly ScheduleExpireAction? ExpireAction;
     public readonly DateTime? NextOccurrenceAtUtc;
-    public readonly ScheduleEvaluationStatusCode? EvaluationStatus;
-    public readonly TenantStatusCode? TenantStatus;
+    public readonly ScheduleEvaluationStatus? EvaluationStatus;
+    public readonly TenantStatus? TenantStatus;
     public readonly DateTime NowUtc;
 
     public GetScheduleUpsertTargetResponse(
         int NamespaceId,
-        NamespaceStatusCode NamespaceStatus,
+        NamespaceStatus NamespaceStatus,
         int? DefinitionId,
-        DefinitionStatusCode? DefinitionStatus,
-        ScheduledDeliveryCode? ScheduledDelivery,
-        TenantRequirementCode? TenantRequirement,
+        DefinitionStatus? DefinitionStatus,
+        ScheduledDelivery? ScheduledDelivery,
+        TenantRequirement? TenantRequirement,
         byte? DefinitionInputFormatId,
         byte? DefaultInputFormatId,
         int? DeadlineSeconds,
         string? LaneName,
         int? ScheduleId,
-        ScheduleOriginCode? ScheduleOrigin,
-        ScheduleStatusCode? ScheduleStatus,
-        ScheduleExpressionKindCode? ExpressionKind,
+        ScheduleOrigin? ScheduleOrigin,
+        ScheduleStatus? ScheduleStatus,
+        ScheduleExpressionKind? ExpressionKind,
         DateTime? IntervalAnchorAtUtc,
         string? TimingFingerprint,
         int? MaxOutstanding,
-        ScheduleFullBehaviorCode? FullBehavior,
+        ScheduleFullBehavior? FullBehavior,
         int? ExpireAfterSeconds,
-        ScheduleExpireActionCode? ExpireAction,
+        ScheduleExpireAction? ExpireAction,
         DateTime? NextOccurrenceAtUtc,
-        ScheduleEvaluationStatusCode? EvaluationStatus,
-        TenantStatusCode? TenantStatus,
+        ScheduleEvaluationStatus? EvaluationStatus,
+        TenantStatus? TenantStatus,
         DateTime NowUtc
     )
     {

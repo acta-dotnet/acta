@@ -61,10 +61,10 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         // Three jobs take two passes, and the second runs after the caller has gone.
         var settled = await SpecWaits.RepeatUntilAsync(
             () => ReadStatusesAsync([loose, head, follower, other], ct),
-            static s => s is [JobStatusCode.Cancelled, JobStatusCode.Cancelled, JobStatusCode.Cancelled, JobStatusCode.Ready],
+            static s => s is [JobStatus.Cancelled, JobStatus.Cancelled, JobStatus.Cancelled, JobStatus.Ready],
             ct
         );
-        Assert.Equal([JobStatusCode.Cancelled, JobStatusCode.Cancelled, JobStatusCode.Cancelled, JobStatusCode.Ready], settled);
+        Assert.Equal([JobStatus.Cancelled, JobStatus.Cancelled, JobStatus.Cancelled, JobStatus.Ready], settled);
     }
 
     [Fact(DisplayName = "A retire with more parked laned jobs than one pass cancels them all before it returns and hands every lane on")]
@@ -85,13 +85,13 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(ControlAction.Applied, retired.Action);
         foreach (var job in new[] { looseOne, looseTwo, headA, headB, followerB })
         {
-            Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(job.JobId, ct)).Status);
+            Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(job.JobId, ct)).Status);
         }
 
         // A pass that cancels a lane's head hands the lane to its next member, the retired definition's own follower in lane
         // b, which a later pass cancels and hands on again.
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(otherA.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(otherB.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(otherA.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(otherB.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A running laned head of the retired definition lands Cancelled instead of retrying and hands its lane on")]
@@ -101,7 +101,7 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         // Held past any slow step: a timeout before the heartbeat learns of the retire would plan a retry.
         var head = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "chaos-holding", JobPayload.None, Lane: "orders"), ct);
         var follower = await Jobs.EnqueueAsync(Step("orders", "follower", "orders"), ct);
-        Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(follower.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Blocked, (await ReadJobAsync(follower.JobId, ct)).Status);
         ChaosProbes.Reset(head.JobId);
 
         var run = Runtime.RunOnceAsync(head, ct);
@@ -112,8 +112,8 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         ChaosProbes.Fail(head.JobId);
 
         Assert.Equal(RunOnceStatus.Completed, await run);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(head.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(follower.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(head.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(follower.JobId, ct)).Status);
     }
 
     private EnqueueJobRequest Step(string probeLane, string label, string? lane) =>

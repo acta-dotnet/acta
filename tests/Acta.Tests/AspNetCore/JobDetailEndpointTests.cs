@@ -28,7 +28,7 @@ public sealed class JobDetailEndpointTests
                 StoredCheckpoints =
                 [
                     new ListJobCheckpointsItem(
-                        CheckpointKindCode.Variable,
+                        CheckpointKind.Variable,
                         "counter",
                         null,
                         null,

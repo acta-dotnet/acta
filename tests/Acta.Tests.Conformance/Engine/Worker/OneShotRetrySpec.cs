@@ -35,18 +35,18 @@ public sealed class OneShotRetrySpec : ActaRuntimeTestBase<ConformanceFixture, J
         // Attempts 1 and 2 are in budget (MaxAttempts = 3): each re-arms to Ready, bumping failure_count.
         await Runtime.RunOnceAsync(enqueued, ct);
         var after1 = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Ready, after1!.Status);
+        Assert.Equal(JobStatus.Ready, after1!.Status);
         Assert.Equal(1, after1.FailureCount);
 
         await Runtime.RunOnceAsync(enqueued, ct);
         var after2 = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Ready, after2!.Status);
+        Assert.Equal(JobStatus.Ready, after2!.Status);
         Assert.Equal(2, after2.FailureCount);
 
         // Attempt 3 exhausts the budget: terminal Failed, keeping the failure reason.
         await Runtime.RunOnceAsync(enqueued, ct);
         var after3 = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Failed, after3!.Status);
+        Assert.Equal(JobStatus.Failed, after3!.Status);
         Assert.Equal(3, after3.FailureCount);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
@@ -67,7 +67,7 @@ public sealed class OneShotRetrySpec : ActaRuntimeTestBase<ConformanceFixture, J
         await Runtime.RunOnceAsync(enqueued, ct);
         await Runtime.RunOnceAsync(enqueued, ct);
         await Runtime.RunOnceAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         var attempts = (await GetEventsByJobId.Run(Services, enqueued.JobId, ct))
             .Where(e => e.EventCode is EventCode.JobExecutionFailed or EventCode.JobExecutionSucceeded)
@@ -76,8 +76,8 @@ public sealed class OneShotRetrySpec : ActaRuntimeTestBase<ConformanceFixture, J
             .ToList();
         (EventCode, string?)[] expected =
         [
-            (EventCode.JobExecutionFailed, JobStatusCode.Ready.Code),
-            (EventCode.JobExecutionFailed, JobStatusCode.Ready.Code),
+            (EventCode.JobExecutionFailed, JobStatus.Ready.Code),
+            (EventCode.JobExecutionFailed, JobStatus.Ready.Code),
             (EventCode.JobExecutionSucceeded, null),
         ];
         Assert.Equal(expected, attempts);
@@ -98,7 +98,7 @@ public sealed class OneShotRetrySpec : ActaRuntimeTestBase<ConformanceFixture, J
         // The re-arm is the same shape a handler's reschedule takes, so the retry writes its event too.
         var failed = await ReadSingleEventAsync(enqueued.JobId, EventCode.JobExecutionFailed, ct);
         var rearmed = await ReadSingleEventAsync(enqueued.JobId, EventCode.JobRescheduled, ct);
-        Assert.Equal(JobStatusCode.Ready.Code, EventDetail(failed, "to"));
+        Assert.Equal(JobStatus.Ready.Code, EventDetail(failed, "to"));
         Assert.Equal(EventReason.UnhandledException, EventDetail(rearmed, "reason"));
         Assert.Equal(
             (failed.EventMessage, failed.WorkerId, failed.ExecutionNumber, failed.CreatedAtUtc),
@@ -111,14 +111,14 @@ public sealed class OneShotRetrySpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         // At Failures with alerts off, only the failures the landing found on the row make the success worth an event.
-        await OverrideAlertProfileAsync("failures-audit-probe", AlertProfileCode.None, ct);
+        await OverrideAlertProfileAsync("failures-audit-probe", AlertProfile.None, ct);
         FailuresAuditProbe.Reset(TestNamespace, failingAttempts: 2);
 
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "failures-audit-probe", JobPayload.None), ct);
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, enqueued, () => FailuresAuditProbe.Attempts(TestNamespace), 3, ct);
 
         var job = await Jobs.GetAsync(enqueued, ct);
-        Assert.Equal(JobStatusCode.Succeeded, job!.Status);
+        Assert.Equal(JobStatus.Succeeded, job!.Status);
         Assert.Equal(0, job.FailureCount);
         var recovery = Assert.Single(await GetEventsByJobId.Run(Services, enqueued.JobId, ct), e =>
             e.EventCode == EventCode.JobExecutionSucceeded

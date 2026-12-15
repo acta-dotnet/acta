@@ -31,7 +31,7 @@ public sealed class SignalDeadlineSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var checkpoint = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Pending, checkpoint.Status);
+        Assert.Equal(CheckpointStatus.Pending, checkpoint.Status);
         Assert.Equal(until.UtcDateTime, checkpoint.DueAtUtc);
     }
 

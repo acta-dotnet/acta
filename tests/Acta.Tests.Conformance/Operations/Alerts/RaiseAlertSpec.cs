@@ -47,20 +47,20 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
             Services,
             TestNamespace,
             JobIdValue,
-            AlertSeverityCode.Error,
-            AlertKindCode.Manual,
+            AlertSeverity.Error,
+            AlertKind.Manual,
             "boom",
             "it broke",
             channelName: "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey: null,
             ct
         );
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
-        Assert.Equal(AlertDeliveryStatusCode.Pending, row.DeliveryStatusCode);
-        Assert.Equal(AlertSeverityCode.Error, row.SeverityCode);
-        Assert.Equal(AlertKindCode.Manual, row.Kind);
+        Assert.Equal(AlertDeliveryStatus.Pending, row.DeliveryStatusCode);
+        Assert.Equal(AlertSeverity.Error, row.SeverityCode);
+        Assert.Equal(AlertKind.Manual, row.Kind);
         Assert.Equal(TestNamespaceId, row.NamespaceId);
         Assert.Equal(JobIdValue, row.JobId);
         Assert.Equal(1, row.OccurrenceCount);
@@ -96,7 +96,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(2, row.OccurrenceCount);
         Assert.Equal("second", row.Title); // content refreshed on a hit
         // Suppress: a hit leaves delivery + resolution state alone (notify once per incident).
-        Assert.Equal(AlertDeliveryStatusCode.Pending, row.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Pending, row.DeliveryStatusCode);
         Assert.Null(row.ResolvedAtUtc);
     }
 
@@ -117,7 +117,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
                 await store.UpdateAlertDeliveryAsync(
                     opened.Id,
                     opened.Version,
-                    AlertDeliveryStatusCode.Failed,
+                    AlertDeliveryStatus.Failed,
                     retryCount: 4,
                     retryAfterUtc: null,
                     ct
@@ -150,7 +150,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.NotEqual(opened.AlertRef, fresh.AlertRef);
         Assert.Equal(1, fresh.OccurrenceCount);
         Assert.Null(fresh.ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Pending, fresh.DeliveryStatusCode);
+        Assert.Equal(AlertDeliveryStatus.Pending, fresh.DeliveryStatusCode);
         Assert.Equal(0, fresh.RetryCount);
     }
 
@@ -279,12 +279,12 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
             Services,
             TestNamespace,
             JobIdValue,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             new string('t', 1000),
             new string('m', 1000),
             channelName: "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey: null,
             ct
         );
@@ -300,13 +300,13 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         var ct = TestContext.Current.CancellationToken;
         var ctx = await BuildContextAsync(ct);
 
-        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, channelName: "ops", deduplicationKey: "ctx-key");
+        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverity.Error, channelName: "ops", deduplicationKey: "ctx-key");
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.Equal(row.AlertRef, alertRef.Value);
         Assert.Equal(JobIdValue, row.JobId);
-        Assert.Equal(AlertDeliveryStatusCode.Pending, row.DeliveryStatusCode);
-        Assert.Equal(AlertKindCode.Manual, row.Kind);
+        Assert.Equal(AlertDeliveryStatus.Pending, row.DeliveryStatusCode);
+        Assert.Equal(AlertKind.Manual, row.Kind);
         Assert.Equal("ctx-key", row.DeduplicationKey);
         Assert.Equal(1, row.OccurrenceCount);
         Assert.Null(row.ResolvedAtUtc);
@@ -318,7 +318,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         // A repeat of the key collapses onto the open row and answers its ref.
         Assert.Equal(
             alertRef,
-            await ctx.AlertAsync("title", "again", AlertSeverityCode.Error, channelName: "ops", deduplicationKey: "ctx-key")
+            await ctx.AlertAsync("title", "again", AlertSeverity.Error, channelName: "ops", deduplicationKey: "ctx-key")
         );
     }
 
@@ -327,7 +327,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var ctx = await BuildContextAsync(ct);
-        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, deduplicationKey: "resolve-key");
+        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverity.Error, deduplicationKey: "resolve-key");
 
         Assert.True(await ctx.ResolveAlertAsync("resolve-key"));
 
@@ -336,7 +336,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.NotNull(row.ResolvedAtUtc);
         var resolved = Assert.Single(
             await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Alert && e.EntityId == row.Id && e.EventCode == EventCode.AlertResolved)
+                .Where(e => e.EntityCode == EntityKind.Alert && e.EntityId == row.Id && e.EventCode == EventCode.AlertResolved)
                 .ToListAsync(ct)
         );
         Assert.Equal(ctx.JobRef.ToString(), resolved.Actor);
@@ -349,14 +349,14 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var ctx = await BuildContextAsync(ct);
-        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, deduplicationKey: "reason-key");
+        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverity.Error, deduplicationKey: "reason-key");
 
         Assert.True(await ctx.ResolveAlertAsync("reason-key", "Sara decided: RefundAnyway"));
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         var resolved = Assert.Single(
             await Db.From<EventEntity>()
-                .Where(e => e.EntityCode == EntityCode.Alert && e.EntityId == row.Id && e.EventCode == EventCode.AlertResolved)
+                .Where(e => e.EntityCode == EntityKind.Alert && e.EntityId == row.Id && e.EventCode == EventCode.AlertResolved)
                 .ToListAsync(ct)
         );
         Assert.Equal($"alert {alertRef}: Sara decided: RefundAnyway", resolved.EventMessage);
@@ -371,12 +371,12 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
                 Services,
                 TestNamespace,
                 999_999_999_999L,
-                AlertSeverityCode.Warning,
-                AlertKindCode.Manual,
+                AlertSeverity.Warning,
+                AlertKind.Manual,
                 "t",
                 "m",
                 "default",
-                AlertDeliveryStatusCode.Pending,
+                AlertDeliveryStatus.Pending,
                 null,
                 ct
             )
@@ -392,12 +392,12 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
             Services,
             TestNamespace,
             null,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             "t",
             "m",
             "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             null,
             ct
         );
@@ -410,32 +410,32 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         var ct = TestContext.Current.CancellationToken;
         const string key = "severity-key";
 
-        await RaiseAtAsync(AlertSeverityCode.Warning);
-        await SettleAsync(AlertDeliveryStatusCode.Delivered);
+        await RaiseAtAsync(AlertSeverity.Warning);
+        await SettleAsync(AlertDeliveryStatus.Delivered);
 
-        await RaiseAtAsync(AlertSeverityCode.Warning);
-        await RaiseAtAsync(AlertSeverityCode.Info);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, (await RowAsync()).DeliveryStatusCode);
+        await RaiseAtAsync(AlertSeverity.Warning);
+        await RaiseAtAsync(AlertSeverity.Info);
+        Assert.Equal(AlertDeliveryStatus.Delivered, (await RowAsync()).DeliveryStatusCode);
 
-        await RaiseAtAsync(AlertSeverityCode.Critical);
+        await RaiseAtAsync(AlertSeverity.Critical);
         var raised = await RowAsync();
-        Assert.Equal(AlertSeverityCode.Critical, raised.SeverityCode);
-        Assert.Equal(AlertDeliveryStatusCode.Pending, raised.DeliveryStatusCode);
+        Assert.Equal(AlertSeverity.Critical, raised.SeverityCode);
+        Assert.Equal(AlertDeliveryStatus.Pending, raised.DeliveryStatusCode);
         Assert.Equal(0, raised.RetryCount);
         Assert.Null(raised.RetryAfterUtc);
         Assert.Equal(4, raised.OccurrenceCount);
 
-        Task RaiseAtAsync(AlertSeverityCode severity) =>
+        Task RaiseAtAsync(AlertSeverity severity) =>
             AlertTestOps.RaiseAsync(
                 Services,
                 TestNamespace,
                 JobIdValue,
                 severity,
-                AlertKindCode.Manual,
+                AlertKind.Manual,
                 "title",
                 "message",
                 channelName: "ops",
-                AlertDeliveryStatusCode.Pending,
+                AlertDeliveryStatus.Pending,
                 key,
                 ct
             );
@@ -443,7 +443,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         async Task<AlertEntity> RowAsync() => Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
 
         // Stamped directly, with the count and the reminder instant a settled delivery leaves behind.
-        async Task SettleAsync(AlertDeliveryStatusCode status)
+        async Task SettleAsync(AlertDeliveryStatus status)
         {
             var id = (await RowAsync()).Id;
             var reminder = DateTime.UtcNow.AddDays(1);
@@ -497,12 +497,12 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         RaiseAlertCommand.Create(
             TestNamespace,
             JobIdValue,
-            AlertSeverityCode.Warning,
-            AlertKindCode.FirstFailure,
+            AlertSeverity.Warning,
+            AlertKind.FirstFailure,
             "attempt failed",
             "message",
             "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             "projected-key",
             sourceExecutionNumber
         );
@@ -524,12 +524,12 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
             Services,
             TestNamespace,
             JobIdValue,
-            AlertSeverityCode.Warning,
-            AlertKindCode.Manual,
+            AlertSeverity.Warning,
+            AlertKind.Manual,
             title,
             "message",
             channelName: "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey,
             ct
         );

@@ -47,7 +47,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await EnqueueAddNumbersAsync(ct);
-        await JobStateStaging.SetEventRecordingAsync(Db, job.JobId, EventRecordingCode.Audit, ct);
+        await JobStateStaging.SetEventRecordingAsync(Db, job.JobId, EventRecording.Audit, ct);
         await PlantAsync(job.JobId, PlantedExecution, PlantedVersion, ct);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
@@ -67,7 +67,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         await PlantAsync(job.JobId, PlantedExecution, PlantedVersion, ct);
 
         // The namespace tick claims through claim_jobs, the worker's own path; a claim by job id takes another statement.
-        await TickUntilAsync(async () => (await ReadStateAsync(job.JobId, ct)).Status == JobStatusCode.Succeeded, ct);
+        await TickUntilAsync(async () => (await ReadStateAsync(job.JobId, ct)).Status == JobStatus.Succeeded, ct);
 
         await AssertCountersAsync(job.JobId, PlantedExecution + 1, PlantedVersion + 2, ct);
     }
@@ -114,12 +114,12 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
             case "job-step-basic":
                 Assert.Equal(RunOnceStatus.Completed, run);
                 var step = Assert.Single(await Db.From<StepEntity>().Where(s => s.JobId == job.JobId).ToListAsync(ct));
-                Assert.Equal(StepStatusCode.Succeeded, step.Status);
+                Assert.Equal(StepStatus.Succeeded, step.Status);
                 break;
             case "job-note":
                 Assert.Equal(RunOnceStatus.Completed, run);
                 var notes = await Db.From<EventEntity>()
-                    .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job.JobId && e.EventCode == EventCode.JobNoteRecorded)
+                    .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == job.JobId && e.EventCode == EventCode.JobNoteRecorded)
                     .ToListAsync(ct);
                 Assert.Equal(2, notes.Count);
                 Assert.All(notes, n => Assert.Equal(PlantedExecution + 1, n.ExecutionNumber));
@@ -129,7 +129,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 Assert.Equal(RunOnceStatus.Failed, run);
                 var reset = Assert.Single(
                     await Db.From<EventEntity>()
-                        .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job.JobId && e.EventCode == EventCode.JobStateReset)
+                        .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == job.JobId && e.EventCode == EventCode.JobStateReset)
                         .ToListAsync(ct)
                 );
                 Assert.Equal(PlantedExecution + 1, reset.ExecutionNumber);
@@ -138,7 +138,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 Assert.Equal(RunOnceStatus.Rearmed, run);
                 Assert.Equal(1, await CountVariableAsync(job.JobId, "ran.before", ct));
                 var timer = Assert.Single(
-                    await Db.From<CheckpointEntity>().Where(c => c.JobId == job.JobId && c.Kind == CheckpointKindCode.Timer).ToListAsync(ct)
+                    await Db.From<CheckpointEntity>().Where(c => c.JobId == job.JobId && c.Kind == CheckpointKind.Timer).ToListAsync(ct)
                 );
                 Assert.Equal("nap", timer.CheckpointName);
                 break;
@@ -161,7 +161,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         await ChildTimeoutSpec.ExpireChildWaitAsync(Db, parent.JobId, child, ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
 
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadStateAsync(child, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadStateAsync(child, ct)).Status);
         Assert.Equal(PlantedExecution + 2, (await ReadStateAsync(parent.JobId, ct)).ExecutionNumber);
     }
 
@@ -173,11 +173,11 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         await PlantAsync(job.JobId, PlantedExecution, PlantedVersion, ct);
 
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(job, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await ReadStateAsync(job.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadStateAsync(job.JobId, ct)).Status);
         await AssertCountersAsync(job.JobId, PlantedExecution + 1, PlantedVersion + 2, ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(job, "go", JobPayload.None, ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Ready, (await ReadStateAsync(job.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadStateAsync(job.JobId, ct)).Status);
         await AssertCountersAsync(job.JobId, PlantedExecution + 1, PlantedVersion + 3, ct);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
@@ -202,7 +202,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         await AssertCountersAsync(child.Id, PlantedChildExecution + 1, PlantedVersion * 2 + 2, ct);
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
         var outcome = ChildOutcomeEnvelope.Parse(latch.Value!);
-        Assert.Equal(JobStatusCode.Succeeded, outcome.Status);
+        Assert.Equal(JobStatus.Succeeded, outcome.Status);
         Assert.Equal(PlantedChildExecution + 1, outcome.ExecutionNumber);
         await AssertCountersAsync(parent.JobId, PlantedExecution + 1, PlantedVersion + 3, ct);
 
@@ -216,7 +216,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await EnqueueAddNumbersAsync(ct);
-        await JobStateStaging.SetEventRecordingAsync(Db, job.JobId, EventRecordingCode.Audit, ct);
+        await JobStateStaging.SetEventRecordingAsync(Db, job.JobId, EventRecording.Audit, ct);
         await PlantAsync(job.JobId, PlantedExecution, PlantedVersion, ct);
         var worker = await ChaosSpecHelpers.WorkerIdAsync(Db, NamespaceId, ct);
         var lost = await ChaosSpecHelpers.StrandExecutingAsync(Services, NamespaceId, worker, job.JobId, ct);
@@ -225,7 +225,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, NamespaceId, ct)).Reclaimed);
 
         var state = await ReadStateAsync(job.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, state.Status);
+        Assert.Equal(JobStatus.Ready, state.Status);
         Assert.Equal(1, state.FailureCount);
         await AssertCountersAsync(job.JobId, PlantedExecution + 1, PlantedVersion + 2, ct);
         var orphaned = await ReadSingleEventAsync(job.JobId, EventCode.JobExecutionOrphaned, ct);
@@ -264,7 +264,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 AssertApplied(await Jobs.RescheduleAsync(job, later, expectedVersion: PlantedVersion, ct: ct), PlantedVersion + 1);
                 break;
             case "reprioritize":
-                var high = JobPriorityCode.High;
+                var high = JobPriority.High;
                 AssertApplied(await Jobs.ReprioritizeAsync(job, high, expectedVersion: PlantedVersion, ct: ct), PlantedVersion + 1);
                 break;
             case "cancel":
@@ -307,11 +307,11 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         // The admission compares the slot's version as the plan read it and moves it.
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadStateAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadStateAsync(slotId, ct)).Status);
         await AssertCountersAsync(slotId, PlantedExecution, PlantedVersion + 1, ct);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
-        Assert.Equal(JobStatusCode.Idle, (await ReadStateAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadStateAsync(slotId, ct)).Status);
         Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
         await AssertCountersAsync(slotId, PlantedExecution + 1, PlantedVersion + 3, ct);
     }
@@ -354,7 +354,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var retired = await Jobs.Definitions.RetireAsync(TestNamespace, "add-numbers", definition.Version, ct: ct);
 
         Assert.Equal(ControlAction.Applied, retired.Action);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadStateAsync(job.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadStateAsync(job.JobId, ct)).Status);
         await AssertCountersAsync(job.JobId, PlantedExecution, PlantedVersion + 1, ct);
         Assert.Equal(PlantedExecution, (await ReadSingleEventAsync(job.JobId, EventCode.JobCancelled, ct)).ExecutionNumber);
     }
@@ -371,13 +371,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var calendars = Jobs.Calendars;
         var calendar = new CalendarLookup(TestNamespace, Unique("wide-versions"));
-        var first = await calendars.SaveDraftAsync(
-            calendar,
-            CalendarRoleCode.Availability,
-            CalendarTestOps.AvailabilityDefinition,
-            0,
-            ct: ct
-        );
+        var first = await calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         Assert.Equal(ControlAction.Applied, first.Action);
         Assert.Equal(ControlAction.Applied, (await calendars.PublishAsync(calendar, first.Version!.Value, ct: ct)).Action);
         // Cut to 32 bits, this is the version just published: a narrowed carrier would find the family's own version.
@@ -394,7 +388,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
             case "draft":
                 // A new version saved against a latest version nobody saw.
                 var revision = CalendarTestOps.Revised(CalendarTestOps.AvailabilityDefinition, 2);
-                var draft = await calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, revision, wide, ct: ct);
+                var draft = await calendars.SaveDraftAsync(calendar, CalendarRole.Availability, revision, wide, ct: ct);
                 Assert.Equal(ControlAction.VersionConflict, draft.Action);
                 Assert.Contains($"not {wide}", Assert.Single(draft.Problems), StringComparison.Ordinal);
                 Assert.Equal(first.Version, (await calendars.GetAsync(calendar, ct: ct))!.LatestVersion);
@@ -405,7 +399,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
             case "publish-expected":
                 // A real candidate, published against a current version nobody saw.
                 var revised = CalendarTestOps.Revised(CalendarTestOps.AvailabilityDefinition, 2);
-                var second = await calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, revised, ct: ct);
+                var second = await calendars.SaveDraftAsync(calendar, CalendarRole.Availability, revised, ct: ct);
                 Assert.Equal(ControlAction.Applied, second.Action);
                 Assert.Equal(
                     ControlAction.VersionConflict,
@@ -426,7 +420,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await EnqueueAddNumbersAsync(ct);
-        await JobStateStaging.SetEventRecordingAsync(Db, job.JobId, EventRecordingCode.Audit, ct);
+        await JobStateStaging.SetEventRecordingAsync(Db, job.JobId, EventRecording.Audit, ct);
         await PlantAsync(job.JobId, PlantedExecution, PlantedVersion, ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
 
@@ -440,7 +434,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         var explained = await Jobs.ExplainAsync(job, ct);
         Assert.NotNull(explained);
-        Assert.Equal(JobStatusCode.Succeeded, explained.Status);
+        Assert.Equal(JobStatus.Succeeded, explained.Status);
 
         var events = await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: job.JobRef, PageSize: 100), ct);
         Assert.Contains(events.Items, e => e.EventCode == EventCode.JobExecutionSucceeded && e.ExecutionNumber == PlantedExecution + 1);
@@ -478,7 +472,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Single(await Db.From<JobStateEntity>().Where(r => r.Id == jobId).ToListAsync(ct));
 
     private async Task<IReadOnlyList<EventEntity>> AttemptEventsAsync(long jobId, CancellationToken ct) =>
-        (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct))
+        (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == jobId).ToListAsync(ct))
             .Where(e => e.ExecutionNumber is not null)
             .ToList();
 }

@@ -20,7 +20,7 @@ FROM (
     FROM {{schema}}.alerts p WITH (FORCESEEK (ix_alerts_delivery_due (namespace_id, delivery_status_code)))
     WHERE
         p.namespace_id = @p_namespace_id
-        AND p.delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */)
+        AND p.delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
         AND (p.retry_after_utc IS NULL OR p.retry_after_utc <= SYSUTCDATETIME())
     UNION ALL
     /* Arm 2 - reminder. Delivery settled, the incident did not, and the instant that settlement
@@ -30,7 +30,7 @@ FROM (
     FROM {{schema}}.alerts d WITH (FORCESEEK (ix_alerts_delivery_due (namespace_id, delivery_status_code, retry_after_utc)))
     WHERE
         d.namespace_id = @p_namespace_id
-        AND d.delivery_status_code IN (100 /* AlertDeliveryStatusCode.Delivered */, 200 /* AlertDeliveryStatusCode.Failed */)
+        AND d.delivery_status_code IN (100 /* AlertDeliveryStatus.Delivered */, 200 /* AlertDeliveryStatus.Failed */)
         /* Cast to the column's type: against SYSUTCDATETIME()'s own, only one status at a time seeks to the instant. */
         AND d.retry_after_utc <= CAST(SYSUTCDATETIME() AS datetime2(3))
 ) due
@@ -56,9 +56,9 @@ WHERE
         FROM {{schema}}.events s WITH (FORCESEEK (ix_events_entity_timeline (entity_code, entity_id)))
         WHERE
             a.alert_kind_code IN (
-                10 /* AlertKindCode.FirstFailure */, 20 /* AlertKindCode.ThresholdReached */, 30 /* AlertKindCode.FinalFailure */
+                10 /* AlertKind.FirstFailure */, 20 /* AlertKind.ThresholdReached */, 30 /* AlertKind.FinalFailure */
             )
-            AND s.entity_code = 4 /* EntityCode.Job */
+            AND s.entity_code = 4 /* EntityKind.Job */
             AND s.entity_id = a.job_id
             AND s.created_at_utc >= @p_cursor_utc
             AND (

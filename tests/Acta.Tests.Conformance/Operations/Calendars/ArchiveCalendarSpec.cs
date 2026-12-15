@@ -25,14 +25,14 @@ public sealed class ArchiveCalendarSpec : ActaStorageTestBase<ConformanceFixture
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
 
         var draftOnly = await Calendars.ArchiveAsync(calendar, 1, ct: ct);
         var unknown = await Calendars.ArchiveAsync(new CalendarLookup(TestNamespace, Unique("no-such-calendar")), 1, ct: ct);
 
         Assert.Equal((ControlAction.NotFound, null, 0), (draftOnly.Action, draftOnly.Version, draftOnly.DependentCount));
         Assert.Equal(ControlAction.NotFound, unknown.Action);
-        Assert.Equal(CalendarStatusCode.Draft, (await Calendars.GetAsync(calendar, ct: ct))!.ShownStatus);
+        Assert.Equal(CalendarStatus.Draft, (await Calendars.GetAsync(calendar, ct: ct))!.ShownStatus);
     }
 
     [Fact(DisplayName = "Archiving the current version applies, leaves the family without one, and records calendar.archived")]
@@ -40,7 +40,7 @@ public sealed class ArchiveCalendarSpec : ActaStorageTestBase<ConformanceFixture
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
 
         var archived = await Services.GetRequiredService<IJobs>().As("op-1").Calendars.ArchiveAsync(calendar, 1, "retired", ct);
@@ -48,7 +48,7 @@ public sealed class ArchiveCalendarSpec : ActaStorageTestBase<ConformanceFixture
         Assert.Equal((ControlAction.Applied, 1, 0), (archived.Action, archived.Version, archived.DependentCount));
         var read = await Calendars.GetAsync(calendar, ct: ct);
         Assert.Null(read!.CurrentVersion);
-        Assert.Equal(CalendarStatusCode.Archived, read.ShownStatus);
+        Assert.Equal(CalendarStatus.Archived, read.ShownStatus);
         var row = await Db.From<CalendarEntity>()
             .Where(c => c.NamespaceId == TestNamespaceId && c.CalendarName == calendar.CalendarName)
             .SingleOrDefaultAsync(ct);
@@ -57,7 +57,7 @@ public sealed class ArchiveCalendarSpec : ActaStorageTestBase<ConformanceFixture
                 .Where(e => e.NamespaceId == TestNamespaceId && e.EventCode == EventCode.CalendarArchived)
                 .ToListAsync(ct)
         );
-        Assert.Equal((EntityCode.Calendar, (long)row!.Id), (ev.EntityCode, ev.EntityId));
+        Assert.Equal((EntityKind.Calendar, (long)row!.Id), (ev.EntityCode, ev.EntityId));
         Assert.Equal("retired", ev.EventMessage);
         Assert.Equal((calendar.CalendarName, "1", "op-1"), (EventDetail(ev, "calendar"), EventDetail(ev, "version"), ev.Actor));
         Assert.Null(EventDetail(ev, "actor"));
@@ -68,10 +68,10 @@ public sealed class ArchiveCalendarSpec : ActaStorageTestBase<ConformanceFixture
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, ct: ct);
         Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(calendar, 1, ct: ct)).Action);
         var revised = CalendarTestOps.Revised(CalendarTestOps.AvailabilityDefinition, 2);
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, revised, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, revised, ct: ct);
         Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(calendar, 2, ct: ct)).Action);
 
         var archived = await Services
@@ -89,7 +89,7 @@ public sealed class ArchiveCalendarSpec : ActaStorageTestBase<ConformanceFixture
         );
         Assert.Equal(("2", "op-1"), (EventDetail(ev, "version"), ev.Actor));
         Assert.Null(EventDetail(ev, "actor"));
-        Assert.Equal(CalendarStatusCode.Archived, (await Calendars.GetAsync(calendar, 2, ct))!.ShownStatus);
+        Assert.Equal(CalendarStatus.Archived, (await Calendars.GetAsync(calendar, 2, ct))!.ShownStatus);
     }
 
     [Fact(DisplayName = "A stale expected version is a VersionConflict, and a live schedule naming the family rejects the archive")]
@@ -97,7 +97,7 @@ public sealed class ArchiveCalendarSpec : ActaStorageTestBase<ConformanceFixture
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
         var defId = await CalendarTestOps.BindAvailabilityAsync(
             Services,

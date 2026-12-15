@@ -42,7 +42,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // The child latch carries the deadline exactly as a signal checkpoint does, and the Suspended parent
         // caches it so the claim can wake at that instant.
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
-        Assert.Equal(CheckpointKindCode.Child, latch.Kind);
+        Assert.Equal(CheckpointKind.Child, latch.Kind);
         Assert.NotNull(latch.DueAtUtc);
         Assert.Equal(latch.DueAtUtc, (await ReadJobAsync(parent.JobId, ct)).NextRunAtUtc);
 
@@ -54,11 +54,11 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.False(report.TimedOut);
         Assert.True(report.Completed);
         Assert.Equal(child, report.ChildJobId);
-        Assert.Equal(JobStatusCode.Succeeded, report.Outcome!.Status);
+        Assert.Equal(JobStatus.Succeeded, report.Outcome!.Status);
         Assert.True(report.Outcome.Succeeded);
 
-        Assert.Equal(CheckpointStatusCode.Set, (await ReadSignalsAsync(parent.JobId, ct)).Single().Status);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(parent.JobId, ct)).Single().Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
         Assert.Equal(0, await CountReasonAsync(parent.JobId, EventReason.WaitTimedOut, ct));
         Assert.Equal(0, await CountReasonAsync(child, EventReason.WaitTimedOut, ct));
     }
@@ -74,7 +74,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(failing, ct));
         var failed = await Jobs.GetResultAsync<ChildWaitReport>(failing, ct);
         Assert.True(failed.Completed);
-        Assert.Equal(JobStatusCode.Failed, failed.Outcome!.Status);
+        Assert.Equal(JobStatus.Failed, failed.Outcome!.Status);
 
         var cancelled = await StartParentAsync("job-wait-signal", ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(cancelled, ct));
@@ -85,7 +85,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(cancelled, ct));
         var stopped = await Jobs.GetResultAsync<ChildWaitReport>(cancelled, ct);
         Assert.True(stopped.Completed);
-        Assert.Equal(JobStatusCode.Cancelled, stopped.Outcome!.Status);
+        Assert.Equal(JobStatus.Cancelled, stopped.Outcome!.Status);
     }
 
     [Fact(DisplayName = "An expired child wait cancels the awaited subtree, spares the sibling, and leaves the parent running")]
@@ -111,7 +111,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // The parent is the one thing a child timeout must never touch: it resumed, ran the code after
         // the wait, and landed terminal on its own terms with an untouched failure budget.
         var parentJob = await ReadJobAsync(parent.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, parentJob.Status);
+        Assert.Equal(JobStatus.Succeeded, parentJob.Status);
         Assert.Equal(0, parentJob.FailureCount);
         Assert.Equal(1, await CountVariableAsync(parent.JobId, "ran.after", ct));
         Assert.Equal(1, await CountEventsAsync(parent.JobId, EventCode.JobNoteRecorded, ct));
@@ -132,18 +132,18 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         foreach (var cancelledId in (long[])[slow, grandchild])
         {
             var job = await ReadJobAsync(cancelledId, ct);
-            Assert.Equal(JobStatusCode.Cancelled, job.Status);
+            Assert.Equal(JobStatus.Cancelled, job.Status);
             Assert.Equal(1, await CountEventsAsync(cancelledId, EventCode.JobCancelled, ct));
             var cancel = await ReadLatestEventAsync(cancelledId, EventCode.JobCancelled, ct);
             Assert.Equal(EventReason.WaitTimedOut, EventDetail(cancel, "reason"));
         }
 
         // The cascade walks the awaited child's subtree, never the parent's other branches.
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(sibling, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(sibling, ct)).Status);
         Assert.Equal(0, await CountEventsAsync(sibling, EventCode.JobCancelled, ct));
         var slowLatch = await ChildLatchNameAsync(Db, slow, ct);
         Assert.Equal(
-            CheckpointStatusCode.Expired,
+            CheckpointStatus.Expired,
             (await ReadSignalsAsync(parent.JobId, ct)).Single(s => s.CheckpointName == slowLatch).Status
         );
     }
@@ -154,8 +154,8 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var (parent, first) = await DriveToChildTimeoutAsync(ct);
 
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(first, ct)).Status);
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(first, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         var second = (await ChildIdsAsync(parent.JobId, ct))["second"];
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(second, ct));
@@ -165,8 +165,8 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.True(report.TimedOut);
         Assert.Equal(first, report.ChildJobId);
         Assert.Equal(second, report.Outcome!.ChildJobId);
-        Assert.Equal(JobStatusCode.Succeeded, report.Outcome.Status);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, report.Outcome.Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
         Assert.Equal(0, (await ReadJobAsync(parent.JobId, ct)).FailureCount);
     }
 
@@ -183,7 +183,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
 
         Assert.Equal(1, await CountEventsAsync(first, EventCode.JobCancelled, ct));
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(first, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(first, ct)).Status);
         Assert.Equal(2, (await ChildIdsAsync(parent.JobId, ct)).Count);
 
         var second = (await ChildIdsAsync(parent.JobId, ct))["second"];
@@ -208,11 +208,11 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child, ct));
 
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Expired, latch.Status);
+        Assert.Equal(CheckpointStatus.Expired, latch.Status);
         Assert.Equal(0, latch.ValueFormatId);
 
         var after = await ReadJobAsync(parent.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, after.Status);
+        Assert.Equal(JobStatus.Suspended, after.Status);
         Assert.Equal(before.NextRunAtUtc, after.NextRunAtUtc);
         Assert.Equal(before.Version, after.Version);
         Assert.Equal(0, await CountEventsAsync(parent.JobId, EventCode.JobResumed, ct));
@@ -225,7 +225,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // The parent still resolves TimedOut, and its cancel of an already-succeeded child is rejected.
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
         Assert.True((await Jobs.GetResultAsync<ChildWaitReport>(parent, ct)).TimedOut);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(child, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(child, ct)).Status);
         Assert.Equal(0, await CountEventsAsync(child, EventCode.JobCancelled, ct));
     }
 
@@ -244,7 +244,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // The terminal landing is what makes the abandoned child reachable by retention at all; a child
         // left Suspended forever is exactly the leak this slice exists to close.
         var job = await ReadJobAsync(child, ct);
-        Assert.Equal(JobStatusCode.Cancelled, job.Status);
+        Assert.Equal(JobStatus.Cancelled, job.Status);
         Assert.NotNull(job.RetentionUntilUtc);
         Assert.Equal(0, job.FailureCount);
         Assert.Null(job.LeasedByWorkerId);
@@ -269,7 +269,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // while its child latch is already Expired.
         await ExpireChildWaitAsync(Db, parent.JobId, child, ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         // Releasing the park replays the handler over the same latch with the unbounded overload. A child
         // wait answers an outcome either way, so the expiry reaches the handler as TimedOut and the parent
@@ -278,15 +278,15 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
 
         var job = await ReadJobAsync(parent.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, job.Status);
+        Assert.Equal(JobStatus.Succeeded, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.Equal(1, await CountEventsAsync(parent.JobId, EventCode.JobNoteRecorded, ct));
         var childLatch = await ChildLatchNameAsync(Db, child, ct);
         Assert.Equal(
-            CheckpointStatusCode.Expired,
+            CheckpointStatus.Expired,
             (await ReadSignalsAsync(parent.JobId, ct)).Single(s => s.CheckpointName == childLatch).Status
         );
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(child, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(child, ct)).Status);
         Assert.Equal(1, await CountEventsAsync(child, EventCode.JobCancelled, ct));
     }
 
@@ -316,7 +316,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var report = await Jobs.GetResultAsync<ChildWaitReport>(parent, ct);
         Assert.True(report.TimedOut);
         Assert.Equal(foreign.JobId, report.ChildJobId);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
         // A job the parent did not start has no name the parent gave it, so the timeline names it by its ref.
         Assert.Equal(
             $"Child {foreign.JobRef} pending.",
@@ -328,7 +328,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         );
 
         var untouched = await ReadJobAsync(foreign.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, untouched.Status);
+        Assert.Equal(JobStatus.Suspended, untouched.Status);
         Assert.Null(untouched.RetentionUntilUtc);
         Assert.Equal(0, await CountEventsAsync(foreign.JobId, EventCode.JobCancelled, ct));
         Assert.Equal(0, await CountReasonAsync(foreign.JobId, EventReason.WaitTimedOut, ct));
@@ -342,12 +342,12 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
 
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
-        Assert.Equal(CheckpointKindCode.Child, latch.Kind);
-        Assert.Equal(CheckpointStatusCode.Pending, latch.Status);
+        Assert.Equal(CheckpointKind.Child, latch.Kind);
+        Assert.Equal(CheckpointStatus.Pending, latch.Status);
         Assert.Null(latch.DueAtUtc);
 
         var job = await ReadJobAsync(parent.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, job.Status);
+        Assert.Equal(JobStatus.Suspended, job.Status);
         Assert.Null(job.NextRunAtUtc);
 
         // The claim admits due Suspended rows, but a NULL next run stays Ready-only: an unbounded child
@@ -394,7 +394,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var past = DateTime.UtcNow.AddMinutes(-1);
         await db.ExecuteRawAsync(
             "UPDATE {schema}.checkpoints SET due_at_utc = @p_due"
-                + " WHERE job_id = @p_id AND checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ AND checkpoint_name = @p_name",
+                + " WHERE job_id = @p_id AND checkpoint_kind_code = 50 /* CheckpointKind.Child */ AND checkpoint_name = @p_name",
             ct,
             ("@p_due", past),
             ("@p_id", parentId),
@@ -420,9 +420,9 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var past = DateTime.UtcNow.AddMinutes(-1);
         await db.ExecuteRawAsync(
             "UPDATE {schema}.checkpoints SET checkpoint_status_code = @p_status, due_at_utc = @p_due "
-                + "WHERE job_id = @p_id AND checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ AND checkpoint_name = @p_name",
+                + "WHERE job_id = @p_id AND checkpoint_kind_code = 50 /* CheckpointKind.Child */ AND checkpoint_name = @p_name",
             ct,
-            ("@p_status", (byte)CheckpointStatusCode.Expired),
+            ("@p_status", (byte)CheckpointStatus.Expired),
             ("@p_due", past),
             ("@p_id", parentId),
             ("@p_name", await ChildLatchNameAsync(db, childId, ct))
@@ -439,7 +439,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, next_run_at_utc = @p_now WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Ready),
+            ("@p_status", (byte)JobStatus.Ready),
             ("@p_now", DateTime.UtcNow.AddMinutes(-1)),
             ("@p_id", jobId)
         );

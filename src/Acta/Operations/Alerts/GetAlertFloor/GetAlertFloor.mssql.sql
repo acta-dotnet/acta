@@ -6,11 +6,11 @@ SELECT
     c.value
 FROM {{schema}}.definitions d WITH (FORCESEEK)
 INNER JOIN {{schema}}.jobs j WITH (INDEX (ux_jobs_slot), FORCESEEK)
-    ON j.definition_id = d.definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+    ON j.definition_id = d.definition_id AND j.job_kind_code = 20 /* JobKind.Permanent */
 LEFT JOIN {{schema}}.checkpoints c
     ON
         c.job_id = j.job_id
-        AND c.checkpoint_kind_code = 10 /* CheckpointKindCode.Variable */
+        AND c.checkpoint_kind_code = 10 /* CheckpointKind.Variable */
         AND (c.checkpoint_name = 'alerts-cursor' OR c.checkpoint_name LIKE 'alerts-skip-%')
 WHERE d.namespace_id = @p_namespace_id AND d.definition_name = 'sys.alerts'
 ORDER BY c.checkpoint_name;

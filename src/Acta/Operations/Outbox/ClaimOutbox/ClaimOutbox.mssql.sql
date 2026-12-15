@@ -23,9 +23,9 @@ BEGIN TRY
     -- Every read seeks and locks rows only (docs/sql-internals.md, "Locking reads seek"), with no index named:
     -- the producer owns this table's DDL and may rename its indexes.
     UPDATE o
-    SET outbox_status_code = 10 /* OutboxStatusCode.Pending */, claim_token = NULL, claim_until_utc = NULL
+    SET outbox_status_code = 10 /* OutboxStatus.Pending */, claim_token = NULL, claim_until_utc = NULL
     FROM {{table_ref}} AS o WITH (FORCESEEK, ROWLOCK)
-    WHERE o.outbox_status_code = 20 /* OutboxStatusCode.Claimed */ AND o.claim_until_utc <= @due_now;
+    WHERE o.outbox_status_code = 20 /* OutboxStatus.Claimed */ AND o.claim_until_utc <= @due_now;
 
     /* A laned row waits while an older row of its lane is Pending or Claimed (OutboxOperations.Source.ClaimAsync).
        The check skips a row a producer has not committed, which counts as absent, as under read-committed
@@ -34,7 +34,7 @@ BEGIN TRY
         SELECT TOP (@p_batch_size) c.id
         FROM {{table_ref}} AS c WITH (UPDLOCK, READPAST, ROWLOCK, FORCESEEK)
         WHERE
-            c.outbox_status_code = 10 /* OutboxStatusCode.Pending */
+            c.outbox_status_code = 10 /* OutboxStatus.Pending */
             AND c.next_attempt_at_utc <= @due_now
             AND (
                 c.lane_name IS NULL
@@ -45,7 +45,7 @@ BEGIN TRY
                         e.namespace_name = c.namespace_name
                         AND e.lane_name = c.lane_name
                         AND e.id < c.id
-                        AND e.outbox_status_code IN (10 /* OutboxStatusCode.Pending */, 20 /* OutboxStatusCode.Claimed */)
+                        AND e.outbox_status_code IN (10 /* OutboxStatus.Pending */, 20 /* OutboxStatus.Claimed */)
                 )
             )
         ORDER BY c.next_attempt_at_utc ASC, c.id ASC
@@ -53,7 +53,7 @@ BEGIN TRY
 
     UPDATE o
     SET
-        outbox_status_code = 20 /* OutboxStatusCode.Claimed */,
+        outbox_status_code = 20 /* OutboxStatus.Claimed */,
         claim_token = @p_claim_token,
         claim_until_utc = DATEADD(SECOND, @p_lease_ttl_seconds, SYSUTCDATETIME())
     OUTPUT

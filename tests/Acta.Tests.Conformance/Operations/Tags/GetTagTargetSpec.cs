@@ -31,12 +31,12 @@ public sealed class GetTagTargetSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var job = await Jobs.EnqueueAsync(new AddNumbers(2, 3), ct: ct);
 
         Assert.Equal(
-            new GetTagTargetResponse(EntityCode.Definition, definition.Id, null),
+            new GetTagTargetResponse(EntityKind.Definition, definition.Id, null),
             await ResolveAsync(TagTarget.ForDefinition(TestNamespace, "add-numbers"), ct)
         );
-        Assert.Equal(new GetTagTargetResponse(EntityCode.Job, job.JobId, null), await ResolveAsync(TagTarget.ForJob(job.JobRef), ct));
+        Assert.Equal(new GetTagTargetResponse(EntityKind.Job, job.JobId, null), await ResolveAsync(TagTarget.ForJob(job.JobRef), ct));
         Assert.Equal(
-            new GetTagTargetResponse(EntityCode.Namespace, null, TestNamespace),
+            new GetTagTargetResponse(EntityKind.Namespace, null, TestNamespace),
             await ResolveAsync(TagTarget.ForNamespace(TestNamespace), ct)
         );
     }

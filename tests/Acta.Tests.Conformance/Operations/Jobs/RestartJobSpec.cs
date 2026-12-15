@@ -53,25 +53,25 @@ public sealed class RestartJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var failedJob = await EnqueueAsync(ct);
         var cancelledJob = await EnqueueAsync(ct);
 
-        await SetJobStatusAsync(Db, failedJob, (byte)JobStatusCode.Failed, ct);
+        await SetJobStatusAsync(Db, failedJob, (byte)JobStatus.Failed, ct);
         await SetFailureCountAsync(Db, failedJob, 3, ct);
-        await SetJobStatusAsync(Db, cancelledJob, (byte)JobStatusCode.Cancelled, ct);
+        await SetJobStatusAsync(Db, cancelledJob, (byte)JobStatus.Cancelled, ct);
 
         var outcomeFromFailed = await Services.GetRequiredService<RestartJobHandler>().RestartAsync(failedJob, input, null, ct);
         var outcomeFromCancelled = await Services.GetRequiredService<RestartJobHandler>().RestartAsync(cancelledJob, input, null, ct);
 
         Assert.Equal(ControlAction.Applied, outcomeFromFailed.Action);
-        Assert.Equal(JobStatusCode.Ready, outcomeFromFailed.Status);
+        Assert.Equal(JobStatus.Ready, outcomeFromFailed.Status);
         Assert.Equal(ControlAction.Applied, outcomeFromCancelled.Action);
-        Assert.Equal(JobStatusCode.Ready, outcomeFromCancelled.Status);
+        Assert.Equal(JobStatus.Ready, outcomeFromCancelled.Status);
 
         var failedState = await ReadJobAsync(failedJob, ct);
-        Assert.Equal(JobStatusCode.Ready, failedState.Status);
+        Assert.Equal(JobStatus.Ready, failedState.Status);
         Assert.Equal(0, failedState.FailureCount);
         Assert.Null(failedState.RetentionUntilUtc);
 
         var cancelledState = await ReadJobAsync(cancelledJob, ct);
-        Assert.Equal(JobStatusCode.Ready, cancelledState.Status);
+        Assert.Equal(JobStatus.Ready, cancelledState.Status);
         Assert.Equal(0, cancelledState.FailureCount);
         Assert.Null(cancelledState.RetentionUntilUtc);
     }
@@ -83,7 +83,7 @@ public sealed class RestartJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var job = await EnqueueAsync(ct);
         await Services.GetRequiredService<CancelJobHandler>().CancelAsync(job, ControlInput("stop"), fence: null, walkRootJobId: null, ct);
         await Db.From<EventEntity>()
-            .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job && e.EventCode == EventCode.JobCancelled)
+            .Where(e => e.EntityCode == EntityKind.Job && e.EntityId == job && e.EventCode == EventCode.JobCancelled)
             .UpdateOnlyAsync(() => new EventEntity { DetailsFormatId = JobPayloadFormat.Bytes.Id, Details = new byte[] { 0xff } }, ct);
 
         var outcome = await Services.GetRequiredService<RestartJobHandler>().RestartAsync(job, ControlInput("again"), null, ct);
@@ -120,14 +120,14 @@ public sealed class RestartJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var input = ControlInput("restart while executing");
 
         var jobId = await EnqueueAsync(ct);
-        await SetJobStatusAsync(Db, jobId, (byte)JobStatusCode.Executing, ct);
+        await SetJobStatusAsync(Db, jobId, (byte)JobStatus.Executing, ct);
 
         var outcome = await Services.GetRequiredService<RestartJobHandler>().RestartAsync(jobId, input, null, ct);
 
         Assert.Equal(ControlAction.Rejected, outcome.Action);
-        Assert.Equal(JobStatusCode.Executing, outcome.Status);
+        Assert.Equal(JobStatus.Executing, outcome.Status);
 
         var state = await ReadJobAsync(jobId, ct);
-        Assert.Equal(JobStatusCode.Executing, state.Status);
+        Assert.Equal(JobStatus.Executing, state.Status);
     }
 }

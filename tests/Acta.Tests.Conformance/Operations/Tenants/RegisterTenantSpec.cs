@@ -45,7 +45,7 @@ public sealed class RegisterTenantSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(id, row!.Id);
         Assert.Equal(canonical, row.TenantName); // the name is lowercased at write
         Assert.Equal("Acme Corp", row.Description);
-        Assert.Equal(TenantStatusCode.Active, row.Status);
+        Assert.Equal(TenantStatus.Active, row.Status);
     }
 
     [Fact(DisplayName = "Re-registering the same key answers already-in-state with the same id (idempotent)")]
@@ -94,7 +94,7 @@ public sealed class RegisterTenantSpec : ActaStorageTestBase<ConformanceFixture>
 
         Assert.Equal(id, again);
         Assert.NotNull(after);
-        Assert.Equal(TenantStatusCode.Suspended, after!.Status);
+        Assert.Equal(TenantStatus.Suspended, after!.Status);
         Assert.Null(after.DisplayName);
         Assert.Null(after.Description);
         Assert.Equal(suspended!.Version, after.Version);

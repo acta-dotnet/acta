@@ -30,7 +30,7 @@ public sealed class AlertCaptureOverlaySpec : ActaRuntimeTestBase<ConformanceFix
         await Db.ExecuteRawAsync(
             "UPDATE {schema}.jobs SET event_recording_code = @p_level WHERE job_id = @p_id",
             ct,
-            ("@p_level", (byte)EventRecordingCode.Failures),
+            ("@p_level", (byte)EventRecording.Failures),
             ("@p_id", job.JobId)
         );
         var workerId = await ChaosSpecHelpers.WorkerIdAsync(Db, NamespaceId, ct);
@@ -43,7 +43,7 @@ public sealed class AlertCaptureOverlaySpec : ActaRuntimeTestBase<ConformanceFix
 
         await AlertTestOps.RunAlertsJobAsync(Services, TestNamespace, NamespaceId, job.JobId, options: null, drain: null, ct);
         var raised = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
-        Assert.Equal(AlertKindCode.FirstFailure, raised.Kind);
+        Assert.Equal(AlertKind.FirstFailure, raised.Kind);
         Assert.Equal(job.JobId, raised.JobId);
     }
 
@@ -51,7 +51,7 @@ public sealed class AlertCaptureOverlaySpec : ActaRuntimeTestBase<ConformanceFix
     public async Task Restarted_success_without_alerts_is_silent()
     {
         var ct = TestContext.Current.CancellationToken;
-        await OverrideAlertProfileAsync("failures-audit-probe", AlertProfileCode.None, ct);
+        await OverrideAlertProfileAsync("failures-audit-probe", AlertProfile.None, ct);
         FailuresAuditProbe.Reset(TestNamespace, failingAttempts: 0);
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "failures-audit-probe", JobPayload.None), ct);
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FailuresAuditProbe.Attempts(TestNamespace), 1, ct);
@@ -61,7 +61,7 @@ public sealed class AlertCaptureOverlaySpec : ActaRuntimeTestBase<ConformanceFix
 
         // The status beside the silence: an attempt that never ran would also write nothing. The restart is the
         // caller's own act and is recorded at every level.
-        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
+        Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(job, ct))?.Status);
         Assert.Equal([EventCode.JobRestarted], (await GetEventsByJobId.Run(Services, job.JobId, ct)).Select(e => e.EventCode));
     }
 }

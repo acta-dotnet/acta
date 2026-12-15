@@ -22,7 +22,7 @@ public sealed class ListEventsItem
     public string JobNamespace { get; init; }
 
     /// <summary>The kind of thing the event is about.</summary>
-    public EntityCode Entity { get; init; }
+    public EntityKind Entity { get; init; }
 
     /// <summary>The internal id of the thing the event is about; beside the event's own id it is the one internal id the API carries, because a purged job's events still name it.</summary>
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
@@ -85,7 +85,7 @@ public sealed class ListEventsItem
         EventCode EventCode,
         DateTime CreatedAtUtc,
         string JobNamespace,
-        EntityCode Entity,
+        EntityKind Entity,
         long EntityId,
         string? Subject,
         string? JobName,

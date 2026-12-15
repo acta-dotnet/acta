@@ -7,7 +7,7 @@ namespace Acta;
 public interface IScheduleControlResponse : IControlResponse
 {
     /// <summary>The schedule's status after the attempt.</summary>
-    ScheduleStatusCode? Status { get; }
+    ScheduleStatus? Status { get; }
 
     /// <summary>When a timed pause expires; null for an indefinite pause or after resume.</summary>
     DateTime? PausedUntilUtc { get; }

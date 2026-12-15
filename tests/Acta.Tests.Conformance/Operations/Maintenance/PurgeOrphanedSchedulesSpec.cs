@@ -28,9 +28,9 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
         var ns = await seeder.SeedJobNamespaceAsync(Unique("sched-ns") + "-" + Guid.NewGuid().ToString("N")[..8], ct: ct);
         var otherNs = await seeder.SeedJobNamespaceAsync(Unique("sched-other") + "-" + Guid.NewGuid().ToString("N")[..8], ct: ct);
 
-        var activeDef = await SeedDefinitionAsync(ns, Unique("active-def"), DefinitionStatusCode.Active, ct);
-        var retiredDef = await SeedDefinitionAsync(ns, Unique("retired-def"), DefinitionStatusCode.Retired, ct);
-        var otherDef = await SeedDefinitionAsync(otherNs, Unique("other-def"), DefinitionStatusCode.Retired, ct);
+        var activeDef = await SeedDefinitionAsync(ns, Unique("active-def"), DefinitionStatus.Active, ct);
+        var retiredDef = await SeedDefinitionAsync(ns, Unique("retired-def"), DefinitionStatus.Retired, ct);
+        var otherDef = await SeedDefinitionAsync(otherNs, Unique("other-def"), DefinitionStatus.Retired, ct);
         var slotJobId = await SeedSlotJobAsync(ns, retiredDef, ct);
         var orphanedSlotJobId = await SeedSlotJobAsync(ns, activeDef, ct);
 
@@ -42,38 +42,38 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
         // test batching (batchSize = 2 -> 2, 2, 0) and ScheduleRemoved audit emission.
         var tenantName = Unique("purge-tenant");
         var tenantId = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(tenantName, ct: ct)).TenantId;
-        var orphan1 = await SeedScheduleAsync(ns, activeDef, null, "orphan-1", ScheduleStatusCode.Orphaned, 0, oldStamp, ct);
-        var orphan2 = await SeedScheduleAsync(ns, activeDef, null, "orphan-2", ScheduleStatusCode.Orphaned, 0, oldStamp, ct);
-        var retiredPerOcc = await SeedScheduleAsync(ns, retiredDef, null, "retired-per-occ", ScheduleStatusCode.Active, 0, oldStamp, ct);
+        var orphan1 = await SeedScheduleAsync(ns, activeDef, null, "orphan-1", ScheduleStatus.Orphaned, 0, oldStamp, ct);
+        var orphan2 = await SeedScheduleAsync(ns, activeDef, null, "orphan-2", ScheduleStatus.Orphaned, 0, oldStamp, ct);
+        var retiredPerOcc = await SeedScheduleAsync(ns, retiredDef, null, "retired-per-occ", ScheduleStatus.Active, 0, oldStamp, ct);
         var retiredDynamic = await SeedScheduleAsync(
             ns,
             retiredDef,
             null,
             "retired-dynamic",
-            ScheduleStatusCode.Active,
+            ScheduleStatus.Active,
             0,
             oldStamp,
             ct,
-            origin: ScheduleOriginCode.Dynamic,
+            origin: ScheduleOrigin.Dynamic,
             tenantId: tenantId
         );
 
         // Six guarded schedules that must survive (including both retired and orphaned slot schedules owned by jobs).
-        var activeLive = await SeedScheduleAsync(ns, activeDef, null, "active-live", ScheduleStatusCode.Active, 0, oldStamp, ct);
-        var recentOrphan = await SeedScheduleAsync(ns, activeDef, null, "recent-orphan", ScheduleStatusCode.Orphaned, 0, recentStamp, ct);
-        var inFlightOrphan = await SeedScheduleAsync(ns, activeDef, null, "inflight-orphan", ScheduleStatusCode.Orphaned, 1, oldStamp, ct);
-        var retiredSlot = await SeedScheduleAsync(ns, retiredDef, slotJobId, "retired-slot", ScheduleStatusCode.Active, 0, oldStamp, ct);
+        var activeLive = await SeedScheduleAsync(ns, activeDef, null, "active-live", ScheduleStatus.Active, 0, oldStamp, ct);
+        var recentOrphan = await SeedScheduleAsync(ns, activeDef, null, "recent-orphan", ScheduleStatus.Orphaned, 0, recentStamp, ct);
+        var inFlightOrphan = await SeedScheduleAsync(ns, activeDef, null, "inflight-orphan", ScheduleStatus.Orphaned, 1, oldStamp, ct);
+        var retiredSlot = await SeedScheduleAsync(ns, retiredDef, slotJobId, "retired-slot", ScheduleStatus.Active, 0, oldStamp, ct);
         var orphanedSlot = await SeedScheduleAsync(
             ns,
             activeDef,
             orphanedSlotJobId,
             "orphaned-slot",
-            ScheduleStatusCode.Orphaned,
+            ScheduleStatus.Orphaned,
             0,
             oldStamp,
             ct
         );
-        var otherNsOrphan = await SeedScheduleAsync(otherNs, otherDef, null, "other-orphan", ScheduleStatusCode.Orphaned, 0, oldStamp, ct);
+        var otherNsOrphan = await SeedScheduleAsync(otherNs, otherDef, null, "other-orphan", ScheduleStatus.Orphaned, 0, oldStamp, ct);
 
         var maintenance = Services.GetRequiredService<MaintenanceOperations>();
         List<int> purged = [];
@@ -114,37 +114,37 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
             removedEvents.Select(e => EventDetail(e, "schedule")!).Order().ToArray()
         );
         var dynEvent = Assert.Single(removedEvents, e => EventDetail(e, "schedule") == "retired-dynamic");
-        Assert.Equal(EntityCode.Definition, dynEvent.EntityCode);
+        Assert.Equal(EntityKind.Definition, dynEvent.EntityKind);
         Assert.Equal(retiredDef, dynEvent.EntityId);
         Assert.Equal(retiredDef, dynEvent.DefinitionId);
         Assert.Equal(tenantId, dynEvent.TenantId);
     }
 
-    private Task<int> SeedDefinitionAsync(int ns, string name, DefinitionStatusCode status, CancellationToken ct) =>
+    private Task<int> SeedDefinitionAsync(int ns, string name, DefinitionStatus status, CancellationToken ct) =>
         Db.From<DefinitionEntity>()
             .InsertAsync<int>(
                 new DefinitionEntity
                 {
                     NamespaceId = ns,
                     DefinitionName = name,
-                    Priority = JobPriorityCode.Normal,
+                    Priority = JobPriority.Normal,
                     MaxAttempts = 1,
                     Backoff = "none",
                     ExecutionTimeoutSeconds = 60,
                     DeadlineSeconds = 0,
-                    DeadlineBehavior = DeadlineBehaviorCode.Strict,
+                    DeadlineBehavior = DeadlineBehavior.Strict,
                     JobRetentionSeconds = 60,
                     InputTypeName = "none",
                     InputFormatId = JobPayloadFormat.None.Id,
                     InputFormatName = JobPayloadFormat.None.Name,
                     ResultFormatId = JobPayloadFormat.None.Id,
                     ResultFormatName = JobPayloadFormat.None.Name,
-                    EventRecording = EventRecordingCode.Failures,
-                    AlertProfile = AlertProfileCode.None,
-                    FiringFailurePolicy = FiringFailurePolicyCode.Continue,
-                    ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence,
+                    EventRecording = EventRecording.Failures,
+                    AlertProfile = AlertProfile.None,
+                    FiringFailurePolicy = FiringFailurePolicy.Continue,
+                    ScheduledDelivery = ScheduledDelivery.PerOccurrence,
                     DefaultInputFormatId = JobPayloadFormat.None.Id,
-                    TenantRequirement = TenantRequirementCode.Optional,
+                    TenantRequirement = TenantRequirement.Optional,
                     DefinitionHash = "hash",
                     CreatedDeploymentVersion = "test",
                     Manifest = DurableNameManifest.AllUnknown,
@@ -159,12 +159,12 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
             .InsertAsync<long>(
                 new JobEntity
                 {
-                    Kind = JobKindCode.Permanent,
+                    Kind = JobKind.Permanent,
                     JobRef = Guid.NewGuid(),
                     NamespaceId = ns,
                     DefinitionId = definitionId,
                     InputFormatId = JobPayloadFormat.None.Id,
-                    EventRecording = EventRecordingCode.Failures,
+                    EventRecording = EventRecording.Failures,
                 },
                 ct
             );
@@ -174,8 +174,8 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
                 {
                     Id = jobId,
                     NamespaceId = ns,
-                    Status = JobStatusCode.Idle,
-                    Priority = JobPriorityCode.Normal,
+                    Status = JobStatus.Idle,
+                    Priority = JobPriority.Normal,
                 },
                 ct
             );
@@ -187,11 +187,11 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
         int definitionId,
         long? jobId,
         string name,
-        ScheduleStatusCode status,
+        ScheduleStatus status,
         int outstanding,
         DateTime modifiedAtUtc,
         CancellationToken ct,
-        ScheduleOriginCode origin = ScheduleOriginCode.Declared,
+        ScheduleOrigin origin = ScheduleOrigin.Declared,
         int? tenantId = null
     )
     {
@@ -207,11 +207,11 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
                     TenantId = tenantId,
                     Expression = "0 * * * *",
                     TimeZoneId = "UTC",
-                    ExpressionKind = ScheduleExpressionKindCode.Cron,
-                    MisfireStrategy = MisfireStrategyCode.Skip,
+                    ExpressionKind = ScheduleExpressionKind.Cron,
+                    MisfireStrategy = MisfireStrategy.Skip,
                     TimingFingerprint = "fp",
                     MaxOutstanding = 1,
-                    FullBehavior = ScheduleFullBehaviorCode.Wait,
+                    FullBehavior = ScheduleFullBehavior.Wait,
                     Status = status,
                 },
                 ct
@@ -222,7 +222,7 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
                 {
                     Id = scheduleId,
                     NamespaceId = ns,
-                    EvaluationStatus = ScheduleEvaluationStatusCode.Exhausted,
+                    EvaluationStatus = ScheduleEvaluationStatus.Exhausted,
                     OutstandingCount = outstanding,
                 },
                 ct

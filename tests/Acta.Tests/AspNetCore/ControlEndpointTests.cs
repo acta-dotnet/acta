@@ -788,7 +788,7 @@ public sealed class ControlEndpointTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("\"action\":\"applied\"", body);
         var call = Assert.Single(fakes.Jobs.ReprioritizeCalls);
-        Assert.Equal((FakeJobs.FoundJobRef, JobPriorityCode.High, "because", (string?)null, (int?)null), call);
+        Assert.Equal((FakeJobs.FoundJobRef, JobPriority.High, "because", (string?)null, (int?)null), call);
     }
 
     [Fact]

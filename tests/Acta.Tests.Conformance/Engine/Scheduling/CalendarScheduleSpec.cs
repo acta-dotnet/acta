@@ -27,8 +27,8 @@ public sealed class CalendarScheduleManifest : IJobManifest
                         ScheduleName: ScheduleName,
                         Expression: CalendarName,
                         TimeZoneId: null,
-                        MisfireStrategy: MisfireStrategyCode.CatchUpAll,
-                        ExpressionKind: ScheduleExpressionKindCode.Calendar,
+                        MisfireStrategy: MisfireStrategy.CatchUpAll,
+                        ExpressionKind: ScheduleExpressionKind.Calendar,
                         Description: null,
                         Environments: []
                     )
@@ -40,8 +40,8 @@ public sealed class CalendarScheduleManifest : IJobManifest
                         ScheduleName: ScheduleName,
                         Expression: "* * * * *",
                         TimeZoneId: null,
-                        MisfireStrategy: MisfireStrategyCode.CatchUpAll,
-                        ExpressionKind: ScheduleExpressionKindCode.Cron,
+                        MisfireStrategy: MisfireStrategy.CatchUpAll,
+                        ExpressionKind: ScheduleExpressionKind.Cron,
                         Description: null,
                         Environments: [],
                         AvailabilityCalendarName: AvailabilityName
@@ -59,12 +59,12 @@ public sealed class CalendarScheduleManifest : IJobManifest
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: static async (_, _, ctx, ct) =>
             {
                 await SlotHandler.Run(ctx, ct);
@@ -117,8 +117,8 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
     // covering the second and third minute only.
     protected override async ValueTask BeforeWorkerStartAsync(CancellationToken ct)
     {
-        await PublishAsync(CalendarScheduleManifest.CalendarName, CalendarRoleCode.Occurrence, Instants(1, 2, 3), ct);
-        await PublishAsync(CalendarScheduleManifest.AvailabilityName, CalendarRoleCode.Availability, Window(2, 4), ct);
+        await PublishAsync(CalendarScheduleManifest.CalendarName, CalendarRole.Occurrence, Instants(1, 2, 3), ct);
+        await PublishAsync(CalendarScheduleManifest.AvailabilityName, CalendarRole.Availability, Window(2, 4), ct);
     }
 
     [Fact(DisplayName = "A calendar schedule fires each of the calendar's instants in order and exhausts after the last")]
@@ -129,7 +129,7 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
         var lookup = new ScheduleLookup(TestNamespace, CalendarScheduleManifest.CalendarJobName, CalendarScheduleManifest.ScheduleName);
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, CalendarScheduleManifest.CalendarJobName, ct);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleExpressionKindCode.Calendar, schedule.ExpressionKind);
+        Assert.Equal(ScheduleExpressionKind.Calendar, schedule.ExpressionKind);
         Assert.Equal(Start.AddMinutes(1), schedule.NextOccurrenceAtUtc);
         var preview = await Schedules.PreviewAsync(lookup, 10, ct);
         Assert.NotNull(preview);
@@ -139,7 +139,7 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
         for (var i = 1; i <= 3; i++)
         {
             await Runtime.AdmitOnceAsync(TestNamespace, ct);
-            Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+            Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
             Assert.Equal(Start.AddMinutes(i), await OccurrenceAsync(slotId, ct));
             Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
         }
@@ -147,8 +147,8 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Assert.Null(schedule.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, schedule.EvaluationStatus);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(ScheduleEvaluationStatus.Exhausted, schedule.EvaluationStatus);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(3, await CountEventsAsync(slotId, EventCode.ScheduleAdmitted, ct));
         Assert.Empty((await Schedules.PreviewAsync(lookup, 10, ct))!.NextOccurrencesUtc);
     }
@@ -172,7 +172,7 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
         for (var i = 2; i <= 3; i++)
         {
             await Runtime.AdmitOnceAsync(TestNamespace, ct);
-            Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+            Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
             Assert.Equal(Start.AddMinutes(i), await OccurrenceAsync(slotId, ct));
             Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
         }
@@ -180,7 +180,7 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
         Assert.Null(schedule.NextOccurrenceAtUtc);
-        Assert.Equal(ScheduleEvaluationStatusCode.Exhausted, schedule.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Exhausted, schedule.EvaluationStatus);
         Assert.Equal(2, await CountEventsAsync(slotId, EventCode.ScheduleAdmitted, ct));
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.ScheduleSkipped, ct));
     }
@@ -195,7 +195,7 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
         var family = new CalendarLookup(TestNamespace, CalendarScheduleManifest.CalendarName);
         Assert.Equal(
             ControlAction.Applied,
-            (await Calendars.SaveDraftAsync(family, CalendarRoleCode.Occurrence, Instants(1, 2, 4), 1, ct: ct)).Action
+            (await Calendars.SaveDraftAsync(family, CalendarRole.Occurrence, Instants(1, 2, 4), 1, ct: ct)).Action
         );
         Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(family, 2, expectedCurrentVersion: 1, ct: ct)).Action);
         var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
@@ -208,10 +208,10 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
 
         var parked = Assert.Single(await ScheduleTestOps.ReadAsync(Db, calendarSlot, ct));
-        Assert.Equal(ScheduleEvaluationStatusCode.Failing, parked.EvaluationStatus);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(calendarSlot, ct)).Status);
+        Assert.Equal(ScheduleEvaluationStatus.Failing, parked.EvaluationStatus);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(calendarSlot, ct)).Status);
         // The pass went on past it: the other schedule's first open tick was admitted.
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(officeSlot, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(officeSlot, ct)).Status);
         Assert.Equal(Start.AddMinutes(2), await OccurrenceAsync(officeSlot, ct));
     }
 
@@ -223,7 +223,7 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
     }
 
     /// <summary>Saves the family's first version and publishes it; the first draft creates the namespace, which no worker has run in yet.</summary>
-    private async Task PublishAsync(string calendarName, CalendarRoleCode role, string definition, CancellationToken ct)
+    private async Task PublishAsync(string calendarName, CalendarRole role, string definition, CancellationToken ct)
     {
         var calendar = new CalendarLookup(TestNamespace, calendarName);
         var draft = await Calendars.SaveDraftAsync(calendar, role, definition, 0, ct: ct);
@@ -256,7 +256,7 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
     private async Task<DateTime> OccurrenceAsync(long jobId, CancellationToken ct)
     {
         var checkpoint = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Firing)
+            .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Firing)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(checkpoint);
         var firing = FiringEnvelope.FromJson(checkpoint.Value);

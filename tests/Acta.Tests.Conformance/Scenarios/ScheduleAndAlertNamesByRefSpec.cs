@@ -21,9 +21,9 @@ public sealed class ScheduleAndAlertNamesManifest : IJobManifest
                 PerOccurrenceManifest.Descriptor(
                     JobName,
                     2,
-                    ScheduleFullBehaviorCode.Wait,
+                    ScheduleFullBehavior.Wait,
                     fails: true,
-                    alertProfile: AlertProfileCode.OnFailure
+                    alertProfile: AlertProfile.OnFailure
                 ),
             ]
         );
@@ -107,11 +107,11 @@ public sealed class ScheduleAndAlertNamesByRefSpec : ActaRuntimeTestBase<Conform
         long definitionEntityId = definition.Id;
         var checkpoints = await Db.From<CheckpointEntity>().Where(c => rootIds.Contains(c.JobId)).ToListAsync(ct);
         var events = (
-            await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && rootIds.Contains(e.EntityId)).ToListAsync(ct)
+            await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && rootIds.Contains(e.EntityId)).ToListAsync(ct)
         )
             .Concat(
                 await Db.From<EventEntity>()
-                    .Where(e => e.EntityCode == EntityCode.Definition && e.EntityId == definitionEntityId)
+                    .Where(e => e.EntityCode == EntityKind.Definition && e.EntityId == definitionEntityId)
                     .ToListAsync(ct)
             )
             .ToList();
@@ -155,12 +155,12 @@ public sealed class ScheduleAndAlertNamesByRefSpec : ActaRuntimeTestBase<Conform
         // The admitted root is keyed by its job, schedule and instant, the manual one by its firing, and each failure's
         // incident by the root's ref.
         Assert.Equal(ScheduleAdmitter.OccurrenceKey(JobName, schedule.ScheduleName, occurrence), roots[0].IdempotencyKey);
-        var manualFiring = Assert.Single(checkpoints, c => c.JobId == roots[1].Id && c.Kind == CheckpointKindCode.Firing);
+        var manualFiring = Assert.Single(checkpoints, c => c.JobId == roots[1].Id && c.Kind == CheckpointKind.Firing);
         Assert.Equal(TriggerScheduleHandler.ManualKey(FiringEnvelope.FromJson(manualFiring.Value)!.FiringId), roots[1].IdempotencyKey);
         Assert.All(roots, root =>
             Assert.Contains(alerts, a =>
                 a.JobId == root.Id
-                && a.DeduplicationKey == AlertsJob.AutomaticKey(root.JobRef, AlertKindCode.FinalFailure, EventReason.UnhandledException)
+                && a.DeduplicationKey == AlertsJob.AutomaticKey(root.JobRef, AlertKind.FinalFailure, EventReason.UnhandledException)
             )
         );
     }

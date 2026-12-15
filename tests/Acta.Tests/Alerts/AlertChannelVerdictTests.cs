@@ -23,7 +23,7 @@ public sealed class AlertChannelVerdictTests
     [Fact]
     public void Below_min_severity_suppresses()
     {
-        var decision = AlertDelivery.Decide(Alert(AlertSeverityCode.Info), Channel(minSeverity: AlertSeverityCode.Error), transport: null);
+        var decision = AlertDelivery.Decide(Alert(AlertSeverity.Info), Channel(minSeverity: AlertSeverity.Error), transport: null);
 
         Assert.Equal(AlertChannelVerdict.BelowMinSeverity, decision);
     }
@@ -44,11 +44,11 @@ public sealed class AlertChannelVerdictTests
         Assert.Equal(AlertChannelVerdict.Deliver, decision);
     }
 
-    private static DeliverableAlert Alert(AlertSeverityCode severity = AlertSeverityCode.Error) =>
+    private static DeliverableAlert Alert(AlertSeverity severity = AlertSeverity.Error) =>
         new(
             AlertId: 1,
             Severity: severity,
-            Kind: AlertKindCode.FinalFailure,
+            Kind: AlertKind.FinalFailure,
             Title: "t",
             Message: "m",
             RunbookUrl: null,
@@ -63,7 +63,7 @@ public sealed class AlertChannelVerdictTests
 
     private static AlertChannelDeclaration Channel(
         bool enabled = true,
-        AlertSeverityCode minSeverity = AlertSeverityCode.Info,
+        AlertSeverity minSeverity = AlertSeverity.Info,
         string transportKind = AlertTransportKinds.Log
     ) => new("ops", transportKind, Endpoint: "ops", enabled, minSeverity);
 

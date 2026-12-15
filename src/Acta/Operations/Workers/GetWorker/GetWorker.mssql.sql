@@ -10,7 +10,7 @@ SELECT
     w.max_concurrent_executors,
     w.last_seen_at_utc,
     CAST(CASE
-        WHEN w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
+        WHEN w.worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */)
             AND w.expires_at_utc < SYSUTCDATETIME()
             THEN 1
         ELSE 0

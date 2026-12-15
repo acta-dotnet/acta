@@ -17,7 +17,7 @@ public class JobLineageMapperTests
         // As the read hands them over: steps newest first, ancestors farthest first, one past each limit.
         var steps = Enumerable
             .Range(0, GetJobLineageMapHandler.StepLimit + 1)
-            .Select(i => new GetJobLineageMapStepRow($"step-{GetJobLineageMapHandler.StepLimit - i:D3}", StepStatusCode.Succeeded))
+            .Select(i => new GetJobLineageMapStepRow($"step-{GetJobLineageMapHandler.StepLimit - i:D3}", StepStatus.Succeeded))
             .ToList();
         var ancestors = Enumerable.Range(0, GetJobLineageMapHandler.AncestorLimit + 1).Select(_ => Focus()).ToList();
 
@@ -38,10 +38,10 @@ public class JobLineageMapperTests
     [Fact]
     public void A_bounded_child_wait_is_the_active_wait_and_carries_its_deadline()
     {
-        var map = Map(Checkpoint(CheckpointKindCode.Child, "sys.child.019826f0000070008000000000000042", Now.AddMinutes(30)));
+        var map = Map(Checkpoint(CheckpointKind.Child, "sys.child.019826f0000070008000000000000042", Now.AddMinutes(30)));
 
         Assert.NotNull(map.ActiveWait);
-        Assert.Equal(CheckpointKindCode.Child, map.ActiveWait!.Kind);
+        Assert.Equal(CheckpointKind.Child, map.ActiveWait!.Kind);
         Assert.Equal("sys.child.019826f0000070008000000000000042", map.ActiveWait.Name);
         Assert.Equal(Now.AddMinutes(30), map.ActiveWait.DueAtUtc);
     }
@@ -50,9 +50,9 @@ public class JobLineageMapperTests
     public void A_child_wait_reads_by_the_name_its_parent_gave_the_child()
     {
         var named = new GetJobLineageMapCheckpointRow(
-            CheckpointKindCode.Child,
+            CheckpointKind.Child,
             "sys.child.019826f0000070008000000000000042",
-            CheckpointStatusCode.Pending,
+            CheckpointStatus.Pending,
             null,
             ChildName: "refund"
         );
@@ -63,10 +63,10 @@ public class JobLineageMapperTests
     [Fact]
     public void An_unbounded_child_wait_is_the_active_wait_with_no_deadline()
     {
-        var map = Map(Checkpoint(CheckpointKindCode.Child, "sys.child.019826f0000070008000000000000042", due: null));
+        var map = Map(Checkpoint(CheckpointKind.Child, "sys.child.019826f0000070008000000000000042", due: null));
 
         Assert.NotNull(map.ActiveWait);
-        Assert.Equal(CheckpointKindCode.Child, map.ActiveWait!.Kind);
+        Assert.Equal(CheckpointKind.Child, map.ActiveWait!.Kind);
         Assert.Null(map.ActiveWait.DueAtUtc);
     }
 
@@ -74,28 +74,28 @@ public class JobLineageMapperTests
     public void A_bounded_signal_wait_carries_its_deadline_and_still_outranks_a_child_latch()
     {
         var map = Map(
-            Checkpoint(CheckpointKindCode.Child, "sys.child.019826f0000070008000000000000042", Now.AddMinutes(5)),
-            Checkpoint(CheckpointKindCode.Signal, "approval", Now.AddMinutes(30))
+            Checkpoint(CheckpointKind.Child, "sys.child.019826f0000070008000000000000042", Now.AddMinutes(5)),
+            Checkpoint(CheckpointKind.Signal, "approval", Now.AddMinutes(30))
         );
 
-        Assert.Equal(CheckpointKindCode.Signal, map.ActiveWait!.Kind);
+        Assert.Equal(CheckpointKind.Signal, map.ActiveWait!.Kind);
         Assert.Equal(Now.AddMinutes(30), map.ActiveWait.DueAtUtc);
     }
 
     [Fact]
     public void A_pending_timer_is_the_active_wait_until_it_fires_and_a_child_latch_outranks_it()
     {
-        var timer = Checkpoint(CheckpointKindCode.Timer, "nap", Now.AddMinutes(30));
-        var fired = new GetJobLineageMapCheckpointRow(CheckpointKindCode.Timer, "nap", CheckpointStatusCode.Set, Now);
+        var timer = Checkpoint(CheckpointKind.Timer, "nap", Now.AddMinutes(30));
+        var fired = new GetJobLineageMapCheckpointRow(CheckpointKind.Timer, "nap", CheckpointStatus.Set, Now);
 
         var wait = Map(timer).ActiveWait;
 
-        Assert.Equal((CheckpointKindCode.Timer, "nap", Now.AddMinutes(30)), (wait!.Kind, wait.Name, wait.DueAtUtc));
+        Assert.Equal((CheckpointKind.Timer, "nap", Now.AddMinutes(30)), (wait!.Kind, wait.Name, wait.DueAtUtc));
         Assert.Null(Map(fired).ActiveWait);
-        Assert.Null(Map(Checkpoint(CheckpointKindCode.Variable, "charge", due: null)).ActiveWait);
+        Assert.Null(Map(Checkpoint(CheckpointKind.Variable, "charge", due: null)).ActiveWait);
         Assert.Equal(
-            CheckpointKindCode.Child,
-            Map(timer, Checkpoint(CheckpointKindCode.Child, "sys.child.019826f0000070008000000000000042", due: null)).ActiveWait!.Kind
+            CheckpointKind.Child,
+            Map(timer, Checkpoint(CheckpointKind.Child, "sys.child.019826f0000070008000000000000042", due: null)).ActiveWait!.Kind
         );
     }
 
@@ -104,9 +104,9 @@ public class JobLineageMapperTests
     {
         var map = Map(
             new GetJobLineageMapCheckpointRow(
-                CheckpointKindCode.Child,
+                CheckpointKind.Child,
                 "sys.child.019826f0000070008000000000000042",
-                CheckpointStatusCode.Set,
+                CheckpointStatus.Set,
                 null
             )
         );
@@ -114,8 +114,8 @@ public class JobLineageMapperTests
         Assert.Null(map.ActiveWait);
     }
 
-    private static GetJobLineageMapCheckpointRow Checkpoint(CheckpointKindCode kind, string name, DateTime? due) =>
-        new(kind, name, CheckpointStatusCode.Pending, due);
+    private static GetJobLineageMapCheckpointRow Checkpoint(CheckpointKind kind, string name, DateTime? due) =>
+        new(kind, name, CheckpointStatus.Pending, due);
 
     private static GetJobLineageMapResponse Map(params GetJobLineageMapCheckpointRow[] checkpoints) =>
         GetJobLineageMapHandler.Map(new GetJobLineageMapRows(Focus(), [], [], checkpoints, []), childLimit: 10);
@@ -126,7 +126,7 @@ public class JobLineageMapperTests
             JobRef: new JobRef(Guid.NewGuid()),
             JobNamespace: "payments",
             JobName: "checkout",
-            Status: JobStatusCode.Suspended,
+            Status: JobStatus.Suspended,
             ParentJobId: null,
             ParentJobRef: null,
             LineageRootJobId: null,

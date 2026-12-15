@@ -11,7 +11,7 @@ public sealed class AlertsJobReplayTests
     [Fact]
     public async Task Every_skip_is_read_and_replayed_in_event_order()
     {
-        var events = Enumerable.Range(1, 150).Select(i => Event(i, AlertProfileCode.OnFinalFailure)).ToArray();
+        var events = Enumerable.Range(1, 150).Select(i => Event(i, AlertProfile.OnFinalFailure)).ToArray();
         var attempts = new List<long>();
         using var services = Session(events, attempts).Services();
         var ctx = new RecordingJobContext();
@@ -34,9 +34,9 @@ public sealed class AlertsJobReplayTests
 
     // None raises nothing, and neither does a profile a newer Acta wrote, which reads back as Unspecified.
     [Theory]
-    [InlineData(AlertProfileCode.None)]
-    [InlineData(AlertProfileCode.Unspecified)]
-    public async Task A_profile_that_raises_nothing_disposes_of_skip_without_decoding_details(AlertProfileCode profile)
+    [InlineData(AlertProfile.None)]
+    [InlineData(AlertProfile.Unspecified)]
+    public async Task A_profile_that_raises_nothing_disposes_of_skip_without_decoding_details(AlertProfile profile)
     {
         var e = Event(11, profile) with { Details = [0xff] };
         var attempts = new List<long>();
@@ -54,7 +54,7 @@ public sealed class AlertsJobReplayTests
     [Fact]
     public async Task An_exhausted_budget_leaves_unprocessed_skips_for_the_next_pass()
     {
-        var e = Event(11, AlertProfileCode.OnFinalFailure);
+        var e = Event(11, AlertProfile.OnFinalFailure);
         var attempts = new List<long>();
         using var services = Session([e], attempts).Services();
         var ctx = new RecordingJobContext();
@@ -104,7 +104,7 @@ public sealed class AlertsJobReplayTests
 
     private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc, e.ExecutionNumber);
 
-    private static AlertableEvent Event(long id, AlertProfileCode profile) =>
+    private static AlertableEvent Event(long id, AlertProfile profile) =>
         new(
             id,
             DateTime.UnixEpoch,

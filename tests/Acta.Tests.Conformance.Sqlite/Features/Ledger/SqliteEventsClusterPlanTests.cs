@@ -16,7 +16,7 @@ public sealed class SqliteEventsClusterPlanTests : ActaStorageTestBase<SqliteCon
     public async Task PurgeExpiredEvents_searches_ix_events_namespace_created()
     {
         var ct = TestContext.Current.CancellationToken;
-        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "sqlite-events-purge-plan", AlertProfileCode.OnFailure, ct);
+        var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "sqlite-events-purge-plan", AlertProfile.OnFailure, ct);
         var (jobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
 
         await using var conn = new SqliteConnection(SqliteIntegrationSchema.BootstrappedConnectionString);

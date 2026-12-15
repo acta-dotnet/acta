@@ -133,7 +133,7 @@ internal static class JobRunAndWait
             return JobOutcome<TResult>.Expired(snapshot.JobId, snapshot.JobRef, snapshot.Status);
         }
 
-        if (snapshot.Status != JobStatusCode.Succeeded)
+        if (snapshot.Status != JobStatus.Succeeded)
         {
             return JobOutcome<TResult>.Landed(snapshot.JobId, snapshot.JobRef, snapshot.Status);
         }
@@ -175,7 +175,7 @@ internal static class JobRunAndWait
         if (executionNumber is null)
         {
             var first = await jobs.GetAsync(JobLookup.ById(jobId), ct);
-            if (first is not { Status: JobStatusCode.Succeeded })
+            if (first is not { Status: JobStatus.Succeeded })
             {
                 return (null, first);
             }
@@ -188,7 +188,7 @@ internal static class JobRunAndWait
         }
 
         var now = await jobs.GetAsync(JobLookup.ById(jobId), ct);
-        if (now is not { Status: JobStatusCode.Succeeded } || now.ExecutionNumber != executionNumber)
+        if (now is not { Status: JobStatus.Succeeded } || now.ExecutionNumber != executionNumber)
         {
             return (null, now);
         }

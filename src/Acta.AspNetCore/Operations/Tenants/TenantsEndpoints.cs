@@ -15,7 +15,7 @@ internal static class TenantsEndpoints
             ActaApiResponseJsonContext.Relaxed.ListTenantsResponse,
             static query => new ListTenantsQuery(
                 NameContains: query.Text("nameContains"),
-                Status: query.Code("status", TenantStatusCodeExtensions.FromCode),
+                Status: query.Code("status", TenantStatusExtensions.FromCode),
                 PageSize: query.Int("pageSize"),
                 Cursor: query.Text("cursor"),
                 IncludeTotal: query.Bool("includeTotal") ?? false,

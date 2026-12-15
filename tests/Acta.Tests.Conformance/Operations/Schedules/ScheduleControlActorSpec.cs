@@ -22,11 +22,11 @@ public sealed class ScheduleControlActorSpec : ActaStorageTestBase<ConformanceFi
     private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     [Theory(DisplayName = "The operator who applied a schedule verb is the event's actor, and the details name no actor")]
-    [InlineData("pause", ScheduledDeliveryCode.Permanent, EventCode.SchedulePaused)]
-    [InlineData("resume", ScheduledDeliveryCode.Permanent, EventCode.ScheduleResumed)]
-    [InlineData("trigger", ScheduledDeliveryCode.Permanent, EventCode.ScheduleTriggered)]
-    [InlineData("trigger", ScheduledDeliveryCode.PerOccurrence, EventCode.ScheduleTriggered)]
-    public async Task Operator_is_the_events_actor(string verb, ScheduledDeliveryCode delivery, EventCode recorded)
+    [InlineData("pause", ScheduledDelivery.Permanent, EventCode.SchedulePaused)]
+    [InlineData("resume", ScheduledDelivery.Permanent, EventCode.ScheduleResumed)]
+    [InlineData("trigger", ScheduledDelivery.Permanent, EventCode.ScheduleTriggered)]
+    [InlineData("trigger", ScheduledDelivery.PerOccurrence, EventCode.ScheduleTriggered)]
+    public async Task Operator_is_the_events_actor(string verb, ScheduledDelivery delivery, EventCode recorded)
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("actor");
@@ -47,8 +47,8 @@ public sealed class ScheduleControlActorSpec : ActaStorageTestBase<ConformanceFi
                             "only",
                             "*/5 * * * *",
                             null,
-                            MisfireStrategyCode.Skip,
-                            ScheduleExpressionKindCode.Cron,
+                            MisfireStrategy.Skip,
+                            ScheduleExpressionKind.Cron,
                             null,
                             new DateTime(cursor.Ticks - (cursor.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc)
                         ),
@@ -80,7 +80,7 @@ public sealed class ScheduleControlActorSpec : ActaStorageTestBase<ConformanceFi
         Assert.Equal("only", EventDetail(evt, "schedule"));
     }
 
-    private static JobDescriptor Def(string name, ScheduledDeliveryCode delivery) =>
+    private static JobDescriptor Def(string name, ScheduledDelivery delivery) =>
         new(
             JobName: name,
             HandlerType: typeof(object),
@@ -89,11 +89,11 @@ public sealed class ScheduleControlActorSpec : ActaStorageTestBase<ConformanceFi
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
             ScheduledDelivery: delivery,
             Invoker: null!,
             DeserializeInput: null!,

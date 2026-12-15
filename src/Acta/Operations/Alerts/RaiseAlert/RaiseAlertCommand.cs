@@ -8,12 +8,12 @@ internal sealed class RaiseAlertCommand
 {
     public readonly string JobNamespace;
     public readonly long? JobId;
-    public readonly AlertSeverityCode Severity;
-    public readonly AlertKindCode Kind;
+    public readonly AlertSeverity Severity;
+    public readonly AlertKind Kind;
     public readonly string Title;
     public readonly string Message;
     public readonly string ChannelName;
-    public readonly AlertDeliveryStatusCode DeliveryStatus;
+    public readonly AlertDeliveryStatus DeliveryStatus;
     public readonly string? DeduplicationKey;
     public readonly long? SourceExecutionNumber;
     public readonly Guid AlertRef;
@@ -22,12 +22,12 @@ internal sealed class RaiseAlertCommand
     public RaiseAlertCommand(
         string JobNamespace,
         long? JobId,
-        AlertSeverityCode Severity,
-        AlertKindCode Kind,
+        AlertSeverity Severity,
+        AlertKind Kind,
         string Title,
         string Message,
         string ChannelName,
-        AlertDeliveryStatusCode DeliveryStatus,
+        AlertDeliveryStatus DeliveryStatus,
         string? DeduplicationKey,
         long? SourceExecutionNumber,
         Guid AlertRef,
@@ -51,12 +51,12 @@ internal sealed class RaiseAlertCommand
     public static RaiseAlertCommand Create(
         string jobNamespace,
         long? jobId,
-        AlertSeverityCode severity,
-        AlertKindCode kind,
+        AlertSeverity severity,
+        AlertKind kind,
         string title,
         string message,
         string channelName,
-        AlertDeliveryStatusCode deliveryStatus,
+        AlertDeliveryStatus deliveryStatus,
         string? deduplicationKey,
         long? sourceExecutionNumber,
         ExecutionFence? fence = null
@@ -96,8 +96,8 @@ internal sealed class RaiseAlertCommand
     public static RaiseAlertCommand Direct(
         string jobNamespace,
         long jobId,
-        AlertKindCode kind,
-        AlertSeverityCode severity,
+        AlertKind kind,
+        AlertSeverity severity,
         string title,
         string message,
         string? channelName,
@@ -112,7 +112,7 @@ internal sealed class RaiseAlertCommand
             title,
             message,
             channelName ?? "default",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey,
             sourceExecutionNumber: null,
             fence: fence

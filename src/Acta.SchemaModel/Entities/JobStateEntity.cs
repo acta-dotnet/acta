@@ -138,13 +138,13 @@ internal sealed class JobStateEntity : IEntity<long>
     /// Cancelled); only a permanent job is ever Idle, between firings.
     /// </summary>
     [DbColumn("job_status_code")]
-    public JobStatusCode Status { get; set; }
+    public JobStatus Status { get; set; }
 
     /// <summary>
     /// Claim-order key set from the definition policy, definition override, or per-enqueue override.
     /// </summary>
     [DbColumn("job_priority_code")]
-    public JobPriorityCode Priority { get; set; }
+    public JobPriority Priority { get; set; }
 
     /// <summary>
     /// Next claim instant; the hot-path claim filter compares against this. A <c>Ready</c> row always

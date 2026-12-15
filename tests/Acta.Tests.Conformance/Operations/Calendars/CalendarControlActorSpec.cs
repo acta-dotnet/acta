@@ -29,7 +29,7 @@ public sealed class CalendarControlActorSpec : ActaStorageTestBase<ConformanceFi
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("office-hours"));
-        var role = CalendarRoleCode.Availability;
+        var role = CalendarRole.Availability;
         var definition = CalendarTestOps.AvailabilityDefinition;
         if (verb != "save-draft")
         {

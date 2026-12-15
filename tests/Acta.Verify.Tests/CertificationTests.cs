@@ -12,12 +12,12 @@ namespace Acta.Verify.Tests;
 public sealed class CertificationTests
 {
     // The ids the planted rows carry, taken from the enums so a renumbered family moves them.
-    private const byte Job = (byte)EntityCode.Job;
+    private const byte Job = (byte)EntityKind.Job;
     private const byte Succeeded = (byte)EventCode.JobExecutionSucceeded;
     private const byte Note = (byte)EventCode.JobNoteRecorded;
     private const byte Orphaned = (byte)EventCode.JobExecutionOrphaned;
     private const byte JobFailed = (byte)EventCode.JobFailed;
-    private const byte Executing = (byte)JobStatusCode.Executing;
+    private const byte Executing = (byte)JobStatus.Executing;
 
     [Fact]
     public void Namespace_isolation_names_an_attempt_that_ran_on_another_namespaces_worker()
@@ -299,7 +299,7 @@ public sealed class CertificationTests
         Assert.NotEmpty(named);
         foreach (Match m in named)
         {
-            var type = typeof(JobStatusCode).Assembly.GetType("Acta." + m.Groups[2].Value, throwOnError: true)!;
+            var type = typeof(JobStatus).Assembly.GetType("Acta." + m.Groups[2].Value, throwOnError: true)!;
             var value = Convert.ToInt64(Enum.Parse(type, m.Groups[3].Value), System.Globalization.CultureInfo.InvariantCulture);
             Assert.True(
                 value == long.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),

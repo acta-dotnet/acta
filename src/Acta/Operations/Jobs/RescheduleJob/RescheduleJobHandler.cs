@@ -44,10 +44,10 @@ internal sealed class RescheduleJobHandler(GetJobIdHandler getJobId, IDbSession 
 internal sealed class RescheduleJobRow
 {
     public readonly ControlAction Action;
-    public readonly JobStatusCode? Status;
+    public readonly JobStatus? Status;
     public readonly long? Version;
 
-    public RescheduleJobRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    public RescheduleJobRow(ControlAction Action, JobStatus? Status, long? Version)
     {
         this.Action = Action;
         this.Status = Status;

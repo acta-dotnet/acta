@@ -30,7 +30,7 @@ public sealed class JobRefContextSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var seen = await CheckpointAccess.GetAsync(
             Services.GetRequiredService<ExecutionOperations>(),
             new ExecutionFence(enqueued.JobId, 0, 0),
-            CheckpointKindCode.Variable,
+            CheckpointKind.Variable,
             "seen-ref",
             ct
         );

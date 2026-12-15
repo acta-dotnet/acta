@@ -36,33 +36,33 @@ public sealed class FiringExecutionNumberSpec : ActaRuntimeTestBase<ConformanceF
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, RescheduleSlotManifest.JobName, ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RescheduleAsync(JobLookup.ById(slotId), reasonMessage: "run now", ct: ct)).Action);
-        Assert.Equal((CheckpointStatusCode.Pending, (long?)null), await FiringAsync(slotId, ct));
+        Assert.Equal((CheckpointStatus.Pending, (long?)null), await FiringAsync(slotId, ct));
         await RunAndAssertSettledAsync(slotId, ct);
 
         var lookup = new ScheduleLookup(TestNamespace, RescheduleSlotManifest.JobName, RescheduleSlotManifest.ScheduleName);
         Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.TriggerAsync(lookup, ct: ct)).Action);
-        Assert.Equal((CheckpointStatusCode.Pending, (long?)null), await FiringAsync(slotId, ct));
+        Assert.Equal((CheckpointStatus.Pending, (long?)null), await FiringAsync(slotId, ct));
         await RunAndAssertSettledAsync(slotId, ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RescheduleAsync(JobLookup.ById(slotId), reasonMessage: "again", ct: ct)).Action);
-        Assert.Equal((CheckpointStatusCode.Pending, (long?)null), await FiringAsync(slotId, ct));
+        Assert.Equal((CheckpointStatus.Pending, (long?)null), await FiringAsync(slotId, ct));
 
-        await CheckpointExecutionStaging.CreditAsync(Db, slotId, CheckpointKindCode.Firing, ct);
+        await CheckpointExecutionStaging.CreditAsync(Db, slotId, CheckpointKind.Firing, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(JobLookup.ById(slotId), ct: ct)).Action);
-        Assert.Equal((CheckpointStatusCode.Cancelled, (long?)null), await FiringAsync(slotId, ct));
+        Assert.Equal((CheckpointStatus.Cancelled, (long?)null), await FiringAsync(slotId, ct));
     }
 
     private async Task RunAndAssertSettledAsync(long slotId, CancellationToken ct)
     {
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
         var execution = (await ReadJobAsync(slotId, ct)).ExecutionNumber;
-        Assert.Equal((CheckpointStatusCode.Succeeded, (long?)execution), await FiringAsync(slotId, ct));
+        Assert.Equal((CheckpointStatus.Succeeded, (long?)execution), await FiringAsync(slotId, ct));
     }
 
-    private async Task<(CheckpointStatusCode? Status, long? ExecutionNumber)> FiringAsync(long slotId, CancellationToken ct)
+    private async Task<(CheckpointStatus? Status, long? ExecutionNumber)> FiringAsync(long slotId, CancellationToken ct)
     {
         var firing = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing)
+            .Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(firing);
         return (firing.Status, firing.ExecutionNumber);

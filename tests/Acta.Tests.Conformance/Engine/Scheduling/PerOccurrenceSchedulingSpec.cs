@@ -48,22 +48,22 @@ public sealed class PerOccurrenceManifest : IJobManifest
         new(
             "default",
             [
-                Descriptor(WaitingJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(SkippingJobName, 1, ScheduleFullBehaviorCode.Skip, fails: false),
-                Descriptor(ControlledJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(TriggeredJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(FailingJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
-                Descriptor(LostJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
-                Descriptor(HeldJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(DeadlineJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false, deadlineSeconds: 60),
-                Descriptor(StaleJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(CancelledJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(RetiredJobName, 3, ScheduleFullBehaviorCode.Wait, fails: false, waits: true),
-                Descriptor(SettledRetireJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(SettledCancelJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(PendingRestartJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(ReadmittedJobName, 3, ScheduleFullBehaviorCode.Wait, fails: false),
-                Descriptor(BesideJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(WaitingJobName, 1, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(SkippingJobName, 1, ScheduleFullBehavior.Skip, fails: false),
+                Descriptor(ControlledJobName, 1, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(TriggeredJobName, 1, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(FailingJobName, 2, ScheduleFullBehavior.Wait, fails: true),
+                Descriptor(LostJobName, 2, ScheduleFullBehavior.Wait, fails: true),
+                Descriptor(HeldJobName, 1, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(DeadlineJobName, 1, ScheduleFullBehavior.Wait, fails: false, deadlineSeconds: 60),
+                Descriptor(StaleJobName, 2, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(CancelledJobName, 2, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(RetiredJobName, 3, ScheduleFullBehavior.Wait, fails: false, waits: true),
+                Descriptor(SettledRetireJobName, 2, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(SettledCancelJobName, 2, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(PendingRestartJobName, 2, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(ReadmittedJobName, 3, ScheduleFullBehavior.Wait, fails: false),
+                Descriptor(BesideJobName, 1, ScheduleFullBehavior.Wait, fails: false),
             ]
         );
 
@@ -71,11 +71,11 @@ public sealed class PerOccurrenceManifest : IJobManifest
     internal static JobDescriptor Descriptor(
         string jobName,
         int maxOutstanding,
-        ScheduleFullBehaviorCode fullBehavior,
+        ScheduleFullBehavior fullBehavior,
         bool fails,
         int? deadlineSeconds = null,
         bool waits = false,
-        AlertProfileCode alertProfile = AlertProfileCode.None
+        AlertProfile alertProfile = AlertProfile.None
     ) =>
         new(
             JobName: jobName,
@@ -87,12 +87,12 @@ public sealed class PerOccurrenceManifest : IJobManifest
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
+            EventRecording: EventRecording.Audit,
             AlertProfile: alertProfile,
-            FiringFailurePolicy: fails ? FiringFailurePolicyCode.Pause : FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.PerOccurrence,
+            FiringFailurePolicy: fails ? FiringFailurePolicy.Pause : FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
             Invoker: fails
                     ? static async (_, _, ctx, ct) =>
                     {
@@ -121,8 +121,8 @@ public sealed class PerOccurrenceManifest : IJobManifest
                     ScheduleName: ScheduleName,
                     Expression: "*/5 * * * *",
                     TimeZoneId: null,
-                    MisfireStrategy: MisfireStrategyCode.Skip,
-                    ExpressionKind: ScheduleExpressionKindCode.Cron,
+                    MisfireStrategy: MisfireStrategy.Skip,
+                    ExpressionKind: ScheduleExpressionKind.Cron,
                     Description: null,
                     Environments: [],
                     MaxOutstanding: maxOutstanding,
@@ -181,14 +181,14 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         await AdmitAtAsync(occurrence, ct);
 
         var root = Assert.Single(await RootsAsync(schedule.Id, ct));
-        Assert.Equal(JobKindCode.Occurrence, root.Kind);
+        Assert.Equal(JobKind.Occurrence, root.Kind);
         Assert.Equal(
             ScheduleAdmitter.OccurrenceKey(PerOccurrenceManifest.WaitingJobName, schedule.ScheduleName, occurrence),
             root.IdempotencyKey
         );
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(root.Id, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(root.Id, ct)).Status);
         var envelope = await EnvelopeAsync(root.Id, ct);
-        Assert.Equal(CheckpointStatusCode.Pending, envelope.Status);
+        Assert.Equal(CheckpointStatus.Pending, envelope.Status);
         Assert.Equal(FiringEnvelope.ScheduledKind, envelope.Firing.Kind);
         Assert.Equal(occurrence, Assert.Single(envelope.Firing.Contributors).OccurrenceAtUtc);
         (_, state) = await ScheduleAsync(PerOccurrenceManifest.WaitingJobName, ct);
@@ -200,8 +200,8 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         );
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(root.Id, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(root.Id, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Succeeded, (await EnvelopeAsync(root.Id, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(root.Id, ct)).Status);
+        Assert.Equal(CheckpointStatus.Succeeded, (await EnvelopeAsync(root.Id, ct)).Status);
         Assert.Equal(0, (await ScheduleAsync(PerOccurrenceManifest.WaitingJobName, ct)).State.OutstandingCount);
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
     }
@@ -224,10 +224,10 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
 
         await Runtime.RunOnceAsync(root.Id, ct);
 
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(root.Id, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(root.Id, ct)).Status);
         var yielded = Assert.Single(await GetEventsByJobId.Run(Services, root.Id, ct), e => e.EventCode == EventCode.JobExecutionYielded);
         Assert.Equal(EventReason.DeadlineExceeded, yielded.Reason);
-        Assert.Equal(CheckpointStatusCode.Cancelled, (await EnvelopeAsync(root.Id, ct)).Status);
+        Assert.Equal(CheckpointStatus.Cancelled, (await EnvelopeAsync(root.Id, ct)).Status);
         Assert.Equal(0, (await ScheduleAsync(PerOccurrenceManifest.DeadlineJobName, ct)).State.OutstandingCount);
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
     }
@@ -245,13 +245,13 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
 
         Assert.Single(await RootsAsync(schedule.Id, ct));
         (_, state) = await ScheduleAsync(PerOccurrenceManifest.WaitingJobName, ct);
-        Assert.Equal(ScheduleEvaluationStatusCode.WaitingForCapacity, state.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.WaitingForCapacity, state.EvaluationStatus);
         Assert.Null(state.NextEvaluationAtUtc);
         Assert.Equal(occurrence.AddMinutes(5), state.NextOccurrenceAtUtc);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(first.Id, ct));
         (_, state) = await ScheduleAsync(PerOccurrenceManifest.WaitingJobName, ct);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, state.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, state.EvaluationStatus);
         Assert.NotNull(state.NextEvaluationAtUtc);
 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
@@ -272,7 +272,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
 
         Assert.Single(await RootsAsync(schedule.Id, ct));
         (_, state) = await ScheduleAsync(PerOccurrenceManifest.SkippingJobName, ct);
-        Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, state.EvaluationStatus);
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, state.EvaluationStatus);
         Assert.Equal(occurrence.AddMinutes(10), state.NextOccurrenceAtUtc);
         Assert.Equal(1, state.OutstandingCount);
         var skipped = Assert.Single(await DefinitionEventsAsync(schedule.DefinitionId, EventCode.ScheduleSkipped, ct));
@@ -290,18 +290,18 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         var first = Assert.Single(await RootsAsync(schedule.Id, ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(JobLookup.ById(first.Id), ct: ct)).Action);
-        Assert.Equal(CheckpointStatusCode.Cancelled, (await EnvelopeAsync(first.Id, ct)).Status);
+        Assert.Equal(CheckpointStatus.Cancelled, (await EnvelopeAsync(first.Id, ct)).Status);
         Assert.Equal(0, (await ScheduleAsync(PerOccurrenceManifest.ControlledJobName, ct)).State.OutstandingCount);
 
         // The restart is not an execution of the root, so the envelope it charges again names none.
-        await CheckpointExecutionStaging.CreditAsync(Db, first.Id, CheckpointKindCode.Firing, ct);
+        await CheckpointExecutionStaging.CreditAsync(Db, first.Id, CheckpointKind.Firing, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(JobLookup.ById(first.Id), ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(first.Id, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Pending, (await EnvelopeAsync(first.Id, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(first.Id, ct)).Status);
+        Assert.Equal(CheckpointStatus.Pending, (await EnvelopeAsync(first.Id, ct)).Status);
         Assert.Null(
             (
                 await Db.From<CheckpointEntity>()
-                    .Where(c => c.JobId == first.Id && c.Kind == CheckpointKindCode.Firing)
+                    .Where(c => c.JobId == first.Id && c.Kind == CheckpointKind.Firing)
                     .SingleOrDefaultAsync(ct)
             )!.ExecutionNumber
         );
@@ -311,7 +311,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
             (await ReadJobAsync(first.Id, ct)).ExecutionNumber,
             (
                 await Db.From<CheckpointEntity>()
-                    .Where(c => c.JobId == first.Id && c.Kind == CheckpointKindCode.Firing)
+                    .Where(c => c.JobId == first.Id && c.Kind == CheckpointKind.Firing)
                     .SingleOrDefaultAsync(ct)
             )!.ExecutionNumber
         );
@@ -321,7 +321,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         await AdmitAtAsync(occurrence.AddMinutes(5), ct);
         Assert.Equal(2, (await RootsAsync(schedule.Id, ct)).Count);
         Assert.Equal(ControlAction.Rejected, (await Jobs.RestartAsync(JobLookup.ById(first.Id), ct: ct)).Action);
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(first.Id, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(first.Id, ct)).Status);
         Assert.Equal(1, (await ScheduleAsync(PerOccurrenceManifest.ControlledJobName, ct)).State.OutstandingCount);
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
     }
@@ -369,11 +369,11 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
 
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(root.Id, ct));
 
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(root.Id, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Failed, (await EnvelopeAsync(root.Id, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(root.Id, ct)).Status);
+        Assert.Equal(CheckpointStatus.Failed, (await EnvelopeAsync(root.Id, ct)).Status);
         (schedule, state) = await ScheduleAsync(PerOccurrenceManifest.FailingJobName, ct);
         Assert.Equal(0, state.OutstandingCount);
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         Assert.Equal("Paused by the firing failure policy: the last firing failed for good.", schedule.PauseMessage);
         Assert.Null(state.NextEvaluationAtUtc);
         Assert.Equal("firing-failed", EventDetail(await ReadSingleEventAsync(root.Id, EventCode.SchedulePaused, ct), "reason"));
@@ -406,7 +406,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
                         () =>
                             new JobStateEntity
                             {
-                                Status = JobStatusCode.Executing,
+                                Status = JobStatus.Executing,
                                 LeasedByWorkerId = workerId,
                                 LeaseExpiresAtUtc = DateTime.UtcNow.AddMinutes(-5),
                             },
@@ -421,19 +421,19 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
             ns,
             async () =>
                 (await Db.From<JobStateEntity>().Where(j => rootIds.Contains(j.Id)).ToListAsync(ct)).All(j =>
-                    j.Status != JobStatusCode.Executing
+                    j.Status != JobStatus.Executing
                 ),
             ct
         );
 
         foreach (var root in roots)
         {
-            Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(root.Id, ct)).Status);
-            Assert.Equal(CheckpointStatusCode.Failed, (await EnvelopeAsync(root.Id, ct)).Status);
+            Assert.Equal(JobStatus.Failed, (await ReadJobAsync(root.Id, ct)).Status);
+            Assert.Equal(CheckpointStatus.Failed, (await EnvelopeAsync(root.Id, ct)).Status);
         }
         (schedule, state) = await ScheduleAsync(PerOccurrenceManifest.LostJobName, ct);
         Assert.Equal(0, state.OutstandingCount);
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         var paused = await Db.From<EventEntity>()
             .Where(e => e.NamespaceId == ns && e.EventCode == EventCode.SchedulePaused)
             .ToListAsync(ct);
@@ -501,7 +501,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
 
         Assert.Equal(CompleteExecutionsAction.Completed, Assert.Single(rows, r => r.ExecutionNumber == current.ExecutionNumber).Action);
         Assert.Equal(1, (await ScheduleAsync(PerOccurrenceManifest.StaleJobName, ct)).State.OutstandingCount);
-        Assert.Equal(CheckpointStatusCode.Succeeded, (await EnvelopeAsync(root.Id, ct)).Status);
+        Assert.Equal(CheckpointStatus.Succeeded, (await EnvelopeAsync(root.Id, ct)).Status);
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
     }
 
@@ -526,7 +526,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
             CompleteExecutionsAction.AlreadyTerminal,
             (await Execution.CompleteAsync(workerId, CompletionTestOps.Landing(running), ct)).Action
         );
-        Assert.Equal(CheckpointStatusCode.Cancelled, (await EnvelopeAsync(root.Id, ct)).Status);
+        Assert.Equal(CheckpointStatus.Cancelled, (await EnvelopeAsync(root.Id, ct)).Status);
         Assert.Equal(1, (await ScheduleAsync(PerOccurrenceManifest.CancelledJobName, ct)).State.OutstandingCount);
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
     }
@@ -550,7 +550,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         var (ready, executing, suspended) = (roots[0], roots[1], roots[2]);
         var running = await ClaimAsync(executing.Id, workerId, ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(suspended.Id, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(suspended.Id, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(suspended.Id, ct)).Status);
 
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, PerOccurrenceManifest.RetiredJobName, ct);
         var retired = await Jobs.As("ops")
@@ -563,9 +563,9 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
             );
 
         Assert.Equal(ControlAction.Applied, retired.Action);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(ready.Id, ct)).Status);
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(suspended.Id, ct)).Status);
-        Assert.Equal(JobStatusCode.Executing, (await ReadJobAsync(executing.Id, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(ready.Id, ct)).Status);
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(suspended.Id, ct)).Status);
+        Assert.Equal(JobStatus.Executing, (await ReadJobAsync(executing.Id, ct)).Status);
         Assert.Equal(1, (await ScheduleAsync(PerOccurrenceManifest.RetiredJobName, ct)).State.OutstandingCount);
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
 
@@ -573,7 +573,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
             CompleteExecutionsAction.Completed,
             (await Execution.CompleteAsync(workerId, CompletionTestOps.Landing(running), ct)).Action
         );
-        Assert.Equal(CheckpointStatusCode.Succeeded, (await EnvelopeAsync(executing.Id, ct)).Status);
+        Assert.Equal(CheckpointStatus.Succeeded, (await EnvelopeAsync(executing.Id, ct)).Status);
         Assert.Equal(0, (await ScheduleAsync(PerOccurrenceManifest.RetiredJobName, ct)).State.OutstandingCount);
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
 
@@ -584,7 +584,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
             ct
         );
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(new JobRef(ready.JobRef), ct: ct)).Action);
-        Assert.Equal(CheckpointStatusCode.Pending, (await EnvelopeAsync(ready.Id, ct)).Status);
+        Assert.Equal(CheckpointStatus.Pending, (await EnvelopeAsync(ready.Id, ct)).Status);
         Assert.Equal(1, (await ScheduleAsync(PerOccurrenceManifest.RetiredJobName, ct)).State.OutstandingCount);
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
     }
@@ -599,7 +599,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         await AdmitAtAsync(occurrence.AddMinutes(5), ct);
         var root = (await RootsAsync(schedule.Id, ct))[0];
         // What a cancel that commits while the retire runs leaves behind it: the firing settled, its charge released.
-        await ForceEnvelopeAsync(PerOccurrenceManifest.SettledRetireJobName, root.Id, CheckpointStatusCode.Cancelled, -1, ct);
+        await ForceEnvelopeAsync(PerOccurrenceManifest.SettledRetireJobName, root.Id, CheckpointStatus.Cancelled, -1, ct);
 
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, PerOccurrenceManifest.SettledRetireJobName, ct);
         var retired = await Jobs.As("ops")
@@ -625,7 +625,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         await AdmitAtAsync(occurrence, ct);
         await AdmitAtAsync(occurrence.AddMinutes(5), ct);
         var root = (await RootsAsync(schedule.Id, ct))[0];
-        await ForceEnvelopeAsync(PerOccurrenceManifest.SettledCancelJobName, root.Id, CheckpointStatusCode.Cancelled, -1, ct);
+        await ForceEnvelopeAsync(PerOccurrenceManifest.SettledCancelJobName, root.Id, CheckpointStatus.Cancelled, -1, ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(new JobRef(root.JobRef), ct: ct)).Action);
 
@@ -641,11 +641,11 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         await AdmitAtAsync(state.NextOccurrenceAtUtc!.Value, ct);
         var root = Assert.Single(await RootsAsync(schedule.Id, ct));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(root.Id, ct));
-        await ForceEnvelopeAsync(PerOccurrenceManifest.PendingRestartJobName, root.Id, CheckpointStatusCode.Pending, 1, ct);
+        await ForceEnvelopeAsync(PerOccurrenceManifest.PendingRestartJobName, root.Id, CheckpointStatus.Pending, 1, ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(new JobRef(root.JobRef), ct: ct)).Action);
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(root.Id, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(root.Id, ct)).Status);
         Assert.Equal(1, (await ScheduleAsync(PerOccurrenceManifest.PendingRestartJobName, ct)).State.OutstandingCount);
         await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
     }
@@ -666,7 +666,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
             r.IdempotencyKey == ScheduleAdmitter.OccurrenceKey(PerOccurrenceManifest.ReadmittedJobName, readmitted.ScheduleName, second)
         );
         Assert.Equal(
-            ScheduleEvaluationStatusCode.WaitingForCapacity,
+            ScheduleEvaluationStatus.WaitingForCapacity,
             (await ScheduleAsync(PerOccurrenceManifest.BesideJobName, ct)).State.EvaluationStatus
         );
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(Assert.Single(await RootsAsync(beside.Id, ct)).Id, ct));
@@ -699,13 +699,13 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         Assert.Single(await Execution.ClaimJobAsync(Runtime.RegisteredNamespaceIds[TestNamespace], workerId, LeaseTtlSeconds, jobId, ct));
 
     /// <summary>Writes a root's envelope status and moves its schedule's count by <paramref name="charge"/>, around the engine.</summary>
-    private async Task ForceEnvelopeAsync(string jobName, long rootId, CheckpointStatusCode status, int charge, CancellationToken ct)
+    private async Task ForceEnvelopeAsync(string jobName, long rootId, CheckpointStatus status, int charge, CancellationToken ct)
     {
         var (schedule, state) = await ScheduleAsync(jobName, ct);
         Assert.Equal(
             1,
             await Db.From<CheckpointEntity>()
-                .Where(c => c.JobId == rootId && c.Kind == CheckpointKindCode.Firing)
+                .Where(c => c.JobId == rootId && c.Kind == CheckpointKind.Firing)
                 .UpdateOnlyAsync(() => new CheckpointEntity { Status = status }, ct)
         );
         var count = state.OutstandingCount + charge;
@@ -742,10 +742,10 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
     private async Task<IReadOnlyList<JobEntity>> RootsAsync(int scheduleId, CancellationToken ct) =>
         [.. (await Db.From<JobEntity>().Where(j => j.ScheduleId == scheduleId).ToListAsync(ct)).InStampOrder()];
 
-    private async Task<(CheckpointStatusCode? Status, FiringEnvelope Firing)> EnvelopeAsync(long jobId, CancellationToken ct)
+    private async Task<(CheckpointStatus? Status, FiringEnvelope Firing)> EnvelopeAsync(long jobId, CancellationToken ct)
     {
         var checkpoint = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Firing)
+            .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Firing)
             .SingleOrDefaultAsync(ct);
         Assert.NotNull(checkpoint);
         var firing = FiringEnvelope.FromJson(checkpoint.Value);
@@ -759,7 +759,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         return
         [
             .. (
-                await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Definition && e.EntityId == entityId).ToListAsync(ct)
+                await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Definition && e.EntityId == entityId).ToListAsync(ct)
             ).Where(e => e.EventCode == code),
         ];
     }

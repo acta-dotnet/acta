@@ -36,7 +36,7 @@ public sealed class OutboxRelayRouteSpec : OutboxRelayIntegrationBase
         await Relay(store.Source, OwnedSubmission).RunTickAsync(TickOptions(), ct);
         var waiting = await Fixture.ReadOutboxRowAsync(SourceTable, seed.JobRef);
         Assert.True(waiting.Exists);
-        Assert.Equal((byte)OutboxStatusCode.Pending, waiting.StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, waiting.StatusCode);
         Assert.Equal(1, waiting.FailureCount);
         Assert.True(waiting.NextAttemptAtUtc > DateTime.UtcNow);
 

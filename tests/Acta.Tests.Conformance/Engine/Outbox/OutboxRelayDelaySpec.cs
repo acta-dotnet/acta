@@ -38,7 +38,7 @@ public sealed class OutboxRelayDelaySpec : OutboxRelayHostBase
                 PriorityCode: null,
                 CreatedAtUtc: staged,
                 NextAttemptAtUtc: staged,
-                StatusCode: (byte)OutboxStatusCode.Pending,
+                StatusCode: (byte)OutboxStatus.Pending,
                 FailureCount: 0
             )
         );

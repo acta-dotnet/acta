@@ -46,7 +46,7 @@ public sealed class ListNamespacesSpec : ActaRuntimeTestBase<ConformanceFixture,
         var row = await FindAsync(TestNamespace, ct);
         Assert.Equal(nsId, row.NamespaceId);
         Assert.Equal(TestNamespace, row.JobNamespace);
-        Assert.Equal(NamespaceStatusCode.Active, row.Status);
+        Assert.Equal(NamespaceStatus.Active, row.Status);
         Assert.Equal("platform-team", row.OwnerTeam);
         Assert.Equal("namespace admin description", row.Description);
         Assert.Equal(updated.Version, row.Version);
@@ -60,7 +60,7 @@ public sealed class ListNamespacesSpec : ActaRuntimeTestBase<ConformanceFixture,
         var page = await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: "sys", IncludeTotal: true), ct);
         var sys = page.Items.Single(r => r.JobNamespace == "sys");
         Assert.Equal(1, sys.NamespaceId);
-        Assert.Equal(NamespaceStatusCode.Active, sys.Status);
+        Assert.Equal(NamespaceStatus.Active, sys.Status);
         Assert.NotNull(page.TotalCount);
         Assert.True(page.TotalCount >= 1);
     }

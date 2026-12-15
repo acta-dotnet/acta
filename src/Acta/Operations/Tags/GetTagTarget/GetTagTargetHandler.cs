@@ -13,21 +13,21 @@ internal sealed class GetTagTargetHandler(GetJobIdHandler getJobId, GetDefinitio
     {
         switch (target.EntityCode)
         {
-            case EntityCode.Tenant:
-            case EntityCode.Namespace:
+            case EntityKind.Tenant:
+            case EntityKind.Namespace:
                 return new GetTagTargetResponse(target.EntityCode, null, (string)target.Lookup);
 
-            case EntityCode.Definition:
+            case EntityKind.Definition:
             {
                 var (jobNamespace, jobName) = ((string, string))target.Lookup;
                 var definition = await getDefinitionId.HandleAsync(new GetDefinitionIdQuery(jobNamespace, jobName), ct);
-                return definition is null ? null : new GetTagTargetResponse(EntityCode.Definition, definition.DefinitionId, null);
+                return definition is null ? null : new GetTagTargetResponse(EntityKind.Definition, definition.DefinitionId, null);
             }
 
-            case EntityCode.Job:
+            case EntityKind.Job:
             {
                 var job = await getJobId.HandleAsync(new GetJobIdQuery((JobLookup)target.Lookup), ct);
-                return job is null ? null : new GetTagTargetResponse(EntityCode.Job, job.JobId, null);
+                return job is null ? null : new GetTagTargetResponse(EntityKind.Job, job.JobId, null);
             }
 
             default:

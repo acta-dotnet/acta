@@ -39,7 +39,7 @@ BEGIN TRY
     SELECT
         @found = 1,
         @unchanged = CASE
-            WHEN js.schedule_status_code = 30 /* ScheduleStatusCode.Paused */
+            WHEN js.schedule_status_code = 30 /* ScheduleStatus.Paused */
                 AND (js.paused_until_utc = @p_paused_until_utc OR (js.paused_until_utc IS NULL AND @p_paused_until_utc IS NULL))
                 THEN 1
             ELSE 0
@@ -48,8 +48,8 @@ BEGIN TRY
     INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
     WHERE
         js.schedule_id = @p_schedule_id
-        AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-        AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */;
+        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */;
 
     IF @found = 0
         BEGIN
@@ -95,7 +95,7 @@ BEGIN TRY
 
     UPDATE {{schema}}.schedules
     SET
-        schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+        schedule_status_code = 30 /* ScheduleStatus.Paused */,
         paused_until_utc = @p_paused_until_utc,
         pause_message = @p_pause_message,
         modified_at_utc = @now,
@@ -122,7 +122,7 @@ BEGIN TRY
     )
     VALUES (
         37 /* EventCode.SchedulePaused */, @now, @ns,
-        CASE WHEN @slot IS NULL THEN 3 /* EntityCode.Definition */ ELSE 4 /* EntityCode.Job */ END, COALESCE(@slot, @def),
+        CASE WHEN @slot IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END, COALESCE(@slot, @def),
         @def, @tenant, @lineage,
         @en,
         @p_event_message, @p_actor, @p_details_format_id, @p_details

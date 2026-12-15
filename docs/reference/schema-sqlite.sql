@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261214175222_init has no upgrade path: provision a new one.
+-- init migration other than M20261215122758_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261214175222_init')
+    WHERE name NOT IN ('M20261215122758_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261214175222_init =====
+-- ===== BEGIN M20261215122758_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -744,7 +744,7 @@ FROM main.acta_events AS e
 JOIN main.acta_namespaces AS ns ON ns.namespace_id = e.namespace_id
 LEFT JOIN main.acta_definitions AS d ON d.definition_id = e.definition_id
 LEFT JOIN main.acta_tenants AS t
-    ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
+    ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityKind.Tenant */ THEN e.entity_id END)
 LEFT JOIN main.acta_jobs AS root ON root.job_id = e.lineage_root_job_id
 LEFT JOIN main.acta_workers AS wkr ON wkr.worker_id = e.worker_id;
 
@@ -929,10 +929,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261214175222_init', NULL)
+VALUES ('M20261215122758_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261214175222_init =====
+-- ===== END M20261215122758_init =====
 
 COMMIT;
 

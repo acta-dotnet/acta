@@ -62,12 +62,12 @@ public sealed class StepFailureManifest : IJobManifest
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 2,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.OnFailure,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.OnFailure,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: async (_, _, ctx, ct) =>
             {
                 await run(ctx, ct);
@@ -99,14 +99,14 @@ public sealed class StepFailureSpec : ActaRuntimeTestBase<ConformanceFixture, St
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "step-fail-restart", JobPayload.None), ct);
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(StepStatusCode.Failed, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(StepStatus.Failed, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, "provider is back", ct: ct)).Action);
 
         // Without the restart clearing the step, this replay would throw on re-entry and the count stay at 1.
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(2, StepFailureProbes.BodyInvocations.GetValueOrDefault(enqueued.JobId));
-        Assert.Equal(StepStatusCode.Failed, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(StepStatus.Failed, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "Re-entering a failed step throws StepFailedException without invoking the body")]
@@ -117,17 +117,17 @@ public sealed class StepFailureSpec : ActaRuntimeTestBase<ConformanceFixture, St
 
         // Tick 1: the body fails, the step is Failed, and the handler catches StepFailedException and reschedules.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(StepStatusCode.Failed, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(StepStatus.Failed, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(1, StepFailureProbes.BodyInvocations.GetValueOrDefault(enqueued.JobId));
 
         // Tick 2: the replay re-enters the failed step, which throws without running the body; uncaught this time,
         // it fails the parent at once.
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, StepFailureProbes.BodyInvocations.GetValueOrDefault(enqueued.JobId));
-        Assert.Equal(StepStatusCode.Failed, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(StepStatus.Failed, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         var failedEvent = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
         Assert.Equal(EventReason.NonRetryableException, EventDetail(failedEvent, "reason"));
         Assert.Equal("always-fails", EventDetail(failedEvent, "step"));

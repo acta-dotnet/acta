@@ -75,13 +75,13 @@ BEGIN
                         m.lane_id = w.lane_id
                         AND m.lane_id IS NOT NULL
                         AND m.job_status_code IN (
-                            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                            30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                            30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                         )
                     ORDER BY m.lane_position
                 ) h
                 WHERE
-                    h.job_status_code = 15 /* JobStatusCode.Blocked */
+                    h.job_status_code = 15 /* JobStatus.Blocked */
                     AND NOT EXISTS (
                         SELECT 1
                         FROM {{schema}}.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK, READCOMMITTEDLOCK, READPAST)
@@ -89,8 +89,8 @@ BEGIN
                             o.lane_id = w.lane_id
                             AND o.lane_id IS NOT NULL
                             AND o.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                                50 /* JobStatusCode.Executing */
+                                10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                                50 /* JobStatus.Executing */
                             )
                     )
                 ORDER BY w.ord;
@@ -105,7 +105,7 @@ BEGIN
         SELECT TOP (@p_batch_size) r.job_id, r.lane_id, r.leased_by_worker_id
         FROM {{schema}}.jobs_state r WITH (READPAST, FORCESEEK (ix_jobs_state_worker_inflight (leased_by_worker_id)))
         WHERE
-            r.job_status_code = 50 /* JobStatusCode.Executing */
+            r.job_status_code = 50 /* JobStatus.Executing */
             AND r.leased_by_worker_id IS NOT NULL
             AND r.lease_expires_at_utc < @now
             AND r.namespace_id = @p_namespace_id
@@ -168,7 +168,7 @@ BEGIN
            only while it is still Blocked and no member runs. */
         UPDATE r
         SET
-            job_status_code = 10 /* JobStatusCode.Ready */,
+            job_status_code = 10 /* JobStatus.Ready */,
             next_run_at_utc = CASE WHEN r.next_run_at_utc > @now THEN r.next_run_at_utc ELSE @now END,
             modified_at_utc = @now,
             version = r.version + 1
@@ -182,15 +182,15 @@ BEGIN
                 m.lane_id = s.lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
         ) h
         INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = h.job_id
         WHERE
-            h.job_status_code = 15 /* JobStatusCode.Blocked */
-            AND r.job_status_code = 15 /* JobStatusCode.Blocked */
+            h.job_status_code = 15 /* JobStatus.Blocked */
+            AND r.job_status_code = 15 /* JobStatus.Blocked */
             AND NOT EXISTS (
                 SELECT 1
                 FROM {{schema}}.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
@@ -198,8 +198,8 @@ BEGIN
                     o.lane_id = s.lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
             );
 
@@ -221,7 +221,7 @@ BEGIN
             20 /* EventCode.JobResumed */,
             @now,
             j.namespace_id,
-            4 /* EntityCode.Job */,
+            4 /* EntityKind.Job */,
             j.job_id,
             j.definition_id,
             j.tenant_id,
@@ -249,18 +249,18 @@ BEGIN
                     FROM {{schema}}.checkpoints c WITH (FORCESEEK)
                     WHERE
                         c.job_id = r.job_id
-                        AND c.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-                        AND c.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */
+                        AND c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
+                        AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
                         AND c.due_at_utc = r.next_run_at_utc
                 ) THEN 1 ELSE 0 END AS wait_resolved,
                 -- A slot's spent budget returns it to Idle with its firing settled Failed, never to Failed itself.
-                CASE WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ THEN 1 ELSE 0 END AS is_slot
+                CASE WHEN j.job_kind_code = 20 /* JobKind.Permanent */ THEN 1 ELSE 0 END AS is_slot
             FROM @stuck k
             INNER JOIN {{schema}}.jobs_state r WITH (READPAST, UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = k.job_id
             INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = r.job_id
             INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
             WHERE
-                r.job_status_code = 50 /* JobStatusCode.Executing */
+                r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.leased_by_worker_id IS NOT NULL
                 AND r.lease_expires_at_utc < @now
                 AND r.namespace_id = @p_namespace_id
@@ -274,10 +274,10 @@ BEGIN
         SET
             job_status_code = CASE
                 WHEN s.wait_resolved = 1
-                    THEN 20 /* JobStatusCode.Suspended */
+                    THEN 20 /* JobStatus.Suspended */
                 WHEN s.new_failure_count >= s.max_attempts
-                    THEN CASE WHEN s.is_slot = 1 THEN 40 /* JobStatusCode.Idle */ ELSE 200 /* JobStatusCode.Failed */ END
-                ELSE 10  /* JobStatusCode.Ready */
+                    THEN CASE WHEN s.is_slot = 1 THEN 40 /* JobStatus.Idle */ ELSE 200 /* JobStatus.Failed */ END
+                ELSE 10  /* JobStatus.Ready */
             END,
             failure_count = CASE
                 WHEN s.wait_resolved = 1
@@ -336,10 +336,10 @@ BEGIN
             details
         )
         SELECT
-            CASE WHEN to_status_code = 200 /* JobStatusCode.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
+            CASE WHEN to_status_code = 200 /* JobStatus.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
             @now,
             namespace_id,
-            4 /* EntityCode.Job */,
+            4 /* EntityKind.Job */,
             job_id,
             definition_id,
             tenant_id,
@@ -348,16 +348,16 @@ BEGIN
             execution_number,
             /* Suspended is reachable only through the resolved-wait arm above, so the landed status is
                what tells the two messages apart. */
-            CASE WHEN to_status_code = 20 /* JobStatusCode.Suspended */
+            CASE WHEN to_status_code = 20 /* JobStatus.Suspended */
                 THEN N'Worker lease expired while an expired wait was resolving; re-armed on the same deadline with no attempt charged.'
                 ELSE N'Worker lease expired; reclaimed by crash recovery.'
             END,
             1 /* JobPayloadFormat.Json */,
             CAST(
                 CASE to_status_code
-                    WHEN 200 /* JobStatusCode.Failed */ THEN '{"reason":"lease-expired"}'
-                    WHEN 40 /* JobStatusCode.Idle */ THEN '{"reason":"lease-expired","to":"idle"}'
-                    WHEN 20 /* JobStatusCode.Suspended */ THEN '{"reason":"lease-expired","to":"suspended"}'
+                    WHEN 200 /* JobStatus.Failed */ THEN '{"reason":"lease-expired"}'
+                    WHEN 40 /* JobStatus.Idle */ THEN '{"reason":"lease-expired","to":"idle"}'
+                    WHEN 20 /* JobStatus.Suspended */ THEN '{"reason":"lease-expired","to":"suspended"}'
                     ELSE '{"reason":"lease-expired","to":"ready"}'
                 END AS VARBINARY(MAX)
             )
@@ -382,7 +382,7 @@ BEGIN
         -- the slot, or a charged root's, which releases its schedule's capacity.
         UPDATE cp
         SET
-            checkpoint_status_code = 200 /* CheckpointStatusCode.Failed */,
+            checkpoint_status_code = 200 /* CheckpointStatus.Failed */,
             execution_number = NULL,
             modified_at_utc = @now,
             version = cp.version + 1
@@ -390,16 +390,16 @@ BEGIN
         FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
         INNER JOIN @reclaimed r ON r.job_id = cp.job_id
         WHERE
-            cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+            cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
             AND cp.checkpoint_name = 'sys.firing'
-            AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
-            AND (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL));
+            AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
+            AND (r.to_status_code = 40 /* JobStatus.Idle */ OR (r.to_status_code = 200 /* JobStatus.Failed */ AND r.schedule_id IS NOT NULL));
 
         INSERT INTO @wake_schedules (schedule_id)
         SELECT DISTINCT js.schedule_id
         FROM @reclaimed r
         INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
-        WHERE r.to_status_code = 40 /* JobStatusCode.Idle */;
+        WHERE r.to_status_code = 40 /* JobStatus.Idle */;
 
         /* A lost attempt that spent the budget is a firing that failed for good: pause only the owning schedule for a
            per-occurrence root, and the slot's schedules for a permanent slot. */
@@ -409,9 +409,9 @@ BEGIN
         INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
         INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
         WHERE
-            r.to_status_code = 40 /* JobStatusCode.Idle */
-            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */;
+            r.to_status_code = 40 /* JobStatus.Idle */
+            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
+            AND jd.definition_status_code = 10 /* DefinitionStatus.Active */;
 
         INSERT INTO @policy_schedules (schedule_id, job_id)
         SELECT js.schedule_id, f.job_id
@@ -423,10 +423,10 @@ BEGIN
             INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = r.job_id
             INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
             WHERE
-                r.to_status_code = 200 /* JobStatusCode.Failed */
+                r.to_status_code = 200 /* JobStatus.Failed */
                 AND r.schedule_id IS NOT NULL
-                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
+                AND jd.definition_status_code = 10 /* DefinitionStatus.Active */
         ) f
         INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
         WHERE f.rn = 1;
@@ -455,22 +455,22 @@ BEGIN
         UPDATE st
         SET
             next_evaluation_at_utc = @now,
-            evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+            evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
             modified_at_utc = @now,
             version = st.version + 1
         FROM @wake_schedules w
         INNER JOIN {{schema}}.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
-        WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
+        WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
         UPDATE st
         SET
             outstanding_count = st.outstanding_count - s.settled,
             next_evaluation_at_utc = CASE
-                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN @now
+                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN @now
                 ELSE st.next_evaluation_at_utc
             END,
             evaluation_status_code = CASE
-                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
+                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
                 ELSE st.evaluation_status_code
             END,
             modified_at_utc = @now,
@@ -487,7 +487,7 @@ BEGIN
             BEGIN
                 UPDATE js
                 SET
-                    schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+                    schedule_status_code = 30 /* ScheduleStatus.Paused */,
                     paused_until_utc = NULL,
                     pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
                     modified_at_utc = @now,
@@ -495,7 +495,7 @@ BEGIN
                 OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, p.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
                 FROM @policy_schedules p
                 INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = p.schedule_id
-                WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+                WHERE js.schedule_status_code = 10 /* ScheduleStatus.Active */
                 OPTION (FORCE ORDER, LOOP JOIN);
 
                 UPDATE st
@@ -507,7 +507,7 @@ BEGIN
                     event_code, created_at_utc, namespace_id, entity_code, entity_id,
                     definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
                 SELECT
-                    37 /* EventCode.SchedulePaused */, @now, r.namespace_id, 4 /* EntityCode.Job */, r.job_id,
+                    37 /* EventCode.SchedulePaused */, @now, r.namespace_id, 4 /* EntityKind.Job */, r.job_id,
                     r.definition_id, r.tenant_id, r.lineage_root_job_id, r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                     1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
                 FROM @policy_paused p
@@ -518,7 +518,7 @@ BEGIN
            under the lane locks and re-reads each head rather than trusting the walk. */
         UPDATE r
         SET
-            job_status_code = 10 /* JobStatusCode.Ready */,
+            job_status_code = 10 /* JobStatus.Ready */,
             next_run_at_utc = CASE WHEN r.next_run_at_utc > @now THEN r.next_run_at_utc ELSE @now END,
             modified_at_utc = @now,
             version = r.version + 1
@@ -530,15 +530,15 @@ BEGIN
                 m.lane_id = e.lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
         ) h
         INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = h.job_id
         WHERE
-            h.job_status_code = 15 /* JobStatusCode.Blocked */
-            AND r.job_status_code = 15 /* JobStatusCode.Blocked */
+            h.job_status_code = 15 /* JobStatus.Blocked */
+            AND r.job_status_code = 15 /* JobStatus.Blocked */
             AND NOT EXISTS (
                 SELECT 1
                 FROM {{schema}}.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
@@ -546,8 +546,8 @@ BEGIN
                     o.lane_id = e.lane_id
                     AND o.lane_id IS NOT NULL
                     AND o.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                        50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
                     )
             );
 
@@ -562,7 +562,7 @@ BEGIN
         UNION ALL
         SELECT
             job_id,
-            CAST(10 /* JobStatusCode.Ready */ AS TINYINT) AS to_status,
+            CAST(10 /* JobStatus.Ready */ AS TINYINT) AS to_status,
             NULL AS parent_job_id,
             NULL AS job_ref,
             CAST(1 AS TINYINT) AS lane_repaired,

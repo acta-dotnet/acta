@@ -296,7 +296,7 @@ public sealed class SqlCodePolicyAssertTests
         Assert.Empty(
             SqlCodePolicyAssert.ScanRequiredAnnotations(
                 "Fake/Fake.sql",
-                "SELECT 1 WHERE job_status_code IN (10 /* JobStatusCode.Ready */, 100 /* JobStatusCode.Succeeded */);"
+                "SELECT 1 WHERE job_status_code IN (10 /* JobStatus.Ready */, 100 /* JobStatus.Succeeded */);"
             )
         );
 
@@ -333,7 +333,7 @@ public sealed class SqlCodePolicyAssertTests
     {
         var failures = SqlCodePolicyAssert.ScanRequiredAnnotations(
             "Fake/Fake.sql",
-            "INSERT INTO jobs_state (job_status_code) VALUES (10 /* JobStatusCode.Ready */), (100);"
+            "INSERT INTO jobs_state (job_status_code) VALUES (10 /* JobStatus.Ready */), (100);"
         );
 
         Assert.Single(failures);
@@ -367,7 +367,7 @@ public sealed class SqlCodePolicyAssertTests
 
     [Fact]
     public void Matching_type_member_annotation_passes() =>
-        Assert.Empty(SqlCodePolicyAssert.ScanConstantAnnotations("Fake/Fake.sql", "SELECT 10 /* JobStatusCode.Ready */;"));
+        Assert.Empty(SqlCodePolicyAssert.ScanConstantAnnotations("Fake/Fake.sql", "SELECT 10 /* JobStatus.Ready */;"));
 
     [Fact]
     public void Legacy_code_kind_annotation_fails() =>
@@ -375,11 +375,11 @@ public sealed class SqlCodePolicyAssertTests
 
     [Fact]
     public void Unknown_type_member_annotation_fails() =>
-        Assert.NotEmpty(SqlCodePolicyAssert.ScanConstantAnnotations("Fake/Fake.sql", "SELECT 10 /* JobStatusCode.NoSuchThing */;"));
+        Assert.NotEmpty(SqlCodePolicyAssert.ScanConstantAnnotations("Fake/Fake.sql", "SELECT 10 /* JobStatus.NoSuchThing */;"));
 
     [Fact]
     public void Incorrect_numeric_value_fails() =>
-        Assert.NotEmpty(SqlCodePolicyAssert.ScanConstantAnnotations("Fake/Fake.sql", "SELECT 40 /* JobStatusCode.Ready */;"));
+        Assert.NotEmpty(SqlCodePolicyAssert.ScanConstantAnnotations("Fake/Fake.sql", "SELECT 40 /* JobStatus.Ready */;"));
 }
 
 public sealed class SqlCollationCasingAndTableVarAssertTests

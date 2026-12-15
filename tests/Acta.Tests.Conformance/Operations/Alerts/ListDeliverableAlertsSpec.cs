@@ -140,9 +140,9 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
     public async Task Unset_instant_is_due_only_on_the_retry_arm()
     {
         var ct = TestContext.Current.CancellationToken;
-        var retrying = await StageAsync(AlertDeliveryStatusCode.Retrying, ct);
-        await StageAsync(AlertDeliveryStatusCode.Delivered, ct);
-        await StageAsync(AlertDeliveryStatusCode.Failed, ct);
+        var retrying = await StageAsync(AlertDeliveryStatus.Retrying, ct);
+        await StageAsync(AlertDeliveryStatus.Delivered, ct);
+        await StageAsync(AlertDeliveryStatus.Failed, ct);
 
         // A settled row is reminded only at the instant its settlement scheduled, so with none set it
         // waits for the next settle rather than going out on every pass.
@@ -178,7 +178,7 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
     }
 
     /// <summary>One job-less alert settled into <paramref name="status"/> with no retry instant; returns its id.</summary>
-    private async Task<long> StageAsync(AlertDeliveryStatusCode status, CancellationToken ct)
+    private async Task<long> StageAsync(AlertDeliveryStatus status, CancellationToken ct)
     {
         var key = Unique("unset-" + status.ToString().ToLowerInvariant());
         await RaiseAsync(TestNamespace, jobId: null, ct, key);
@@ -200,12 +200,12 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
             Services,
             jobNamespace,
             jobId,
-            AlertSeverityCode.Error,
-            AlertKindCode.FinalFailure,
+            AlertSeverity.Error,
+            AlertKind.FinalFailure,
             title: "deliverable",
             message: "due for delivery",
             channelName: "ops",
-            AlertDeliveryStatusCode.Pending,
+            AlertDeliveryStatus.Pending,
             deduplicationKey,
             ct
         );

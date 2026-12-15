@@ -40,8 +40,8 @@ IF @p_live_only IS NOT NULL
         LEFT JOIN {{schema}}.tenants t WITH (FORCESEEK) ON t.tenant_id = s.tenant_id
         WHERE
             st.next_occurrence_at_utc IS NOT NULL
-            AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-            AND jd.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+            AND s.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+            AND jd.definition_status_code <> 240 /* DefinitionStatus.Retired */
             AND (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
             AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
             AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)
@@ -64,8 +64,8 @@ IF @p_live_only IS NOT NULL
                 LEFT JOIN {{schema}}.tenants t WITH (FORCESEEK) ON t.tenant_id = s.tenant_id
                 WHERE
                     st.next_occurrence_at_utc IS NOT NULL
-                    AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-                    AND jd.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                    AND s.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+                    AND jd.definition_status_code <> 240 /* DefinitionStatus.Retired */
                     AND (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
                     AND (@p_job_name IS NULL OR jd.definition_name = @p_job_name)
                     AND (@p_schedule_origin_code IS NULL OR s.schedule_origin_code = @p_schedule_origin_code)

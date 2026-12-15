@@ -55,7 +55,7 @@ WHERE
             SELECT 1
             FROM {{schema}}.tags t
             WHERE
-                t.entity_code = 4 /* EntityCode.Job */ AND t.entity_id = j.job_id
+                t.entity_code = 4 /* EntityKind.Job */ AND t.entity_id = j.job_id
                 AND t.tag_name = f.tag_name
                 AND (f.tag_value_search IS NULL OR t.tag_value_search = f.tag_value_search)
         )
@@ -63,8 +63,8 @@ WHERE
     -- A branch per value, so OPTION (RECOMPILE) reduces a bound value to a plain IN or NOT IN.
     AND (
         @p_finished IS NULL
-        OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
-        OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
+        OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
+        OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
     )
     AND (@p_lane_filter IS NULL OR r.lane_id IN (SELECT l.lane_id FROM {{schema}}.lanes l WITH (INDEX (ux_lanes_namespace_name), READCOMMITTEDLOCK, READPAST, ROWLOCK) WHERE l.lane_name = @p_lane_filter))
     AND (@p_job_kind_code IS NULL OR j.job_kind_code = @p_job_kind_code)
@@ -107,15 +107,15 @@ SELECT
                     SELECT 1
                     FROM {{schema}}.tags t
                     WHERE
-                        t.entity_code = 4 /* EntityCode.Job */ AND t.entity_id = j.job_id
+                        t.entity_code = 4 /* EntityKind.Job */ AND t.entity_id = j.job_id
                         AND t.tag_name = f.tag_name
                         AND (f.tag_value_search IS NULL OR t.tag_value_search = f.tag_value_search)
                 )
             ))
             AND (
                 @p_finished IS NULL
-                OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
-                OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
+                OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
+                OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
             )
             AND (@p_lane_filter IS NULL OR r.lane_id IN (SELECT l.lane_id FROM {{schema}}.lanes l WITH (INDEX (ux_lanes_namespace_name), READCOMMITTEDLOCK, READPAST, ROWLOCK) WHERE l.lane_name = @p_lane_filter))
             AND (@p_job_kind_code IS NULL OR j.job_kind_code = @p_job_kind_code)

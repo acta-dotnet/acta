@@ -75,7 +75,7 @@ public sealed class MaintenanceDuplicationChaosSpec : ActaRuntimeTestBase<Confor
 
         // Read the jobs_state row directly to assert which worker holds the execution lease.
         var row = await ReadJobAsync(maintenanceJob.Id, ct);
-        Assert.Equal(JobStatusCode.Executing, row!.Status);
+        Assert.Equal(JobStatus.Executing, row!.Status);
         Assert.Contains(row.LeasedByWorkerId, workers.Select(w => (int?)w.Id));
     }
 

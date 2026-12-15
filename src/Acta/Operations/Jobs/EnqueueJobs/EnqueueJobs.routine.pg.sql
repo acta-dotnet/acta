@@ -97,9 +97,9 @@ BEGIN
         SELECT
             COUNT(*),
             COUNT(jd.definition_id),
-            COUNT(*) FILTER (WHERE ns.namespace_status_code = 10 /* NamespaceStatusCode.Active */),
-            COUNT(*) FILTER (WHERE jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */),
-            COUNT(*) FILTER (WHERE jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */),
+            COUNT(*) FILTER (WHERE ns.namespace_status_code = 10 /* NamespaceStatus.Active */),
+            COUNT(*) FILTER (WHERE jd.definition_status_code <> 10 /* DefinitionStatus.Active */),
+            COUNT(*) FILTER (WHERE jd.tenant_requirement_code = 20 /* TenantRequirement.Required */),
             COUNT(*) FILTER (WHERE jd.lane_name IS NOT NULL),
             array_agg(r.namespace_name),
             array_agg(r.job_name),
@@ -185,7 +185,7 @@ BEGIN
                     event_recording_code,
                     created_at_utc)
                 SELECT
-                    10 /* JobKindCode.Ordinary */,
+                    10 /* JobKind.Ordinary */,
                     b.job_ref,
                     NULL,
                     NULL,
@@ -227,7 +227,7 @@ BEGIN
                     l.namespace_id,
                     NULL,
                     NULL,
-                    10 /* JobStatusCode.Ready */,
+                    10 /* JobStatus.Ready */,
                     l.job_priority_code,
                     l.next_run_at_utc,
                     0,
@@ -256,8 +256,8 @@ BEGIN
     SELECT
         COUNT(*),
         COUNT(*) FILTER (WHERE COALESCE(b.lane, jd.lane_name) IS NOT NULL),
-        COUNT(*) FILTER (WHERE ns.namespace_status_code = 10 /* NamespaceStatusCode.Active */ OR b.parent_job_id IS NOT NULL),
-        COUNT(*) FILTER (WHERE jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */),
+        COUNT(*) FILTER (WHERE ns.namespace_status_code = 10 /* NamespaceStatus.Active */ OR b.parent_job_id IS NOT NULL),
+        COUNT(*) FILTER (WHERE jd.definition_status_code <> 10 /* DefinitionStatus.Active */),
         COUNT(b.parent_job_id),
         COUNT(b.tenant_name),
         array_agg(COALESCE(b.lane, jd.lane_name) ORDER BY b.ord)
@@ -350,8 +350,8 @@ BEGIN
                     m.lane_id = e.lane_id
                     AND m.lane_id IS NOT NULL
                     AND m.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                     )
             )
             ORDER BY e.lane_id)
@@ -395,7 +395,7 @@ BEGIN
         FROM {{schema}}.jobs_state pr
         WHERE
             pr.job_id = v_fence_parent_id
-            AND pr.job_status_code = 50 /* JobStatusCode.Executing */
+            AND pr.job_status_code = 50 /* JobStatus.Executing */
             AND pr.execution_number = p_parent_execution_number
             AND pr.leased_by_worker_id IS NOT DISTINCT FROM p_parent_worker_id
         FOR SHARE;
@@ -447,7 +447,7 @@ BEGIN
                 WHERE pr.job_id = pj.job_id
                 OFFSET 0
             ) pr
-            WHERE pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+            WHERE pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
 
             IF parent_count IS DISTINCT FROM parent_live THEN
                 RAISE EXCEPTION 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
@@ -472,7 +472,7 @@ BEGIN
             JOIN {{schema}}.tenants t ON t.tenant_name = b.tenant_name
             WHERE
                 b.tenant_name IS NOT NULL
-                AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+                AND t.tenant_status_code <> 10 /* TenantStatus.Active */
         ) THEN
             RAISE EXCEPTION 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.'
                 USING ERRCODE = 'P0001';
@@ -491,7 +491,7 @@ BEGIN
             WHERE p.job_id = b.parent_job_id
         ) pj ON b.parent_job_id IS NOT NULL
         WHERE
-            jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */
+            jd.tenant_requirement_code = 20 /* TenantRequirement.Required */
             AND b.tenant_name IS NULL
             AND pj.tenant_id IS NULL
     ) THEN
@@ -506,7 +506,7 @@ BEGIN
             INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = b.namespace_name
             INNER JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = b.job_name
             WHERE
-                jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */
+                jd.tenant_requirement_code = 30 /* TenantRequirement.Forbidden */
                 AND b.tenant_name IS NOT NULL
         ) THEN
             RAISE EXCEPTION 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: one or more rows target a definition that forbids a tenant and name one.'
@@ -580,7 +580,7 @@ BEGIN
             -- A named tenant passed the Forbidden check above; a definition that turned Forbidden since must not drop it.
             CASE
                 WHEN b.tenant_name IS NOT NULL THEN t.tenant_id
-                WHEN jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+                WHEN jd.tenant_requirement_code = 30 /* TenantRequirement.Forbidden */ THEN NULL
                 ELSE pj.tenant_id
             END AS tenant_id,
             b.input_format_id,
@@ -665,8 +665,8 @@ BEGIN
             WHERE
                 ar.lane_id = c.lane_id
                 AND ar.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
         ) THEN
             RAISE EXCEPTION 'ACTA:ENQ_ANCESTOR_LANE:Enqueue rejected: one or more child rows name the lane of an unfinished ancestor, so they would wait behind the ancestor that waits for them.'
@@ -696,7 +696,7 @@ BEGIN
             created_at_utc)
         OVERRIDING SYSTEM VALUE
         SELECT
-            10 /* JobKindCode.Ordinary */,
+            10 /* JobKind.Ordinary */,
             e.job_id,
             e.job_ref,
             NULL,
@@ -744,7 +744,7 @@ BEGIN
             created_at_utc)
         OVERRIDING SYSTEM VALUE
         SELECT
-            10 /* JobKindCode.Ordinary */,
+            10 /* JobKind.Ordinary */,
             e.job_id,
             e.job_ref,
             e.lineage_root_job_id,
@@ -808,8 +808,8 @@ BEGIN
                     row_number() OVER (PARTITION BY e.lane_id ORDER BY e.lane_position) > 1
                     OR e.lane_busy
                 )
-                    THEN 15 /* JobStatusCode.Blocked */
-                ELSE 10 /* JobStatusCode.Ready */
+                    THEN 15 /* JobStatus.Blocked */
+                ELSE 10 /* JobStatus.Ready */
             END,
             e.job_priority_code,
             e.next_run_at_utc,
@@ -824,7 +824,7 @@ BEGIN
     ),
     tag_insert AS (
         INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-        SELECT 4 /* EntityCode.Job */, e.job_id, t.tag_name, t.tag_value, t.tag_value_search
+        SELECT 4 /* EntityKind.Job */, e.job_id, t.tag_name, t.tag_value, t.tag_value_search
         FROM unnest(p_tag_ordinal, p_tag_name, p_tag_value, p_tag_value_search) AS t(ordinal, tag_name, tag_value, tag_value_search)
         INNER JOIN staged e ON e.ordinal = t.ordinal
         INNER JOIN inserted i ON i.job_id = e.job_id

@@ -5,9 +5,9 @@ FROM (
             WHEN ns.namespace_id IS NULL OR jd.definition_id IS NULL
                 THEN 'ACTA:ENQ_ROUTE_UNKNOWN:Enqueue rejected: one or more rows reference an unknown'
                     || ' namespace or job. Have the jobs been deployed there (jobs deploy)?'
-            WHEN ns.namespace_status_code <> 10 /* NamespaceStatusCode.Active */ AND @p_parent_job_id IS NULL
+            WHEN ns.namespace_status_code <> 10 /* NamespaceStatus.Active */ AND @p_parent_job_id IS NULL
                 THEN 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.'
-            WHEN jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */
+            WHEN jd.definition_status_code <> 10 /* DefinitionStatus.Active */
                 THEN 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.'
         END AS err
     FROM (SELECT 1) one
@@ -26,7 +26,7 @@ WHERE
         FROM {{schema}}.jobs_state fr
         WHERE
             fr.job_id = @p_parent_job_id
-            AND fr.job_status_code = 50 /* JobStatusCode.Executing */
+            AND fr.job_status_code = 50 /* JobStatus.Executing */
             AND fr.execution_number = @p_parent_execution_number
             AND fr.leased_by_worker_id = @p_parent_worker_id
     );
@@ -40,21 +40,21 @@ FROM (
                 @p_parent_job_id IS NOT NULL
                 AND (
                     pr.job_id IS NULL
-                    OR pr.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                    OR pr.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                 )
                 THEN 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
             WHEN @p_tenant_name IS NOT NULL AND t.tenant_id IS NULL
                 THEN 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.'
-            WHEN @p_tenant_name IS NOT NULL AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+            WHEN @p_tenant_name IS NOT NULL AND t.tenant_status_code <> 10 /* TenantStatus.Active */
                 THEN 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.'
             WHEN
                 @p_tenant_name IS NULL
-                AND jd.tenant_requirement_code = 20 /* TenantRequirementCode.Required */
+                AND jd.tenant_requirement_code = 20 /* TenantRequirement.Required */
                 AND pj.tenant_id IS NULL
                 THEN 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.'
             WHEN
                 @p_tenant_name IS NOT NULL
-                AND jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */
+                AND jd.tenant_requirement_code = 30 /* TenantRequirement.Forbidden */
                 THEN 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.'
             WHEN
                 @p_idempotency_key IS NOT NULL
@@ -115,8 +115,8 @@ WHERE
         WHERE
             l.lane_name = COALESCE(@p_lane_name, jd.lane_name)
             AND ar.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
             )
     );
 -- end child-only
@@ -139,7 +139,7 @@ INSERT INTO {{schema}}.jobs (
     input_format_id, input, concurrency_key, event_recording_code
 )
 SELECT
-    10 /* JobKindCode.Ordinary */,
+    10 /* JobKind.Ordinary */,
     @p_job_ref,
     NULL,
     NULL,
@@ -149,7 +149,7 @@ SELECT
     jd.definition_id,
     (
         SELECT t.tenant_id FROM {{schema}}.tenants t
-        WHERE t.tenant_name = @p_tenant_name AND t.tenant_status_code = 10 /* TenantStatusCode.Active */
+        WHERE t.tenant_name = @p_tenant_name AND t.tenant_status_code = 10 /* TenantStatus.Active */
     ),
     @p_input_format_id,
     @p_input,
@@ -168,7 +168,7 @@ INSERT INTO {{schema}}.jobs (
     input_format_id, input, concurrency_key, event_recording_code
 )
 SELECT
-    10 /* JobKindCode.Ordinary */,
+    10 /* JobKind.Ordinary */,
     @p_job_ref,
     COALESCE(pj.lineage_root_job_id, pj.job_id),
     @p_parent_job_id,
@@ -177,11 +177,11 @@ SELECT
     ns.namespace_id,
     jd.definition_id,
     CASE
-        WHEN jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+        WHEN jd.tenant_requirement_code = 30 /* TenantRequirement.Forbidden */ THEN NULL
         ELSE COALESCE(
             (
                 SELECT t.tenant_id FROM {{schema}}.tenants t
-                WHERE t.tenant_name = @p_tenant_name AND t.tenant_status_code = 10 /* TenantStatusCode.Active */
+                WHERE t.tenant_name = @p_tenant_name AND t.tenant_status_code = 10 /* TenantStatus.Active */
             ),
             pj.tenant_id
         )
@@ -203,7 +203,7 @@ ON CONFLICT (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL A
 -- ref the caller supplied may name a job that already exists, and the tags and the answer leave that job as it is.
 INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
 SELECT
-    4 /* EntityCode.Job */,
+    4 /* EntityKind.Job */,
     j.job_id,
     JSON_EXTRACT(t.value, '$.tag_name'),
     JSON_EXTRACT(t.value, '$.tag_value'),
@@ -280,12 +280,12 @@ SELECT
                     m.lane_id = l.lane_id
                     AND m.lane_id IS NOT NULL
                     AND m.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                     )
             )
-            THEN 15 /* JobStatusCode.Blocked */
-        ELSE 10 /* JobStatusCode.Ready */
+            THEN 15 /* JobStatus.Blocked */
+        ELSE 10 /* JobStatus.Ready */
     END,
     COALESCE(@p_job_priority_code_override, jd.job_priority_code_effective),
     COALESCE(@p_next_run_at_utc, {{now}} + (COALESCE(@p_delay_seconds, 0)) * 1000),

@@ -23,7 +23,7 @@ FROM set_config('acta.pause_job_decision', COALESCE((
             j.definition_id, j.tenant_id, r.execution_number,
             (@p_expected_version IS NULL OR r.version = @p_expected_version)
             AND r.job_status_code IN (
-                40 /* JobStatusCode.Idle */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */
+                40 /* JobStatus.Idle */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */
             ) AS applied
         FROM {{schema}}.jobs_state r
         JOIN {{schema}}.jobs j ON j.job_id = r.job_id
@@ -34,7 +34,7 @@ FROM set_config('acta.pause_job_decision', COALESCE((
 
 UPDATE {{schema}}.jobs_state AS r
 SET
-    job_status_code = 30 /* JobStatusCode.Paused */,
+    job_status_code = 30 /* JobStatus.Paused */,
     -- Always a next run: a resume re-arms a one-shot at it, and a slot's resume decides Idle or Ready for itself.
     next_run_at_utc = COALESCE(r.next_run_at_utc, now()),
     modified_at_utc = now(),
@@ -47,7 +47,7 @@ WHERE r.job_id = @p_job_id AND s.applied;
 WITH promoted AS (
     UPDATE {{schema}}.jobs_state pr
     SET
-        job_status_code = 10 /* JobStatusCode.Ready */,
+        job_status_code = 10 /* JobStatus.Ready */,
         next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
         modified_at_utc = now(),
         version = pr.version + 1
@@ -56,8 +56,8 @@ WITH promoted AS (
     WHERE
         s.applied
         AND s.lane_id IS NOT NULL
-        AND s.from_status IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
-        AND pr.job_status_code = 15 /* JobStatusCode.Blocked */
+        AND s.from_status IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
+        AND pr.job_status_code = 15 /* JobStatus.Blocked */
         AND pr.job_id = (
             SELECT m.job_id
             FROM {{schema}}.jobs_state m
@@ -65,8 +65,8 @@ WITH promoted AS (
                 m.lane_id = s.lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
             LIMIT 1
@@ -78,8 +78,8 @@ WITH promoted AS (
                 o.lane_id = s.lane_id
                 AND o.lane_id IS NOT NULL
                 AND o.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                    50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                    50 /* JobStatus.Executing */
                 )
         )
     RETURNING pr.job_id
@@ -96,7 +96,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     16 /* EventCode.JobPaused */, now(), s.namespace_id,
-    4 /* EntityCode.Job */, @p_job_id,
+    4 /* EntityKind.Job */, @p_job_id,
     s.definition_id, s.tenant_id, s.lineage_root_job_id,
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
@@ -109,11 +109,11 @@ SELECT
         WHEN s.from_status IS NULL THEN 2 /* ControlAction.NotFound */
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN 5 /* ControlAction.VersionConflict */
         -- A pause of a job already paused writes nothing, as a repeat raise does not.
-        WHEN s.from_status = 30 /* JobStatusCode.Paused */ THEN 6 /* ControlAction.AlreadyInState */
+        WHEN s.from_status = 30 /* JobStatus.Paused */ THEN 6 /* ControlAction.AlreadyInState */
         WHEN NOT s.applied THEN 3 /* ControlAction.Rejected */
         ELSE 1 /* ControlAction.Applied */
     END::SMALLINT AS action,
-    CASE WHEN s.applied THEN 30 /* JobStatusCode.Paused */ ELSE s.from_status END::SMALLINT AS status,
+    CASE WHEN s.applied THEN 30 /* JobStatus.Paused */ ELSE s.from_status END::SMALLINT AS status,
     CASE WHEN s.applied THEN s.from_version + 1 ELSE s.from_version END AS version,
     CASE WHEN current_setting('acta.pause_job_promoted')::BOOLEAN THEN 1 ELSE 0 END::SMALLINT AS lane_promoted
 FROM (SELECT 1) one

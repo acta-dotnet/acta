@@ -47,7 +47,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.Null(job.LeasedByWorkerId);
         Assert.Null(job.LeaseExpiresAtUtc);
 
@@ -81,7 +81,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         await RunAnsweredHeartbeatAsync(ct);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.Null(job.LeaseExpiresAtUtc);
     }
 
@@ -127,12 +127,12 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         // does not wait out the re-arm delay the first fact pins, and a by-id claim never consults the
         // exclusion the bounce recorded.
         Runtime.Descriptors[definitionId] = descriptor;
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         await ChaosSpecHelpers.SetReadyAsync(Db, enqueued.JobId, ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Succeeded, job.Status);
+        Assert.Equal(JobStatus.Succeeded, job.Status);
         Assert.Equal(0, job.FailureCount);
     }
 
@@ -154,7 +154,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         var outcomes = await TickUntilAsync(
             async () =>
                 Runtime.UnsupportedDefinitionIdsSnapshot.Contains(DefinitionId(AuditedJob))
-                && (await ReadJobAsync(supported.JobId, ct)).Status == JobStatusCode.Succeeded,
+                && (await ReadJobAsync(supported.JobId, ct)).Status == JobStatus.Succeeded,
             ct
         );
         Assert.Contains(RunOnceStatus.Rearmed, outcomes);
@@ -166,8 +166,8 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, ct));
         var first = await ReadJobAsync(firstUnsupported.JobId, ct);
         var second = await ReadJobAsync(secondUnsupported.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, first.Status);
-        Assert.Equal(JobStatusCode.Ready, second.Status);
+        Assert.Equal(JobStatus.Ready, first.Status);
+        Assert.Equal(JobStatus.Ready, second.Status);
         Assert.Equal(0, first.FailureCount);
         Assert.Equal(0, second.FailureCount);
         Assert.Equal(1, first.ExecutionNumber + second.ExecutionNumber);
@@ -199,7 +199,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         }
         Assert.All(rows, row =>
         {
-            Assert.Equal(JobStatusCode.Ready, row.Status);
+            Assert.Equal(JobStatus.Ready, row.Status);
             Assert.Equal(0, row.FailureCount);
             Assert.Null(row.LeasedByWorkerId);
         });

@@ -16,7 +16,7 @@ public sealed class JobCheckpointsEndpointTests
     private static readonly DateTime WrittenAtUtc = new(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc);
 
     private static readonly ListJobCheckpointsItem Counter = new(
-        CheckpointKindCode.Variable,
+        CheckpointKind.Variable,
         "counter",
         null,
         null,
@@ -28,9 +28,9 @@ public sealed class JobCheckpointsEndpointTests
     );
 
     private static readonly ListJobCheckpointsItem Approval = new(
-        CheckpointKindCode.Signal,
+        CheckpointKind.Signal,
         "approval",
-        CheckpointStatusCode.Pending,
+        CheckpointStatus.Pending,
         null,
         0,
         null,

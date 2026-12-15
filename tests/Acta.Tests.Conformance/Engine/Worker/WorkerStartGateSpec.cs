@@ -174,8 +174,8 @@ public sealed class WorkerStartGateSpec : ActaStorageTestBase<ConformanceFixture
 
         // The row written before the catalog was read is left Stopped, with both events: no crash for the sweep to find.
         var worker = Assert.Single(await ReadWorkersAsync(ns, ct));
-        Assert.Equal(WorkerStatusCode.Stopped, worker.Status);
-        var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Worker && e.EntityId == worker.Id).ToListAsync(ct);
+        Assert.Equal(WorkerStatus.Stopped, worker.Status);
+        var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Worker && e.EntityId == worker.Id).ToListAsync(ct);
         Assert.Equal([EventCode.WorkerStarted, EventCode.WorkerStopped], events.InStampOrder().Select(e => e.EventCode));
     }
 

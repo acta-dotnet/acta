@@ -44,7 +44,7 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await blocker.RollbackAsync(ct);
 
         Assert.Equal(ControlAction.Applied, (await cancel).Action);
-        Assert.Equal([JobStatusCode.Ready], await ReadStatusesAsync([await enqueue], ct));
+        Assert.Equal([JobStatus.Ready], await ReadStatusesAsync([await enqueue], ct));
     }
 
     [Fact(DisplayName = "An enqueue that waited on a recovery pass failing the lane's running member lands Ready")]
@@ -76,7 +76,7 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await blocker.RollbackAsync(ct);
 
         Assert.Equal(1, (await reclaim).Reclaimed);
-        Assert.Equal([JobStatusCode.Failed, JobStatusCode.Ready], await ReadStatusesAsync([head, await enqueue], ct));
+        Assert.Equal([JobStatus.Failed, JobStatus.Ready], await ReadStatusesAsync([head, await enqueue], ct));
     }
 
     [Fact(DisplayName = "An enqueue that waited on an open batch into its lane lands Blocked behind the batch")]
@@ -97,8 +97,8 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await open.CommitAsync(ct);
 
         var later = (await Jobs.GetAsync(await enqueue, ct))!;
-        Assert.Equal((JobStatusCode.Blocked, rows[0].JobRef), (later.Status, later.BlockedBehindJobRef));
-        Assert.Equal([JobStatusCode.Ready], await ReadStatusesAsync([rows[0]], ct));
+        Assert.Equal((JobStatus.Blocked, rows[0].JobRef), (later.Status, later.BlockedBehindJobRef));
+        Assert.Equal([JobStatus.Ready], await ReadStatusesAsync([rows[0]], ct));
     }
 
     [Fact(DisplayName = "A cancel that waited on an open enqueue leaves the lane counting on from that enqueue's position")]
@@ -124,7 +124,7 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
             await JobStateStaging.LanePositionAsync(Db, follower.JobId, ct) + 1,
             await JobStateStaging.LanePositionAsync(Db, next.JobId, ct)
         );
-        Assert.Equal([JobStatusCode.Ready], await ReadStatusesAsync([follower], ct));
+        Assert.Equal([JobStatus.Ready], await ReadStatusesAsync([follower], ct));
     }
 
     [Fact(DisplayName = "A completion that waited on a restart of an older member hands the lane to that member")]
@@ -147,9 +147,9 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await LockWaitProbe.WaitAsync(Db, "complete_executions", LockWait.Row, completion, ct);
         await blocker.RollbackAsync(ct);
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Blocked), ((await restart).Action, (await restart).Status));
+        Assert.Equal((ControlAction.Applied, JobStatus.Blocked), ((await restart).Action, (await restart).Status));
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
-        Assert.Equal([JobStatusCode.Ready, JobStatusCode.Blocked], await ReadStatusesAsync([older, younger], ct));
+        Assert.Equal([JobStatus.Ready, JobStatus.Blocked], await ReadStatusesAsync([older, younger], ct));
     }
 
     [Theory(DisplayName = "A completion that waited on a resume or a reschedule of an older paused member hands the lane to that member")]
@@ -178,9 +178,9 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await LockWaitProbe.WaitAsync(Db, "complete_executions", LockWait.Row, completion, ct);
         await blocker.RollbackAsync(ct);
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Blocked), ((await verb).Action, (await verb).Status));
+        Assert.Equal((ControlAction.Applied, JobStatus.Blocked), ((await verb).Action, (await verb).Status));
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
-        Assert.Equal([JobStatusCode.Ready, JobStatusCode.Blocked], await ReadStatusesAsync([older, younger], ct));
+        Assert.Equal([JobStatus.Ready, JobStatus.Blocked], await ReadStatusesAsync([older, younger], ct));
     }
 
     [Fact(DisplayName = "A completion that waited on a pause of the next member leaves that member Paused, holding its place")]
@@ -205,7 +205,7 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(ControlAction.Applied, (await pause).Action);
         var landed = await completion;
         Assert.Equal((CompleteExecutionsAction.Completed, false), (landed.Action, landed.LanePromoted));
-        Assert.Equal([JobStatusCode.Paused, JobStatusCode.Blocked], await ReadStatusesAsync([next, last], ct));
+        Assert.Equal([JobStatus.Paused, JobStatus.Blocked], await ReadStatusesAsync([next, last], ct));
     }
 
     [Fact(DisplayName = "A completion that waited on a retire pass cancelling an older parked member hands the lane on")]
@@ -234,7 +234,7 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         Assert.Equal(ControlAction.Applied, (await retire).Action);
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
-        Assert.Equal([JobStatusCode.Cancelled, JobStatusCode.Ready], await ReadStatusesAsync([parked, younger], ct));
+        Assert.Equal([JobStatus.Cancelled, JobStatus.Ready], await ReadStatusesAsync([parked, younger], ct));
     }
 
     // A verb's statement that locks the job's rows after its lane.

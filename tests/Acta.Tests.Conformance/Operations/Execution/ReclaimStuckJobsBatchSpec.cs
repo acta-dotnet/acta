@@ -175,7 +175,7 @@ public sealed class ReclaimStuckJobsBatchSpec : ActaRuntimeTestBase<ConformanceF
 
     private async Task<long[]> ExecutingAsync(int ns, CancellationToken ct) =>
         [
-            .. (await Db.From<JobStateEntity>().Where(r => r.NamespaceId == ns && r.Status == JobStatusCode.Executing).ToListAsync(ct))
+            .. (await Db.From<JobStateEntity>().Where(r => r.NamespaceId == ns && r.Status == JobStatus.Executing).ToListAsync(ct))
                 .Select(r => r.Id)
                 .Order(),
         ];

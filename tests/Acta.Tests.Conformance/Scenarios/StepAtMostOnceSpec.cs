@@ -154,12 +154,12 @@ public sealed class AtMostOnceStepManifest : IJobManifest
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 5,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.OnFailure,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.OnFailure,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: async (_, _, ctx, ct) =>
             {
                 await run(ctx, ct);
@@ -239,7 +239,7 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(StartJobStepOutcomeCode.Interrupted, first.Outcome);
 
         var row1 = await ReadStepAsync(enqueued.JobId, ct);
-        Assert.Equal(StepStatusCode.Interrupted, row1.Status);
+        Assert.Equal(StepStatus.Interrupted, row1.Status);
         var versionAfterInterrupt = row1.Version;
 
         // A later replay of an already-Interrupted step returns Interrupted again with NO further mutation.
@@ -247,7 +247,7 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(StartJobStepOutcomeCode.Interrupted, second.Outcome);
 
         var row2 = await ReadStepAsync(enqueued.JobId, ct);
-        Assert.Equal(StepStatusCode.Interrupted, row2.Status);
+        Assert.Equal(StepStatus.Interrupted, row2.Status);
         Assert.Equal(versionAfterInterrupt, row2.Version);
     }
 
@@ -269,14 +269,14 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         // start_job_step stamped the step terminal Interrupted.
         var row = await ReadStepAsync(enqueued.JobId, ct);
-        Assert.Equal(StepStatusCode.Interrupted, row.Status);
+        Assert.Equal(StepStatus.Interrupted, row.Status);
 
         // Explain surfaces the interruption at both job and step level.
         var x = await Jobs.ExplainAsync(JobLookup.ById(enqueued.JobId), ct);
         Assert.NotNull(x);
-        Assert.Equal(JobStatusCode.Failed, x!.Status);
+        Assert.Equal(JobStatus.Failed, x!.Status);
         var step = Assert.Single(x.Steps);
-        Assert.Equal(StepStatusCode.Interrupted, step.Status);
+        Assert.Equal(StepStatus.Interrupted, step.Status);
         Assert.Contains("reconcile", step.Explanation, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -292,14 +292,14 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
         // The failure names the cause and fails the job at once, with no retry.
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         var x = await Jobs.ExplainAsync(JobLookup.ById(enqueued.JobId), ct);
-        Assert.Equal(JobStatusCode.Failed, x!.Status);
+        Assert.Equal(JobStatus.Failed, x!.Status);
         Assert.Contains("timed out after the request left", x.Reason);
 
         // A restart re-enters the step, which interrupts it, and the body stays at its one run.
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, "provider answered", ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, AtMostOnceStepHandler.BodyInvocations[enqueued.JobId]);
-        Assert.Equal(StepStatusCode.Interrupted, (await ReadStepAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(StepStatus.Interrupted, (await ReadStepAsync(enqueued.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "An at-most-once step around one whose outcome is unknown stays started too, and a restart runs neither body")]
@@ -334,10 +334,10 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.False(AtMostOnceStepHandler.BodyInvocations.ContainsKey(enqueued.JobId));
 
         var row = await ReadStepAsync(enqueued.JobId, ct);
-        Assert.Equal(StepStatusCode.Interrupted, row.Status);
+        Assert.Equal(StepStatus.Interrupted, row.Status);
 
         var status = (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status;
-        Assert.Equal(JobStatusCode.Succeeded, status);
+        Assert.Equal(JobStatus.Succeeded, status);
     }
 
     [Fact(DisplayName = "A wait inside an at-most-once body is refused at the call and arms nothing")]
@@ -358,9 +358,9 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
         // The wait armed no checkpoint, and the body's failure is the step's terminal one, so it never runs again.
         Assert.Empty(await ReadSignalsAsync(enqueued.JobId, ct));
         var row = await ReadStepAsync(enqueued.JobId, ct);
-        Assert.Equal(StepStatusCode.Failed, row.Status);
+        Assert.Equal(StepStatus.Failed, row.Status);
         Assert.Equal(refused.Message, row.FailureMessage);
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A wait begun outside an at-most-once body and ended in it is refused and fails the step")]
@@ -375,9 +375,9 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var row = await ReadStepAsync(enqueued.JobId, ct);
-        Assert.Equal(StepStatusCode.Failed, row.Status);
+        Assert.Equal(StepStatus.Failed, row.Status);
         Assert.Contains($"inside the AtMostOnce step '{StepName}' is refused", row.FailureMessage, StringComparison.Ordinal);
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 
     // The job staged Executing, as a claim leaves it, so the step writes pass the execution fence.

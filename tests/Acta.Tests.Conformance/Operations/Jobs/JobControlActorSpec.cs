@@ -35,11 +35,11 @@ public sealed class JobControlActorSpec : ActaRuntimeTestBase<ConformanceFixture
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))), ct);
         if (verb == "resume")
         {
-            await JobStateStaging.SetStatusAsync(Db, job.JobId, JobStatusCode.Paused, ct);
+            await JobStateStaging.SetStatusAsync(Db, job.JobId, JobStatus.Paused, ct);
         }
         else if (verb == "restart")
         {
-            await JobStateStaging.SetStatusAsync(Db, job.JobId, JobStatusCode.Succeeded, ct);
+            await JobStateStaging.SetStatusAsync(Db, job.JobId, JobStatus.Succeeded, ct);
         }
 
         var acting = Jobs.As(Operator);
@@ -50,7 +50,7 @@ public sealed class JobControlActorSpec : ActaRuntimeTestBase<ConformanceFixture
             "cancel" => (await acting.CancelAsync(job, "why", ct: ct)).Action,
             "restart" => (await acting.RestartAsync(job, "why", ct: ct)).Action,
             "reschedule" => (await acting.RescheduleAsync(job, DateTime.UtcNow.AddHours(1), "why", ct: ct)).Action,
-            "reprioritize" => (await acting.ReprioritizeAsync(job, JobPriorityCode.High, "why", ct: ct)).Action,
+            "reprioritize" => (await acting.ReprioritizeAsync(job, JobPriority.High, "why", ct: ct)).Action,
             "update-input" => (await acting.UpdateInputAsync(job, JobPayload.Json(new AddNumbers(4, 5)), "why", ct: ct)).Action,
             _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
         };

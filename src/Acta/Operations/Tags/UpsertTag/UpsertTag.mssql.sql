@@ -17,19 +17,19 @@ BEGIN TRY
     IF @entry_trancount = 0
         BEGIN TRANSACTION;
 
-    IF @p_entity_code = 6 /* EntityCode.Tenant */
+    IF @p_entity_code = 6 /* EntityKind.Tenant */
         SELECT @entity_id = CONVERT(BIGINT, t.tenant_id)
         FROM {{schema}}.tenants t WITH (UPDLOCK, ROWLOCK)
         WHERE t.tenant_name = @p_lookup_name;
-    ELSE IF @p_entity_code = 5 /* EntityCode.Namespace */
+    ELSE IF @p_entity_code = 5 /* EntityKind.Namespace */
         SELECT @entity_id = CONVERT(BIGINT, n.namespace_id)
         FROM {{schema}}.namespaces n WITH (UPDLOCK, ROWLOCK)
         WHERE n.namespace_name = @p_lookup_name;
-    ELSE IF @p_entity_code = 3 /* EntityCode.Definition */
+    ELSE IF @p_entity_code = 3 /* EntityKind.Definition */
         SELECT @entity_id = CONVERT(BIGINT, d.definition_id)
         FROM {{schema}}.definitions d WITH (UPDLOCK, ROWLOCK)
         WHERE d.definition_id = @p_lookup_id;
-    ELSE IF @p_entity_code = 4 /* EntityCode.Job */
+    ELSE IF @p_entity_code = 4 /* EntityKind.Job */
         SELECT @entity_id = CONVERT(BIGINT, j.job_id)
         FROM {{schema}}.jobs j WITH (UPDLOCK, ROWLOCK)
         WHERE j.job_id = @p_lookup_id;

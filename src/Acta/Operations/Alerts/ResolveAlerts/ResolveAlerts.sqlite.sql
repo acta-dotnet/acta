@@ -6,8 +6,8 @@ SET
        cleared is cancelled rather than sent, which is what Suppressed already means. An already-settled
        row keeps its status: it records what actually happened to the send, and a resolve does not edit it. */
     delivery_status_code = CASE
-        WHEN delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */)
-            THEN 150 /* AlertDeliveryStatusCode.Suppressed */
+        WHEN delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
+            THEN 150 /* AlertDeliveryStatus.Suppressed */
         ELSE delivery_status_code
     END,
     retry_after_utc = NULL,
@@ -16,6 +16,6 @@ SET
 WHERE
     namespace_id = @p_namespace_id
     AND job_id = @p_job_id
-    AND alert_kind_code IN (10 /* AlertKindCode.FirstFailure */, 20 /* AlertKindCode.ThresholdReached */, 30 /* AlertKindCode.FinalFailure */)
+    AND alert_kind_code IN (10 /* AlertKind.FirstFailure */, 20 /* AlertKind.ThresholdReached */, 30 /* AlertKind.FinalFailure */)
     AND resolved_at_utc IS NULL
     AND (last_projected_execution_number IS NULL OR last_projected_execution_number < @p_source_execution_number);

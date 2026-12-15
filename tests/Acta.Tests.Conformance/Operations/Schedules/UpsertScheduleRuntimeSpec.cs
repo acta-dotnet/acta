@@ -76,7 +76,7 @@ public sealed class UpsertScheduleRuntimeSpec : ActaRuntimeTestBase<ConformanceF
         var cal = new CalendarLookup(TestNamespace, calName);
         var draft = await Calendars.SaveDraftAsync(
             cal,
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             """{"kind":"daily-local-time","timeZone":"UTC","times":["10:00"]}""",
             ct: ct
         );
@@ -95,7 +95,7 @@ public sealed class UpsertScheduleRuntimeSpec : ActaRuntimeTestBase<ConformanceF
 
         var read = await Schedules.GetAsync(new ScheduleLookup(TestNamespace, "dynamic-report", scheduleName), ct);
         Assert.NotNull(read);
-        Assert.Equal(ScheduleExpressionKindCode.Calendar, read.ExpressionKind);
+        Assert.Equal(ScheduleExpressionKind.Calendar, read.ExpressionKind);
         Assert.Equal(calName, read.Expression);
         Assert.Contains("us-east", read.InputText, StringComparison.Ordinal);
 

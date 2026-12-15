@@ -3,7 +3,7 @@
    coalesced group can partially quarantine. A row whose token no longer matches changes nothing. */
 UPDATE {{table_ref}} AS o
 SET
-    outbox_status_code = 90 /* OutboxStatusCode.Quarantined */,
+    outbox_status_code = 90 /* OutboxStatus.Quarantined */,
     claim_token = NULL,
     claim_until_utc = NULL,
     failure_count = r.failure_count,
@@ -14,4 +14,4 @@ FROM
 WHERE
     o.job_ref = r.job_ref
     AND o.claim_token = @p_claim_token
-    AND o.outbox_status_code = 20 /* OutboxStatusCode.Claimed */;
+    AND o.outbox_status_code = 20 /* OutboxStatus.Claimed */;

@@ -35,13 +35,13 @@ BEGIN TRY
 
     -- A finished job, or a permanent job between firings, forgets the signal, so its next wait for it waits again.
     IF @status IN (
-        40 /* JobStatusCode.Idle */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+        40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
     )
         BEGIN
             DELETE FROM {{schema}}.checkpoints WITH (ROWLOCK)
             WHERE
                 job_id = @p_job_id
-                AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
+                AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */
                 AND checkpoint_name = @p_checkpoint_name;
             SET @cleared = @@ROWCOUNT;
         END;
@@ -57,7 +57,7 @@ BEGIN TRY
             )
             VALUES (
                 21 /* EventCode.JobSignalCleared */, @now, @namespace_id,
-                4 /* EntityCode.Job */, @p_job_id,
+                4 /* EntityKind.Job */, @p_job_id,
                 @definition_id, @tenant_id, @lineage_root_job_id,
                 @execution_number,
                 @p_event_message, @p_actor, @p_details_format_id, @p_details
@@ -70,7 +70,7 @@ BEGIN TRY
                 WHEN @status IS NULL THEN 2 /* ControlAction.NotFound */
                 WHEN @cleared > 0 THEN 1 /* ControlAction.Applied */
                 WHEN @status IN (
-                    40 /* JobStatusCode.Idle */, 100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                    40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
                 ) THEN 6 /* ControlAction.AlreadyInState */
                 ELSE 3 /* ControlAction.Rejected */
             END AS TINYINT

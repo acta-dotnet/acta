@@ -51,7 +51,7 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
 
         // The lone schedule is paused: the pass at its occurrence admits no firing, so a tick claims nothing.
         await AdmitAtAsync(occurrence, ct);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Empty(RecurringPingHandler.TriggersFor(TestNamespace));
     }
@@ -69,13 +69,13 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
 
         // The admitter reaches the pause expiry: the pause ends, and the occurrence due at that instant is admitted.
         await AdmitAtAsync(until, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
 
         {
             var schedule = await ScheduleAsync(Db, slotId, ct);
-            Assert.Equal(ScheduleStatusCode.Active, schedule.Status);
+            Assert.Equal(ScheduleStatus.Active, schedule.Status);
             Assert.Null(schedule.PausedUntilUtc);
         }
 
@@ -88,7 +88,7 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
     {
         var ct = TestContext.Current.CancellationToken;
         var slotId = await SlotIdAsync(ct);
-        await JobStateStaging.SetEventRecordingAsync(Db, slotId, EventRecordingCode.Failures, ct);
+        await JobStateStaging.SetEventRecordingAsync(Db, slotId, EventRecording.Failures, ct);
         var until = await ScheduleCursorAsync(slotId, ct);
         Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(), untilUtc: until, ct: ct)).Action);
 
@@ -96,7 +96,7 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
 
         // The schedule went back to Active, which is recorded at every level. The occurrence it admitted in the same
         // pass is a per-occurrence decision and stays at Audit.
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(1, await CountEventsAsync(slotId, EventCode.SchedulePauseExpired, ct));
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.ScheduleAdmitted, ct));
     }
@@ -114,10 +114,10 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(), untilUtc: until, ct: ct)).Action);
 
         await AdmitAtAsync(until, ct);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Empty(RecurringPingHandler.TriggersFor(TestNamespace));
         var schedule = await ScheduleAsync(Db, slotId, ct);
-        Assert.Equal(ScheduleStatusCode.Active, schedule.Status);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
         Assert.Null(schedule.PausedUntilUtc);
         Assert.Equal(occurrence, schedule.NextOccurrenceAtUtc);
         Assert.Equal(occurrence, schedule.NextEvaluationAtUtc);
@@ -141,7 +141,7 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(), untilUtc: until, ct: ct)).Action);
 
         await AdmitAtAsync(until, ct);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Empty(RecurringPingHandler.TriggersFor(TestNamespace));
         Assert.Equal(1, await CountEventsAsync(slotId, EventCode.ScheduleSkipped, ct));
         var next = missed.AddMinutes(5);
@@ -164,7 +164,7 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
         // The first occurrence is admitted and left outstanding, so the job is busy when the pause ends.
         var first = await ScheduleCursorAsync(slotId, ct);
         await AdmitAtAsync(first, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         var missed = first.AddMinutes(5);
         var until = missed.AddSeconds(30);
         Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(), untilUtc: until, ct: ct)).Action);
@@ -177,7 +177,7 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(slotId, ct));
         await AdmitAtAsync(until.AddSeconds(15), ct);
 
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
     }
 

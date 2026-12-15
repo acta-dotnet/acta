@@ -32,8 +32,8 @@ public sealed class ListQuarantinedOutboxIdsSpec : OutboxSpecBase
             (await Store.ListQuarantinedIdsAsync(new ListQuarantinedOutboxIdsQuery(null), ct)).JobRefs.ToHashSet()
         );
 
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(TableName, first)).StatusCode);
-        Assert.Equal((byte)OutboxStatusCode.Quarantined, (await Fixture.ReadOutboxRowAsync(TableName, second)).StatusCode);
-        Assert.Equal((byte)OutboxStatusCode.Pending, (await Fixture.ReadOutboxRowAsync(TableName, pending.JobRef)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(TableName, first)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(TableName, second)).StatusCode);
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(TableName, pending.JobRef)).StatusCode);
     }
 }

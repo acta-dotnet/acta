@@ -7,7 +7,7 @@ namespace Acta;
 internal sealed class SaveCalendarDraftCommand
 {
     public readonly CalendarLookup Calendar;
-    public readonly CalendarRoleCode Role;
+    public readonly CalendarRole Role;
     public readonly string Definition;
     public readonly long? ExpectedLatestVersion;
     public readonly string? ReasonMessage;
@@ -15,7 +15,7 @@ internal sealed class SaveCalendarDraftCommand
 
     public SaveCalendarDraftCommand(
         CalendarLookup Calendar,
-        CalendarRoleCode Role,
+        CalendarRole Role,
         string Definition,
         long? ExpectedLatestVersion,
         string? ReasonMessage,

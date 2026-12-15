@@ -61,15 +61,15 @@ FROM (
         SELECT TOP (1) e.event_code, e.event_message, e.actor, e.details_format_id, e.details
         FROM {{schema}}.events e
         WHERE
-            e.entity_code = 4 /* EntityCode.Job */
+            e.entity_code = 4 /* EntityKind.Job */
             AND e.entity_id = j.job_id
             AND (
                 (
-                    r.job_status_code = 220 /* JobStatusCode.Cancelled */
+                    r.job_status_code = 220 /* JobStatus.Cancelled */
                     AND e.event_code IN (8 /* EventCode.JobCancelled */, 19 /* EventCode.JobRestarted */)
                 )
                 OR (
-                    r.job_status_code <> 220 /* JobStatusCode.Cancelled */
+                    r.job_status_code <> 220 /* JobStatus.Cancelled */
                     AND e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */)
                 )
             )
@@ -82,7 +82,7 @@ FROM (
     OUTER APPLY (
         SELECT TOP (1) e.worker_id
         FROM {{schema}}.events e
-        WHERE e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = j.job_id AND e.worker_id <> 0
+        WHERE e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = j.job_id AND e.worker_id <> 0
         ORDER BY e.created_at_utc DESC, e.event_id DESC
     ) lx
     LEFT JOIN {{schema}}.workers lxw ON lxw.worker_id = lx.worker_id
@@ -95,14 +95,14 @@ FROM (
             SUM(CASE WHEN e.event_code = 10 /* EventCode.JobExecutionOrphaned */ THEN 1 ELSE 0 END) AS orphaned_executions
         FROM {{schema}}.events e WITH (FORCESEEK (ix_events_entity_timeline (entity_code, entity_id)))
         WHERE
-            r.job_status_code = 100 /* JobStatusCode.Succeeded */
-            AND e.entity_code = 4 /* EntityCode.Job */
+            r.job_status_code = 100 /* JobStatus.Succeeded */
+            AND e.entity_code = 4 /* EntityKind.Job */
             AND e.entity_id = @p_job_id
             AND e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */)
             AND e.execution_number > COALESCE((
                 SELECT MAX(rs.execution_number)
                 FROM {{schema}}.events rs WITH (FORCESEEK (ix_events_entity_timeline (entity_code, entity_id)))
-                WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = @p_job_id AND rs.event_code = 19 /* EventCode.JobRestarted */
+                WHERE rs.entity_code = 4 /* EntityKind.Job */ AND rs.entity_id = @p_job_id AND rs.event_code = 19 /* EventCode.JobRestarted */
             ), 0)
         GROUP BY e.entity_id
     ) rc
@@ -138,7 +138,7 @@ FROM (
     FROM {{schema}}.checkpoints c
     LEFT JOIN {{schema}}.jobs ch
         ON
-            c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+            c.checkpoint_kind_code = 50 /* CheckpointKind.Child */
             AND ch.parent_job_id = c.job_id
             -- A seek on the child's ref, the latch name's tail, so no sibling row is read or waited on.
             AND ch.job_ref = TRY_CAST(

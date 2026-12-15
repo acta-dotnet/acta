@@ -5,7 +5,7 @@ WITH consumed AS (
     DELETE FROM {{schema}}.checkpoints
     WHERE
         job_id = @p_job_id
-        AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */
+        AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */
         AND checkpoint_name = @p_checkpoint_name
         AND value = @p_value
     RETURNING job_id
@@ -30,7 +30,7 @@ recorded AS (
         @p_event_code,
         now(),
         j.namespace_id,
-        4 /* EntityCode.Job */,
+        4 /* EntityKind.Job */,
         j.job_id,
         j.definition_id,
         j.tenant_id,

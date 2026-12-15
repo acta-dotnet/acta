@@ -32,14 +32,12 @@ public sealed class ExecutionFenceAlertsAndLocksSpec : ActaRuntimeTestBase<Confo
         using var currentAttempt = current;
         var dedupKey = Unique("fence-alert");
 
-        await AssertFencedOutAsync(old, () =>
-            old.Ctx.AlertAsync("stale", "stale msg", AlertSeverityCode.Warning, deduplicationKey: dedupKey)
-        );
+        await AssertFencedOutAsync(old, () => old.Ctx.AlertAsync("stale", "stale msg", AlertSeverity.Warning, deduplicationKey: dedupKey));
 
         var open = await Jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace), ct);
         Assert.Empty(open.Items);
 
-        var raised = await current.Ctx.AlertAsync("live", "live msg", AlertSeverityCode.Warning, deduplicationKey: dedupKey);
+        var raised = await current.Ctx.AlertAsync("live", "live msg", AlertSeverity.Warning, deduplicationKey: dedupKey);
         Assert.NotEqual(Guid.Empty, raised.Value);
         await AssertCompletionAcceptedAsync(current, ct);
     }
@@ -54,7 +52,7 @@ public sealed class ExecutionFenceAlertsAndLocksSpec : ActaRuntimeTestBase<Confo
         using var oldAttempt = old;
         using var currentAttempt = current;
         var dedupKey = Unique("fence-resolve");
-        var raised = await current.Ctx.AlertAsync("open", "msg", AlertSeverityCode.Warning, deduplicationKey: dedupKey);
+        var raised = await current.Ctx.AlertAsync("open", "msg", AlertSeverity.Warning, deduplicationKey: dedupKey);
 
         await AssertFencedOutAsync(old, () => old.Ctx.ResolveAlertAsync(dedupKey, "stale"));
 

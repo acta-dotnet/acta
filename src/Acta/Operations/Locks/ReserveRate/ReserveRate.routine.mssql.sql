@@ -58,7 +58,7 @@ BEGIN
         FROM {{schema}}.locks AS b WITH (UPDLOCK)
         WHERE
             b.namespace_id = @p_namespace_id
-            AND b.lock_kind_code = 30 /* LockKindCode.Rate */
+            AND b.lock_kind_code = 30 /* LockKind.Rate */
             AND b.lock_key = @p_lock_key
             AND b.slot = 0;
 
@@ -82,7 +82,7 @@ BEGIN
                 )
                 VALUES (
                     @p_namespace_id,
-                    30 /* LockKindCode.Rate */,
+                    30 /* LockKind.Rate */,
                     @p_lock_key,
                     0,
                     @p_job_id,
@@ -97,7 +97,7 @@ BEGIN
         FROM {{schema}}.locks AS t WITH (UPDLOCK)
         WHERE
             t.namespace_id = @p_namespace_id
-            AND t.lock_kind_code = 40 /* LockKindCode.Turn */
+            AND t.lock_kind_code = 40 /* LockKind.Turn */
             AND t.lock_key = @p_lock_key
             AND t.slot = @p_job_id;
 
@@ -140,7 +140,7 @@ BEGIN
                 next_start_at_utc = @next_start
             WHERE
                 namespace_id = @p_namespace_id
-                AND lock_kind_code = 30 /* LockKindCode.Rate */
+                AND lock_kind_code = 30 /* LockKind.Rate */
                 AND lock_key = @p_lock_key
                 AND slot = 0;
 
@@ -150,7 +150,7 @@ BEGIN
                     DELETE FROM {{schema}}.locks
                     WHERE
                         namespace_id = @p_namespace_id
-                        AND lock_kind_code = 40 /* LockKindCode.Turn */
+                        AND lock_kind_code = 40 /* LockKind.Turn */
                         AND lock_key = @p_lock_key
                         AND slot = @p_job_id;
 
@@ -167,7 +167,7 @@ BEGIN
                             hold_token = @p_hold_token
                         WHERE
                             namespace_id = @p_namespace_id
-                            AND lock_kind_code = 40 /* LockKindCode.Turn */
+                            AND lock_kind_code = 40 /* LockKind.Turn */
                             AND lock_key = @p_lock_key
                             AND slot = @p_job_id;
 
@@ -183,7 +183,7 @@ BEGIN
                             )
                             VALUES (
                                 @p_namespace_id,
-                                40 /* LockKindCode.Turn */,
+                                40 /* LockKind.Turn */,
                                 @p_lock_key,
                                 @p_job_id,
                                 @p_job_id,

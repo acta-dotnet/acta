@@ -44,9 +44,9 @@ internal sealed class RetentionJob(
 
     [Job(
         "sys.retention",
-        Priority = JobPriorityCode.Realtime,
-        EventRecording = EventRecordingCode.Failures,
-        AlertProfile = AlertProfileCode.Critical,
+        Priority = JobPriority.Realtime,
+        EventRecording = EventRecording.Failures,
+        AlertProfile = AlertProfile.Critical,
         Backoff = SystemJobs.Backoff
     )]
     [Schedule("default", "0 * * * *")]

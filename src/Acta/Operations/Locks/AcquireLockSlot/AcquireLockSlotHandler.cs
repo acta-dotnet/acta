@@ -31,10 +31,7 @@ internal sealed class AcquireLockSlotHandler(IDbSession session)
         );
         return rows switch
         {
-            [{ } slot] => new AcquireLockSlotResponse(
-                new LockToken(LockKindCode.Concurrency, command.Key, slot, holdToken),
-                LostRace: false
-            ),
+            [{ } slot] => new AcquireLockSlotResponse(new LockToken(LockKind.Concurrency, command.Key, slot, holdToken), LostRace: false),
             [null] => new AcquireLockSlotResponse(null, LostRace: true),
             _ => new AcquireLockSlotResponse(null, LostRace: false),
         };

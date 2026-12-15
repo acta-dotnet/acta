@@ -344,7 +344,7 @@ public class EntitySchemaTests
     public void StatusCode_Captures_EnumTypeName()
     {
         var c = ActaEntitySchema.For<JobStateEntity>().Column("job_status_code");
-        Assert.Equal("JobStatusCode", c.EnumTypeName);
+        Assert.Equal("JobStatus", c.EnumTypeName);
     }
 
     [Fact]

@@ -140,7 +140,7 @@ internal sealed partial class RuntimeJobContext(
         RejectJsonNull(payload, "Progress", nameof(value));
         EnsureInlineSize("progress", payload);
         return FencedAsync(() =>
-            CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKindCode.Progress, ProgressVariableName, payload, ct)
+            CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKind.Progress, ProgressVariableName, payload, ct)
         );
     }
 
@@ -154,7 +154,7 @@ internal sealed partial class RuntimeJobContext(
         }
 
         EnsureInlineSize($"variable '{name}'", payload);
-        return FencedAsync(() => CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, payload, ct));
+        return FencedAsync(() => CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKind.Variable, name, payload, ct));
     }
 
     private protected override Task SetVariableCoreAsync(string name, JobPayload payload, CancellationToken ct)
@@ -162,20 +162,20 @@ internal sealed partial class RuntimeJobContext(
         ValidatePayloadFormat(payload);
         RejectJsonNull(payload, "Variable payload", nameof(payload));
         EnsureInlineSize($"variable '{name}'", payload);
-        return FencedAsync(() => CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, payload, ct));
+        return FencedAsync(() => CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKind.Variable, name, payload, ct));
     }
 
     private protected override async Task<(bool Found, T? Value)> TryGetVariableCoreAsync<T>(string name, CancellationToken ct)
         where T : default
     {
-        var value = await CheckpointAccess.GetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, ct);
+        var value = await CheckpointAccess.GetAsync(executionStore, Fence, CheckpointKind.Variable, name, ct);
         return value is null ? (false, default) : (true, Deserialize<T>(value));
     }
 
     [DebuggerDisableUserUnhandledExceptions]
     private protected override async Task<T> GetOrSetVariableCoreAsync<T>(string name, Func<Task<T>> valueFactory, CancellationToken ct)
     {
-        var existing = await CheckpointAccess.GetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, ct);
+        var existing = await CheckpointAccess.GetAsync(executionStore, Fence, CheckpointKind.Variable, name, ct);
         if (existing is not null)
         {
             return Deserialize<T>(existing);
@@ -196,7 +196,7 @@ internal sealed partial class RuntimeJobContext(
         // The factory has returned, so its value is a fact, as a returned step body is: an attempt-level cancel
         // must not lose it, while a hard host stop still bounds shutdown. The fence still refuses a superseded attempt.
         var stored = await FencedAsync(() =>
-            CheckpointAccess.GetOrSetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, payload, HardStopToken)
+            CheckpointAccess.GetOrSetAsync(executionStore, Fence, CheckpointKind.Variable, name, payload, HardStopToken)
         );
         return Deserialize<T>(stored);
     }
@@ -216,7 +216,7 @@ internal sealed partial class RuntimeJobContext(
             CheckpointAccess.GetOrSetAsync(
                 executionStore,
                 Fence,
-                CheckpointKindCode.Variable,
+                CheckpointKind.Variable,
                 name,
                 JsonJobPayloadSerializer.Default.Serialize(nowUtc + timeout),
                 ct
@@ -231,10 +231,10 @@ internal sealed partial class RuntimeJobContext(
         clock ?? throw new InvalidOperationException("Bounded group waits need the Acta clock; this context was built without one.");
 
     private protected override Task<bool> ExistsVariableCoreAsync(string name, CancellationToken ct) =>
-        CheckpointAccess.ExistsAsync(executionStore, Fence, CheckpointKindCode.Variable, name, ct);
+        CheckpointAccess.ExistsAsync(executionStore, Fence, CheckpointKind.Variable, name, ct);
 
     private protected override Task<bool> DeleteVariableCoreAsync(string name, CancellationToken ct) =>
-        FencedAsync(() => CheckpointAccess.DeleteAsync(executionStore, Fence, CheckpointKindCode.Variable, name, ct));
+        FencedAsync(() => CheckpointAccess.DeleteAsync(executionStore, Fence, CheckpointKind.Variable, name, ct));
 
     /// <summary>
     /// True once a wait or sleep has told the handler to suspend: the job then waits on the checkpoint it armed. Only ever
@@ -302,9 +302,7 @@ internal sealed partial class RuntimeJobContext(
         CancellationToken ct
     )
     {
-        var kind = name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal)
-            ? CheckpointKindCode.Child
-            : CheckpointKindCode.Signal;
+        var kind = name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal) ? CheckpointKind.Child : CheckpointKind.Signal;
         var decision = await FencedAsync(() => signals.WaitJobSignalAsync(Fence, kind, name, timeoutSeconds, dueAtUtc, ct));
         if (decision.Outcome == WaitJobSignalOutcomeCode.SuspendPending)
         {
@@ -315,7 +313,7 @@ internal sealed partial class RuntimeJobContext(
             WaitJobSignalOutcomeCode.ContinueSet => new SignalCheckpointState(decision.ValueFormatId, decision.Value),
             // The host locks the checkpoint and finalizes the attempt Suspended (or Ready if a raise won the race).
             WaitJobSignalOutcomeCode.SuspendPending => throw Thrown(
-                kind == CheckpointKindCode.Child ? ChildPending(name) : new SignalSuspendSignal(name)
+                kind == CheckpointKind.Child ? ChildPending(name) : new SignalSuspendSignal(name)
             ),
             WaitJobSignalOutcomeCode.TimedOut => new SignalCheckpointState(0, null, TimedOut: true),
             _ => throw new InvalidOperationException(
@@ -389,8 +387,8 @@ internal sealed partial class RuntimeJobContext(
     }
 
     private protected override async Task<AlertRef> RaiseAlertCoreAsync(
-        AlertKindCode kindCode,
-        AlertSeverityCode severityCode,
+        AlertKind kindCode,
+        AlertSeverity severityCode,
         string title,
         string message,
         string? channelName,
@@ -492,7 +490,7 @@ internal static class CheckpointAccess
     public static Task SetAsync(
         ExecutionOperations store,
         ExecutionFence fence,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         JobPayload payload,
         CancellationToken ct
@@ -505,7 +503,7 @@ internal static class CheckpointAccess
     public static async Task<CheckpointValue?> GetAsync(
         ExecutionOperations store,
         ExecutionFence fence,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         CancellationToken ct
     )
@@ -517,7 +515,7 @@ internal static class CheckpointAccess
     public static async Task<CheckpointValue> GetOrSetAsync(
         ExecutionOperations store,
         ExecutionFence fence,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         JobPayload payload,
         CancellationToken ct
@@ -533,7 +531,7 @@ internal static class CheckpointAccess
     public static async Task<bool> ExistsAsync(
         ExecutionOperations store,
         ExecutionFence fence,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         CancellationToken ct
     ) => (await Run(store, AccessJobCheckpointAction.Exists, fence, kind, name, null, ct)).Found != 0;
@@ -541,7 +539,7 @@ internal static class CheckpointAccess
     public static async Task<bool> DeleteAsync(
         ExecutionOperations store,
         ExecutionFence fence,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         CancellationToken ct
     ) => (await Run(store, AccessJobCheckpointAction.Delete, fence, kind, name, null, ct)).Found != 0;
@@ -559,7 +557,7 @@ internal static class CheckpointAccess
         ExecutionOperations store,
         AccessJobCheckpointAction action,
         ExecutionFence fence,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         JobPayload? payload,
         CancellationToken ct

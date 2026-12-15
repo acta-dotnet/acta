@@ -18,7 +18,7 @@ public sealed class JobEnqueueOptionsBuilderTests
             .IdempotencyKey("invoice-1")
             .CorrelationKey("corr-1")
             .ConcurrencyKey("acct-7")
-            .Priority(JobPriorityCode.High)
+            .Priority(JobPriority.High)
             .NextRunAt(when)
             .Tag("team", "payments")
             .Build();
@@ -27,7 +27,7 @@ public sealed class JobEnqueueOptionsBuilderTests
         Assert.Equal("invoice-1", options.IdempotencyKey);
         Assert.Equal("corr-1", options.CorrelationKey);
         Assert.Equal("acct-7", options.ConcurrencyKey);
-        Assert.Equal(JobPriorityCode.High, options.Priority);
+        Assert.Equal(JobPriority.High, options.Priority);
         Assert.Equal(when.UtcDateTime, options.NextRunAtUtc);
         var tag = Assert.Single(options.Tags!);
         Assert.Equal("team", tag.Name);

@@ -33,7 +33,7 @@ public sealed class FluentReadSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var job = Assert.Single(jobs);
         Assert.Equal(idempotencyKey, job.IdempotencyKey);
         var runtime = await Db.From<JobStateEntity>().Where(r => r.Id == job.Id).SingleOrDefaultAsync(ct);
-        Assert.Equal(JobStatusCode.Ready, runtime!.Status);
+        Assert.Equal(JobStatus.Ready, runtime!.Status);
     }
 
     [Fact(DisplayName = "A compound predicate filters to the matching row")]
@@ -49,7 +49,7 @@ public sealed class FluentReadSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         var job = Assert.Single(jobs);
         var states = await Db.From<JobStateEntity>()
-            .Where(r => r.Id == job.Id && r.Status == JobStatusCode.Ready && r.ExecutionNumber == 0)
+            .Where(r => r.Id == job.Id && r.Status == JobStatus.Ready && r.ExecutionNumber == 0)
             .ToListAsync(ct);
         Assert.Single(states);
     }
@@ -72,7 +72,7 @@ public sealed class FluentReadSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var idempotencyKey = await EnqueueJob(ct);
 
         var job = await Db.From<JobEntity>().Where(j => j.IdempotencyKey == idempotencyKey).SingleOrDefaultAsync(ct);
-        var inflight = new List<JobStatusCode> { JobStatusCode.Ready, JobStatusCode.Executing };
+        var inflight = new List<JobStatus> { JobStatus.Ready, JobStatus.Executing };
         var rows = await Db.From<JobStateEntity>().Where(r => r.Id == job!.Id && inflight.Contains(r.Status)).ToListAsync(ct);
 
         Assert.Single(rows);

@@ -35,8 +35,8 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
         LineageRootJobRef: null,
         IdempotencyKey: "ck-1",
         CorrelationKey: "trace-1",
-        Status: JobStatusCode.Ready,
-        Priority: JobPriorityCode.Normal,
+        Status: JobStatus.Ready,
+        Priority: JobPriority.Normal,
         Lane: null,
         CreatedAtUtc: new DateTime(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc),
         ModifiedAtUtc: new DateTime(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc),
@@ -86,31 +86,29 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
             var items = Resolve(query.Job) == 42 ? StoredSteps : [];
             return Task.FromResult(new ListJobStepsResponse(items, null, false, 50, query.IncludeTotal ? items.Count : null));
         };
-        GetStatus = (job, _) => Task.FromResult<GetJobStatusResponse?>(Resolve(job) is not null ? new(JobStatusCode.Ready) : null);
+        GetStatus = (job, _) => Task.FromResult<GetJobStatusResponse?>(Resolve(job) is not null ? new(JobStatus.Ready) : null);
         Explain = static (job, _) => Task.FromResult<ExplainJobResponse?>(IsFound(job) ? Explanation() : null);
         GetLineageMap = static (job, _, _) => Task.FromResult<GetJobLineageMapResponse?>(IsFound(job) ? Lineage() : null);
         Enqueue = (request, _) => Task.FromResult(Insert(request));
         EnqueueJobs = (requests, _) => Task.FromResult(new EnqueueJobsResponse([.. requests.Select(Insert)]));
         Pause = (job, reason, actor, version, _) =>
-            Control("pause", job, reason, actor, version, JobStatusCode.Paused, static (i, a, s, v) => new PauseJobResponse(i, a, s, v));
+            Control("pause", job, reason, actor, version, JobStatus.Paused, static (i, a, s, v) => new PauseJobResponse(i, a, s, v));
         Resume = (job, reason, actor, version, _) =>
-            Control("resume", job, reason, actor, version, JobStatusCode.Ready, static (i, a, s, v) => new ResumeJobResponse(i, a, s, v));
+            Control("resume", job, reason, actor, version, JobStatus.Ready, static (i, a, s, v) => new ResumeJobResponse(i, a, s, v));
         Restart = (job, reason, actor, version, _) =>
-            Control("restart", job, reason, actor, version, JobStatusCode.Ready, static (i, a, s, v) => new RestartJobResponse(i, a, s, v));
+            Control("restart", job, reason, actor, version, JobStatus.Ready, static (i, a, s, v) => new RestartJobResponse(i, a, s, v));
         Cancel = (job, reason, actor, version, _) =>
-            Control("cancel", job, reason, actor, version, JobStatusCode.Cancelled, static (i, a, s, v) =>
-                new CancelJobResponse(i, a, s, v)
-            );
+            Control("cancel", job, reason, actor, version, JobStatus.Cancelled, static (i, a, s, v) => new CancelJobResponse(i, a, s, v));
         Reschedule = (job, nextRunAtUtc, reason, actor, version, _) =>
         {
             RescheduleCalls.Add((job.JobRef, nextRunAtUtc, reason, actor, version));
-            var (jobId, action, status, current) = ResultFor(job, version, JobStatusCode.Ready);
+            var (jobId, action, status, current) = ResultFor(job, version, JobStatus.Ready);
             return Task.FromResult(new RescheduleJobResponse(jobId, action, status, current));
         };
         Reprioritize = (job, priority, reason, actor, version, _) =>
         {
             ReprioritizeCalls.Add((job.JobRef, priority, reason, actor, version));
-            var (jobId, action, status, current) = ResultFor(job, version, JobStatusCode.Ready);
+            var (jobId, action, status, current) = ResultFor(job, version, JobStatus.Ready);
             return Task.FromResult(new ReprioritizeJobResponse(jobId, action, status, current));
         };
         UpdateInput = (job, input, _, actor, _) =>
@@ -122,17 +120,17 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
         RaiseSignal = (job, name, value, actor, _) =>
         {
             SignalCalls.Add((job.JobRef, name, value.Format.Id, value.IsNone ? null : value.Data.ToArray(), actor));
-            var (jobId, action, status, _) = ResultFor(job, applied: JobStatusCode.Ready);
+            var (jobId, action, status, _) = ResultFor(job, applied: JobStatus.Ready);
             return Task.FromResult(new RaiseJobSignalResponse(jobId, action, status));
         };
         ClearSignal = (job, name, actor, _) =>
         {
             ClearSignalCalls.Add((job.JobRef, name, actor));
-            var (jobId, action, status, _) = ResultFor(job, applied: JobStatusCode.Succeeded);
+            var (jobId, action, status, _) = ResultFor(job, applied: JobStatus.Succeeded);
             // A clear refuses only a live job.
             return Task.FromResult(
                 action == ControlAction.Rejected
-                    ? new ClearJobSignalResponse(jobId, action, JobStatusCode.Ready, "job-not-finished")
+                    ? new ClearJobSignalResponse(jobId, action, JobStatus.Ready, "job-not-finished")
                     : new ClearJobSignalResponse(jobId, action, status)
             );
         };
@@ -148,7 +146,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
     public IReadOnlyList<ListJobCheckpointsItem> StoredCheckpoints { get; set; } = [];
 
     /// <summary>The values the found job's checkpoints hold, by kind and name; the list states each by format and size.</summary>
-    public Dictionary<(CheckpointKindCode Kind, string Name), JobPayload> StoredCheckpointValues { get; } = [];
+    public Dictionary<(CheckpointKind Kind, string Name), JobPayload> StoredCheckpointValues { get; } = [];
 
     public IReadOnlyList<ListJobStepsItem> StoredSteps { get; set; } = [];
 
@@ -157,13 +155,8 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
     public List<(JobRef JobRef, DateTime? NextRunAtUtc, string? Reason, string? Actor, long? ExpectedVersion)> RescheduleCalls { get; } =
     [];
 
-    public List<(
-        JobRef JobRef,
-        JobPriorityCode Priority,
-        string? Reason,
-        string? Actor,
-        long? ExpectedVersion
-    )> ReprioritizeCalls { get; } = [];
+    public List<(JobRef JobRef, JobPriority Priority, string? Reason, string? Actor, long? ExpectedVersion)> ReprioritizeCalls { get; } =
+    [];
 
     /// <summary>Signal raises with the delivered format and bytes; null bytes is a presence-only signal.</summary>
     public List<(JobRef JobRef, string Name, byte FormatId, byte[]? Value, string? Actor)> SignalCalls { get; } = [];
@@ -215,13 +208,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     public Func<ListJobCheckpointsQuery, CancellationToken, Task<ListJobCheckpointsResponse>> ListCheckpoints { get; set; }
 
-    public Func<
-        JobLookup,
-        CheckpointKindCode,
-        string,
-        CancellationToken,
-        Task<GetJobCheckpointValueResponse?>
-    > GetCheckpointValue { get; set; }
+    public Func<JobLookup, CheckpointKind, string, CancellationToken, Task<GetJobCheckpointValueResponse?>> GetCheckpointValue { get; set; }
 
     public Func<ListJobStepsQuery, CancellationToken, Task<ListJobStepsResponse>> ListSteps { get; set; }
 
@@ -247,7 +234,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     public Func<
         JobLookup,
-        JobPriorityCode,
+        JobPriority,
         string?,
         string?,
         long?,
@@ -301,7 +288,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     Task<GetJobCheckpointValueResponse?> IJobs.GetCheckpointValueAsync(
         JobLookup job,
-        CheckpointKindCode kind,
+        CheckpointKind kind,
         string name,
         CancellationToken ct
     ) => GetCheckpointValue(job, kind, name, ct);
@@ -342,7 +329,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     Task<ReprioritizeJobResponse> IJobs.ReprioritizeAsync(
         JobLookup job,
-        JobPriorityCode priority,
+        JobPriority priority,
         string? reasonMessage,
         long? expectedVersion,
         CancellationToken ct
@@ -507,11 +494,11 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
     private UpdateJobInputResponse Update(JobLookup job, JobPayload input)
     {
         InputUpdateCalls.Add(input);
-        var (jobId, action, status, version) = ResultFor(job, applied: JobStatusCode.Ready);
+        var (jobId, action, status, version) = ResultFor(job, applied: JobStatus.Ready);
         // The store refuses a job with no input, which has nothing to replace, and answers where the job stands.
         if (action == ControlAction.Applied && StoredInput is null)
         {
-            return new UpdateJobInputResponse(jobId, ControlAction.Rejected, JobStatusCode.Ready, CurrentJobVersion);
+            return new UpdateJobInputResponse(jobId, ControlAction.Rejected, JobStatus.Ready, CurrentJobVersion);
         }
 
         if (action == ControlAction.Applied)
@@ -528,8 +515,8 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
         string? reason,
         string? actor,
         long? expectedVersion,
-        JobStatusCode applied,
-        Func<long, ControlAction, JobStatusCode?, long?, T> respond
+        JobStatus applied,
+        Func<long, ControlAction, JobStatus?, long?, T> respond
     )
     {
         ControlCalls.Add((verb, job.JobRef, reason, actor, expectedVersion));
@@ -538,15 +525,15 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
     }
 
     // An applied verb answers the status it leaves the found job in, and the next version where the verb carries one.
-    private static (long JobId, ControlAction Action, JobStatusCode? Status, long? Version) ResultFor(
+    private static (long JobId, ControlAction Action, JobStatus? Status, long? Version) ResultFor(
         JobLookup job,
         long? expectedVersion = null,
-        JobStatusCode? applied = JobStatusCode.Ready
+        JobStatus? applied = JobStatus.Ready
     ) =>
         job.JobRef == MissingJobRef ? (0, ControlAction.NotFound, null, null)
         : expectedVersion is { } expected && expected != CurrentJobVersion
-            ? (42, ControlAction.VersionConflict, JobStatusCode.Paused, CurrentJobVersion)
-        : job.JobRef == RejectedJobRef || job.JobId == 43 ? (43, ControlAction.Rejected, JobStatusCode.Succeeded, CurrentJobVersion)
+            ? (42, ControlAction.VersionConflict, JobStatus.Paused, CurrentJobVersion)
+        : job.JobRef == RejectedJobRef || job.JobId == 43 ? (43, ControlAction.Rejected, JobStatus.Succeeded, CurrentJobVersion)
         : (42, ControlAction.Applied, applied, CurrentJobVersion + 1);
 
     // The snapshot states the stored input and result by format and size, as the store's does.
@@ -554,7 +541,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
         new(
             JobId: jobId,
             JobRef: jobId == 42 ? FoundJobRef : EnqueuedRef(jobId),
-            Kind: JobKindCode.Ordinary,
+            Kind: JobKind.Ordinary,
             LineageRootJobId: null,
             LineageRootJobRef: null,
             ParentJobId: null,
@@ -566,8 +553,8 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
             DefinitionId: 5,
             TenantId: null,
             TenantName: null,
-            Status: JobStatusCode.Ready,
-            Priority: JobPriorityCode.Normal,
+            Status: JobStatus.Ready,
+            Priority: JobPriority.Normal,
             Lane: null,
             BlockedBehindJobId: null,
             BlockedBehindJobRef: null,
@@ -594,8 +581,8 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
             JobRef: FoundJobRef,
             JobNamespace: "billing",
             JobName: "send-invoice",
-            Status: JobStatusCode.Ready,
-            StatusMeaning: JobStatusCode.Ready.Description,
+            Status: JobStatus.Ready,
+            StatusMeaning: JobStatus.Ready.Description,
             Headline: "Ready and eligible for claim, waiting for a worker to pick it up.",
             ActiveWait: null,
             Lease: null,
@@ -615,7 +602,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
                 JobRef: FoundJobRef,
                 JobNamespace: "billing",
                 JobName: "send-invoice",
-                Status: JobStatusCode.Ready,
+                Status: JobStatus.Ready,
                 ParentJobId: null,
                 ParentJobRef: null,
                 LineageRootJobId: null,
@@ -632,7 +619,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
                     JobId: 7,
                     JobRef: ChildJobRef,
                     JobName: "render-pdf",
-                    Status: JobStatusCode.Executing,
+                    Status: JobStatus.Executing,
                     CreatedAtUtc: new DateTime(2026, 6, 12, 6, 1, 0, DateTimeKind.Utc),
                     ModifiedAtUtc: new DateTime(2026, 6, 12, 6, 1, 0, DateTimeKind.Utc)
                 ),

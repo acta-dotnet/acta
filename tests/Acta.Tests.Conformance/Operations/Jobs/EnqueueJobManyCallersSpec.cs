@@ -82,7 +82,7 @@ public sealed class EnqueueJobManyCallersSpec : ActaRuntimeTestBase<ConformanceF
             var job = await ReadJobAsync(handles[caller].JobId, ct);
             Assert.Equal(keys[caller], job.CorrelationKey);
             Assert.Equal(handles[caller].JobRef.Value, job.JobRef);
-            Assert.Equal(JobStatusCode.Ready, job.Status);
+            Assert.Equal(JobStatus.Ready, job.Status);
         }
     }
 }

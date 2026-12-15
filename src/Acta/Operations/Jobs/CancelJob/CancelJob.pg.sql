@@ -20,8 +20,8 @@ WITH cancel_job_lock AS (
         r.leased_by_worker_id AS worker_id,
         (@p_expected_version IS NULL OR r.version = @p_expected_version)
         AND r.job_status_code IN (
-            40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */,
-            15 /* JobStatusCode.Blocked */, 50 /* JobStatusCode.Executing */
+            40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */,
+            15 /* JobStatus.Blocked */, 50 /* JobStatus.Executing */
         ) AS applied
     FROM {{schema}}.jobs_state r
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id
@@ -48,14 +48,14 @@ FROM set_config('acta.cancel_job_refusal', CASE
         FROM {{schema}}.jobs_state fr
         WHERE
             fr.job_id = @p_fence_job_id
-            AND fr.job_status_code = 50 /* JobStatusCode.Executing */
+            AND fr.job_status_code = 50 /* JobStatus.Executing */
             AND fr.execution_number = @p_fence_execution_number
             AND fr.leased_by_worker_id = @p_fence_worker_id
     ) THEN 'fenced'
     WHEN @p_walk_root_job_id IS NOT NULL AND NOT EXISTS (
         SELECT 1
         FROM {{schema}}.jobs_state wr
-        WHERE wr.job_id = @p_walk_root_job_id AND wr.job_status_code = 220 /* JobStatusCode.Cancelled */
+        WHERE wr.job_id = @p_walk_root_job_id AND wr.job_status_code = 220 /* JobStatus.Cancelled */
     ) THEN 'walk-ended'
     ELSE ''
 END, true);
@@ -73,7 +73,7 @@ $$;
 
 UPDATE {{schema}}.jobs_state AS r
 SET
-    job_status_code = 220 /* JobStatusCode.Cancelled */,
+    job_status_code = 220 /* JobStatus.Cancelled */,
     next_run_at_utc = NULL,
     leased_by_worker_id = NULL,
     lease_expires_at_utc = NULL,
@@ -91,7 +91,7 @@ WHERE r.job_id = @p_job_id AND s.applied;
 WITH settled AS (
     UPDATE {{schema}}.checkpoints cp
     SET
-        checkpoint_status_code = 220 /* CheckpointStatusCode.Cancelled */,
+        checkpoint_status_code = 220 /* CheckpointStatus.Cancelled */,
         execution_number = NULL,
         modified_at_utc = now(),
         version = cp.version + 1
@@ -99,20 +99,20 @@ WITH settled AS (
     WHERE
         s.applied
         AND cp.job_id = @p_job_id
-        AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+        AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
         AND cp.checkpoint_name = 'sys.firing'
-        AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+        AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     RETURNING cp.job_id
 )
 UPDATE {{schema}}.schedules_state st
 SET
     outstanding_count = st.outstanding_count - 1,
     next_evaluation_at_utc = CASE
-        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN now()
+        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN now()
         ELSE st.next_evaluation_at_utc
     END,
     evaluation_status_code = CASE
-        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
+        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
         ELSE st.evaluation_status_code
     END,
     modified_at_utc = now(),
@@ -127,7 +127,7 @@ WHERE st.schedule_id = j.schedule_id;
 WITH promoted AS (
     UPDATE {{schema}}.jobs_state pr
     SET
-        job_status_code = 10 /* JobStatusCode.Ready */,
+        job_status_code = 10 /* JobStatus.Ready */,
         next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
         modified_at_utc = now(),
         version = pr.version + 1
@@ -135,7 +135,7 @@ WITH promoted AS (
     WHERE
         s.applied
         AND s.lane_id IS NOT NULL
-        AND pr.job_status_code = 15 /* JobStatusCode.Blocked */
+        AND pr.job_status_code = 15 /* JobStatus.Blocked */
         AND pr.job_id = (
             SELECT m.job_id
             FROM {{schema}}.jobs_state m
@@ -143,8 +143,8 @@ WITH promoted AS (
                 m.lane_id = s.lane_id
                 AND m.lane_id IS NOT NULL
                 AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                    30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                 )
             ORDER BY m.lane_position
             LIMIT 1
@@ -156,8 +156,8 @@ WITH promoted AS (
                 o.lane_id = s.lane_id
                 AND o.lane_id IS NOT NULL
                 AND o.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                    50 /* JobStatusCode.Executing */
+                    10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                    50 /* JobStatus.Executing */
                 )
         )
     RETURNING pr.job_id
@@ -179,7 +179,7 @@ INSERT INTO {{schema}}.events (
 SELECT
     12 /* EventCode.JobExecutionYielded */, now(), j.namespace_id,
     s.worker_id,
-    4 /* EntityCode.Job */, @p_job_id,
+    4 /* EntityKind.Job */, @p_job_id,
     j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     s.execution_number,
     @p_actor, 1 /* JobPayloadFormat.Json */,
@@ -192,8 +192,8 @@ FROM json_to_recordset(current_setting('acta.cancel_job_decision')::json) AS s (
 JOIN {{schema}}.jobs j ON j.job_id = @p_job_id
 WHERE
     s.applied
-    AND j.event_recording_code = 20 /* EventRecordingCode.Audit */
-    AND s.from_status = 50 /* JobStatusCode.Executing */;
+    AND j.event_recording_code = 20 /* EventRecording.Audit */
+    AND s.from_status = 50 /* JobStatus.Executing */;
 
 -- A caller's own cancel is recorded at every level; one an ancestor's cancel or attempt cascades, only at Audit.
 INSERT INTO {{schema}}.events (
@@ -205,7 +205,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     8 /* EventCode.JobCancelled */, now(), j.namespace_id,
-    4 /* EntityCode.Job */, @p_job_id,
+    4 /* EntityKind.Job */, @p_job_id,
     j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
@@ -213,18 +213,18 @@ FROM json_to_recordset(current_setting('acta.cancel_job_decision')::json) AS s (
 JOIN {{schema}}.jobs j ON j.job_id = @p_job_id
 WHERE
     s.applied
-    AND (j.event_recording_code = 20 /* EventRecordingCode.Audit */ OR (@p_fence_job_id IS NULL AND @p_walk_root_job_id IS NULL));
+    AND (j.event_recording_code = 20 /* EventRecording.Audit */ OR (@p_fence_job_id IS NULL AND @p_walk_root_job_id IS NULL));
 
 SELECT
     CASE
         WHEN s.from_status IS NULL THEN 2 /* ControlAction.NotFound */
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN 5 /* ControlAction.VersionConflict */
         -- A cancel of a job already cancelled changes nothing, as a repeat raise does not.
-        WHEN s.from_status = 220 /* JobStatusCode.Cancelled */ THEN 6 /* ControlAction.AlreadyInState */
+        WHEN s.from_status = 220 /* JobStatus.Cancelled */ THEN 6 /* ControlAction.AlreadyInState */
         WHEN NOT s.applied THEN 3 /* ControlAction.Rejected */
         ELSE 1 /* ControlAction.Applied */
     END::SMALLINT AS action,
-    CASE WHEN s.applied THEN 220 /* JobStatusCode.Cancelled */ ELSE s.from_status END::SMALLINT AS status,
+    CASE WHEN s.applied THEN 220 /* JobStatus.Cancelled */ ELSE s.from_status END::SMALLINT AS status,
     j.parent_job_id,
     j.job_ref,
     CASE WHEN s.applied THEN s.from_version + 1 ELSE s.from_version END AS version,

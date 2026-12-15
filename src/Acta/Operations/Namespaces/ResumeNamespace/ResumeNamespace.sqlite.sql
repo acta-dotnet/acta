@@ -19,30 +19,30 @@ SELECT
     28 /* EventCode.NamespaceResumed */,
     {{now}},
     s.namespace_id,
-    5 /* EntityCode.Namespace */,
+    5 /* EntityKind.Namespace */,
     s.namespace_id,
     @p_event_message,
     @p_actor,
     @p_details_format_id,
     @p_details
 FROM temp._resume_namespace s
-WHERE s.from_status <> 10 /* NamespaceStatusCode.Active */;
+WHERE s.from_status <> 10 /* NamespaceStatus.Active */;
 
 UPDATE {{schema}}.namespaces
-SET namespace_status_code = 10 /* NamespaceStatusCode.Active */, modified_at_utc = {{now}}, version = version + 1
+SET namespace_status_code = 10 /* NamespaceStatus.Active */, modified_at_utc = {{now}}, version = version + 1
 WHERE
     namespace_name = @p_namespace_name
-    AND namespace_status_code <> 10 /* NamespaceStatusCode.Active */;
+    AND namespace_status_code <> 10 /* NamespaceStatus.Active */;
 
 SELECT
     CASE
         WHEN s.namespace_id IS NULL THEN 2 /* ControlAction.NotFound */
-        WHEN s.from_status = 10 /* NamespaceStatusCode.Active */ THEN 6 /* ControlAction.AlreadyInState */
+        WHEN s.from_status = 10 /* NamespaceStatus.Active */ THEN 6 /* ControlAction.AlreadyInState */
         ELSE 1 /* ControlAction.Applied */
     END AS action,
     CASE
         WHEN s.namespace_id IS NULL THEN NULL
-        WHEN s.from_status = 10 /* NamespaceStatusCode.Active */ THEN s.from_version
+        WHEN s.from_status = 10 /* NamespaceStatus.Active */ THEN s.from_version
         ELSE s.from_version + 1
     END AS version
 FROM (SELECT 1) one

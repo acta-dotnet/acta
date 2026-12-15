@@ -26,10 +26,10 @@ public sealed class GetAlertResponse
     public JobRef? JobRef { get; init; }
 
     /// <summary>The alert's severity.</summary>
-    public AlertSeverityCode Severity { get; init; }
+    public AlertSeverity Severity { get; init; }
 
     /// <summary>What raised the alert.</summary>
-    public AlertKindCode Kind { get; init; }
+    public AlertKind Kind { get; init; }
 
     /// <summary>The alert's short title.</summary>
     public string Title { get; init; }
@@ -47,7 +47,7 @@ public sealed class GetAlertResponse
     public DateTime? ResolvedAtUtc { get; init; }
 
     /// <summary>Where delivery of the alert to its channel stands.</summary>
-    public AlertDeliveryStatusCode DeliveryStatus { get; init; }
+    public AlertDeliveryStatus DeliveryStatus { get; init; }
 
     /// <summary>How many delivery attempts have failed so far.</summary>
     public int RetryCount { get; init; }
@@ -70,14 +70,14 @@ public sealed class GetAlertResponse
         string JobNamespace,
         long? JobId,
         JobRef? JobRef,
-        AlertSeverityCode Severity,
-        AlertKindCode Kind,
+        AlertSeverity Severity,
+        AlertKind Kind,
         string Title,
         string Message,
         string ChannelName,
         int OccurrenceCount,
         DateTime? ResolvedAtUtc,
-        AlertDeliveryStatusCode DeliveryStatus,
+        AlertDeliveryStatus DeliveryStatus,
         int RetryCount,
         DateTime? RetryAfterUtc,
         DateTime CreatedAtUtc,

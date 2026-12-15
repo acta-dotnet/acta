@@ -36,7 +36,7 @@ public sealed class SlotOperatorRulesSpec : ActaRuntimeTestBase<ConformanceFixtu
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
         var restarted = await Jobs.RestartAsync(JobLookup.ById(slotId), ct: ct);
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Idle), (restarted.Action, restarted.Status));
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal((ControlAction.Applied, JobStatus.Idle), (restarted.Action, restarted.Status));
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
     }
 }

@@ -29,16 +29,16 @@ public sealed class SlotFiringRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         var triggered = await BehindSettlementAsync(
             slotId,
-            JobStatusCode.Idle,
-            CheckpointStatusCode.Succeeded,
+            JobStatus.Idle,
+            CheckpointStatus.Succeeded,
             "trigger_schedule",
             () => Jobs.Schedules.TriggerAsync(lookup, ct: ct),
             ct
         );
 
         Assert.Equal(ControlAction.Applied, triggered.Action);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Pending, await FiringStatusAsync(slotId, ct));
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Pending, await FiringStatusAsync(slotId, ct));
     }
 
     [Fact(
@@ -53,15 +53,15 @@ public sealed class SlotFiringRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         // As a retire of the slot's definition does: the firing cancelled, the slot left Paused.
         var resumed = await BehindSettlementAsync(
             slotId,
-            JobStatusCode.Paused,
-            CheckpointStatusCode.Cancelled,
+            JobStatus.Paused,
+            CheckpointStatus.Cancelled,
             "resume_job",
             () => Jobs.ResumeAsync(JobLookup.ById(slotId), ct: ct),
             ct
         );
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Idle), (resumed.Action, resumed.Status));
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal((ControlAction.Applied, JobStatus.Idle), (resumed.Action, resumed.Status));
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     [Fact(DisplayName = "A reschedule that waited on the completion settling its slot reads the firing settled and writes a manual firing")]
@@ -72,15 +72,15 @@ public sealed class SlotFiringRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         var rescheduled = await BehindSettlementAsync(
             slotId,
-            JobStatusCode.Idle,
-            CheckpointStatusCode.Succeeded,
+            JobStatus.Idle,
+            CheckpointStatus.Succeeded,
             "reschedule_job",
             () => Jobs.RescheduleAsync(JobLookup.ById(slotId), ct: ct),
             ct
         );
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Ready), (rescheduled.Action, rescheduled.Status));
-        Assert.Equal(CheckpointStatusCode.Pending, await FiringStatusAsync(slotId, ct));
+        Assert.Equal((ControlAction.Applied, JobStatus.Ready), (rescheduled.Action, rescheduled.Status));
+        Assert.Equal(CheckpointStatus.Pending, await FiringStatusAsync(slotId, ct));
     }
 
     [Fact(DisplayName = "A restart that waited on the completion settling its slot reads the firing settled and restarts the slot Idle")]
@@ -91,15 +91,15 @@ public sealed class SlotFiringRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         var restarted = await BehindSettlementAsync(
             slotId,
-            JobStatusCode.Idle,
-            CheckpointStatusCode.Succeeded,
+            JobStatus.Idle,
+            CheckpointStatus.Succeeded,
             "restart_job",
             () => Jobs.RestartAsync(JobLookup.ById(slotId), ct: ct),
             ct
         );
 
-        Assert.Equal((ControlAction.Applied, JobStatusCode.Idle), (restarted.Action, restarted.Status));
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal((ControlAction.Applied, JobStatus.Idle), (restarted.Action, restarted.Status));
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     /// <summary>The slot mid-firing: Ready, with the manual firing a reschedule to now admits Pending.</summary>
@@ -121,8 +121,8 @@ public sealed class SlotFiringRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
     /// </summary>
     private async Task<T> BehindSettlementAsync<T>(
         long slotId,
-        JobStatusCode slot,
-        CheckpointStatusCode firing,
+        JobStatus slot,
+        CheckpointStatus firing,
         string batch,
         Func<Task<T>> act,
         CancellationToken ct
@@ -135,9 +135,9 @@ public sealed class SlotFiringRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
             cmd.Transaction = holder;
             cmd.CommandText =
                 $"UPDATE {Db.Qualify("jobs_state")} SET job_status_code = {(int)slot}, "
-                + $"next_run_at_utc = {(slot == JobStatusCode.Idle ? "NULL" : "next_run_at_utc")}, version = version + 1 WHERE job_id = {slotId}; "
+                + $"next_run_at_utc = {(slot == JobStatus.Idle ? "NULL" : "next_run_at_utc")}, version = version + 1 WHERE job_id = {slotId}; "
                 + $"UPDATE {Db.Qualify("checkpoints")} SET checkpoint_status_code = {(int)firing} "
-                + $"WHERE job_id = {slotId} AND checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */";
+                + $"WHERE job_id = {slotId} AND checkpoint_kind_code = 60 /* CheckpointKind.Firing */";
             Assert.Equal(2, await cmd.ExecuteNonQueryAsync(ct));
         }
 
@@ -149,8 +149,8 @@ public sealed class SlotFiringRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         return await acting.WaitAsync(SpecWaits.Gate, ct);
     }
 
-    private async Task<CheckpointStatusCode?> FiringStatusAsync(long slotId, CancellationToken ct) =>
+    private async Task<CheckpointStatus?> FiringStatusAsync(long slotId, CancellationToken ct) =>
         Assert
-            .Single(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing).ToListAsync(ct))
+            .Single(await Db.From<CheckpointEntity>().Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing).ToListAsync(ct))
             .Status;
 }

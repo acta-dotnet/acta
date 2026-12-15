@@ -115,14 +115,14 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
             AlertRef = Acta.AlertRef.New().Value,
             JobId = jobId,
             JobRef = jobRef,
-            SeverityCode = AlertSeverityCode.Info,
-            Kind = AlertKindCode.FirstFailure,
+            SeverityCode = AlertSeverity.Info,
+            Kind = AlertKind.FirstFailure,
             Title = "schema-hardening check",
             AlertMessage = "schema-hardening check",
             ChannelName = "default",
             DeduplicationKey = deduplicationKey,
             OccurrenceCount = occurrenceCount,
-            DeliveryStatusCode = AlertDeliveryStatusCode.Pending,
+            DeliveryStatusCode = AlertDeliveryStatus.Pending,
         };
 
     [Fact(DisplayName = "ck_jobs_state_counters rejects an UPDATE to a negative failure_count")]
@@ -149,7 +149,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var enq = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))), ct);
 
-        Task<int> SetLeasedAsync(JobStatusCode status) =>
+        Task<int> SetLeasedAsync(JobStatus status) =>
             Db.ExecuteRawAsync(
                 "UPDATE {schema}.jobs_state SET job_status_code = @p_status, leased_by_worker_id = @p_worker, lease_expires_at_utc = @p_expires "
                     + "WHERE job_id = @p_job_id",
@@ -160,7 +160,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
                 ("@p_job_id", enq.JobId)
             );
 
-        Task<int> SetUnleasedAsync(JobStatusCode status) =>
+        Task<int> SetUnleasedAsync(JobStatus status) =>
             Db.ExecuteRawAsync(
                 "UPDATE {schema}.jobs_state SET job_status_code = @p_status, leased_by_worker_id = NULL, lease_expires_at_utc = NULL "
                     + "WHERE job_id = @p_job_id",
@@ -170,12 +170,12 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
             );
 
         // The shape every claim writes: the in-flight status and the whole lease in one statement.
-        Assert.Equal(1, await SetLeasedAsync(JobStatusCode.Executing));
+        Assert.Equal(1, await SetLeasedAsync(JobStatus.Executing));
 
         // Releasing the lease on the way out of flight is the control for the two rejections below.
-        Assert.Equal(1, await SetUnleasedAsync(JobStatusCode.Ready));
+        Assert.Equal(1, await SetUnleasedAsync(JobStatus.Ready));
 
-        await Assert.ThrowsAnyAsync<DbException>(() => SetUnleasedAsync(JobStatusCode.Executing));
+        await Assert.ThrowsAnyAsync<DbException>(() => SetUnleasedAsync(JobStatus.Executing));
 
         // An untyped NULL parameter binds as text on SQL Server, so a missing result is written as a literal.
         Task<int> SetResultAsync(byte formatId, byte[]? result) =>
@@ -199,9 +199,9 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(1, await SetResultAsync(JobPayloadFormat.Bytes.Id, [1, 2, 3]));
         await Assert.ThrowsAnyAsync<DbException>(() => SetResultAsync(JobPayloadFormat.Bytes.Id, null));
         await Assert.ThrowsAnyAsync<DbException>(() => SetResultAsync(JobPayloadFormat.None.Id, [1, 2, 3]));
-        await Assert.ThrowsAnyAsync<DbException>(() => SetLeasedAsync(JobStatusCode.Executing));
+        await Assert.ThrowsAnyAsync<DbException>(() => SetLeasedAsync(JobStatus.Executing));
         Assert.Equal(1, await SetResultAsync(JobPayloadFormat.None.Id, null));
-        Assert.Equal(1, await SetLeasedAsync(JobStatusCode.Executing));
+        Assert.Equal(1, await SetLeasedAsync(JobStatus.Executing));
 
         // ck_jobs_state_ready_due is the same shape of rule on the other hot column: a Ready row is due
         // at a known instant, so the claim can walk ix_jobs_state_claim_ready instead of sorting.
@@ -209,7 +209,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         var nsId = await seeder.SeedJobNamespaceAsync(Unique("ready-due"), ct: ct);
         var defId = await seeder.SeedJobDefinitionAsync(nsId, Unique("ready-due-def"), ct: ct);
 
-        async Task<long> InsertRuntimeAsync(JobStatusCode status, DateTime? nextRunAtUtc)
+        async Task<long> InsertRuntimeAsync(JobStatus status, DateTime? nextRunAtUtc)
         {
             var (jobId, _) = await seeder.SeedJobAsync(nsId, defId, ct: ct);
             return await Db.From<JobStateEntity>()
@@ -219,7 +219,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
                         Id = jobId,
                         NamespaceId = nsId,
                         Status = status,
-                        Priority = JobPriorityCode.Normal,
+                        Priority = JobPriority.Normal,
                         NextRunAtUtc = nextRunAtUtc,
                     },
                     ct
@@ -228,10 +228,10 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
 
         // The two shapes the write paths produce: Ready on a known instant, and a Suspended row parked
         // on an unbounded wait. They are the control for the rejections below.
-        var readyId = await InsertRuntimeAsync(JobStatusCode.Ready, DateTime.UtcNow.AddMinutes(5));
-        var suspendedId = await InsertRuntimeAsync(JobStatusCode.Suspended, null);
+        var readyId = await InsertRuntimeAsync(JobStatus.Ready, DateTime.UtcNow.AddMinutes(5));
+        var suspendedId = await InsertRuntimeAsync(JobStatus.Suspended, null);
 
-        await Assert.ThrowsAnyAsync<DbException>(() => InsertRuntimeAsync(JobStatusCode.Ready, null));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertRuntimeAsync(JobStatus.Ready, null));
 
         // A live row reaches the bad shape by UPDATE, which is how the sleep timer could null the
         // instant under a worker whose lease had already been reclaimed.
@@ -241,7 +241,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         await Assert.ThrowsAnyAsync<DbException>(() =>
             Db.From<JobStateEntity>()
                 .Where(r => r.Id == suspendedId)
-                .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatusCode.Ready }, ct)
+                .UpdateOnlyAsync(() => new JobStateEntity { Status = JobStatus.Ready }, ct)
         );
     }
 
@@ -277,17 +277,17 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
 
         // No value-list CHECK: a newer build adds a code value without a table change.
         Assert.Equal(1, await SetStatusAsync(Unassigned));
-        Assert.Equal(1, await SetStatusAsync((byte)JobStatusCode.Ready));
+        Assert.Equal(1, await SetStatusAsync((byte)JobStatus.Ready));
 
         // A newer build's kind, in either shape, and a newer build's status on each stateful arm.
         Assert.Equal(1, await InsertCheckpointAsync("unassigned-kind-stateless", Unassigned, null, due: false));
         Assert.Equal(1, await InsertCheckpointAsync("unassigned-kind-stateful", Unassigned, Unassigned, due: true));
-        Assert.Equal(1, await InsertCheckpointAsync("unassigned-signal-status", (byte)CheckpointKindCode.Signal, Unassigned, due: false));
-        Assert.Equal(1, await InsertCheckpointAsync("unassigned-timer-status", (byte)CheckpointKindCode.Timer, Unassigned, due: true));
+        Assert.Equal(1, await InsertCheckpointAsync("unassigned-signal-status", (byte)CheckpointKind.Signal, Unassigned, due: false));
+        Assert.Equal(1, await InsertCheckpointAsync("unassigned-timer-status", (byte)CheckpointKind.Timer, Unassigned, due: true));
 
         // A known kind keeps its shape whatever its status: a timer with no due instant is still refused.
         await Assert.ThrowsAnyAsync<DbException>(() =>
-            InsertCheckpointAsync("unassigned-timer-no-due", (byte)CheckpointKindCode.Timer, Unassigned, due: false)
+            InsertCheckpointAsync("unassigned-timer-no-due", (byte)CheckpointKind.Timer, Unassigned, due: false)
         );
 
         // A newer build's entity kind.
@@ -318,7 +318,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
                     + "VALUES (@p_job_id, @p_kind, @p_name, NULL, @p_format, @p_value)",
                 ct,
                 ("@p_job_id", enq.JobId),
-                ("@p_kind", (byte)CheckpointKindCode.Variable),
+                ("@p_kind", (byte)CheckpointKind.Variable),
                 ("@p_name", "custom-format"),
                 ("@p_format", custom.Id),
                 ("@p_value", new byte[] { 0xFF })
@@ -342,7 +342,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         // checkpoint_status_code is written as a literal rather than bound, for the reason the steps fixture
         // below omits its nullable column: a null TINYINT parameter leaves SQL Server no type to
         // infer. due_at_utc is bound only on the calls that set it.
-        Task<int> InsertAsync(string name, CheckpointKindCode kind, CheckpointStatusCode? status, DateTime? dueAtUtc)
+        Task<int> InsertAsync(string name, CheckpointKind kind, CheckpointStatus? status, DateTime? dueAtUtc)
         {
             var statusSql = status is null ? "NULL" : ((byte)status.Value).ToString(CultureInfo.InvariantCulture);
             var sql =
@@ -362,7 +362,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
                 );
         }
 
-        Task<int> SetStatusAsync(string name, CheckpointStatusCode? status)
+        Task<int> SetStatusAsync(string name, CheckpointStatus? status)
         {
             var statusSql = status is null ? "NULL" : ((byte)status.Value).ToString(CultureInfo.InvariantCulture);
             return Db.ExecuteRawAsync(
@@ -377,43 +377,43 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
 
         // One control per legal arm, so a rejection below proves the shape was refused and not the
         // statement.
-        Assert.Equal(1, await InsertAsync("ok-variable", CheckpointKindCode.Variable, null, null));
-        Assert.Equal(1, await InsertAsync("ok-progress", CheckpointKindCode.Progress, null, null));
-        Assert.Equal(1, await InsertAsync("ok-signal", CheckpointKindCode.Signal, CheckpointStatusCode.Pending, due));
-        Assert.Equal(1, await InsertAsync("ok-latch", CheckpointKindCode.Child, CheckpointStatusCode.Set, null));
-        Assert.Equal(1, await InsertAsync("ok-timer", CheckpointKindCode.Timer, CheckpointStatusCode.Pending, due));
-        Assert.Equal(1, await InsertAsync("ok-timer-consumed", CheckpointKindCode.Timer, CheckpointStatusCode.Consumed, due));
+        Assert.Equal(1, await InsertAsync("ok-variable", CheckpointKind.Variable, null, null));
+        Assert.Equal(1, await InsertAsync("ok-progress", CheckpointKind.Progress, null, null));
+        Assert.Equal(1, await InsertAsync("ok-signal", CheckpointKind.Signal, CheckpointStatus.Pending, due));
+        Assert.Equal(1, await InsertAsync("ok-latch", CheckpointKind.Child, CheckpointStatus.Set, null));
+        Assert.Equal(1, await InsertAsync("ok-timer", CheckpointKind.Timer, CheckpointStatus.Pending, due));
+        Assert.Equal(1, await InsertAsync("ok-timer-consumed", CheckpointKind.Timer, CheckpointStatus.Consumed, due));
 
         // A stateful kind with no status. This is the shape the stateful arms admitted while they
         // tested membership alone: `NULL IN (...)` is unknown, and a CHECK passes on unknown.
-        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-signal-null", CheckpointKindCode.Signal, null, due));
-        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-latch-null", CheckpointKindCode.Child, null, null));
-        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-timer-null", CheckpointKindCode.Timer, null, due));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-signal-null", CheckpointKind.Signal, null, due));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-latch-null", CheckpointKind.Child, null, null));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-timer-null", CheckpointKind.Timer, null, due));
 
         // A stateless kind carrying either of the columns bound to the stateful arms.
         await Assert.ThrowsAnyAsync<DbException>(() =>
-            InsertAsync("bad-variable-status", CheckpointKindCode.Variable, CheckpointStatusCode.Pending, null)
+            InsertAsync("bad-variable-status", CheckpointKind.Variable, CheckpointStatus.Pending, null)
         );
         await Assert.ThrowsAnyAsync<DbException>(() =>
-            InsertAsync("bad-progress-status", CheckpointKindCode.Progress, CheckpointStatusCode.Set, null)
+            InsertAsync("bad-progress-status", CheckpointKind.Progress, CheckpointStatus.Set, null)
         );
-        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-variable-due", CheckpointKindCode.Variable, null, due));
-        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-progress-due", CheckpointKindCode.Progress, null, due));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-variable-due", CheckpointKind.Variable, null, due));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync("bad-progress-due", CheckpointKind.Progress, null, due));
 
         // A timer with no due instant is a wait nothing can wake. The three arm routines always compute
         // one, so the shape only exists if something wrote around them.
         await Assert.ThrowsAnyAsync<DbException>(() =>
-            InsertAsync("bad-timer-no-due", CheckpointKindCode.Timer, CheckpointStatusCode.Pending, null)
+            InsertAsync("bad-timer-no-due", CheckpointKind.Timer, CheckpointStatus.Pending, null)
         );
         await Assert.ThrowsAnyAsync<DbException>(() =>
-            InsertAsync("bad-timer-consumed-no-due", CheckpointKindCode.Timer, CheckpointStatusCode.Consumed, null)
+            InsertAsync("bad-timer-consumed-no-due", CheckpointKind.Timer, CheckpointStatus.Consumed, null)
         );
 
         // The constraint is re-evaluated on every write, and an UPDATE is how a live slot would
         // actually reach a bad shape, so the same shapes have to be unreachable that way too.
-        Assert.Equal(1, await SetStatusAsync("ok-signal", CheckpointStatusCode.Set));
+        Assert.Equal(1, await SetStatusAsync("ok-signal", CheckpointStatus.Set));
         await Assert.ThrowsAnyAsync<DbException>(() => SetStatusAsync("ok-signal", null));
-        await Assert.ThrowsAnyAsync<DbException>(() => SetStatusAsync("ok-variable", CheckpointStatusCode.Pending));
+        await Assert.ThrowsAnyAsync<DbException>(() => SetStatusAsync("ok-variable", CheckpointStatus.Pending));
         await Assert.ThrowsAnyAsync<DbException>(() =>
             Db.ExecuteRawAsync(
                 "UPDATE {schema}.checkpoints SET due_at_utc = NULL WHERE job_id = @p_job_id AND checkpoint_name = @p_name",
@@ -430,9 +430,9 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var enq = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))), ct);
 
-        Assert.Equal(1, await InsertStepAsync(enq.JobId, "result-succeeded", StepStatusCode.Succeeded, ct, resultFormatId: 1));
+        Assert.Equal(1, await InsertStepAsync(enq.JobId, "result-succeeded", StepStatus.Succeeded, ct, resultFormatId: 1));
 
-        foreach (var status in new[] { StepStatusCode.Pending, StepStatusCode.Failed, StepStatusCode.Interrupted })
+        foreach (var status in new[] { StepStatus.Pending, StepStatus.Failed, StepStatus.Interrupted })
         {
             Assert.Equal(1, await InsertStepAsync(enq.JobId, $"no-result-{(byte)status}", status, ct));
             await Assert.ThrowsAnyAsync<DbException>(() =>
@@ -442,7 +442,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
 
         // record_job_step writes the status and the result together, so a Succeeded row can never be moved
         // off that status while the result stays behind.
-        await Assert.ThrowsAnyAsync<DbException>(() => SetStepStatusAsync(enq.JobId, "result-succeeded", StepStatusCode.Failed, ct));
+        await Assert.ThrowsAnyAsync<DbException>(() => SetStepStatusAsync(enq.JobId, "result-succeeded", StepStatus.Failed, ct));
     }
 
     [Fact(
@@ -453,18 +453,18 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var enq = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))), ct);
 
-        Assert.Equal(1, await InsertStepAsync(enq.JobId, "pending", StepStatusCode.Pending, ct));
+        Assert.Equal(1, await InsertStepAsync(enq.JobId, "pending", StepStatus.Pending, ct));
         await Assert.ThrowsAnyAsync<DbException>(() =>
-            InsertStepAsync(enq.JobId, "pending-recorded", StepStatusCode.Pending, ct, recordedExecutionNumber: 2)
+            InsertStepAsync(enq.JobId, "pending-recorded", StepStatus.Pending, ct, recordedExecutionNumber: 2)
         );
-        foreach (var status in new[] { StepStatusCode.Failed, StepStatusCode.Interrupted })
+        foreach (var status in new[] { StepStatus.Failed, StepStatus.Interrupted })
         {
             Assert.Equal(1, await InsertStepAsync(enq.JobId, $"recorded-{(byte)status}", status, ct, recordedExecutionNumber: 2));
         }
 
         // A row recorded terminal cannot be moved back to Pending while its recorded execution stays.
         await Assert.ThrowsAnyAsync<DbException>(() =>
-            SetStepStatusAsync(enq.JobId, $"recorded-{(byte)StepStatusCode.Failed}", StepStatusCode.Pending, ct)
+            SetStepStatusAsync(enq.JobId, $"recorded-{(byte)StepStatus.Failed}", StepStatus.Pending, ct)
         );
     }
 
@@ -474,7 +474,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
     private Task<int> InsertStepAsync(
         long jobId,
         string name,
-        StepStatusCode status,
+        StepStatus status,
         CancellationToken ct,
         byte resultFormatId = 0,
         long? recordedExecutionNumber = null
@@ -512,7 +512,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         );
     }
 
-    private Task<int> SetStepStatusAsync(long jobId, string name, StepStatusCode status, CancellationToken ct) =>
+    private Task<int> SetStepStatusAsync(long jobId, string name, StepStatus status, CancellationToken ct) =>
         Db.ExecuteRawAsync(
             "UPDATE {schema}.steps SET step_status_code = "
                 + ((byte)status).ToString(CultureInfo.InvariantCulture)
@@ -535,7 +535,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
                 // Same reason as the alerts fixture above: ux_workers_ref makes the all-zero default a
                 // once-per-schema value, which broke the positive control on any re-run.
                 WorkerRef = Acta.WorkerRef.New().Value,
-                Status = WorkerStatusCode.Active,
+                Status = WorkerStatus.Active,
                 DeploymentVersion = "test",
                 HostName = "test-host",
                 MaxConcurrentExecutors = maxConcurrentExecutors,
@@ -599,7 +599,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         var expires = DateTime.UtcNow.AddMinutes(10);
 
         // The token is a literal every provider reads as a uuid; next_start_at_utc is bound only on the calls that set it.
-        Task<int> InsertAsync(LockKindCode kind, string key, long slot, bool nextStart) =>
+        Task<int> InsertAsync(LockKind kind, string key, long slot, bool nextStart) =>
             Db.ExecuteRawAsync(
                 "INSERT INTO {schema}.locks"
                     + " (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token, next_start_at_utc) "
@@ -614,12 +614,12 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
             );
 
         // One control per refused shape, so a refusal proves the check fired and not the statement.
-        Assert.Equal(1, await InsertAsync(LockKindCode.Lock, Unique("ck.lock"), 0, nextStart: false));
-        Assert.Equal(1, await InsertAsync(LockKindCode.Concurrency, Unique("ck.slot"), 3, nextStart: false));
-        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync(LockKindCode.Lock, Unique("ck.lock-slot"), 3, nextStart: false));
+        Assert.Equal(1, await InsertAsync(LockKind.Lock, Unique("ck.lock"), 0, nextStart: false));
+        Assert.Equal(1, await InsertAsync(LockKind.Concurrency, Unique("ck.slot"), 3, nextStart: false));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync(LockKind.Lock, Unique("ck.lock-slot"), 3, nextStart: false));
 
-        Assert.Equal(1, await InsertAsync(LockKindCode.Rate, Unique("ck.meter"), 0, nextStart: true));
-        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync(LockKindCode.Rate, Unique("ck.meter-bare"), 0, nextStart: false));
+        Assert.Equal(1, await InsertAsync(LockKind.Rate, Unique("ck.meter"), 0, nextStart: true));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync(LockKind.Rate, Unique("ck.meter-bare"), 0, nextStart: false));
     }
 
     private async Task AssertNamespaceAgreementAsync(long jobId, CancellationToken ct)

@@ -25,7 +25,7 @@ public class FrameworkJobPrioritySpec
     public void Framework_jobs_claim_at_realtime_priority(string jobName)
     {
         var descriptor = Assert.Single(ActaJobs.Descriptors.Descriptors, d => d.JobName == jobName);
-        Assert.Equal(JobPriorityCode.Realtime, descriptor.Priority);
+        Assert.Equal(JobPriority.Realtime, descriptor.Priority);
     }
 
     // A failed tick left on a job's default curve would wait up to a day behind it.

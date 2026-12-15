@@ -23,8 +23,8 @@ public sealed class AlertDeliveryPassTests
 
         // The dead channel is asked once and that alert is charged; the rest of its page stays due as it was.
         Assert.Equal(2, pass.Settled.Count);
-        Assert.Equal(AlertDeliveryStatusCode.Retrying, pass.Settled[1]);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, pass.Settled[Page + 1]);
+        Assert.Equal(AlertDeliveryStatus.Retrying, pass.Settled[1]);
+        Assert.Equal(AlertDeliveryStatus.Delivered, pass.Settled[Page + 1]);
     }
 
     [Fact]
@@ -60,8 +60,8 @@ public sealed class AlertDeliveryPassTests
                 (channel, index) =>
                     new DeliverableAlert(
                         AlertId: index + 1,
-                        AlertSeverityCode.Error,
-                        AlertKindCode.FinalFailure,
+                        AlertSeverity.Error,
+                        AlertKind.FinalFailure,
                         Title: "title",
                         Message: "message",
                         RunbookUrl: null,
@@ -77,7 +77,7 @@ public sealed class AlertDeliveryPassTests
         ];
 
         /// <summary>The delivery status each settled alert was written with, by alert id.</summary>
-        public Dictionary<long, AlertDeliveryStatusCode> Settled { get; } = [];
+        public Dictionary<long, AlertDeliveryStatus> Settled { get; } = [];
 
         public int Reads { get; private set; }
 
@@ -136,13 +136,13 @@ public sealed class AlertDeliveryPassTests
 
         private bool Settle(BoundCall call)
         {
-            Settled.Add(call.Get(ActaSchema.Alert.AlertId), (AlertDeliveryStatusCode)call.Get(ActaSchema.Alert.DeliveryStatusCode));
+            Settled.Add(call.Get(ActaSchema.Alert.AlertId), (AlertDeliveryStatus)call.Get(ActaSchema.Alert.DeliveryStatusCode));
             return true;
         }
 
         // A channel's transport kind is its own name, so each channel has the transport that answers as it does.
         private static AlertChannelDeclaration Channel(string name) =>
-            new(name, name, Endpoint: "endpoint", Enabled: true, AlertSeverityCode.Info);
+            new(name, name, Endpoint: "endpoint", Enabled: true, AlertSeverity.Info);
     }
 
     private sealed class Transport(string kind, Task<AlertSendStatus> answer) : IAlertTransport

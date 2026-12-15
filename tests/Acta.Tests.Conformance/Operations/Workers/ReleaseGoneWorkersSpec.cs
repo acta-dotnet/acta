@@ -58,22 +58,22 @@ public sealed class ReleaseGoneWorkersSpec : ActaRuntimeTestBase<ConformanceFixt
         // Every hold above runs ten minutes from its write, so half of that tells a lapsed one from a kept one on any
         // database clock. A lapsed lock may already be gone, reaped by a sweep sharing the database.
         var kept = DateTime.UtcNow.AddMinutes(5);
-        Assert.Equal(WorkerStatusCode.Dead, await StatusAsync(gone, ct));
-        Assert.Equal(WorkerStatusCode.Active, await StatusAsync(live, ct));
-        Assert.Equal(WorkerStatusCode.Stopped, await StatusAsync(stopped, ct));
+        Assert.Equal(WorkerStatus.Dead, await StatusAsync(gone, ct));
+        Assert.Equal(WorkerStatus.Active, await StatusAsync(live, ct));
+        Assert.Equal(WorkerStatus.Stopped, await StatusAsync(stopped, ct));
         Assert.Single(await DiedAsync(gone, ct));
         Assert.Empty(await DiedAsync(stopped, ct));
         Assert.True((await ReadJobAsync(goneJob, ct)).LeaseExpiresAtUtc < kept);
         Assert.True((await ReadJobAsync(liveJob, ct)).LeaseExpiresAtUtc > kept);
-        Assert.False(await ExpiresAsync(ns, LockKindCode.Lock, lockKey, 0, ct) > kept);
-        Assert.False(await ExpiresAsync(ns, LockKindCode.Concurrency, slot.Value.Key, slot.Value.Slot, ct) > kept);
-        Assert.True(await ExpiresAsync(ns, LockKindCode.Rate, rateName, 0, ct) > kept);
-        Assert.True(await ExpiresAsync(ns, LockKindCode.Turn, rateName, goneJob, ct) > kept);
-        Assert.True(await ExpiresAsync(ns, LockKindCode.Lock, liveKey, 0, ct) > kept);
+        Assert.False(await ExpiresAsync(ns, LockKind.Lock, lockKey, 0, ct) > kept);
+        Assert.False(await ExpiresAsync(ns, LockKind.Concurrency, slot.Value.Key, slot.Value.Slot, ct) > kept);
+        Assert.True(await ExpiresAsync(ns, LockKind.Rate, rateName, 0, ct) > kept);
+        Assert.True(await ExpiresAsync(ns, LockKind.Turn, rateName, goneJob, ct) > kept);
+        Assert.True(await ExpiresAsync(ns, LockKind.Lock, liveKey, 0, ct) > kept);
 
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(goneJob, ct)).Status);
-        Assert.Equal(JobStatusCode.Executing, (await ReadJobAsync(liveJob, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(goneJob, ct)).Status);
+        Assert.Equal(JobStatus.Executing, (await ReadJobAsync(liveJob, ct)).Status);
     }
 
     [Fact(
@@ -100,12 +100,12 @@ public sealed class ReleaseGoneWorkersSpec : ActaRuntimeTestBase<ConformanceFixt
         }
 
         var released = Db.Provider == DbProvider.Sqlite;
-        var gone = released ? WorkerStatusCode.Dead : WorkerStatusCode.Active;
+        var gone = released ? WorkerStatus.Dead : WorkerStatus.Active;
         Assert.Equal(gone, await StatusAsync(ended, ct));
         Assert.Equal(gone, await StatusAsync(reused, ct));
-        Assert.Equal(WorkerStatusCode.Active, await StatusAsync(running, ct));
-        Assert.Equal(WorkerStatusCode.Active, await StatusAsync(elsewhere, ct));
-        Assert.Equal(released ? JobStatusCode.Ready : JobStatusCode.Executing, (await ReadJobAsync(job, ct)).Status);
+        Assert.Equal(WorkerStatus.Active, await StatusAsync(running, ct));
+        Assert.Equal(WorkerStatus.Active, await StatusAsync(elsewhere, ct));
+        Assert.Equal(released ? JobStatus.Ready : JobStatus.Executing, (await ReadJobAsync(job, ct)).Status);
         if (released)
         {
             var orphaned = await ReadSingleEventAsync(job, EventCode.JobExecutionOrphaned, ct);
@@ -146,13 +146,13 @@ public sealed class ReleaseGoneWorkersSpec : ActaRuntimeTestBase<ConformanceFixt
         return job;
     }
 
-    private async Task<WorkerStatusCode> StatusAsync(int workerId, CancellationToken ct) =>
+    private async Task<WorkerStatus> StatusAsync(int workerId, CancellationToken ct) =>
         (await Db.From<WorkerEntity>().Where(w => w.Id == workerId).SingleOrDefaultAsync(ct))!.Status;
 
     private Task<IReadOnlyList<EventEntity>> DiedAsync(int workerId, CancellationToken ct) =>
         Db.From<EventEntity>().Where(e => e.WorkerId == workerId && e.EventCode == EventCode.WorkerDied).ToListAsync(ct);
 
-    private async Task<DateTime?> ExpiresAsync(int ns, LockKindCode kind, string key, long slot, CancellationToken ct) =>
+    private async Task<DateTime?> ExpiresAsync(int ns, LockKind kind, string key, long slot, CancellationToken ct) =>
         (
             await Db.From<LockEntity>()
                 .Where(l => l.NamespaceId == ns && l.Kind == kind && l.Key == key && l.Slot == slot)

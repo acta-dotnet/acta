@@ -47,7 +47,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
 
         // Start the loop on a namespace with no Ready rows: its first empty claim sees a null horizon
         // and commits to the full safety sleep. Waiting for the park rather than sleeping a fixed
@@ -59,10 +59,10 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
 
         var raise = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Applied, raise.Action);
-        Assert.Equal(JobStatusCode.Ready, raise.Status);
+        Assert.Equal(JobStatus.Ready, raise.Status);
 
         var deadline = DateTime.UtcNow + SpecWaits.Gate;
-        while (DateTime.UtcNow < deadline && (await ReadJobAsync(enqueued.JobId, ct)).Status != JobStatusCode.Succeeded)
+        while (DateTime.UtcNow < deadline && (await ReadJobAsync(enqueued.JobId, ct)).Status != JobStatus.Succeeded)
         {
             await Task.Delay(50, ct);
         }
@@ -76,7 +76,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         // slow claim or read costs latency here and never a false failure.
         var final = (await ReadJobAsync(enqueued.JobId, ct)).Status;
         Assert.True(
-            final == JobStatusCode.Succeeded,
+            final == JobStatus.Succeeded,
             $"The released job was {final} when the loop stopped well inside its safety sleep: the raise did not wake the idle loop."
         );
     }
@@ -90,13 +90,13 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, job.Status);
+        Assert.Equal(JobStatus.Suspended, job.Status);
         Assert.Null(job.LeasedByWorkerId);
         Assert.Null(job.NextRunAtUtc);
 
         var sig = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
         Assert.Equal("go", sig.CheckpointName);
-        Assert.Equal(CheckpointStatusCode.Pending, sig.Status);
+        Assert.Equal(CheckpointStatus.Pending, sig.Status);
 
         Assert.Equal(1, await CountVariableAsync(enqueued.JobId, "ran.before", ct));
         Assert.Equal(0, await CountVariableAsync(enqueued.JobId, "ran.after", ct));
@@ -116,7 +116,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var sig = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Pending, sig.Status);
+        Assert.Equal(CheckpointStatus.Pending, sig.Status);
         Assert.Equal(0, await CountVariableAsync(enqueued.JobId, "ran.after", ct));
     }
 
@@ -129,17 +129,17 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
 
         var raise = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Applied, raise.Action);
-        Assert.Equal(JobStatusCode.Ready, raise.Status);
+        Assert.Equal(JobStatus.Ready, raise.Status);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.NotNull(job.NextRunAtUtc);
-        Assert.Equal(CheckpointStatusCode.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
         Assert.Equal(1, await CountEventsAsync(enqueued.JobId, EventCode.JobSignalRaised, ct));
         Assert.Equal(1, await CountEventsAsync(enqueued.JobId, EventCode.JobResumed, ct));
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(1, await CountVariableAsync(enqueued.JobId, "ran.after", ct));
     }
 
@@ -152,10 +152,10 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         // Raise before the handler ever runs: the job is Ready, so the checkpoint is created Set and the status is unchanged.
         var raise = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Applied, raise.Action);
-        Assert.Equal(JobStatusCode.Ready, raise.Status);
+        Assert.Equal(JobStatus.Ready, raise.Status);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(1, await CountVariableAsync(enqueued.JobId, "ran.after", ct));
         Assert.Equal(0, await CountEventsAsync(enqueued.JobId, EventCode.JobSuspended, ct));
     }
@@ -186,7 +186,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         // Every attempt would read the same stored value, so the job fails on the first one instead of retrying.
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Failed, job.Status);
+        Assert.Equal(JobStatus.Failed, job.Status);
         Assert.Equal(0, job.FailureCount);
         var failed = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct);
         Assert.Equal(EventReason.NonRetryableException, EventDetail(failed, "reason"));
@@ -207,7 +207,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         // Both waits of the pass read the value that was set, and the job then waits on another name.
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
         var second = await Jobs.RaiseSignalAsync(enqueued, "review", new ReviewDecision(false, "two"), ct: ct);
-        Assert.Equal((ControlAction.Rejected, JobStatusCode.Suspended), (second.Action, second.Status));
+        Assert.Equal((ControlAction.Rejected, JobStatus.Suspended), (second.Action, second.Status));
 
         await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
@@ -226,7 +226,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct)).Action);
 
         var sig = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Set, sig.Status);
+        Assert.Equal(CheckpointStatus.Set, sig.Status);
         Assert.Equal(0, sig.ValueFormatId);
         Assert.Null(sig.Value);
     }
@@ -247,7 +247,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
             (await Jobs.RaiseSignalAsync(enqueued, "review", new ReviewDecision(true, "second"), ct: ct)).Action
         );
 
-        Assert.Equal(CheckpointStatusCode.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(new ReviewDecision(false, "first"), await Jobs.GetResultAsync<ReviewDecision>(enqueued, ct));
     }
@@ -261,14 +261,14 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
 
         var pause = await Jobs.PauseAsync(enqueued, ct: ct);
         Assert.Equal(ControlAction.Applied, pause.Action);
-        Assert.Equal(JobStatusCode.Paused, pause.Status);
+        Assert.Equal(JobStatus.Paused, pause.Status);
 
         var raise = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Applied, raise.Action);
-        Assert.Equal(JobStatusCode.Paused, raise.Status);
+        Assert.Equal(JobStatus.Paused, raise.Status);
 
-        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(enqueued.JobId, ct)).Status);
-        Assert.Equal(CheckpointStatusCode.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(JobStatus.Paused, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
     }
 
     [Fact(DisplayName = "A raise of a name the job does not wait on is stored and leaves the job suspended")]
@@ -282,16 +282,14 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
 
         // The signal is kept for a wait that may ask for it; the job has not run again.
         Assert.Equal(ControlAction.Applied, other.Action);
-        Assert.Equal(JobStatusCode.Suspended, other.Status);
+        Assert.Equal(JobStatus.Suspended, other.Status);
         var waiting = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Suspended, waiting.Status);
+        Assert.Equal(JobStatus.Suspended, waiting.Status);
         Assert.Equal(1, waiting.JobState.ExecutionNumber);
-        Assert.Contains(await ReadSignalsAsync(enqueued.JobId, ct), s =>
-            s.CheckpointName == "other" && s.Status == CheckpointStatusCode.Set
-        );
+        Assert.Contains(await ReadSignalsAsync(enqueued.JobId, ct), s => s.CheckpointName == "other" && s.Status == CheckpointStatus.Set);
 
         // The name it waits on still releases it.
-        Assert.Equal(JobStatusCode.Ready, (await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct)).Status);
     }
 
     [Fact(DisplayName = "A state reset on the way out of a suspending wait fails the attempt and keeps the checkpoint")]
@@ -304,9 +302,9 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
-        Assert.Equal(JobStatusCode.Ready, job.Status);
+        Assert.Equal(JobStatus.Ready, job.Status);
         Assert.Equal(1, job.FailureCount);
-        Assert.Equal(CheckpointStatusCode.Pending, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
+        Assert.Equal(CheckpointStatus.Pending, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
         var failed = await ReadSingleEventAsync(enqueued.JobId, EventCode.JobExecutionFailed, ct);
         Assert.Contains("ResetStateAsync", failed.EventMessage, StringComparison.Ordinal);
         Assert.Equal(0, await CountEventsAsync(enqueued.JobId, EventCode.JobStateReset, ct));
@@ -322,7 +320,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
 
         var raise = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Rejected, raise.Action);
-        Assert.Equal(JobStatusCode.Cancelled, raise.Status);
+        Assert.Equal(JobStatus.Cancelled, raise.Status);
         Assert.Empty(await ReadSignalsAsync(enqueued.JobId, ct));
     }
 
@@ -338,7 +336,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         // A caller retrying its own raise after the job finished hears that it counted, not that it was refused.
         var repeat = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.AlreadyInState, repeat.Action);
-        Assert.Equal(JobStatusCode.Succeeded, repeat.Status);
+        Assert.Equal(JobStatus.Succeeded, repeat.Status);
 
         var other = JobPayload.Json(new ReviewDecision(true, "late"));
         Assert.Equal(ControlAction.Rejected, (await Jobs.RaiseSignalAsync(enqueued, "go", other, ct: ct)).Action);
@@ -359,7 +357,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET job_status_code = @p_status, next_run_at_utc = @p_now WHERE job_id = @p_id",
             ct,
-            ("@p_status", (byte)JobStatusCode.Ready),
+            ("@p_status", (byte)JobStatus.Ready),
             ("@p_now", DateTime.UtcNow.AddMinutes(-1)),
             ("@p_id", jobId)
         );

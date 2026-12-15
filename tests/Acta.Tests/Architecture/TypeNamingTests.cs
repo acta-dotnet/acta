@@ -60,6 +60,8 @@ public sealed class TypeNamingTests
         {
             "Item" => !ResponseElement(type, name),
             "Outcome" => !DomainOutcomes.Contains(name),
+            // OverdueDecision is the [CodeKind("overdue-decision")] persisted enum, not a decision record.
+            "Decision" => name != "OverdueDecision",
             _ => BannedSuffixes.Contains(suffix),
         };
         if (banned)

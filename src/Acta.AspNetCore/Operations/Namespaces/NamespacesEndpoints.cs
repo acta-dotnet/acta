@@ -15,7 +15,7 @@ internal static class NamespacesEndpoints
             ActaApiResponseJsonContext.Relaxed.ListNamespacesResponse,
             static query => new ListNamespacesQuery(
                 NameContains: query.Text("nameContains"),
-                Status: query.Code("status", NamespaceStatusCodeExtensions.FromCode),
+                Status: query.Code("status", NamespaceStatusExtensions.FromCode),
                 PageSize: query.Int("pageSize"),
                 Cursor: query.Text("cursor"),
                 IncludeTotal: query.Bool("includeTotal") ?? false,

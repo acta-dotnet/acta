@@ -77,7 +77,7 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
     }
 
     private static bool PastStrictDeadline(JobDescriptor descriptor, RuntimeJobContext jobContext) =>
-        descriptor.DeadlineBehavior == DeadlineBehaviorCode.Strict && jobContext.IsOverdue;
+        descriptor.DeadlineBehavior == DeadlineBehavior.Strict && jobContext.IsOverdue;
 
     private ExecutionCompletion DeadlineExceeded(ClaimedJob job)
     {
@@ -90,7 +90,7 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
             CompletionKind.Cancelled,
             EventReason.DeadlineExceeded,
             "Job passed its deadline before execution started.",
-            JobStatusCode.Cancelled
+            JobStatus.Cancelled
         );
     }
 

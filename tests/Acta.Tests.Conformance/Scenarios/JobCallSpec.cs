@@ -131,7 +131,7 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
         var handle = await Jobs.ScheduleAsync(TestJobsManifest.FormatInvoice(1, "later"), TimeSpan.FromMinutes(5), ct: ct);
 
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, ct));
-        Assert.Equal(JobStatusCode.Ready, (await handle.GetStatusAsync(ct))!.Status);
+        Assert.Equal(JobStatus.Ready, (await handle.GetStatusAsync(ct))!.Status);
     }
 
     [Fact(DisplayName = "A default call throws before enqueue")]

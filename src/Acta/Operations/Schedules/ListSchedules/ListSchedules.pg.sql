@@ -45,8 +45,8 @@ FROM (
         WHERE
             @p_live_only IS NOT NULL
             AND st.next_occurrence_at_utc IS NOT NULL
-            AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-            AND jd.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+            AND s.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+            AND jd.definition_status_code <> 240 /* DefinitionStatus.Retired */
             AND (
                 @p_namespace_name IS NULL
                 OR st.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -130,8 +130,8 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
         JOIN {{schema}}.definitions jd ON jd.definition_id = s.definition_id
         WHERE
             st.next_occurrence_at_utc IS NOT NULL
-            AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-            AND jd.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+            AND s.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+            AND jd.definition_status_code <> 240 /* DefinitionStatus.Retired */
             AND (
                 @p_namespace_name IS NULL
                 OR st.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)

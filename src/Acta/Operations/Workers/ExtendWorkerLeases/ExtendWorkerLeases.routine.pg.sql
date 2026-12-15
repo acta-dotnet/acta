@@ -27,7 +27,7 @@ DECLARE
     v_recovery_claimed BOOLEAN;
 BEGIN
     -- The status the heartbeat replaces, read under the row's lock so a mark-dead that landed first is seen.
-    SELECT w.namespace_id, w.worker_status_code = 200 /* WorkerStatusCode.Dead */
+    SELECT w.namespace_id, w.worker_status_code = 200 /* WorkerStatus.Dead */
     INTO v_namespace_id, v_was_dead
     FROM {{schema}}.workers w
     WHERE w.worker_id = p_leased_by_worker_id
@@ -40,9 +40,9 @@ BEGIN
         -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
         -- moment it heartbeats; Stopped stays Stopped.
         worker_status_code = CASE
-            WHEN p_draining AND worker_status_code IN (10 /* WorkerStatusCode.Active */, 200 /* WorkerStatusCode.Dead */)
-                THEN 80 /* WorkerStatusCode.Draining */
-            WHEN worker_status_code = 200 /* WorkerStatusCode.Dead */ THEN 10 /* WorkerStatusCode.Active */
+            WHEN p_draining AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
+                THEN 80 /* WorkerStatus.Draining */
+            WHEN worker_status_code = 200 /* WorkerStatus.Dead */ THEN 10 /* WorkerStatus.Active */
             ELSE worker_status_code
         END,
         modified_at_utc = now(),
@@ -54,7 +54,7 @@ BEGIN
         INSERT INTO {{schema}}.events (event_code, created_at_utc, namespace_id, worker_id, entity_code, entity_id)
         VALUES (
             48 /* EventCode.WorkerStarted */, now(), v_namespace_id, p_leased_by_worker_id,
-            7 /* EntityCode.Worker */, p_leased_by_worker_id
+            7 /* EntityKind.Worker */, p_leased_by_worker_id
         );
     END IF;
 
@@ -91,7 +91,7 @@ BEGIN
         WHERE
             (r0.job_id, r0.execution_number) IN (SELECT h.job_id, h.execution_number FROM held h)
             AND r0.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
-            AND r0.job_status_code = 50 /* JobStatusCode.Executing */
+            AND r0.job_status_code = 50 /* JobStatus.Executing */
     ),
     locked AS (
         SELECT r1.job_id
@@ -99,7 +99,7 @@ BEGIN
         WHERE
             (r1.job_id, r1.execution_number) IN (SELECT h.job_id, h.execution_number FROM held h)
             AND r1.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
-            AND r1.job_status_code = 50 /* JobStatusCode.Executing */
+            AND r1.job_status_code = 50 /* JobStatus.Executing */
         ORDER BY r1.job_id
         FOR UPDATE SKIP LOCKED
     ),

@@ -400,9 +400,9 @@ internal static class NodeStopCase
         await using var command = connection.CreateCommand();
         command.CommandText =
             "SELECT COALESCE(SUM(CASE WHEN r.job_status_code IN ("
-            + "100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */"
+            + "100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */"
             + ") THEN 1 ELSE 0 END), 0), "
-            + "COALESCE(SUM(CASE WHEN r.job_status_code = 50 /* JobStatusCode.Executing */ THEN 1 ELSE 0 END), 0) "
+            + "COALESCE(SUM(CASE WHEN r.job_status_code = 50 /* JobStatus.Executing */ THEN 1 ELSE 0 END), 0) "
             + $"FROM {state.Table("jobs_state")} r JOIN {state.Table("jobs")} j ON j.job_id = r.job_id "
             + $"JOIN {state.Table("definitions")} d ON d.definition_id = j.definition_id "
             + "WHERE d.definition_name NOT LIKE 'sys.%';";
@@ -424,10 +424,10 @@ internal static class NodeStopCase
         await using var command = connection.CreateCommand();
         command.CommandText =
             "SELECT COALESCE(SUM(CASE WHEN r.job_status_code IN ("
-            + "100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */"
+            + "100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */"
             + ") THEN 1 ELSE 0 END), 0), "
             + "COALESCE(SUM(CASE WHEN r.job_status_code IN ("
-            + "100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */"
+            + "100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */"
             + ") AND r.modified_at_utc > @killUtc THEN 1 ELSE 0 END), 0) "
             + $"FROM {state.Table("jobs_state")} r JOIN {state.Table("jobs")} j ON j.job_id = r.job_id "
             + $"JOIN {state.Table("definitions")} d ON d.definition_id = j.definition_id "

@@ -23,7 +23,7 @@ public sealed class ClearSignalSystemJobTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal((ControlAction.Rejected, JobStatusCode.Idle, "system-job"), (answer.Action, answer.Status, answer.Reason));
+        Assert.Equal((ControlAction.Rejected, JobStatus.Idle, "system-job"), (answer.Action, answer.Status, answer.Reason));
         Assert.Equal(["GetJob"], session.Calls.Select(call => call.Stem));
     }
 
@@ -34,7 +34,7 @@ public sealed class ClearSignalSystemJobTests
             call.Stem switch
             {
                 "GetJob" => Snapshot("send-invoice"),
-                "ClearJobSignal" => new ClearJobSignalRow(ControlAction.Applied, JobStatusCode.Idle),
+                "ClearJobSignal" => new ClearJobSignalRow(ControlAction.Applied, JobStatus.Idle),
                 _ => throw new NotSupportedException(call.Stem),
             }
         );
@@ -54,7 +54,7 @@ public sealed class ClearSignalSystemJobTests
         new(
             JobId: 7,
             JobRef: JobRef.New(),
-            Kind: JobKindCode.Permanent,
+            Kind: JobKind.Permanent,
             LineageRootJobId: null,
             LineageRootJobRef: null,
             ParentJobId: null,
@@ -66,8 +66,8 @@ public sealed class ClearSignalSystemJobTests
             DefinitionId: 11,
             TenantId: null,
             TenantName: null,
-            Status: JobStatusCode.Idle,
-            Priority: JobPriorityCode.Normal,
+            Status: JobStatus.Idle,
+            Priority: JobPriority.Normal,
             Lane: null,
             BlockedBehindJobId: null,
             BlockedBehindJobRef: null,

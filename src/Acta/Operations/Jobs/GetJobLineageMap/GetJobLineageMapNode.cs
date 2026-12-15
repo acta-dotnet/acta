@@ -19,7 +19,7 @@ public sealed class GetJobLineageMapNode
     public string JobName { get; init; }
 
     /// <summary>The job's status.</summary>
-    public JobStatusCode Status { get; init; }
+    public JobStatus Status { get; init; }
 
     /// <summary>The parent job's internal id; the JSON omits it and carries parentJobRef.</summary>
     [JsonIgnore]
@@ -46,7 +46,7 @@ public sealed class GetJobLineageMapNode
         JobRef JobRef,
         string JobNamespace,
         string JobName,
-        JobStatusCode Status,
+        JobStatus Status,
         long? ParentJobId,
         JobRef? ParentJobRef,
         long? LineageRootJobId,

@@ -36,10 +36,10 @@ internal sealed class ResumeJobHandler(GetJobIdHandler getJobId, IDbSession sess
 internal sealed class ResumeJobRow
 {
     public readonly ControlAction Action;
-    public readonly JobStatusCode? Status;
+    public readonly JobStatus? Status;
     public readonly long? Version;
 
-    public ResumeJobRow(ControlAction Action, JobStatusCode? Status, long? Version)
+    public ResumeJobRow(ControlAction Action, JobStatus? Status, long? Version)
     {
         this.Action = Action;
         this.Status = Status;

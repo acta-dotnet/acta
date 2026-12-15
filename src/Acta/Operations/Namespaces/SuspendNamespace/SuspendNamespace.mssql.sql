@@ -29,10 +29,10 @@ BEGIN TRY
             WHERE n.namespace_id = @namespace_id;
         END
 
-    IF @namespace_id IS NOT NULL AND @status <> 20 /* NamespaceStatusCode.Suspended */
+    IF @namespace_id IS NOT NULL AND @status <> 20 /* NamespaceStatus.Suspended */
     BEGIN
         UPDATE {{schema}}.namespaces
-        SET namespace_status_code = 20 /* NamespaceStatusCode.Suspended */, modified_at_utc = @now, version = version + 1
+        SET namespace_status_code = 20 /* NamespaceStatus.Suspended */, modified_at_utc = @now, version = version + 1
         WHERE namespace_id = @namespace_id;
         SET @version = @version + 1;
 
@@ -43,7 +43,7 @@ BEGIN TRY
         )
         VALUES (
             29 /* EventCode.NamespaceSuspended */, @now, @namespace_id,
-            5 /* EntityCode.Namespace */, @namespace_id,
+            5 /* EntityKind.Namespace */, @namespace_id,
             @p_event_message, @p_actor, @p_details_format_id, @p_details
         );
     END;
@@ -52,7 +52,7 @@ BEGIN TRY
         CAST(
             CASE
                 WHEN @namespace_id IS NULL THEN 2 /* ControlAction.NotFound */
-                WHEN @status = 20 /* NamespaceStatusCode.Suspended */ THEN 6 /* ControlAction.AlreadyInState */
+                WHEN @status = 20 /* NamespaceStatus.Suspended */ THEN 6 /* ControlAction.AlreadyInState */
                 ELSE 1 /* ControlAction.Applied */
             END AS SMALLINT
         ) AS action,

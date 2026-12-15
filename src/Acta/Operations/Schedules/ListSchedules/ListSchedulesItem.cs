@@ -30,7 +30,7 @@ public sealed class ListSchedulesItem
     public string ScheduleName { get; init; }
 
     /// <summary>Whether expression is a cron expression, an interval, or a calendar's name.</summary>
-    public ScheduleExpressionKindCode ExpressionKind { get; init; }
+    public ScheduleExpressionKind ExpressionKind { get; init; }
 
     /// <summary>The cron expression, the interval such as 5m or PT5M, or the calendar's name.</summary>
     public string Expression { get; init; }
@@ -39,7 +39,7 @@ public sealed class ListSchedulesItem
     public string TimeZoneId { get; init; }
 
     /// <summary>What the schedule does about occurrences it missed during downtime.</summary>
-    public MisfireStrategyCode MisfireStrategy { get; init; }
+    public MisfireStrategy MisfireStrategy { get; init; }
 
     /// <summary>The schedule's next occurrence, in UTC; null when it has none.</summary>
     public DateTime? NextOccurrenceAtUtc { get; init; }
@@ -48,10 +48,10 @@ public sealed class ListSchedulesItem
     public DateTime? NextEvaluationAtUtc { get; init; }
 
     /// <summary>Why the next evaluation is when it is.</summary>
-    public ScheduleEvaluationStatusCode EvaluationStatus { get; init; }
+    public ScheduleEvaluationStatus EvaluationStatus { get; init; }
 
     /// <summary>The schedule's status.</summary>
-    public ScheduleStatusCode Status { get; init; }
+    public ScheduleStatus Status { get; init; }
 
     /// <summary>When the schedule's pause ends, in UTC; null when it is not paused or is paused until resumed.</summary>
     public DateTime? PausedUntilUtc { get; init; }
@@ -75,16 +75,16 @@ public sealed class ListSchedulesItem
     public int OutstandingCount { get; init; }
 
     /// <summary>What a due occurrence does while the schedule is at maxOutstanding: wait or skip.</summary>
-    public ScheduleFullBehaviorCode FullBehavior { get; init; }
+    public ScheduleFullBehavior FullBehavior { get; init; }
 
     /// <summary>How the schedule delivers work: by firing the definition's permanent job, or by enqueueing a new job for each occurrence.</summary>
-    public ScheduledDeliveryCode ScheduledDelivery { get; init; }
+    public ScheduledDelivery ScheduledDelivery { get; init; }
 
     /// <summary>How old an occurrence may get before it expires unadmitted, in seconds; null means it never expires.</summary>
     public int? ExpireAfterSeconds { get; init; }
 
     /// <summary>What follows an expired occurrence, skipped either way: the schedule continues or pauses. Null when occurrences never expire.</summary>
-    public ScheduleExpireActionCode? ExpireAction { get; init; }
+    public ScheduleExpireAction? ExpireAction { get; init; }
 
     /// <summary>The availability calendar the schedule observes; null when it observes none.</summary>
     public string? AvailabilityCalendarName { get; init; }
@@ -96,7 +96,7 @@ public sealed class ListSchedulesItem
     public DateTime? EndBeforeUtc { get; init; }
 
     /// <summary>Who owns the schedule: declared in application code or dynamic at runtime.</summary>
-    public ScheduleOriginCode Origin { get; init; }
+    public ScheduleOrigin Origin { get; init; }
 
     /// <summary>The tenant assigned to each occurrence admitted by a dynamic PerOccurrence schedule; null when tenant-less.</summary>
     public string? TenantName { get; init; }
@@ -111,14 +111,14 @@ public sealed class ListSchedulesItem
         string JobNamespace,
         string JobName,
         string ScheduleName,
-        ScheduleExpressionKindCode ExpressionKind,
+        ScheduleExpressionKind ExpressionKind,
         string Expression,
         string TimeZoneId,
-        MisfireStrategyCode MisfireStrategy,
+        MisfireStrategy MisfireStrategy,
         DateTime? NextOccurrenceAtUtc,
         DateTime? NextEvaluationAtUtc,
-        ScheduleEvaluationStatusCode EvaluationStatus,
-        ScheduleStatusCode Status,
+        ScheduleEvaluationStatus EvaluationStatus,
+        ScheduleStatus Status,
         DateTime? PausedUntilUtc,
         DateTime CreatedAtUtc,
         DateTime ModifiedAtUtc,
@@ -126,14 +126,14 @@ public sealed class ListSchedulesItem
         JobRef? JobRef,
         int MaxOutstanding,
         int OutstandingCount,
-        ScheduleFullBehaviorCode FullBehavior,
-        ScheduledDeliveryCode ScheduledDelivery,
+        ScheduleFullBehavior FullBehavior,
+        ScheduledDelivery ScheduledDelivery,
         int? ExpireAfterSeconds,
-        ScheduleExpireActionCode? ExpireAction,
+        ScheduleExpireAction? ExpireAction,
         string? AvailabilityCalendarName,
         DateTime? StartAtUtc,
         DateTime? EndBeforeUtc,
-        ScheduleOriginCode Origin = ScheduleOriginCode.Declared,
+        ScheduleOrigin Origin = ScheduleOrigin.Declared,
         string? TenantName = null,
         bool HasInput = false
     )

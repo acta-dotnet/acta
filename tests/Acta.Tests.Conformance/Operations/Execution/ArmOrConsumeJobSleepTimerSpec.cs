@@ -40,7 +40,7 @@ public sealed class ArmOrConsumeJobSleepTimerSpec : ActaRuntimeTestBase<Conforma
 
         var timer = Assert.Single(await TimersAsync(job.JobId, ct));
         Assert.Equal(TimerName, timer.CheckpointName);
-        Assert.Equal(CheckpointStatusCode.Pending, timer.Status);
+        Assert.Equal(CheckpointStatus.Pending, timer.Status);
         Assert.Equal(due, timer.DueAtUtc);
     }
 
@@ -77,11 +77,11 @@ public sealed class ArmOrConsumeJobSleepTimerSpec : ActaRuntimeTestBase<Conforma
 
         Assert.Equal(new ArmOrConsumeJobSleepTimerResponse(ArmOrConsumeJobSleepTimerOutcomeCode.Continue, null), consumed);
         var timer = Assert.Single(await TimersAsync(job.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Consumed, timer.Status);
+        Assert.Equal(CheckpointStatus.Consumed, timer.Status);
         Assert.Equal(1, timer.Version);
 
         var after = await ReadJobAsync(job.JobId, ct);
-        Assert.Equal(JobStatusCode.Executing, after.Status);
+        Assert.Equal(JobStatus.Executing, after.Status);
         Assert.Null(after.NextRunAtUtc);
         Assert.Equal(before.Version + 1, after.Version);
     }
@@ -102,7 +102,7 @@ public sealed class ArmOrConsumeJobSleepTimerSpec : ActaRuntimeTestBase<Conforma
         );
 
         var after = Assert.Single(await TimersAsync(job.JobId, ct));
-        Assert.Equal(CheckpointStatusCode.Consumed, after.Status);
+        Assert.Equal(CheckpointStatus.Consumed, after.Status);
         Assert.Equal(consumed.Version, after.Version);
     }
 
@@ -172,8 +172,8 @@ public sealed class ArmOrConsumeJobSleepTimerSpec : ActaRuntimeTestBase<Conforma
 
         Assert.Equal(ArmOrConsumeJobSleepTimerOutcomeCode.Suspend, (await next).Outcome);
         var timers = (await TimersAsync(job.JobId, ct)).ToDictionary(t => t.CheckpointName, t => t.Status);
-        Assert.Equal(CheckpointStatusCode.Consumed, timers[TimerName]);
-        Assert.Equal(CheckpointStatusCode.Pending, timers["t.next"]);
+        Assert.Equal(CheckpointStatus.Consumed, timers[TimerName]);
+        Assert.Equal(CheckpointStatus.Pending, timers["t.next"]);
     }
 
     [Fact(DisplayName = "A sleep that waited for a state reset arms its timer again")]
@@ -198,7 +198,7 @@ public sealed class ArmOrConsumeJobSleepTimerSpec : ActaRuntimeTestBase<Conforma
 
         Assert.Equal(ArmOrConsumeJobSleepTimerOutcomeCode.Suspend, (await sleep).Outcome);
         var timer = Assert.Single(await TimersAsync(job.JobId, ct));
-        Assert.Equal((TimerName, CheckpointStatusCode.Pending), (timer.CheckpointName, timer.Status));
+        Assert.Equal((TimerName, CheckpointStatus.Pending), (timer.CheckpointName, timer.Status));
         Assert.Empty(await Db.From<StepEntity>().Where(s => s.JobId == job.JobId).ToListAsync(ct));
     }
 
@@ -252,11 +252,11 @@ public sealed class ArmOrConsumeJobSleepTimerSpec : ActaRuntimeTestBase<Conforma
     {
         var past = DateTime.UtcNow.AddMinutes(-5);
         var affected = await Db.From<CheckpointEntity>()
-            .Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Timer && c.CheckpointName == TimerName)
+            .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Timer && c.CheckpointName == TimerName)
             .UpdateOnlyAsync(() => new CheckpointEntity { DueAtUtc = past }, ct);
         Assert.Equal(1, affected);
     }
 
     private Task<IReadOnlyList<CheckpointEntity>> TimersAsync(long jobId, CancellationToken ct) =>
-        Db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKindCode.Timer).ToListAsync(ct);
+        Db.From<CheckpointEntity>().Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Timer).ToListAsync(ct);
 }

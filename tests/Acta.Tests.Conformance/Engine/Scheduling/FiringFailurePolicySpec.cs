@@ -37,9 +37,9 @@ public sealed class FiringFailurePolicyManifest : IJobManifest
         new(
             "default",
             [
-                Descriptor(PausingJobName, FiringFailurePolicyCode.Pause),
-                Descriptor(ContinuingJobName, FiringFailurePolicyCode.Continue),
-                Descriptor(NonRetryableJobName, FiringFailurePolicyCode.Continue) with
+                Descriptor(PausingJobName, FiringFailurePolicy.Pause),
+                Descriptor(ContinuingJobName, FiringFailurePolicy.Continue),
+                Descriptor(NonRetryableJobName, FiringFailurePolicy.Continue) with
                 {
                     HandlerType = typeof(UnsupportedPingHandler),
                     MaxAttempts = 3,
@@ -49,7 +49,7 @@ public sealed class FiringFailurePolicyManifest : IJobManifest
                         return new JobHandlerOutput(false, null);
                     },
                 },
-                Descriptor(SelfFailingJobName, FiringFailurePolicyCode.Pause) with
+                Descriptor(SelfFailingJobName, FiringFailurePolicy.Pause) with
                 {
                     HandlerType = typeof(SelfFailingPingHandler),
                     Invoker = static async (_, _, ctx, ct) =>
@@ -58,11 +58,11 @@ public sealed class FiringFailurePolicyManifest : IJobManifest
                         return new JobHandlerOutput(false, null);
                     },
                 },
-                PerOccurrenceManifest.Descriptor(PerOccurrenceBatchJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
+                PerOccurrenceManifest.Descriptor(PerOccurrenceBatchJobName, 2, ScheduleFullBehavior.Wait, fails: true),
             ]
         );
 
-    private static JobDescriptor Descriptor(string jobName, FiringFailurePolicyCode policy) =>
+    private static JobDescriptor Descriptor(string jobName, FiringFailurePolicy policy) =>
         new(
             JobName: jobName,
             HandlerType: typeof(FailingPingHandler),
@@ -71,12 +71,12 @@ public sealed class FiringFailurePolicyManifest : IJobManifest
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.None,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Normal,
+            Priority: JobPriority.Normal,
             MaxAttempts: 1,
-            EventRecording: EventRecordingCode.Audit,
-            AlertProfile: AlertProfileCode.None,
+            EventRecording: EventRecording.Audit,
+            AlertProfile: AlertProfile.None,
             FiringFailurePolicy: policy,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: static async (_, _, ctx, ct) =>
             {
                 await FailingPingHandler.Run(ctx, ct);
@@ -93,8 +93,8 @@ public sealed class FiringFailurePolicyManifest : IJobManifest
                     ScheduleName: ScheduleName,
                     Expression: "*/5 * * * *",
                     TimeZoneId: null,
-                    MisfireStrategy: MisfireStrategyCode.Skip,
-                    ExpressionKind: ScheduleExpressionKindCode.Cron,
+                    MisfireStrategy: MisfireStrategy.Skip,
+                    ExpressionKind: ScheduleExpressionKind.Cron,
                     Description: null,
                     Environments: []
                 ),
@@ -148,9 +148,9 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(slotId, ct));
 
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         Assert.Null(schedule.PausedUntilUtc);
         Assert.Equal("Paused by the firing failure policy: the last firing failed for good.", schedule.PauseMessage);
         Assert.Null(schedule.NextEvaluationAtUtc);
@@ -161,7 +161,7 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
         // Paused, the schedule admits nothing at its next occurrence; resumed, it is the admitter's again.
         Clock.AdvanceTo(occurrence.AddMinutes(5));
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
 
         var lookup = new ScheduleLookup(
             TestNamespace,
@@ -171,7 +171,7 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(ControlAction.Applied, (await Schedules.ResumeAsync(lookup, ct: ct)).Action);
         Assert.Null(Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).PauseMessage);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
     }
 
     [Fact(DisplayName = "Under Continue the failed firing leaves the schedule scheduled, and the next occurrence fires")]
@@ -185,7 +185,7 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(slotId, ct));
 
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Active, schedule.Status);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
         Assert.Equal(occurrence.AddMinutes(5), schedule.NextEvaluationAtUtc);
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.SchedulePaused, ct));
 
@@ -207,7 +207,7 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
 
         // A slot left Failed would hold every later occurrence until an operator restarted it.
         var slot = await ReadJobAsync(slotId, ct);
-        Assert.Equal(JobStatusCode.Idle, slot.Status);
+        Assert.Equal(JobStatus.Idle, slot.Status);
         Assert.Equal(1, slot.ExecutionNumber);
         var failed = await ReadSingleEventAsync(slotId, EventCode.JobExecutionFailed, ct);
         Assert.Equal(EventReason.NonRetryableException, EventDetail(failed, "reason"));
@@ -229,9 +229,9 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
 
         // The handler ended the job, which is its verdict on the job and not a firing that failed: the job stops until an
         // operator restarts it, and the policy, which answers a failed firing, pauses nothing.
-        Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Failed, (await ReadJobAsync(slotId, ct)).Status);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Active, schedule.Status);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
         Assert.Null(schedule.PauseMessage);
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.SchedulePaused, ct));
     }
@@ -247,9 +247,9 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
         await AdmitAtAsync(slotId, await CursorAsync(slotId, ct), ct);
         await LoseTheAttemptAsync(slotId, workerId, ns, ct);
 
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         var schedule = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         Assert.Equal("Paused by the firing failure policy: the last firing failed for good.", schedule.PauseMessage);
         Assert.Equal(1, await CountEventsAsync(slotId, EventCode.SchedulePaused, ct));
     }
@@ -262,7 +262,7 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, FiringFailurePolicyManifest.PausingJobName, ct);
-        await JobStateStaging.SetEventRecordingAsync(Db, slotId, EventRecordingCode.Failures, ct);
+        await JobStateStaging.SetEventRecordingAsync(Db, slotId, EventRecording.Failures, ct);
         await AdmitAtAsync(slotId, await CursorAsync(slotId, ct), ct);
 
         if (lostAttempt)
@@ -310,17 +310,17 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
 
         foreach (var root in roots)
         {
-            Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(root.Id, ct)).Status);
+            Assert.Equal(JobStatus.Failed, (await ReadJobAsync(root.Id, ct)).Status);
             var envelope = await Db.From<CheckpointEntity>()
-                .Where(c => c.JobId == root.Id && c.Kind == CheckpointKindCode.Firing)
+                .Where(c => c.JobId == root.Id && c.Kind == CheckpointKind.Firing)
                 .SingleOrDefaultAsync(ct);
             Assert.NotNull(envelope);
-            Assert.Equal(CheckpointStatusCode.Failed, envelope.Status);
+            Assert.Equal(CheckpointStatus.Failed, envelope.Status);
         }
 
         (schedule, state) = await ScheduleAsync(FiringFailurePolicyManifest.PerOccurrenceBatchJobName, ct);
         Assert.Equal(0, state.OutstandingCount);
-        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         Assert.Equal(versionBefore + 1, schedule.Version);
         var paused = await Db.From<EventEntity>()
             .Where(e => e.NamespaceId == ns && e.EventCode == EventCode.SchedulePaused)
@@ -392,9 +392,9 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
         var globexAfter = await Db.From<ScheduleEntity>().Where(s => s.Id == globexSchedule.ScheduleId).SingleOrDefaultAsync(ct);
         var globexStateAfter = await Db.From<ScheduleStateEntity>().Where(s => s.Id == globexSchedule.ScheduleId).SingleOrDefaultAsync(ct);
 
-        Assert.Equal(ScheduleStatusCode.Paused, acmeAfter!.Status);
+        Assert.Equal(ScheduleStatus.Paused, acmeAfter!.Status);
         Assert.Null(acmeStateAfter!.NextEvaluationAtUtc);
-        Assert.Equal(ScheduleStatusCode.Active, globexAfter!.Status);
+        Assert.Equal(ScheduleStatus.Active, globexAfter!.Status);
         Assert.NotNull(globexStateAfter!.NextEvaluationAtUtc);
 
         var pausedEvents = await Db.From<EventEntity>()
@@ -433,7 +433,7 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
                     () =>
                         new JobStateEntity
                         {
-                            Status = JobStatusCode.Executing,
+                            Status = JobStatus.Executing,
                             LeasedByWorkerId = workerId,
                             LeaseExpiresAtUtc = DateTime.UtcNow.AddMinutes(-5),
                         },
@@ -455,6 +455,6 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
     {
         Clock.AdvanceTo(nowUtc);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
     }
 }

@@ -39,7 +39,7 @@ public sealed class GetTenantSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(key, byKey.TenantName);
         Assert.Equal("Acme Corp", byKey.DisplayName);
         Assert.Equal("desc", byKey.Description);
-        Assert.Equal(TenantStatusCode.Active, byKey.Status);
+        Assert.Equal(TenantStatus.Active, byKey.Status);
         Assert.Equal(key, keyById);
     }
 
@@ -55,7 +55,7 @@ public sealed class GetTenantSpec : ActaStorageTestBase<ConformanceFixture>
 
         Assert.NotNull(row);
         Assert.Equal(id, row!.TenantId);
-        Assert.Equal(TenantStatusCode.Suspended, row.Status);
+        Assert.Equal(TenantStatus.Suspended, row.Status);
     }
 
     [Fact(DisplayName = "An unknown name returns null")]

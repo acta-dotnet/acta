@@ -82,9 +82,9 @@ public sealed class AnvilOutboxDatabase(string path, AnvilSession session)
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
-            var status = (OutboxStatusCode)reader.GetInt64(0);
+            var status = (OutboxStatus)reader.GetInt64(0);
             var rows = reader.GetInt64(1);
-            if (status == OutboxStatusCode.Quarantined)
+            if (status == OutboxStatus.Quarantined)
             {
                 quarantined += rows;
             }

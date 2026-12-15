@@ -27,12 +27,12 @@ public sealed class RegisterDefinitionsSpec : ActaStorageTestBase<ConformanceFix
             ResultType: null,
             InputPayloadFormat: JobPayloadFormat.Json,
             ResultPayloadFormat: null,
-            Priority: JobPriorityCode.Bulk,
+            Priority: JobPriority.Bulk,
             MaxAttempts: maxAttempts,
-            EventRecording: EventRecordingCode.Failures,
-            AlertProfile: AlertProfileCode.None,
-            FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-            ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+            EventRecording: EventRecording.Failures,
+            AlertProfile: AlertProfile.None,
+            FiringFailurePolicy: FiringFailurePolicy.Continue,
+            ScheduledDelivery: ScheduledDelivery.Permanent,
             Invoker: null!,
             DeserializeInput: null!,
             SerializeResult: null
@@ -132,9 +132,9 @@ public sealed class RegisterDefinitionsSpec : ActaStorageTestBase<ConformanceFix
         await DefinitionTestOps.RegisterAsync(Services, TestNamespaceId, [Def(keep, 2, typeof(int))], ct);
 
         var after = await ReadAsync(absent, ct);
-        Assert.Equal(DefinitionStatusCode.Active, after.Status);
+        Assert.Equal(DefinitionStatus.Active, after.Status);
         Assert.Equal(before.Version, after.Version);
-        Assert.Equal(JobStatusCode.Ready, (await jobs.GetStatusAsync(parked, ct))?.Status);
+        Assert.Equal(JobStatus.Ready, (await jobs.GetStatusAsync(parked, ct))?.Status);
     }
 
     [Fact(DisplayName = "A changed input type against the stored definition is contract drift that Fail refuses")]

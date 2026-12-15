@@ -52,7 +52,7 @@ public abstract class OutboxSpecBase : ActaTestBase<ConformanceFixture>
     private protected OutboxSeed ClaimedExpiredRow(string idempotencyKey, Guid staleToken) =>
         OutboxSpecBase.DueRow(idempotencyKey) with
         {
-            StatusCode = (byte)OutboxStatusCode.Claimed,
+            StatusCode = (byte)OutboxStatus.Claimed,
             ClaimToken = staleToken,
             ClaimUntilUtc = DateTime.UtcNow.AddMinutes(-1),
         };

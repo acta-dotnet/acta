@@ -20,7 +20,7 @@ BEGIN TRY
         THROW 51205, 'ACTA:NAMESPACE_LOCK:The namespace name lock was not granted (deadlock victim or cancelled).', 1;
 
     INSERT INTO {{schema}}.namespaces (namespace_name, namespace_status_code, created_at_utc, modified_at_utc, version)
-    SELECT @p_namespace_name, 10 /* NamespaceStatusCode.Active */, @now, @now, 0
+    SELECT @p_namespace_name, 10 /* NamespaceStatus.Active */, @now, @now, 0
     WHERE NOT EXISTS (SELECT 1 FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name);
 
     SELECT @namespace_id = n.namespace_id
@@ -43,7 +43,7 @@ BEGIN TRY
         @unchanged = CASE
             WHEN c.content_hash = @p_content_hash
                 AND c.calendar_role_code = @p_calendar_role_code
-                AND c.calendar_status_code <> 240 /* CalendarStatusCode.Archived */
+                AND c.calendar_status_code <> 240 /* CalendarStatus.Archived */
                 THEN 1
             ELSE 0
         END
@@ -106,7 +106,7 @@ BEGIN TRY
                 @p_definition_format_id,
                 @p_definition,
                 @p_content_hash,
-                10 /* CalendarStatusCode.Draft */,
+                10 /* CalendarStatus.Draft */,
                 @now,
                 @now
             );
@@ -119,7 +119,7 @@ BEGIN TRY
             )
             VALUES (
                 4 /* EventCode.CalendarDraftSaved */, @now, @namespace_id,
-                2 /* EntityCode.Calendar */, @calendar_id,
+                2 /* EntityKind.Calendar */, @calendar_id,
                 @p_event_message, @p_actor, @p_details_format_id, @p_details
             );
         END;

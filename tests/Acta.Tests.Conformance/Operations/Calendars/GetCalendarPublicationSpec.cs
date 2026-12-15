@@ -22,18 +22,18 @@ public sealed class GetCalendarPublicationSpec : ActaStorageTestBase<Conformance
     {
         var ct = TestContext.Current.CancellationToken;
         var calendar = new CalendarLookup(TestNamespace, Unique("pay-days"));
-        await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
+        await Calendars.SaveDraftAsync(calendar, CalendarRole.Occurrence, CalendarTestOps.OccurrenceDefinition, 0, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
         await Calendars.SaveDraftAsync(
             calendar,
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             CalendarTestOps.Revised(CalendarTestOps.OccurrenceDefinition, 2),
             1,
             ct: ct
         );
         await Calendars.SaveDraftAsync(
             calendar,
-            CalendarRoleCode.Occurrence,
+            CalendarRole.Occurrence,
             CalendarTestOps.Revised(CalendarTestOps.OccurrenceDefinition, 3),
             2,
             ct: ct
@@ -46,9 +46,9 @@ public sealed class GetCalendarPublicationSpec : ActaStorageTestBase<Conformance
 
         Assert.NotNull(current);
         Assert.NotNull(candidate);
-        Assert.Equal((1, CalendarStatusCode.Published), (current.Version, current.Status));
-        Assert.Equal((3, CalendarStatusCode.Draft), (candidate.Version, candidate.Status));
-        Assert.All([current, candidate], r => Assert.Equal((TestNamespaceId, CalendarRoleCode.Occurrence), (r.NamespaceId, r.Role)));
+        Assert.Equal((1, CalendarStatus.Published), (current.Version, current.Status));
+        Assert.Equal((3, CalendarStatus.Draft), (candidate.Version, candidate.Status));
+        Assert.All([current, candidate], r => Assert.Equal((TestNamespaceId, CalendarRole.Occurrence), (r.NamespaceId, r.Role)));
         Assert.Equal((await Calendars.GetAsync(calendar, 3, ct))!.Definition, Encoding.UTF8.GetString(candidate.Definition.Span));
         var unknown = await handler.HandleAsync(new GetCalendarPublicationQuery(TestNamespace, Unique("no-such"), 1), ct);
         Assert.Null(unknown.Current);

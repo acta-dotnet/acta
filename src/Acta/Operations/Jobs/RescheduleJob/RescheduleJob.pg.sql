@@ -5,7 +5,7 @@
 -- A slot's manual firing is an admission, so it holds the namespace's schedule lock, shared, as a trigger does.
 SELECT
 FROM {{schema}}.jobs j, pg_advisory_xact_lock_shared({{schedules_lock_key}}, j.namespace_id) AS reschedule_job_lock
-WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
+WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKind.Permanent */;
 
 -- The lane is written back as locked (docs/sql-internals.md, "A read after a lock").
 WITH reschedule_job_lock AS (
@@ -48,7 +48,7 @@ FROM set_config('acta.reschedule_job_decision', COALESCE((
                 AND NOT EXISTS (
                     SELECT 1
                     FROM {{schema}}.namespaces n
-                    WHERE n.namespace_id = f.namespace_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+                    WHERE n.namespace_id = f.namespace_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
                 )
             ) AS applies
         FROM (
@@ -65,45 +65,45 @@ FROM set_config('acta.reschedule_job_decision', COALESCE((
                             o.lane_id = r.lane_id
                             AND o.lane_id IS NOT NULL
                             AND o.job_status_code IN (
-                                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                                30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
                             )
                             AND o.job_id <> @p_job_id
                             AND (
                                 o.job_status_code IN (
-                                    10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                                    50 /* JobStatusCode.Executing */
+                                    10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                                    50 /* JobStatus.Executing */
                                 )
                                 OR (
-                                    r.job_status_code NOT IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
+                                    r.job_status_code NOT IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                                     AND o.lane_position < r.lane_position
                                 )
                             )
-                    ) THEN 15 /* JobStatusCode.Blocked */
-                    ELSE 10 /* JobStatusCode.Ready */
+                    ) THEN 15 /* JobStatus.Blocked */
+                    ELSE 10 /* JobStatus.Ready */
                 END AS to_status,
                 -- An Idle or Paused permanent slot with no firing outstanding takes a manual firing at the instant; a
                 -- slot mid-firing moves its instant like any waiting job. Idle applies to a slot alone.
-                j.job_kind_code = 20 /* JobKindCode.Permanent */
-                    AND r.job_status_code IN (40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */)
+                j.job_kind_code = 20 /* JobKind.Permanent */
+                    AND r.job_status_code IN (40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */)
                     AND NOT EXISTS (
                         SELECT 1
                         FROM {{schema}}.checkpoints cp
-                        WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                            AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+                        WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+                            AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
                     ) AS fires,
                 (
                     r.job_status_code IN (
-                        30 /* JobStatusCode.Paused */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */
+                        30 /* JobStatus.Paused */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */
                     )
-                    OR (r.job_status_code = 40 /* JobStatusCode.Idle */ AND j.job_kind_code = 20 /* JobKindCode.Permanent */)
+                    OR (r.job_status_code = 40 /* JobStatus.Idle */ AND j.job_kind_code = 20 /* JobKind.Permanent */)
                 )
                 -- A retired definition's slot is inert: no manual firing until a build that carries the definition starts.
                 AND NOT (
-                    j.job_kind_code = 20 /* JobKindCode.Permanent */
+                    j.job_kind_code = 20 /* JobKind.Permanent */
                     AND EXISTS (
                         SELECT 1 FROM {{schema}}.definitions d
-                        WHERE d.definition_id = j.definition_id AND d.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+                        WHERE d.definition_id = j.definition_id AND d.definition_status_code = 240 /* DefinitionStatus.Retired */
                     )
                 ) AS applies
             FROM {{schema}}.jobs j
@@ -133,7 +133,7 @@ INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
     value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
 SELECT
-    @p_job_id, 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
+    @p_job_id, 60 /* CheckpointKind.Firing */, 'sys.firing', 10 /* CheckpointStatus.Pending */,
     1 /* JobPayloadFormat.Json */, convert_to(@p_envelope, 'UTF8'), NULL, now(), now(), 0
 FROM json_to_recordset(current_setting('acta.reschedule_job_decision')::json) AS s (
     from_version BIGINT, fires BOOLEAN, applies BOOLEAN)
@@ -155,7 +155,7 @@ INSERT INTO {{schema}}.events (
 )
 SELECT
     18 /* EventCode.JobRescheduled */, now(), s.namespace_id,
-    4 /* EntityCode.Job */, @p_job_id,
+    4 /* EntityKind.Job */, @p_job_id,
     s.definition_id, s.tenant_id, s.lineage_root_job_id,
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
