@@ -500,3 +500,6 @@ src/Acta.Dashboard/DashboardApp/dist/
 
 # Design prototypes are working references, not pages of the site
 site/prototypes/
+
+# What a tutorial program under learn/tutorials leaves beside the folder it is run from
+acta-tutorial/

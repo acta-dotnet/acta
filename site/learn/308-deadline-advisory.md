@@ -9,7 +9,7 @@ Advisory makes the deadline informational: unlike Strict (307), the engine never
 The lines that matter:
 
 ```csharp
-[Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehaviorCode.Advisory)]
+[Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehavior.Advisory)]
 ```
 
 In `deadline-advisory.cs` (excerpt):
@@ -17,7 +17,7 @@ In `deadline-advisory.cs` (excerpt):
 ```csharp
 public static class GenerateReportJob
 {
-    [Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehaviorCode.Advisory)]
+    [Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehavior.Advisory)]
     public static async Task Handle(GenerateReport input, JobContext ctx, CancellationToken ct)
     {
         if (ctx.IsOverdue)
@@ -52,7 +52,7 @@ In `deadline-advisory.cs` (excerpt):
 ```csharp
 public static class GenerateReportJob
 {
-    [Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehaviorCode.Advisory)]
+    [Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehavior.Advisory)]
     public static async Task Handle(GenerateReport input, JobContext ctx, CancellationToken ct)
     {
         if (ctx.IsOverdue)

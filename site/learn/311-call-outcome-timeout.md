@@ -4,13 +4,12 @@
 
 ## 1. Bound the wait and see whether it timed out
 
-A slow handler with a short WaitTimeout: outcome.TimedOut is true. The job keeps running on the worker; the caller just stops waiting.
+A slow handler with a short timeout: outcome.TimedOut is true. The job keeps running on the worker; the caller just stops waiting.
 
 The lines that matter:
 
 ```csharp
-var opts = new JobExecutionOptions { WaitTimeout = TimeSpan.FromMilliseconds(200), PollInterval = TimeSpan.FromMilliseconds(50) };
-var timedOut = await jobs.CallAsync(CallOutcomeTimeoutJobs.SlowReport(), opts);
+var timedOut = await jobs.CallAsync(CallOutcomeTimeoutJobs.SlowReport(), TimeSpan.FromMilliseconds(200));
 Console.WriteLine($"TimedOut: {timedOut.TimedOut}");
 ```
 
@@ -21,8 +20,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 
 Console.WriteLine("--- (a) timeout ---");
 
-var opts = new JobExecutionOptions { WaitTimeout = TimeSpan.FromMilliseconds(200), PollInterval = TimeSpan.FromMilliseconds(50) };
-var timedOut = await jobs.CallAsync(CallOutcomeTimeoutJobs.SlowReport(), opts);
+var timedOut = await jobs.CallAsync(CallOutcomeTimeoutJobs.SlowReport(), TimeSpan.FromMilliseconds(200));
 Console.WriteLine($"TimedOut: {timedOut.TimedOut}");
 Console.WriteLine($"Succeeded: {timedOut.Succeeded}");
 
@@ -52,6 +50,10 @@ Console.WriteLine($"TryGetValue: {failed.TryGetValue(out _)}");
 In `call-outcome-timeout.cs` (excerpt):
 
 ```csharp
+var timedOut = await jobs.CallAsync(CallOutcomeTimeoutJobs.SlowReport(), TimeSpan.FromMilliseconds(200));
+Console.WriteLine($"TimedOut: {timedOut.TimedOut}");
+Console.WriteLine($"Succeeded: {timedOut.Succeeded}");
+
 Console.WriteLine("--- (b) failure ---");
 
 var failed = await jobs.CallAsync(CallOutcomeTimeoutJobs.FailingReport());

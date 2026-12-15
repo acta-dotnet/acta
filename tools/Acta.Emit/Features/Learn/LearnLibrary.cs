@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace Acta.Emit.Features.Learn;
 
 /// <summary>
-/// What stops the how-tos from being written: a how-to with no title, no step, no section, no search words, or no
-/// rules to remember, a step left open, or a setting shown with no card.
+/// What stops the Learn section from being written: a how-to with no title, no step, no section, no search words, or no
+/// rules to remember, a step left open, a setting shown with no card, or a tutorial whose page and program disagree.
 /// </summary>
 internal sealed class LearnException(string message) : Exception(message);
 
@@ -95,15 +95,71 @@ internal sealed class HowTo
     public HowTo? Onward { get; set; }
 }
 
+internal sealed record TutorialPart(string Title, string Id, string Body);
+
 /// <summary>
-/// Everything the how-tos are written from, read from the repository: each how-to's program (its <c>// How to</c>
-/// header and its <c>// learn:</c> steps), its README, the sections file, the run list, and the approved public API.
+/// What a <c>&lt;!-- learn: --&gt;</c> line of a tutorial shows: a file of its program whole, or one step's lines.
+/// <see cref="Calls"/> numbers the lines of each statement that calls the job context; the page bands them.
+/// </summary>
+internal sealed record TutorialListing(string File, bool Whole, string Code, IReadOnlySet<int> Calls);
+
+/// <summary>
+/// A drawing a tutorial shows: an <c>.svg</c> file of its folder, put into the page as it is, so that its marks take the
+/// page's colours in either theme. Its <c>aria-label</c> stands in its place in the Markdown twin.
+/// </summary>
+internal sealed record TutorialDrawing(string Label, string Markup);
+
+/// <summary>One tutorial: a program, and the long page its <c>TUTORIAL.md</c> writes around it.</summary>
+internal sealed class Tutorial
+{
+    public required string Name { get; init; }
+    public required string Dir { get; init; }
+    public required string Title { get; init; }
+    public required string Lede { get; init; }
+
+    /// <summary>What the reader needs, after how long it takes, the items parted by middle dots.</summary>
+    public required string Byline { get; init; }
+
+    /// <summary>
+    /// What stands between the byline and the first part. The page shows it above the list of its parts, so the first
+    /// screen a reader sees holds the code the tutorial is about.
+    /// </summary>
+    public required string Opening { get; init; }
+    public required IReadOnlyList<TutorialPart> Parts { get; init; }
+
+    /// <summary>The code each <c>&lt;!-- learn: --&gt;</c> line shows, by the name the line gives.</summary>
+    public required IReadOnlyDictionary<string, TutorialListing> Listings { get; init; }
+
+    /// <summary>The drawing each <c>&lt;!-- learn: --&gt;</c> line that names an <c>.svg</c> file shows, by the file's name.</summary>
+    public required IReadOnlyDictionary<string, TutorialDrawing> Drawings { get; init; }
+
+    /// <summary>The address of the picture a shared link to the tutorial shows, where <see cref="LearnLibrary.Cards"/> holds one for it.</summary>
+    public string? Card { get; init; }
+    public required string SearchWords { get; init; }
+    public string Url => $"/learn/{Name}";
+    public string Time => TimeOf(Byline);
+
+    /// <summary>A byline's first item: how long the tutorial takes.</summary>
+    public static string TimeOf(string byline) => byline.Split(" · ")[0];
+}
+
+/// <summary>
+/// Everything the Learn section is written from, read from the repository: each how-to's program (its <c>// How to</c>
+/// header and its <c>// learn:</c> steps), its README, each tutorial's program and <c>TUTORIAL.md</c>, the sections file,
+/// the run list, and the approved public API.
 /// </summary>
 internal sealed partial class LearnLibrary
 {
     public const string Root = "learn";
     public const string SectionsFile = Root + "/sections.json";
     public const string RunsFile = Root + "/runs.json";
+    public const string TutorialsRoot = Root + "/tutorials";
+
+    /// <summary>
+    /// Where a tutorial's link preview picture is kept, as <c>&lt;name&gt;.png</c> at 1200 by 630: a picture made by
+    /// hand, which the emit points at and never writes. A tutorial with none shares the site's card.
+    /// </summary>
+    public const string Cards = "site/assets/cards";
 
     /// <summary>A piece that fits in this many lines is shown whole; a longer one is cut around the step's lines.</summary>
     private const int WholePiece = 20;
@@ -114,7 +170,20 @@ internal sealed partial class LearnLibrary
     /// <summary>What the programs call that is the repository's, not the packages'; a page that shows one says so.</summary>
     private static readonly string[] RepositoryHelpers = ["UseLocalDatabase", "LearnLab"];
 
+    /// <summary>
+    /// The types of the repository's helper project, which every program under <c>learn/</c> references and no reader's
+    /// project has.
+    /// </summary>
+    private static readonly string[] RepositoryTypes = ["LocalDatabase", "LearnLab"];
+
+    /// <summary>
+    /// What a tutorial's drawing may not bring into the page that holds it: rules that would restyle the page, code, and
+    /// ids that could be a part's own.
+    /// </summary>
+    private static readonly string[] DrawingBans = ["<style", "<script", " id=\""];
+
     public List<string> Bands { get; } = [];
+    public List<Tutorial> Tutorials { get; } = [];
     public Dictionary<string, HowTo> ById { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, HowTo> ByFolder { get; } = new(StringComparer.Ordinal);
     public List<LearnSection> Sections { get; } = [];
@@ -158,6 +227,7 @@ internal sealed partial class LearnLibrary
 
         using var sections = JsonDocument.Parse(Read(repoRoot, SectionsFile));
         library.ReadSections(sections.RootElement);
+        library.ReadTutorials(repoRoot, sections.RootElement, runs.RootElement);
         return library;
     }
 
@@ -315,19 +385,197 @@ internal sealed partial class LearnLibrary
             Checks = readme.Checks,
         };
         entry.Flow = FlowOf(entry);
-        foreach (var step in entry.Flow)
+        CheckSettings(dir, entry.Flow.Select(step => string.Join('\n', step.Rows.Select(row => row.Source))));
+        return entry;
+    }
+
+    private static void CheckSettings(string dir, IEnumerable<string> shown)
+    {
+        foreach (var name in shown.SelectMany(CSharpColour.SettingNames))
         {
-            foreach (var name in CSharpColour.SettingNames(string.Join('\n', step.Rows.Select(row => row.Source))))
+            if (!CSharpColour.Settings.Contains(name))
             {
-                if (!CSharpColour.Settings.Contains(name))
-                {
-                    throw new LearnException(
-                        $"{dir} shows the setting {name}, which has no card: add its text to the settings in site/assets/learn.js and its name to CSharpColour.Settings"
-                    );
-                }
+                throw new LearnException(
+                    $"{dir} shows the setting {name}, which has no card: add its text to the settings in site/assets/learn.js and its name to CSharpColour.Settings"
+                );
             }
         }
-        return entry;
+    }
+
+    // ---- a tutorial: its program, its TUTORIAL.md, and the run they must agree on ----
+
+    private void ReadTutorials(string repoRoot, JsonElement learn, JsonElement runs)
+    {
+        var listed = learn.TryGetProperty("tutorials", out var tutorials) ? tutorials.EnumerateObject().ToList() : [];
+        var root = PathOf(repoRoot, TutorialsRoot);
+        var folders = Directory.Exists(root) ? Folders(root) : [];
+        foreach (var folder in folders.Where(folder => !listed.Any(tutorial => tutorial.Name == folder)))
+        {
+            throw new LearnException($"{TutorialsRoot}/{folder} is not listed under \"tutorials\" in {SectionsFile}");
+        }
+        foreach (var tutorial in listed)
+        {
+            if (!folders.Contains(tutorial.Name))
+            {
+                throw new LearnException($"{SectionsFile}: \"tutorials\" names {tutorial.Name}, which is no folder of {TutorialsRoot}");
+            }
+            var words = tutorial.Value.GetString();
+            if (string.IsNullOrWhiteSpace(words))
+            {
+                throw new LearnException($"{TutorialsRoot}/{tutorial.Name} has no search words under \"tutorials\" in {SectionsFile}");
+            }
+            Tutorials.Add(ReadTutorial(repoRoot, tutorial.Name, words, runs));
+        }
+    }
+
+    /// <summary>
+    /// Reads a tutorial and holds its page to its folder: every name a <c>&lt;!-- learn: --&gt;</c> line gives is a file
+    /// or a step of the program or a drawing beside it, every file is shown whole once and every drawing once, the code
+    /// calls no helper of the repository, and the page's <c>output</c> blocks and the lines the run list awaits each hold
+    /// the other.
+    /// </summary>
+    private static Tutorial ReadTutorial(string repoRoot, string name, string searchWords, JsonElement runs)
+    {
+        var dir = $"{TutorialsRoot}/{name}";
+        var page = $"{dir}/TUTORIAL.md";
+        var listings = new Dictionary<string, TutorialListing>(StringComparer.Ordinal);
+        var files = SourceFiles(repoRoot, dir);
+        foreach (var file in files)
+        {
+            (_, file.Rows, file.Steps) = ReadMarkup(file.Text, $"{dir}/{file.Name}");
+            var code = file.Rows.Where(row => row.Kind == RowKind.Code && !IsComment(row)).Select(row => row.Source).ToList();
+            if (RepositoryTypes.FirstOrDefault(type => code.Any(line => line.Contains(type, StringComparison.Ordinal))) is { } helper)
+            {
+                throw new LearnException(
+                    $"{dir}/{file.Name} calls {helper}, a helper of the repository: a tutorial shows what a reader pastes into an empty project"
+                );
+            }
+
+            var source = $"{dir}/{file.Name}";
+            var context = JobContextName().Match(file.Text) is { Success: true } named ? named.Groups[1].Value : null;
+            var whole = string.Join(
+                '\n',
+                file.Rows.Where(row => row.Kind is not (RowKind.Header or RowKind.Mark)).Select(row => row.Source)
+            );
+            Add(file.Name, new TutorialListing(file.Name, Whole: true, whole, ContextCalls(whole, context, source)));
+            for (var n = 0; n < file.Steps.Count; n++)
+            {
+                // A step's listing keeps the comments under its opening line: on a tutorial's page the prose is in TUTORIAL.md.
+                var lines = LearnText.Dedent(file.Rows.Where(row => row.Step == n && row.Kind != RowKind.Mark).Select(row => row.Source));
+                var step = string.Join('\n', lines).Trim('\n');
+                Add(file.Steps[n].Title, new TutorialListing(file.Name, Whole: false, step, ContextCalls(step, context, source)));
+            }
+        }
+        CheckSettings(dir, listings.Values.Where(listing => listing.Whole).Select(listing => listing.Code));
+
+        var drawings = new Dictionary<string, TutorialDrawing>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(PathOf(repoRoot, dir), "*.svg").Select(path => Path.GetFileName(path)!))
+        {
+            var markup = Read(repoRoot, $"{dir}/{file}").Trim();
+            var opening = DrawingOpening().Match(markup);
+            if (!opening.Success || DrawingBans.Any(banned => markup.Contains(banned, StringComparison.Ordinal)))
+            {
+                throw new LearnException(
+                    $"{dir}/{file} is not a drawing a page can hold: it opens with <svg xmlns=\"http://www.w3.org/2000/svg\" class=\"dg ...\" viewBox=\"...\" role=\"img\" aria-label=\"...\">, the label in plain words, and it brings no style, no script and no id"
+                );
+            }
+            drawings[file] = new TutorialDrawing(opening.Groups[1].Value, markup);
+        }
+
+        var text = Read(repoRoot, page);
+        var parts = SecondLevelParts(text);
+        var head = parts[0]
+            .Split("\n\n")
+            .Select(paragraph => string.Join(' ', paragraph.Split('\n').Select(line => line.Trim())).Trim())
+            .Where(paragraph => paragraph.Length > 0)
+            .ToList();
+        if (
+            parts.Count < 2
+            || head is not [var title, var lede, var byline, .. var lead]
+            || !title.StartsWith("# ", StringComparison.Ordinal)
+        )
+        {
+            throw new LearnException($"{page} opens with a \"# \" title, a lede and a byline, then its \"## \" parts");
+        }
+        var above = string.Join("\n\n", lead);
+        var sections = new List<TutorialPart>();
+        foreach (var part in parts.Skip(1))
+        {
+            var end = part.IndexOf('\n', StringComparison.Ordinal);
+            var heading = (end < 0 ? part[3..] : part[3..end]).Trim();
+            var id = NotSlug().Replace(LearnText.Plain(heading).ToLowerInvariant(), "-").Trim('-');
+            if (sections.Any(other => other.Id == id))
+            {
+                throw new LearnException($"{page}: two parts are headed \"{heading}\"");
+            }
+            sections.Add(new TutorialPart(heading, id, end < 0 ? "" : part[(end + 1)..]));
+        }
+
+        var bodies = sections.Select(part => part.Body).Prepend(above).ToList();
+        var shows = bodies.SelectMany(body => ShowLine().Matches(body)).Select(match => match.Groups[1].Value).ToList();
+        foreach (var unknown in shows.Where(shown => !listings.ContainsKey(shown) && !drawings.ContainsKey(shown)))
+        {
+            throw new LearnException(
+                $"{page} shows \"{unknown}\", which is neither a file of the program nor a \"// learn:\" step in it, nor a drawing beside it"
+            );
+        }
+        foreach (var drawing in drawings.Keys.Where(drawing => shows.Count(shown => shown == drawing) != 1))
+        {
+            throw new LearnException($"{page} does not show {drawing} exactly once: a drawing in a tutorial's folder is on its page once");
+        }
+        foreach (var file in files)
+        {
+            var times = shows.Count(shown => shown == file.Name);
+            if (times != 1)
+            {
+                throw new LearnException(
+                    $"{page} shows {file.Name} whole {(times == 0 ? "nowhere" : $"{times} times")}: a tutorial shows each file of its program whole once"
+                );
+            }
+        }
+
+        if (!runs.TryGetProperty(name, out var run) || run.ValueKind != JsonValueKind.Array)
+        {
+            throw new LearnException($"{dir} has no lines in {RunsFile}: a tutorial's run is checked against the output its page shows");
+        }
+        var awaited = run.EnumerateArray().Select(line => line.GetString()!).ToList();
+        var printed = bodies
+            .SelectMany(body => OutputBlock().Matches(body))
+            .SelectMany(match => match.Groups[1].Value.Split('\n'))
+            .ToList();
+        foreach (var line in printed.Where(line => !awaited.Any(wanted => line.Contains(wanted, StringComparison.Ordinal))))
+        {
+            throw new LearnException(
+                $"{page} shows the output line \"{line}\", which holds none of the lines {RunsFile} awaits from {name}"
+            );
+        }
+        foreach (var wanted in awaited.Where(wanted => !printed.Any(line => line.Contains(wanted, StringComparison.Ordinal))))
+        {
+            throw new LearnException($"{RunsFile} awaits \"{wanted}\" from {name}, and no output block of {page} shows it");
+        }
+
+        return new Tutorial
+        {
+            Name = name,
+            Dir = dir,
+            Title = title[2..].Trim(),
+            Lede = lede,
+            Byline = byline,
+            Opening = above,
+            Parts = sections,
+            Listings = listings,
+            Drawings = drawings,
+            Card = File.Exists(PathOf(repoRoot, $"{Cards}/{name}.png")) ? $"{Cards["site".Length..]}/{name}.png" : null,
+            SearchWords = searchWords,
+        };
+
+        void Add(string shown, TutorialListing listing)
+        {
+            if (!listings.TryAdd(shown, listing))
+            {
+                throw new LearnException($"{dir}: two steps or files of the program are named \"{shown}\"");
+            }
+        }
     }
 
     private static List<string> Folders(string directory) =>
@@ -781,6 +1029,66 @@ internal sealed partial class LearnLibrary
         return list.Count > 0 ? list : throw new LearnException($"{where}: \"## Check yourself\" is empty");
     }
 
+    /// <summary>
+    /// The lines of <paramref name="code"/> in a statement that calls the job context, the handler parameter named
+    /// <paramref name="context"/>: from the line with the call to the line that closes its brackets. A call in a
+    /// comment is not one.
+    /// </summary>
+    private static HashSet<int> ContextCalls(string code, string? context, string source)
+    {
+        var calls = new HashSet<int>();
+        if (context is null)
+        {
+            return calls;
+        }
+
+        var call = new Regex($@"\b{Regex.Escape(context)}\.\w+(<[^()]*>)?\(");
+        var lines = code.Split('\n');
+        for (var n = 0; n < lines.Length; n++)
+        {
+            if (lines[n].TrimStart().StartsWith("//", StringComparison.Ordinal) || !call.IsMatch(lines[n]))
+            {
+                continue;
+            }
+
+            var first = lines[n].Trim();
+            for (var open = Brackets(lines[n]); calls.Add(n) && open > 0; open += Brackets(lines[n]))
+            {
+                if (++n == lines.Length)
+                {
+                    throw new LearnException($"{source} shows \"{first}\", a call whose brackets never close in the lines shown with it");
+                }
+            }
+        }
+        return calls;
+    }
+
+    /// <summary>How many more round brackets <paramref name="line"/> opens than it closes, outside its strings.</summary>
+    private static int Brackets(string line)
+    {
+        var (open, quoted) = (0, false);
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (line[i] == '"' && (i == 0 || line[i - 1] != '\\'))
+            {
+                quoted = !quoted;
+            }
+            else if (!quoted)
+            {
+                open += line[i] switch
+                {
+                    '(' => 1,
+                    ')' => -1,
+                    _ => 0,
+                };
+            }
+        }
+        return open;
+    }
+
+    [GeneratedRegex(@"\bJobContext\s+(\w+)\s*[,)]")]
+    private static partial Regex JobContextName();
+
     [GeneratedRegex(@"^\d{3}-")]
     private static partial Regex BandFolder();
 
@@ -815,4 +1123,27 @@ internal sealed partial class LearnLibrary
 
     [GeneratedRegex(@"\*\*(.+?)\*\*\n\n((?:- .+\n)+)\n<details><summary>Answer</summary>\n\n([\s\S]+?)\n\n</details>")]
     private static partial Regex Question();
+
+    /// <summary>
+    /// A line of a tutorial that shows a piece of its folder: a file of its program whole, the lines of one of its steps, or a
+    /// drawing. With <c>, folded</c> after the name the code is shown closed, for a reader to open.
+    /// </summary>
+    [GeneratedRegex(@"^<!-- learn: (.+?)(, folded)? -->$", RegexOptions.Multiline)]
+    internal static partial Regex ShowLine();
+
+    /// <summary>
+    /// How a tutorial's drawing opens: no size of its own, so the page sizes it, and a label with no character that
+    /// would need escaping, so the same words go into the Markdown twin.
+    /// </summary>
+    [GeneratedRegex(
+        @"^<svg xmlns=""http://www\.w3\.org/2000/svg"" class=""dg [a-z0-9- ]+"" viewBox=""[\d. ]+"" role=""img"" aria-label=""([^""&<>]+)"">"
+    )]
+    private static partial Regex DrawingOpening();
+
+    /// <summary>A fenced block of a tutorial that shows what its program prints.</summary>
+    [GeneratedRegex(@"^```output\n([\s\S]*?)\n```$", RegexOptions.Multiline)]
+    private static partial Regex OutputBlock();
+
+    [GeneratedRegex("[^a-z0-9]+")]
+    private static partial Regex NotSlug();
 }

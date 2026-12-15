@@ -14,7 +14,7 @@ builder.UseOrleans(silo =>
     silo.UseLocalhostClustering();
     silo.AddMemoryGrainStorageAsDefault();
 });
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<WalletsJobs>();
@@ -34,7 +34,7 @@ builder.UseOrleans(silo =>
     silo.UseLocalhostClustering();
     silo.AddMemoryGrainStorageAsDefault();
 });
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<WalletsJobs>();

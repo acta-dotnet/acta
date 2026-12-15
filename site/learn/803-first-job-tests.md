@@ -52,7 +52,7 @@ public async ValueTask InitializeAsync()
 The lines that matter:
 
 ```csharp
-Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(job, Ct));
+Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(job, Ct));
 
 var label = await job.GetResultAsync(Ct);
 Assert.Equal("AP00001042", label.TrackingNumber);
@@ -65,9 +65,9 @@ In `ShippingTests.cs` (excerpt):
 public async Task A_shipped_order_has_a_typed_label()
 {
     var job = await _host.Jobs.EnqueueAsync(ShippingJobs.ShipOrder(new ShipOrder(1042)), ct: Ct);
-    Assert.Equal(JobStatusCode.Ready, (await job.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(JobStatus.Ready, (await job.GetStatusAsync(Ct))?.Status);
 
-    Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(job, Ct));
+    Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(job, Ct));
 
     var label = await job.GetResultAsync(Ct);
     Assert.Equal("AP00001042", label.TrackingNumber);
@@ -76,13 +76,13 @@ public async Task A_shipped_order_has_a_typed_label()
 
 ## 3. Make the retry due now instead of waiting for it
 
-The first booking times out (`TimeoutsLeft = 1`), so the first tick fails and re-arms. The retry is due about a minute out under the default backoff; the test makes it due now.
+The first booking times out (`TimeoutsLeft = 1`), so the first tick fails and re-arms (`Retrying`). The retry is due about a minute out under the default backoff; `ForceDueAsync` makes it due now.
 
 The lines that matter:
 
 ```csharp
-await _host.ForceJobDueAsync(job, Ct);
-Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(job, Ct));
+await _host.ForceDueAsync(job, Ct);
+Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(job, Ct));
 ```
 
 In `ShippingTests.cs` (excerpt):
@@ -94,10 +94,10 @@ public async Task A_carrier_timeout_costs_an_attempt_and_the_retry_ships()
     _carrier.TimeoutsLeft = 1;
     var job = await _host.Jobs.EnqueueAsync(ShippingJobs.ShipOrder(new ShipOrder(1044)), ct: Ct);
 
-    Assert.Equal(ActaRunStatus.Rearmed, await _host.RunOnceAsync(job, Ct));
+    Assert.Equal(ActaRunStatus.Retrying, await _host.RunOnceAsync(job, Ct));
 
-    await _host.ForceJobDueAsync(job, Ct);
-    Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(job, Ct));
+    await _host.ForceDueAsync(job, Ct);
+    Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(job, Ct));
     Assert.Equal("AP00001044", (await job.GetResultAsync(Ct)).TrackingNumber);
 }
 ```

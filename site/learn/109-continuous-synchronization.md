@@ -9,7 +9,13 @@ The schedule fires the one permanent job every five seconds. A firing does one b
 The lines that matter:
 
 ```csharp
-[Job("sync-orders", MaxAttempts = 3, Backoff = "2s", EventRecording = EventRecordingCode.Audit)]
+[Job(
+    "sync-orders",
+    ScheduledDelivery = ScheduledDelivery.Permanent,
+    MaxAttempts = 3,
+    Backoff = "2s",
+    EventRecording = EventRecording.Audit
+)]
 [Schedule("every-5s", "PT5S")]
 ```
 
@@ -18,7 +24,13 @@ In `SyncOrdersJob.cs` (excerpt):
 ```csharp
 public const int BatchSize = 40;
 
-[Job("sync-orders", MaxAttempts = 3, Backoff = "2s", EventRecording = EventRecordingCode.Audit)]
+[Job(
+    "sync-orders",
+    ScheduledDelivery = ScheduledDelivery.Permanent,
+    MaxAttempts = 3,
+    Backoff = "2s",
+    EventRecording = EventRecording.Audit
+)]
 [Schedule("every-5s", "PT5S")]
 public async Task Sync(JobContext ctx, CancellationToken ct)
 {
@@ -91,25 +103,12 @@ await ctx.SetVariableAsync("watermark", head);
 In `SyncOrdersJob.cs` (excerpt):
 
 ```csharp
-[Job("sync-orders", MaxAttempts = 3, Backoff = "2s", EventRecording = EventRecordingCode.Audit)]
-[Schedule("every-5s", "PT5S")]
-public async Task Sync(JobContext ctx, CancellationToken ct)
-{
-    var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L);
-    var changes = await shop.ChangesAfterAsync(watermark, BatchSize, ct);
-    if (changes.Count == 0)
-    {
-        Console.WriteLine($"[sync-orders] execution {ctx.ExecutionNumber}: up to date at change {watermark}");
-        return;
-    }
-
-    await store.ApplyAsync(changes, ct);
-    var head = changes[^1].ChangeId;
-    await ctx.SetVariableAsync("watermark", head);
-    Console.WriteLine($"[sync-orders] execution {ctx.ExecutionNumber}: {changes.Count} changes applied, watermark {head}");
-    // The lab's switch for killing the worker after a batch; a job of your own has no such line.
-    await crash.AfterBatchAsync(head, ct);
-}
+await store.ApplyAsync(changes, ct);
+var head = changes[^1].ChangeId;
+await ctx.SetVariableAsync("watermark", head);
+Console.WriteLine($"[sync-orders] execution {ctx.ExecutionNumber}: {changes.Count} changes applied, watermark {head}");
+// The lab's switch for killing the worker after a batch; a job of your own has no such line.
+await crash.AfterBatchAsync(head, ct);
 ```
 
 ## 5. Make the save an upsert that keeps the newer change
@@ -214,7 +213,7 @@ One permanent job, `sync-orders`, with one schedule, `every-5s`, and one durable
 crash switch:
 
 ```csharp
-[Job("sync-orders", MaxAttempts = 3, Backoff = "2s", EventRecording = EventRecordingCode.Audit)]
+[Job("sync-orders", ScheduledDelivery = ScheduledDelivery.Permanent, MaxAttempts = 3, Backoff = "2s", EventRecording = EventRecording.Audit)]
 [Schedule("every-5s", "PT5S")]
 public async Task Sync(JobContext ctx, CancellationToken ct)
 {

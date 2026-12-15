@@ -4,12 +4,12 @@ A `CorrelationKey` set on the enqueue travels with the job and with every child 
 
 ## 1. Set the correlation key when you enqueue
 
-`CallAsync` is an enqueue and a wait in one call, and its options carry the enqueue's own, the correlation key among them. A plain `EnqueueAsync` sets it with `o => o.CorrelationKey(correlationKey)`.
+`CallAsync` is an enqueue and a wait in one call, and its `configure` callback carries the enqueue options, the correlation key among them. A plain `EnqueueAsync` sets it with `o => o.CorrelationKey(correlationKey)`.
 
 The lines that matter:
 
 ```csharp
-var outcome = await jobs.CallAsync(new RunPipeline("demo"), new JobExecutionOptions { CorrelationKey = correlationKey });
+var outcome = await jobs.CallAsync(new RunPipeline("demo"), configure: o => o.CorrelationKey(correlationKey));
 ```
 
 In `correlation-id.cs` (excerpt):
@@ -20,7 +20,7 @@ In `correlation-id.cs` (excerpt):
 var correlationKey = $"trace-{Guid.NewGuid():N}";
 Console.WriteLine($"enqueueing parent with CorrelationKey={correlationKey}");
 
-var outcome = await jobs.CallAsync(new RunPipeline("demo"), new JobExecutionOptions { CorrelationKey = correlationKey });
+var outcome = await jobs.CallAsync(new RunPipeline("demo"), configure: o => o.CorrelationKey(correlationKey));
 outcome.ThrowIfFailed();
 Console.WriteLine("pipeline done");
 ```
@@ -70,7 +70,7 @@ public sealed class PipelineHandler
         // ActaCorrelationKey is one of the scope properties. Every log line below inherits it automatically.
         _log.LogInformation("parent handler: RunId={RunId}; look for ActaCorrelationKey in Scopes", input.RunId);
 
-        await ctx.CallChildAsync("step-1", new ProcessStep(input.RunId, 1));
+        (await ctx.CallChildAsync("step-1", new ProcessStep(input.RunId, 1))).ThrowIfFailed();
 
         _log.LogInformation("parent handler complete");
     }

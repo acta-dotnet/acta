@@ -117,7 +117,7 @@ public sealed partial class HowToCardTests
     public void A_namespace_is_marked_as_a_contract(string code)
     {
         Assert.Contains(
-            "data-ct=\"namespace\" tabindex=\"0\">&quot;billing&quot;</span>",
+            "data-ct=\"namespace\" tabindex=\"0\"><span class=\"s\">&quot;billing&quot;</span></span>",
             CSharpColour.Colour(code),
             StringComparison.Ordinal
         );
@@ -139,6 +139,47 @@ public sealed partial class HowToCardTests
 
         Assert.Contains("<span class=\"st\" data-st=\"backoff\" tabindex=\"0\">Backoff</span> =", html, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(
+        "await jobs.EnqueueAsync(order, ct);",
+        "<span class=\"k\">await</span> jobs.<span class=\"f\">EnqueueAsync</span>(order, ct);"
+    )]
+    [InlineData(
+        "var wait = TimeSpan.FromDays(7);",
+        "<span class=\"k\">var</span> wait = <span class=\"t\">TimeSpan</span>.<span class=\"f\">FromDays</span>(<span class=\"n\">7</span>);"
+    )]
+    [InlineData("List<Order> late = [];", "<span class=\"t\">List</span>&lt;<span class=\"t\">Order</span>&gt; late = [];")]
+    [InlineData(
+        "Log($\"{order.Id} is late\"); // again",
+        "<span class=\"f\">Log</span>(<span class=\"s\">$&quot;</span>{order.Id}<span class=\"s\"> is late</span><span class=\"s\">&quot;</span>); <span class=\"c\">// again</span>"
+    )]
+    [InlineData("/* one\ntwo */", "<span class=\"c\">/* one</span>\n<span class=\"c\">two */</span>")]
+    public void A_listing_is_coloured_by_what_each_name_is(string code, string html) => Assert.Equal(html, CSharpColour.Colour(code));
+
+    [Fact]
+    public void Colouring_a_program_changes_none_of_its_text_and_closes_every_span_on_its_line()
+    {
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(Root, "learn", "tutorials"), "*.cs", SearchOption.AllDirectories))
+        {
+            var program = File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
+            // An excerpt can begin and end anywhere, so the middle of the program stands for one.
+            foreach (var code in new[] { program, program[(program.Length / 3)..(program.Length / 2)] })
+            {
+                var html = CSharpColour.Colour(code);
+
+                Assert.Equal(ListingColour.Esc(code), Regex.Replace(html, "</?span[^>]*>", ""));
+                Assert.All(html.Split('\n'), line => Assert.Equal(Regex.Count(line, "<span"), Regex.Count(line, "</span>")));
+            }
+        }
+    }
+
+    [Fact]
+    public void A_terminal_shows_the_command_and_its_switches() =>
+        Assert.Equal(
+            "<span class=\"f\">dotnet</span> run <span class=\"k\">--project</span> learn/001 <span class=\"c\"># once</span>",
+            ListingColour.Colour("bash", "dotnet run --project learn/001 # once")
+        );
 
     private static string ReadRepositoryFile(string relative) =>
         File.ReadAllText(Path.Combine(Root, relative)).Replace("\r\n", "\n", StringComparison.Ordinal);

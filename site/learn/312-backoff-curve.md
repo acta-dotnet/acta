@@ -1,15 +1,15 @@
 # How to set how long a job waits between retries
 
-`Backoff` on the job sets how the wait between retries grows: `1s..8s x2 exact` starts at one second, doubles with each failure, and stops growing at eight.
+`Backoff` on the job sets how the wait between retries grows: `1s..8s x2 ~0%` starts at one second, doubles with each failure, and stops growing at eight.
 
 ## 1. Write the backoff on the job
 
-Exponential backoff: delays double per failure (1s, 2s, 4s) up to MaxAttempts=4. exact makes the curve deterministic so NextRunAtUtc gaps are observable.
+Exponential backoff: delays double per failure (1s, 2s, 4s) up to MaxAttempts=4. ~0% disables jitter so NextRunAtUtc gaps are deterministic and observable.
 
 The lines that matter:
 
 ```csharp
-[Job("flaky-transfer", MaxAttempts = 4, Backoff = "1s..8s x2 exact")]
+[Job("flaky-transfer", MaxAttempts = 4, Backoff = "1s..8s x2 ~0%")]
 ```
 
 In `backoff-curve.cs` (excerpt):
@@ -17,7 +17,7 @@ In `backoff-curve.cs` (excerpt):
 ```csharp
 public static class FlakyTransferJob
 {
-    [Job("flaky-transfer", MaxAttempts = 4, Backoff = "1s..8s x2 exact")]
+    [Job("flaky-transfer", MaxAttempts = 4, Backoff = "1s..8s x2 ~0%")]
     public static Task Handle(FlakyTransfer input) =>
         throw new InvalidOperationException($"Transfer {input.Id} failed: upstream unavailable.");
 }

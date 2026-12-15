@@ -56,7 +56,7 @@ The lease lapses and recovery reclaims the firing: the job is Ready again, the a
 ```csharp
 await _host.ExpireExecutionLeaseAsync(_slot, Ct);
 Assert.Equal(1, (await _host.RunRecoveryOnceAsync(Namespace, Ct)).ReclaimedJobs);
-Assert.Equal(JobStatusCode.Ready, (await JobAsync()).Status);
+Assert.Equal(JobStatus.Ready, (await JobAsync()).Status);
 ```
 
 ## 4. Run it

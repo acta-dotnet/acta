@@ -1,4 +1,4 @@
-// The Learn section's page script: copy buttons, the question on the hub,
+// The Learn section's page script: copy buttons, the question and the folded topics on the hub,
 // the check questions, and which how-tos this reader has marked done (kept in this browser only).
 (() => {
   const store = {
@@ -42,6 +42,30 @@
   });
   paintDone();
 
+  // Editorial polish: turn tutorial byline items into structured chips, and split "Where to go next" card copy.
+  document.querySelectorAll('.page-head .byline').forEach(el => {
+    const parts = el.textContent.split('·').map(s => s.trim()).filter(Boolean);
+    if (parts.length < 2) return;
+    el.classList.add('is-chips');
+    el.textContent = '';
+    parts.forEach(text => {
+      const chip = document.createElement('span');
+      chip.className = 'byline-chip';
+      chip.textContent = text;
+      el.append(chip);
+    });
+  });
+  document.querySelectorAll('#where-to-go-next ul li').forEach(li => {
+    const a = li.querySelector('a');
+    const next = a && a.nextSibling;
+    if (next && next.nodeType === Node.TEXT_NODE && next.textContent.startsWith(': ')) {
+      const desc = document.createElement('span');
+      desc.className = 'next-desc';
+      desc.textContent = next.textContent.slice(2);
+      next.replaceWith(desc);
+    }
+  });
+
   // Check questions: pick an answer, see which one holds and why.
   document.querySelectorAll('.check').forEach(check => {
     const answer = Number(check.dataset.answer), options = [...check.querySelectorAll('.check-options button')];
@@ -55,8 +79,29 @@
   // The question on the hub: words in, the how-tos that answer them out.
   const ask = document.getElementById('ask'), indexSource = document.getElementById('how-to-index');
   if (!ask || !indexSource) return;
-  // /learn used to be the tutorial: a link to a place this page does not have is sent on to where the tutorial lives now.
+  // /learn used to be the first project's page: a link to a place this page does not have is sent on to that page,
+  // where its sections live now. Every part and section of this page has an id of its own, so its links stay here.
   if (location.hash.length > 1 && !document.getElementById(location.hash.slice(1))) { location.replace('/learn/first-project' + location.hash); return; }
+
+  // A link to a place inside a folded topic opens the topic first.
+  const unfold = hash => {
+    const target = document.getElementById(hash.slice(1)), closed = [];
+    for (let fold = target?.closest('details'); fold; fold = fold.parentElement.closest('details')) if (!fold.open) closed.push(fold);
+    closed.forEach(fold => { fold.open = true; });
+    return closed.length ? target : null;
+  };
+  const arrive = () => { const target = unfold(location.hash); if (target) requestAnimationFrame(() => target.scrollIntoView()); };
+  document.addEventListener('click', event => { const link = event.target.closest('a[href^="#"]'); if (link) unfold(link.hash); });
+  addEventListener('hashchange', arrive);
+  arrive();
+
+  // One button opens every topic, for a reader who scans or searches the page, and closes them again.
+  const all = document.querySelector('[data-open-topics]'), topics = [...document.querySelectorAll('.topics > details')];
+  const allOpen = () => topics.every(topic => topic.open);
+  all.addEventListener('click', () => { const open = !allOpen(); topics.forEach(topic => { topic.open = open; }); });
+  topics.forEach(topic => topic.addEventListener('toggle', () => { all.textContent = allOpen() ? 'Close all topics' : 'Open all topics'; }));
+  all.hidden = false;
+
   const results = document.getElementById('ask-results');
   const find = learnSearch(JSON.parse(indexSource.textContent));
   const escapeHtml = text => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -68,7 +113,7 @@
     const found = find(ask.value);
     results.hidden = false;
     results.innerHTML = found.length
-      ? found.map(entry => `<a href="${entry.u}"><span class="r-title">How to ${escapeHtml(entry.t[0].toLowerCase() + entry.t.slice(1))}</span><span class="r-sec">${escapeHtml(entry.s)}${entry.m ? ' · ' + entry.m : ''}</span><span class="r-note">${escapeHtml(entry.d)}</span></a>`).join('')
+      ? found.map(entry => `<a href="${entry.u}"><span class="r-title">${escapeHtml(entry.t)}</span><span class="r-sec">${escapeHtml(entry.s)}${entry.m ? ' · ' + entry.m : ''}</span><span class="r-note">${escapeHtml(entry.d)}</span></a>`).join('')
       : '<p class="ask-none">No how-to answers that yet. <a href="https://github.com/acta-dotnet/acta/issues/new">Tell us what you were trying to do</a>, and it becomes the next one.</p>';
   }
   function move(step) {
@@ -107,13 +152,13 @@
   const duration = 'A duration is a number and a unit: `ms`, `s`, `m`, `h` or `d`, lowercase; `1.5h` works. No weeks, months or years.';
   const settings = {
     'max-attempts': ['MaxAttempts', 'How many failures in a row the job gets before it fails for good. A wait, a sleep or a reschedule does not spend one. Unset is 15.'],
-    backoff: ['Backoff', 'How long a failed attempt waits before the next. One duration, `"2s"`, waits the same every time. A range, `"1m..1d"`, doubles from the first to the second with 10% jitter; add `x3` to grow faster, `~20%` for more jitter, `exact` for none. Unset is `"1m..1d"`.', duration],
+    backoff: ['Backoff', 'How long a failed attempt waits before the next, with 10% jitter by default. One duration, `"2s"`, keeps a flat delay; a range, `"1m..1d"`, doubles from the first to the second. Add `x3` to grow faster, `~20%` for more jitter, or `~0%` for none. Unset is `"1m..1d"`.', duration],
     'execution-timeout': ['ExecutionTimeout', 'The longest one attempt may run; 5 minutes when unset. Past it the handler\'s token is cancelled, and an attempt that stops for it counts as failed.', duration],
     deadline: ['Deadline', 'The longest the whole job may take from the moment it was created, retries included. Unset means none.', duration],
     'deadline-behavior': ['DeadlineBehavior', 'What happens past the Deadline. `Strict`, the default, stops the job retrying or starting late. `Advisory` only tells the handler, through `ctx.IsOverdue`. A running handler is never cut off.'],
     'job-retention': ['JobRetention', 'How long a finished job is kept before it is deleted. Unset takes `JobsOptions.Retention`, 90 days. A duration such as `"7d"`, or `"never"`.', duration],
     'event-recording': ['EventRecording', 'Which events the job writes. `Audit`, the default, records every execution. `Failures` records failures, the successes that answer them and operator changes; choose it for a job that runs many times a minute.'],
-    'scheduled-delivery': ['ScheduledDelivery', 'How a schedule delivers the work. `Permanent`, the default, is one job the schedules fire again and again. `PerOccurrence` makes a fresh job for each occurrence, with its own state, retries and retention. It cannot change once the job is deployed: use a new job name.'],
+    'scheduled-delivery': ['ScheduledDelivery', 'How a schedule delivers the work. `PerOccurrence`, the default, makes a fresh job for each occurrence, with its own state, retries and retention. `Permanent` is one job the schedules fire again and again. It cannot change once the job is deployed: use a new job name.'],
     'firing-failure-policy': ['FiringFailurePolicy', "What a firing that fails for good does to the job's schedules. `Continue`, the default, leaves them, so the next occurrence fires. `Pause` pauses every schedule of the job until someone resumes them."],
     'alert-profile': ['AlertProfile', 'When Acta raises an alert for this job by itself. `OnFailure`, the default, alerts on the first failed attempt, again when the failures in a row reach `AlertFailureThreshold`, and on the final failure. `OnFinalFailure` and `Info` alert on the final failure only, `Info` at low severity; a scheduled job on `Permanent` delivery has no final failure, so both stay silent for it. `None` raises none; an alert the handler raises is still created.'],
     'alert-channel-name': ['AlertChannelName', "The channel the alerts Acta raises for this job go to, by the name it was configured under; an alert the handler raises names its own. Unset is the `default` channel, which writes to the log unless the app configures it."],
@@ -123,7 +168,7 @@
     'rate-name': ['RateName', 'The meter `RateLimit` counts on. Unset is the job\'s own name. Jobs that name the same meter share it and must declare the same rate.'],
     format: ['Format', 'The format of the job\'s input and result: `"json"`, `"bytes"`, or one you declared. Unset, Acta infers it from the handler\'s types.'],
     expression: ['Schedule', 'When the schedule fires. A cron expression of five fields, or six with seconds, or an interval such as `"5m"` or `"P1D"`, at least one second. An interval\'s largest unit is the day.'],
-    'time-zone-id': ['TimeZoneId', 'The time zone the schedule\'s cron or calendar is read in, an IANA or Windows id such as `"Europe/Ljubljana"`. Unset is UTC. An interval on its own ignores it; one held to an `Availability` calendar reads the calendar\'s windows in it.'],
+    'time-zone-id': ['TimeZoneId', 'The time zone the schedule\'s cron or calendar is read in, `"UTC"` or an IANA id such as `"Europe/Ljubljana"` (Windows ids and `"localtime"` are refused). Unset is UTC. An interval on its own ignores it; one held to an `Availability` calendar reads the calendar\'s windows in it.'],
     'misfire-strategy': ['MisfireStrategy', 'What to do with occurrences missed while nothing ran. `Skip`, the default, drops them, except the latest when it is under a minute late, which fires. `CatchUpOnce` fires once for all of them, `CatchUpLatest` once as the latest, `CatchUpAll` each in order.'],
     'max-outstanding': ['MaxOutstanding', 'How many occurrences of this schedule may be unfinished at once. 1 unless stated; more than 1 needs `PerOccurrence` delivery.'],
     'full-behavior': ['FullBehavior', 'What an occurrence does when the schedule is at MaxOutstanding. `Wait`, the default, holds it until one finishes, when `MisfireStrategy` decides what became late. `Skip` passes over it and moves on; a `Permanent` job\'s schedule always waits.'],

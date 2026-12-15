@@ -1,14 +1,14 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using static Acta.Emit.Features.Learn.CSharpColour;
+using static Acta.Emit.Features.Learn.ListingColour;
 
 namespace Acta.Emit.Features.Learn;
 
 /// <summary>
-/// The Markdown the how-tos are written in, read into the site's HTML: a program's comments and a README's rules take
-/// <c>`code`</c>, <c>**bold**</c> and links; a README's notes also take headings, lists, tables and fenced code. A
-/// link to another how-to's folder becomes a link to its page.
+/// The Markdown the Learn section is written in, read into the site's HTML: a program's comments and a README's rules
+/// take <c>`code`</c>, <c>**bold**</c> and links; a README's notes and a tutorial also take headings, lists, tables
+/// and fenced code. A link to a how-to's folder becomes a link to its page.
 /// </summary>
 internal sealed partial class LearnText(LearnLibrary library)
 {
@@ -121,8 +121,12 @@ internal sealed partial class LearnText(LearnLibrary library)
                     : $"[{m.Groups[1].Value}](../../{Normalize($"{baseDir}/{m.Groups[2].Value}")})"
             );
 
-    /// <summary>A README's notes as HTML, their headings one level down, under the page's own.</summary>
-    public string Blocks(string markdown, string baseDir)
+    /// <summary>
+    /// Markdown blocks as HTML, each heading <paramref name="shift"/> levels down from its <c>#</c> count: a README's notes
+    /// sit one level under the page's own heading. A run of <c>&gt;</c> lines is a sidebar: what the page offers beside its
+    /// main line, such as a query a reader may run.
+    /// </summary>
+    public string Blocks(string markdown, string baseDir, int shift = 1)
     {
         var lines = markdown.Split('\n');
         var html = new StringBuilder();
@@ -149,16 +153,31 @@ internal sealed partial class LearnText(LearnLibrary library)
                 {
                     "csharp" => "C#",
                     "bash" => "Terminal",
+                    "sql" => "SQL",
+                    "output" => "Output",
                     "text" or "" => "Text",
                     _ => lang,
                 };
-                html.Append(Listing(null, note, lang.Length > 0 ? lang : "text", lang == "csharp" ? Colour(code) : Esc(code)));
+                html.Append(Listing(null, note, lang is "" or "output" ? "text" : lang, Colour(lang, code), output: lang == "output"));
+                continue;
+            }
+            if (line.StartsWith('>'))
+            {
+                var aside = new List<string>();
+                for (; i < lines.Length && lines[i].StartsWith('>'); i++)
+                {
+                    aside.Add(lines[i].StartsWith("> ", StringComparison.Ordinal) ? lines[i][2..] : lines[i][1..]);
+                }
+                html.Append(
+                    CultureInfo.InvariantCulture,
+                    $"<aside class=\"callout\">\n{Blocks(string.Join('\n', aside), baseDir, shift)}</aside>\n"
+                );
                 continue;
             }
             var heading = Heading().Match(line);
             if (heading.Success)
             {
-                var level = heading.Groups[1].Length + 1;
+                var level = heading.Groups[1].Length + shift;
                 html.Append(CultureInfo.InvariantCulture, $"<h{level}>{Inline(heading.Groups[2].Value, baseDir)}</h{level}>\n");
                 i++;
                 continue;

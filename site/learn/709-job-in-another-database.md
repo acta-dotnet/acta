@@ -23,7 +23,7 @@ In `job-in-another-database.cs` (excerpt):
 // Each host logs warnings only, so the program's own lines stand out. A first run warns as each database is named.
 var aiBuilder = Host.CreateApplicationBuilder(args);
 aiBuilder.Logging.SetMinimumLevel(LogLevel.Warning);
-aiBuilder.Services.UseActa(j =>
+aiBuilder.Services.AddActa(j =>
 {
     j.UseSqlite(aiDatabase, o =>
     {
@@ -49,7 +49,7 @@ j.AddLedger("ai", l => l.UseSqlite(aiDatabase));
 In `job-in-another-database.cs` (excerpt):
 
 ```csharp
-ordersBuilder.Services.UseActa(j =>
+ordersBuilder.Services.AddActa(j =>
 {
     j.UseSqlite(ordersDatabase, o =>
     {
@@ -109,7 +109,7 @@ The lines that matter:
 ```csharp
 var description = JobRef.Parse(publish.ValueOrThrow());
 Console.WriteLine($"orders started {description}");
-await jobs.For("ai").WaitAsync(description);
+(await jobs.For("ai").WaitAsync(description)).ThrowIfFailed();
 try
 {
     await jobs.GetAsync(description);
@@ -128,7 +128,7 @@ var publish = await jobs.CallAsync(OrdersJobs.PublishProduct(new PublishProduct(
 
 var description = JobRef.Parse(publish.ValueOrThrow());
 Console.WriteLine($"orders started {description}");
-await jobs.For("ai").WaitAsync(description);
+(await jobs.For("ai").WaitAsync(description)).ThrowIfFailed();
 try
 {
     await jobs.GetAsync(description);
@@ -165,7 +165,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - A database `orders` reaches through `AddLedger` belongs to the application that deploys to it. `orders` never migrates it, deploys nothing to it and runs no worker on it: a job enqueued through `For` is one that application deployed, and its workers run it.
 - `For` takes a name given to `AddLedger` on a line with a provider, here `l.UseSqlite(...)`. A name not given to `AddLedger`, the name of the host's own database included, throws `ArgumentException`.
 - Nothing connects at startup. The first call that connects checks that this build reads the other database's schema and that the database answers to the name. When either check fails, the call throws `InvalidOperationException`, and the next call checks again, so a database deployed or named meanwhile is reached with no restart.
-- The enqueue wakes none of the other application's workers. They find the job at their next poll, which an idle worker makes at least every `SafetyPollInterval`, 1 second by default.
+- The enqueue wakes none of the other application's workers. They find the job at their next poll, which an idle worker makes at least every `Advanced.SafetyPollInterval`, 1 second by default.
 - A ref the other database hands out is addressed to it (`job_...@ai`), and the host's own database refuses it with `LedgerMismatchException`. A ref in a job's result is stored bare and reads back bare, so the handler returns the address as text.
 - A host's `LedgerName` names its database at the host's deploy, a start under `MigrateOnStartup` included, and the database keeps the first name it is given: every ref it hands out carries it, there is no rename, and a host configured with another name is refused. This program's databases are `acta-job-in-another-database-orders.db` and `acta-job-in-another-database-ai.db` in the temp folder; delete them to start over.
 - A retry runs the handler again, and its enqueue with it. The idempotency key, built from the handler's own `ctx.JobRef.Bare`, answers the job the first attempt started.

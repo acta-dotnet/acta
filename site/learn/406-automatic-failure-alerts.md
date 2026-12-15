@@ -33,7 +33,7 @@ public static class ProcessReportJob
 The lines that matter:
 
 ```csharp
-[Job("refresh-cache", AlertProfile = AlertProfileCode.None, MaxAttempts = 2, Backoff = "0s")]
+[Job("refresh-cache", AlertProfile = AlertProfile.None, MaxAttempts = 2, Backoff = "0s")]
 ```
 
 In `automatic-failure-alerts.cs` (excerpt):
@@ -41,7 +41,7 @@ In `automatic-failure-alerts.cs` (excerpt):
 ```csharp
 public static class RefreshCacheJob
 {
-    [Job("refresh-cache", AlertProfile = AlertProfileCode.None, MaxAttempts = 2, Backoff = "0s")]
+    [Job("refresh-cache", AlertProfile = AlertProfile.None, MaxAttempts = 2, Backoff = "0s")]
     public static void Handle(RefreshCache cache) => throw new InvalidOperationException($"Cache '{cache.Name}' is unreachable.");
 }
 ```

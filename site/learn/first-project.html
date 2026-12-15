@@ -17,6 +17,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@markovoncina" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -130,8 +131,7 @@
       <a href="/capabilities">Capabilities</a>
       <a href="/benchmark">Benchmark</a>
       <a href="/learn" aria-current="page">Learn</a>
-      <a href="/hosting">Hosting</a>
-      <a href="/choosing">Choosing</a>
+      <a href="/support">Support</a>
       <a href="https://github.com/acta-dotnet/acta" class="gh" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
     </nav>
     <span class="header-appearance" data-theme-controls></span>
@@ -143,7 +143,7 @@
       <p class="record"><a href="/learn" style="text-decoration:none">learn acta</a><span aria-hidden="true">/</span>the first project</p>
       <h1>Build a report service that survives a crash.</h1>
       <p class="lede">In about an hour you will build a small ASP.NET Core application that generates sales reports in the background, watch a job fail and retry on its own, and then kill the process halfway through a report and see the same job finish after a restart. Along the way you will learn what Acta is, what each line of setup is for, and exactly what it does and does not promise.</p>
-      <p class="byline">.NET 10 · ASP.NET Core · embedded SQLite · no Docker</p>
+      <p class="byline">About an hour · .NET 10 · ASP.NET Core · embedded SQLite · no Docker</p>
     </header>
     <article class="article">
       <nav class="contents" aria-labelledby="contents-title">
@@ -314,7 +314,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton&lt;SalesFiles&gt;();
 
-builder.Services.UseActa(acta =&gt;
+builder.Services.AddActa(acta =&gt;
 {
     acta.UseSqlite(sqlite =&gt;
     {
@@ -360,7 +360,7 @@ app.MapGet("/reports/{jobRef}", async (JobRef jobRef, IJobs jobs, CancellationTo
 
 app.Run();</code></pre>
         </figure>
-        <p>Read it from the top. <code>UseActa</code> registers Acta with the host, and inside it <code>UseSqlite</code> says where the durable record lives: a file called <code>reports.db</code> in the project folder. Acta keeps its tables in that database, the same way it would keep them in your PostgreSQL or SQL Server database in a larger system. <code>MigrateOnStartup</code> lets the app create those tables itself the first time it runs. That is handy on your machine and inappropriate in production, where schema changes should come from a deployment step, so the line only switches it on in the Development environment that <code>dotnet run</code> uses.</p>
+        <p>Read it from the top. <code>AddActa</code> registers Acta with the host, and inside it <code>UseSqlite</code> says where the durable record lives: a file called <code>reports.db</code> in the project folder. Acta keeps its tables in that database, the same way it would keep them in your PostgreSQL or SQL Server database in a larger system. <code>MigrateOnStartup</code> lets the app create those tables itself the first time it runs. That is handy on your machine and inappropriate in production, where schema changes should come from a deployment step, so the line only switches it on in the Development environment that <code>dotnet run</code> uses.</p>
         <p>Two lines need the most explanation. The first is near the top of the file: <code>[assembly: JobNamespace("reports")]</code> puts every job in this project into an Acta <strong>namespace</strong> called <code>reports</code>. The second names <code>ReportsJobs</code>, a class you did not write. At build time, Acta's source generator finds every <code>[Job]</code> method in the project and generates a <strong>manifest</strong> listing them. It names the manifest after the namespace plus <code>Jobs</code>, so <code>reports</code> gives <code>ReportsJobs</code>, and it puts the class in the project's root namespace. That is why the file has <code>using Reports;</code>: <code>Program.cs</code> uses top-level statements, which live in the global namespace and would not otherwise see it.</p>
         <p><code>AddWorker&lt;ReportsJobs&gt;()</code> then starts a worker in this process that claims and runs the jobs of the <code>reports</code> namespace. Because <code>MigrateOnStartup</code> is on, this start also writes the definition of each of those jobs to the database; in production the same deploy step that applies the schema does it. That makes three different things with similar names, and it helps to keep them apart. <code>Reports</code> is the C# namespace of your code. <code>reports</code> is the Acta namespace, a label in the database that says which service owns these jobs; a second service would run its own jobs under its own namespace. Like a job's name, it is stored with every job, so treat it as permanent once jobs exist under it. <code>monthly-sales-report</code> is the durable name of one job within it.</p>
         <p>There is no separate worker process: the application that serves HTTP requests also runs the jobs, on background threads managed by the host. You can split the two later without changing the handler.</p>
@@ -525,7 +525,7 @@ public sealed class SalesReportJobs(SalesFiles files, ILogger&lt;SalesReportJobs
 }</code></pre>
         </figure>
         <p>The <code>load-sales</code> step reads the CSV and returns the totals, which Acta stores as JSON in its step record. The <code>write-report</code> step writes the file. The fifteen-second <code>Task.Delay</code> is there only to give you time to interrupt the program in the next two sections; it is marked as demo code and you should remove it afterwards. The log line inside <code>load-sales</code> is our evidence: it prints only when that step's code actually runs.</p>
-        <p>One more change makes the crash demonstration quick. A worker proves it is alive by renewing its leases on a regular heartbeat, every 45 seconds by default, and a lease lasts four heartbeats, so a live worker can miss a few without losing its work. That is sensible in production and slow for a tutorial, so shorten the heartbeat in Development. Replace <code>Program.cs</code> with this final version, whose only change is the <code>if</code> block inside <code>UseActa</code>:</p>
+        <p>One more change makes the crash demonstration quick. A worker proves it is alive by renewing its leases on a regular heartbeat, every 45 seconds by default, and a lease lasts four heartbeats, so a live worker can miss a few without losing its work. That is sensible in production and slow for a tutorial, so shorten the heartbeat in Development. Replace <code>Program.cs</code> with this final version, whose only change is the <code>if</code> block inside <code>AddActa</code>:</p>
         <figure class="listing">
           <figcaption><span class="file">Program.cs</span><span class="note">final version</span><button class="copy" type="button" aria-label="Copy Program.cs, final version">Copy</button></figcaption>
           <pre><code>using Acta;
@@ -539,7 +539,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton&lt;SalesFiles&gt;();
 
-builder.Services.UseActa(acta =&gt;
+builder.Services.AddActa(acta =&gt;
 {
     acta.UseSqlite(sqlite =&gt;
     {
@@ -552,7 +552,7 @@ builder.Services.UseActa(acta =&gt;
     if (builder.Environment.IsDevelopment())
     {
         // Notice a vanished process in seconds rather than minutes, so the restart demo is quick.
-        acta.ConfigureOptions(options =&gt; options.HeartbeatInterval = TimeSpan.FromSeconds(2));
+        acta.ConfigureOptions(options =&gt; options.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(2));
     }
 });
 
@@ -705,7 +705,6 @@ info: Reports.SalesReportJobs[0]
             <a class="site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
             <p>Durable execution for .NET.</p>
             <p>A library inside your application.<br />Durable state in your SQL database.</p>
-            <p class="footer-license">Apache-2.0 · built in the open</p>
           </div>
           <nav aria-label="Explore">
             <p class="footer-head">Explore</p>
@@ -715,21 +714,26 @@ info: Reports.SalesReportJobs[0]
             <a href="/fleet">Workers and recovery</a>
             <a href="/gates">Order and limits</a>
             <a href="/benchmark">Benchmark and evidence</a>
+          </nav>
+          <nav aria-label="Learn">
+            <p class="footer-head">Learn</p>
+            <a href="/articles/what-you-can-do-with-acta">Articles</a>
+            <a href="/learn#tutorials">Tutorials</a>
+            <a href="/learn#how-tos">How-tos</a>
+            <a href="/hosting">Hosting</a>
             <a href="/choosing">Choosing Acta</a>
+            <a href="/llms.txt">llms.txt for coding agents</a>
           </nav>
           <nav aria-label="Build">
             <p class="footer-head">Build</p>
             <a href="/start">Get started</a>
-            <a href="/learn">Learn Acta</a>
-            <a href="/hosting">Hosting</a>
             <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
             <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
             <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
-            <a href="/llms.txt">llms.txt for coding agents</a>
           </nav>
           <div class="footer-release">
             <p class="footer-head">Release</p>
-            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.16 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
+            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.17 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
             <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
             <a href="/support">Support Acta</a>
             <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
@@ -737,7 +741,7 @@ info: Reports.SalesReportJobs[0]
           </div>
         </div>
         <div class="footer-bottom">
-          <p>Created and maintained by <a href="https://www.linkedin.com/in/marko-voncina">Marko Vončina</a></p>
+          <p>Apache-2.0 · built in the open</p>
           <span data-theme-controls></span>
         </div>
       </div>

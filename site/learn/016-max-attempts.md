@@ -31,7 +31,7 @@ The lines that matter:
 
 ```csharp
 var handle = await jobs.EnqueueAsync(new FlakyWork("widget"));
-await handle.WaitAsync();
+_ = await handle.WaitAsync();
 var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"status={snapshot!.Status} failureCount={snapshot.FailureCount}");
 ```
@@ -45,7 +45,7 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 var handle = await jobs.EnqueueAsync(new FlakyWork("widget"));
-await handle.WaitAsync();
+_ = await handle.WaitAsync();
 var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"status={snapshot!.Status} failureCount={snapshot.FailureCount}");
 

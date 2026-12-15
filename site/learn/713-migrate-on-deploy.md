@@ -15,10 +15,11 @@ j.UseSqlite($"Data Source={file}");
 In `migrate-on-deploy.cs` (excerpt):
 
 ```csharp
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseSqlite($"Data Source={file}");
     j.AddWorker<MigrateOnDeployJobs>();
+    j.AddCli();
 });
 
 using var host = builder.Build();

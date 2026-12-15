@@ -4,8 +4,9 @@ using Xunit;
 
 namespace Acta.Tests.Emit;
 
-// The how-tos are written from their programs. These drive the emitter against a throwaway root that holds one
-// how-to, so each rule of the markup is a fact of its own; the last test holds the real repository to its own pages.
+// The how-tos and tutorials are written from their programs. These drive the emitter against a throwaway root that
+// holds one how-to, and one tutorial where a fact is about tutorials, so each rule of the markup is a fact of its own;
+// the last test holds the real repository to its own pages.
 public sealed class LearnEmitterTests : IDisposable
 {
     private const string HowTo = "learn/000-basics/001-first";
@@ -43,6 +44,75 @@ public sealed class LearnEmitterTests : IDisposable
         """
     );
 
+    private const string Tutorial = "learn/tutorials/party";
+
+    private static readonly string TutorialText = Normalized(
+        """
+        # Throw a party
+
+        Start one job and see it run.
+
+        About 5 minutes · .NET 10
+
+        <!-- learn: Party.cs -->
+
+        ## Build it
+
+        The call that starts it:
+
+        <!-- learn: Enqueue the party -->
+
+        <!-- learn: Program.cs, folded -->
+
+        ## Run it
+
+        ```bash
+        dotnet run
+        ```
+
+        ```output
+        [run 7] party started
+        ```
+
+        The run as a drawing:
+
+        <!-- learn: run.svg -->
+
+        > ### Read the rows
+        >
+        > Open the database and read its steps.
+        >
+        > ```sql
+        > SELECT step_name,
+        >        step_status
+        > FROM acta_steps_view;
+        > ```
+
+        Next, [the first how-to](../../000-basics/001-first/).
+        """
+    );
+
+    private static readonly string PartyFile = Normalized(
+        """
+        public sealed record Party(string Name);
+
+        public sealed class Host
+        {
+            public async Task Throw(Party party, JobContext ctx)
+            {
+                // ctx.RunStepAsync( in a comment is no call.
+                await ctx.RunStepAsync("cake", step =>
+                    Bake(party)
+                );
+                Console.WriteLine(ctx.JobId);
+            }
+        }
+        """
+    );
+
+    private const string Drawing =
+        """<svg xmlns="http://www.w3.org/2000/svg" class="dg dg-run" viewBox="0 0 10 10" role="img" aria-label="One job and the worker that ran it."><rect class="dg-worker" width="4" height="4"/></svg>""";
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"acta-learn-{Guid.NewGuid():N}");
 
     public LearnEmitterTests()
@@ -61,23 +131,34 @@ public sealed class LearnEmitterTests : IDisposable
             readonly record struct Acta.JobRef
                 System.String Name { get; }
                 System.TimeSpan TimeUntilDeadline { get; }
-            sealed class Acta.Redis.RedisWakeupOptions
+            sealed class Acta.Remote.RemoteWakeOptions
                 static readonly System.TimeSpan MaxRemoteWakeJitter
-            static class Acta.JobStatusCodeExtensions
-                static System.Boolean get_IsFinished(Acta.JobStatusCode status)
+            static class Acta.JobStatusExtensions
+                static System.Boolean get_IsFinished(Acta.JobStatus status)
             """
         );
         Write(
-            LearnPages.Tutorial,
+            LearnPages.FirstProject,
             """
-            <style>
-              /* Self-hosted fonts */
-            </style>
+            <main id="content">
+              <h1>Build a report service.</h1>
+              <p class="lede">A service that finishes its reports.</p>
+              <p class="byline">About an hour · .NET 10</p>
+            </main>
+            """
+        );
+        Write(
+            LearnPages.Frame,
+            """
               <a class="skip-link" href="#content">Skip</a>
+              <header class="chrome">
+                <a href="/learn">Learn</a>
+                <a href="/start" aria-current="page">Get started</a>
+              </header>
               <main id="content">
-                <footer class="site-footer">
-                </footer>
               </main>
+              <footer class="site-footer">
+              </footer>
             """
         );
     }
@@ -93,7 +174,11 @@ public sealed class LearnEmitterTests : IDisposable
         Assert.Contains("<h1>How to greet someone</h1>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"step-n\">1</span>Enqueue the greeting</h2>", page, StringComparison.Ordinal);
         Assert.Contains("<p>The call writes the job as a row.</p>", page, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"hl\"><span class=\"k\">await</span> jobs.EnqueueAsync(", page, StringComparison.Ordinal);
+        Assert.Contains(
+            "<span class=\"hl\"><span class=\"k\">await</span> jobs.<span class=\"f\">EnqueueAsync</span>(",
+            page,
+            StringComparison.Ordinal
+        );
 
         var twin = emitted["site/learn/001-first.md"];
         Assert.Contains("## 1. Enqueue the greeting", twin, StringComparison.Ordinal);
@@ -102,6 +187,31 @@ public sealed class LearnEmitterTests : IDisposable
         Assert.Contains(
             "| 001 | [first](../../learn/000-basics/001-first/) |",
             emitted["docs/reference/how-tos.md"],
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void The_header_marks_the_index_as_the_open_page_and_learn_as_the_part_a_how_to_is_in()
+    {
+        var emitted = LearnEmitter.Emit(_root);
+
+        Assert.Contains("<a href=\"/learn\" aria-current=\"page\">Learn</a>", emitted["site/learn.html"], StringComparison.Ordinal);
+        Assert.Contains("<a href=\"/learn\" aria-current=\"true\">Learn</a>", emitted[Page], StringComparison.Ordinal);
+        Assert.All([emitted["site/learn.html"], emitted[Page]], page =>
+            Assert.Contains("<a href=\"/start\">Get started</a>", page, StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void A_section_of_the_index_folds_under_its_name_its_count_and_what_it_holds()
+    {
+        var hub = LearnEmitter.Emit(_root)["site/learn.html"];
+
+        Assert.Contains("<details class=\"topic\" id=\"s-start\" data-section=\"start\">", hub, StringComparison.Ordinal);
+        Assert.Contains(
+            "<h3>Start jobs</h3><span class=\"topic-done\" data-progress></span><span class=\"topic-count\">1 how-to</span><span class=\"topic-say\">Ways to start work.</span>",
+            hub,
             StringComparison.Ordinal
         );
     }
@@ -379,7 +489,7 @@ public sealed class LearnEmitterTests : IDisposable
             var greeting = await jobs.EnqueueAsync(new Greet("Ada")); // not CancelAsync
             // CancelAsync would take it back.
             Console.WriteLine(greeting.Name + " is a JobRef");
-            Console.WriteLine($"{greeting.TimeUntilDeadline} of {RedisWakeupOptions.MaxRemoteWakeJitter}"); /* CancelAsync */
+            Console.WriteLine($"{greeting.TimeUntilDeadline} of {RemoteWakeOptions.MaxRemoteWakeJitter}"); /* CancelAsync */
             Console.WriteLine(greeting.Status.IsFinished);
             var help = """
                 CancelAsync takes it back.
@@ -395,7 +505,7 @@ public sealed class LearnEmitterTests : IDisposable
         // IJobs stands outside the step, CancelAsync only in comments and in the text of a string, JobRef only in a
         // string, and Name is one word. TimeUntilDeadline is code inside its string.
         Assert.Contains(
-            "\"k\":\"say hello\",\"f\":\"first\",\"a\":\"EnqueueAsync IsFinished MaxRemoteWakeJitter RedisWakeupOptions TimeUntilDeadline\"",
+            "\"k\":\"say hello\",\"f\":\"first\",\"a\":\"EnqueueAsync IsFinished MaxRemoteWakeJitter RemoteWakeOptions TimeUntilDeadline\"",
             hub,
             StringComparison.Ordinal
         );
@@ -476,6 +586,158 @@ public sealed class LearnEmitterTests : IDisposable
     }
 
     [Fact]
+    public void A_tutorial_is_a_long_page_of_its_files_and_steps_listed_on_the_hub_the_index_and_the_sitemap()
+    {
+        WriteTutorial();
+
+        var emitted = LearnEmitter.Emit(_root);
+
+        var page = emitted["site/learn/party.html"];
+        Assert.Contains("<h1>Throw a party</h1>", page, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"byline\">About 5 minutes · .NET 10</p>", page, StringComparison.Ordinal);
+        Assert.Contains(
+            "<li><a href=\"#build-it\">Build it</a></li><li><a href=\"#run-it\">Run it</a></li>",
+            page,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "<section id=\"run-it\" aria-labelledby=\"run-it-title\">\n<h2 id=\"run-it-title\"><span class=\"step-n\">2</span>Run it</h2>",
+            page,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("<details class=\"fold\"><summary><b>Program.cs</b><span>", page, StringComparison.Ordinal);
+        Assert.True(
+            page.IndexOf("<span class=\"file\">Party.cs</span>", StringComparison.Ordinal)
+                < page.IndexOf("<nav class=\"contents\"", StringComparison.Ordinal),
+            "what a tutorial opens with stands above the list of its parts"
+        );
+        Assert.Equal(3, page.Split("<span class=\"hl\">").Length - 1);
+        Assert.Matches(
+            "<p class=\"under-code\"><a href=\"[^\"]+/learn/tutorials/party\">View complete source on GitHub</a><span>Verified with every Acta release</span></p>\n"
+                + "<p class=\"ct-legend\">The highlighted lines are where this code calls Acta\\. Point at anything with a dotted underline, or tap it, to see what it means\\.</p>\n"
+                + " *<nav class=\"contents\"",
+            page
+        );
+        Assert.Contains(
+            "<aside class=\"callout\">\n<h3>Read the rows</h3>\n<p>Open the database and read its steps.</p>\n",
+            page,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "<span class=\"k\">SELECT</span> step_name,\n       step_status\n<span class=\"k\">FROM</span> acta_steps_view;",
+            page,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("<figcaption><span class=\"file\">Party.cs</span><button", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"file\">Program.cs</span><span class=\"note\">excerpt</span>", page, StringComparison.Ordinal);
+        Assert.Contains("The comment under the mark is shown.", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("learn: ", page, StringComparison.Ordinal);
+        Assert.Contains("<figure class=\"listing output\"><figcaption><span class=\"note\">Output</span>", page, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"/learn/001-first\">the first how-to</a>", page, StringComparison.Ordinal);
+        Assert.Contains("<link rel=\"stylesheet\" href=\"/assets/diagrams.css\" />", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("diagrams.css", emitted[Page], StringComparison.Ordinal);
+        Assert.Contains($"<p>The run as a drawing:</p>\n<figure class=\"drawing\">{Drawing}</figure>", page, StringComparison.Ordinal);
+
+        var hub = emitted["site/learn.html"];
+        Assert.Contains(
+            "<li><a href=\"/learn/party\">Throw a party</a><span>about 5 minutes</span></li><li><a href=\"/learn/first-project\">Build a report service</a><span>about an hour</span></li>",
+            hub,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "{\"u\":\"/learn/party\",\"t\":\"Throw a party\",\"s\":\"Tutorial\",\"k\":\"celebrate\"",
+            hub,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "{\"u\":\"/learn/first-project\",\"t\":\"Build a report service\",\"s\":\"Tutorial\"",
+            hub,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "- [Throw a party](/learn/party.md), about 5 minutes: Start one job and see it run.",
+            emitted["site/learn/index.md"],
+            StringComparison.Ordinal
+        );
+        Assert.Contains("https://useacta.net/learn/party</loc>", emitted["site/learn/sitemap.xml"], StringComparison.Ordinal);
+        var twin = emitted["site/learn/party.md"];
+        Assert.Contains(
+            $"About 5 minutes · .NET 10\n\n`Party.cs`:\n\n```csharp\n{PartyFile}\n```\n\n## Build it",
+            twin,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("> ### Read the rows\n>\n> Open the database and read its steps.", twin, StringComparison.Ordinal);
+        Assert.Contains("`Program.cs` (excerpt):\n\n```csharp\n// The comment under the mark is shown.\n", twin, StringComparison.Ordinal);
+        Assert.Contains("[the first how-to](/learn/001-first.md)", twin, StringComparison.Ordinal);
+        Assert.Contains("The run as a drawing:\n\nDrawing: One job and the worker that ran it.\n\n", twin, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_shared_link_to_a_tutorial_shows_the_tutorials_own_card_where_it_has_one_and_the_sites_card_where_not()
+    {
+        WriteTutorial();
+
+        var shared = LearnEmitter.Emit(_root)["site/learn/party.html"];
+        Write($"{LearnLibrary.Cards}/party.png", "a picture");
+        var own = LearnEmitter.Emit(_root)["site/learn/party.html"];
+
+        Assert.Contains(
+            "<meta property=\"og:image\" content=\"https://useacta.net/assets/social-card.png\" />",
+            shared,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "<meta property=\"og:image\" content=\"https://useacta.net/assets/cards/party.png\" />",
+            own,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("<meta property=\"og:image:alt\" content=\"Throw a party\" />", own, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(
+        Tutorial + "/TUTORIAL.md",
+        "<!-- learn: Enqueue the party -->",
+        "<!-- learn: Enqueue the cake -->",
+        "shows \"Enqueue the cake\", which is neither a file of the program nor a \"// learn:\" step in it, nor a drawing beside it"
+    )]
+    [InlineData(Tutorial + "/TUTORIAL.md", "<!-- learn: Program.cs, folded -->", "", "shows Program.cs whole nowhere")]
+    [InlineData(Tutorial + "/TUTORIAL.md", "<!-- learn: run.svg -->", "", "does not show run.svg exactly once")]
+    [InlineData(
+        Tutorial + "/run.svg",
+        "<rect",
+        "<style>rect { fill: red; }</style><rect",
+        "learn/tutorials/party/run.svg is not a drawing a page can hold"
+    )]
+    [InlineData(
+        Tutorial + "/run.svg",
+        " viewBox=",
+        " width=\"10\" viewBox=",
+        "learn/tutorials/party/run.svg is not a drawing a page can hold"
+    )]
+    [InlineData(
+        Tutorial + "/Party.cs",
+        "        await ctx.RunStepAsync(\"cake\", step =>",
+        "        // learn: The cake\n        await ctx.RunStepAsync(\"cake\", step =>\n        // learn: end",
+        "a call whose brackets never close in the lines shown with it"
+    )]
+    [InlineData(Tutorial + "/TUTORIAL.md", "[run 7] party started", "[run 7] cake eaten", "shows the output line \"[run 7] cake eaten\"")]
+    [InlineData("learn/runs.json", "[\"party started\"]", "[\"party started\", \"party over\"]", "awaits \"party over\" from party")]
+    [InlineData(Tutorial + "/Program.cs", "using Acta;", "using Acta;\nbuilder.UseLocalDatabase();", "calls LocalDatabase")]
+    [InlineData(LearnLibrary.SectionsFile, "\"tutorials\": { \"party\": \"celebrate\" },", "", "learn/tutorials/party is not listed")]
+    public void A_tutorial_whose_page_and_program_disagree_stops_the_emit(string file, string from, string to, string stop)
+    {
+        WriteTutorial();
+        var text = File.ReadAllText(LearnLibrary.PathOf(_root, file));
+        Assert.Contains(from, text, StringComparison.Ordinal);
+        Write(file, text.Replace(from, to, StringComparison.Ordinal));
+
+        var thrown = Assert.Throws<LearnException>(() => LearnEmitter.Emit(_root));
+
+        Assert.Contains(stop, thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_repositorys_how_tos_are_the_ones_its_programs_emit()
     {
         var root = IntegrationConfig.FindRepoRoot();
@@ -488,6 +750,32 @@ public sealed class LearnEmitterTests : IDisposable
             stale.Count == 0,
             "The how-tos no longer match their programs. Regenerate them: dotnet run --project tools/Acta.Emit -- docs\n  "
                 + string.Join("\n  ", stale.Take(12))
+        );
+    }
+
+    /// <summary>A tutorial named party beside the how-to, listed in the sections file and awaited in the run list.</summary>
+    private void WriteTutorial()
+    {
+        Write(
+            $"{Tutorial}/Program.cs",
+            """
+            using Acta;
+
+            // learn: Enqueue the party
+            // The comment under the mark is shown.
+            await jobs.EnqueueAsync(new Party("Ada"));
+
+            // learn: end
+            Console.WriteLine("party started");
+            """
+        );
+        Write($"{Tutorial}/Party.cs", PartyFile);
+        Write($"{Tutorial}/TUTORIAL.md", TutorialText);
+        Write($"{Tutorial}/run.svg", Drawing);
+        Write("learn/runs.json", """{ "001-first": ["enqueued"], "party": ["party started"] }""");
+        Write(
+            LearnLibrary.SectionsFile,
+            Sections.Replace("\"tour\":", "\"tutorials\": { \"party\": \"celebrate\" },\n  \"tour\":", StringComparison.Ordinal)
         );
     }
 

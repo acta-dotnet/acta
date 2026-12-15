@@ -25,7 +25,7 @@ Console.WriteLine($"status while running: {(await handle.GetStatusAsync())?.Stat
 var result = await handle.CancelAsync("operator aborted the export");
 Console.WriteLine($"cancel result: {result.Action}");
 
-await handle.WaitAsync();
+_ = await handle.WaitAsync();
 var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"final status: {snapshot!.Status}");
 

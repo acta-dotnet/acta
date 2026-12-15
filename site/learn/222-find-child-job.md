@@ -57,7 +57,7 @@ In `find-child-job.cs` (excerpt):
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 var parent = await jobs.EnqueueAsync(new SendInvoices([5, 6, 7]));
-await parent.WaitAsync();
+(await parent.WaitAsync()).ThrowIfFailed();
 
 var children = await jobs.ListAsync(new ListJobsQuery(Parent: parent));
 foreach (var child in children.Items.OrderBy(child => child.IdempotencyKey, StringComparer.Ordinal))

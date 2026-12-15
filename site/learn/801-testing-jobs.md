@@ -46,7 +46,7 @@ The lines that matter:
 ```csharp
 var outcome = await Host.RunOnceAsync(enqueued, Ct);
 
-Assert.Equal(ActaRunStatus.Completed, outcome);
+Assert.Equal(ActaRunStatus.Succeeded, outcome);
 ```
 
 In `EchoJobTests.cs` (excerpt):
@@ -58,12 +58,12 @@ public async Task Echo_runs_when_driven_and_returns_the_message()
     var enqueued = await Jobs.EnqueueAsync(new Echo("hello"), ct: Ct);
 
     // Nothing executes until the test drives a tick.
-    Assert.Equal(JobStatusCode.Ready, (await enqueued.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(JobStatus.Ready, (await enqueued.GetStatusAsync(Ct))?.Status);
 
     var outcome = await Host.RunOnceAsync(enqueued, Ct);
 
-    Assert.Equal(ActaRunStatus.Completed, outcome);
-    Assert.Equal(JobStatusCode.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(ActaRunStatus.Succeeded, outcome);
+    Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
     var result = await enqueued.GetResultAsync<EchoResult>(Ct);
     Assert.Equal("hello", result.Message);
 }
@@ -71,13 +71,13 @@ public async Task Echo_runs_when_driven_and_returns_the_message()
 
 ## 3. Assert each retry, then the final failure
 
-Attempts 1 and 2 throw; with retries left the job re-arms to Ready, not Failed. The job declares `MaxAttempts = 3, Backoff = "0s"`, so each retry is due at once; under the default backoff a test makes it due with `ForceJobDueAsync`, as how-to 803 does.
+Attempts 1 and 2 throw; with retries left the job re-arms to Ready and reports Retrying. The job declares `MaxAttempts = 3, Backoff = "0s"`, so each retry is due at once; under the default backoff a test makes it due with `ForceDueAsync`, as how-to 803 does.
 
 The lines that matter:
 
 ```csharp
-Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
-Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
+Assert.Equal(ActaRunStatus.Retrying, await Host.RunOnceAsync(enqueued, Ct));
+Assert.Equal(ActaRunStatus.Retrying, await Host.RunOnceAsync(enqueued, Ct));
 
 // Attempt 3 spends the MaxAttempts budget: terminal Failed.
 Assert.Equal(ActaRunStatus.Failed, await Host.RunOnceAsync(enqueued, Ct));
@@ -91,12 +91,12 @@ public async Task Failing_echo_rearms_per_retry_then_settles_failed()
 {
     var enqueued = await Jobs.EnqueueAsync(new Echo("boom"), ct: Ct);
 
-    Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
-    Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
+    Assert.Equal(ActaRunStatus.Retrying, await Host.RunOnceAsync(enqueued, Ct));
+    Assert.Equal(ActaRunStatus.Retrying, await Host.RunOnceAsync(enqueued, Ct));
 
     // Attempt 3 spends the MaxAttempts budget: terminal Failed.
     Assert.Equal(ActaRunStatus.Failed, await Host.RunOnceAsync(enqueued, Ct));
-    Assert.Equal(JobStatusCode.Failed, (await enqueued.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(JobStatus.Failed, (await enqueued.GetStatusAsync(Ct))?.Status);
 }
 ```
 

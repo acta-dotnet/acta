@@ -22,7 +22,7 @@ builder
 In `dashboard-sign-in.cs` (excerpt):
 
 ```csharp
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<DashboardSignInJobs>();

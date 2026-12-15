@@ -10,7 +10,7 @@ The lines that matter:
 
 ```csharp
 await Host.ForceTimerDueAsync(trial, "trial-ends", Ct);
-Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(trial, Ct));
+Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(trial, Ct));
 ```
 
 In `SleepAndTimeoutTests.cs` (excerpt):
@@ -22,10 +22,10 @@ public async Task The_reminder_goes_out_when_the_three_days_are_over()
     var trial = await Jobs.EnqueueAsync(new StartTrial("ana@example.com"), ct: Ct);
 
     // The first attempt reaches the sleep and ends; the job is stored, waiting for its timer.
-    Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(trial, Ct));
+    Assert.Equal(ActaRunStatus.Suspended, await Host.RunOnceAsync(trial, Ct));
 
     await Host.ForceTimerDueAsync(trial, "trial-ends", Ct);
-    Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(trial, Ct));
+    Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(trial, Ct));
 
     Assert.Equal("reminded ana@example.com", await trial.GetResultAsync<string>(Ct));
 }
@@ -39,7 +39,7 @@ The lines that matter:
 
 ```csharp
 await Host.ForceWaitTimeoutDueAsync(order, "paid", Ct);
-Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(order, Ct));
+Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(order, Ct));
 ```
 
 In `SleepAndTimeoutTests.cs` (excerpt):
@@ -50,11 +50,11 @@ public async Task An_order_nobody_pays_is_cancelled_when_the_day_is_over()
 {
     var order = await Jobs.EnqueueAsync(new AwaitPayment("o-17"), ct: Ct);
 
-    Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(order, Ct));
-    Assert.Equal(JobStatusCode.Suspended, (await order.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(ActaRunStatus.Suspended, await Host.RunOnceAsync(order, Ct));
+    Assert.Equal(JobStatus.Suspended, (await order.GetStatusAsync(Ct))?.Status);
 
     await Host.ForceWaitTimeoutDueAsync(order, "paid", Ct);
-    Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(order, Ct));
+    Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(order, Ct));
 
     Assert.Equal("cancelled: not paid in time", await order.GetResultAsync<string>(Ct));
 }

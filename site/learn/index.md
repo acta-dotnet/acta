@@ -1,6 +1,14 @@
-# Learn Acta: the how-tos
+# Learn Acta: the tutorials and the how-tos
 
 > Each how-to teaches one task with a small compiled program from the Acta repository: the handler, the call that starts it, the command that runs it, and the lines it must print.
+
+## Tutorials
+
+Build an app step by step, break it, and watch it recover.
+
+- [Survive a triple-double](/learn/triple-double.md), about 30 minutes: Kill a worker in the middle of a job and watch another one finish it. A highlight clip, a push to a million phones and a record book entry each happen once.
+- [Build an AI agent that survives crashes without refunding twice](/learn/ai-agent.md), about 45 minutes: Durable AI execution with .NET, Microsoft.Extensions.AI and Acta. No message broker. No orchestration server. No dedicated agent framework.
+- [Build a report service that survives a crash](/learn/first-project), about an hour: In about an hour you will build a small ASP.NET Core application that generates sales reports in the background, watch a job fail and retry on its own, and then kill the process halfway through a report and see the same job finish after a restart. Along the way you will learn what Acta is, what each line of setup is for, and exactly what it does and does not promise.
 
 ## The short tour
 
@@ -21,7 +29,6 @@
 - Work must not happen twice:
   - work that finished must not repeat on a retry: [How to keep finished work from repeating on a retry](/learn/202-durable-step.md)
   - a side effect sent to a provider that deduplicates by an idempotency key: [How to charge a card once with the step's idempotency key](/learn/225-step-idempotency-key.md)
-  - a side effect the provider can look up, so the run after a crash asks before repeating it: [How to ask the provider before repeating a step after a crash](/learn/224-check-step.md)
   - a side effect where a second attempt is worse than not knowing, such as capturing a payment: [How to refuse to repeat a side effect after a crash](/learn/220-at-most-once-step.md)
   - a repeated request must not create a second job: [How to keep a repeated request from creating a second job](/learn/010-idempotency-key.md)
 - A job has to wait:
@@ -29,7 +36,7 @@
   - for time to pass: [How to wait for time to pass without a running process](/learn/205-durable-sleep.md)
   - for an outside system you have to ask again: [How to check again later without spending a retry](/learn/306-reschedule.md)
 - Work repeats on a schedule:
-  - one job the schedule fires again and again: [How to run a job on a repeating schedule](/learn/101-recurring-job.md)
+  - a job that fires automatically on a cron cadence: [How to run a job on a repeating schedule](/learn/101-recurring-job.md)
   - the same local hour every day, in a time zone: [How to run a job every day at a set hour in your time zone](/learn/104-timezone-schedule.md)
   - every occurrence a job of its own, with its own retries and result: [How to make every occurrence its own job](/learn/110-per-occurrence-delivery.md)
   - one job that keeps its place between firings: [How to keep another system in sync with a permanent job](/learn/109-continuous-synchronization.md)
@@ -72,7 +79,7 @@ Define a job, start it, and read back what it did. Start at the top.
 
 ## Start jobs
 
-Every way to start work and wait for its outcome: now, later, once only, in a transaction, by name, or many at a time.
+Every way to start work: now, later, only once, by name, many at a time, or in one transaction with your data, EF Core included. Then wait for the outcome.
 
 - [How to enqueue by the job's generated call](/learn/023-job-call.md): The manifest's generated call names the job and takes its handler's parameters, several of them as one input
 - [How to enqueue a job by its name](/learn/020-raw-enqueue.md): An `EnqueueJobRequest` names the namespace and the job as strings, for a caller that does not have the job's types
@@ -81,8 +88,8 @@ Every way to start work and wait for its outcome: now, later, once only, in a tr
 - [How to keep a repeated request from creating a second job](/learn/010-idempotency-key.md): With an idempotency key, a second enqueue with the same key answers the job that is already there
 - [How to allow one job per hour or per day](/learn/028-one-job-per-period.md): An idempotency key that carries the hour or the day lets one job in for that period: `IdempotencyKey.PerHour` and `IdempotencyKey.PerDay`. A second enqueue inside the period answers the first one's job
 - [How to start work when the app starts](/learn/031-start-work-at-startup.md): A hosted service enqueues the job as the app starts. A key for the day makes every later start that day answer the first one's job, so a restart, or ten instances starting together, import the catalogue once
-- [How to save a record and start its job in one transaction](/learn/029-enqueue-in-transaction.md): `EnqueueAsync` takes your open transaction, so the order row and the job that fulfils it commit together, or neither exists
-- [How to save an entity and start its job in one EF Core save](/learn/030-enqueue-with-ef-core.md): `db.Enqueue(...)` from `Acta.EntityFrameworkCore` stages a job on your DbContext, and the ordinary `SaveChangesAsync` writes it in the transaction that saves the entity, so the order and the job that fulfils it commit together, or neither exists
+- [How to save a record and start its job in one transaction](/learn/029-enqueue-in-transaction.md): `EnqueueAsync` takes your open transaction, so the order row and the job that ships it commit together, or neither exists
+- [How to save an entity and start its job in one EF Core save](/learn/030-enqueue-with-ef-core.md): `db.Enqueue(...)` from `Acta.EntityFrameworkCore` stages a job on your DbContext, and the ordinary `SaveChangesAsync` writes it in the transaction that saves the entity, so the gelato batch and the job that freezes it commit together, or neither exists
 - [How to find a job by its idempotency key](/learn/014-read-by-idempotency-key.md): `JobLookup.ByIdempotencyKey` finds a job by the key it was enqueued with, when you did not keep its ref
 - [How to choose between starting a job and waiting for it](/learn/015-call-vs-enqueue.md): `EnqueueAsync` returns as soon as the job is stored; `CallAsync` enqueues, waits, and returns the job's outcome
 - [How to read the outcome of a wait that can time out](/learn/311-call-outcome-timeout.md): `CallAsync` answers a `JobOutcome`: whether the wait timed out, whether the job failed, and the value when it succeeded
@@ -101,9 +108,9 @@ What a job takes as its input, and how its payloads are stored.
 
 ## Run work on a schedule
 
-Recurring work as one permanent job: by cron, by interval, in a time zone, or from a calendar.
+Recurring work by cron, by interval or from a calendar, in your time zone. Decide what happens to missed runs, holidays and past periods.
 
-- [How to run a job on a repeating schedule](/learn/101-recurring-job.md): `[Schedule]` with a cron makes one permanent job that fires on that cadence, with nothing to enqueue
+- [How to run a job on a repeating schedule](/learn/101-recurring-job.md): `[Schedule]` with a cron admits each due occurrence as a job on that cadence, with nothing to enqueue
 - [How to run a job every day at a set hour in your time zone](/learn/104-timezone-schedule.md): A cron with `TimeZoneId` fires at the same local hour all year: `0 8 * * *` in `Europe/Berlin` is 08:00 in Berlin, in summer and in winter
 - [How to replace a timer loop with an interval schedule](/learn/102-interval-schedule.md): An interval schedule, such as `10s`, runs a job at a fixed gap, where a timer loop in a hosted service would otherwise stand
 - [How to give one job several schedules](/learn/103-multiple-schedules.md): Several `[Schedule]` attributes on one job share one permanent job, and schedules that come due together fire it once
@@ -114,7 +121,7 @@ Recurring work as one permanent job: by cron, by interval, in a time zone, or fr
 - [How to run a schedule only in production](/learn/117-schedule-per-environment.md): A schedule names the environments it registers in. The same build then sends its digest every morning in production and every minute where it is being tested, and nowhere by accident
 - [How to give a schedule a first and a last day](/learn/118-schedule-start-and-end.md): A schedule for a campaign runs only inside the campaign. `StartAtUtc` and `EndBeforeUtc` bound its occurrences, and past the end it simply has none left
 - [How to drive a schedule from a published calendar](/learn/108-calendar-catalog.md): A calendar is data that an operator publishes through `jobs.Calendars`. A schedule binds it by name, and a later publication retimes every schedule bound to it in one transaction while workers run
-- [How to keep a schedule inside office hours](/learn/112-office-hours.md): An availability calendar is the open time a schedule may fire in: windows by weekday, with a date closed or given other hours. A schedule names it, and an occurrence outside every window is left out, never moved
+- [How to keep a schedule inside office hours](/learn/112-office-hours.md): An availability calendar sets the hours when a schedule can run. You can edit weekday hours and holiday closures in the dashboard without redeploying your app
 - [How to run a job on the last business day of each month](/learn/113-business-day-schedule.md): An occurrence calendar is the list of instants a schedule fires at, where a cron cannot say them: the last business day of a month, minus the holidays you name. The schedule takes its occurrences from the calendar
 - [How to skip public holidays on a daily schedule](/learn/114-holiday-calendar.md): A cron cannot name the days a country takes off. An occurrence calendar can: local times on the weekdays you list, minus the dates you exclude. The list is data an operator publishes, so next year's holidays need no deploy
 - [How to make every occurrence its own job](/learn/110-per-occurrence-delivery.md): `ScheduledDelivery = PerOccurrence` makes each occurrence a root job of its own, with its own ref, retries, result, and retention. `MaxOutstanding` bounds how many may be unfinished at once
@@ -138,7 +145,6 @@ Steps and variables record what a handler finished, so a retry or a restart carr
 - [How to check, delete, and default a job's variables](/learn/216-variable-lifecycle.md): Beyond `GetOrSetVariableAsync`, shown across a retry in 203, a handler can check for a variable, delete it, read it with a default, and store a raw `JobPayload`
 - [How to compensate when the last attempt fails](/learn/210-step-retry.md): A failing step retries through its job, and a `catch` on `EndsJob` compensates before the failure ends the job
 - [How to refuse to repeat a side effect after a crash](/learn/220-at-most-once-step.md): An at-most-once step refuses to run its body a second time after a crash. The handler is told that the outcome is unknown, and reconciles
-- [How to ask the provider before repeating a step after a crash](/learn/224-check-step.md): A step with a check asks the outside world whether its effect already happened before it runs its body again. The first run dies right after the bank charges the card, before Acta records the step; the next run asks the bank, finds the charge, and does not charge again
 - [How to charge a card once with the step's idempotency key](/learn/225-step-idempotency-key.md): Every step body is handed the step, whose idempotency key stays the same across a retry, a crash, a reclaim, and a restart. A payment provider that keeps each result under its key then charges once. The first run is killed after the provider took the charge and before Acta recorded the step; the restarted app sends the same key, and the provider answers with the charge it kept
 - [How to build a checkout that waits for a review and a timer](/learn/201-durable-checkout.md): One handler reads top to bottom as a checkout: wait for a fraud review, reserve, charge, wait out a settlement window, send the receipt. Each stage is a signal, a step, a variable, or a timer that survives a restart
 - [How to report how far along a job is](/learn/208-progress.md): `SetProgressAsync` stores how far the job has come as the checkpoint `sys.progress`, which the dashboard lists while the job runs
@@ -170,7 +176,7 @@ Fan out, join the results, and decide what a failed child means.
 Retries, backoff, timeouts, deadlines, and ending a job on purpose.
 
 - [How to limit how many times a job retries](/learn/016-max-attempts.md): `MaxAttempts` on the job is its retry budget. When the last attempt fails, the job ends as `Failed`
-- [How to set how long a job waits between retries](/learn/312-backoff-curve.md): `Backoff` on the job sets how the wait between retries grows: `1s..8s x2 exact` starts at one second, doubles with each failure, and stops growing at eight
+- [How to set how long a job waits between retries](/learn/312-backoff-curve.md): `Backoff` on the job sets how the wait between retries grows: `1s..8s x2 ~0%` starts at one second, doubles with each failure, and stops growing at eight
 - [How to fail a job for good, with no retry](/learn/301-fail-job.md): `FailAsync` ends the job as `Failed` at once, whatever its retry budget. A thrown exception would be retried
 - [How to deliver a webhook: retry while the receiver is down, stop when it refuses](/learn/313-webhook-delivery.md): A thrown exception is retried. `DoNotRetry<T>` names the exception that can never succeed, so a refusal ends the job at once and an outage keeps its retries
 - [How to cancel a job from inside its handler](/learn/302-cancel-job.md): `CancelAsync` in a handler ends the job as `Cancelled`: terminal, not a failure, so no retry and no alert follow
@@ -182,7 +188,7 @@ Retries, backoff, timeouts, deadlines, and ending a job on purpose.
 
 ## Control order and load
 
-Keep jobs that touch the same thing from running over each other.
+Run one job at a time, cap how many run at once and how often they start, stay under a partner's quota, or keep each customer's commands in order.
 
 - [How to let one job at a time touch a resource](/learn/207-run-with-lock.md): `RunWithLockAsync` holds a named lock around a piece of work, so jobs that name the same lock take turns
 - [How to limit how many jobs run at once, and how often they start](/learn/209-concurrency-key.md): A `ConcurrencyKey` on the enqueue lets one job at a time run for that key. `ConcurrencyLimit` on the job gives a key several slots, and `RateLimit` meters how often attempts are admitted
@@ -191,12 +197,12 @@ Keep jobs that touch the same thing from running over each other.
 
 ## Watch and control running work
 
-Read what happened, find jobs, and cancel, pause, resume, or restart them.
+Read what happened in the dashboard, from the command line or over HTTP, and cancel, pause, resume, or restart a job. Sign-in, permissions and metrics are here too.
 
 - [How to inspect a job from the command line](/learn/021-jobs-cli.md): The app's own binary answers `jobs info`, `events`, `explain`, and the control verbs for any job, read from the same database
 - [How to see your jobs in the dashboard](/learn/022-dashboard.md): `MapActa` serves the dashboard and its JSON API from your own app. Its controls are off until you turn them on
 - [How to show where each job is on your own page](/learn/415-own-status-page.md): `IJobs` reads one job for a page of your own: its status, a value the handler keeps for the screen, and a sentence that says why the job is where it is
-- [How to read why a job did what it did](/learn/404-read-event-timeline.md): The append-only event history answers why a job did what it did. `ListEventsAsync` with `LineageRoot` reads the timeline of a job and of every child it started
+- [How to read why a job did what it did](/learn/404-read-event-timeline.md): The append-only event history answers why a job did what it did. `ListEventsAsync` reads one job's timeline, and `ListJobsQuery` with `Parent` finds the children whose timelines belong beside it
 - [How to list and page through jobs](/learn/409-operator-queries.md): `jobs.ListAsync` lists jobs with filters, pages through them by cursor, and counts them, and `jobs.Ledger` answers the health counters an operator's screen opens with
 - [How to cancel a running job from outside](/learn/305-operator-cancel.md): `CancelAsync` on a job's handle cancels it from outside its handler. Any process that holds an `IJobs` can do it, and a running handler's `CancellationToken` trips
 - [How to pause and resume a job from outside](/learn/309-operator-resume.md): `IJobs.PauseAsync` and `ResumeAsync` pause and resume a job from outside its handler. Each answers whether it was applied or rejected, and its reason lands on the job's timeline
@@ -237,9 +243,9 @@ The real runtime on a throwaway database, driven one tick at a time.
 
 ## Deploy and scale
 
-Split the API from the worker, add workers, and tune them.
+Set up PostgreSQL or SQL Server, create the tables from a deploy step, split the API from the worker, and add workers. Several databases, Orleans and Native AOT are here too.
 
-- [How to run Acta on PostgreSQL or SQL Server](/learn/712-server-database.md): One line of `UseActa` says which database holds the jobs. The handler, the enqueue and the worker are the same lines on PostgreSQL, SQL Server and SQLite
+- [How to run Acta on PostgreSQL or SQL Server](/learn/712-server-database.md): One line of `AddActa` says which database holds the jobs. The handler, the enqueue and the worker are the same lines on PostgreSQL, SQL Server and SQLite
 - [How to create Acta's tables from a deploy step](/learn/713-migrate-on-deploy.md): With `MigrateOnStartup` left off, a start creates nothing. A deploy step runs the app's own binary with `jobs migrate`, and the workers start after it
 - [How to keep finished jobs for a set time](/learn/714-job-retention.md): A finished job is kept for 90 days and then deleted. One setting changes that for the whole app, and a job that should go sooner or stay longer says so itself
 - [How to enqueue from a process that runs no worker](/learn/701-enqueue-only.md): A process that only enqueues registers nothing: a job's generated call carries its namespace and job name. `AddWorker<TManifest>()` is the process that executes them
@@ -250,9 +256,8 @@ Split the API from the worker, add workers, and tune them.
 - [How to start a job from a transaction in another database](/learn/708-external-outbox.md): The shop keeps its orders in a database of its own, not Acta's. It writes an order and its job's request in one transaction there, the request as a row of an outbox table beside its orders, and a relay on the worker carries each committed row to Acta's database. The job exists if the transaction commits, and only then
 - [How to start a job in another Acta database](/learn/709-job-in-another-database.md): `orders` runs its everyday jobs on its own database and sends heavy work to the database of `ai`, another application, which deploys its job there and runs its worker. `orders` names that database by its connection with `AddLedger`, and its handler starts the job there with `jobs.For("ai")`. Both applications run in this one process
 - [How to reach two Acta databases through one API](/learn/710-two-databases-one-api.md): Each host runs on a database of its own with a short permanent name: Acta calls a named database a ledger. `eu` reaches `us` by its HTTP API, so a caller talks to `eu` alone and names, in the `X-Acta-Ledger` header, the database each request is for
-- [How to run a dashboard with no database of its own](/learn/711-dashboard-without-database.md): A host with no database of its own serves the dashboard and the HTTP API over databases other applications own: its `UseActa` holds an `AddLedger` line with `UseApi` for each, and no provider. Acta calls such a host a hub. It runs no worker and deploys nothing, and every request names the database it is about
+- [How to run a dashboard with no database of its own](/learn/711-dashboard-without-database.md): A host with no database of its own serves the dashboard and the HTTP API over databases other applications own: its `AddActa` holds an `AddLedger` line with `UseApi` for each, and no provider. Acta calls such a host a hub. It runs no worker and deploys nothing, and every request names the database it is about
 - [How to change a job's input without breaking the jobs already stored](/learn/502-job-versions.md): A job enqueued before a deploy can run after it, so the new code has to read the input the old code stored. Keep the job's name for a change old rows survive, and give the job a new versioned name for a change they cannot
 - [How to give Acta a JSON context for Native AOT](/learn/901-native-aot-json.md): A source-generated `JsonSerializerContext` given to `UseJsonPayloads` serializes payloads with no runtime reflection, and `JobPayload.Json(value, typeInfo)` builds a raw payload the same way. The program runs on the JIT: it shows the registration an AOT publish needs, and the publish itself is proven by the repository's own gate
-- [How to wake workers across processes with Redis](/learn/903-redis-wakeup.md): `UseRedisWakeup` announces each enqueue over Redis, so a worker in another process starts the job within milliseconds instead of at its next poll
-- [How to set how many jobs a worker runs at once](/learn/904-worker-tuning.md): `MaxConcurrentExecutors` caps how many jobs one worker runs at once, and `SafetyPollInterval` bounds how long an idle worker sleeps between looks at the database
+- [How to set how many jobs a worker runs at once](/learn/904-worker-tuning.md): `MaxConcurrentExecutors` caps how many jobs one worker runs at once, and `Advanced.SafetyPollInterval` bounds how long an idle worker sleeps between looks at the database
 

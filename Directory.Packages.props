@@ -64,4 +64,8 @@
     <PackageVersion Include="xunit.v3.assert" Version="3.2.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>
+  <!-- The model interface the AI agent tutorial under learn/ is written against. No shipped package references it. -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
+  </ItemGroup>
 </Project>

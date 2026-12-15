@@ -19,8 +19,9 @@ const ranking = scripts.find(src => src.endsWith('/learn-search.js'));
 const page = vm.createContext({});
 if (ranking) vm.runInContext(read('site' + ranking), page);
 const find = page.learnSearch?.(index);
-// The answer is an array of the page's own world; copied here so an assertion compares it with one of this file's.
-const numbers = query => Array.from(find(query), entry => entry.u.split('/').pop().slice(0, 3));
+// The answer is an array of the page's own world; copied here so an assertion compares it with one of this file's. A
+// how-to is named by its number, a tutorial by its name.
+const answers = query => Array.from(find(query), entry => entry.u.split('/').pop().replace(/^(\d{3})-.*$/, '$1'));
 
 test('every index entry carries what the ranking and a result line read', () => {
   for (const entry of index) {
@@ -46,13 +47,13 @@ test('there is an index to ask, and there are asks', () => {
 
 for (const [query, wanted] of Object.entries(asks.first)) {
   test(`"${query}" finds ${[].concat(wanted).join(' or ')} first`, () => {
-    const found = numbers(query);
+    const found = answers(query);
     assert.ok([].concat(wanted).includes(found[0]), `found ${found.join(', ') || 'nothing'}`);
   });
 }
 
 for (const query of asks.nothing) {
-  test(`"${query}" finds nothing`, () => assert.deepEqual(numbers(query), []));
+  test(`"${query}" finds nothing`, () => assert.deepEqual(answers(query), []));
 }
 
 test('a gap is not also an ask', () => {

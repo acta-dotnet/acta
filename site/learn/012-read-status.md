@@ -20,7 +20,7 @@ In `read-status.cs` (excerpt):
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 var handle = await jobs.EnqueueAsync(new SendWelcomeEmail("sam@example.com", "Sam"));
-await handle.WaitAsync();
+(await handle.WaitAsync()).ThrowIfFailed();
 
 var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"job={snapshot!.JobRef} name={snapshot.JobName} ns={snapshot.JobNamespace}");

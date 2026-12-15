@@ -9,13 +9,13 @@ A priority on the enqueue decides which of the jobs that are due at once a worke
 The lines that matter:
 
 ```csharp
-await jobs.EnqueueAsync(new GenerateReport("URGENT"), o => o.Priority(JobPriorityCode.High).NextRunAt(together));
+await jobs.EnqueueAsync(new GenerateReport("URGENT"), o => o.Priority(JobPriority.High).NextRunAt(together));
 ```
 
 In `priority.cs` (excerpt):
 
 ```csharp
-await jobs.EnqueueAsync(new GenerateReport("URGENT"), o => o.Priority(JobPriorityCode.High).NextRunAt(together));
+await jobs.EnqueueAsync(new GenerateReport("URGENT"), o => o.Priority(JobPriority.High).NextRunAt(together));
 Console.WriteLine("Enqueued. Worker is running - press Ctrl+C to stop.");
 
 await host.WaitForShutdownAsync();

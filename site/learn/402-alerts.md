@@ -12,7 +12,7 @@ The lines that matter:
 await ctx.AlertAsync(
     title: $"Backup verification failed: {input.FolderName}",
     message: $"The nightly backup of '{input.FolderName}' is missing or corrupt.",
-    severityCode: AlertSeverityCode.Error,
+    severityCode: AlertSeverity.Error,
     deduplicationKey: $"backup-failed:{input.FolderName}"
 );
 ```
@@ -30,7 +30,7 @@ public async Task Handle(VerifyBackup input, JobContext ctx, CancellationToken c
         await ctx.AlertAsync(
             title: $"Backup verification failed: {input.FolderName}",
             message: $"The nightly backup of '{input.FolderName}' is missing or corrupt.",
-            severityCode: AlertSeverityCode.Error,
+            severityCode: AlertSeverity.Error,
             deduplicationKey: $"backup-failed:{input.FolderName}"
         );
         Console.WriteLine($"[{input.FolderName}] backup is bad - alert raised");
@@ -58,7 +58,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 
 // Handler raises an operator alert; read it back through the read-only operator query surface.
 var backup = await jobs.EnqueueAsync(new VerifyBackup("photos", Healthy: false));
-await backup.WaitAsync();
+(await backup.WaitAsync()).ThrowIfFailed();
 
 var alerts = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alerts"));
 foreach (var alert in alerts.Items)

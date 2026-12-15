@@ -59,7 +59,10 @@ public static class LearnRuns
         return passed ? 0 : 1;
     }
 
-    /// <summary>Every how-to's project outside <c>800-testing</c>, by its folder name, in the order of the numbers.</summary>
+    /// <summary>
+    /// Every how-to's and every tutorial's project outside <c>800-testing</c>, by its folder name: the how-tos in the order of
+    /// their numbers, then the tutorials by name.
+    /// </summary>
     public static SortedDictionary<string, string> HowTos(string learn) =>
         new(
             Directory

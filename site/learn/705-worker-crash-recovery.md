@@ -45,13 +45,13 @@ One knob shortens the whole coordination triple in proportion: a 1s beat gives a
 The lines that matter:
 
 ```csharp
-o.HeartbeatInterval = TimeSpan.FromSeconds(1);
+o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(1);
 ```
 
 In `worker-crash-recovery.cs` (excerpt):
 
 ```csharp
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration, applyMigrations: mode == "worker-a");
     if (mode is "worker-a" or "worker-b")
@@ -59,7 +59,7 @@ builder.Services.UseActa(j =>
         j.AddWorker<WorkerCrashRecoveryJobs>();
         j.ConfigureOptions(o =>
         {
-            o.HeartbeatInterval = TimeSpan.FromSeconds(1);
+            o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(1);
             o.DeploymentVersion = $"{mode}:{sessionId[..8]}";
         });
     }

@@ -4,7 +4,7 @@ The app's own binary answers `jobs info`, `events`, `explain`, and the control v
 
 ## 1. Run the app's own binary with a jobs verb
 
-A first argument of `jobs` runs that verb against the app's database and exits; without it the process starts as a normal worker. The program needs no line of its own for this.
+With AddCli() registered, a first argument of `jobs` runs that verb against the app's database and exits; without it the process starts as a normal worker.
 
 `jobs-cli.cs` (excerpt):
 
@@ -18,7 +18,6 @@ Console.WriteLine($"  {cli} pause {enqueued.JobRef} --reason \"hold for review\"
 Console.WriteLine($"  {cli} resume {enqueued.JobRef}");
 Console.WriteLine($"  {cli} restart {enqueued.JobRef}");
 Console.WriteLine($"  {cli} debug {enqueued.JobRef}");
-Console.WriteLine($"  {cli} info    (no target: a read takes the copied ref from the clipboard)");
 ```
 
 ## 2. The job it acts on
@@ -57,7 +56,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The command runs against the app's own database and exits without starting a worker. Code before the host starts still runs under a command, so keep startup work in an `IHostedService` registered after `UseActa`, which a command exits before.
+- The command runs against the app's own database and exits without starting a worker. Code before the host starts still runs under a command, so keep startup work in an `IHostedService` registered after `AddActa`, which a command exits before.
 - Start with `explain` for anything stuck, waiting, or failed.
 - `"legal-approval"` names the signal a review waits on, and the command line raises it by that name. A renamed signal is a different signal, so let the waiting jobs finish before you rename it.
 - A job that waits for a signal or a timer can stay stored for days. The name in `[Job("review-document")]` and the namespace in `[assembly: JobNamespace("jobs-cli")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.

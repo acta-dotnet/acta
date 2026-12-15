@@ -17,7 +17,7 @@ In `job-retention.cs` (excerpt):
 ```csharp
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.ConfigureOptions(o => o.Retention = TimeSpan.FromDays(30));

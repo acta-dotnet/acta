@@ -45,7 +45,7 @@ The lines that matter:
 builder.Services.AddSingleton<Carrier>();
 builder.Services.AddSingleton<LabelPrinter>();
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseSqlite(sqlite =>
     {
@@ -69,7 +69,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<Carrier>();
 builder.Services.AddSingleton<LabelPrinter>();
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseSqlite(sqlite =>
     {

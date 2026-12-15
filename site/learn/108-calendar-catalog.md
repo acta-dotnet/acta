@@ -9,7 +9,7 @@ A calendar is a JSON definition saved as a draft, then published. `openingHours`
 The lines that matter:
 
 ```csharp
-var draft = await calendars.SaveDraftAsync(openingHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
+var draft = await calendars.SaveDraftAsync(openingHours, CalendarRole.Availability, Definitions.OpenAllDay);
 Console.WriteLine($"Draft saved: {draft.Action}, version {draft.Version}");
 var published = await calendars.PublishAsync(openingHours, draft.Version!.Value, reasonMessage: "Go live");
 ```
@@ -21,12 +21,12 @@ In `calendar-catalog.cs` (excerpt):
 // the dashboard. An enqueue-only host (no AddWorker) still bootstraps the schema, and the operations need no worker.
 {
     var seed = Host.CreateApplicationBuilder(args);
-    seed.Services.UseActa(j => j.UseLocalDatabase(seed.Configuration));
+    seed.Services.AddActa(j => j.UseLocalDatabase(seed.Configuration));
     using var seedHost = seed.Build();
     await seedHost.StartAsync();
 
     var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
-    var draft = await calendars.SaveDraftAsync(openingHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
+    var draft = await calendars.SaveDraftAsync(openingHours, CalendarRole.Availability, Definitions.OpenAllDay);
     Console.WriteLine($"Draft saved: {draft.Action}, version {draft.Version}");
     var published = await calendars.PublishAsync(openingHours, draft.Version!.Value, reasonMessage: "Go live");
     Console.WriteLine($"Published: {published.Action}, version {published.Version} is current");
@@ -50,7 +50,7 @@ In `calendar-catalog.cs` (excerpt):
 ```csharp
 public sealed class TickJob
 {
-    [Job("tick", EventRecording = EventRecordingCode.Failures)]
+    [Job("tick", EventRecording = EventRecording.Failures, JobRetention = "1d")]
     [Schedule("every-10s-in-hours", "PT10S", Availability = "opening-hours")]
     public Task Handle(CancellationToken ct)
     {
@@ -62,7 +62,7 @@ public sealed class TickJob
 
 ## 3. Publish a change and let it retime the schedule
 
-The publication moves the cursor of every schedule bound to the calendar, in the same transaction. `closed` is the draft saved just above, whose definition has no window today. A publication is refused while a bound schedule has an occurrence that is due and not yet decided; `OverdueDecisionCode.Skip` passes over that occurrence instead, which is what closing today means.
+The publication moves the cursor of every schedule bound to the calendar, in the same transaction. `closed` is the draft saved just above, whose definition has no window today. A publication is refused while a bound schedule has an occurrence that is due and not yet decided; `OverdueDecision.Skip` passes over that occurrence instead, which is what closing today means.
 
 The lines that matter:
 
@@ -70,7 +70,7 @@ The lines that matter:
 var result = await jobs.Calendars.PublishAsync(
     openingHours,
     closed.Version.Value,
-    overdue: OverdueDecisionCode.Skip,
+    overdue: OverdueDecision.Skip,
     reasonMessage: $"Closed on {today}"
 );
 Console.WriteLine($"Published: {result.Action}; retimed [{string.Join(", ", result.RetimedSchedules)}]");
@@ -82,7 +82,7 @@ In `calendar-catalog.cs` (excerpt):
 var result = await jobs.Calendars.PublishAsync(
     openingHours,
     closed.Version.Value,
-    overdue: OverdueDecisionCode.Skip,
+    overdue: OverdueDecision.Skip,
     reasonMessage: $"Closed on {today}"
 );
 Console.WriteLine($"Published: {result.Action}; retimed [{string.Join(", ", result.RetimedSchedules)}]");

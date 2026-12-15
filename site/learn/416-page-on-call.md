@@ -12,7 +12,7 @@ The lines that matter:
 await ctx.AlertAsync(
     "Order backlog is growing",
     $"{backlog.Waiting} orders are waiting to be packed.",
-    AlertSeverityCode.Critical,
+    AlertSeverity.Critical,
     deduplicationKey: "backlog:orders"
 );
 ```
@@ -30,7 +30,7 @@ public sealed class WatchBacklogJob
             await ctx.AlertAsync(
                 "Order backlog is growing",
                 $"{backlog.Waiting} orders are waiting to be packed.",
-                AlertSeverityCode.Critical,
+                AlertSeverity.Critical,
                 deduplicationKey: "backlog:orders"
             );
             return;
@@ -82,7 +82,7 @@ public sealed class WatchBacklogJob
             await ctx.AlertAsync(
                 "Order backlog is growing",
                 $"{backlog.Waiting} orders are waiting to be packed.",
-                AlertSeverityCode.Critical,
+                AlertSeverity.Critical,
                 deduplicationKey: "backlog:orders"
             );
             return;

@@ -1,10 +1,10 @@
 # How to keep a schedule inside office hours
 
-An availability calendar is the open time a schedule may fire in: windows by weekday, with a date closed or given other hours. A schedule names it, and an occurrence outside every window is left out, never moved.
+An availability calendar sets the hours when a schedule can run. You can edit weekday hours and holiday closures in the dashboard without redeploying your app.
 
 ## 1. Write the hours as a calendar definition
 
-A `weekly-availability` definition opens windows by weekday. `dateOverrides` replaces one date's windows: the Friday before the holiday closes at noon, and `[]` closes the holiday itself. `"timeZone": "schedule"` reads the hours in the zone of the schedule that names the calendar.
+A `weekly-availability` calendar sets hours by weekday. With `"timeZone": "schedule"`, each schedule reads them in its own time zone. Here `dateOverrides` closes the Friday before the holiday at noon, and `[]` closes the holiday itself. [See the dashboard's Week editor](/assets/learn-office-hours.webp) with Friday's usual closing time changed to 16:00.
 
 The lines that matter:
 
@@ -41,12 +41,12 @@ public static class Definitions
 
 ## 2. Preview the draft, then publish it
 
-The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read before a schedule follows them. This one starts on the Friday before a public holiday. The windows come back in UTC, and `Local` writes each instant in Ljubljana time, in the format given.
+This example publishes the first version in C#. The preview starts on the Friday before a public holiday. It returns the next open windows in UTC, and `Local` displays them in Ljubljana time.
 
 The lines that matter:
 
 ```csharp
-var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OfficeHours);
+var draft = await calendars.SaveDraftAsync(officeHours, CalendarRole.Availability, Definitions.OfficeHours);
 var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);
 var preview = (await calendars.PreviewAsync(officeHours, draft.Version!.Value, friday, count: 5, timeZoneId: "Europe/Ljubljana"))!;
 foreach (var window in preview.Windows)
@@ -62,7 +62,7 @@ In `office-hours.cs` (excerpt):
 ```csharp
 var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
 
-var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OfficeHours);
+var draft = await calendars.SaveDraftAsync(officeHours, CalendarRole.Availability, Definitions.OfficeHours);
 var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);
 var preview = (await calendars.PreviewAsync(officeHours, draft.Version!.Value, friday, count: 5, timeZoneId: "Europe/Ljubljana"))!;
 foreach (var window in preview.Windows)
@@ -78,7 +78,7 @@ await seedHost.StopAsync();
 
 ## 3. Name the calendar on the schedule
 
-`Availability` names the calendar, and `TimeZoneId` is the zone its hours are read in. A tick outside the windows is left out; the next one inside them fires.
+`Availability` names the calendar. Acta reads its hours in `TimeZoneId` and skips ticks outside them. Schedules keep using the current hours while you edit a draft. When you publish it, Acta recalculates the next firing for each schedule that uses the calendar.
 
 The lines that matter:
 
@@ -122,6 +122,8 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- **Try it in the dashboard.** After running this example, start the [dashboard sample](/learn/022-dashboard.md) with `Acta__Dashboard__EnableControls=true`. Both use the same SQLite file by default. Open **Calendars**, select the shared `office-hours` calendar and choose **Start a draft from this version**.
+- **Close early on Fridays.** In **Week**, change the end of Friday's afternoon window from 17:00 to 16:00. For a single Friday, use **Date overrides** instead. Save the draft and check **Forecast** and **Bound schedules**. Choose **Publish version**, enter a reason and confirm.
 - An occurrence outside every window is omitted, never moved to the next opening. A window includes its start and not its end, so a firing exactly at the opening counts and one exactly at the close does not.
 - A job on a schedule runs across every deploy, for as long as the application lives. The name in `[Job("sync-crm")]` and the namespace in `[assembly: JobNamespace("crm")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 

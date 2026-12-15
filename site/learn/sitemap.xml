@@ -160,9 +160,6 @@
     <loc>https://useacta.net/learn/220-at-most-once-step</loc>
   </url>
   <url>
-    <loc>https://useacta.net/learn/224-check-step</loc>
-  </url>
-  <url>
     <loc>https://useacta.net/learn/225-step-idempotency-key</loc>
   </url>
   <url>
@@ -385,9 +382,12 @@
     <loc>https://useacta.net/learn/901-native-aot-json</loc>
   </url>
   <url>
-    <loc>https://useacta.net/learn/903-redis-wakeup</loc>
+    <loc>https://useacta.net/learn/904-worker-tuning</loc>
   </url>
   <url>
-    <loc>https://useacta.net/learn/904-worker-tuning</loc>
+    <loc>https://useacta.net/learn/triple-double</loc>
+  </url>
+  <url>
+    <loc>https://useacta.net/learn/ai-agent</loc>
   </url>
 </urlset>

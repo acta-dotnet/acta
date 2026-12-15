@@ -7,8 +7,8 @@ namespace Acta.Emit.Features.Learn;
 
 /// <summary>
 /// The other writers of the Learn section: every how-to as plain Markdown at its page's address with <c>.md</c> added,
-/// the index of them all, the section's sitemap, and the table of how-tos in the repository's reference docs. The
-/// Markdown is written from the same parsed how-to as its page.
+/// the index of them all and of the tutorials, the section's sitemap, and the table of how-tos in the repository's
+/// reference docs. The Markdown is written from the same parsed how-to as its page.
 /// </summary>
 internal sealed partial class LearnPages
 {
@@ -79,7 +79,12 @@ internal sealed partial class LearnPages
     public string IndexMarkdown()
     {
         var md = new StringBuilder(
-            "# Learn Acta: the how-tos\n\n> Each how-to teaches one task with a small compiled program from the Acta repository: the handler, the call that starts it, the command that runs it, and the lines it must print.\n\n"
+            "# Learn Acta: the tutorials and the how-tos\n\n> Each how-to teaches one task with a small compiled program from the Acta repository: the handler, the call that starts it, the command that runs it, and the lines it must print.\n\n"
+        );
+        var tutorials = Tutorials().Select(t => $"- [{t.Title}]({t.Twin}), {t.Time}: {t.Lede}");
+        md.Append(
+            CultureInfo.InvariantCulture,
+            $"## Tutorials\n\nBuild an app step by step, break it, and watch it recover.\n\n{string.Join('\n', tutorials)}\n\n"
         );
         md.Append(
             CultureInfo.InvariantCulture,
@@ -100,10 +105,18 @@ internal sealed partial class LearnPages
         return md.ToString();
     }
 
-    /// <summary>Search engines get every how-to. The rest of the site, the tutorial included, is in the hand-kept sitemap.</summary>
+    /// <summary>
+    /// Search engines get every how-to and every generated tutorial. The rest of the site, the first project included, is
+    /// in the hand-kept sitemap.
+    /// </summary>
     public string SiteMap() =>
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
-        + string.Concat(_library.Ordered.Select(entry => $"  <url>\n    <loc>{Origin}{entry.Url}</loc>\n  </url>\n"))
+        + string.Concat(
+            _library
+                .Ordered.Select(entry => entry.Url)
+                .Concat(_library.Tutorials.Select(tutorial => tutorial.Url))
+                .Select(url => $"  <url>\n    <loc>{Origin}{url}</loc>\n  </url>\n")
+        )
         + "</urlset>\n";
 
     /// <summary>The table in the repository's reference docs: every how-to by number, with its page.</summary>

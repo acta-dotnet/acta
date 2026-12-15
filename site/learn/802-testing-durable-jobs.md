@@ -4,13 +4,13 @@ Each `RunOnceAsync` drives exactly one attempt, so the suspend on a signal and t
 
 ## 1. Drive the job to its wait
 
-The job under test, `process-order`, reserves stock in a step, waits for the signal `approval`, then charges. First tick: reserve runs, then the job suspends waiting for approval (re-armed, not done).
+The job under test, `process-order`, reserves stock in a step, waits for the signal `approval`, then charges. First tick: reserve runs, then the job suspends waiting for approval.
 
 The lines that matter:
 
 ```csharp
-Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
-Assert.Equal(JobStatusCode.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
+Assert.Equal(ActaRunStatus.Suspended, await Host.RunOnceAsync(enqueued, Ct));
+Assert.Equal(JobStatus.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
 ```
 
 In `OrderTests.cs` (excerpt):
@@ -21,14 +21,14 @@ public async Task Order_reserves_once_waits_for_approval_then_charges()
 {
     var enqueued = await Jobs.EnqueueAsync(new PlaceOrder("o-1", 99m), ct: Ct);
 
-    Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
-    Assert.Equal(JobStatusCode.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(ActaRunStatus.Suspended, await Host.RunOnceAsync(enqueued, Ct));
+    Assert.Equal(JobStatus.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
 
     var raise = await Jobs.RaiseSignalAsync(enqueued, "approval", new ApprovalDecision(true, "alice"), Ct);
     Assert.Equal(ControlAction.Applied, raise.Action);
 
-    Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(enqueued, Ct));
-    Assert.Equal(JobStatusCode.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(enqueued, Ct));
+    Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
 
     var result = await enqueued.GetResultAsync<OrderResult>(Ct);
     Assert.True(result.Charged);
@@ -56,14 +56,14 @@ public async Task Order_reserves_once_waits_for_approval_then_charges()
 {
     var enqueued = await Jobs.EnqueueAsync(new PlaceOrder("o-1", 99m), ct: Ct);
 
-    Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
-    Assert.Equal(JobStatusCode.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(ActaRunStatus.Suspended, await Host.RunOnceAsync(enqueued, Ct));
+    Assert.Equal(JobStatus.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
 
     var raise = await Jobs.RaiseSignalAsync(enqueued, "approval", new ApprovalDecision(true, "alice"), Ct);
     Assert.Equal(ControlAction.Applied, raise.Action);
 
-    Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(enqueued, Ct));
-    Assert.Equal(JobStatusCode.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(enqueued, Ct));
+    Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
 
     var result = await enqueued.GetResultAsync<OrderResult>(Ct);
     Assert.True(result.Charged);
@@ -79,8 +79,8 @@ Second tick: the job replays (reserve is NOT re-run), the signal is Set, charge 
 The lines that matter:
 
 ```csharp
-Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(enqueued, Ct));
-Assert.Equal(JobStatusCode.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
+Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(enqueued, Ct));
+Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
 ```
 
 In `OrderTests.cs` (excerpt):
@@ -91,14 +91,14 @@ public async Task Order_reserves_once_waits_for_approval_then_charges()
 {
     var enqueued = await Jobs.EnqueueAsync(new PlaceOrder("o-1", 99m), ct: Ct);
 
-    Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
-    Assert.Equal(JobStatusCode.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(ActaRunStatus.Suspended, await Host.RunOnceAsync(enqueued, Ct));
+    Assert.Equal(JobStatus.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
 
     var raise = await Jobs.RaiseSignalAsync(enqueued, "approval", new ApprovalDecision(true, "alice"), Ct);
     Assert.Equal(ControlAction.Applied, raise.Action);
 
-    Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(enqueued, Ct));
-    Assert.Equal(JobStatusCode.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
+    Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(enqueued, Ct));
+    Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
 
     var result = await enqueued.GetResultAsync<OrderResult>(Ct);
     Assert.True(result.Charged);

@@ -42,7 +42,7 @@ The preview answers the draft's next occurrences from any instant, in the zone y
 The lines that matter:
 
 ```csharp
-var draft = await calendars.SaveDraftAsync(workingDays, CalendarRoleCode.Occurrence, Definitions.WorkingDays);
+var draft = await calendars.SaveDraftAsync(workingDays, CalendarRole.Occurrence, Definitions.WorkingDays);
 var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);
 var preview = (await calendars.PreviewAsync(workingDays, draft.Version!.Value, friday, count: 3, timeZoneId: "Europe/Ljubljana"))!;
 foreach (var occurrence in preview.OccurrencesUtc)
@@ -58,7 +58,7 @@ In `holiday-calendar.cs` (excerpt):
 ```csharp
 var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
 
-var draft = await calendars.SaveDraftAsync(workingDays, CalendarRoleCode.Occurrence, Definitions.WorkingDays);
+var draft = await calendars.SaveDraftAsync(workingDays, CalendarRole.Occurrence, Definitions.WorkingDays);
 var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);
 var preview = (await calendars.PreviewAsync(workingDays, draft.Version!.Value, friday, count: 3, timeZoneId: "Europe/Ljubljana"))!;
 foreach (var occurrence in preview.OccurrencesUtc)

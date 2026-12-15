@@ -9,16 +9,16 @@ Missed occurrences are a business decision, and `MisfireStrategy` on the schedul
 The lines that matter:
 
 ```csharp
-[Job("skip-report", EventRecording = EventRecordingCode.Audit)]
-[Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategyCode.Skip)]
+[Job("skip-report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+[Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategy.Skip)]
 public Task Skip(JobContext ctx, CancellationToken ct) => Run(ctx, ct);
 
-[Job("catch-up-once-report", EventRecording = EventRecordingCode.Audit)]
-[Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategyCode.CatchUpOnce)]
+[Job("catch-up-once-report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+[Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategy.CatchUpOnce)]
 public Task CatchUpOnce(JobContext ctx, CancellationToken ct) => Run(ctx, ct);
 
-[Job("catch-up-all-report", EventRecording = EventRecordingCode.Audit)]
-[Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategyCode.CatchUpAll)]
+[Job("catch-up-all-report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+[Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategy.CatchUpAll)]
 public Task CatchUpAll(JobContext ctx, CancellationToken ct) => Run(ctx, ct);
 ```
 
@@ -27,16 +27,16 @@ In `schedule-misfire.cs` (excerpt):
 ```csharp
 public sealed class MisfireJobs
 {
-    [Job("skip-report", EventRecording = EventRecordingCode.Audit)]
-    [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategyCode.Skip)]
+    [Job("skip-report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+    [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategy.Skip)]
     public Task Skip(JobContext ctx, CancellationToken ct) => Run(ctx, ct);
 
-    [Job("catch-up-once-report", EventRecording = EventRecordingCode.Audit)]
-    [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategyCode.CatchUpOnce)]
+    [Job("catch-up-once-report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+    [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategy.CatchUpOnce)]
     public Task CatchUpOnce(JobContext ctx, CancellationToken ct) => Run(ctx, ct);
 
-    [Job("catch-up-all-report", EventRecording = EventRecordingCode.Audit)]
-    [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategyCode.CatchUpAll)]
+    [Job("catch-up-all-report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+    [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategy.CatchUpAll)]
     public Task CatchUpAll(JobContext ctx, CancellationToken ct) => Run(ctx, ct);
 
     private static async Task Run(JobContext ctx, CancellationToken ct)

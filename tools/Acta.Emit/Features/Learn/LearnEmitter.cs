@@ -4,17 +4,17 @@ using Acta.Emit.Features.Verify;
 namespace Acta.Emit.Features.Learn;
 
 /// <summary>
-/// The Learn section as files: one page and one Markdown twin per how-to, a redirect page at each
+/// The Learn section as files: one page and one Markdown twin per how-to and per tutorial, a redirect page at each
 /// old address the sections file lists, the section's front page, the index of the twins, the section's sitemap, and the
-/// table of how-tos in the reference docs. Nothing here is edited by hand: a change to a program, a README or the
-/// sections file changes what is emitted.
+/// table of how-tos in the reference docs. Nothing here is edited by hand: a change to a program, a README, a
+/// <c>TUTORIAL.md</c> or the sections file changes what is emitted.
 /// </summary>
 internal static partial class LearnEmitter
 {
     private const string Pages = "site/learn";
 
-    /// <summary>The tutorial under <c>site/learn/</c> is written by hand, and lends the how-tos its header and footer.</summary>
-    private static readonly string HandKept = Path.GetFileName(LearnPages.Tutorial);
+    /// <summary>The first project is the one page under <c>site/learn/</c> written by hand.</summary>
+    private static readonly string HandKept = Path.GetFileName(LearnPages.FirstProject);
 
     /// <summary>
     /// Every emitted file by its repo-relative path. A root with no programs has no Learn section, which is what the
@@ -44,6 +44,16 @@ internal static partial class LearnEmitter
         emitted[$"{Pages}/index.md"] = pages.IndexMarkdown();
         emitted[$"{Pages}/sitemap.xml"] = pages.SiteMap();
         emitted[LearnPages.Table] = pages.TableDocument();
+        foreach (var tutorial in library.Tutorials)
+        {
+            var (page, twin) = ($"{Pages}/{tutorial.Name}.html", $"{Pages}/{tutorial.Name}.md");
+            if (emitted.ContainsKey(page) || emitted.ContainsKey(twin) || page == LearnPages.FirstProject)
+            {
+                throw new LearnException($"{tutorial.Dir} would be written to {page}, which another page of the section has");
+            }
+            emitted[page] = pages.TutorialPage(tutorial);
+            emitted[twin] = pages.TutorialMarkdown(tutorial);
+        }
 
         foreach (var file in emitted.Keys.ToList())
         {
@@ -56,7 +66,7 @@ internal static partial class LearnEmitter
             foreach (Match link in LearnLink().Matches(text))
             {
                 var target = "site" + Fragment().Replace(link.Groups[1].Value, "");
-                if (!emitted.ContainsKey(target) && !emitted.ContainsKey(target + ".html") && target + ".html" != LearnPages.Tutorial)
+                if (!emitted.ContainsKey(target) && !emitted.ContainsKey(target + ".html") && target + ".html" != LearnPages.FirstProject)
                 {
                     throw new LearnException($"{file} links to {link.Groups[1].Value}, which does not exist");
                 }
@@ -120,7 +130,9 @@ internal static partial class LearnEmitter
         }
         if (emitted.Count > 0)
         {
-            Console.WriteLine($"  wrote {emitted.Count} files of the Learn section: the how-tos under {Pages} and {LearnPages.Table}");
+            Console.WriteLine(
+                $"  wrote {emitted.Count} files of the Learn section: the how-tos and tutorials under {Pages} and {LearnPages.Table}"
+            );
         }
         return 0;
     }
@@ -155,7 +167,9 @@ internal static partial class LearnEmitter
         }
         if (stale.Count == 0 && strays.Count == 0 && emitted.Count > 0)
         {
-            Console.WriteLine($"  ok:      the how-tos match their programs, READMEs, and {LearnLibrary.SectionsFile}");
+            Console.WriteLine(
+                $"  ok:      the how-tos and tutorials match their programs, READMEs, TUTORIAL.md files, and {LearnLibrary.SectionsFile}"
+            );
         }
         return stale.Count + strays.Count;
     }

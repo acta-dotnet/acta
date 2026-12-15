@@ -18,7 +18,7 @@ In `multiple-schedules.cs` (excerpt):
 ```csharp
 public sealed class ReportJob
 {
-    [Job("report", EventRecording = EventRecordingCode.Audit)]
+    [Job("report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
     [Schedule("fast", "PT10S")]
     [Schedule("faster", "PT5S")]
     public Task Handle(JobContext ctx)
@@ -48,7 +48,7 @@ In `multiple-schedules.cs` (excerpt):
 ```csharp
 public sealed class ReportJob
 {
-    [Job("report", EventRecording = EventRecordingCode.Audit)]
+    [Job("report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
     [Schedule("fast", "PT10S")]
     [Schedule("faster", "PT5S")]
     public Task Handle(JobContext ctx)

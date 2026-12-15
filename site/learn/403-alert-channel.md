@@ -56,7 +56,7 @@ w.AddAlertChannel("on-call", "pager", endpoint: "pager://on-call");
 In `alert-channel.cs` (excerpt):
 
 ```csharp
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<AlertChannelJobs>(w =>
@@ -79,7 +79,7 @@ The lines that matter:
 await ctx.AlertAsync(
     title: $"Low disk space on {input.Server}",
     message: $"Only {input.FreePercent}% free on {input.Server}.",
-    severityCode: AlertSeverityCode.Error,
+    severityCode: AlertSeverity.Error,
     channelName: "on-call"
 );
 ```
@@ -97,7 +97,7 @@ public static class CheckDiskSpaceJob
             await ctx.AlertAsync(
                 title: $"Low disk space on {input.Server}",
                 message: $"Only {input.FreePercent}% free on {input.Server}.",
-                severityCode: AlertSeverityCode.Error,
+                severityCode: AlertSeverity.Error,
                 channelName: "on-call"
             );
         }

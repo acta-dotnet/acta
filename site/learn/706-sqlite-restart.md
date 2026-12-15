@@ -61,7 +61,7 @@ The lines that matter:
 
 ```csharp
 var export = JobLookup.ByIdempotencyKey("sqlite-restart", exportKey);
-await jobs.WaitAsync(export);
+(await jobs.WaitAsync(export)).ThrowIfFailed();
 var job = (await jobs.GetAsync(export))!;
 var why = (await jobs.ExplainAsync(export))!;
 Console.WriteLine($"final status: {job.Status.Code}, executions: {job.ExecutionNumber}");
@@ -72,7 +72,7 @@ In `sqlite-restart.cs` (excerpt):
 
 ```csharp
 var export = JobLookup.ByIdempotencyKey("sqlite-restart", exportKey);
-await jobs.WaitAsync(export);
+(await jobs.WaitAsync(export)).ThrowIfFailed();
 var job = (await jobs.GetAsync(export))!;
 var why = (await jobs.ExplainAsync(export))!;
 Console.WriteLine($"final status: {job.Status.Code}, executions: {job.ExecutionNumber}");

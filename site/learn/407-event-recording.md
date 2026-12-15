@@ -9,7 +9,7 @@ Failures: a failure writes an event, and so does the success that answers one; a
 The lines that matter:
 
 ```csharp
-[Job("failures-work", EventRecording = EventRecordingCode.Failures)]
+[Job("failures-work", EventRecording = EventRecording.Failures)]
 ```
 
 In `event-recording.cs` (excerpt):
@@ -17,7 +17,7 @@ In `event-recording.cs` (excerpt):
 ```csharp
 public static class FailuresWorkJob
 {
-    [Job("failures-work", EventRecording = EventRecordingCode.Failures)]
+    [Job("failures-work", EventRecording = EventRecording.Failures)]
     public static void Handle(FailuresWork input) => Console.WriteLine($"[{input.Id}] running at Failures level");
 }
 ```

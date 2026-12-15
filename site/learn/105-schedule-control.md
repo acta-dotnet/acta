@@ -118,7 +118,7 @@ Console.WriteLine($"Query confirms: status={schedule?.Status} next-run={schedule
 public sealed class HourlyReportJob
 {
     // 1h interval: will not fire during the short demo run, so only schedule-control is exercised.
-    [Job("hourly-report", EventRecording = EventRecordingCode.Failures)]
+    [Job("hourly-report", EventRecording = EventRecording.Failures)]
     [Schedule("every-hour", "1h")]
     public async Task Handle(CancellationToken ct)
     {

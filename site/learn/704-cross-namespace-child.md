@@ -35,7 +35,7 @@ In `cross-namespace-child.cs` (excerpt):
 ```csharp
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 

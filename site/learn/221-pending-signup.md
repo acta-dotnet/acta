@@ -96,7 +96,7 @@ In `pending-signup.cs` (excerpt):
 
 ```csharp
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-while ((await jobs.GetAsync(ada, timeout.Token))?.Status != JobStatusCode.Suspended)
+while ((await jobs.GetAsync(ada, timeout.Token))?.Status != JobStatus.Suspended)
 {
     await Task.Delay(50, timeout.Token);
 }
@@ -108,8 +108,8 @@ if (pending.Code == "c0ffee")
     Console.WriteLine($"ada's click: {raised.Action}");
 }
 
-await ada.WaitAsync();
-await sam.WaitAsync();
+(await ada.WaitAsync()).ThrowIfFailed();
+_ = await sam.WaitAsync();
 Console.WriteLine($"ada@example.com: {(await jobs.GetAsync(ada))!.Status}");
 Console.WriteLine($"sam@example.com: {(await jobs.GetAsync(sam))!.Status}");
 Console.WriteLine($"users: {string.Join(", ", users.Emails)}");

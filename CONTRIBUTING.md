@@ -339,8 +339,8 @@ ship a migration: the operator views decode every code by name. A value that cha
 
 ## How-tos
 
-Every program under `learn/` is a how-to, and its page on useacta.net/learn is generated from the
-program: nothing about a how-to is written anywhere else.
+Every program in a numbered band under `learn/` is a how-to, and its page on useacta.net/learn is
+generated from the program: nothing about a how-to is written anywhere else.
 
 - **Title and summary.** One source file of the program opens with a comment whose first line starts
   `// How to` and names the task; the comment lines under it are the summary. A file the first-job
@@ -382,6 +382,35 @@ program: nothing about a how-to is written anywhere else.
 `Acta.Emit -- check` fails for a how-to with no title, no step, no section, no search words, or no
 `## Remember` list, for a step that is left open, and for a setting shown with no card.
 
+## Tutorials
+
+A tutorial is one program and one long page, generated from `learn/tutorials/<name>/`: a project
+like a how-to's, in `learn/Learn.slnx` and `learn/runs.json`, beside a `TUTORIAL.md` that opens with
+`# Title`, a lede, and a byline whose first item is the time it takes, then its `## ` parts, which
+the page numbers. What stands between the byline and the first part is shown above the list of
+parts: put the handler there, so a reader's first screen is the code the tutorial is about. A run of
+`> ` lines is a sidebar, for what a reader may do beside the page's main line. The program carries
+no SQL: a reader who wants the rows gets the query in a sidebar. The page never pastes C#: a line
+`<!-- learn: Party.cs -->` shows that file whole, and `<!-- learn: <step title> -->` shows the lines
+of that `// learn:` step. In a listing, a statement that calls the handler's `JobContext` carries
+the band, with no mark in the source; under the opening stand a link to the program and a line that
+says what the band and the dotted underline mean. With `, folded` after the name the code is shown
+closed, for a reader to open: use it for the file that starts and kills the workers and stands in
+for outside services, which a reader pastes without studying. A fenced `output` block and the
+program's `runs.json` lines each hold the other. `tutorials` in `learn/sections.json` gives their
+order and their search words. `Acta.Emit -- check` fails for a name that is no file or step of the
+program, a file not shown whole exactly once, code that calls a helper of the repository, a step cut
+inside a call to the `JobContext`, and an output line or a `runs.json` line the other side does not
+hold.
+
+A drawing is an `.svg` file in the tutorial's folder, shown once with `<!-- learn: run.svg -->`. It
+goes into the page as it is, drawn with the classes of `.host-art` in `site/assets/site.css` and
+`learn.css`, so it follows the theme: it opens with
+`<svg xmlns="http://www.w3.org/2000/svg" viewBox="..." role="img" aria-label="...">` and carries no
+style, script, or id. Its label says in plain words what it shows, and stands in for it in the
+Markdown twin. A link shared from a tutorial shows `site/assets/cards/<name>.png`, a picture of 1200
+by 630 made by hand, when that file exists, and the site's card when it does not.
+
 ## Generated files
 
 Generated files are drift-checked and never hand-edited, and `docs/reference/` holds nothing else: a
@@ -390,7 +419,7 @@ hand-written page goes in `docs/`. A stale contract test names its own regenerat
 | File | Regenerate |
 | --- | --- |
 | `docs/reference/data-model.md`, `code-families.md`, `schema-{pg,cockroach,mssql,sqlite}.sql` | `dotnet run --project tools/Acta.Emit -- docs` |
-| `docs/reference/how-tos.md`, `site/learn.html`, and everything under `site/learn/` but the hand-kept `first-project.html` | `dotnet run --project tools/Acta.Emit -- docs` |
+| `docs/reference/how-tos.md`, `site/learn.html`, and everything under `site/learn/`, the how-tos and the tutorials, but the hand-kept `first-project.html` | `dotnet run --project tools/Acta.Emit -- docs` |
 | Migrations and `src/Acta.SchemaModel/schema-snapshot.json` | `dotnet run --project tools/Acta.Emit -- schema add --name <n>` |
 | `docs/reference/conformance-contracts.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter DocsContractTests` |
 | `docs/reference/operations.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter OperationsIndexTests` |

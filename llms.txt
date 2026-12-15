@@ -549,6 +549,8 @@ enqueue lane overrides the definition's. A lane is a data name (`[a-z0-9][a-z0-9
 lowercased on input. Rules that bite: never enqueue a child into the lane of an unfinished ancestor (refused
 at enqueue), never put a lane on a scheduled definition (refused), give waits across lanes a timeout,
 and restart of a finished laned job runs that job again, right after the lane's current head.
+A lane orders jobs, it does not stop code: after a cancel or a recovery the next attempt or job can start while the
+old handler is still finishing, so keep outside effects idempotent.
 
 `[Job("send-invoice", RateLimit = "10/s")]` caps how OFTEN attempts start, which is a
 different gate from how many run at once, and a job passes both. It takes the concurrency slot first and then the
@@ -790,3 +792,9 @@ rest of the `docs/` tree is indexed by task in `docs/README.md`. Start at useact
 The how-tos at useacta.net/learn teach one task each from those programs: the handler, the call that
 starts it, the command that runs it, and the lines it must print. Every one is plain Markdown; the
 list, by task, is useacta.net/learn/index.md.
+
+The tutorials there open with one handler, kill its worker, and show what each worker then did:
+useacta.net/learn/triple-double (one job whose finished steps survive the kill) and useacta.net/learn/ai-agent
+(a model-and-tools loop in one handler: each model response and each tool call is a step, the approval is a
+signal, and the refund goes out once on `step.IdempotencyKey`). Their programs are under
+`learn/tutorials/`, and each page is plain Markdown at its address with `.md` added.

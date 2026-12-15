@@ -11,10 +11,11 @@ The lines that matter:
 ```csharp
 [Job(
     "sync-prices-pausing",
+    ScheduledDelivery = ScheduledDelivery.Permanent,
     MaxAttempts = 2,
     Backoff = "1s",
-    FiringFailurePolicy = FiringFailurePolicyCode.Pause,
-    EventRecording = EventRecordingCode.Audit
+    FiringFailurePolicy = FiringFailurePolicy.Pause,
+    EventRecording = EventRecording.Audit
 )]
 ```
 
@@ -28,17 +29,14 @@ public static int SpentFirings(string job) => FailedAttempts.GetValueOrDefault(j
 
 [Job(
     "sync-prices-pausing",
+    ScheduledDelivery = ScheduledDelivery.Permanent,
     MaxAttempts = 2,
     Backoff = "1s",
-    FiringFailurePolicy = FiringFailurePolicyCode.Pause,
-    EventRecording = EventRecordingCode.Audit
+    FiringFailurePolicy = FiringFailurePolicy.Pause,
+    EventRecording = EventRecording.Audit
 )]
 [Schedule("every-second", "PT1S")]
 public Task Pausing(CancellationToken ct) => FailAsync("sync-prices-pausing");
-
-[Job("sync-prices-continuing", MaxAttempts = 2, Backoff = "1s", EventRecording = EventRecordingCode.Audit)]
-[Schedule("every-second", "PT1S")]
-public Task Continuing(CancellationToken ct) => FailAsync("sync-prices-continuing");
 ```
 
 ## 2. Run it and check the output

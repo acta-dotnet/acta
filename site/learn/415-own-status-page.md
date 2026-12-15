@@ -61,10 +61,10 @@ async Task ShowAsync()
 
     var shown = job.Status switch
     {
-        JobStatusCode.Suspended => "waiting",
-        JobStatusCode.Ready when job.FailureCount > 0 => "retrying",
-        JobStatusCode.Executing when job.LeaseLapsed => "interrupted",
-        JobStatusCode.Executing => "running",
+        JobStatus.Suspended => "waiting",
+        JobStatus.Ready when job.FailureCount > 0 => "retrying",
+        JobStatus.Executing when job.LeaseLapsed => "interrupted",
+        JobStatus.Executing => "running",
         _ => job.Status.Code,
     };
     Console.WriteLine($"{shown, -9} | stage: {stage, -8} | {why.Headline}");
@@ -80,10 +80,10 @@ The lines that matter:
 ```csharp
 var shown = job.Status switch
 {
-    JobStatusCode.Suspended => "waiting",
-    JobStatusCode.Ready when job.FailureCount > 0 => "retrying",
-    JobStatusCode.Executing when job.LeaseLapsed => "interrupted",
-    JobStatusCode.Executing => "running",
+    JobStatus.Suspended => "waiting",
+    JobStatus.Ready when job.FailureCount > 0 => "retrying",
+    JobStatus.Executing when job.LeaseLapsed => "interrupted",
+    JobStatus.Executing => "running",
     _ => job.Status.Code,
 };
 ```
@@ -99,10 +99,10 @@ async Task ShowAsync()
 
     var shown = job.Status switch
     {
-        JobStatusCode.Suspended => "waiting",
-        JobStatusCode.Ready when job.FailureCount > 0 => "retrying",
-        JobStatusCode.Executing when job.LeaseLapsed => "interrupted",
-        JobStatusCode.Executing => "running",
+        JobStatus.Suspended => "waiting",
+        JobStatus.Ready when job.FailureCount > 0 => "retrying",
+        JobStatus.Executing when job.LeaseLapsed => "interrupted",
+        JobStatus.Executing => "running",
         _ => job.Status.Code,
     };
     Console.WriteLine($"{shown, -9} | stage: {stage, -8} | {why.Headline}");

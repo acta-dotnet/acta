@@ -29,7 +29,7 @@ In `native-aot-json.cs` (excerpt):
 ```csharp
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.UseJsonPayloads(AotPayloadContext.Default);
@@ -63,7 +63,7 @@ var request = JobRequestBuilder.Create("native-aot-json", "process-order").Paylo
 var enqueued = await jobs.EnqueueAsync(request, CancellationToken.None);
 Console.WriteLine($"Enqueued {enqueued.JobRef} ({enqueued.Action})");
 
-await jobs.WaitAsync(enqueued);
+(await jobs.WaitAsync(enqueued)).ThrowIfFailed();
 ```
 
 ## 4. Run it and check the output
@@ -97,4 +97,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to wake workers across processes with Redis](/learn/903-redis-wakeup.md)
+- [How to set how many jobs a worker runs at once](/learn/904-worker-tuning.md)

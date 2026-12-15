@@ -4,7 +4,7 @@ Every step body is handed the step, whose idempotency key stays the same across 
 
 ## 1. Send the step's key with the charge
 
-The body is handed the step. Its key is the same on every pass through this step's row, so the run after a crash sends the key the first run sent, and the provider answers with the charge it kept. Every parameter comes from the job's input, because a provider refuses other parameters under a key it holds. With Stripe the same call is: `await new PaymentIntentService().CreateAsync(options, new RequestOptions { IdempotencyKey = step.IdempotencyKey }, ct)`.
+The body is handed the step. Its key is the same on every pass until the job resets its state, so the run after a crash sends the key the first run sent, and the provider answers with the charge it kept. Every parameter comes from the job's input, because a provider refuses other parameters under a key it holds. With Stripe the same call is: `await new PaymentIntentService().CreateAsync(options, new RequestOptions { IdempotencyKey = step.IdempotencyKey }, ct)`.
 
 The lines that matter:
 
@@ -83,8 +83,8 @@ A per-occurrence schedule makes every firing a new job, and the step of a new jo
 The lines that matter:
 
 ```csharp
-[Job("charge-monthly-fee", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-[Schedule("monthly", Cron.Monthly)]
+[Job("charge-monthly-fee", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
+[Schedule("monthly", "0 0 1 * *")]
 public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
     ctx.RunStepAsync("charge-fee", step =>
         payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct)
@@ -96,8 +96,8 @@ In `step-idempotency-key.cs` (excerpt):
 ```csharp
 public sealed class MonthlyFeeJob(PaymentProvider payments)
 {
-    [Job("charge-monthly-fee", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-    [Schedule("monthly", Cron.Monthly)]
+    [Job("charge-monthly-fee", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
+    [Schedule("monthly", "0 0 1 * *")]
     public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync("charge-fee", step =>
             payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct)
@@ -113,7 +113,7 @@ The lines that matter:
 
 ```csharp
 var order = JobLookup.ByIdempotencyKey(jobNamespace, orderId);
-await jobs.WaitAsync(order);
+(await jobs.WaitAsync(order)).ThrowIfFailed();
 var steps = (await jobs.ListStepsAsync(new ListJobStepsQuery(order))).Items;
 var chargeKey = steps.Single(s => s.Name == "charge-card").IdempotencyKey;
 var charges = payments.ChargesFor(orderId);
@@ -128,7 +128,7 @@ var payments = host.Services.GetRequiredService<PaymentProvider>();
 var shop = host.Services.GetRequiredService<Shop>();
 
 var order = JobLookup.ByIdempotencyKey(jobNamespace, orderId);
-await jobs.WaitAsync(order);
+(await jobs.WaitAsync(order)).ThrowIfFailed();
 var steps = (await jobs.ListStepsAsync(new ListJobStepsQuery(order))).Items;
 var chargeKey = steps.Single(s => s.Name == "charge-card").IdempotencyKey;
 var charges = payments.ChargesFor(orderId);
@@ -158,11 +158,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- `step.IdempotencyKey` stays the same for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes the step. It is new when the step's row is new in a later execution: after `ResetStateAsync` when the next firing runs, and after a failed at-most-once step is restarted.
+- `step.IdempotencyKey` stays the same until the job resets its state: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes the step. It is new after `ResetStateAsync`, and after a failed at-most-once step is restarted.
 - A provider keeps a result under its key, Stripe for at least 24 hours and failures included. A declined card stays declined under its key, so charging again takes a new step or a new job, not a retry.
+- A provider that keeps no keys and can be searched takes the key as a reference of the charge: the body looks the charge up by `step.IdempotencyKey` first and charges only when it finds none.
 - A provider refuses other parameters under a key it holds. Build the call from the job's input, never from the clock or a fresh read.
 - A key from the business operation stays the stronger choice where one exists: two jobs for one order have two step keys. This program enqueues the order's job under the order's idempotency key, so one order is one job.
-- The key has two limits under `ResetStateAsync`: a reset and the same step in one execution keep one key, and an attempt killed after its reset runs again under new keys, so the provider charges twice. A charge in a job that resets its steps needs a business key; a charge per period is a `PerOccurrence` job, as here.
+- The key has one limit under `ResetStateAsync`: every reset gives the steps after it new keys, so an attempt killed after its reset runs again, resets again, and runs under new keys, and the provider charges twice. A charge in a job that resets its steps needs a business key; a charge per period is a `PerOccurrence` job, as here.
 - The step's own database write is safe to repeat when its row keeps `step.IdempotencyKey` in a unique column. A write that cannot be repeated by itself, such as adding to a balance, commits with an insert into a table of applied keys.
 - `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own.
 - The key is made from the step's name, so `"charge-card"`, `"record-payment"` and `"charge-fee"` are part of it. Rename `"charge-card"` and the step is a new one with a new key: the provider charges again.
@@ -176,7 +177,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - a) A new key, since the retry is a later execution
    - b) The key the first run sent, and the provider answers with the charge it kept
    - c) Nothing, since the step is skipped
-   - Answer: b. The key is made from the job's UUID, the step's name and the execution that started the step's row, and the retry runs the same row.
+   - Answer: b. The key is made from the job's UUID, the step's name and the count of the job's state resets, and a retry changes none of them.
 2. Two jobs are enqueued for one order, and each charges in a step named `"charge-card"`. How many charges can the provider take?
    - a) One, since the steps share a name
    - b) Two, since each job has its own ref and so each step has its own key

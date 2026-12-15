@@ -11,11 +11,11 @@ The lines that matter:
 ```csharp
 [Job(
     "import-files",
-    ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence,
-    EventRecording = EventRecordingCode.Audit,
+    ScheduledDelivery = ScheduledDelivery.PerOccurrence,
+    EventRecording = EventRecording.Audit,
     JobRetention = "1d"
 )]
-[Schedule("every-second", "PT1S", MaxOutstanding = 2, FullBehavior = ScheduleFullBehaviorCode.Skip)]
+[Schedule("every-second", "PT1S", MaxOutstanding = 2, FullBehavior = ScheduleFullBehavior.Skip)]
 ```
 
 In `per-occurrence-delivery.cs` (excerpt):
@@ -29,11 +29,11 @@ public static void Release() => Gate.TrySetResult();
 
 [Job(
     "import-files",
-    ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence,
-    EventRecording = EventRecordingCode.Audit,
+    ScheduledDelivery = ScheduledDelivery.PerOccurrence,
+    EventRecording = EventRecording.Audit,
     JobRetention = "1d"
 )]
-[Schedule("every-second", "PT1S", MaxOutstanding = 2, FullBehavior = ScheduleFullBehaviorCode.Skip)]
+[Schedule("every-second", "PT1S", MaxOutstanding = 2, FullBehavior = ScheduleFullBehavior.Skip)]
 public async Task Import(JobContext ctx, CancellationToken ct)
 {
     lock (Counting)

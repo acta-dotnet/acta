@@ -16,7 +16,7 @@ w.AddAlertChannel(
     endpoint: webhookUrl ?? "ops-slack",
     o =>
     {
-        o.MinSeverity = AlertSeverityCode.Warning;
+        o.MinSeverity = AlertSeverity.Warning;
     }
 );
 ```
@@ -31,7 +31,7 @@ The lines that matter:
 await ctx.AlertAsync(
     title: $"Queue backlog: {input.Queue}",
     message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
-    severityCode: AlertSeverityCode.Error,
+    severityCode: AlertSeverity.Error,
     channelName: "ops-slack",
     deduplicationKey: $"queue-depth:{input.Queue}"
 );
@@ -50,7 +50,7 @@ public async Task Handle(QueueDepthCheck input, JobContext ctx, CancellationToke
         await ctx.AlertAsync(
             title: $"Queue backlog: {input.Queue}",
             message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
-            severityCode: AlertSeverityCode.Error,
+            severityCode: AlertSeverity.Error,
             channelName: "ops-slack",
             deduplicationKey: $"queue-depth:{input.Queue}"
         );

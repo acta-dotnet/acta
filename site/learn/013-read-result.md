@@ -23,7 +23,7 @@ var handle = await jobs.EnqueueAsync(new AddNumbers(20, 22));
 var early = await handle.TryGetResultAsync<AddNumbersResult>();
 Console.WriteLine($"right away:        {(early.Found ? early.Value!.Sum.ToString() : "no result yet")}");
 
-await handle.WaitAsync();
+(await handle.WaitAsync()).ThrowIfFailed();
 
 var done = await handle.GetResultAsync<AddNumbersResult>();
 Console.WriteLine($"after it finishes: {done.Sum}");
@@ -46,7 +46,7 @@ In `read-result.cs` (excerpt):
 var early = await handle.TryGetResultAsync<AddNumbersResult>();
 Console.WriteLine($"right away:        {(early.Found ? early.Value!.Sum.ToString() : "no result yet")}");
 
-await handle.WaitAsync();
+(await handle.WaitAsync()).ThrowIfFailed();
 
 var done = await handle.GetResultAsync<AddNumbersResult>();
 Console.WriteLine($"after it finishes: {done.Sum}");

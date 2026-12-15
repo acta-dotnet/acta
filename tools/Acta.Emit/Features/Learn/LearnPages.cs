@@ -1,46 +1,73 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
-using static Acta.Emit.Features.Learn.CSharpColour;
+using static Acta.Emit.Features.Learn.ListingColour;
 
 namespace Acta.Emit.Features.Learn;
 
 /// <summary>
-/// Writes the pages of the Learn section. The header, the footer and the font rules come from the tutorial page,
-/// <c>site/learn/first-project.html</c>, which is kept by hand: a change to the site's navigation there reaches every
-/// how-to on the next run.
+/// Writes the pages of the Learn section. The header, the footer and the font preloads come from Get started,
+/// <c>site/start.html</c>, which is kept by hand: a change to the site's navigation there reaches every how-to and
+/// tutorial on the next run.
 /// </summary>
 internal sealed partial class LearnPages
 {
-    public const string Tutorial = "site/learn/first-project.html";
+    public const string FirstProject = "site/learn/first-project.html";
+    public const string Frame = "site/start.html";
     private const string Origin = "https://useacta.net";
     private const string Repository = LearnText.Repository;
 
+    private static readonly string AboutActa =
+        $"{{\"@type\":\"SoftwareSourceCode\",\"name\":\"Acta\",\"programmingLanguage\":\"C#\",\"codeRepository\":{Json(Repository)}}}";
+
     private readonly LearnLibrary _library;
     private readonly LearnText _text;
-    private readonly string _fontStyle;
     private readonly string _preloads;
     private readonly string _chrome;
     private readonly string _footer;
+
+    /// <summary>The first project as the Learn page lists it, read from its own header. It has no Markdown twin.</summary>
+    private readonly (string Title, string Url, string Twin, string Time, string Lede) _firstProject;
 
     public LearnPages(LearnLibrary library, string repoRoot)
     {
         _library = library;
         _text = new LearnText(library);
-        var tutorial = LearnLibrary.Read(repoRoot, Tutorial);
-        var fonts = FontStyle().Match(tutorial);
-        _fontStyle = fonts.Success ? fonts.Value : throw new LearnException($"{Tutorial} no longer has its font rules");
-        _preloads = string.Join("\n  ", Preload().Matches(tutorial).Select(m => m.Value));
-        _chrome = Between(tutorial, "  <a class=\"skip-link\"", "  <main id=\"content\">", "header");
-        _footer = Between(tutorial, "    <footer class=\"site-footer\">", "    </footer>", "footer") + "    </footer>";
+        var frame = LearnLibrary.Read(repoRoot, Frame);
+        _preloads = string.Join("\n  ", Preload().Matches(frame).Select(m => m.Value));
+        _chrome = Between(frame, "  <a class=\"skip-link\"", "  <main id=\"content\">", "header")
+            .Replace(" aria-current=\"page\"", "", StringComparison.Ordinal);
+        _footer = Between(frame, "  <footer class=\"site-footer\">", "  </footer>", "footer") + "  </footer>";
+        var head = FirstProjectHead().Match(LearnLibrary.Read(repoRoot, FirstProject));
+        if (!head.Success)
+        {
+            throw new LearnException($"{FirstProject} no longer has its title, lede and byline");
+        }
+        string Text(int group) => WebUtility.HtmlDecode(head.Groups[group].Value);
+        var url = $"/learn/{Path.GetFileNameWithoutExtension(FirstProject)}";
+        _firstProject = (Text(1).TrimEnd('.'), url, url, Listed(Tutorial.TimeOf(Text(3))), Text(2));
     }
 
-    private static string Between(string tutorial, string from, string to, string what)
+    private static string Between(string page, string from, string to, string what)
     {
-        var start = tutorial.IndexOf(from, StringComparison.Ordinal);
-        var end = start < 0 ? -1 : tutorial.IndexOf(to, start, StringComparison.Ordinal);
-        return start >= 0 && end >= 0 ? tutorial[start..end] : throw new LearnException($"{Tutorial} no longer has its {what}");
+        var start = page.IndexOf(from, StringComparison.Ordinal);
+        var end = start < 0 ? -1 : page.IndexOf(to, start, StringComparison.Ordinal);
+        return start >= 0 && end >= 0 ? page[start..end] : throw new LearnException($"{Frame} no longer has its {what}");
     }
+
+    /// <summary>
+    /// The tutorials in the order of the sections file, then the hand-kept first project, each with the address a Markdown
+    /// reader follows and its time as a list shows it, "about an hour"; the titles and the ledes are plain text.
+    /// </summary>
+    private IEnumerable<(string Title, string Url, string Twin, string Time, string Lede)> Tutorials() =>
+        _library
+            .Tutorials.Select(tutorial =>
+                (LearnText.Plain(tutorial.Title), tutorial.Url, tutorial.Url + ".md", Listed(tutorial.Time), LearnText.Plain(tutorial.Lede))
+            )
+            .Append(_firstProject);
+
+    private static string Listed(string time) => char.ToLowerInvariant(time[0]) + time[1..];
 
     // ---- shared page pieces ----
 
@@ -51,11 +78,20 @@ internal sealed partial class LearnPages
         string md,
         string body,
         IEnumerable<string> structuredData,
-        bool search = false
+        bool search = false,
+        (string Url, string Alt)? card = null
     )
     {
+        // A page with no picture of its own shares the site's card.
+        var (image, imageAlt) = card ?? ("/assets/social-card.png", "Acta: durable execution for .NET. Postgres, SQL Server, SQLite.");
         var structured = string.Concat(structuredData.Select(json => $"\n  <script type=\"application/ld+json\">{json}</script>"));
         var ranking = search ? "\n  <script src=\"/assets/learn-search.js\"></script>" : "";
+        var drawings = body.Contains("class=\"dg ", StringComparison.Ordinal)
+            ? "\n  <link rel=\"stylesheet\" href=\"/assets/diagrams.css\" />"
+            : "";
+        // The header marks the open page on the index, and the part of the site it is in on every other page.
+        var current = url == "/learn" ? "page" : "true";
+        var chrome = _chrome.Replace("<a href=\"/learn\">", $"<a href=\"/learn\" aria-current=\"{current}\">", StringComparison.Ordinal);
         return $"""
             <!doctype html>
             <html lang="en">
@@ -65,32 +101,32 @@ internal sealed partial class LearnPages
               <title>{Esc(title)}</title>
               <meta name="description" content="{Esc(description)}" />
               <link rel="canonical" href="{Origin}{url}" />
-              <meta name="theme-color" content="#0B0E15" />
+              <meta name="theme-color" content="#ffffff" />
               <meta property="og:type" content="article" />
               <meta property="og:site_name" content="Acta for .NET" />
               <meta property="og:title" content="{Esc(title)}" />
               <meta property="og:description" content="{Esc(description)}" />
               <meta property="og:url" content="{Origin}{url}" />
-              <meta property="og:image" content="{Origin}/assets/social-card.png" />
+              <meta property="og:image" content="{Origin}{image}" />
               <meta property="og:image:width" content="1200" />
               <meta property="og:image:height" content="630" />
-              <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
-              <meta name="twitter:card" content="summary_large_image" />{structured}
+              <meta property="og:image:alt" content="{Esc(imageAlt)}" />
+              <meta name="twitter:card" content="summary_large_image" />
+              <meta name="twitter:creator" content="@markovoncina" />{structured}
               <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
               <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
               <link rel="alternate" type="text/markdown" href="{md}" title="This page as Markdown" />
               {_preloads}
-              {_fontStyle}
               <link rel="stylesheet" href="/assets/site.css" />
-              <link rel="stylesheet" href="/assets/learn.css" />
+              <link rel="stylesheet" href="/assets/learn.css" />{drawings}
               <script src="/assets/theme.js"></script>
             </head>
             <body>
-            {_chrome}
+            {chrome}
               <main id="content">
             {body}
-            {_footer}
               </main>
+            {_footer}
               <p class="sr-only" id="copy-status" aria-live="polite"></p>{ranking}
               <script src="/assets/learn.js"></script>
             </body>
@@ -117,16 +153,24 @@ internal sealed partial class LearnPages
         entry.Lab ? LabPrefix().Replace(entry.Heading ?? "", "The lab behind it: ") : "Notes on the program";
 
     /// <summary>A listing whose emphasised lines carry a band.</summary>
-    private static string RowsHtml(IReadOnlyList<ShownRow> rows)
-    {
-        var lines = Colour(string.Join('\n', LearnText.Dedent(rows.Select(row => row.Source)))).Split('\n');
-        return string.Join(
+    private static string RowsHtml(IReadOnlyList<ShownRow> rows) =>
+        Banded(string.Join('\n', LearnText.Dedent(rows.Select(row => row.Source))), n => n < rows.Count && rows[n].Emphasised);
+
+    /// <summary>Coloured C# in which each line <paramref name="emphasised"/> names carries the band.</summary>
+    private static string Banded(string code, Func<int, bool> emphasised) =>
+        string.Join(
             '\n',
-            lines.Select(
-                (line, n) => n < rows.Count && rows[n].Emphasised ? $"<span class=\"hl\">{(line.Length > 0 ? line : " ")}</span>" : line
-            )
+            CSharpColour
+                .Colour(code)
+                .Split('\n')
+                .Select((line, n) => emphasised(n) ? $"<span class=\"hl\">{(line.Length > 0 ? line : " ")}</span>" : line)
         );
-    }
+
+    private const string HintLegend = "Point at anything with a dotted underline, or tap it, to see what it means.";
+
+    /// <summary>Whether a listing in <paramref name="html"/> marks a name or a setting that a card explains.</summary>
+    private static bool HasHints(string html) =>
+        html.Contains("class=\"ct\"", StringComparison.Ordinal) || html.Contains("class=\"st\"", StringComparison.Ordinal);
 
     private static (string Key, string Label, string Text) StatusOf(HowTo entry) =>
         entry.Prints is not null
@@ -156,7 +200,7 @@ internal sealed partial class LearnPages
         var status = StatusOf(entry);
         var run =
             $"<p>From a clone of <a href=\"{Repository}\">the Acta repository</a>, with the .NET 10 SDK:</p>\n"
-            + LearnText.Listing(null, "Terminal", "bash", Esc(entry.Command));
+            + LearnText.Listing(null, "Terminal", "bash", Colour("bash", entry.Command));
         if (entry.Prints is not null)
         {
             run += LearnText.Listing(null, "Its output must contain", "text", Esc(string.Join('\n', entry.Prints)), output: true);
@@ -221,9 +265,7 @@ internal sealed partial class LearnPages
             );
         }
         var face = html.ToString();
-        return face.Contains("class=\"s ct\"", StringComparison.Ordinal) || face.Contains("class=\"st\"", StringComparison.Ordinal)
-            ? "<p class=\"ct-legend\">Point at anything with a dotted underline, or tap it, to see what it means.</p>\n" + face
-            : face;
+        return HasHints(face) ? $"<p class=\"ct-legend\">{HintLegend}</p>\n" + face : face;
     }
 
     public string HowToPage(HowTo entry)
@@ -278,18 +320,16 @@ internal sealed partial class LearnPages
                   <div class="actions">
                     <a class="button primary" href="/start">Run your first durable job in five minutes</a>
                     <a class="button" href="/learn">See every how-to</a>
-                    <a class="button" href="/capabilities">Everything Acta does</a>
+                    <a class="button" href="/features">Everything Acta does</a>
                   </div>
                 </section>
             """;
 
         // What a search result shows: the task, then what Acta is, then what the page gives.
         var description = $"{entry.Title} with Acta, durable execution for .NET. {LearnText.Plain(entry.Summary)}.";
-        var about =
-            $"{{\"@type\":\"SoftwareSourceCode\",\"name\":\"Acta\",\"programmingLanguage\":\"C#\",\"codeRepository\":{Json(Repository)}}}";
         string[] structuredData =
         [
-            $"{{\"@context\":\"https://schema.org\",\"@type\":\"TechArticle\",\"headline\":{Json(entry.Title)},\"description\":{Json(description)},\"url\":{Json(Origin + entry.Url)},\"inLanguage\":\"en\",\"articleSection\":{Json(section.Title)},\"isPartOf\":{{\"@type\":\"CollectionPage\",\"name\":\"Learn Acta\",\"url\":{Json(Origin + "/learn")}}},\"about\":{about}}}",
+            $"{{\"@context\":\"https://schema.org\",\"@type\":\"TechArticle\",\"headline\":{Json(entry.Title)},\"description\":{Json(description)},\"url\":{Json(Origin + entry.Url)},\"inLanguage\":\"en\",\"articleSection\":{Json(section.Title)},\"isPartOf\":{{\"@type\":\"CollectionPage\",\"name\":\"Learn Acta\",\"url\":{Json(Origin + "/learn")}}},\"about\":{AboutActa}}}",
             $"{{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[{{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Learn Acta\",\"item\":{Json(Origin + "/learn")}}},{{\"@type\":\"ListItem\",\"position\":2,\"name\":{Json(section.Title)},\"item\":{Json($"{Origin}/learn#s-{section.Key}")}}},{{\"@type\":\"ListItem\",\"position\":3,\"name\":{Json(entry.Title)},\"item\":{Json(Origin + entry.Url)}}}]}}",
         ];
         return Page($"{entry.Title} · Acta, durable execution for .NET", description, entry.Url, entry.Url + ".md", body, structuredData);
@@ -344,12 +384,12 @@ internal sealed partial class LearnPages
         return json.Append('"').ToString();
     }
 
-    [GeneratedRegex(@"<style>\s*/\* Self-hosted[\s\S]*?</style>")]
-    private static partial Regex FontStyle();
-
     [GeneratedRegex(@"<link rel=""preload""[^>]*>")]
     private static partial Regex Preload();
 
     [GeneratedRegex("^Engineering Lab: ")]
     private static partial Regex LabPrefix();
+
+    [GeneratedRegex(@"<h1>(.+?)</h1>\s*<p class=""lede"">(.+?)</p>\s*<p class=""byline"">(.+?)</p>")]
+    private static partial Regex FirstProjectHead();
 }
