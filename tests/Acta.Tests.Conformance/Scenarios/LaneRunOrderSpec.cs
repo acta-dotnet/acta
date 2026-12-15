@@ -62,8 +62,8 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(JobStatus.Blocked, follower.Status);
         Assert.Equal(a.JobRef, follower.BlockedBehindJobRef);
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, b.JobId, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(a, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(b, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(a, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(b, ct));
         Assert.Equal(["a", "b"], LaneProbes.Ran(TestNamespace));
     }
 
@@ -145,7 +145,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var (head, younger, older) = await LaneAsync(Step, ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(head.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(head.JobId, ct));
 
         await AssertHandedToAsync(older, younger, ct);
     }

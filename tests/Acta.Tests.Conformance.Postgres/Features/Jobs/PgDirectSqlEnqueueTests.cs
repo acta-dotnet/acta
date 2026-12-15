@@ -32,7 +32,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
         Assert.Equal(1, action);
         var read = await ReadAsync(jobId, ct);
         Assert.Equal((jobRef, (byte)1, JobPriority.Normal), (read.JobRef.Value, read.InputFormatId, read.Priority));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(jobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(jobId, ct));
     }
 
     [Fact(DisplayName = "A job enqueued from SQL with keys the API refuses is claimed, run, listed and read")]
@@ -50,7 +50,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
             "concurrency-limit-probe"
         );
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(jobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(jobId, ct));
         var read = await ReadAsync(jobId, ct);
         Assert.Equal((idempotencyKey, correlationKey, concurrencyKey), (read.IdempotencyKey, read.CorrelationKey, read.ConcurrencyKey));
         var listed = (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, PageSize: 100), ct)).Items;

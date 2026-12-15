@@ -24,7 +24,7 @@ internal static class TestStagingSql
             (cmd, dialect) =>
             {
                 cmd.Add(dialect, ActaSchema.JobState.NamespaceId, namespaceId);
-                cmd.Add(dialect, ActaSchema.JobState.JobStatus, JobStatus.Ready);
+                cmd.Add(dialect, ActaSchema.JobState.JobStatusCode, JobStatus.Ready);
                 cmd.Add(dialect, ActaSchema.JobState.NextRunAtUtc, now);
             },
             ct
@@ -95,8 +95,8 @@ internal static class TestStagingSql
             (cmd, dialect) =>
             {
                 cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
-                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKind, CheckpointKind.Timer);
-                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatus, CheckpointStatus.Pending);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKindCode, CheckpointKind.Timer);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatusCode, CheckpointStatus.Pending);
             },
             ReadPendingCheckpoint,
             ct
@@ -111,7 +111,7 @@ internal static class TestStagingSql
                 cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
                 cmd.Parameters.Add(dialect.CreateParameter(new DbParameterSpec("p_kind_signal", CheckpointKind.Signal, DbKind.Byte)));
                 cmd.Parameters.Add(dialect.CreateParameter(new DbParameterSpec("p_kind_child", CheckpointKind.Child, DbKind.Byte)));
-                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatus, CheckpointStatus.Pending);
+                cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointStatusCode, CheckpointStatus.Pending);
             },
             ReadPendingCheckpoint,
             ct

@@ -28,7 +28,7 @@ public sealed class SignalDeadlineSpec : ActaRuntimeTestBase<ConformanceFixture,
         );
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-until", JobPayload.Json(until)), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
 
         var checkpoint = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
         Assert.Equal(CheckpointStatus.Pending, checkpoint.Status);
@@ -44,7 +44,7 @@ public sealed class SignalDeadlineSpec : ActaRuntimeTestBase<ConformanceFixture,
             ct
         );
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.True(await Jobs.GetResultAsync<bool>(enqueued, ct));
     }
 }

@@ -81,7 +81,7 @@ public sealed class DoNotRetryTests
 
         var outcome = await harness.RunAsync(static (_, _) => throw new InvalidOperationException("busy"));
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
         Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
         Assert.Null(harness.Completion.HandlerStatusCode);
         Assert.NotNull(harness.Completion.RescheduleEventCode);
@@ -96,7 +96,7 @@ public sealed class DoNotRetryTests
             static (_, _) => throw new InvalidOperationException("lookup failed", new ArgumentException("bad id"))
         );
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
         Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
         Assert.Null(harness.Completion.HandlerStatusCode);
     }
@@ -115,7 +115,7 @@ public sealed class DoNotRetryTests
             }
         );
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
         Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
         Assert.Equal([false], endsJob);
     }
@@ -133,7 +133,7 @@ public sealed class DoNotRetryTests
             }
         );
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
         Assert.Equal(EventReason.ExecutionTimeout, harness.Completion.Reason);
         Assert.Null(harness.Completion.HandlerStatusCode);
     }
@@ -163,7 +163,7 @@ public sealed class DoNotRetryTests
             }
         );
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
         Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
         Assert.Null(harness.Completion.HandlerStatusCode);
         Assert.Equal([false], endsJob);
@@ -186,7 +186,7 @@ public sealed class DoNotRetryTests
             }
         );
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.Equal([true, false, false, false], endsJob);
     }
 
@@ -204,7 +204,7 @@ public sealed class DoNotRetryTests
             }
         );
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.Equal([false], endsJob);
     }
 }

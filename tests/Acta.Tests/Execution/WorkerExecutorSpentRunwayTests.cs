@@ -14,7 +14,7 @@ public sealed class WorkerExecutorSpentRunwayTests
     {
         var harness = new WorkerExecutorHarness(maxAttempts: 1);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await harness.RunWithSpentRunwayAsync());
+        Assert.Equal(RunOnceStatus.Bounced, await harness.RunWithSpentRunwayAsync());
         Assert.False(harness.HandlerRan);
 
         var released = harness.Completion;
@@ -31,7 +31,7 @@ public sealed class WorkerExecutorSpentRunwayTests
         var harness = new WorkerExecutorHarness(maxAttempts: 1, jobKind: JobKind.Permanent, leaseLostOnFiringRead: true);
 
         Assert.Equal(
-            RunOnceStatus.Rearmed,
+            RunOnceStatus.Bounced,
             await harness.RunAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)
         );
         Assert.False(harness.HandlerRan);

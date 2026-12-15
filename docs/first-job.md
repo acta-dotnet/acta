@@ -376,7 +376,7 @@ public sealed class ShippingTests : IAsyncLifetime
         var job = await _host.Jobs.EnqueueAsync(ShippingJobs.ShipOrder(new ShipOrder(1042)), ct: Ct);
         Assert.Equal(JobStatus.Ready, (await job.GetStatusAsync(Ct))?.Status);
 
-        Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(job, Ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(job, Ct));
 
         var label = await job.GetResultAsync(Ct);
         Assert.Equal("AP00001042", label.TrackingNumber);
@@ -388,12 +388,12 @@ public sealed class ShippingTests : IAsyncLifetime
         _carrier.TimeoutsLeft = 1;
         var job = await _host.Jobs.EnqueueAsync(ShippingJobs.ShipOrder(new ShipOrder(1044)), ct: Ct);
 
-        Assert.Equal(ActaRunStatus.Rearmed, await _host.RunOnceAsync(job, Ct));
+        Assert.Equal(ActaRunStatus.Retrying, await _host.RunOnceAsync(job, Ct));
 
-        // The first booking times out (`TimeoutsLeft = 1`), so the first tick fails and re-arms. The retry is due about a
-        // minute out under the default backoff; the test makes it due now.
-        await _host.ForceJobDueAsync(job, Ct);
-        Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(job, Ct));
+        // The first booking times out (`TimeoutsLeft = 1`), so the first tick fails and re-arms (`Retrying`). The retry is due about a
+        // minute out under the default backoff; `ForceDueAsync` makes it due now.
+        await _host.ForceDueAsync(job, Ct);
+        Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(job, Ct));
         Assert.Equal("AP00001044", (await job.GetResultAsync(Ct)).TrackingNumber);
     }
 
@@ -420,7 +420,7 @@ public sealed class ShippingTests : IAsyncLifetime
 
         Assert.True(outcome.TimedOut);
         Assert.Equal(JobStatus.Ready, (await job.GetStatusAsync(Ct))?.Status);
-        Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(job, Ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(job, Ct));
     }
 
     [Fact]

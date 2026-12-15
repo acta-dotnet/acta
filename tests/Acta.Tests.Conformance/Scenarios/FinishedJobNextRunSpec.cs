@@ -27,8 +27,8 @@ public sealed class FinishedJobNextRunSpec : ActaRuntimeTestBase<ConformanceFixt
         var laned = await Jobs.EnqueueAsync(AddNumbers() with { Lane = "finished" }, ct);
         var failing = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "retry-probe", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(plain, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(laned, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(plain, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(laned, ct));
         // retry-probe allows three attempts with no backoff, so the third run spends the budget.
         for (var attempt = 0; attempt < 3; attempt++)
         {

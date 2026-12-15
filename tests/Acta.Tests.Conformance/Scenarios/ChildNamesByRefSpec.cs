@@ -109,13 +109,13 @@ public sealed partial class ChildNamesByRefSpec : ActaRuntimeTestBase<Conformanc
         Assert.SkipUnless(Db.Provider == DbProvider.SqlServer, "Only SQL Server locks a checkpoint by its name.");
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         var name = RaiseChildLatch.Name(child.JobRef);
 
         // An application lock compares names byte for byte, so each waits for the lock held under the wait's own name.
         var landing = await UnderLatchLockAsync(parent.JobId, name, "complete_executions", () => Runtime.RunOnceAsync(child.Id, ct), ct);
-        Assert.Equal(RunOnceStatus.Completed, landing);
+        Assert.Equal(RunOnceStatus.Succeeded, landing);
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
         Assert.Equal((name, CheckpointStatus.Set), (latch.CheckpointName, latch.Status));
 

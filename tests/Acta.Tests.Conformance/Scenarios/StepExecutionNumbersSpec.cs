@@ -53,7 +53,7 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-basic", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var execution = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         var step = Assert.Single((await Jobs.ListStepsAsync(new ListJobStepsQuery(enqueued), ct)).Items);
@@ -68,11 +68,11 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
         var enqueued = await EnqueueChargeAsync(new StepKeyPlan(ThrowOnce: true), ct);
 
         // The body throws, so the attempt fails with nothing recorded.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(enqueued, ct));
         var failed = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         Assert.Empty(await ReadStepsAsync(enqueued.JobId, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var recorded = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         Assert.True(recorded > failed, "the retry ran under a later execution");
@@ -150,7 +150,7 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueChargeAsync(new StepKeyPlan(ResetThenAgain: true), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var execution = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
         Assert.Equal(((long?)null, (long?)execution), await NumbersAsync(enqueued.JobId, "charge", ct));

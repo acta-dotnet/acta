@@ -41,7 +41,7 @@ public sealed class SignalStepWakeChaosSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(JobStatus.Ready, raise.Status);
 
         // --- 2. One tick reads the pre-set signal and completes without suspending.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
@@ -57,14 +57,14 @@ public sealed class SignalStepWakeChaosSpec : ActaRuntimeTestBase<ConformanceFix
         var enqueued = await ChaosSpecHelpers.EnqueueNoPayloadAsync(Jobs, TestNamespace, "job-wait-signal", ct);
 
         // --- 1. First tick creates the waiter and suspends the job.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(JobStatus.Suspended, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         // --- 2. Raising the signal resumes the job; the next tick completes it.
         var raise = await Jobs.RaiseSignalAsync(enqueued, "go", JobPayload.None, ct: ct);
         Assert.Equal(ControlAction.Applied, raise.Action);
         Assert.Equal(JobStatus.Ready, raise.Status);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var events = (await GetEventsByJobId.Run(Services, enqueued.JobId, ct)).ToList();
         var suspended = Assert.Single(events, e => e.EventCode == EventCode.JobSuspended);

@@ -149,7 +149,7 @@ public sealed class SwallowedControlSpec : ActaRuntimeTestBase<ConformanceFixtur
             ct
         );
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }

@@ -37,7 +37,7 @@ public sealed class LedgerForwardCodeReadSpec : ActaRuntimeTestBase<ConformanceF
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))),
             ct
         );
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         var jobId = enqueued.JobId;
 
         var rewritten = await Db.From<EventEntity>()

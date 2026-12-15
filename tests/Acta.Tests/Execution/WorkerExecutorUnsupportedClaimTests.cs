@@ -18,7 +18,7 @@ public sealed class WorkerExecutorUnsupportedClaimTests
 
         var outcome = await harness.RunWithNoDescriptorAsync();
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Bounced, outcome);
         Assert.False(harness.HandlerRan);
 
         var released = harness.Completion;

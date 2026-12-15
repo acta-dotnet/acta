@@ -111,7 +111,7 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         await RunAnsweredHeartbeatAsync(ct);
         ChaosProbes.Fail(head.JobId);
 
-        Assert.Equal(RunOnceStatus.Completed, await run);
+        Assert.Equal(RunOnceStatus.Cancelled, await run);
         Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(head.JobId, ct)).Status);
         Assert.Equal(JobStatus.Ready, (await ReadJobAsync(follower.JobId, ct)).Status);
     }

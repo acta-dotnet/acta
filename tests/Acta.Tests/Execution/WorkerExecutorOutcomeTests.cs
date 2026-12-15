@@ -114,7 +114,7 @@ public sealed class WorkerExecutorOutcomeTests
 
         var outcome = await harness.RunAsync(static (ctx, ct) => ctx.RescheduleAsync(TimeSpan.FromMinutes(1)));
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Rescheduled, outcome);
         Assert.Equal(EventReason.HandlerRescheduled, harness.Completion.Reason);
         Assert.Null(harness.Completion.EventMessage);
     }
@@ -138,7 +138,7 @@ public sealed class WorkerExecutorOutcomeTests
             }
         );
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Rescheduled, outcome);
         Assert.Equal(EventReason.HandlerRescheduled, harness.Completion.Reason);
     }
 
@@ -244,7 +244,7 @@ public sealed class WorkerExecutorOutcomeTests
 
         var outcome = await harness.RunAsync((_, _) => throw thrown);
 
-        Assert.Equal(activation ? RunOnceStatus.Failed : RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(activation ? RunOnceStatus.Failed : RunOnceStatus.Retrying, outcome);
         Assert.Equal(reason, harness.Completion.Reason);
         Assert.Equal(thrown.Message, harness.Completion.EventMessage);
     }
@@ -257,7 +257,7 @@ public sealed class WorkerExecutorOutcomeTests
 
         var outcome = await harness.RunAsync((_, _) => throw thrown);
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
         var warning = Assert.Single(harness.Log, entry =>
             entry.Level == LogLevel.Warning && entry.Message.StartsWith("Handler for job", StringComparison.Ordinal)
         );
@@ -341,7 +341,7 @@ public sealed class WorkerExecutorOutcomeTests
             );
         } while (!handlerRan);
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Cancelled, outcome);
         Assert.Equal(EventReason.DeadlineExceeded, harness.Completion.Reason);
         Assert.Equal("Next retry would exceed the job deadline.", harness.Completion.EventMessage);
         var line = Assert.Single(harness.Log, entry => entry.Message.StartsWith("Handler for job", StringComparison.Ordinal));
@@ -405,7 +405,7 @@ public sealed class WorkerExecutorOutcomeTests
 
         var outcome = await harness.RunAsync();
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.True(harness.Completion.Succeeded);
         Assert.Contains(harness.Log, entry => entry.Message.Contains("disposing the attempt's services threw", StringComparison.Ordinal));
     }
@@ -423,7 +423,7 @@ public sealed class WorkerExecutorOutcomeTests
             }
         );
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.False(harness.Completion.AlertsEnabled);
     }
 }

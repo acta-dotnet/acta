@@ -189,7 +189,7 @@ public sealed class ConcurrencyLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
                 {
                     while (Volatile.Read(ref completed) < jobs && DateTime.UtcNow < deadline)
                     {
-                        if (await Runtime.RunOnceAsync(TestNamespace, ct) == RunOnceStatus.Completed)
+                        if (await Runtime.RunOnceAsync(TestNamespace, ct) == RunOnceStatus.Succeeded)
                         {
                             Interlocked.Increment(ref completed);
                         }
@@ -248,11 +248,11 @@ public sealed class ConcurrencyLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
         var bounced = await Task.WhenAll(runs.Where(run => run.IsCompleted));
         Assert.Equal(free, ConcurrencySlotGate.Entered(TestNamespace));
         Assert.Equal(racers - free, bounced.Length);
-        Assert.All(bounced, outcome => Assert.Equal(RunOnceStatus.Rearmed, outcome));
+        Assert.All(bounced, outcome => Assert.Equal(RunOnceStatus.Bounced, outcome));
         Assert.Equal(ConcurrencySlotGate.Limit, await CountSlotRowsAsync(key, ct));
 
         ConcurrencySlotGate.Release(TestNamespace);
-        Assert.Equal(free, (await Task.WhenAll(runs)).Count(outcome => outcome == RunOnceStatus.Completed));
+        Assert.Equal(free, (await Task.WhenAll(runs)).Count(outcome => outcome == RunOnceStatus.Succeeded));
         if (held is { } token)
         {
             await Locks.ReleaseLockAsync(NamespaceId, token, ct);

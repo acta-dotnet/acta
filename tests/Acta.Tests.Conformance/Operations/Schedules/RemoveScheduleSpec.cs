@@ -123,7 +123,7 @@ public sealed class RemoveScheduleSpec : ActaRuntimeTestBase<ConformanceFixture,
 
             // Release the handler and prove the job settles Succeeded with zero errors.
             release.TrySetResult();
-            Assert.Equal(RunOnceStatus.Completed, await runTask);
+            Assert.Equal(RunOnceStatus.Succeeded, await runTask);
             var outcome = await Jobs.WaitAsync<DynamicGateOutcome>(JobLookup.ByRef(triggered.JobRef.Value), TimeSpan.FromSeconds(15), ct);
             var result = outcome.ValueOrThrow();
             Assert.Equal(gateKey, result.GateKey);

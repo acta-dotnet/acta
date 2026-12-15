@@ -92,13 +92,13 @@ public sealed class CheckpointExecutionNumberSpec : ActaRuntimeTestBase<Conforma
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var waiting = (await ReadJobAsync(parent.JobId, ct)).ExecutionNumber;
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         var latch = RaiseChildLatch.Name(child.JobRef);
         Assert.Equal(waiting, await ExecutionNumberAsync(parent.JobId, CheckpointKind.Child, latch, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         Assert.Equal(CheckpointStatus.Set, (await CheckpointAsync(parent.JobId, CheckpointKind.Child, latch, ct)).Status);
         Assert.Null(await ExecutionNumberAsync(parent.JobId, CheckpointKind.Child, latch, ct));
 

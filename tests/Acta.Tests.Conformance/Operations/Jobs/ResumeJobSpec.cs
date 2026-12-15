@@ -51,7 +51,7 @@ public sealed class ResumeJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     {
         var ct = TestContext.Current.CancellationToken;
         var sleeping = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-sleep-basic", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(sleeping, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(sleeping, ct));
         var wakesAt = (await ReadJobAsync(sleeping.JobId, ct)).NextRunAtUtc;
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(sleeping, ct: ct)).Action);
 
@@ -66,8 +66,8 @@ public sealed class ResumeJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var ct = TestContext.Current.CancellationToken;
         var raised = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-timeout", JobPayload.None), ct);
         var waiting = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-timeout", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(raised, ct));
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(waiting, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(raised, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(waiting, ct));
         var timeoutAt = (await ReadJobAsync(waiting.JobId, ct)).NextRunAtUtc;
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(raised, ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(waiting, ct: ct)).Action);
@@ -81,9 +81,9 @@ public sealed class ResumeJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
         Assert.InRange((await ReadJobAsync(raised.JobId, ct)).NextRunAtUtc!.Value, tBefore, tAfter);
         Assert.InRange((await ReadJobAsync(waiting.JobId, ct)).NextRunAtUtc!.Value, tBefore, tAfter);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(raised, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(raised, ct));
         Assert.Equal(1, await CountVariableAsync(raised.JobId, "ran.after", ct));
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(waiting, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(waiting, ct));
         var suspended = await ReadJobAsync(waiting.JobId, ct);
         Assert.Equal(JobStatus.Suspended, suspended.Status);
         Assert.Equal(timeoutAt, suspended.NextRunAtUtc);

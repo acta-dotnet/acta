@@ -250,7 +250,7 @@ public sealed class PerOccurrenceChargeSpec : ActaRuntimeTestBase<ConformanceFix
     {
         var (schedule, _) = await ScheduleAsync(PerOccurrenceChargeManifest.OneAttemptJobName, ct);
         var root = await TriggerAsync(PerOccurrenceChargeManifest.OneAttemptJobName, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(root.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(root.Id, ct));
         return (schedule, root);
     }
 

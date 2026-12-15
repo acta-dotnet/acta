@@ -54,7 +54,7 @@ public sealed class FiringExecutionNumberSpec : ActaRuntimeTestBase<ConformanceF
 
     private async Task RunAndAssertSettledAsync(long slotId, CancellationToken ct)
     {
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
         var execution = (await ReadJobAsync(slotId, ct)).ExecutionNumber;
         Assert.Equal((CheckpointStatus.Succeeded, (long?)execution), await FiringAsync(slotId, ct));
     }

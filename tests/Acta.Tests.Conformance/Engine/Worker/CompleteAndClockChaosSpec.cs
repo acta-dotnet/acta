@@ -43,7 +43,7 @@ public sealed class CompleteAndClockChaosSpec : ActaRuntimeTestBase<ConformanceF
         // --- 2. Reclaim and rerun converge to one Succeeded finish; the handler ran twice.
         await ChaosSpecHelpers.ExpireLeaseAsync(Db, enqueued.JobId, ct);
         Assert.Equal(1, await ChaosSpecHelpers.ReclaimAsync(Services, ns, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
         ChaosSpecHelpers.AssertRecoveryEvent(events, JobStatus.Ready);
@@ -60,7 +60,7 @@ public sealed class CompleteAndClockChaosSpec : ActaRuntimeTestBase<ConformanceF
         // A dropped connection on the write, not a crash: the same attempt repeats the write and lands,
         // so nothing waits for a lease to lapse, the handler ran once, and no recovery event exists.
         _faults.ThrowProviderErrorBeforeCompleteOnce();
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
         Assert.Equal(1, ChaosProbes.CountingInvocations[enqueued.JobId]);
 

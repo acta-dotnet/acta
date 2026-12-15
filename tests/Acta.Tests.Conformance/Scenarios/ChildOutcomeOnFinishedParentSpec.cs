@@ -48,7 +48,7 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
 
         // The restarted parent replays its wait and stores what it reads as its own result.
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(parent, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(JobStatus.Cancelled, (await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct)).Status);
     }
 
@@ -57,7 +57,7 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-fire-and-forget", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(new JobRef(child.JobRef), ct: ct)).Action);
@@ -72,7 +72,7 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
     {
         var ct = TestContext.Current.CancellationToken;
         var root = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(root, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(root, ct));
         var finished = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(
                 TestNamespace,
@@ -93,7 +93,7 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
             ),
             ct
         );
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(finished, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(finished, ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(root, "stop the job tree", ct: ct)).Action);
 
@@ -107,10 +107,10 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
     private async Task<(EnqueueJobResponse Parent, JobEntity Child)> FinishedParentOfAFailedChildAsync(CancellationToken ct)
     {
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-failing-child", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(child.Id, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal((JobStatus.Failed, 1), await LatchAsync(parent.JobId, child.JobRef, ct));
         return (parent, child);
     }

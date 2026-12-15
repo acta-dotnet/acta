@@ -27,7 +27,7 @@ public sealed class JobHandleSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var ct = TestContext.Current.CancellationToken;
         var handle = await Jobs.EnqueueAsync(TestJobsManifest.AddNumbers(new AddNumbers(2, 3)), ct: ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(handle, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(handle, ct));
         var outcome = await handle.WaitAsync(ct: ct);
 
         Assert.True(outcome.Succeeded);
@@ -42,7 +42,7 @@ public sealed class JobHandleSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var ct = TestContext.Current.CancellationToken;
         var handle = await Jobs.EnqueueAsync(new AddNumbers(4, 5), ct: ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(handle, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(handle, ct));
 
         Assert.Equal(9, (await handle.WaitAsync<AddNumbersResult>(ct: ct)).ValueOrThrow().Sum);
     }
@@ -61,7 +61,7 @@ public sealed class JobHandleSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(sum.JobRef, invoice.JobRef);
         // Refused on the first read, before the job runs, as well as after it succeeds.
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await invoice.WaitAsync(TimeSpan.FromMilliseconds(100), ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(sum, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(sum, ct));
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(async () => await invoice.WaitAsync(ct: ct));
         Assert.Contains(typeof(AddNumbersResult).FullName!, refused.Message, StringComparison.Ordinal);
         // Both result reads decode through one check, so both name the type the job produces.
@@ -82,7 +82,7 @@ public sealed class JobHandleSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
         Assert.True(outcome.TimedOut);
         Assert.Equal(JobStatus.Ready, outcome.Status);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(handle, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(handle, ct));
         Assert.True((await handle.WaitAsync(ct: ct)).Succeeded);
     }
 
@@ -110,7 +110,7 @@ public sealed class JobHandleSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.NotNull(rebuilt);
         Assert.Equal(original.JobId, rebuilt.JobId);
         Assert.Equal(EnqueueJobAction.Deduplicated, rebuilt.Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(rebuilt, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(rebuilt, ct));
         Assert.True((await rebuilt.WaitAsync(ct: ct)).Succeeded);
         Assert.Null(await Jobs.GetHandleAsync(JobRef.New(), ct));
 

@@ -21,7 +21,7 @@ public sealed class SqliteViewInstantSpec : ActaRuntimeTestBase<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(AddNumbers(), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         await using var conn = await OpenAsync(ct);
         var views = await ListAsync(conn, "SELECT name FROM sqlite_master WHERE type = 'view' ORDER BY name", ct);

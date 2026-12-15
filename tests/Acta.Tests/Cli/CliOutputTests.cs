@@ -1062,16 +1062,16 @@ public class CliOutputTests
     public void DebugRun_prints_outcome_and_handles_null_status()
     {
         var plain = new StringWriter();
-        CliOutput.WriteDebugRun(plain, SampleJobRef, "Completed", JobStatus.Succeeded, json: false);
-        Assert.Equal([$"job: {SampleJobRef}", "run: completed", "status: succeeded"], Lines(plain));
+        CliOutput.WriteDebugRun(plain, SampleJobRef, nameof(RunOnceStatus.Succeeded), JobStatus.Succeeded, json: false);
+        Assert.Equal([$"job: {SampleJobRef}", "run: succeeded", "status: succeeded"], Lines(plain));
 
         var gone = new StringWriter();
-        CliOutput.WriteDebugRun(gone, SampleJobRef, "Rearmed", null, json: false);
-        Assert.Equal([$"job: {SampleJobRef}", "run: rearmed", "status: (none)"], Lines(gone));
+        CliOutput.WriteDebugRun(gone, SampleJobRef, nameof(RunOnceStatus.Retrying), null, json: false);
+        Assert.Equal([$"job: {SampleJobRef}", "run: retrying", "status: (none)"], Lines(gone));
 
         var json = new StringWriter();
-        CliOutput.WriteDebugRun(json, SampleJobRef, "Rearmed", null, json: true);
-        Assert.Equal($$"""{"jobRef":"{{SampleJobRef}}","run":"rearmed","status":null}""", json.ToString().Trim());
+        CliOutput.WriteDebugRun(json, SampleJobRef, nameof(RunOnceStatus.Retrying), null, json: true);
+        Assert.Equal($$"""{"jobRef":"{{SampleJobRef}}","run":"retrying","status":null}""", json.ToString().Trim());
     }
 
     [Fact]
@@ -1521,7 +1521,7 @@ public class CliOutputTests
     public void DebugRun_output_names_the_job_by_ref_only(bool json)
     {
         var w = new StringWriter();
-        CliOutput.WriteDebugRun(w, SampleJobRef, "Completed", JobStatus.Succeeded, json);
+        CliOutput.WriteDebugRun(w, SampleJobRef, nameof(RunOnceStatus.Succeeded), JobStatus.Succeeded, json);
         AssertRefsOnly(w.ToString(), SampleJobRef.ToString());
     }
 

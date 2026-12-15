@@ -27,9 +27,9 @@ public sealed class NamespaceOverrideSpec : ActaTestBase<ConformanceFixture>
         var called = await firstHost.Jobs.EnqueueAsync(TestJobsManifest.AddNumbers(new AddNumbers(1, 2)), ct: ct);
         var typed = await secondHost.Jobs.EnqueueAsync(new AddNumbers(3, 4), ct: ct);
 
-        Assert.Equal(ActaRunStatus.Completed, await RunNextAsync(firstHost, first, ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await RunNextAsync(firstHost, first, ct));
         Assert.Equal(JobStatus.Ready, (await secondHost.Jobs.GetStatusAsync(typed, ct))?.Status);
-        Assert.Equal(ActaRunStatus.Completed, await RunNextAsync(secondHost, second, ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await RunNextAsync(secondHost, second, ct));
         Assert.Equal(ActaRunStatus.NothingClaimed, await firstHost.RunOnceAsync(first, ct));
         Assert.Equal((first, 3), ((await firstHost.Jobs.GetAsync(called, ct))!.JobNamespace, (await called.GetResultAsync(ct)).Sum));
         Assert.Equal(

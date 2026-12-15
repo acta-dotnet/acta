@@ -116,7 +116,7 @@ public sealed class StepFailureSpec : ActaRuntimeTestBase<ConformanceFixture, St
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "step-fail-replay", JobPayload.None), ct);
 
         // Tick 1: the body fails, the step is Failed, and the handler catches StepFailedException and reschedules.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Rescheduled, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(StepStatus.Failed, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
         Assert.Equal(1, StepFailureProbes.BodyInvocations.GetValueOrDefault(enqueued.JobId));
 

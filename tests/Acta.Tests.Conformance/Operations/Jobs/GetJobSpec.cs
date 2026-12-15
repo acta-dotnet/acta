@@ -116,7 +116,7 @@ public sealed class GetJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         Assert.Equal(0, ready.ResultFormatId);
         Assert.Null(ready.ResultByteLength);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
         var result = (await Jobs.GetResultAsync(job, ct))!.Result;
         var done = (await Jobs.GetAsync(job, ct))!;
         Assert.Equal(result.Format.Id, done.ResultFormatId);

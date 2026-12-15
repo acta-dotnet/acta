@@ -38,7 +38,7 @@ public sealed class CompleteExecutionsWaitSpec : ActaRuntimeTestBase<Conformance
                     static s => s != RunOnceStatus.NothingClaimed,
                     ct
                 ),
-            RunOnceStatus.Completed,
+            RunOnceStatus.Succeeded,
             ct
         );
 
@@ -50,7 +50,7 @@ public sealed class CompleteExecutionsWaitSpec : ActaRuntimeTestBase<Conformance
         var prompt = await Jobs.EnqueueAsync(AddNumbers(), ct);
         var promptDue = await DueAsync(prompt.JobId, ct);
 
-        var promptRun = await RunAsync(() => Runtime.RunOnceAsync(prompt, ct), RunOnceStatus.Completed, ct);
+        var promptRun = await RunAsync(() => Runtime.RunOnceAsync(prompt, ct), RunOnceStatus.Succeeded, ct);
 
         var promptEvent = await OwnEventAsync(prompt.JobId, EventCode.JobExecutionSucceeded, 1, ct);
         AssertWaitBetween(promptEvent.WaitMs, promptDue, promptRun);
@@ -65,9 +65,9 @@ public sealed class CompleteExecutionsWaitSpec : ActaRuntimeTestBase<Conformance
         var flaky = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "flaky-recover", JobPayload.None), ct);
         var firstDue = await DueAgoAsync(flaky.JobId, TimeSpan.FromMinutes(10), ct);
 
-        var firstRun = await RunAsync(() => Runtime.RunOnceAsync(flaky, ct), RunOnceStatus.Rearmed, ct);
+        var firstRun = await RunAsync(() => Runtime.RunOnceAsync(flaky, ct), RunOnceStatus.Retrying, ct);
         var retryDue = await DueAsync(flaky.JobId, ct);
-        var secondRun = await RunAsync(() => Runtime.RunOnceAsync(flaky, ct), RunOnceStatus.Completed, ct);
+        var secondRun = await RunAsync(() => Runtime.RunOnceAsync(flaky, ct), RunOnceStatus.Succeeded, ct);
 
         var failed = await OwnEventAsync(flaky.JobId, EventCode.JobExecutionFailed, 1, ct);
         AssertWaitBetween(failed.WaitMs, firstDue, firstRun);
@@ -85,7 +85,7 @@ public sealed class CompleteExecutionsWaitSpec : ActaRuntimeTestBase<Conformance
         var sleeper = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-sleep-basic", JobPayload.None), ct);
         var firstDue = await DueAgoAsync(sleeper.JobId, TimeSpan.FromMinutes(10), ct);
 
-        var firstRun = await RunAsync(() => Runtime.RunOnceAsync(sleeper, ct), RunOnceStatus.Rearmed, ct);
+        var firstRun = await RunAsync(() => Runtime.RunOnceAsync(sleeper, ct), RunOnceStatus.Suspended, ct);
 
         // The timer comes due two minutes ago: the wake instant the resumed execution waits from.
         var wake = await DueAgoAsync(sleeper.JobId, TimeSpan.FromMinutes(2), ct);
@@ -96,7 +96,7 @@ public sealed class CompleteExecutionsWaitSpec : ActaRuntimeTestBase<Conformance
             ("@p_due", wake),
             ("@p_id", sleeper.JobId)
         );
-        var resumedRun = await RunAsync(() => Runtime.RunOnceAsync(sleeper, ct), RunOnceStatus.Completed, ct);
+        var resumedRun = await RunAsync(() => Runtime.RunOnceAsync(sleeper, ct), RunOnceStatus.Succeeded, ct);
 
         AssertWaitBetween((await OwnEventAsync(sleeper.JobId, EventCode.JobExecutionYielded, 1, ct)).WaitMs, firstDue, firstRun);
         var resumed = await OwnEventAsync(sleeper.JobId, EventCode.JobExecutionSucceeded, 2, ct);

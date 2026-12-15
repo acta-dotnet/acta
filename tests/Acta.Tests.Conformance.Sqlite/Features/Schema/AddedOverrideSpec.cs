@@ -22,7 +22,7 @@ public sealed class AddedOverrideSpec : ActaRuntimeTestBase<ConformanceFixture, 
     public async Task A_migration_adds_an_override_to_a_ledger_with_work()
     {
         var ct = TestContext.Current.CancellationToken;
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(await Jobs.EnqueueAsync(AddNumbers(), ct), ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(await Jobs.EnqueueAsync(AddNumbers(), ct), ct));
         var waiting = await Jobs.EnqueueAsync(AddNumbers(), ct);
 
         await Db.ExecuteRawAsync("ALTER TABLE {schema}.definitions ADD COLUMN probe integer NOT NULL DEFAULT 7", ct);
@@ -37,8 +37,8 @@ public sealed class AddedOverrideSpec : ActaRuntimeTestBase<ConformanceFixture, 
         await Db.ExecuteRawAsync("UPDATE {schema}.definitions SET probe_override = 9 WHERE definition_name = 'add-numbers'", ct);
         Assert.Equal(9, await EffectiveAsync(ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(waiting, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(await Jobs.EnqueueAsync(AddNumbers(), ct), ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(waiting, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(await Jobs.EnqueueAsync(AddNumbers(), ct), ct));
     }
 
     private const string Effective = "COALESCE(probe_override, probe)";

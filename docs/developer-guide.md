@@ -1257,8 +1257,8 @@ The package is test-framework-agnostic (xUnit, NUnit, MSTest, TUnit). Its types 
 | Type | Role |
 |------|------|
 | `ActaTestHost.StartAsync(...)` | Stands up the full Acta runtime on a throwaway schema and returns the host; `ActaTestHostOptions` adds services and picks the schema |
-| `IActaTestHost` | `Jobs` (the public `IJobs` surface), `Services`, `Schema`, `RunOnceAsync`, `RunRecoveryOnceAsync`, `AdmitOnceAsync`, and the `Force...DueAsync` helpers that make a retry, timer, wait timeout, schedule, or the job itself due now, plus `ExpireExecutionLeaseAsync` |
-| `ActaRunStatus` | What one drive tick did: `NothingClaimed`, `Completed`, `Failed`, `Rearmed` |
+| `IActaTestHost` | `Jobs` (the public `IJobs` surface), `Services`, `Schema`, `RunOnceAsync`, `RunRecoveryOnceAsync`, `AdmitOnceAsync`, `ForceDueAsync` (rewinds whichever wait, timer, or `NextRunAtUtc` the job is parked on) plus the granular `Force...DueAsync` helpers, and `ExpireExecutionLeaseAsync` |
+| `ActaRunStatus` | What one drive tick did: `NothingClaimed`, `Succeeded`, `Cancelled`, `Failed`, `Retrying`, `Suspended`, `Paused`, `Rescheduled`, `Bounced` |
 
 ### The model
 
@@ -1358,7 +1358,7 @@ public sealed class SendWelcomeEmailTests : IAsyncLifetime
 
         var outcome = await _host.RunOnceAsync(enqueued);
 
-        Assert.Equal(ActaRunStatus.Completed, outcome);
+        Assert.Equal(ActaRunStatus.Succeeded, outcome);
         Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync())?.Status);
         var sent = Assert.Single(_email.Sent);
         Assert.Equal(userId, sent.UserId);
@@ -1422,19 +1422,24 @@ it runs the tests, and `dotnet test` needs the opt-in in `global.json`: `{ "test
 
 | Outcome | Meaning | Row status afterwards |
 |---------|---------|----------------------|
-| `Completed` | The handler finished (or the run was cancelled) | `Succeeded` / `Cancelled`; a permanent job returns to `Idle` until its next firing |
-| `Rearmed` | The job re-armed for a later claim: the handler rescheduled, slept, paused, suspended on a signal, or threw with retry attempts remaining, or a concurrency or rate limit bounced it | `Ready` (forward-dated `NextRunAtUtc`), `Suspended`, or `Paused` |
-| `Failed` | The handler threw and the row settled terminally (attempts exhausted, or a [non-retryable exception](#exception-semantics)) | `Failed`; a permanent job returns to `Idle` with its firing settled `failed` |
+| `Succeeded` | The handler finished normally | `Succeeded`; a permanent job returns to `Idle` until its next firing |
+| `Cancelled` | The job settled `Cancelled` (`CancelAsync`, strict deadline, or retired definition) | `Cancelled` |
+| `Failed` | The handler threw and the row settled terminally (attempts exhausted, `FailAsync`, or a [non-retryable exception](#exception-semantics)) | `Failed`; a permanent job returns to `Idle` with its firing settled `failed` (unless `FailAsync` stopped it) |
+| `Retrying` | The attempt failed with retry budget remaining | `Ready` (forward-dated `NextRunAtUtc`, `FailureCount` incremented) |
+| `Suspended` | The handler parked on a durable sleep, signal wait, or child wait | `Suspended` (signal/child wait) or `Ready` with a pending timer (`SleepAsync`) |
+| `Paused` | The handler called `PauseAsync` | `Paused` |
+| `Rescheduled` | The handler called `RescheduleAsync` or `RescheduleUntilAsync` | `Ready` (forward-dated `NextRunAtUtc`) |
+| `Bounced` | A concurrency/rate gate bounced the claim, or the worker handed back an unrun claim | `Ready` (forward-dated `NextRunAtUtc`, budget untouched) |
 | `NothingClaimed` | No claimable row this tick (not enqueued, not yet due, or already claimed) | unchanged |
 
-A first failure of a job with default policy (`MaxAttempts = 15`) returns `Rearmed`, not `Failed`:
-the row is back at `Ready` with backoff applied.
+A first failure of a job with default policy (`MaxAttempts = 15`) returns `Retrying`, not `Failed` or `Suspended`:
+the row is back at `Ready` with backoff applied, and an accidental exception never masquerades as a normal sleep or wait.
 
 ### Testing the retry path
 
 After a failed attempt, `NextRunAtUtc` is pushed forward by the backoff policy (default initial
 delay `1m`), so an immediate second `RunOnceAsync` spends its five-second retry budget and returns
-`NothingClaimed` (the row is not due). `host.ForceJobDueAsync(enqueued)` makes the row due without
+`NothingClaimed` (the row is not due). `host.ForceDueAsync(enqueued)` (or `ForceJobDueAsync`) makes the row due without
 touching the policy; to walk the retry path with no forcing at all, give the test job a zero backoff:
 
 ```csharp
@@ -1459,8 +1464,8 @@ public async Task Retries_once_then_completes()
 {
     var enqueued = await _host.Jobs.EnqueueAsync(new FlakyStep());
 
-    Assert.Equal(ActaRunStatus.Rearmed, await _host.RunOnceAsync(enqueued));   // attempt 1 throws
-    Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(enqueued)); // attempt 2 succeeds
+    Assert.Equal(ActaRunStatus.Retrying, await _host.RunOnceAsync(enqueued));  // attempt 1 throws
+    Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(enqueued)); // attempt 2 succeeds
     Assert.Equal(2L, (await _host.Jobs.GetAsync(enqueued))?.ExecutionNumber);
 }
 ```
@@ -1482,7 +1487,7 @@ var lookup = new ScheduleLookup("shipping", "sync-orders", "every-5s");
 var job = (await host.Jobs.Schedules.GetAsync(lookup))!.JobRef!.Value;
 await host.ForceScheduleDueAsync(lookup);
 Assert.Equal(1, (await host.AdmitOnceAsync("shipping")).Admitted);
-Assert.Equal(ActaRunStatus.Completed, await host.RunOnceAsync(job));
+Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job));
 ```
 
 A forced occurrence is admitted under the schedule's own misfire policy, a paused schedule stays
@@ -1519,14 +1524,14 @@ public async Task Waits_for_the_approval_signal_then_completes()
     var enqueued = await _host.Jobs.EnqueueAsync(new ApproveExpense(42));
 
     // Tick 1: the handler reaches WaitSignalAsync and parks durably.
-    Assert.Equal(ActaRunStatus.Rearmed, await _host.RunOnceAsync(enqueued));
+    Assert.Equal(ActaRunStatus.Suspended, await _host.RunOnceAsync(enqueued));
     Assert.Equal(JobStatus.Suspended, (await enqueued.GetStatusAsync())?.Status);
 
     // Release: the signal moves the job back to Ready, due now.
     await _host.Jobs.RaiseSignalAsync(enqueued, "approval", true);
 
     // Tick 2: the handler resumes past the wait and completes.
-    Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(enqueued));
+    Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(enqueued));
     Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync())?.Status);
 }
 ```
@@ -1561,7 +1566,7 @@ A test runner may run test classes at once, and the tests of one class share wha
 - **Take identity from the answer.** The `JobHandle` the enqueue returned addresses the job for every read and every verb. A job something else enqueued is found by `JobLookup.ByIdempotencyKey(...)` with the test's own key. A numeric id written into a test is some other row.
 - **Assert on your own rows.** Read the job through its handle. A list or a count over a namespace also holds whatever else the host has run.
 - **Keep handler state out of static fields.** Two tests run the same handler in one process, so a static counter or gate belongs to both. Register a fake in `ConfigureServices`, one per host, or let the job decide from what it carries: its input, or `ctx.ExecutionNumber`.
-- **Make things due, never wait for them.** `ForceJobDueAsync` and the other `Force...DueAsync` helpers bring a retry, a timer, a wait timeout or a schedule to now. A sleep sized to the backoff passes on a fast machine and fails on a busy one.
+- **Make things due, never wait for them.** `ForceDueAsync` (and the granular `Force...DueAsync` helpers) brings a retry, a timer, a wait timeout or a schedule to now. A sleep sized to the backoff passes on a fast machine and fails on a busy one.
 
 ### Host lifecycle and cost
 

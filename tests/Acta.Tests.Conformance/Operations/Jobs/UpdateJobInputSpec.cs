@@ -64,7 +64,7 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
         // Terminal Succeeded through the real path via the zero-retention probe, carrying the marker input.
         var oldInput = JobPayload.Json(new PurgeProbe(marker));
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "purge-now", oldInput), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var update = await Jobs.As("spec-actor").UpdateInputAsync(enqueued, JobPayload.Json(new PurgeProbe("clean")), "scrub", ct: ct);
         Assert.Equal(ControlAction.Applied, update.Action);
@@ -140,7 +140,7 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(ControlAction.Applied, restart.Action);
         Assert.Equal(JobStatus.Ready, restart.Status);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued.JobId, ct));
 
         var typed = await Jobs.GetResultAsync<AddNumbersResult>(enqueued, ct);
         Assert.Equal(30, typed.Sum);

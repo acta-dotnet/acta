@@ -82,9 +82,9 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "GO", JobPayload.None, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
     }
 
     [Fact(DisplayName = "Idempotency keys that differ only by case are two jobs, and a lookup by key is exact")]
@@ -141,7 +141,7 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload()) { ConcurrencyKey = key }, ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         await locks.ReleaseLockAsync(ns, held.Value, ct);
     }
 

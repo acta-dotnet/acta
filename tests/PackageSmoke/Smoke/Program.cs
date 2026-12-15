@@ -40,8 +40,7 @@ await using (
 {
     var job = await host.Jobs.EnqueueAsync(new Hello("packed"));
     var ran = await host.RunOnceAsync(job);
-    // A cancelled run reports Completed too, so the handler's own word is what says it ran, on the input it was sent.
-    if (ran != ActaRunStatus.Completed || HelloJob.Greeting != "hello packed")
+    if (ran != ActaRunStatus.Succeeded || HelloJob.Greeting != "hello packed")
     {
         throw new InvalidOperationException($"The packed runtime ran the hello job to {ran}, and its handler said '{HelloJob.Greeting}'.");
     }

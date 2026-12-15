@@ -33,7 +33,7 @@ public sealed class ActaTestHostDriveTests
                 // fastest of up to three is judged against the five-second retry budget, which a drive that waits it out
                 // spends on every trial.
                 var job = await host.Jobs.EnqueueAsync(new EnqueueJobRequest("host-drive", "job-sleep-basic", JobPayload.None), ct);
-                Assert.Equal(ActaRunStatus.Rearmed, await host.RunOnceAsync(job, ct));
+                Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(job, ct));
                 var budget = TimeSpan.FromSeconds(5);
                 var fastest = TimeSpan.MaxValue;
                 for (var trial = 0; trial < 3 && fastest >= budget; trial++)

@@ -18,7 +18,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
 
         var outcome = await harness.RunAsync();
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.Empty(harness.SlotRequests);
     }
 
@@ -31,7 +31,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
         var outcome = await harness.RunAsync();
 
         var request = Assert.Single(harness.SlotRequests);
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.Equal((1, "customer-1"), (request.NamespaceId, request.Key));
         Assert.Equal(1, request.Limit);
         Assert.Equal(1, harness.SlotReleases);
@@ -69,7 +69,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
         var outcome = await harness.RunAsync();
 
         var completion = harness.Completion;
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Bounced, outcome);
         Assert.False(harness.HandlerRan);
         Assert.Equal(CompletionKind.Rescheduled, completion.Outcome);
         Assert.Equal(EventReason.ConcurrencyKeyHeld, completion.Reason);
@@ -91,7 +91,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
 
         var outcome = await harness.RunAsync();
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.Equal(3, harness.SlotRequests.Count);
         Assert.Equal(1, harness.SlotReleases);
     }
@@ -104,7 +104,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
 
         var outcome = await harness.RunAsync();
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Bounced, outcome);
         Assert.False(harness.HandlerRan);
         Assert.Equal(EventReason.ConcurrencyKeyHeld, harness.Completion.Reason);
         Assert.Equal(3, harness.SlotRequests.Count);
@@ -120,7 +120,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
 
         var outcome = await harness.RunAsync();
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.Equal("sys.retention", Assert.Single(harness.SlotRequests).Key);
     }
 
@@ -135,7 +135,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
         // an exception that escaped here would strand it until the process restarts. The attempt
         // bounces like a held slot: budget-neutral, the fixed delay, no handler run.
         var completion = harness.Completion;
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Bounced, outcome);
         Assert.False(harness.HandlerRan);
         Assert.Equal(CompletionKind.Rescheduled, completion.Outcome);
         Assert.Null(completion.Reason);

@@ -51,7 +51,7 @@ public sealed class RecurringSlotFromAnotherBuildSpec : ActaRuntimeTestBase<Conf
         Assert.Equal(ControlAction.Applied, triggered.Action);
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, UnscheduledPingManifest.JobName, ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(TestNamespace, ct));
 
         // The firing settled and the slot is back where admission finds it, not finished like a one-shot.
         var slot = await ReadJobAsync(slotId, ct);

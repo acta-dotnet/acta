@@ -13,8 +13,14 @@ namespace Acta.Tests.Conformance.Scenarios;
     Contract = "IActaTestHost makes a parked timer, bounded wait, or schedule due at once, admits a due schedule in one pass, and refuses a wait with no deadline."
 )]
 [Deploys(
+    "add-numbers",
+    "do-not-retry-argument",
+    "job-handler-cancel",
+    "job-handler-fail",
+    "job-handler-pause",
     "job-parent-join-children",
     "job-parent-try-wait-child",
+    "job-reschedule-delay",
     "job-sleep-basic",
     "job-wait-signal-outcome",
     "job-wait-signal",
@@ -31,7 +37,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         await using var host = await StartHostAsync(ct);
 
         var sleep = await host.Jobs.EnqueueAsync(TestJobsManifest.JobSleepBasic(), ct: ct);
-        Assert.Equal(ActaRunStatus.Rearmed, await host.RunOnceAsync(sleep, ct));
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(sleep, ct));
         var timer = Assert.Single(await CheckpointsAsync(host, sleep.JobId, CheckpointKind.Timer, ct));
         Assert.Equal(("nap", CheckpointStatus.Pending), (timer.CheckpointName, timer.Status));
 
@@ -84,7 +90,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         await using var host = await StartHostAsync(ct);
 
         var parent = await host.Jobs.EnqueueAsync(TestJobsManifest.JobParentTryWaitChild(new TryWaitChildStart("job-wait-signal")), ct: ct);
-        Assert.Equal(ActaRunStatus.Rearmed, await host.RunOnceAsync(parent, ct));
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(parent, ct));
 
         // The helper reads the awaited checkpoint by kind, so a child latch stages exactly like a signal does;
         // its name is the framework-owned sys.child key rather than anything the handler chose.
@@ -108,7 +114,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
             TestJobsManifest.JobParentJoinChildren(new ChildGroupStart(["job-wait-signal", "job-wait-signal"])),
             ct: ct
         );
-        Assert.Equal(ActaRunStatus.Rearmed, await host.RunOnceAsync(parent, ct));
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(parent, ct));
 
         // A group spends one stored deadline, so the helper takes no wait name; rewinding one latch by
         // hand would leave the deadline in the future and let the second member start over.
@@ -148,13 +154,110 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         Assert.Equal(1, (await host.AdmitOnceAsync(TestNamespace, ct)).Admitted);
         Assert.Equal(JobStatus.Ready, (await host.Jobs.GetStatusAsync(slot, ct))?.Status);
 
-        Assert.Equal(ActaRunStatus.Completed, await host.RunOnceAsync(slot, ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(slot, ct));
         var settled = (await host.Jobs.GetAsync(slot, ct))!;
         Assert.Equal((JobStatus.Idle, 1), (settled.Status, settled.ExecutionNumber));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             host.ForceScheduleDueAsync(new ScheduleLookup(TestNamespace, "recurring-ping", "no-such-schedule"), ct)
         );
+    }
+
+    [Fact(
+        DisplayName = "ForceDueAsync rewinds delayed, retrying, rescheduled, sleeping, and bounded-waiting jobs and rejects unbounded waits"
+    )]
+    public async Task ForceDueAsync_rewinds_any_parked_due_instant_and_rejects_unbounded_waits()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await StartHostAsync(ct);
+
+        // 1. Delayed Ready job -> NothingClaimed before ForceDueAsync, Succeeded after.
+        var delayed = await host.Jobs.ScheduleAsync(TestJobsManifest.AddNumbers(new AddNumbers(2, 3)), TimeSpan.FromHours(1), ct: ct);
+        Assert.Equal(ActaRunStatus.NothingClaimed, await host.RunOnceAsync(delayed, ct));
+        await host.ForceDueAsync(delayed, ct);
+        Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(delayed, ct));
+
+        // 2. Durable sleep timer -> Suspended, ForceDueAsync, Succeeded.
+        var sleep = await host.Jobs.EnqueueAsync(TestJobsManifest.JobSleepBasic(), ct: ct);
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(sleep, ct));
+        await host.ForceDueAsync(sleep, ct);
+        Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(sleep, ct));
+
+        // 3. Bounded signal wait -> Suspended, ForceDueAsync, Succeeded (expired).
+        var boundedSignal = await host.Jobs.EnqueueAsync(TestJobsManifest.JobWaitSignalOutcome(), ct: ct);
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(boundedSignal, ct));
+        await host.ForceDueAsync(boundedSignal, ct);
+        await RunUntilAsync(host, boundedSignal, JobStatus.Succeeded, ct);
+        Assert.Equal(
+            CheckpointStatus.Expired,
+            Assert.Single(await CheckpointsAsync(host, boundedSignal.JobId, CheckpointKind.Signal, ct)).Status
+        );
+
+        // 4. Single bounded child wait -> Suspended, ForceDueAsync, Succeeded (timed out).
+        var boundedChild = await host.Jobs.EnqueueAsync(
+            TestJobsManifest.JobParentTryWaitChild(new TryWaitChildStart("job-wait-signal")),
+            ct: ct
+        );
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(boundedChild, ct));
+        await host.ForceDueAsync(boundedChild, ct);
+        await RunUntilAsync(host, boundedChild, JobStatus.Succeeded, ct);
+        Assert.True((await host.Jobs.GetResultAsync<ChildWaitReport>(JobLookup.ById(boundedChild.JobId), ct)).TimedOut);
+
+        // 5. Bounded group child wait -> Suspended, ForceDueAsync, Succeeded (group timed out).
+        var boundedGroup = await host.Jobs.EnqueueAsync(
+            TestJobsManifest.JobParentJoinChildren(new ChildGroupStart(["job-wait-signal", "job-wait-signal"])),
+            ct: ct
+        );
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(boundedGroup, ct));
+        await host.ForceDueAsync(boundedGroup, ct);
+        await RunUntilAsync(host, boundedGroup, JobStatus.Succeeded, ct);
+        Assert.True((await host.Jobs.GetResultAsync<ChildGroupReport>(JobLookup.ById(boundedGroup.JobId), ct)).TimedOut);
+
+        // 6. Unbounded wait and missing ref both throw InvalidOperationException.
+        var unbounded = await host.Jobs.EnqueueAsync(TestJobsManifest.JobWaitSignal(), ct: ct);
+        await RunUntilWaitingAsync(host, unbounded, "go", ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.ForceDueAsync(unbounded, ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.ForceDueAsync(JobRef.New(), ct));
+    }
+
+    [Fact(DisplayName = "RunOnceAsync reports distinct ActaRunStatus outcomes for cancel, fail, retry, pause, reschedule, and bounce")]
+    public async Task RunOnceAsync_reports_distinct_ActaRunStatus_outcomes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await StartHostAsync(ct);
+
+        var cancelled = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-handler-cancel", JobPayload.None), ct);
+        Assert.Equal(ActaRunStatus.Cancelled, await host.RunOnceAsync(cancelled, ct));
+
+        var failed = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-handler-fail", JobPayload.None), ct);
+        Assert.Equal(ActaRunStatus.Failed, await host.RunOnceAsync(failed, ct));
+
+        var paused = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-handler-pause", JobPayload.None), ct);
+        Assert.Equal(ActaRunStatus.Paused, await host.RunOnceAsync(paused, ct));
+
+        var rescheduled = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-reschedule-delay", JobPayload.None), ct);
+        Assert.Equal(ActaRunStatus.Rescheduled, await host.RunOnceAsync(rescheduled, ct));
+
+        var retrying = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "do-not-retry-argument", JobPayload.None), ct);
+        Assert.Equal(ActaRunStatus.Retrying, await host.RunOnceAsync(retrying, ct));
+
+        var nsId = host.Services.GetRequiredService<WorkerRuntime>().RegisteredNamespaceIds[TestNamespace];
+        var locks = host.Services.GetRequiredService<LocksOperations>();
+        var key = Unique("host-bounce");
+        var held = (await locks.AcquireLockSlotAsync(nsId, key, limit: 1, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)).Token;
+        Assert.NotNull(held);
+        try
+        {
+            var bounced = await host.Jobs.EnqueueAsync(TestJobsManifest.AddNumbers(new AddNumbers(1, 2)), b => b.ConcurrencyKey(key), ct);
+            Assert.Equal(ActaRunStatus.Bounced, await host.RunOnceAsync(bounced, ct));
+            await locks.ReleaseLockAsync(nsId, held.Value, ct);
+            await host.ForceDueAsync(bounced, ct);
+            Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(bounced, ct));
+        }
+        finally
+        {
+            await locks.ReleaseLockAsync(nsId, held.Value, ct);
+        }
     }
 
     private static async Task RunUntilAsync(IActaTestHost host, EnqueueJobResponse job, JobStatus expected, CancellationToken ct)

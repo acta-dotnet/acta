@@ -26,10 +26,10 @@ public sealed class ChildGroupReplaySpec : ActaRuntimeTestBase<ConformanceFixtur
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-map-counted", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
 
         await SetJobStatusReadyAsync(parent.JobId, ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
 
         Assert.Equal(3, ChildJobProbes.MapInputsBuilt[parent.JobId]);
         Assert.Equal(3, (await Execution.ListChildJobIdsAsync(parent.JobId, ct)).ChildJobIds.Count);
@@ -40,10 +40,10 @@ public sealed class ChildGroupReplaySpec : ActaRuntimeTestBase<ConformanceFixtur
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-map-counted", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
 
         await SetJobStatusReadyAsync(parent.JobId, ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
 
         Assert.Equal(3, ChildJobProbes.MapInputsBuilt[parent.JobId]);
         Assert.Equal(2, await CountEventsAsync(parent.JobId, EventCode.JobSuspended, ct));
@@ -66,7 +66,7 @@ public sealed class ChildGroupReplaySpec : ActaRuntimeTestBase<ConformanceFixtur
             ct
         );
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(2, ChildJobProbes.MapInputsBuilt[parent.JobId]);
 
         var children = await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct);
@@ -74,10 +74,10 @@ public sealed class ChildGroupReplaySpec : ActaRuntimeTestBase<ConformanceFixtur
 
         foreach (var child in children)
         {
-            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+            Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         }
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(3, (await Jobs.GetResultAsync<ChildEchoResult>(parent, ct)).Doubled);
     }
 

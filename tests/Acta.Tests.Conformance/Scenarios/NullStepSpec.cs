@@ -24,9 +24,9 @@ public sealed class NullStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-null-replay", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "proceed", JobPayload.None, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.True(await Jobs.GetResultAsync<bool>(enqueued, ct));
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
@@ -40,10 +40,10 @@ public sealed class NullStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-json-null", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         await AssertDoneWithNoResultAsync(enqueued.JobId, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "proceed", JobPayload.None, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.True(await Jobs.GetResultAsync<bool>(enqueued, ct));
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
@@ -55,11 +55,11 @@ public sealed class NullStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-null-at-most-once", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         await AssertDoneWithNoResultAsync(enqueued.JobId, ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.True(await Jobs.GetResultAsync<bool>(enqueued, ct));
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
@@ -79,14 +79,14 @@ public sealed class NullStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
             ct
         );
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(kept, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(reset, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(kept, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(reset, ct));
         Assert.Empty(await Db.From<StepEntity>().Where(s => s.JobId == reset.JobId).ToListAsync(ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(kept, ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(reset, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(kept, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(reset, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(kept, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(reset, ct));
 
         // A restart keeps the done step, which replays as null; a reset cleared it, so its body ran again.
         Assert.Equal(1, JobStepProbes.BodyInvocations[kept.JobId]);
@@ -103,7 +103,7 @@ public sealed class NullStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-null-value-type", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "proceed", JobPayload.None, ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 

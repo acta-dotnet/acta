@@ -64,7 +64,7 @@ public sealed class RegisterDefinitionsRetentionSpec : ActaRuntimeTestBase<Confo
             enqueued.JobId,
             Knob,
             JobStatus.Succeeded,
-            async () => Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct)),
+            async () => Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct)),
             ct
         );
     }
@@ -106,7 +106,7 @@ public sealed class RegisterDefinitionsRetentionSpec : ActaRuntimeTestBase<Confo
                 switch (landing)
                 {
                     case "worker" or "worker, laned":
-                        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+                        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
                         break;
                     case "cancel":
                         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(job, "kept for good", ct: ct)).Action);

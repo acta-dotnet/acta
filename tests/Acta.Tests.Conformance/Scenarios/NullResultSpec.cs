@@ -38,8 +38,8 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var ct = TestContext.Current.CancellationToken;
         var label = await Jobs.EnqueueAsync(TestJobsManifest.NullResult(new NullResultInput(1)), ct: ct);
         var count = await Jobs.EnqueueAsync(TestJobsManifest.MaybeDouble(new MaybeDoubleInput(0)), ct: ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(label, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(count, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(label, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(count, ct));
 
         AssertNoValue(await label.WaitAsync(SpecWaits.Gate, ct), label.JobRef, "null-result");
         AssertNoValue(await Jobs.WaitAsync<NullResultOutput>(label, SpecWaits.Gate, ct), label.JobRef, "null-result");
@@ -59,7 +59,7 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var ct = TestContext.Current.CancellationToken;
         var key = Unique("lookup");
         var job = await Jobs.EnqueueAsync(new NullResultInput(1), o => o.IdempotencyKey(key), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
 
         // The call's idempotency key lands it on the job that already succeeded with no result.
         var outcome = await Jobs.CallAsync(
@@ -79,7 +79,7 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "json-null-result", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var snapshot = await Jobs.GetAsync(enqueued, ct);
         Assert.Equal(JobStatus.Succeeded, snapshot!.Status);
@@ -95,8 +95,8 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var ct = TestContext.Current.CancellationToken;
         var none = await Jobs.EnqueueAsync(TestJobsManifest.MaybeDouble(new MaybeDoubleInput(0)), ct: ct);
         var four = await Jobs.EnqueueAsync(TestJobsManifest.MaybeDouble(new MaybeDoubleInput(2)), ct: ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(none, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(four, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(none, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(four, ct));
 
         Assert.Equal((false, null), await Jobs.TryGetResultAsync<int?>(none, ct));
         Assert.Equal((true, 4), await Jobs.TryGetResultAsync<int?>(four, ct));
@@ -118,7 +118,7 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "void-child", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
 
         // A routing that holds no manifest under the test's namespace reads the job as one this process does not know.
         var unregistered = new JobRequestRouting(Services.GetRequiredService<IJobPayloadSerializerRegistry>());
@@ -140,11 +140,11 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-null-child", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(NoValueSeen(child, "null-result"), await Jobs.GetResultAsync<ChildValueSeen>(parent, ct));
     }
 
@@ -153,9 +153,9 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-requires-null-child", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
 
         // The default budget has attempts left: the outcome is final and a replay reads the same, so no retry runs.
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(parent, ct));
@@ -182,20 +182,20 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             new EnqueueJobRequest(TestNamespace, "job-parent-of-null-then-value-child", JobPayload.None),
             ct
         );
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(new JobRef(child.JobRef), ct: ct)).Action);
 
         // The restart took back the success with no value, so the parent neither answers it nor is retried: it waits.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var waiting = await ReadJobAsync(parent.JobId, ct);
         Assert.Equal(JobStatus.Suspended, waiting.Status);
         Assert.Equal(0, waiting.FailureCount);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         Assert.Equal(JobStatus.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(new ChildValueSeen(true, true, 5, null), await Jobs.GetResultAsync<ChildValueSeen>(parent, ct));
     }
 
@@ -209,21 +209,21 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             ct
         );
         var empty = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-null-child", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(rerun, ct));
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(empty, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(rerun, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(empty, ct));
         var rerunChild = Assert.Single(await ReadChildrenAsync(rerun.JobId, ct));
         var emptyChild = Assert.Single(await ReadChildrenAsync(empty.JobId, ct));
 
         // The first child returns null, is restarted, and stores 5 from its second execution.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(rerunChild.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(rerunChild.Id, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(new JobRef(rerunChild.JobRef), ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(rerunChild.Id, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(emptyChild.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(rerunChild.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(emptyChild.Id, ct));
         await StageLatchNamingNoExecutionAsync(rerun.JobId, rerunChild.JobRef, ct);
         await StageLatchNamingNoExecutionAsync(empty.JobId, emptyChild.JobRef, ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(rerun, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(empty, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(rerun, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(empty, ct));
         Assert.Equal(new ChildValueSeen(true, true, 5, null), await Jobs.GetResultAsync<ChildValueSeen>(rerun, ct));
         Assert.Equal(NoValueSeen(emptyChild, "null-result"), await Jobs.GetResultAsync<ChildValueSeen>(empty, ct));
     }
@@ -233,9 +233,9 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-name-clash", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
 
         // The call under the name finds the result-less child, which never ran as the called job.
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(parent, ct));
@@ -248,15 +248,15 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-map-maybe", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var children = await ReadChildrenAsync(parent.JobId, ct);
         Assert.Equal(3, children.Count);
         foreach (var child in children)
         {
-            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+            Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         }
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal("1=Succeeded:2,0=Succeeded:none,3=Succeeded:6", await Jobs.GetResultAsync<string>(parent, ct));
     }
 
@@ -275,7 +275,7 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, name, JobPayload.None, ct: ct)).Action);
         }
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal("True:0,False:none,True:0,False:none", await Jobs.GetResultAsync<string>(enqueued, ct));
     }
@@ -287,10 +287,10 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await Jobs.EnqueueAsync(TestJobsManifest.NullThenValue(new NullThenValueInput(5)), ct: ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
         var seen = await Jobs.GetAsync(job, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(job, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
         var routing = Services.GetRequiredService<JobRequestRouting>();
         var getJobResult = Services.GetRequiredService<GetJobResultHandler>();
 

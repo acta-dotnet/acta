@@ -112,7 +112,7 @@ public sealed class SlotRearmSpec : ActaRuntimeTestBase<ConformanceFixture, Slot
         Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(CheckpointStatus.Pending, await FiringStatusAsync(slotId, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(2, RearmingSlotHandler.Runs(TestNamespace));
         Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.NotEqual(CheckpointStatus.Pending, await FiringStatusAsync(slotId, ct));

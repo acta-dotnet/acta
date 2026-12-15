@@ -99,7 +99,7 @@ public sealed class RecoveryPassSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // A parent Suspended on a child that landed terminal with its latch never set: the raise lost to
         // a crash between the two writes, which only the pass's backstop can repair.
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         await SetTerminalWithoutRaiseAsync(child.Id, ct);
 

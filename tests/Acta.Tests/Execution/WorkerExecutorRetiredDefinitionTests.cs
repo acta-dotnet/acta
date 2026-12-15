@@ -15,7 +15,7 @@ public sealed class WorkerExecutorRetiredDefinitionTests
         var harness = new WorkerExecutorHarness();
         harness.RetireDefinition();
 
-        Assert.Equal(RunOnceStatus.Completed, await harness.RunAsync());
+        Assert.Equal(RunOnceStatus.Cancelled, await harness.RunAsync());
 
         Assert.False(harness.HandlerRan);
         AssertCancelledByRetirement(harness.Completion);
@@ -27,7 +27,7 @@ public sealed class WorkerExecutorRetiredDefinitionTests
         var harness = new WorkerExecutorHarness();
         harness.RetireDefinition();
 
-        Assert.Equal(RunOnceStatus.Completed, await harness.RunWithNoDescriptorAsync());
+        Assert.Equal(RunOnceStatus.Cancelled, await harness.RunWithNoDescriptorAsync());
 
         AssertCancelledByRetirement(harness.Completion);
         Assert.DoesNotContain(harness.Log, entry => entry.Message.Contains("no handler in this deployment", StringComparison.Ordinal));
@@ -46,7 +46,7 @@ public sealed class WorkerExecutorRetiredDefinitionTests
             }
         );
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Cancelled, outcome);
         AssertCancelledByRetirement(harness.Completion);
     }
 

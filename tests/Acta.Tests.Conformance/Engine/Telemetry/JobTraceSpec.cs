@@ -39,9 +39,9 @@ public sealed class JobTraceSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         using var spans = new Spans();
 
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "trace-parent"), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single((await Jobs.ListAsync(new ListJobsQuery(Parent: parent.JobRef), ct)).Items);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.JobId, ct));
 
         var enqueue = spans.Single("enqueue trace-parent");
         Assert.Equal(ActivityKind.Producer, enqueue.Kind);
@@ -82,9 +82,9 @@ public sealed class JobTraceSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "trace-parent"), ct);
         using var spans = new Spans();
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single((await Jobs.ListAsync(new ListJobsQuery(Parent: parent.JobRef), ct)).Items);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.JobId, ct));
 
         Assert.Null((await Jobs.GetAsync(parent.JobRef, ct))!.CorrelationKey);
         var execute = spans.Single("execute trace-parent");
@@ -105,7 +105,7 @@ public sealed class JobTraceSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var key = Unique("order");
 
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "trace-leaf", CorrelationKey: key), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
 
         Assert.Equal(key, (await Jobs.GetAsync(job.JobRef, ct))!.CorrelationKey);
         Assert.Equal(caller.SpanId, spans.Single("enqueue trace-leaf").ParentSpanId);
@@ -173,7 +173,7 @@ public sealed class JobTraceSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         // As the relay enqueues it: later, outside the caller's trace, with the key the record stored.
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "trace-leaf", CorrelationKey: staged), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
 
         Assert.Empty(spans.Named("enqueue trace-leaf"));
         Assert.Equal(callerSpan, spans.Single("execute trace-leaf").ParentSpanId);

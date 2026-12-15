@@ -36,7 +36,7 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
             await RunAnsweredHeartbeatAsync(ct);
         };
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
         var slot = await ReadJobAsync(slotId, ct);
         Assert.Equal(JobStatus.Idle, slot.Status);
@@ -175,7 +175,7 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
             await RunAnsweredHeartbeatAsync(ct);
         };
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Cancelled, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(EventReason.DefinitionRetired, EventDetail(await ReadSingleEventAsync(slotId, EventCode.JobCancelled, ct), "reason"));
         var envelope = await Db.From<CheckpointEntity>()

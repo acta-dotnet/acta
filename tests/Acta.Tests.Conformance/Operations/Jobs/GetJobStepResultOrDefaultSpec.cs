@@ -25,8 +25,8 @@ public sealed class GetJobStepResultOrDefaultSpec : ActaRuntimeTestBase<Conforma
         var untyped = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-void", JobPayload.None), ct);
 
         Assert.Null(await Jobs.GetStepResultOrDefaultAsync<string>(typed.JobRef, "compute", ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(typed, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(untyped, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(typed, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(untyped, ct));
 
         Assert.Equal("ok", await Jobs.GetStepResultOrDefaultAsync<string>(typed.JobRef, "compute", ct));
         Assert.Equal((true, "ok"), await Jobs.TryGetStepResultAsync<string>(typed.JobRef, "compute", ct));

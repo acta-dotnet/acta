@@ -304,11 +304,11 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
         await db.SaveChangesAsync(Ct);
 
         var relay = await Host.Jobs.Schedules.TriggerAsync(new ScheduleLookup(Database.Namespace, "sys.outbox", "default"), ct: Ct);
-        Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(relay.JobRef!.Value, Ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(relay.JobRef!.Value, Ct));
 
         Assert.Empty(await RowsAsync(key, ShopDatabase.RelayTable));
         Assert.Equal(order.Id, (await Host.Jobs.GetInputAsync<SendInvoice>(staged.Ref!.Value, Ct)).OrderId);
-        Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(staged.Ref.Value, Ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(staged.Ref.Value, Ct));
     }
 
     [Theory]

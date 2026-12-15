@@ -70,7 +70,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))),
             ct
         );
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(stranger, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(stranger, ct));
 
         // The parent's latch now names a finished job it never started, as a wait on a stale or foreign handle would.
         Assert.Equal(
@@ -108,7 +108,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
         var ct = TestContext.Current.CancellationToken;
         var (parent, child, _) = await ParentWaitingOnChildAsync(ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child, ct));
 
         Assert.Equal(CheckpointStatus.Set, Assert.Single(await ReadSignalsAsync(parent, ct)).Status);
         Assert.DoesNotContain((await StaleAsync(ct)).Latches, l => l.ParentJobId == parent);
@@ -130,7 +130,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
     private async Task<(long Parent, long Child, Guid ChildRef)> ParentWaitingOnChildAsync(CancellationToken ct)
     {
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
         Assert.Equal(RaiseChildLatch.Name(child.JobRef), latch.CheckpointName);

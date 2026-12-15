@@ -32,7 +32,7 @@ public sealed class WorkerExecutorAttemptContextTests
             }
         );
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.NotNull(rejected);
 
         // The cap the attempt enforces is the one this host configured, to the byte.
@@ -57,7 +57,7 @@ public sealed class WorkerExecutorAttemptContextTests
         );
 
         var completion = harness.Completion;
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
         Assert.Equal(CompletionKind.Failed, completion.Outcome);
 
         // Without the running attempt the runner cannot tell a timeout from an external cancel and

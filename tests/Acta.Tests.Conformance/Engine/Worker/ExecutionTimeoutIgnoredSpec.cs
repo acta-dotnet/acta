@@ -46,14 +46,14 @@ public sealed class ExecutionTimeoutIgnoredSpec : ActaRuntimeTestBase<Conformanc
         try
         {
             // Past its timeout the handler still holds the key's slot, so the job behind the key is turned away unrun.
-            Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(follower, ct));
+            Assert.Equal(RunOnceStatus.Bounced, await Runtime.RunOnceAsync(follower, ct));
         }
         finally
         {
             TimeoutIgnoredProbe.Release(head.JobId);
         }
 
-        Assert.Equal(RunOnceStatus.Completed, await run.WaitAsync(SpecWaits.Gate, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await run.WaitAsync(SpecWaits.Gate, ct));
         var landed = await Jobs.GetAsync(head, ct);
         Assert.NotNull(landed);
         Assert.Equal(JobStatus.Succeeded, landed!.Status);
@@ -61,7 +61,7 @@ public sealed class ExecutionTimeoutIgnoredSpec : ActaRuntimeTestBase<Conformanc
         Assert.Equal(0, landed.FailureCount);
         Assert.Equal(TimeoutIgnoredProbe.Result, await Jobs.GetResultAsync<string>(head, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(follower, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(follower, ct));
         Assert.Equal(5, (await Jobs.GetResultAsync<AddNumbersResult>(follower, ct)).Sum);
     }
 

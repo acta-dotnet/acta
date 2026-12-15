@@ -161,13 +161,13 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(job, ct));
         await PlantAsync("checkpoints", "job_id", job.JobId, ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(job, "go", JobPayload.None, ct: ct)).Action);
         Assert.Equal(Planted + 1, Assert.Single(await ReadSignalsAsync(job.JobId, ct)).Version);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
         Assert.Equal(1, await CountVariableAsync(job.JobId, "ran.after", ct));
         Assert.Equal(Planted + 1, Assert.Single(await ReadSignalsAsync(job.JobId, ct)).Version);
     }
@@ -177,14 +177,14 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         await PlantAsync("checkpoints", "job_id", parent.JobId, ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         Assert.Equal(Planted + 1, Assert.Single(await ReadSignalsAsync(parent.JobId, ct)).Version);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(42, (await Jobs.GetResultAsync<ChildEchoResult>(parent, ct)).Doubled);
     }
 
@@ -452,7 +452,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 // The firing record is the slot's checkpoint, which the settlement moves.
                 await PlantAsync("checkpoints", "job_id", slotId, ct);
 
-                Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+                Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
 
                 Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
                 Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));

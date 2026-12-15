@@ -219,7 +219,7 @@ public sealed class WorkerFinalizerTests
         Assert.False(entry.AttemptToken.IsCancellationRequested);
 
         landing.SetResult();
-        Assert.Equal(RunOnceStatus.Rearmed, await finalizing.WaitAsync(TimeSpan.FromSeconds(30), ct));
+        Assert.Equal(RunOnceStatus.Bounced, await finalizing.WaitAsync(TimeSpan.FromSeconds(30), ct));
         Assert.Equal(2, writes);
         Assert.Equal(0, registry.Count());
     }
@@ -906,7 +906,7 @@ public sealed class WorkerFinalizerTests
         entry.Completion = new ExecutionCompletion(CompletionKind.Cancelled) { HandlerStatusCode = JobStatus.Cancelled };
         registry.TryAdd(entry);
 
-        Assert.Equal(RunOnceStatus.Completed, await finalizer.FinalizeAsync(entry, ct));
+        Assert.Equal(RunOnceStatus.Cancelled, await finalizer.FinalizeAsync(entry, ct));
         Assert.Equal(
             [2L, 3L, 2L, 3L],
             session.Calls.Where(call => call.Stem == "CancelJob").Select(call => call.Get(ActaSchema.Job.JobId))

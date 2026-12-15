@@ -40,14 +40,14 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
         Assert.Equal("echo", child.IdempotencyKey);
         Assert.Equal(parent.JobId, child.LineageRootJobId);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
 
         var released = await ReadJobAsync(parent.JobId, ct);
         Assert.Equal(JobStatus.Ready, released.Status);
@@ -57,7 +57,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(1, await CountEventsAsync(parent.JobId, EventCode.JobSignalRaised, ct));
         Assert.Equal(1, await CountEventsAsync(parent.JobId, EventCode.JobResumed, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
         Assert.Equal(42, (await Jobs.GetResultAsync<ChildEchoResult>(parent, ct)).Doubled);
     }
@@ -67,11 +67,11 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
 
         // A cancel committed, the child was restarted and succeeded, and only then does the cancel's follow-up raise.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         var landed = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
         var signals = Services.GetRequiredService<SignalsOperations>();
         Assert.False(await RaiseChildLatch.Run(signals, child.JobRef, parent.JobId, JobStatus.Cancelled, ct));
@@ -87,23 +87,17 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
 
         // A backstop read the child's first success; the child was restarted, which clears that result, and succeeded
         // again before the backstop's raise lands.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(JobLookup.ById(child.Id), ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
-        await RaiseChildLatch.Run(
-            Services.GetRequiredService<SignalsOperations>(),
-            child.JobRef,
-            parent.JobId,
-            JobStatus.Succeeded,
-            ct
-        );
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
+        await RaiseChildLatch.Run(Services.GetRequiredService<SignalsOperations>(), child.JobRef, parent.JobId, JobStatus.Succeeded, ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(42, (await Jobs.GetResultAsync<ChildEchoResult>(parent, ct)).Doubled);
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
         Assert.Null(ChildOutcomeEnvelope.Parse(latch.Value!).ExecutionNumber);
@@ -115,10 +109,10 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         // Force a replay while the child is still pending: the re-run EnqueueChildAsync must dedupe.
         await SetJobStatusReadyAsync(Db, parent.JobId, ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
 
         Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
     }
@@ -129,13 +123,13 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-failing-child", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(child.Id, ct));
 
         // The parent's wait never throws: it returns the outcome (terminal status only), which the parent
         // stores as its own result, round-tripping the SQL-built JSON envelope through the parser.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         var outcome = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
@@ -153,13 +147,13 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-many", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var children = await ReadChildrenAsync(parent.JobId, ct);
         Assert.Equal(3, children.Count);
 
         // The parent waits on its first child, a. Another child landing records its outcome and leaves the parent
         // suspended: a child the parent does not wait on costs it no execution.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(children.Single(j => j.IdempotencyKey == "c").Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(children.Single(j => j.IdempotencyKey == "c").Id, ct));
         var waiting = await ReadJobAsync(parent.JobId, ct);
         Assert.Equal(JobStatus.Suspended, waiting.Status);
         Assert.Equal(1, waiting.JobState.ExecutionNumber);
@@ -167,7 +161,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         // a releases it; it replays past c, whose outcome is already there, and waits on b, which releases it again.
         foreach (var key in (string[])["a", "b"])
         {
-            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(children.Single(j => j.IdempotencyKey == key).Id, ct));
+            Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(children.Single(j => j.IdempotencyKey == key).Id, ct));
             Assert.Equal(JobStatus.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
             await Runtime.RunOnceAsync(parent, ct);
         }
@@ -183,7 +177,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var ct = TestContext.Current.CancellationToken;
         var root = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(root, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(root, ct));
 
         // Attach descendants through the public ParentId wire: a 3-level chain, plus a finished child
         // that itself has a live grandchild, so the walk must pass through the terminal node.
@@ -209,7 +203,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
             new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None, IdempotencyKey: "held", ParentJobId: done.JobId),
             ct
         );
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(done, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(done, ct));
 
         var cancel = await Jobs.CancelAsync(root, "stop the job tree", ct: ct);
         Assert.Equal(ControlAction.Applied, cancel.Action);
@@ -239,7 +233,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-cancel-self", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Cancelled, await Runtime.RunOnceAsync(parent, ct));
 
         var parentJob = await ReadJobAsync(parent.JobId, ct);
         Assert.Equal(JobStatus.Cancelled, parentJob.Status);
@@ -259,7 +253,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-fire-and-forget", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
@@ -267,7 +261,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         // The orphaned child still runs. Its outcome is recorded on the finished parent, which a restart would read,
         // and the parent stays as it is.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(child.Id, ct)).Status);
         var finished = await ReadJobAsync(parent.JobId, ct);
         Assert.Equal(JobStatus.Succeeded, finished.Status);
@@ -284,7 +278,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var ct = TestContext.Current.CancellationToken;
         var done = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-child-echo", JobPayload.Json(new ChildEcho(1))), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(done, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(done, ct));
 
         var refused = await Assert.ThrowsAsync<EnqueueRejectedException>(async () =>
             await Jobs.EnqueueAsync(
@@ -310,7 +304,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
 
         var dialect = Services.GetRequiredService<ISqlDialect>();
@@ -351,7 +345,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
 
         // Simulate a raise lost to a crash: the child lands terminal without its latch being set.
@@ -384,7 +378,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var ct = TestContext.Current.CancellationToken;
         var root = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(root, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(root, ct));
 
         var children = new EnqueueJobResponse[5];
         for (var i = 0; i < children.Length; i++)
@@ -423,9 +417,9 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-restarted-child", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
 
         // The parent is held while an operator restarts the child that answered "old", which takes that answer back.
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(parent, ct: ct)).Action);
@@ -434,7 +428,7 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(ControlAction.Applied, (await Jobs.ResumeAsync(parent, ct: ct)).Action);
 
         // One attempt is all the parent has, and its replay spends none of it: it waits for the child again.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var waiting = await ReadJobAsync(parent.JobId, ct);
         Assert.Equal(JobStatus.Suspended, waiting.Status);
         Assert.Equal(0, waiting.FailureCount);
@@ -453,17 +447,17 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-map-typed", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var children = await ReadChildrenAsync(parent.JobId, ct);
         Assert.Equal("echo/1,echo/2,echo/3", string.Join(",", children.Select(child => child.IdempotencyKey).Order()));
         Assert.All(children, child => Assert.Equal(JobPriority.High, child.Priority));
         foreach (var child in children)
         {
-            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
+            Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
         }
 
         Assert.Equal(JobStatus.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(12, (await Jobs.GetResultAsync<ChildEchoResult>(parent, ct)).Doubled);
     }
 

@@ -453,7 +453,7 @@ public sealed class ManifestClassNamespaceTests
                 {
                     var job = await host.Jobs.EnqueueAsync((JobCall<NoInput>)manifest.GetMethod("Sync")!.Invoke(null, null)!, ct: ct);
 
-                    Assert.Equal(ActaRunStatus.Completed, await host.RunOnceAsync(job, ct));
+                    Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job, ct));
                     var ran = await host.Jobs.GetAsync(job, ct);
                     Assert.Equal((jobNamespace, "sync", JobStatus.Succeeded), (ran!.JobNamespace, ran.JobName, ran.Status));
                 }

@@ -25,7 +25,7 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
         await using var host = await StartHostAsync(static _ => { }, ct);
         var enqueued = await EnqueueAsync(host, "do-not-retry-argument", ct);
 
-        Assert.Equal(ActaRunStatus.Rearmed, await host.RunOnceAsync(enqueued, ct));
+        Assert.Equal(ActaRunStatus.Retrying, await host.RunOnceAsync(enqueued, ct));
 
         var job = (await host.Jobs.GetAsync(enqueued, ct))!;
         Assert.Equal(JobStatus.Ready, job.Status);
@@ -117,7 +117,7 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
         var thrower = await EnqueueAsync(host, "do-not-retry-argument", ct);
         Assert.Equal(ActaRunStatus.Failed, await host.RunOnceAsync(thrower, ct));
 
-        Assert.Equal(ActaRunStatus.Rearmed, await host.RunOnceAsync(enqueued, ct));
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(enqueued, ct));
 
         var job = (await host.Jobs.GetAsync(enqueued, ct))!;
         Assert.Equal(JobStatus.Ready, job.Status);

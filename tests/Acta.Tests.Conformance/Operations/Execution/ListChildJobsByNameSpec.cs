@@ -25,7 +25,7 @@ public sealed class ListChildJobsByNameSpec : ActaRuntimeTestBase<ConformanceFix
         var parent = await EnqueueAsync(parentJobId: null, Unique("parent"), ct);
         var a = await EnqueueAsync(parent.JobId, Unique("a"), ct);
         var b = await EnqueueAsync(parent.JobId, Unique("b"), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(b, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(b, ct));
 
         var found = (await Execution.ListChildJobsByNameAsync(parent.JobId, [Unique("a"), Unique("b")], ct)).Children;
 

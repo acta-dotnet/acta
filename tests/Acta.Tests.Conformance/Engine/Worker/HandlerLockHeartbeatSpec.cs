@@ -83,7 +83,7 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
         // The aborted attempt must NOT land terminal Failed: the row is still Executing and still
         // leased to this worker, so the completion CAS matches. The runner submits a retryable
         // attempt-aborted failure and the job re-arms.
-        Assert.Equal(RunOnceStatus.Rearmed, await run.WaitAsync(Timeout, ct));
+        Assert.Equal(RunOnceStatus.Retrying, await run.WaitAsync(Timeout, ct));
         Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);

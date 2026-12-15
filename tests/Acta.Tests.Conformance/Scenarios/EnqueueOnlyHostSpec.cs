@@ -51,7 +51,7 @@ public sealed class EnqueueOnlyHostSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(outcome.JobId, again.JobId);
 
         // The real worker (the test-base host) claims and completes the enqueue.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(outcome, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(outcome, ct));
         var result = await Jobs.GetResultAsync<AddNumbersResult>(outcome, ct);
         Assert.Equal(5, result.Sum);
     }

@@ -117,7 +117,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal("ops", rescheduled.Actor);
         Assert.Null(EventDetail(rescheduled, "actor"));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(CheckpointStatus.Succeeded, (await EnvelopeAsync(slotId, ct)).Status);
     }

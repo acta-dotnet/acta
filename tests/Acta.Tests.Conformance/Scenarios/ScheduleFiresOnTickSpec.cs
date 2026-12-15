@@ -240,7 +240,7 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
         var resumed = await ReadJobAsync(slotId, ct);
         Assert.Equal(JobStatus.Ready, resumed.Status);
         Assert.NotNull(resumed.NextRunAtUtc);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
         Assert.Equal(CheckpointStatus.Succeeded, (await FiringAsync(slotId, ct)).Status);
     }

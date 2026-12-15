@@ -287,7 +287,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         {
             var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, name, JobPayload.None), ct);
 
-            Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+            Assert.Equal(RunOnceStatus.Bounced, await Runtime.RunOnceAsync(enqueued, ct));
             Assert.Equal(
                 EventReason.RateLimited,
                 EventDetail(await ReadLatestEventAsync(enqueued.JobId, EventCode.JobRescheduled, ct), "reason")
@@ -503,7 +503,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         RateLimitProbes.Reset(TestNamespace);
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "rate-and-slot-probe", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Bounced, await Runtime.RunOnceAsync(enqueued, ct));
         var bounce = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobRescheduled, ct);
         Assert.Equal(EventReason.RateLimited, EventDetail(bounce, "reason"));
         Assert.Contains("'rate-and-slot-probe'", bounce.EventMessage ?? "", StringComparison.Ordinal);
@@ -533,7 +533,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         );
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, ct: ct)).Action);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Single(RateLimitProbes.AdmittedAt(TestNamespace));
         Assert.Null(await ReadTurnAsync(meter, jobId, ct));
         Assert.Null(await ReadLockAsync(LockKind.Concurrency, meter, 0, ct));
@@ -665,7 +665,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
                 {
                     while (Volatile.Read(ref completed) < jobs && DateTime.UtcNow < deadline)
                     {
-                        if (await Runtime.RunOnceAsync(TestNamespace, ct) == RunOnceStatus.Completed)
+                        if (await Runtime.RunOnceAsync(TestNamespace, ct) == RunOnceStatus.Succeeded)
                         {
                             Interlocked.Increment(ref completed);
                         }

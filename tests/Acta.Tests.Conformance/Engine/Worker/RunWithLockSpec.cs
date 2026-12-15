@@ -49,11 +49,11 @@ public sealed class RunWithLockSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             LockHolder.Release(TestNamespace);
         }
 
-        Assert.Equal(RunOnceStatus.Completed, await holding.WaitAsync(SpecWaits.Gate, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await holding.WaitAsync(SpecWaits.Gate, ct));
 
         // The holder's action returned, so the next job is let in.
         var next = await ContendAsync("return", ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(next, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(next, ct));
         Assert.Equal(1, await InsideNotesAsync(next.JobId, ct));
     }
 
@@ -65,11 +65,11 @@ public sealed class RunWithLockSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var ct = TestContext.Current.CancellationToken;
         var first = await ContendAsync(inside, ct);
         // A throw fails the job, whose budget is one attempt, and a wait suspends it.
-        Assert.Equal(inside == "wait" ? RunOnceStatus.Rearmed : RunOnceStatus.Failed, await Runtime.RunOnceAsync(first, ct));
+        Assert.Equal(inside == "wait" ? RunOnceStatus.Suspended : RunOnceStatus.Failed, await Runtime.RunOnceAsync(first, ct));
         Assert.Equal(1, await InsideNotesAsync(first.JobId, ct));
 
         var next = await ContendAsync("return", ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(next, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(next, ct));
         Assert.Equal(1, await InsideNotesAsync(next.JobId, ct));
     }
 

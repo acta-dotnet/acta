@@ -169,12 +169,12 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     {
         var ct = TestContext.Current.CancellationToken;
         var root = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(root, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(root, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(root, "stop the job tree", ct: ct)).Action);
 
         // The root restarts and its new execution starts a child before the first cancel's walk comes back to it.
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(root, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(root, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(root, ct));
         var child = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(
                 TestNamespace,

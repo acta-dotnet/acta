@@ -25,7 +25,7 @@ public sealed class PgAdvisoryLockKeySpec : ActaRuntimeTestBase<PgConformanceFix
         Assert.Equal(ControlAction.Applied, triggered.Action);
 
         var completed = await UnderScheduleLockAsync("complete_executions", () => Runtime.RunOnceAsync(slotId, ct), ct);
-        Assert.Equal(RunOnceStatus.Completed, completed);
+        Assert.Equal(RunOnceStatus.Succeeded, completed);
     }
 
     // Holds the namespace's schedule lock exclusive until the act waits for it, then lets the act through.

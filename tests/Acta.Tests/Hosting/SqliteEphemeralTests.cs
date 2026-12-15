@@ -30,7 +30,7 @@ public sealed class SqliteEphemeralTests
             using var pooled = new SqliteConnection(connectionString);
             SqliteConnection.ClearPool(pooled);
 
-            Assert.Equal(ActaRunStatus.Completed, await host.RunOnceAsync(job, ct));
+            Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job, ct));
             Assert.Equal(3, (await host.Jobs.GetResultAsync<TestJobs.AddNumbersResult>(job, ct)).Sum);
         }
 

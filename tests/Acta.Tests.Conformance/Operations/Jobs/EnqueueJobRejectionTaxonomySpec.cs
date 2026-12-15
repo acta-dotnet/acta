@@ -121,7 +121,7 @@ public sealed class EnqueueJobRejectionTaxonomySpec : ActaRuntimeTestBase<Confor
     {
         var ct = TestContext.Current.CancellationToken;
         var done = await Jobs.EnqueueAsync(Request(), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(done, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(done, ct));
         if (parent == "missing")
         {
             // The id of a row that is gone, which the database never gives out again.

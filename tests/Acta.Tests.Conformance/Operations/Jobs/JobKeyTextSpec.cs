@@ -120,10 +120,10 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             "the child to wait for",
             ct: ct
         );
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
 
         await Scenarios.ChildTimeoutSpec.ExpireChildWaitAsync(Db, parent.JobId, child.JobId, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
 
         var expired = await ReadSingleEventAsync(parent.JobId, EventCode.JobWaitExpired, ct);
         Assert.Equal($"The wait for child '{name}' expired.", expired.EventMessage);
@@ -172,8 +172,8 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var kept = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload()) { ConcurrencyKey = one }, ct);
         var free = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload()) { ConcurrencyKey = other }, ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(kept, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(free, ct));
+        Assert.Equal(RunOnceStatus.Bounced, await Runtime.RunOnceAsync(kept, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(free, ct));
         await locks.ReleaseLockAsync(NamespaceId, held.Value, ct);
     }
 

@@ -135,7 +135,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         Assert.Equal(0, exit);
         Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
-        Assert.Contains("run: completed", output.ToString());
+        Assert.Contains("run: succeeded", output.ToString());
 
         // The result verb surfaces the handler's payload: AddNumbers(2, 3) produced Sum = 5. A read takes the id.
         var resultRunner = CreateRunner(out var resultOutput);
@@ -148,14 +148,14 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var finished = await EnqueueLaneStepAsync("solo", ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(finished.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(finished.JobId, ct));
         var runner = CreateRunner(out var output);
 
         var exit = await runner.RunAsync(Parse($"debug {finished.JobRef} --actor ops-alice"), ct);
 
         Assert.Equal(0, exit);
         var text = output.ToString();
-        Assert.Contains("run: completed", text);
+        Assert.Contains("run: succeeded", text);
         Assert.Contains($"job: {finished.JobRef}", text);
         Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(finished, ct))?.Status);
         Assert.Equal("ops-alice", (await ReadSingleEventAsync(finished.JobId, EventCode.JobRestarted, ct)).Actor);
@@ -166,7 +166,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var finished = await EnqueueLaneStepAsync("queued", ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(finished.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(finished.JobId, ct));
         var follower = await EnqueueLaneStepAsync("queued", ct);
         var runner = CreateRunner(out var output);
 
@@ -210,7 +210,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         }
 
         Assert.Equal(0, await debug);
-        Assert.Contains("run: completed", output.ToString());
+        Assert.Contains("run: succeeded", output.ToString());
         Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
@@ -246,13 +246,13 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         // The first attempt throws with retries left: the job is re-armed, and the failure it counted is the exit code.
         Assert.Equal(1, await failing.RunAsync(Parse($"debug {flaky.JobRef}"), ct));
         Assert.Contains($"job: {flaky.JobRef}", failingOutput.ToString());
-        Assert.Contains("run: rearmed", failingOutput.ToString());
+        Assert.Contains("run: retrying", failingOutput.ToString());
         Assert.Equal(1, (await Jobs.GetAsync(JobLookup.ByRef(flaky.JobRef), ct))!.FailureCount);
 
         // The retry succeeds. The failure the job already carried is not this attempt's.
         var retrying = CreateRunner(out var retryingOutput);
         Assert.Equal(0, await retrying.RunAsync(Parse($"debug {flaky.JobRef}"), ct));
-        Assert.Contains("run: completed", retryingOutput.ToString());
+        Assert.Contains("run: succeeded", retryingOutput.ToString());
 
         // An exception that is never retried fails the job for good and counts no failure.
         var stub = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-throw-not-implemented"), ct);

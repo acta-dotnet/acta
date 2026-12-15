@@ -75,16 +75,16 @@ public sealed class ChildJobCrossNamespaceSpec : ActaTestBase<ConformanceFixture
             ct
         );
 
-        Assert.Equal(RunOnceStatus.Rearmed, await _parentRuntime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await _parentRuntime.RunOnceAsync(parent, ct));
 
         var child = await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).SingleOrDefaultAsync(ct);
         Assert.NotNull(child);
         Assert.Equal(_childRuntime.RegisteredNamespaceIds[ChildNamespace], child!.NamespaceId);
         Assert.Equal(parent.JobId, child.LineageRootJobId);
 
-        Assert.Equal(RunOnceStatus.Completed, await _childRuntime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await _childRuntime.RunOnceAsync(child.Id, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await _parentRuntime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await _parentRuntime.RunOnceAsync(parent, ct));
         var outcome = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
         Assert.True(outcome.Succeeded);
         Assert.Equal(child.Id, outcome.ChildJobId);

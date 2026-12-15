@@ -47,7 +47,7 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
         var deadline = DateTime.UtcNow + SpecWaits.Converge;
         while (completed < jobs && DateTime.UtcNow < deadline)
         {
-            if (await Runtime.RunOnceAsync(TestNamespace, ct) == RunOnceStatus.Completed)
+            if (await Runtime.RunOnceAsync(TestNamespace, ct) == RunOnceStatus.Succeeded)
             {
                 completed++;
             }
@@ -122,7 +122,7 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
                 {
                     while (Volatile.Read(ref completed) < jobs && DateTime.UtcNow < deadline)
                     {
-                        if (await Runtime.RunOnceAsync(TestNamespace, ct) == RunOnceStatus.Completed)
+                        if (await Runtime.RunOnceAsync(TestNamespace, ct) == RunOnceStatus.Succeeded)
                         {
                             Interlocked.Increment(ref completed);
                         }
@@ -161,7 +161,7 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
         // The claim admits the row (no claim-time gating); execution admission loses the lock race
         // and settles the attempt as a budget-neutral re-arm with the fixed delay.
         Assert.Equal(
-            RunOnceStatus.Rearmed,
+            RunOnceStatus.Bounced,
             await SpecWaits.RepeatUntilAsync(
                 () => Runtime.RunOnceAsync(enqueued, ct),
                 outcome => outcome != RunOnceStatus.NothingClaimed,

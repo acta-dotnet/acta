@@ -23,7 +23,7 @@ public sealed class WorkerExecutorRateAdmissionTests
 
         var outcome = await harness.RunAsync();
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.Empty(harness.RateRequests);
     }
 
@@ -35,7 +35,7 @@ public sealed class WorkerExecutorRateAdmissionTests
         var outcome = await harness.RunAsync();
 
         var request = Assert.Single(harness.RateRequests);
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.True(harness.HandlerRan);
         Assert.Equal((1, "harness-job"), (request.NamespaceId, request.RateName));
         Assert.Equal(100, request.IntervalMilliseconds);
@@ -64,7 +64,7 @@ public sealed class WorkerExecutorRateAdmissionTests
         var outcome = await harness.RunAsync();
 
         var completion = harness.Completion;
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Bounced, outcome);
         Assert.False(harness.HandlerRan);
         Assert.Equal(CompletionKind.Rescheduled, completion.Outcome);
         Assert.Equal(EventReason.RateLimited, completion.Reason);
@@ -91,7 +91,7 @@ public sealed class WorkerExecutorRateAdmissionTests
 
         var outcome = await harness.RunAsync();
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Succeeded, outcome);
         Assert.True(harness.HandlerRan);
         Assert.Equal(2, harness.RateRequests.Count);
         Assert.Equal(CompletionKind.Succeeded, harness.Completion.Outcome);
@@ -186,7 +186,7 @@ public sealed class WorkerExecutorRateAdmissionTests
             outcome = await harness.RunAsync();
         } while (harness.RateRequests.Count == 0);
 
-        Assert.Equal(RunOnceStatus.Completed, outcome);
+        Assert.Equal(RunOnceStatus.Cancelled, outcome);
         Assert.False(harness.HandlerRan);
         Assert.Equal(CompletionKind.Cancelled, harness.Completion.Outcome);
         Assert.Equal(EventReason.DeadlineExceeded, harness.Completion.Reason);
@@ -246,7 +246,7 @@ public sealed class WorkerExecutorRateAdmissionTests
         // reserved instant, the slot it took goes back, and nothing is charged; a reservation the
         // meter may have booked without answering is honoured when the job returns.
         var completion = harness.Completion;
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Bounced, outcome);
         Assert.False(harness.HandlerRan);
         Assert.Null(completion.Reason);
         Assert.Equal(new JobsOptions().ConcurrencyKeyBounceDelaySeconds, completion.RescheduleDelaySeconds);
@@ -264,7 +264,7 @@ public sealed class WorkerExecutorRateAdmissionTests
 
         var outcome = await harness.RunAsync();
 
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Bounced, outcome);
         Assert.Empty(harness.RateRequests);
         Assert.Equal(EventReason.ConcurrencyKeyHeld, harness.Completion.Reason);
     }

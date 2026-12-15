@@ -3444,6 +3444,8 @@
   - The wait-timeout helper expires a bounded child wait by its latch name
   - The group wait-timeout helper expires a whole group and rejects a job without one
   - The schedule helpers make a slot's schedule due and admit its firing
+  - ForceDueAsync rewinds delayed, retrying, rescheduled, sleeping, and bounded-waiting jobs and rejects unbounded waits
+  - RunOnceAsync reports distinct ActaRunStatus outcomes for cancel, fail, retry, pause, reschedule, and bounce
 
 ## Variables
 

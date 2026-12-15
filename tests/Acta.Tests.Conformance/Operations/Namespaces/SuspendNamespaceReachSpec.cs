@@ -40,12 +40,12 @@ public sealed class SuspendNamespaceReachSpec : ActaRuntimeTestBase<ConformanceF
         FailuresAuditProbe.Reset(TestNamespace, failingAttempts: 1);
         var ready = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))), ct);
         var retrying = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "failures-audit-probe", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(retrying, ct));
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(retrying, ct));
         await SuspendAsync(ct);
 
         // Claimed by the namespace's own claim, not by id: the suspension must not close the claim.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(TestNamespace, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(TestNamespace, ct));
 
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(ready.JobId, ct)).Status);
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(retrying.JobId, ct)).Status);
@@ -88,7 +88,7 @@ public sealed class SuspendNamespaceReachSpec : ActaRuntimeTestBase<ConformanceF
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
         await SuspendAsync(ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
 
         Assert.Equal(1, await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).CountAsync(ct));
         Assert.Equal(0, await CountEventsAsync(parent.JobId, EventCode.JobExecutionFailed, ct));

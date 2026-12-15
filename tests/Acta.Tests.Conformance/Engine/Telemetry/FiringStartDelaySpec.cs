@@ -103,7 +103,7 @@ public sealed class FiringStartDelaySpec : ActaRuntimeTestBase<ConformanceFixtur
         using var listener = FiringStartDelayListener(() => samples++);
 
         await AdmitAsync(slotId, ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(1, samples);
 
         // A continuation's next run follows the admission's stamp, as a completion writes it; the timer is due with it.
@@ -121,12 +121,12 @@ public sealed class FiringStartDelaySpec : ActaRuntimeTestBase<ConformanceFixtur
             ("@p_due", continued),
             ("@p_id", slotId)
         );
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(1, samples);
         Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
 
         await AdmitAsync(slotId, ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(slotId, ct));
         Assert.Equal(2, samples);
     }
 

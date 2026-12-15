@@ -144,7 +144,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
                 i < 2 ? ScheduleEvaluationStatus.WaitingForCapacity : ScheduleEvaluationStatus.Scheduled,
                 Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).EvaluationStatus
             );
-            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+            Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
         }
 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
@@ -180,7 +180,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
             (await ScheduleAsync(MisfirePolicyManifest.BacklogRootsJobName, ct)).State.EvaluationStatus
         );
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(roots[0].Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(roots[0].Id, ct));
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         roots = await RootsAsync(schedule.Id, ct);
         Assert.Equal(3, roots.Count);
@@ -231,7 +231,7 @@ public sealed class MisfirePolicySpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal("Paused by the expiration policy: an occurrence expired unadmitted.", schedule.PauseMessage);
         Assert.Null(schedule.NextEvaluationAtUtc);
         Assert.Equal("expired", EventDetail(await ReadSingleEventAsync(slotId, EventCode.SchedulePaused, ct), "reason"));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
 
         // Resumed four minutes later, the schedule expires the part of the backlog that is stale by then, fires the
         // next fresh occurrence, and stays Active.

@@ -37,7 +37,7 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-basic", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         Assert.Equal("ok", await Jobs.GetResultAsync<string>(enqueued, ct));
@@ -56,7 +56,7 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-void", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var step = Assert.Single(await ReadStepsAsync(enqueued.JobId, ct));
         Assert.Equal("side-effect", step.StepName);
@@ -73,13 +73,13 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-replay", JobPayload.None), ct);
 
         // Tick 1: step runs, then the handler waits on a signal.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
         Assert.Equal(StepStatus.Succeeded, (await ReadStepsAsync(enqueued.JobId, ct)).Single().Status);
 
         // Tick 2: raise the signal and replay - the step must replay-skip (no second invocation).
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "proceed", JobPayload.None, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal(1, JobStepProbes.BodyInvocations[enqueued.JobId]);
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
@@ -93,11 +93,11 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-wait", JobPayload.None), ct);
 
         // The step is written once, when it succeeds, so a body that suspends leaves no row.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Empty(await ReadStepsAsync(enqueued.JobId, ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "approval", JobPayload.None, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         // The replay ran the body again up to the wait, which returned because the signal is set.
         Assert.Equal(2, JobStepProbes.BodyInvocations[enqueued.JobId]);
@@ -114,14 +114,14 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-wait-then-fail", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(enqueued, "approval", JobPayload.None, ct: ct)).Action);
 
         // The resume after the wait spent nothing, so the failure past it is the first of the job's two attempts.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, (await ReadJobAsync(enqueued.JobId, ct)).FailureCount);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(3, JobStepProbes.BodyInvocations[enqueued.JobId]);
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
@@ -134,12 +134,12 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-throw", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, (await ReadJobAsync(enqueued.JobId, ct)).FailureCount);
         var failed = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobExecutionFailed, ct);
         Assert.Equal(EventReason.UnhandledException, EventDetail(failed, "reason"));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, JobStepProbes.StepBodyInvocations[(enqueued.JobId, "reserve")]);
         Assert.Equal(2, JobStepProbes.StepBodyInvocations[(enqueued.JobId, "charge")]);
         Assert.All(await ReadStepsAsync(enqueued.JobId, ct), step => Assert.Equal(StepStatus.Succeeded, step.Status));

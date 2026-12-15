@@ -59,9 +59,9 @@ public sealed class ListJobChildLatchesSpec : ActaRuntimeTestBase<ConformanceFix
             ct
         );
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(landedChild, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(earlierChild, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(foreignChild, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(landedChild, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(earlierChild, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(foreignChild, ct));
         await Assert.ThrowsAsync<SignalSuspendSignal>(() => attempt.Ctx.WaitChildAsync(pendingChild));
 
         // Passing only the current group's latch names returns settled matches from this group and omits unrelated
@@ -107,8 +107,8 @@ public sealed class ListJobChildLatchesSpec : ActaRuntimeTestBase<ConformanceFix
             child2 = await first.Ctx.EnqueueChildAsync("c2", TestNamespace, "job-child-echo", JobPayload.Json(new ChildEcho(20)));
         }
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child1, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child2, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child1, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child2, ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(JobLookup.ById(parent.JobId), ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(JobLookup.ById(parent.JobId), ct: ct)).Action);

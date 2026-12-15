@@ -141,7 +141,7 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
             await Runtime.AdmitOnceAsync(TestNamespace, ct);
             Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
             Assert.Equal(Start.AddMinutes(i), await OccurrenceAsync(slotId, ct));
-            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+            Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
         }
 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
@@ -174,7 +174,7 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
             await Runtime.AdmitOnceAsync(TestNamespace, ct);
             Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
             Assert.Equal(Start.AddMinutes(i), await OccurrenceAsync(slotId, ct));
-            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
+            Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(slotId, ct));
         }
 
         await Runtime.AdmitOnceAsync(TestNamespace, ct);

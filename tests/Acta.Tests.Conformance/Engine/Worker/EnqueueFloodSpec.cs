@@ -61,7 +61,7 @@ public sealed class EnqueueFloodSpec : ActaRuntimeTestBase<ConformanceFixture, J
             var took = clock.Elapsed;
             var beside = Total(enqueued) - before;
 
-            Assert.Equal(RunOnceStatus.Completed, outcome);
+            Assert.Equal(RunOnceStatus.Succeeded, outcome);
             Assert.True(took < Bound, $"the job took {took.TotalSeconds:0.0} s while {beside} enqueues landed beside it");
             if (Fixture.DialectToken == "sqlite")
             {

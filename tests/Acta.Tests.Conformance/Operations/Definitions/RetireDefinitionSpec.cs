@@ -47,7 +47,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(paused, "parked for the retire", ct: ct)).Action);
 
         var suspended = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(suspended, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(suspended, ct));
         Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(suspended.JobId, ct)).Status);
 
         var untouched = await Jobs.EnqueueAsync(
@@ -170,7 +170,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         await RunAnsweredHeartbeatAsync(ct);
         ChaosProbes.Fail(running.JobId);
 
-        Assert.Equal(RunOnceStatus.Completed, await run);
+        Assert.Equal(RunOnceStatus.Cancelled, await run);
         await AssertCancelledByTheWorkerAsync(running.JobId, ct);
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(running, ct));
     }
@@ -189,7 +189,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(JobStatus.Ready, (await ReadJobAsync(stranded.JobId, ct)).Status);
         await RunAnsweredHeartbeatAsync(ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(stranded, ct));
+        Assert.Equal(RunOnceStatus.Cancelled, await Runtime.RunOnceAsync(stranded, ct));
         Assert.False(ChaosProbes.CountingInvocations.ContainsKey(stranded.JobId));
         await AssertCancelledByTheWorkerAsync(stranded.JobId, ct);
     }
@@ -210,7 +210,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         var runtime = later.GetServices<WorkerRuntime>().Single();
         await runtime.InitializeAsync(ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await runtime.RunOnceAsync(stranded.JobId, ct));
+        Assert.Equal(RunOnceStatus.Cancelled, await runtime.RunOnceAsync(stranded.JobId, ct));
         Assert.False(ChaosProbes.CountingInvocations.ContainsKey(stranded.JobId));
         await AssertCancelledByTheWorkerAsync(stranded.JobId, ct);
     }
@@ -229,14 +229,14 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.True(Runtime.TryGetDefinitionId("chaos-counting", out var definitionId));
         Assert.True(Runtime.Descriptors.TryRemove(definitionId, out _));
         await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "chaos-counting", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await TickUntilClaimedAsync(ct));
+        Assert.Equal(RunOnceStatus.Bounced, await TickUntilClaimedAsync(ct));
 
         Assert.Equal(ControlAction.Applied, (await RetireAsync("chaos-counting", ct)).Action);
         Assert.Equal(1, await ChaosSpecHelpers.ReclaimAsync(Services, ns, ct));
         await RunAnsweredHeartbeatAsync(ct);
 
         // The namespace claim, because a claim by id never consults the exclusion.
-        Assert.Equal(RunOnceStatus.Completed, await TickUntilClaimedAsync(ct));
+        Assert.Equal(RunOnceStatus.Cancelled, await TickUntilClaimedAsync(ct));
         await AssertCancelledByTheWorkerAsync(stranded.JobId, ct);
     }
 
@@ -246,7 +246,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
 
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
@@ -267,21 +267,21 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
 
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-failing-child", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
 
         Assert.Equal(ControlAction.Applied, (await RetireAsync("job-child-fail", ct)).Action);
 
         // The replay starts the child under the same name: the retired definition refuses a new job, and the one
         // already this parent's child is answered as it was before the retire.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         var outcome = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
         Assert.Equal(child.Id, outcome.ChildJobId);
         Assert.Equal(JobStatus.Cancelled, outcome.Status);
         Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
 
         var late = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-failing-child", JobPayload.None), ct);
-        Assert.NotEqual(RunOnceStatus.Completed, await Runtime.RunOnceAsync(late, ct));
+        Assert.NotEqual(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(late, ct));
         Assert.Empty(await Db.From<JobEntity>().Where(j => j.ParentJobId == late.JobId).ToListAsync(ct));
     }
 
@@ -393,7 +393,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         );
         await RunAnsweredHeartbeatAsync(ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parked, ct));
+        Assert.Equal(RunOnceStatus.Cancelled, await Runtime.RunOnceAsync(parked, ct));
         Assert.False(ChaosProbes.CountingInvocations.ContainsKey(parked.JobId));
         await AssertCancelledByTheWorkerAsync(parked.JobId, ct);
     }

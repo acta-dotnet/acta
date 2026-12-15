@@ -44,7 +44,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueAndForgetDescriptorAsync(AuditedJob, ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Bounced, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
         Assert.Equal(JobStatus.Ready, job.Status);
@@ -77,7 +77,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueAndForgetDescriptorAsync(AuditedJob, ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Bounced, await Runtime.RunOnceAsync(enqueued, ct));
         await RunAnsweredHeartbeatAsync(ct);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
@@ -92,8 +92,8 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         var audited = await EnqueueAndForgetDescriptorAsync(AuditedJob, ct);
         var quiet = await EnqueueAndForgetDescriptorAsync(FailuresAuditedJob, ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(audited, ct));
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(quiet, ct));
+        Assert.Equal(RunOnceStatus.Bounced, await Runtime.RunOnceAsync(audited, ct));
+        Assert.Equal(RunOnceStatus.Bounced, await Runtime.RunOnceAsync(quiet, ct));
 
         var yielded = await ReadSingleEventAsync(audited.JobId, EventCode.JobExecutionYielded, ct);
         Assert.Equal("rescheduled", EventDetail(yielded, "outcome"));
@@ -120,7 +120,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         var definitionId = DefinitionId(AuditedJob);
         var descriptor = Forgotten(definitionId);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Bounced, await Runtime.RunOnceAsync(enqueued, ct));
 
         // What the bounce is for: the row is claimable again, and a process that carries the handler
         // runs it with no operator intervention and no retry spent. The row is staged due so the drive
@@ -129,7 +129,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         Runtime.Descriptors[definitionId] = descriptor;
         Assert.Equal(JobStatus.Ready, (await ReadJobAsync(enqueued.JobId, ct)).Status);
         await ChaosSpecHelpers.SetReadyAsync(Db, enqueued.JobId, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
         Assert.Equal(JobStatus.Succeeded, job.Status);
@@ -157,8 +157,8 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
                 && (await ReadJobAsync(supported.JobId, ct)).Status == JobStatus.Succeeded,
             ct
         );
-        Assert.Contains(RunOnceStatus.Rearmed, outcomes);
-        Assert.Contains(RunOnceStatus.Completed, outcomes);
+        Assert.Contains(RunOnceStatus.Bounced, outcomes);
+        Assert.Contains(RunOnceStatus.Succeeded, outcomes);
 
         // One bounce for the definition, not one per job: the second row is not claimed, which the
         // empty tick and its untouched execution_number are the evidence for. Both are Ready and due,

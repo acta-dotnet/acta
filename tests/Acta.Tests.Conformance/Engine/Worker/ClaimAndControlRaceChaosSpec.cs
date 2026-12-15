@@ -87,7 +87,7 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
 
         // --- 3. Releasing the probe lets the original run finish Succeeded.
         ChaosProbes.Release(enqueued.JobId);
-        Assert.Equal(RunOnceStatus.Completed, await run);
+        Assert.Equal(RunOnceStatus.Succeeded, await run);
         Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
@@ -142,7 +142,7 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
         Assert.Equal(JobStatus.Ready, resume.Status);
 
         // --- 2. The resumed job runs to completion, with paired pause/resume events.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
         Assert.Equal(
             [EventCode.JobPaused, EventCode.JobResumed],

@@ -75,7 +75,7 @@ public sealed class ScheduleSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
             ct: ct
         );
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(handle, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(handle, ct));
         Assert.Equal(5, (await handle.WaitAsync(ct: ct)).ValueOrThrow().Sum);
     }
 }

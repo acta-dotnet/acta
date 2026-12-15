@@ -749,7 +749,7 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
         {
             if (committed.TryDequeue(out var job))
             {
-                Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(job, guard.Token));
+                Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(job, guard.Token));
                 completed++;
             }
             else if (saving.IsCompleted)

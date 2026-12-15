@@ -48,7 +48,7 @@ public sealed class StoredJsonSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         );
         Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(job, "review", JobPayload.Json(Note), ct)).Action);
         Assert.Equal(ControlAction.AlreadyInState, (await Jobs.RaiseSignalAsync(job, "review", escaping.Serialize(Note), ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
 
         var row = await ReadJobAsync(job.JobId, ct);
         var steps = await Db.From<StepEntity>().Where(s => s.JobId == job.JobId).ToListAsync(ct);

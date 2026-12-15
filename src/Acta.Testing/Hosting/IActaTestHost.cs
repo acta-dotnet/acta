@@ -45,6 +45,13 @@ public interface IActaTestHost : IAsyncDisposable
     /// <summary>Run one framework recovery pass for <paramref name="jobNamespace"/>.</summary>
     Task<ActaRecoveryReport> RunRecoveryOnceAsync(string jobNamespace, CancellationToken ct = default);
 
+    /// <summary>
+    /// Move whichever due instant <paramref name="job"/> is currently parked on into the past: an active bounded
+    /// group, child, or signal wait expiration, a pending durable sleep timer, or <c>next_run_at_utc</c> on a delayed,
+    /// retrying, rescheduled, or bounced job. Throws when <paramref name="job"/> is parked on an unbounded wait.
+    /// </summary>
+    Task ForceDueAsync(JobLookup job, CancellationToken ct = default);
+
     /// <summary>Move the job's next-run instant into the past without otherwise changing its state.</summary>
     Task ForceJobDueAsync(JobLookup job, CancellationToken ct = default);
 
@@ -107,22 +114,49 @@ public enum ActaRunStatus : byte
     NothingClaimed = 1,
 
     /// <summary>
-    /// A job ran to terminal <c>Succeeded</c>, or the run was cancelled; a permanent job's success settles its
-    /// firing and returns the job to <c>Idle</c> for its next admission.
+    /// A job ran to terminal <c>Succeeded</c>; a permanent job's success settles its firing and returns the job to
+    /// <c>Idle</c> for its next admission.
     /// </summary>
-    Completed = 2,
+    Succeeded = 2,
 
     /// <summary>
-    /// A job ran and settled terminal <c>Failed</c>: its budget spent, or a non-retryable exception. A permanent job's
-    /// firing that spends its budget reports this too, while the job returns to <c>Idle</c> for its next admission.
+    /// A job settled <c>Cancelled</c>: its handler called <c>CancelAsync</c>, a strict deadline expired, or a retired
+    /// definition's job was cancelled on claim.
     /// </summary>
-    Failed = 3,
+    Cancelled = 3,
 
     /// <summary>
-    /// The job re-armed for a later claim: it rescheduled, slept, paused, suspended on a signal, or threw
-    /// with budget left (that retry spends budget), or a concurrency or rate limit bounced it.
+    /// A job ran and settled terminal <c>Failed</c>: its budget spent, a non-retryable exception, or <c>FailAsync</c>.
+    /// A permanent job's firing that fails terminally reports this too, returning the job to <c>Idle</c> unless <c>FailAsync</c> stopped it.
     /// </summary>
-    Rearmed = 4,
+    Failed = 4,
+
+    /// <summary>
+    /// An attempt failed (unhandled exception, execution timeout, or aborted attempt) with retry budget remaining,
+    /// charging a failure and re-arming <c>Ready</c> with a backoff delay.
+    /// </summary>
+    Retrying = 5,
+
+    /// <summary>
+    /// The handler parked on a durable sleep (<c>SleepAsync</c> / <c>SleepUntilAsync</c>), a signal wait, or a child wait.
+    /// </summary>
+    Suspended = 6,
+
+    /// <summary>
+    /// The handler parked the job in <c>Paused</c> via <c>PauseAsync</c>.
+    /// </summary>
+    Paused = 7,
+
+    /// <summary>
+    /// The handler explicitly re-armed the job to <c>Ready</c> via <c>RescheduleAsync</c> or <c>RescheduleUntilAsync</c>.
+    /// </summary>
+    Rescheduled = 8,
+
+    /// <summary>
+    /// The claim re-armed to <c>Ready</c> without invoking the handler: a concurrency key or rate limit bounced it, or
+    /// the worker handed back an unrun claim (spent lease runway, unsupported definition, or attempt setup error).
+    /// </summary>
+    Bounced = 9,
 }
 
 /// <summary>

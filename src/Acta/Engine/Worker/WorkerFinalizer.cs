@@ -355,7 +355,7 @@ internal sealed partial class WorkerFinalizer(
                 HandlerStatusCode = JobStatus.Cancelled,
                 DurationMs = planned.Completion.DurationMs,
             };
-            planned = new(entry, retired, Retire(entry.Claim, retired, retentionSeconds), RunOnceStatus.Completed);
+            planned = new(entry, retired, Retire(entry.Claim, retired, retentionSeconds), RunOnceStatus.Cancelled);
         }
 
         // Logged here, not where the handler threw: the deadline guard and the retirement can change what lands.
@@ -434,7 +434,7 @@ internal sealed partial class WorkerFinalizer(
         var completion = entry.Completion!;
         if (entry.Descriptor is not { } descriptor)
         {
-            return new(entry, completion, HandBack(job, completion), RunOnceStatus.Rearmed);
+            return new(entry, completion, HandBack(job, completion), RunOnceStatus.Bounced);
         }
 
         (int Attempted, int DelaySeconds, bool InBudget) retry =
@@ -458,10 +458,15 @@ internal sealed partial class WorkerFinalizer(
 
         var status = completion.Outcome switch
         {
-            // A failed one-shot that re-armed for another attempt: the row is Ready, not Failed.
-            CompletionKind.Failed when retry.InBudget => RunOnceStatus.Rearmed,
-            CompletionKind.Succeeded or CompletionKind.Cancelled => RunOnceStatus.Completed,
-            CompletionKind.Rescheduled or CompletionKind.Suspended or CompletionKind.Paused => RunOnceStatus.Rearmed,
+            CompletionKind.Succeeded => RunOnceStatus.Succeeded,
+            CompletionKind.Cancelled => RunOnceStatus.Cancelled,
+            // A failed attempt that re-armed for another try: the row is Ready with backoff, not terminal Failed.
+            CompletionKind.Failed when retry.InBudget => RunOnceStatus.Retrying,
+            CompletionKind.Failed => RunOnceStatus.Failed,
+            CompletionKind.Suspended => RunOnceStatus.Suspended,
+            CompletionKind.Paused => RunOnceStatus.Paused,
+            CompletionKind.Rescheduled when completion.Reason == EventReason.HandlerRescheduled => RunOnceStatus.Rescheduled,
+            CompletionKind.Rescheduled => RunOnceStatus.Bounced,
             _ => RunOnceStatus.Failed,
         };
         // What the write stamps, retention and the alert flag, follows the definition as the worker holds it now, which

@@ -116,10 +116,15 @@ sealed record Acta.Testing.ActaRecoveryReport
     System.Int32 ReclaimedJobs { get;init; }
     System.Int32 ReleasedChildWaits { get;init; }
 enum Acta.Testing.ActaRunStatus : System.Byte
-    Completed = 2
-    Failed = 3
+    Bounced = 9
+    Cancelled = 3
+    Failed = 4
     NothingClaimed = 1
-    Rearmed = 4
+    Paused = 7
+    Rescheduled = 8
+    Retrying = 5
+    Succeeded = 2
+    Suspended = 6
     Unspecified = 0
 static class Acta.Testing.ActaTestHost
     static System.Threading.Tasks.Task<Acta.Testing.IActaTestHost> StartAsync(System.Action<Acta.IActaBuilder, System.String> configureJobs, Acta.Testing.ActaTestHostOptions? options = null, System.Threading.CancellationToken ct = default)
@@ -132,6 +137,7 @@ interface Acta.Testing.IActaTestHost : System.IAsyncDisposable
     System.IServiceProvider Services { get; }
     System.String Schema { get; }
     System.Threading.Tasks.Task ExpireExecutionLeaseAsync(Acta.JobLookup job, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task ForceDueAsync(Acta.JobLookup job, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task ForceGroupWaitTimeoutDueAsync(Acta.JobLookup job, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task ForceJobDueAsync(Acta.JobLookup job, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task ForceScheduleDueAsync(Acta.ScheduleLookup schedule, System.Threading.CancellationToken ct = default)

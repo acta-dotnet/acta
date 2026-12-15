@@ -284,7 +284,7 @@ public sealed class SqliteWriteSlotTests
             );
 
             // 2. ClaimJobs -> handler -> CompleteExecutions plain path.
-            Assert.Equal(ActaRunStatus.Completed, await host.RunOnceAsync(job, ct));
+            Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job, ct));
             Assert.Equal(9, (await host.Jobs.GetResultAsync<TestJobs.AddNumbersResult>(job, ct)).Sum);
 
             // 3. Re-completing an already-terminal execution via plain CompleteExecutions exercises the

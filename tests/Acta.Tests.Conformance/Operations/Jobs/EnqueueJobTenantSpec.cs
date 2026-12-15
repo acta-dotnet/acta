@@ -266,7 +266,7 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         var parent = await Jobs.EnqueueAsync(request, ct);
         var late = await Jobs.EnqueueAsync(request, ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(child.Id, ct));
 
@@ -274,13 +274,13 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
 
         // The replay starts the child under the same name and names its tenant: the suspended tenant refuses a new job,
         // and the one already this parent's child is answered.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         var outcome = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
         Assert.Equal(child.Id, outcome.ChildJobId);
         Assert.Equal(JobStatus.Failed, outcome.Status);
         Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
 
-        Assert.NotEqual(RunOnceStatus.Completed, await Runtime.RunOnceAsync(late, ct));
+        Assert.NotEqual(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(late, ct));
         Assert.Empty(await Db.From<JobEntity>().Where(j => j.ParentJobId == late.JobId).ToListAsync(ct));
     }
 }

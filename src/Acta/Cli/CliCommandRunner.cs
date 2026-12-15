@@ -377,7 +377,8 @@ internal sealed partial class CliCommandRunner(
 
             var baselineFailures = restarted ? 0 : snapshot.FailureCount;
             var final = await jobs.GetAsync(JobLookup.ById(jobId), ct);
-            var attemptFailed = outcome == RunOnceStatus.Failed || (final is not null && final.FailureCount > baselineFailures);
+            var attemptFailed =
+                outcome is RunOnceStatus.Failed or RunOnceStatus.Retrying || (final is not null && final.FailureCount > baselineFailures);
 
             CliOutput.WriteDebugRun(output, jobRef, outcome.ToString(), final?.Status, json);
             return attemptFailed ? ExitRejected : ExitOk;

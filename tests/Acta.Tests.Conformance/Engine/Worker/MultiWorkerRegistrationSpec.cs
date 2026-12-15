@@ -61,7 +61,7 @@ public sealed class MultiWorkerRegistrationSpec : ActaTestBase<ConformanceFixtur
             var runtime = runtimes.Single(r => r.RegisteredNamespaceIds.ContainsKey(ns));
             var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(ns, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))), ct);
 
-            Assert.Equal(RunOnceStatus.Completed, await runtime.RunOnceAsync(enqueued, ct));
+            Assert.Equal(RunOnceStatus.Succeeded, await runtime.RunOnceAsync(enqueued, ct));
             Assert.Equal(JobStatus.Succeeded, (await Jobs.GetStatusAsync(JobLookup.ById(enqueued.JobId), ct))?.Status);
         }
     }

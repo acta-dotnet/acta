@@ -278,6 +278,74 @@ public static class ActaTestHost
             return new ActaRecoveryReport(outcome.DeadWorkersMarked, outcome.ReclaimedJobs, outcome.ReleasedChildLatches);
         }
 
+        public async Task ForceDueAsync(JobLookup job, CancellationToken ct = default)
+        {
+            var jobId = await JobIdAsync(job, ct);
+            var current = await Jobs.GetAsync(JobLookup.ById(jobId), ct) ?? throw NoSuchJob(job);
+            var pastUtc = DateTime.UtcNow.AddMinutes(-1);
+
+            var waits = await TestStagingSql.ListPendingWaitsAsync(Db, jobId, ct);
+            var boundedWait = waits
+                .Where(c => c.DueAtUtc is not null)
+                .OrderBy(c => c.DueAtUtc)
+                .Cast<TestStagingSql.PendingCheckpoint?>()
+                .FirstOrDefault();
+            if (boundedWait is { } wait)
+            {
+                if (wait.Kind == CheckpointKind.Child && await WaitTimeoutStaging.ForceGroupWaitDueAsync(Db, jobId, pastUtc, ct) > 0)
+                {
+                    await MakeDueAsync(jobId, ct);
+                    return;
+                }
+
+                var affected = await TestStagingSql.SetCheckpointDueAsync(Db, jobId, wait.Kind, wait.CheckpointName, pastUtc, ct);
+                if (affected != 1)
+                {
+                    throw new InvalidOperationException(
+                        $"ForceDueAsync expected one wait row for job {jobId} name '{wait.CheckpointName}', found {affected}."
+                    );
+                }
+
+                await MakeDueAsync(jobId, ct);
+                return;
+            }
+
+            var timers = await TestStagingSql.ListPendingTimersAsync(Db, jobId, ct);
+            var pendingTimer = timers
+                .OrderBy(c => c.DueAtUtc ?? DateTime.MaxValue)
+                .Cast<TestStagingSql.PendingCheckpoint?>()
+                .FirstOrDefault();
+            if (pendingTimer is { } timer)
+            {
+                var affected = await TestStagingSql.SetCheckpointDueAsync(
+                    Db,
+                    jobId,
+                    CheckpointKind.Timer,
+                    timer.CheckpointName,
+                    pastUtc,
+                    ct
+                );
+                if (affected != 1)
+                {
+                    throw new InvalidOperationException(
+                        $"ForceDueAsync expected one timer row for job {jobId} name '{timer.CheckpointName}', found {affected}."
+                    );
+                }
+
+                await MakeDueAsync(jobId, ct);
+                return;
+            }
+
+            if (waits.Count > 0 || current.Status == JobStatus.Suspended)
+            {
+                throw new InvalidOperationException(
+                    $"Job {jobId} has no pending wait with an expiration to force due; an unbounded wait never times out."
+                );
+            }
+
+            await MakeDueAsync(jobId, ct);
+        }
+
         public async Task ForceJobDueAsync(JobLookup job, CancellationToken ct = default) =>
             await MakeDueAsync(await JobIdAsync(job, ct), ct);
 
@@ -472,7 +540,7 @@ public sealed class ActaTestHostOptions
     /// </summary>
     public string? Schema { get; set; }
 
-    /// <summary>Extra DI registrations (fakes and the handlers' own dependencies) applied after <c>UseActa</c>.</summary>
+    /// <summary>Extra DI registrations (fakes and the handlers' own dependencies) applied after <c>AddActa</c>.</summary>
     public Action<IServiceCollection>? ConfigureServices { get; set; }
 }
 
@@ -526,7 +594,7 @@ internal static class TestRunners
     /// <summary>
     /// Claim and run the specific job <paramref name="jobId"/> in this runtime's (single) namespace,
     /// retrying the by-id claim while it is transiently skipped. The deterministic "run my job" drive.
-    /// Retries only NothingClaimed: any settled outcome ends the loop, including Rearmed from an
+    /// Retries only NothingClaimed: any settled outcome ends the loop, including Bounced from a
     /// concurrency-key bounce, so a test that expects completion past a held key must tick again itself.
     /// </summary>
     internal static async Task<RunOnceStatus> RunOnceAsync(this WorkerRuntime runtime, long jobId, CancellationToken ct)

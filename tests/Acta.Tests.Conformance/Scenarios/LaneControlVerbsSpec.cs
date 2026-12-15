@@ -28,7 +28,7 @@ public sealed class LaneControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var last = await StepAsync("c", ct);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(paused, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(head.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(head.JobId, ct));
 
         Assert.Equal(JobStatus.Paused, await StatusAsync(paused, ct));
         Assert.Equal(JobStatus.Blocked, await StatusAsync(last, ct));
@@ -53,7 +53,7 @@ public sealed class LaneControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(ControlAction.Applied, (await Jobs.ReprioritizeAsync(follower, JobPriority.Critical, ct: ct)).Action);
         Assert.Equal(JobStatus.Blocked, await StatusAsync(follower, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(head.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(head.JobId, ct));
         Assert.Equal(JobStatus.Ready, await StatusAsync(follower, ct));
     }
 
@@ -66,7 +66,7 @@ public sealed class LaneControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var later = DateTime.UtcNow.AddHours(1);
 
         Assert.Equal(JobStatus.Blocked, (await Jobs.RescheduleAsync(follower, later, ct: ct)).Status);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(head.JobId, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(head.JobId, ct));
 
         var row = await ReadJobAsync(follower.JobId, ct);
         Assert.Equal(JobStatus.Ready, row.Status);

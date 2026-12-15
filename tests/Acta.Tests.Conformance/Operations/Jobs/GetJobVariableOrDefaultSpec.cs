@@ -24,7 +24,7 @@ public sealed class GetJobVariableOrDefaultSpec : ActaRuntimeTestBase<Conformanc
     {
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-variable-persistence", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal("done", await Jobs.GetVariableOrDefaultAsync<string>(enqueued.JobRef, "fetch.status", ct));
         Assert.Equal((true, "done"), await Jobs.TryGetVariableAsync<string>(enqueued.JobRef, "fetch.status", ct));
@@ -40,7 +40,7 @@ public sealed class GetJobVariableOrDefaultSpec : ActaRuntimeTestBase<Conformanc
     {
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-variable-versioning", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal(7, await Jobs.GetVariableOrDefaultAsync<int>(enqueued.JobRef, "retry-count", ct));
         Assert.Equal(7, await Jobs.GetVariableOrDefaultAsync<int?>(enqueued.JobRef, "retry-count", ct));
@@ -73,8 +73,8 @@ public sealed class GetJobVariableOrDefaultSpec : ActaRuntimeTestBase<Conformanc
         var ct = TestContext.Current.CancellationToken;
         var first = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "jobref-probe", JobPayload.None), ct);
         var second = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "jobref-probe", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(first, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(second, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(first, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(second, ct));
 
         // Each handler stored the ref it saw under the one name both use.
         Assert.Equal(first.JobRef.ToString(), await Jobs.GetVariableOrDefaultAsync<string>(first.JobRef, "seen-ref", ct));

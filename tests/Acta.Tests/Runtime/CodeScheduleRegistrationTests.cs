@@ -117,7 +117,7 @@ public sealed class CodeScheduleRegistrationTests
             await host.ForceScheduleDueAsync(new ScheduleLookup(Ns, "code-schedule-dto", "every-morning"), ct);
             var report = await host.AdmitOnceAsync(Ns, ct);
             Assert.True(report.Admitted >= 1);
-            Assert.Equal(ActaRunStatus.Completed, await host.RunOnceAsync(Ns, ct));
+            Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(Ns, ct));
             Assert.Contains(42, CodeScheduleProbes.SeenBatchSizes);
 
             // Trigger the PerOccurrence schedule and verify its default input serialized cleanly on definitions.

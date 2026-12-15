@@ -33,7 +33,7 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
 
         Assert.Equal(EnqueueJobAction.Inserted, handle.Action);
         Assert.Equal("add-numbers", (await Jobs.GetAsync(handle, ct))!.JobName);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(handle, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(handle, ct));
         Assert.Equal(5, (await handle.GetResultAsync(ct)).Sum);
     }
 
@@ -47,7 +47,7 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
         var handle = await Jobs.EnqueueAsync(input: TestJobsManifest.AddNumbers(new AddNumbers(2, 3)), o => o.IdempotencyKey(key), ct);
 
         Assert.Equal("add-numbers", (await Jobs.GetAsync(handle, ct))!.JobName);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(handle, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(handle, ct));
         Assert.Equal(5, (await handle.GetResultAsync<AddNumbersResult>(ct)).Sum);
     }
 
@@ -57,13 +57,13 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-by-call", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         Assert.Equal("echo", child.IdempotencyKey);
         Assert.Equal("job-child-echo", (await Jobs.GetAsync(JobLookup.ById(child.Id), ct))!.JobName);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.Id, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child.Id, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(42, (await Jobs.GetResultAsync<ChildEchoResult>(parent, ct)).Doubled);
     }
 
@@ -76,7 +76,7 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
 
         var input = (await Jobs.GetInputAsync(handle, ct))!.Input;
         Assert.Equal("""{"invoiceId":42,"customer":"acme"}""", Encoding.UTF8.GetString(input.Data.Span));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(handle, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(handle, ct));
         Assert.Equal("acme-42", (await handle.WaitAsync(ct: ct)).ValueOrThrow().Text);
     }
 

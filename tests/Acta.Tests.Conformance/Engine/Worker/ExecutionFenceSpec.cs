@@ -378,7 +378,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         ExecutionFenceProbe.Release(jobId, 2);
         Assert.Null(await ExecutionFenceProbe.Wrote(jobId, 2).WaitAsync(SpecWaits.Gate, ct));
-        Assert.Equal(RunOnceStatus.Completed, await next.WaitAsync(SpecWaits.Gate, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await next.WaitAsync(SpecWaits.Gate, ct));
         var settled = await ReadStateAsync(jobId, ct);
         Assert.Equal(JobStatus.Succeeded, settled.Status);
         Assert.Equal(0, settled.FailureCount);

@@ -99,7 +99,7 @@ public sealed class RestartJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))),
             ct
         );
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(5, (await Jobs.GetResultAsync<AddNumbersResult>(enqueued, ct)).Sum);
 
         Assert.Equal(
@@ -109,7 +109,7 @@ public sealed class RestartJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, ct: ct)).Action);
         Assert.Null(await Jobs.GetResultAsync(enqueued, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(30, (await Jobs.GetResultAsync<AddNumbersResult>(enqueued, ct)).Sum);
     }
 

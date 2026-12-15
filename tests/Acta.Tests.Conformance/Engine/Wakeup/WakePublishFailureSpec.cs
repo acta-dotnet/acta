@@ -39,7 +39,7 @@ public sealed class WakePublishFailureSpec : ActaRuntimeTestBase<ConformanceFixt
         );
 
         Assert.True(_wakeup.Failures > 0);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
     }
 
     private sealed class ThrowingWakeup : IWorkerWakeup

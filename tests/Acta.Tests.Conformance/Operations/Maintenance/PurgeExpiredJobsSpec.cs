@@ -166,7 +166,7 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var (parent, child) = await EnqueueParentAndChildAsync(ct);
 
         // Parent to terminal, its completion stamping its zero retention, then aged past it; the child stays Ready.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.NotNull((await Db.From<JobStateEntity>().Where(r => r.Id == parent.JobId).SingleOrDefaultAsync(ct))?.RetentionUntilUtc);
         await RetentionTestOps.AgeJobAsync(Services, parent.JobId, ct);
 
@@ -186,8 +186,8 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var (parent, child) = await EnqueueParentAndChildAsync(ct);
 
         // Both terminal and aged past their zero retention: the whole subtree is eligible at once.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child, ct));
         await RetentionTestOps.AgeJobAsync(Services, parent.JobId, ct);
         await RetentionTestOps.AgeJobAsync(Services, child.JobId, ct);
 

@@ -27,8 +27,8 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueAsync(new StepKeyPlan(ThrowOnce: true), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var (first, retry) = Two(JobStepKeyProbes.BodyKeys[enqueued.JobId]);
         Assert.Equal(first, retry);
@@ -41,8 +41,8 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueAsync(new StepKeyPlan(ThrowOnce: true), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var (first, retry) = Two(JobStepKeyProbes.DiscriminatedKeys[enqueued.JobId]);
         Assert.Equal(first, retry);
@@ -66,7 +66,7 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         await ChaosSpecHelpers.SetReadyAsync(Db, enqueued.JobId, ct);
         release();
 
-        Assert.Equal(RunOnceStatus.Completed, await run);
+        Assert.Equal(RunOnceStatus.Succeeded, await run);
         Assert.True((await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber > lost, "the step was recorded by a later execution");
         var (first, again) = Two(JobStepKeyProbes.BodyKeys[enqueued.JobId]);
         Assert.Equal(first, again);
@@ -89,7 +89,7 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         );
         release();
 
-        Assert.Equal(RunOnceStatus.Completed, await run);
+        Assert.Equal(RunOnceStatus.Succeeded, await run);
         var (first, again) = Two(JobStepKeyProbes.BodyKeys[enqueued.JobId]);
         Assert.Equal(first, again);
         Assert.Equal(first, await ReadKeyAsync(enqueued.JobId, "charge", ct));
@@ -103,7 +103,7 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, "provider answered", ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var (first, again) = Two(JobStepKeyProbes.BodyKeys[enqueued.JobId]);
         Assert.Equal(first, again);
@@ -158,7 +158,7 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueAsync(new StepKeyPlan(ResetThenAgain: true), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var (first, again) = Two(JobStepKeyProbes.BodyKeys[enqueued.JobId]);
         Assert.NotEqual(first, again);
@@ -173,8 +173,8 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueAsync(new StepKeyPlan(ThrowOnce: true, ResetFirst: true), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var (first, again) = Two(JobStepKeyProbes.BodyKeys[enqueued.JobId]);
         Assert.NotEqual(first, again);

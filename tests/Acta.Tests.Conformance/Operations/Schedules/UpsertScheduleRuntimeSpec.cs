@@ -56,7 +56,7 @@ public sealed class UpsertScheduleRuntimeSpec : ActaRuntimeTestBase<ConformanceF
         Assert.Equal(ControlAction.Applied, triggered.Action);
         Assert.NotNull(triggered.JobRef);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(TestNamespace, ct));
 
         var outcome = await Jobs.WaitAsync<DynamicReportOutcome>(JobLookup.ByRef(triggered.JobRef.Value), TimeSpan.FromSeconds(15), ct);
         var result = outcome.ValueOrThrow();

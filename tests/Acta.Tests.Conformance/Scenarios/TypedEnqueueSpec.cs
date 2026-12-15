@@ -50,7 +50,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var outcome = await Jobs.EnqueueAsync(new AddNumbers(2, 3), ct: ct);
         Assert.Equal(EnqueueJobAction.Inserted, outcome.Action);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(outcome, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(outcome, ct));
 
         var result = await Jobs.GetResultAsync<AddNumbersResult>(outcome, ct);
         Assert.Equal(5, result.Sum);
@@ -64,11 +64,11 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // Regression: scalar value types (int, double) must survive typed enqueue. They were once
         // misclassified as the 'none' payload format and arrived at the handler as default(T).
         var intJob = await Jobs.EnqueueAsync(21, ct: ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(intJob, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(intJob, ct));
         Assert.Equal(42, await Jobs.GetResultAsync<int>(intJob, ct));
 
         var doubleJob = await Jobs.EnqueueAsync(9.0, ct: ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(doubleJob, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(doubleJob, ct));
         Assert.Equal(4.5, await Jobs.GetResultAsync<double>(doubleJob, ct));
     }
 
@@ -82,7 +82,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal((false, 0), await job.TryGetResultAsync<int>(ct));
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await Jobs.GetResultAsync<int>(job, ct));
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
         Assert.Equal((true, 0), await Jobs.TryGetResultAsync<int>(job, ct));
         Assert.Equal((true, 0), await job.TryGetResultAsync<int>(ct));
         Assert.Equal(0, await Jobs.GetResultAsync<int>(job, ct));
@@ -122,7 +122,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         // A due (past) next_run_at_utc is immediately claimable.
         var due = await Jobs.EnqueueAsync(new AddNumbers(3, 4), o => o.NextRunAt(DateTime.UtcNow.AddMinutes(-1)), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(due, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(due, ct));
         var result = await Jobs.GetResultAsync<AddNumbersResult>(due, ct);
         Assert.Equal(7, result.Sum);
     }
@@ -134,7 +134,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         var outcome = await Jobs.EnqueueAsync(new NullResultInput(1), ct: ct);
         // Null stores nothing: a handler declared with an optional result that returns null succeeds with none.
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(outcome, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(outcome, ct));
 
         var snapshot = await Jobs.GetAsync(outcome, ct);
         Assert.Equal(JobStatus.Succeeded, snapshot!.Status);
@@ -212,7 +212,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
         const string key = "typed-restarted-1";
 
         var first = await Jobs.EnqueueAsync(input, o => o.IdempotencyKey(key), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(first, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(first, ct));
         Assert.Equal("old", await Jobs.GetResultAsync<string>(first, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(first, ct: ct)).Action);
 
@@ -231,7 +231,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await Jobs.EnqueueAsync(new AddNumbers(2, 3), ct: ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
 
         // The wait's read sees the success; the restart lands before the result read and clears the result.
         var seen = await Jobs.GetAsync(job, ct);
@@ -258,7 +258,7 @@ public sealed class TypedEnqueueSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await Jobs.EnqueueAsync(new AddNumbers(2, 3), ct: ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
         var seen = await Jobs.GetAsync(job, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(job, ct: ct)).Action);
 

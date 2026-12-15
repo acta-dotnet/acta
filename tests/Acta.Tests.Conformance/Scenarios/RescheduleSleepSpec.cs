@@ -40,7 +40,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         // container's.
         var clock = Services.GetRequiredService<IActaClock>();
         var before = await clock.GetUtcNowAsync(ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Rescheduled, await Runtime.RunOnceAsync(enqueued, ct));
         var after = await clock.GetUtcNowAsync(ct);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);
@@ -68,8 +68,8 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-reschedule-until-past", JobPayload.None), ct);
 
         // The probe re-arms to a past instant on every attempt, so two consecutive ticks both claim it.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Rescheduled, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Rescheduled, await Runtime.RunOnceAsync(enqueued, ct));
     }
 
     // P0: Sleep
@@ -79,7 +79,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-sleep-basic", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
 
         var timers = await ReadTimersAsync(enqueued.JobId, ct);
         var nap = Assert.Single(timers);
@@ -108,7 +108,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
 
         // The rejection probe, with no other timer pending, is a plain ten-minute sleep given no reason.
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-sleep-reject", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
 
         var slept = await ReadLatestEventAsync(enqueued.JobId, EventCode.JobSlept, ct);
         Assert.StartsWith("Timer 'second-name' until ", slept.EventMessage ?? "", StringComparison.Ordinal);
@@ -120,12 +120,12 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-sleep-basic", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         var originalDue = (await ReadTimersAsync(enqueued.JobId, ct)).Single().DueAtUtc;
 
         // Force a re-claim while the timer is still pending in the future (next_run past, due untouched).
         await SetJobNextRunAsync(Db, enqueued.JobId, DateTime.UtcNow.AddMinutes(-1), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
 
         var timer = Assert.Single(await ReadTimersAsync(enqueued.JobId, ct));
         Assert.Equal(CheckpointStatus.Pending, timer.Status);
@@ -138,14 +138,14 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-sleep-basic", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
 
         // Drive the timer due: make the Job claimable and move the stored due into the past.
         var past = DateTime.UtcNow.AddMinutes(-1);
         await SetJobNextRunAsync(Db, enqueued.JobId, past, ct);
         await SetTimerDueAsync(Db, enqueued.JobId, "nap", past, ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var timer = Assert.Single(await ReadTimersAsync(enqueued.JobId, ct));
         Assert.Equal(CheckpointStatus.Consumed, timer.Status);
@@ -162,13 +162,13 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-sleep-then-reschedule", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
         var past = DateTime.UtcNow.AddMinutes(-1);
         await SetJobNextRunAsync(Db, enqueued.JobId, past, ct);
         await SetTimerDueAsync(Db, enqueued.JobId, "nap", past, ct);
 
         // Consuming the timer clears the running row's next run; the re-arm's completion sets the new one.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Rescheduled, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Equal(CheckpointStatus.Consumed, Assert.Single(await ReadTimersAsync(enqueued.JobId, ct)).Status);
         var job = await ReadJobAsync(enqueued.JobId, ct);
@@ -182,7 +182,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-sleep-zero", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         Assert.Empty(await ReadTimersAsync(enqueued.JobId, ct));
         Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
@@ -196,7 +196,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-sleep-validation", JobPayload.None), ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
         var result = await Jobs.GetResultAsync<SleepValidationResult>(enqueued, ct);
         Assert.True(result.InvalidNameRejected);
@@ -216,7 +216,7 @@ public sealed class RescheduleSleepSpec : ActaRuntimeTestBase<ConformanceFixture
 
         // The duplicate-sleep rejection surfaces as an unhandled exception, so the one-shot retry budget
         // re-arms the Job to Ready (the existing timer is untouched) rather than failing on the first try.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(enqueued, ct));
 
         var timers = await ReadTimersAsync(enqueued.JobId, ct);
         var only = Assert.Single(timers);

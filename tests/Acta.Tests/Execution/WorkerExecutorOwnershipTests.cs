@@ -20,7 +20,7 @@ public sealed class WorkerExecutorOwnershipTests
         var outcome = await harness.RunAsync();
 
         var completion = harness.Completion;
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
         Assert.Equal(CompletionKind.Failed, completion.Outcome);
         Assert.Equal(EventReason.AttemptAborted, completion.Reason);
         Assert.Contains(WorkerExecutorHarness.StepName, completion.EventMessage);
@@ -55,7 +55,7 @@ public sealed class WorkerExecutorOwnershipTests
         );
 
         var completion = harness.Completion;
-        Assert.Equal(RunOnceStatus.Rearmed, outcome);
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
         Assert.Equal(CompletionKind.Failed, completion.Outcome);
         Assert.Equal(EventReason.AttemptAborted, completion.Reason);
         Assert.Contains(WorkerExecutorHarness.StepName, completion.EventMessage);
