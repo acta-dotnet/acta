@@ -8,7 +8,8 @@ namespace Acta.Tests.Conformance.Operations.Locks;
 /// <summary>
 /// Conformance for <c>AcquireLock</c> - the steal-on-expiry acquire that backs
 /// <c>LocksOperations.AcquireLockAsync</c>. A free key is acquired and the lease row lands; a competing
-/// acquire on the same live key is blocked (returns <c>null</c>).
+/// acquire on the same live key is blocked (returns <c>null</c>). A hold's fencing token is an instant inside its
+/// lease, and a steal's is never before the instant the stolen lease ended.
 /// </summary>
 [ConformanceSpec(
     "acquire-lock.steal-on-expiry",
@@ -49,7 +50,8 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         var locks = Services.GetRequiredService<LocksOperations>();
         var key = Unique("ck.acquire-lock-spec");
 
-        var token = (await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct)).Token;
+        var taken = await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct);
+        var token = taken.Token;
         Assert.NotNull(token);
 
         var lease = await ReadAsync(key, ct);
@@ -58,6 +60,9 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(-1L, lease.JobId);
         Assert.Null(lease.NextStartAtUtc);
         Assert.True(lease.ExpiresAtUtc > DateTime.UtcNow);
+        // The token is read after the lease began, and the row rounds the lease's end to a millisecond on some providers.
+        var left = lease.ExpiresAtUtc - DateTime.UnixEpoch.AddMicroseconds(taken.FencingToken);
+        Assert.InRange(left.TotalMilliseconds, 0, 30_001);
 
         // A competing acquire on the still-live lease returns null.
         var rival = (await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct)).Token;
@@ -80,9 +85,9 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.NotNull(tokenA);
 
         // Deterministically expire the lease by back-dating expires_at_utc.
+        var expired = DateTime.UtcNow.AddHours(-1);
         {
             var ns = TestNamespaceId;
-            var expired = DateTime.UtcNow.AddHours(-1);
             await Db.From<Acta.LockEntity>()
                 .Where(l => l.NamespaceId == ns && l.Key == key)
                 .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = expired }, ct);
@@ -91,14 +96,14 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         // A competing acquire on the now-expired lease must succeed (steal). Repeated while it misses: under
         // SQL Server contention on the shared leases table AcquireLockAsync can transiently return null even
         // though the lease is expired and stealable, so one miss should not fail the test.
-        var tokenB = (
-            await SpecWaits.RepeatUntilAsync(
-                () => locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct),
-                answer => answer.Token is not null,
-                ct
-            )
-        ).Token;
+        var takenB = await SpecWaits.RepeatUntilAsync(
+            () => locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct),
+            answer => answer.Token is not null,
+            ct
+        );
+        var tokenB = takenB.Token;
         Assert.NotNull(tokenB);
+        Assert.True(DateTime.UnixEpoch.AddMicroseconds(takenB.FencingToken) > expired);
 
         // Post-steal: the new owner is the stealer, whether the acquire took the expired row over in place or a
         // concurrent retention sweep reaped it first and the acquire inserted a fresh one.

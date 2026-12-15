@@ -40,6 +40,9 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
     public Exception? LockReleaseException { get; init; }
     public int LockReleaseCalls { get; private set; }
 
+    /// <summary>The locks taken so far, which is also the last one's fencing token.</summary>
+    public long LockAcquires { get; private set; }
+
     /// <summary>Whether any release was handed a token that can cancel it.</summary>
     public bool LockReleaseCancellable { get; private set; }
     public List<Exception> LockReleaseFailures { get; } = [];
@@ -200,13 +203,13 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
     /// </summary>
     private StepContext Step(string name, bool atMostOnce) => new(name, JobRef, 0, atMostOnce ? ExecutionNumber : 0);
 
-    private protected override Task<Guid?> AcquireLockCoreAsync(string key, CancellationToken ct)
+    private protected override Task<(Guid HoldToken, long FencingToken)?> AcquireLockCoreAsync(string key, CancellationToken ct)
     {
         if (AcquireStopsAttempt)
         {
             Attempt?.Cancel();
         }
-        return Task.FromResult<Guid?>(Guid.NewGuid());
+        return Task.FromResult<(Guid, long)?>((Guid.NewGuid(), ++LockAcquires));
     }
 
     private protected override Task ReleaseLockCoreAsync(string key, Guid holdToken, CancellationToken ct)

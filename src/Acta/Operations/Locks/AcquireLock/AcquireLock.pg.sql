@@ -30,6 +30,8 @@ BEGIN
 END
 $$;
 
+-- The fencing token is read once the row is held: now() is the transaction's start, so an acquire that waited on
+-- jobs_state would answer an instant before a holder that came and went meanwhile.
 INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
 VALUES (
     @p_namespace_id,
@@ -45,4 +47,4 @@ ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE SET
     expires_at_utc = EXCLUDED.expires_at_utc,
     hold_token = EXCLUDED.hold_token
 WHERE locks.expires_at_utc <= now()
-RETURNING hold_token;
+RETURNING hold_token, clock_timestamp() AS taken_at_utc;

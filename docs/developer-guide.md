@@ -266,6 +266,29 @@ The lookup narrows the window and does not close it: an attempt whose lease expi
 
 `ctx.ResetStateAsync` brings one limit. Every reset gives the steps after it new keys, so an attempt killed after its reset runs again, resets again, and runs its steps under new keys: a provider that took the first call sees a second one under a new key. A charge in a job that resets its steps needs a business key. Runnable version: [`learn/200-durable-execution/225-step-idempotency-key`](../learn/200-durable-execution/225-step-idempotency-key/).
 
+#### A late write to a table of your own
+
+A key stops a write from landing twice. It does not stop an old write from landing after a newer one. A worker that freezes inside a lock loses its lease, the next holder writes, and then the first worker's write arrives and puts the old value back. A lock, a lane and a concurrency key decide who runs; none of them can stop a write that is already on its way. The table has to refuse it.
+
+`RunWithLockAsync` hands its action the lock, `held => ...`, and `held.FencingToken` is a number that grows from one holder to the next. Keep it in the row, in a column such as `fence bigint NOT NULL DEFAULT 0`, and write only while no newer holder has:
+
+```csharp
+await ctx.RunWithLockAsync($"product:{id}", async held =>
+{
+    var rows = await db.ExecuteAsync(
+        "UPDATE products SET price = @price, fence = @fence WHERE id = @id AND fence <= @fence",
+        new { id, price, fence = held.FencingToken });
+    if (rows == 0)
+        throw new InvalidOperationException("A newer holder of the lock wrote this product.");
+});
+```
+
+- **The check is yours.** Every write the lock protects needs the `WHERE`, and Acta cannot see one that lacks it. Acta checks its own writes, steps, variables and child jobs among them, by itself.
+- **It works in any database,** Acta's or another. An outside API can refuse a late write only when it takes a version of its own, such as `If-Match`.
+- **Throw when no row changed.** The attempt that froze is already over, so nothing is lost, and one that still holds its job retries and takes a new number.
+- **In a lane or under a concurrency key, take the lock around the write as well.** Neither has a number to give, and `ctx.ExecutionNumber` counts one job's attempts, so it does not order two jobs.
+- **Compare the number, and use it only inside the action.** It is the database time the lock was taken, in microseconds since 1970, with [the limits of that clock](./known-limitations.md#execution-model).
+
 #### At-most-once steps
 
 For a side effect where running twice is worse than not running (charging a card, sending an email with no idempotency key):

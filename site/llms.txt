@@ -531,6 +531,12 @@ For one section of a handler rather than the whole job, `await ctx.RunWithLockAs
 runs the action under a lock on an opaque key, scoped to the namespace; acquiring waits about 30 seconds (the
 `timeout:` argument) before it throws `LockAcquisitionTimeoutException`. The hold renews with the holder's
 heartbeat, so a dead holder keeps the key for up to one lease, the same window as its job's lease.
+A lock, a lane or a concurrency key cannot stop a write already on its way when the lease ran out, so a handler that
+writes to its own table can overwrite a newer holder's value. Take the lock as the action's argument and let the table
+refuse the late write (`fence` is a `bigint NOT NULL DEFAULT 0` column of the application's; throw when 0 rows
+changed, since a newer holder wrote, and a job that is still alive retries under a new number):
+`await ctx.RunWithLockAsync($"product:{id}", held => db.ExecuteAsync("UPDATE products SET price = @price, fence = @fence WHERE id = @id AND fence <= @fence", new { id, price, fence = held.FencingToken }));`
+Use the token only inside the action, and never `ctx.ExecutionNumber` in its place: that counts one job's attempts.
 
 ## Running jobs in order
 

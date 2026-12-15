@@ -59,7 +59,9 @@ BEGIN TRY
             );
         END;
 
-    SELECT hold_token FROM @out;
+    -- The fencing token is read once the row is held: an acquire that waited on jobs_state would answer with @now an
+    -- instant before a holder that came and went meanwhile.
+    SELECT hold_token, SYSUTCDATETIME() AS taken_at_utc FROM @out;
 
     IF @entry_trancount = 0
         COMMIT TRANSACTION;
@@ -71,7 +73,7 @@ BEGIN CATCH
     -- A duplicate-key loser acquired nothing. XACT_ABORT requires rollback before returning
     -- that ordinary miss; an outer transaction's owner must handle its own aborted transaction.
     IF @entry_trancount = 0 AND ERROR_NUMBER() IN (2627, 2601)
-        SELECT CAST(NULL AS UNIQUEIDENTIFIER) AS hold_token WHERE 1 = 0;
+        SELECT CAST(NULL AS UNIQUEIDENTIFIER) AS hold_token, SYSUTCDATETIME() AS taken_at_utc WHERE 1 = 0;
     ELSE
         THROW;
 END CATCH;

@@ -28,4 +28,4 @@ SET
     expires_at_utc = excluded.expires_at_utc,
     hold_token = excluded.hold_token
 WHERE {{schema}}_locks.expires_at_utc <= {{now}}
-RETURNING hold_token;
+RETURNING hold_token, {{now}} AS taken_at_utc;

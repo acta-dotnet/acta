@@ -3,8 +3,8 @@ using Xunit;
 namespace Acta.Tests.Context;
 
 /// <summary>
-/// Overload resolution of <c>RunWithLockAsync</c>'s parameterless action: a lambda that returns a value picks the result
-/// overload, and an <c>async</c> lambda with no value picks the one without.
+/// Overload resolution of <c>RunWithLockAsync</c>'s action, with and without the lock it is handed: a lambda that returns a
+/// value picks the result overload, and an <c>async</c> lambda with no value picks the one without.
 /// </summary>
 public sealed class RunWithLockAsyncOverloadTests
 {
@@ -46,5 +46,23 @@ public sealed class RunWithLockAsyncOverloadTests
 
         Assert.Equal(1, runs);
         Assert.Equal(1, ctx.LockReleaseCalls);
+    }
+
+    [Fact]
+    public async Task An_action_that_takes_the_lock_is_handed_the_hold_it_runs_under()
+    {
+        var ctx = new RecordingJobContext();
+        var written = new List<long>();
+
+        await ctx.RunWithLockAsync("key", async held =>
+        {
+            await Task.Yield();
+            written.Add(held.FencingToken);
+        });
+        long returned = await ctx.RunWithLockAsync("key", held => Task.FromResult(held.FencingToken));
+
+        Assert.Equal([1L], written);
+        Assert.Equal(2L, returned);
+        Assert.Equal(2, ctx.LockReleaseCalls);
     }
 }

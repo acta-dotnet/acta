@@ -507,6 +507,10 @@ out its last one as any other worker's would.
   `jobs_state` without taking a row lock (`FOR SHARE`), refusing superseded attempts without adding tuple-lock writes.
   Other reads, and concurrency-slot holds and rate turns, which are leases on their own keys, are not fenced. Operator
   verbs are another authority and take no fence.
+- A handler's write to a table of its own is outside this fence, and the lock's fencing token
+  (`LockContext.FencingToken`) is what it checks instead: the database time `AcquireLock` reads once it holds the lock's
+  row. The next holder takes that row only after the last one's transaction committed, so it reads a later time. The
+  time the statement began would not do, since an acquire can wait on `jobs_state` while another holder comes and goes.
 - A refused routine raises `ACTA:EXECUTION_FENCED:`, while `RecordJobNote` answers that it wrote nothing and
   PostgreSQL/SQL Server `ResetJobState` answer no row (`ResetJobState.sqlite.sql` raises `ACTA:EXECUTION_FENCED:`
   through `ACTA_ERROR` so the inline batch aborts before its event insert and deletes). The context then marks the attempt fenced, cancels its

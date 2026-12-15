@@ -20,12 +20,22 @@ public abstract partial class JobContext
     public Task RunWithLockAsync(string key, Func<Task> action, TimeSpan? timeout = null)
     {
         ArgumentNullException.ThrowIfNull(action);
+        return RunWithLockAsync(key, _ => action(), timeout);
+    }
+
+    /// <summary>
+    /// <see cref="RunWithLockAsync(string, Func{Task}, TimeSpan?)"/> for an action that writes to a table of your own: it
+    /// is handed the lock, whose <see cref="LockContext.FencingToken"/> lets that write refuse a holder that came before.
+    /// </summary>
+    public Task RunWithLockAsync(string key, Func<LockContext, Task> action, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(action);
         return RunWithLockAsync(
             key,
             [DebuggerDisableUserUnhandledExceptions]
-            async () =>
+            async (held) =>
             {
-                await action();
+                await action(held);
                 return true;
             },
             timeout
@@ -36,8 +46,18 @@ public abstract partial class JobContext
     /// Result-returning overload of
     /// <see cref="RunWithLockAsync(string, Func{Task}, TimeSpan?)"/>.
     /// </summary>
+    public Task<TResult> RunWithLockAsync<TResult>(string key, Func<Task<TResult>> action, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return RunWithLockAsync<TResult>(key, _ => action(), timeout);
+    }
+
+    /// <summary>
+    /// Result-returning overload of
+    /// <see cref="RunWithLockAsync(string, Func{LockContext, Task}, TimeSpan?)"/>.
+    /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
-    public async Task<TResult> RunWithLockAsync<TResult>(string key, Func<Task<TResult>> action, TimeSpan? timeout = null)
+    public async Task<TResult> RunWithLockAsync<TResult>(string key, Func<LockContext, Task<TResult>> action, TimeSpan? timeout = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentNullException.ThrowIfNull(action);
@@ -55,13 +75,13 @@ public abstract partial class JobContext
         {
             CancellationToken.ThrowIfCancellationRequested();
 
-            if (await AcquireLockCoreAsync(key, CancellationToken) is { } token)
+            if (await AcquireLockCoreAsync(key, CancellationToken) is { } hold)
             {
                 try
                 {
                     // An acquire whose answer came too late to trust the hold cancels the attempt; the action never runs.
                     CancellationToken.ThrowIfCancellationRequested();
-                    return await action();
+                    return await action(new LockContext(hold.FencingToken));
                 }
                 finally
                 {
@@ -70,7 +90,7 @@ public abstract partial class JobContext
                     // the action outcome; the runtime reports it and the lease TTL provides recovery.
                     try
                     {
-                        await ReleaseLockCoreAsync(key, token, CancellationToken.None);
+                        await ReleaseLockCoreAsync(key, hold.HoldToken, CancellationToken.None);
                     }
                     catch (Exception ex)
                     {
@@ -106,10 +126,10 @@ public abstract partial class JobContext
     }
 
     /// <summary>
-    /// Subclass sink: a single no-wait acquire attempt for <paramref name="key"/>. Returns the per-hold token on
-    /// success, or <c>null</c> when the lock is busy.
+    /// Subclass sink: a single no-wait acquire attempt for <paramref name="key"/>. Returns the per-hold token and the
+    /// hold's fencing token on success, or <c>null</c> when the lock is busy.
     /// </summary>
-    private protected abstract Task<Guid?> AcquireLockCoreAsync(string key, CancellationToken ct);
+    private protected abstract Task<(Guid HoldToken, long FencingToken)?> AcquireLockCoreAsync(string key, CancellationToken ct);
 
     /// <summary>Subclass sink: release the lock held under <paramref name="holdToken"/> for <paramref name="key"/>.</summary>
     private protected abstract Task ReleaseLockCoreAsync(string key, Guid holdToken, CancellationToken ct);

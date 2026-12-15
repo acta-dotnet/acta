@@ -5,22 +5,21 @@ namespace Acta;
 
 internal sealed partial class RuntimeJobContext
 {
-    private protected override async Task<Guid?> AcquireLockCoreAsync(string key, CancellationToken ct)
+    private protected override async Task<(Guid HoldToken, long FencingToken)?> AcquireLockCoreAsync(string key, CancellationToken ct)
     {
         var requestedAt = Stopwatch.GetTimestamp();
-        var token = (
-            await FencedAsync(() =>
-                locks.AcquireLockAsync(namespaceId, LockKey(key), TimeSpan.FromSeconds(leaseTtlSeconds), JobId, ct, Fence)
-            )
-        ).Token;
-        if (token is { } held)
+        var taken = await FencedAsync(() =>
+            locks.AcquireLockAsync(namespaceId, LockKey(key), TimeSpan.FromSeconds(leaseTtlSeconds), JobId, ct, Fence)
+        );
+        if (taken.Token is { } held)
         {
             // Register so the heartbeat renews this handler-acquired lock for as long as the
             // critical section runs; without it a long action would outlive the lease TTL and the lock
             // could be stolen mid-section.
             TrackLock(held, requestedAt);
+            return (held.HoldToken, taken.FencingToken);
         }
-        return token?.HoldToken;
+        return null;
     }
 
     /// <summary>

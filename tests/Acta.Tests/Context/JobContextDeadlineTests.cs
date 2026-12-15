@@ -89,7 +89,8 @@ public class JobContextDeadlineTests
             CancellationToken ct
         ) => throw new NotSupportedException();
 
-        private protected override Task<Guid?> AcquireLockCoreAsync(string key, CancellationToken ct) => throw new NotSupportedException();
+        private protected override Task<(Guid HoldToken, long FencingToken)?> AcquireLockCoreAsync(string key, CancellationToken ct) =>
+            throw new NotSupportedException();
 
         private protected override Task ReleaseLockCoreAsync(string key, Guid holdToken, CancellationToken ct) =>
             throw new NotSupportedException();

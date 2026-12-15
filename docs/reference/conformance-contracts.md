@@ -1364,10 +1364,12 @@
   - Job completes Succeeded with a Started then Finished(Succeeded, Executing to Succeeded) timeline and a result that deserializes to what the handler returned
 
 ### A handler lock admits one job's action at a time and is free when it ends
-- **Contract:** RunWithLockAsync runs one job's action at a time, throws when its wait budget is spent, and frees the lock when the action returns, throws or suspends.
+- **Contract:** RunWithLockAsync runs one job's action at a time, throws when its wait budget is spent, frees the lock however the action ends, and hands out growing tokens.
 - **Guarantees:**
   - A job that asks for a lock another job is inside never runs its action and fails with the timeout
   - The lock is free for the next job when the action inside it throws or suspends
+  - A write that arrives after its lock was taken over is refused by the number the next holder wrote
+  - An acquire that began first and waited while another job took and released the lock gets the larger token
 
 ### Input deserialization failures settle the attempt and stay on the timeline
 - **Contract:** A payload deserialization exception follows normal failure and retry semantics and records an operator-readable reason on JobExecutionFinished.

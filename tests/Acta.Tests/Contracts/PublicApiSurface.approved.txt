@@ -1369,6 +1369,7 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task ResetStateAsync()
     System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false)
     System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false)
+    System.Threading.Tasks.Task RunWithLockAsync(System.String key, System.Func<Acta.LockContext, System.Threading.Tasks.Task> action, System.Nullable<System.TimeSpan> timeout = null)
     System.Threading.Tasks.Task RunWithLockAsync(System.String key, System.Func<System.Threading.Tasks.Task> action, System.Nullable<System.TimeSpan> timeout = null)
     System.Threading.Tasks.Task SetProgressAsync<T>(T value)
     System.Threading.Tasks.Task SetVariableAsync(System.String name, Acta.JobPayload payload)
@@ -1417,6 +1418,7 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.JobLookup child) where TResult : notnull
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false)
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false)
+    System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<Acta.LockContext, System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)
     System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)
 record struct Acta.JobContract
     .ctor(System.String JobNamespace, System.String JobName, Acta.JobPayloadFormat InputFormat)
@@ -2254,6 +2256,8 @@ sealed class Acta.LockAcquisitionTimeoutException : Acta.ActaException
     .ctor(System.String key, System.TimeSpan timeout)
     System.String Key { get; }
     System.TimeSpan Timeout { get; }
+record struct Acta.LockContext
+    System.Int64 FencingToken { get; }
 enum Acta.LockKind : System.Byte
     Concurrency = 20
     Lock = 10
