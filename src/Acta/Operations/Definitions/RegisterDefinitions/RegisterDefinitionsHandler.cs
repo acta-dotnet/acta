@@ -190,7 +190,7 @@ internal sealed class RegisterDefinitionsHandler(
             ? NameSyntax.Canonicalize(declaredRateName, nameof(descriptor.RateName), JobDefinitionRegistration.MaxRateNameLength)
             : null;
         var lane = descriptor.Lane is { } declaredLane
-            ? NameSyntax.Canonicalize(declaredLane, nameof(descriptor.Lane), NameSyntax.ExtendedMaxLength, reserveSystem: true)
+            ? NameSyntax.CanonicalizeDataName(declaredLane, nameof(descriptor.Lane), NameSyntax.ExtendedMaxLength, reserveSystem: true)
             : null;
         var backoff = descriptor.Backoff ?? JobDefinitionRegistration.DefaultBackoffExpression;
         var executionTimeout = descriptor.ExecutionTimeoutSeconds ?? JobDefinitionRegistration.DefaultExecutionTimeoutSeconds;

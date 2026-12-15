@@ -26,7 +26,7 @@ internal static class RaiseJobSignalEndpoint
                 string signalName;
                 try
                 {
-                    signalName = HttpBoundaryValidation.CanonicalizeName(
+                    signalName = HttpBoundaryValidation.CanonicalizeDataName(
                         RouteKeys.Value(http, "signalName"),
                         "signalName",
                         HttpBoundaryValidation.ExtendedNameMaxLength,

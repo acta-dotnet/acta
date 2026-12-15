@@ -18,7 +18,7 @@ internal sealed class RaiseJobSignalHandler(
 
     public async Task<RaiseJobSignalResponse> HandleAsync(RaiseJobSignalCommand command, CancellationToken ct)
     {
-        var name = NameSyntax.Canonicalize(command.Name, "name", NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        var name = NameSyntax.CanonicalizeDataName(command.Name, "name", NameSyntax.ExtendedMaxLength, reserveSystem: true);
         var value = command.Value;
         if (value.Data.Length > _maxInlinePayloadBytes)
         {

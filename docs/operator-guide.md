@@ -1356,7 +1356,7 @@ execution outcome codes.
 
 Check the signal name and target identity:
 
-- A signal name is a name like any other: dotted kebab-case, trimmed and lowercased, so `Payment.Received` and `payment.received` are one signal. It is scoped to one job.
+- A signal name is a data name (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without leading or trailing `-` or `_`), trimmed and lowercased, so `Payment.Received_1` and `payment.received_1` are one signal. It is scoped to one job.
 - A terminal job rejects new signals.
 - A paused job records the signal but stays paused.
 - A raise that arrives after a bounded wait timed out releases nothing: it answers `Rejected` with the

@@ -33,7 +33,7 @@ internal static class TagFilterJson
                 string name;
                 try
                 {
-                    name = NameSyntax.Canonicalize(
+                    name = NameSyntax.CanonicalizeDataName(
                         filter.Name,
                         $"Tags[{i}].{nameof(TagFilter.Name)}",
                         TagLimits.MaxNameLength,

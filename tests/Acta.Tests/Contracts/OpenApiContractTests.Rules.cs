@@ -203,9 +203,9 @@ public sealed partial class OpenApiContractTests
         },
         new("UpsertScheduleRequest", "timeZoneId", HttpMethod.Put, SchedulePath, v => Upsert("\"timeZoneId\":{v}", v))
         {
-            Taken = ["\"UTC\"", "\"\""],
+            Taken = ["\"UTC\"", "\"Europe/Ljubljana\"", "\"America/New_York\"", "\"\""],
             Refused = [Text(129)],
-            ServerRefused = ["\"Nowhere/Land\""],
+            ServerRefused = ["\"Nowhere/Land\"", "\"Central European Standard Time\"", "\"localtime\""],
         },
         new("UpsertScheduleRequest", "maxOutstanding", HttpMethod.Put, SchedulePath, v => Upsert("\"maxOutstanding\":{v}", v))
         {

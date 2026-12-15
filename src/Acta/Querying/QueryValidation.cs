@@ -18,11 +18,11 @@ internal static class QueryValidation
         value is null ? null : Canonicalize(value, paramName, NameSyntax.DefaultMaxLength);
 
     /// <summary>
-    /// Validates an optional name filter under the extended length cap, such as a tenant or lane, and returns it folded
-    /// to lowercase, or null when it is blank.
+    /// Validates an optional data-name filter under the extended length cap, such as a tenant or lane, and returns it
+    /// folded to lowercase, or null when it is blank.
     /// </summary>
     public static string? ValidateExtendedName(string? value, string paramName) =>
-        string.IsNullOrWhiteSpace(value) ? null : Canonicalize(value, paramName, NameSyntax.ExtendedMaxLength);
+        string.IsNullOrWhiteSpace(value) ? null : CanonicalizeData(value, paramName, NameSyntax.ExtendedMaxLength);
 
     private static readonly SearchValues<char> FragmentChars = SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789-.");
 
@@ -118,6 +118,18 @@ internal static class QueryValidation
         try
         {
             return NameSyntax.Canonicalize(value, paramName, maxLength);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidQueryException(ex.Message);
+        }
+    }
+
+    private static string CanonicalizeData(string value, string paramName, int maxLength)
+    {
+        try
+        {
+            return NameSyntax.CanonicalizeDataName(value, paramName, maxLength);
         }
         catch (ArgumentException ex)
         {

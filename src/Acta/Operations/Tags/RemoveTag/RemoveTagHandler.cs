@@ -6,7 +6,7 @@ internal sealed class RemoveTagHandler(GetTagTargetHandler getTagTarget, IDbSess
     public async Task<RemoveTagResponse> HandleAsync(RemoveTagCommand command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command.Target, "target");
-        var name = NameSyntax.Canonicalize(command.Name, "name", TagLimits.MaxNameLength, reserveSystem: true);
+        var name = NameSyntax.CanonicalizeDataName(command.Name, "name", TagLimits.MaxNameLength, reserveSystem: true);
         var json = TagJson.Write([new TagInput(name)]);
         var target = await getTagTarget.HandleAsync(new GetTagTargetQuery(command.Target), ct);
         return target is null

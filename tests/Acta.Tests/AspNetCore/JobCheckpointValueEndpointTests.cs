@@ -48,7 +48,8 @@ public sealed class JobCheckpointValueEndpointTests
 
     [Theory]
     [InlineData("Counter")]
-    [InlineData("counter_total")]
+    [InlineData("counter:total")]
+    [InlineData("counter@eu")]
     [InlineData("a%2Fb")]
     [InlineData(null)]
     public async Task A_name_no_checkpoint_is_stored_under_answers_400(string? name)
@@ -110,6 +111,9 @@ public sealed class JobCheckpointValueEndpointTests
     [Theory]
     [InlineData("signal/approval")]
     [InlineData("variable/no-such-variable")]
+    [InlineData("variable/counter_total")]
+    [InlineData("variable/1042")]
+    [InlineData("variable/charge.1042")]
     public async Task A_listed_checkpoint_with_no_value_and_one_not_there_answer_204(string checkpoint)
     {
         var (app, client) = await TestDashboardHost.StartAsync(fakes: WithValues());

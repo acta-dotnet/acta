@@ -15,6 +15,10 @@ public sealed class LaneGeneratorTests
             "\"has space\"",
             "\"caf\\u00e9\"",
             "\"orders:42\"",
+            "\"-lead\"",
+            "\"_lead\"",
+            "\"trail-\"",
+            "\"trail_\"",
             "\"sys\"",
             "\"sys.reserved\"",
             $"\"{new string('l', 129)}\"",
@@ -40,24 +44,28 @@ public sealed class LaneGeneratorTests
         Assert.Single(result.Diagnostics, d => d.Id == "ACTA0105");
     }
 
-    [Fact]
-    public void Valid_lane_is_emitted_in_canonical_form()
+    [Theory]
+    [InlineData(" Orders.EU-42 ", "orders.eu-42")]
+    [InlineData("1042", "1042")]
+    [InlineData("charge.1042", "charge.1042")]
+    [InlineData("Customer_42", "customer_42")]
+    public void Valid_lane_is_emitted_in_canonical_form(string declared, string expected)
     {
         var result = ManifestGeneratorDiagnosticTests.RunGenerator(
-            """
+            $$"""
             using Acta;
             namespace GenTests;
 
             public static class Handler
             {
-                [Job("laned", Lane = " Orders.EU-42 ")]
+                [Job("laned", Lane = "{{declared}}")]
                 public static void Run() { }
             }
             """
         );
 
         Assert.DoesNotContain(result.Diagnostics, d => d.Id == "ACTA0105");
-        Assert.Contains("Lane = \"orders.eu-42\",", Assert.Single(result.GeneratedTrees).ToString());
+        Assert.Contains($"Lane = \"{expected}\",", Assert.Single(result.GeneratedTrees).ToString());
     }
 
     [Fact]

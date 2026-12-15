@@ -44,9 +44,9 @@ internal sealed class DurableNameAnalyzer : DiagnosticAnalyzer
                     Diagnostic.Create(
                         ManifestDiagnostics.InvalidDurableName,
                         argument.Value.Syntax.GetLocation(),
-                        $"The name {argument.Value.Syntax} can never be valid: {problem}. A name is dotted kebab, "
-                            + "[a-z][a-z0-9-]* segments joined by '.', so a per-item name puts a letter before the id "
-                            + "($\"apply-{id}\"), and the job would fail on this one at once."
+                        $"The name {argument.Value.Syntax} can never be valid: {problem}. Each dot-separated segment "
+                            + "matches `[a-z0-9][a-z0-9_-]*` without a trailing `-` or `_` (`sys` and `sys.` reserved), "
+                            + "so the job would fail on this one at once."
                     )
                 );
             }
@@ -68,7 +68,9 @@ internal sealed class DurableNameAnalyzer : DiagnosticAnalyzer
         }
 
         if (
-            name.FirstOrDefault(c => c != Hole && c != NumberHole && c is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '.'))
+            name.FirstOrDefault(c =>
+                c != Hole && c != NumberHole && c is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_' or '.')
+            )
                 is var bad
             && bad != default
         )
@@ -84,19 +86,14 @@ internal sealed class DurableNameAnalyzer : DiagnosticAnalyzer
                 return "it has an empty segment";
             }
 
-            if (segment[0] == NumberHole)
+            if (segment[0] is '-' or '_')
             {
-                return $"the segment '{shown}' starts with a number";
+                return $"the segment '{shown}' starts with '{segment[0]}'";
             }
 
-            if (segment[0] != Hole && segment[0] is not (>= 'a' and <= 'z'))
+            if (segment[segment.Length - 1] is '-' or '_')
             {
-                return $"the segment '{shown}' does not start with a letter";
-            }
-
-            if (segment[segment.Length - 1] == '-')
-            {
-                return $"the segment '{shown}' ends with '-'";
+                return $"the segment '{shown}' ends with '{segment[segment.Length - 1]}'";
             }
         }
 

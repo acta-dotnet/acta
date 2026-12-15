@@ -48,7 +48,7 @@ internal static class RouteKeys
     /// other code, the scheduler's firing record and unspecified included, is malformed input, since no value is served
     /// under it.
     /// </summary>
-    public static CheckpointKind CheckpointKind(string code)
+    public static global::Acta.CheckpointKind CheckpointKind(string code)
     {
         try
         {
@@ -56,11 +56,11 @@ internal static class RouteKeys
                 CheckpointKindExtensions.FromCode(code)
                 is var kind
                     and (
-                        CheckpointKind.Variable
-                        or CheckpointKind.Signal
-                        or CheckpointKind.Timer
-                        or CheckpointKind.Progress
-                        or CheckpointKind.Child
+                        global::Acta.CheckpointKind.Variable
+                        or global::Acta.CheckpointKind.Signal
+                        or global::Acta.CheckpointKind.Timer
+                        or global::Acta.CheckpointKind.Progress
+                        or global::Acta.CheckpointKind.Child
                     )
             )
             {
@@ -76,12 +76,12 @@ internal static class RouteKeys
     }
 
     /// <summary>
-    /// A checkpoint's name as it is stored, read as given: 1 to 128 lowercase letters, digits, dots, and hyphens, which
-    /// holds a child's sys.child name as well as a handler's names. Any other name is malformed input.
+    /// A checkpoint's name as it is stored, read as given: 1 to 128 lowercase letters, digits, dots, hyphens, and
+    /// underscores, which holds a child's sys.child name as well as a handler's names. Any other name is malformed input.
     /// </summary>
     public static string CheckpointName(string name) =>
         name.Length is > 0 and <= HttpBoundaryValidation.ExtendedNameMaxLength
-        && name.All(c => c is '-' or '.' or (>= '0' and <= '9') or (>= 'a' and <= 'z'))
+        && name.All(c => c is '-' or '_' or '.' or (>= '0' and <= '9') or (>= 'a' and <= 'z'))
             ? name
             : throw new MalformedRouteKeyException("checkpointName is not a valid checkpoint name.");
 }

@@ -74,3 +74,63 @@ public class NameSyntaxReservedSystemNameTests
         Assert.Equal("sys.retention", NameSyntax.Canonicalize("Sys.Retention", "name"));
     }
 }
+
+/// <summary>
+/// Data and durable names relax segment start and interior underscores: <c>[a-z0-9][a-z0-9_-]*</c> segments without
+/// a trailing <c>-</c> or <c>_</c>, joined by <c>.</c>.
+/// </summary>
+public sealed class NameSyntaxDataNameTests
+{
+    [Theory]
+    [InlineData("charge.1042", "charge.1042")]
+    [InlineData("1042", "1042")]
+    [InlineData("step.4f2a9c00", "step.4f2a9c00")]
+    [InlineData("item.0", "item.0")]
+    [InlineData("0", "0")]
+    [InlineData("audit.job_019a4f3b", "audit.job_019a4f3b")]
+    [InlineData(" Customer_42 ", "customer_42")]
+    [InlineData("A_B.1_2", "a_b.1_2")]
+    public void Data_and_durable_names_accept_digits_and_interior_underscores(string value, string expected)
+    {
+        Assert.Equal(expected, NameSyntax.CanonicalizeDataName(value, "name"));
+        Assert.Equal(expected, NameSyntax.CanonicalizeDataName(value, "name", reserveSystem: true));
+        Assert.Equal(expected, NameSyntax.CanonicalizeDurable(value, "name"));
+        Assert.True(NameSyntax.IsStoredName(expected));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("_customer")]
+    [InlineData("customer_")]
+    [InlineData("-customer")]
+    [InlineData("customer-")]
+    [InlineData("a._b")]
+    [InlineData("a.b_")]
+    [InlineData("a..b")]
+    [InlineData(".a")]
+    [InlineData("a.")]
+    [InlineData("a/b")]
+    [InlineData("a@b")]
+    [InlineData("bad space")]
+    [InlineData("caf\u00e9")]
+    public void Data_and_durable_names_reject_invalid_shapes(string value)
+    {
+        Assert.Throws<ArgumentException>(() => NameSyntax.CanonicalizeDataName(value, "name"));
+        Assert.Throws<InvalidDurableNameException>(() => NameSyntax.CanonicalizeDurable(value, "name"));
+        Assert.False(NameSyntax.IsStoredName(value));
+    }
+
+    [Fact]
+    public void Data_and_durable_names_enforce_reserved_sys_and_length_limits()
+    {
+        Assert.Throws<ArgumentException>(() => NameSyntax.CanonicalizeDataName("sys", "name", reserveSystem: true));
+        Assert.Throws<ArgumentException>(() => NameSyntax.CanonicalizeDataName("SYS.foo", "name", reserveSystem: true));
+        Assert.Throws<InvalidDurableNameException>(() => NameSyntax.CanonicalizeDurable("sys", "name"));
+        Assert.Throws<InvalidDurableNameException>(() => NameSyntax.CanonicalizeDurable("SYS.foo", "name"));
+        Assert.Equal("sys.foo", NameSyntax.CanonicalizeDataName("sys.foo", "name", reserveSystem: false));
+        Assert.True(NameSyntax.IsStoredName("sys.foo"));
+        Assert.False(NameSyntax.IsStoredName("Customer_42"));
+        Assert.Throws<InvalidDurableNameException>(() => NameSyntax.CanonicalizeDurable(new string('a', 129), "name"));
+    }
+}

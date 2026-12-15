@@ -3,14 +3,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateSignalName, validateSignalPayload } from './signalDrawerState.ts';
 
-test('validateSignalName accepts lowercase kebab names', () => {
+test('validateSignalName accepts letters, digits, hyphens, and interior underscores', () => {
   assert.equal(validateSignalName('payment-received'), null);
   assert.equal(validateSignalName('a'), null);
   assert.equal(validateSignalName('a1-b2'), null);
+  assert.equal(validateSignalName('payment_received'), null);
+  assert.equal(validateSignalName('charge.1042'), null);
+  assert.equal(validateSignalName('1042'), null);
 });
 
-test('validateSignalName rejects underscores', () => {
-  assert.ok(validateSignalName('payment_received'));
+test('validateSignalName rejects leading or trailing hyphens and underscores', () => {
+  assert.ok(validateSignalName('_payment'));
+  assert.ok(validateSignalName('payment_'));
+  assert.ok(validateSignalName('-payment'));
+  assert.ok(validateSignalName('abc-'));
 });
 
 test('validateSignalName folds case and accepts dotted names, as the server does', () => {

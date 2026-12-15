@@ -8,7 +8,7 @@ internal sealed class UpdateTenantHandler(IDbSession session)
 {
     public async Task<UpdateTenantResponse> HandleAsync(UpdateTenantCommand command, CancellationToken ct)
     {
-        var name = NameSyntax.Canonicalize(command.TenantName, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        var name = NameSyntax.CanonicalizeDataName(command.TenantName, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true);
         CatalogValidation.ValidateTenant(command.DisplayName, command.Description);
 
         return await session.ExecuteOneAsync(

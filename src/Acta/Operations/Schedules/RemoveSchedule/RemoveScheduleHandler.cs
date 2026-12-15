@@ -20,7 +20,7 @@ internal sealed class RemoveScheduleHandler(IDbSession session)
             NameSyntax.ExtendedMaxLength,
             reserveSystem: true
         );
-        var scheduleName = NameSyntax.Canonicalize(
+        var scheduleName = NameSyntax.CanonicalizeDataName(
             command.Schedule.ScheduleName,
             nameof(command.Schedule.ScheduleName),
             NameSyntax.ExtendedMaxLength,

@@ -30,7 +30,7 @@ see [architecture decisions](./architecture-decisions.md).
 | **Firing** | One admitted occurrence of a `[Schedule]`, or the occurrences of several schedules due at once coalesced into one, with an envelope naming the contributors: on a permanent job the `sys.firing` checkpoint, on a per-occurrence definition a fresh root. 1:1 with an execution in steady state; the misfire policy decides what happens to occurrences nobody admitted in time. |
 | **Namespace** | The service-owned execution boundary. A worker claims only jobs in its own namespace, and only its recovery pass reclaims their expired leases. One `AddWorker(...)` owns one namespace; a process can host several. A project declares its namespace once, with `[assembly: JobNamespace(...)]`, and a class may declare its own, `[JobNamespace(...)]`, so one project can hold several namespaces. The name is permanent: jobs, schedules and keys are stored under it and there is no rename, so name it for the work the service owns, never for an environment or a version. |
 | **Lane** | An ordered sequence of jobs within a namespace, named at enqueue or on the definition. A lane runs one job at a time, in enqueue order, and the jobs behind its head wait as `Blocked`. See [Lanes](#lanes). |
-| **Tenant** | Optional, validated scope naming the customer / business entity a job is *about*. Registered in the Acta-owned `tenants` catalog by a `TenantName`, a dotted kebab-case name such as `acme-corp` (fold or prefix an external id that is not one) and resolved to `jobs.tenant_id` at enqueue. Audit / query / runtime scope only, not an ownership, claim, or scheduling boundary. |
+| **Tenant** | Optional, validated scope naming the customer / business entity a job is *about*. Registered in the Acta-owned `tenants` catalog by a `TenantName`, a data name (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without trailing `-` or `_`) such as `acme-corp` or `customer_42` and resolved to `jobs.tenant_id` at enqueue. Audit / query / runtime scope only, not an ownership, claim, or scheduling boundary. |
 | **Provider** | The durable SQL backend. SQL Server and Postgres are the distributed providers; SQLite is the embedded single-node provider used by how-tos, demos, tests, and local exploration. |
 
 ### One durable work unit
@@ -1222,7 +1222,7 @@ Renaming migrates nothing: a renamed step runs again, a renamed signal or timer 
 - Introduce a new name only for new work, gated (for example on a `ContractVersion` field) so old jobs do not perform it.
 - Bridge a renamed variable by reading the new name, then the old, and writing the new; never do this for steps.
 - Drain the jobs waiting on a signal or timer before renaming it.
-- Build a name from a ref with `.Value` behind a letter, `$"audit.j{ctx.JobRef.Value:N}"`: a name never holds a ref's text, since the name rule refuses `_` and `@`. Build a lock key, an idempotency key, or an `IdempotencyKeyFor` discriminator from `ctx.JobRef.Bare`. On a named ledger `ctx.JobRef` prints the job's address, which naming the ledger changes, so a job already in flight would replay under other keys.
+- Build a name from a ref with `ctx.JobRef.Bare` or `ctx.JobRef.Value`: never format `ctx.JobRef` directly on a named ledger, because the `@` in `job_...@eu` is refused (and a name/key built from the address changes if the ledger is named later). Build a lock key, an idempotency key, or an `IdempotencyKeyFor` discriminator from `ctx.JobRef.Bare`.
 
 ### What a deploy checks
 

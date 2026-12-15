@@ -162,12 +162,9 @@ public static class ShippingHandlers
 `dotnet run`, then `curl -X POST http://localhost:<port>/orders/1042` on the port it printed: the app prints
 `Shipping order 1042` and the dashboard lists the job. Rules this sample carries:
 
-- `[Job("ship-order")]` is required and a name: dotted kebab-case, `[a-z][a-z0-9-]*` segments joined by `.`
-  (`billing.send-invoice`), no underscores, no trailing dash, at most 128 chars. The bare `sys` and the `sys.` prefix are reserved for Acta's own jobs. The name is
-  the durable operator-facing contract in SQL, the dashboard, the CLI, and alerts. The names you give steps, variables,
-  signals, timers and children follow the same rule after folding to lowercase, so a per-item name puts a letter
-  before the id: `apply-{orderId}` or `apply.o{orderId}`, never `apply/{orderId}`, and never `apply.{orderId}` when
-  the id can start with a digit. An invalid one fails the job at once, since no retry can fix it, and the build
+- `[Job("ship-order")]` is required and a strict catalog name: dotted kebab-case, `[a-z][a-z0-9-]*` segments joined by `.`
+  (`billing.send-invoice`), no underscores, no trailing dash, at most 128 chars (same strict rule for `[JobNamespace]`, payload formats, `RateName`, `Calendar`, `Availability`, `AlertChannelName`, and ledger names). The bare `sys` and the `sys.` prefix are reserved for Acta's own names. `[Job]` names are
+  the durable operator-facing contract in SQL, the dashboard, the CLI, and alerts. By contrast, handler durable names (steps, variables, signals, timers, children) and runtime data names (lanes, tenants, schedules, tags) allow digit-leading segments and interior underscores (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, no leading/trailing `-` or `_`, trimmed and lowercased ASCII, max 128 chars, `sys`/`sys.` reserved, no `/` or `@`): `charge.1042`, `1042`, `customer_42`, and `$"apply.{orderId}"` are all valid. An invalid one fails the job at once, since no retry can fix it, and the build
   refuses one it can already see is broken (ACTA0152). A raised signal value or a stored step result the code can no
   longer read fails the job at once too, naming the signal or step and the type.
 - An attempt is cut off at its `ExecutionTimeout`, 5 minutes unless `[Job("import-catalog", ExecutionTimeout = "2h")]` says otherwise,
@@ -403,7 +400,7 @@ would record success with the refusal in it, and a restart would never send agai
 | `Task.WhenAll` over several `CallChildAsync` calls | `EnqueueChildAsync` each, then one `await ctx.WaitChildrenAsync([email, sms])` | the group wait wakes the parent only when the child it waits on lands, where `Task.WhenAll` wakes it on every landing, and a timeout on it is one deadline for every child |
 | `==` between a bare ref (outbox staging, JSON payload) and an addressed ref | `a == b` works directly; inspect `.Ledger` / `.Bare` when ledger identity matters | `JobRef`, `AlertRef`, and `WorkerRef` compare by `Value` (UUID) alone |
 | storing or sending a ref as text (a column of your own, a message, a string variable) | `jobRef.Bare`, or `jobRef.Value` | text keeps the address (`job_...@eu`), and every other ledger refuses it |
-| `ctx.JobRef` as text in a name or a key (`$"lock-{ctx.JobRef}"`) | `ctx.JobRef.Value` behind a letter in a step, variable, signal, timer or child name (`$"audit.j{ctx.JobRef.Value:N}"`), `ctx.JobRef.Bare` in a lock or idempotency key | the name rule refuses `_` and `@`, and a key built from the address changes when the ledger is named, so a job in flight would replay under other keys |
+| `ctx.JobRef` as text in a name or a key (`$"lock-{ctx.JobRef}"`) | `ctx.JobRef.Bare` or `ctx.JobRef.Value:N` (`$"audit.{ctx.JobRef.Value:N}"`) | `@` on a named ledger's address is refused in names, and a key built from the address changes if the ledger is named later |
 | `DateTime.Now` | `DateTime.UtcNow`, or a value from the input | the ledger is UTC throughout |
 
 ## Waiting for an outside event
@@ -548,7 +545,7 @@ a screen that tells a hold from a queue reads the head: the lane's one unfinishe
 is order, not a condition: the next job runs after a failed or cancelled head too, so a job that may
 only follow a success checks for it in its first step. Rows
 staged in sequence through the outbox with a lane reach it in staging order, a rejected row keeping its place. An
-enqueue lane overrides the definition's. A lane is a name: ASCII dotted kebab-case up to 128 characters,
+enqueue lane overrides the definition's. A lane is a data name (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without leading or trailing `-` or `_`, up to 128 characters,
 lowercased on input. Rules that bite: never enqueue a child into the lane of an unfinished ancestor (refused
 at enqueue), never put a lane on a scheduled definition (refused), give waits across lanes a timeout,
 and restart of a finished laned job runs that job again, right after the lane's current head.
@@ -673,12 +670,12 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   searchable labels.
 - A permanent job keeps its step results, variables and signals from one fire to the next: a step
   that succeeded on Monday returns Monday's result on Tuesday, and Monday's signal answers Tuesday's
-  wait. Put the period in the step or signal name (`$"invoice-{period}"`), or call `ctx.ResetStateAsync` as the handler's last action so the next fire
+  wait. Put the period in the step or signal name (`$"invoice.{period}"`), or call `ctx.ResetStateAsync` as the handler's last action so the next fire
   starts clean. Never at the top: a reset there also runs on every retry and replay of the same fire,
   erasing its own progress, so succeeded steps run again and an at-most-once body can run twice. The reset clears
   variables too, so a watermark carried across fires is written after it, as the last line. A fire that fails for
   good never reaches its reset and leaves its steps to the next one, so name a fire's steps by the fire:
-  `$"plan.f{ctx.FiringId:N}"`, since a GUID's hex can start with a digit and a name segment cannot.
+  `$"plan.{ctx.FiringId:N}"`.
 - Children a permanent job starts stay until it has finished and is due, which an Idle one never is, since
   retention deletes a child only once its parent has finished and is due. For per-occurrence fan-out, declare the definition
   `ScheduledDelivery = ScheduledDelivery.PerOccurrence`: each occurrence is then a root job of its

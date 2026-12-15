@@ -772,9 +772,9 @@ public class ManifestGeneratorDiagnosticTests
         var warning = Assert.Single(Of(result, "ACTA0108"));
         Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
         Assert.Equal(
-            $"`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `{interval}`, {count} times a year, and every firing writes "
-                + "events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which events to keep, "
-                + "for example `EventRecording = EventRecording.Failures`.",
+            $"`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `{interval}`, {count} times a year, and every firing makes a new "
+                + "job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, "
+                + "for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`.",
             warning.GetMessage()
         );
         AssertEmitted(result, "sync");
@@ -1556,24 +1556,55 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Single(Of(result, "ACTA0121"));
     }
 
-    [Fact]
-    public void Non_kebab_schedule_name_errors_ACTA0121()
+    [Theory]
+    [InlineData("Every Morning")]
+    [InlineData("Sched_1042")]
+    [InlineData("_sched")]
+    [InlineData("sched_")]
+    [InlineData("-sched")]
+    [InlineData("sched-")]
+    public void Non_kebab_schedule_name_errors_ACTA0121(string scheduleName)
     {
         var result = RunGenerator(
-            """
+            $$"""
             using Acta;
             namespace GenTests;
 
             public static class Handler
             {
                 [Job("bad-schedule-name")]
-                [Schedule("Every Morning", "0 0 * * *")]
+                [Schedule("{{scheduleName}}", "0 0 * * *")]
                 public static void Run() { }
             }
             """
         );
 
         Assert.Single(Of(result, "ACTA0121"));
+    }
+
+    [Theory]
+    [InlineData("1042")]
+    [InlineData("charge.1042")]
+    [InlineData("item.0")]
+    [InlineData("audit.job_019a4f3b")]
+    [InlineData("sched_1042")]
+    public void Relaxed_data_name_schedule_name_is_valid(string scheduleName)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Acta;
+            namespace GenTests;
+
+            public static class Handler
+            {
+                [Job("good-schedule-name")]
+                [Schedule("{{scheduleName}}", "0 0 * * *")]
+                public static void Run() { }
+            }
+            """
+        );
+
+        Assert.Empty(Of(result, "ACTA0121"));
     }
 
     [Fact]
@@ -1669,7 +1700,7 @@ public class ManifestGeneratorDiagnosticTests
     public void Max_outstanding_above_one_on_a_permanent_definition_errors_ACTA0125(string delivery)
     {
         var result = RunGenerator(
-            $$"""
+            """
             using Acta;
             namespace GenTests;
 

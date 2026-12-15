@@ -3452,7 +3452,7 @@
   - A value-type variable reads back as stored
   - An unset variable and a lookup that matches no job both answer default, null for a reference type and 0 for an int
   - Each job answers its own variable, never another job's variable of the same name
-  - A name under sys. or not dotted kebab is refused as the handler's own read refuses it, whether or not a job matches
+  - A name under sys. or breaking the data-name rule is refused as the handler's own read refuses it, whether or not a job matches
 
 ### Job variables round-trip through the context API with versioning and validation
 - **Contract:** The variable context API persists set/get/get-or-set/delete/exists with last-writer-wins versioning, idempotent delete, format fidelity and payload validation.

@@ -86,7 +86,7 @@ public sealed class JobEnqueueOptionsBuilder
     /// </summary>
     public JobEnqueueOptionsBuilder Lane(string lane)
     {
-        _lane = NameSyntax.Canonicalize(lane, nameof(lane), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        _lane = NameSyntax.CanonicalizeDataName(lane, nameof(lane), NameSyntax.ExtendedMaxLength, reserveSystem: true);
         return this;
     }
 
@@ -143,7 +143,7 @@ public sealed class JobEnqueueOptionsBuilder
     /// </summary>
     public JobEnqueueOptionsBuilder TenantName(string tenantName, bool overrideParent = false)
     {
-        tenantName = NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        tenantName = NameSyntax.CanonicalizeDataName(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
         _tenantName = tenantName;
         _overrideParentTenant = overrideParent;
         return this;
@@ -155,7 +155,7 @@ public sealed class JobEnqueueOptionsBuilder
     /// </summary>
     public JobEnqueueOptionsBuilder Tag(string name, string? value = null)
     {
-        name = NameSyntax.Canonicalize(name, nameof(name), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        name = NameSyntax.CanonicalizeDataName(name, nameof(name), NameSyntax.ExtendedMaxLength, reserveSystem: true);
         if (value is { } tagValue)
         {
             TextLimits.ValidateDisplayValue(tagValue, nameof(value), NameSyntax.ExtendedMaxLength);

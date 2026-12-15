@@ -12,7 +12,7 @@ internal static class ScheduleControl
         return (
             NameSyntax.Canonicalize(schedule.JobNamespace, nameof(schedule.JobNamespace)),
             NameSyntax.Canonicalize(schedule.JobName, nameof(schedule.JobName), NameSyntax.ExtendedMaxLength),
-            NameSyntax.Canonicalize(schedule.ScheduleName, nameof(schedule.ScheduleName), maxLength: NameSyntax.ExtendedMaxLength)
+            NameSyntax.CanonicalizeDataName(schedule.ScheduleName, nameof(schedule.ScheduleName), maxLength: NameSyntax.ExtendedMaxLength)
         );
     }
 

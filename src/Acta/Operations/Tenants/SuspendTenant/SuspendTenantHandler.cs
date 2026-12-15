@@ -5,7 +5,7 @@ internal sealed class SuspendTenantHandler(IDbSession session)
 {
     public async Task<SuspendTenantResponse> HandleAsync(SuspendTenantCommand command, CancellationToken ct)
     {
-        var name = NameSyntax.Canonicalize(command.TenantName, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        var name = NameSyntax.CanonicalizeDataName(command.TenantName, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true);
 
         return await session.ExecuteOneAsync(
             new StoreCommand("SuspendTenant"),

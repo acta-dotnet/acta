@@ -9,7 +9,7 @@ internal sealed class RegisterTenantHandler(IDbSession session)
 {
     public async Task<RegisterTenantResponse> HandleAsync(RegisterTenantCommand command, CancellationToken ct)
     {
-        var name = NameSyntax.Canonicalize(command.TenantName, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        var name = NameSyntax.CanonicalizeDataName(command.TenantName, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true);
         CatalogValidation.ValidateTenant(command.DisplayName, command.Description);
 
         return await RegisterAsync(name, command, ct)

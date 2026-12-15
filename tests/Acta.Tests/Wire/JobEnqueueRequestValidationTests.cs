@@ -38,6 +38,26 @@ public sealed class JobEnqueueRequestValidationTests
     }
 
     [Fact]
+    public void NormalizeAndValidate_accepts_relaxed_tenant_lane_and_tag_names()
+    {
+        var request = new EnqueueJobRequest(
+            Ns,
+            Name,
+            Tags: [new TagInput("Charge.1042", "ok"), new TagInput("Audit.Job_019a4f", "1")],
+            TenantName: " Customer_42 "
+        )
+        {
+            Lane = "1042",
+        };
+
+        var normalized = JobEnqueueRequestValidation.NormalizeAndValidate(request, nameof(request));
+
+        Assert.Equal("customer_42", normalized.TenantName);
+        Assert.Equal("1042", normalized.Lane);
+        Assert.Equal(["charge.1042", "audit.job_019a4f"], normalized.Tags!.Select(t => t.Name));
+    }
+
+    [Fact]
     public void Only_the_idempotency_key_reserves_the_sys_prefix()
     {
         var request = new EnqueueJobRequest(Ns, Name, ConcurrencyKey: "sys.mutex", CorrelationKey: "sys.trace");
@@ -67,12 +87,15 @@ public sealed class JobEnqueueRequestValidationTests
             new EnqueueJobRequest(Ns, Name, IdempotencyKey: "nul\0inside"),
             new EnqueueJobRequest(Ns, Name, CorrelationKey: "half-\ud83d"),
             new EnqueueJobRequest(Ns, Name, ConcurrencyKey: "\ude00-half"),
-            new EnqueueJobRequest(Ns, Name, TenantName: "tenant_a"),
+            new EnqueueJobRequest(Ns, Name, TenantName: "_tenant"),
+            new EnqueueJobRequest(Ns, Name, TenantName: "tenant_"),
             new EnqueueJobRequest(Ns, Name) { Lane = "order:42" },
+            new EnqueueJobRequest(Ns, Name) { Lane = "order_" },
             new EnqueueJobRequest(Ns, Name, ConcurrencyKey: new string('x', NameSyntax.ExtendedMaxLength + 1)),
             new EnqueueJobRequest(Ns, Name, TenantName: " "),
             new EnqueueJobRequest(Ns, Name, CorrelationKey: new string('c', NameSyntax.DefaultMaxLength + 1)),
             new EnqueueJobRequest(Ns, Name, Tags: [new TagInput("bad tag", null)]),
+            new EnqueueJobRequest(Ns, Name, Tags: [new TagInput("env_", null)]),
             new EnqueueJobRequest(Ns, Name, Tags: [new TagInput("Sys.Prod", "blue")]),
             new EnqueueJobRequest(Ns, Name, Tags: [new TagInput("ok", new string('v', NameSyntax.ExtendedMaxLength + 1))]),
             new EnqueueJobRequest(Ns, Name, Tags: [null!]),

@@ -35,11 +35,11 @@ internal sealed class GetJobCheckpointValueHandler(GetJobIdHandler getJobId, IDb
         );
     }
 
-    // What a checkpoint is stored under: 1 to 128 lowercase letters, digits, dots, and hyphens, a child's sys.child name
-    // included.
+    // What a checkpoint is stored under: 1 to 128 lowercase letters, digits, dots, hyphens, and underscores, a child's
+    // sys.child name included.
     private static bool IsStorable(string name) =>
         name.Length is > 0 and <= NameSyntax.ExtendedMaxLength
-        && name.All(c => c is '-' or '.' or (>= '0' and <= '9') or (>= 'a' and <= 'z'));
+        && name.All(c => c is '-' or '_' or '.' or (>= '0' and <= '9') or (>= 'a' and <= 'z'));
 }
 
 /// <summary>

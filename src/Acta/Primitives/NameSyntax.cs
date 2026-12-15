@@ -29,36 +29,47 @@ internal static class NameSyntax
         value is not null && value.StartsWith(SystemPrefix, StringComparison.Ordinal);
 
     /// <summary>
-    /// Returns the stored form of a name: <paramref name="value"/> trimmed and lowercased. Throws
-    /// <see cref="ArgumentNullException"/> when it is null, and <see cref="ArgumentException"/> unless the result is a
-    /// dotted kebab name of at most <paramref name="maxLength"/> characters. With <paramref name="reserveSystem"/>, as
-    /// every registration of a caller's name sets it, the bare <c>sys</c> and any name under <c>sys.</c> are rejected
-    /// too; lookups leave it off so they still resolve the seeded <c>sys</c> namespace and the system jobs.
+    /// Returns the stored form of a strict dotted-kebab name (namespaces, jobs, formats, calendars, rate meters, and
+    /// alert channels): trimmed and lowercased, segments matching <c>[a-z][a-z0-9-]*</c> without trailing hyphens.
     /// </summary>
     public static string Canonicalize(string value, string paramName, int maxLength = DefaultMaxLength, bool reserveSystem = false)
     {
         ArgumentNullException.ThrowIfNull(value, paramName);
         var canonical = value.Trim().ToLowerInvariant();
-        return Problem(value, canonical, maxLength, reserveSystem) is { } problem
+        return Problem(value, canonical, maxLength, reserveSystem, strict: true) is { } problem
             ? throw new ArgumentException(problem, paramName)
             : canonical;
     }
 
     /// <summary>
-    /// <see cref="Canonicalize"/> for a name a handler records (a step, variable, signal, timer, or child): a name that
-    /// breaks the rule throws <see cref="InvalidDurableNameException"/>, which fails the job at once.
+    /// Returns the stored form of a runtime data name (lanes, tenants, schedules, tags, and external signal/state reads):
+    /// trimmed and lowercased, segments matching <c>[a-z0-9][a-z0-9_-]*</c> without a trailing <c>-</c> or <c>_</c>.
+    /// </summary>
+    public static string CanonicalizeDataName(string value, string paramName, int maxLength = ExtendedMaxLength, bool reserveSystem = false)
+    {
+        ArgumentNullException.ThrowIfNull(value, paramName);
+        var canonical = value.Trim().ToLowerInvariant();
+        return Problem(value, canonical, maxLength, reserveSystem, strict: false) is { } problem
+            ? throw new ArgumentException(problem, paramName)
+            : canonical;
+    }
+
+    /// <summary>
+    /// <see cref="CanonicalizeDataName"/> for a name a handler records (a step, variable, signal, timer, or child): a
+    /// name that breaks the rule throws <see cref="InvalidDurableNameException"/>, which fails the job at once.
     /// </summary>
     internal static string CanonicalizeDurable(string value, string paramName)
     {
         ArgumentNullException.ThrowIfNull(value, paramName);
         var canonical = value.Trim().ToLowerInvariant();
-        return Problem(value, canonical, ExtendedMaxLength, reserveSystem: true) is { } problem
+        return Problem(value, canonical, ExtendedMaxLength, reserveSystem: true, strict: false) is { } problem
             ? throw new InvalidDurableNameException(problem, paramName)
             : canonical;
     }
 
     /// <summary>Whether <paramref name="value"/> is already in the stored form of a name a handler records.</summary>
-    internal static bool IsStoredName(string value) => Problem(value, value, ExtendedMaxLength, reserveSystem: false) is null;
+    internal static bool IsStoredName(string value) =>
+        Problem(value, value, ExtendedMaxLength, reserveSystem: false, strict: false) is null;
 
     private static readonly System.Buffers.SearchValues<char> s_ledgerNameChars = System.Buffers.SearchValues.Create(
         "abcdefghijklmnopqrstuvwxyz0123456789-"
@@ -77,24 +88,29 @@ internal static class NameSyntax
         && value[^1] != '-'
         && !value.AsSpan().ContainsAnyExcept(s_ledgerNameChars);
 
-    private static string? Problem(string value, string canonical, int maxLength, bool reserveSystem) =>
+    private static string? Problem(string value, string canonical, int maxLength, bool reserveSystem, bool strict) =>
         canonical.Length == 0 ? "Identifier must not be empty."
         : canonical.Length > maxLength ? $"Identifier must not exceed {maxLength} characters (got {canonical.Length})."
-        : !IsDottedKebab(canonical) ? $"Identifier '{value}' is not kebab-case or dotted-kebab (each segment must match `[a-z][a-z0-9-]*`)."
+        : !IsDotted(canonical, strict)
+            ? (
+                strict
+                    ? $"Identifier '{value}' is not kebab-case or dotted-kebab (each segment must match `[a-z][a-z0-9-]*`)."
+                    : $"Identifier '{value}' is not a valid name (each segment must match `[a-z0-9][a-z0-9_-]*` without a trailing `-` or `_`)."
+            )
         : reserveSystem && canonical == ReservedSystemName
             ? $"Identifier '{value}' is reserved for system-internal names (the bare name '{ReservedSystemName}' and the '{SystemPrefix}' prefix are both reserved)."
         : reserveSystem && StartsWithSystemPrefix(canonical)
             ? $"Identifier '{value}' uses the reserved system prefix '{SystemPrefix}': reserved for system-internal names."
         : null;
 
-    private static bool IsDottedKebab(string value)
+    private static bool IsDotted(string value, bool strict)
     {
         var start = 0;
         while (true)
         {
             var dot = value.IndexOf('.', start);
             var end = dot < 0 ? value.Length : dot;
-            if (!IsKebab(value.AsSpan(start, end - start)))
+            if (!IsSegment(value.AsSpan(start, end - start), strict))
             {
                 return false;
             }
@@ -108,16 +124,28 @@ internal static class NameSyntax
         }
     }
 
-    private static bool IsKebab(ReadOnlySpan<char> segment)
+    private static bool IsSegment(ReadOnlySpan<char> segment, bool strict)
     {
-        if (segment.Length == 0 || segment[0] is < 'a' or > 'z' || segment[^1] == '-')
+        if (segment.Length == 0)
+        {
+            return false;
+        }
+
+        if (strict)
+        {
+            if (segment[0] is < 'a' or > 'z' || segment[^1] == '-')
+            {
+                return false;
+            }
+        }
+        else if (segment[0] is not ((>= 'a' and <= 'z') or (>= '0' and <= '9')) || segment[^1] is '-' or '_')
         {
             return false;
         }
 
         foreach (var c in segment[1..])
         {
-            if (c is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
+            if (c is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') && (strict || c != '_'))
             {
                 return false;
             }

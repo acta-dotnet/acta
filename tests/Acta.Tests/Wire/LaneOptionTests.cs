@@ -3,13 +3,43 @@ using Xunit;
 namespace Acta.Tests.Wire;
 
 /// <summary>
-/// A lane is a name at every entry point: trimmed, lowercased, dotted kebab of 1 to 128 characters, and
-/// never the reserved <c>sys</c> or under <c>sys.</c>. A caller with an external id folds it into that shape.
+/// A lane is a data name at every entry point: trimmed, lowercased, dot-separated <c>[a-z0-9][a-z0-9_-]*</c> segments
+/// without trailing <c>-</c> or <c>_</c>, 1 to 128 characters, and never the reserved <c>sys</c> or under <c>sys.</c>.
 /// </summary>
 public sealed class LaneOptionTests
 {
     public static TheoryData<string> InvalidLanes =>
-        ["", "   ", "has space", "caf\u00e9", "order:42", "order_42", "42", "sys", "sys.reserved", "SYS.Reserved", new string('l', 129)];
+        [
+            "",
+            "   ",
+            "has space",
+            "caf\u00e9",
+            "order:42",
+            "_order",
+            "order_",
+            "-order",
+            "order-",
+            "orders._42",
+            "sys",
+            "sys.reserved",
+            "SYS.Reserved",
+            new string('l', 129),
+        ];
+
+    [Theory]
+    [InlineData("  Customer_42 ", "customer_42")]
+    [InlineData("1042", "1042")]
+    [InlineData("charge.1042", "charge.1042")]
+    [InlineData("item.0", "item.0")]
+    [InlineData("audit.job_019a4f", "audit.job_019a4f")]
+    public void Builders_and_validation_accept_relaxed_data_name_lanes(string lane, string expected)
+    {
+        Assert.Equal(expected, new JobEnqueueOptionsBuilder().Lane(lane).Build().Lane);
+        Assert.Equal(expected, JobRequestBuilder.Create("billing", "send-invoice").Lane(lane).Build().Lane);
+        var request = new EnqueueJobRequest("billing", "send-invoice", Lane: lane);
+        Assert.Equal(expected, JobEnqueueRequestValidation.NormalizeAndValidate(request, nameof(request)).Lane);
+        Assert.Equal(expected, JobEnqueue.Prepare(request, nameof(request), int.MaxValue).Row.Lane);
+    }
 
     [Theory]
     [InlineData(typeof(JobEnqueueOptionsBuilder))]

@@ -11,8 +11,8 @@ internal static class DurableNameTemplate
     public const char Hole = '\u0001';
 
     /// <summary>
-    /// Stands for a hole of an integral type with no format or alignment, whose text starts with a digit or '-' and so can
-    /// never start a segment.
+    /// Stands for a hole of an integral type with no format or alignment, whose text starts with a digit or <c>-</c>.
+    /// Non-negative values start with a digit and pass relaxed durable name segments; negative values fail at run time.
     /// </summary>
     public const char NumberHole = '\u0002';
 

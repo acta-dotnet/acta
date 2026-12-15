@@ -1297,7 +1297,7 @@
             "description": "Only jobs admitted under this tenant name.",
             "schema": {
               "maxLength": 128,
-              "pattern": "^$|^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+              "pattern": "^$|^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
               "type": "string"
             }
           },
@@ -1307,7 +1307,7 @@
             "description": "Only jobs in this lane.",
             "schema": {
               "maxLength": 128,
-              "pattern": "^$|^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+              "pattern": "^$|^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
               "type": "string"
             }
           },
@@ -5951,7 +5951,7 @@
             "required": true,
             "schema": {
               "maxLength": 128,
-              "pattern": "^[-.0-9a-z]{1,128}$",
+              "pattern": "^[-_.0-9a-z]{1,128}$",
               "type": "string"
             },
             "examples": {
@@ -7555,7 +7555,7 @@
             "description": "Only schedules bound to this tenant name.",
             "schema": {
               "maxLength": 128,
-              "pattern": "^$|^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+              "pattern": "^$|^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
               "type": "string"
             }
           },
@@ -8452,7 +8452,7 @@
             "description": "Only events stamped with this tenant name.",
             "schema": {
               "maxLength": 128,
-              "pattern": "^$|^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+              "pattern": "^$|^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
               "type": "string"
             }
           },
@@ -9963,7 +9963,7 @@
           },
           "tenantName": {
             "maxLength": 128,
-            "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+            "pattern": "^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
             "type": [
               "string",
               "null"
@@ -10000,7 +10000,7 @@
           },
           "lane": {
             "maxLength": 128,
-            "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+            "pattern": "^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
             "type": [
               "string",
               "null"
@@ -14953,7 +14953,7 @@
         "properties": {
           "tenantName": {
             "maxLength": 128,
-            "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+            "pattern": "^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
             "type": "string",
             "description": "The tenant's name."
           },
@@ -15817,7 +15817,7 @@
         "properties": {
           "name": {
             "maxLength": 128,
-            "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+            "pattern": "^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
             "type": "string",
             "description": "The tag's name, trimmed and lowercased."
           },
@@ -16187,7 +16187,7 @@
               "string",
               "null"
             ],
-            "description": "IANA or Windows time-zone id; omitted or blank defaults to UTC."
+            "description": "IANA time-zone id (e.g. \"Europe/Ljubljana\") or \"UTC\"; omitted or blank defaults to UTC."
           },
           "misfireStrategy": {
             "oneOf": [
@@ -16275,7 +16275,7 @@
           },
           "tenantName": {
             "maxLength": 128,
-            "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+            "pattern": "^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
             "type": [
               "string",
               "null"
@@ -16479,7 +16479,7 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                   "title": "Invalid request.",
                   "status": 400,
-                  "detail": "Identifier 'bad key' is not kebab-case or dotted-kebab (each segment must match `[a-z][a-z0-9-]*`). (Parameter 'tenantName')"
+                  "detail": "Identifier 'bad key' is not a valid name (each segment must match `[a-z0-9][a-z0-9_-]*` without a trailing `-` or `_`). (Parameter 'tenantName')"
                 }
               },
               "getWorker": {
@@ -16519,7 +16519,7 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                   "title": "Invalid tag or tag target.",
                   "status": 400,
-                  "detail": "Identifier 'bad key' is not kebab-case or dotted-kebab (each segment must match `[a-z][a-z0-9-]*`). (Parameter 'tenantName')"
+                  "detail": "Identifier 'bad key' is not a valid name (each segment must match `[a-z0-9][a-z0-9_-]*` without a trailing `-` or `_`). (Parameter 'tenantName')"
                 }
               }
             }
@@ -16619,7 +16619,7 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                   "title": "Invalid tag or tag target.",
                   "status": 400,
-                  "detail": "Identifier 'bad key' is not kebab-case or dotted-kebab (each segment must match `[a-z][a-z0-9-]*`). (Parameter 'tenantName')"
+                  "detail": "Identifier 'bad key' is not a valid name (each segment must match `[a-z0-9][a-z0-9_-]*` without a trailing `-` or `_`). (Parameter 'tenantName')"
                 }
               },
               "resumeNamespace": {
@@ -16635,7 +16635,7 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                   "title": "Invalid tenant name.",
                   "status": 400,
-                  "detail": "Identifier 'bad key' is not kebab-case or dotted-kebab (each segment must match `[a-z][a-z0-9-]*`). (Parameter 'tenantName')"
+                  "detail": "Identifier 'bad key' is not a valid name (each segment must match `[a-z0-9][a-z0-9_-]*` without a trailing `-` or `_`). (Parameter 'tenantName')"
                 }
               },
               "retireDefinition": {
@@ -16667,7 +16667,7 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                   "title": "Invalid tenant update.",
                   "status": 400,
-                  "detail": "Identifier 'bad key' is not kebab-case or dotted-kebab (each segment must match `[a-z][a-z0-9-]*`). (Parameter 'tenantName')"
+                  "detail": "Identifier 'bad key' is not a valid name (each segment must match `[a-z0-9][a-z0-9_-]*` without a trailing `-` or `_`). (Parameter 'tenantName')"
                 }
               }
             }
@@ -17184,7 +17184,7 @@
         "required": true,
         "schema": {
           "maxLength": 128,
-          "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+          "pattern": "^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
           "type": "string"
         },
         "examples": {
@@ -17200,7 +17200,7 @@
         "required": true,
         "schema": {
           "maxLength": 128,
-          "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+          "pattern": "^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
           "type": "string"
         },
         "examples": {
@@ -17227,7 +17227,7 @@
         "required": true,
         "schema": {
           "maxLength": 128,
-          "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+          "pattern": "^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
           "type": "string"
         },
         "examples": {
@@ -17243,7 +17243,7 @@
         "required": true,
         "schema": {
           "maxLength": 128,
-          "pattern": "^[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?)*$",
+          "pattern": "^[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?(?:\\.[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?)*$",
           "type": "string"
         },
         "examples": {

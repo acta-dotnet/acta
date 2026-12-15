@@ -85,6 +85,16 @@ public sealed partial class OpenApiContractTests
                 Stricter = IsLenientlyNormalizedName,
             },
             new(
+                "path data name",
+                ActaOpenApiDocument.DataNamePattern(),
+                null,
+                value => Takes(() => NameSyntax.CanonicalizeDataName(value, "name", int.MaxValue)),
+                ["billing", "billing.send-invoice", "customer_42", "charge.1042", "1042", "item.0", "sys", new string('a', 200)]
+            )
+            {
+                Stricter = IsLenientlyNormalizedName,
+            },
+            new(
                 "checkpoint kind",
                 ActaOpenApiDocument.PathPattern("checkpointKind"),
                 null,
@@ -97,7 +107,14 @@ public sealed partial class OpenApiContractTests
                 ActaOpenApiDocument.PathPattern("checkpointName"),
                 null,
                 value => Takes(() => RouteKeys.CheckpointName(value)),
-                ["approval", "sys.child.019826f0000070008000000000000007", "-a.", new string('a', 127), new string('a', 128)]
+                [
+                    "approval",
+                    "sys.child.019826f0000070008000000000000007",
+                    "audit.job_019a4f",
+                    "-a.",
+                    new string('a', 127),
+                    new string('a', 128),
+                ]
             ),
             .. QueryCases(),
             .. ActaOpenApiDocument.RequestMemberRules.Where(rule => rule.Pattern is not null).Select(rule => MemberCase(rule, astral)),
@@ -140,6 +157,9 @@ public sealed partial class OpenApiContractTests
             " ",
             "billing",
             "Billing.Send-Invoice",
+            "customer_42",
+            "1042",
+            "charge.1042",
             "sys.retention",
             new string('a', NameSyntax.DefaultMaxLength),
             new string('a', NameSyntax.DefaultMaxLength + 1),
@@ -213,9 +233,11 @@ public sealed partial class OpenApiContractTests
             ("TagInput", "name") => value => Takes(() => TagInput.Normalize(new TagInput(value), "tag")),
             ("TagInput" or "UpsertTagRequest", "value") => value => Takes(() => TagInput.Normalize(new TagInput("env", value), "tag")),
             ("RegisterTenantRequest", "tenantName") => value =>
-                Takes(() => NameSyntax.Canonicalize(value, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true)),
-            ("UpsertScheduleRequest", "calendar" or "availability" or "tenantName") => value =>
+                Takes(() => NameSyntax.CanonicalizeDataName(value, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true)),
+            ("UpsertScheduleRequest", "calendar" or "availability") => value =>
                 Takes(() => NameSyntax.Canonicalize(value, rule.Member, NameSyntax.ExtendedMaxLength, reserveSystem: true)),
+            ("UpsertScheduleRequest", "tenantName") => value =>
+                Takes(() => NameSyntax.CanonicalizeDataName(value, rule.Member, NameSyntax.ExtendedMaxLength, reserveSystem: true)),
             ("DefinitionPolicyOverrides", "alertChannelName") => value =>
                 Takes(() => UpdateDefinitionOverridesHandler.Normalize(new DefinitionPolicyOverrides(AlertChannelName: value))),
             ("DefinitionPolicyOverrides", "runbookUrl") => value =>
@@ -229,6 +251,9 @@ public sealed partial class OpenApiContractTests
         [
             "billing",
             "Billing.Send-Invoice",
+            "customer_42",
+            "charge.1042",
+            "1042",
             "sys",
             "sys.retention",
             "auth0|123",
@@ -244,7 +269,10 @@ public sealed partial class OpenApiContractTests
                 (rule.MaxLength is { } max && value.Length > max && value.EnumerateRunes().Count() <= max)
                 || (rule.ReservesSystem && IsReservedSystemValue(value))
                 || (rule.Pattern == ActaOpenApiDocument.DisplayValuePattern && value.Any(c => c is >= '\u0080' and <= '\u009F')),
-            Stricter = rule.Pattern == ActaOpenApiDocument.NamePattern() ? IsLenientlyNormalizedName : _ => false,
+            Stricter =
+                rule.Pattern == ActaOpenApiDocument.NamePattern() || rule.Pattern == ActaOpenApiDocument.DataNamePattern()
+                    ? IsLenientlyNormalizedName
+                    : _ => false,
         };
     }
 
@@ -377,6 +405,8 @@ public sealed partial class OpenApiContractTests
             "workerRef" => value => WorkerRef.TryParse(value, out _),
             "checkpointKind" => value => Takes(() => RouteKeys.CheckpointKind(value)),
             "checkpointName" => value => Takes(() => RouteKeys.CheckpointName(value)),
+            "scheduleName" or "tenantName" or "tagName" or "signalName" => value =>
+                Takes(() => NameSyntax.CanonicalizeDataName(value, parameter, int.MaxValue)),
             _ => value => Takes(() => NameSyntax.Canonicalize(value, parameter, int.MaxValue)),
         };
 

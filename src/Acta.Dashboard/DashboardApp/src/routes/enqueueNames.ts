@@ -1,10 +1,10 @@
-// The dashboard's copy of the name and tag rules the enqueue path enforces (NameSyntax, TagInput, and TagLimits in
-// Acta): a lane or a tag name is trimmed and folded to lowercase, is dotted kebab-case (segments of [a-z][a-z0-9-]*
-// joined by dots, none ending in a dash) of at most 128 characters, and is never `sys` or under `sys.`; a tag value
-// keeps its text, at most 128 characters with no control character, and an empty one is a presence-only tag; a job
-// carries at most 32 tags, no two of one name once folded. The form checks before it sends, in the server's words, so
-// a bad row is fixed in place and never cut or quietly dropped; the server stays authoritative on what it stores.
-// Pure functions, so node --test runs them.
+// The dashboard's copy of the name and tag rules the enqueue path enforces (NameSyntax.CanonicalizeDataName, TagInput,
+// and TagLimits in Acta): a lane or a tag name is trimmed and folded to lowercase, uses dot-separated segments of
+// [a-z0-9][a-z0-9_-]* (none ending in a hyphen or underscore) of at most 128 characters, and is never `sys` or under
+// `sys.`; a tag value keeps its text, at most 128 characters with no control character, and an empty one is a
+// presence-only tag; a job carries at most 32 tags, no two of one name once folded. The form checks before it sends, in
+// the server's words, so a bad row is fixed in place and never cut or quietly dropped; the server stays authoritative on
+// what it stores. Pure functions, so node --test runs them.
 
 export const NAME_LIMIT = 128;
 export const TAG_LIMITS = { count: 32, value: 128 };
@@ -15,16 +15,16 @@ export interface NameCheck {
   error: string | null;
 }
 
-const SEGMENT = '[a-z]([a-z0-9-]*[a-z0-9])?';
-const DOTTED_KEBAB = new RegExp(`^${SEGMENT}(\\.${SEGMENT})*$`);
+const SEGMENT = '[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?';
+const DOTTED_DATA_NAME = new RegExp(`^${SEGMENT}(\\.${SEGMENT})*$`);
 
 export function checkName(raw: string): NameCheck {
   if (raw === '') return { value: null, error: null };
   const name = raw.trim().toLowerCase();
   if (name === '') return { value: null, error: 'A name needs at least one character; clear the field to leave it out.' };
   if (name.length > NAME_LIMIT) return { value: null, error: `Identifier must not exceed ${NAME_LIMIT} characters (got ${name.length}).` };
-  if (!DOTTED_KEBAB.test(name)) {
-    return { value: null, error: `Identifier '${raw.trim()}' is not kebab-case or dotted-kebab (each segment must match [a-z][a-z0-9-]*).` };
+  if (!DOTTED_DATA_NAME.test(name)) {
+    return { value: null, error: `Identifier '${raw.trim()}' is not a valid name (each segment must match [a-z0-9][a-z0-9_-]* without a trailing '-' or '_').` };
   }
   if (name === 'sys' || name.startsWith('sys.')) return { value: null, error: "The name 'sys' and the prefix 'sys.' are reserved for the system." };
   return { value: name, error: null };

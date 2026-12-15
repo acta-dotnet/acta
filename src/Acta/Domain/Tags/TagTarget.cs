@@ -12,11 +12,11 @@ public sealed class TagTarget
         Lookup = lookup;
     }
 
-    internal EntityKind EntityKind { get; }
+    internal EntityKind EntityCode { get; }
     internal object Lookup { get; }
 
     public static TagTarget ForTenant(string tenantName) =>
-        new(EntityKind.Tenant, NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength));
+        new(EntityKind.Tenant, NameSyntax.CanonicalizeDataName(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength));
 
     public static TagTarget ForNamespace(string jobNamespace) =>
         new(EntityKind.Namespace, NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace)));

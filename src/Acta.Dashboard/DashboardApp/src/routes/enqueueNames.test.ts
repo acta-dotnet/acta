@@ -9,11 +9,15 @@ test('an empty lane is omitted; a name is trimmed and folded to lowercase', () =
   assert.match(checkName('   ').error ?? '', /at least one character/);
 });
 
-test("a name is dotted kebab-case of at most 128 characters, refused in the server's words", () => {
-  assert.match(checkName('reports_eu').error ?? '', /not kebab-case or dotted-kebab/);
-  assert.match(checkName('1st').error ?? '', /not kebab-case/);
-  assert.match(checkName('reports-').error ?? '', /not kebab-case/);
-  assert.match(checkName('reports..eu').error ?? '', /not kebab-case/);
+test("a name uses [a-z0-9][a-z0-9_-]* segments up to 128 characters, refused in the server's words", () => {
+  assert.deepEqual(checkName('reports_eu'), { value: 'reports_eu', error: null });
+  assert.deepEqual(checkName('1st'), { value: '1st', error: null });
+  assert.deepEqual(checkName('charge.1042'), { value: 'charge.1042', error: null });
+  assert.match(checkName('_reports').error ?? '', /not a valid name/);
+  assert.match(checkName('reports_').error ?? '', /not a valid name/);
+  assert.match(checkName('-reports').error ?? '', /not a valid name/);
+  assert.match(checkName('reports-').error ?? '', /not a valid name/);
+  assert.match(checkName('reports..eu').error ?? '', /not a valid name/);
   assert.equal(checkName('a'.repeat(NAME_LIMIT)).value, 'a'.repeat(NAME_LIMIT));
   assert.equal(checkName('a'.repeat(NAME_LIMIT + 1)).error, 'Identifier must not exceed 128 characters (got 129).');
 });

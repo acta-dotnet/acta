@@ -20,7 +20,12 @@ public sealed record TagInput(string Name, string? Value = null)
             throw new ArgumentException("Tag entries must not be null.", paramName);
         }
 
-        var name = NameSyntax.Canonicalize(tag.Name, $"{paramName}.{nameof(Name)}", NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        var name = NameSyntax.CanonicalizeDataName(
+            tag.Name,
+            $"{paramName}.{nameof(Name)}",
+            NameSyntax.ExtendedMaxLength,
+            reserveSystem: true
+        );
         if (tag.Value is { } value)
         {
             TextLimits.ValidateDisplayValue(value, $"{paramName}.{nameof(Value)}", NameSyntax.ExtendedMaxLength);

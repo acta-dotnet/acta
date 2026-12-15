@@ -330,9 +330,12 @@ public sealed class CodeScheduleRegistrationTests
         {
             w.AddSchedule("code-schedule-dto", "blank", "5m", o => o.Description = " ");
             w.AddSchedule("code-schedule-dto", "said", "5m", o => o.Description = "Morning batch");
+            w.AddSchedule("code-schedule-dto", "Sched_1042", "5m");
+            w.AddSchedule("code-schedule-dto", "1042", "5m");
         });
 
-        Assert.Equal([null, "Morning batch"], worker.Schedules!.Select(s => s.Description));
+        Assert.Equal([null, "Morning batch", null, null], worker.Schedules!.Select(s => s.Description));
+        Assert.Equal(["blank", "said", "sched_1042", "1042"], worker.Schedules!.Select(s => s.ScheduleName));
     }
 
     [Fact]
@@ -341,7 +344,10 @@ public sealed class CodeScheduleRegistrationTests
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("sys.retention", "nightly", "0 0 * * *")));
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("Bad_Name", "nightly", "0 0 * * *")));
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "sys.nightly", "0 0 * * *")));
-        Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "Bad_Sched", "0 0 * * *")));
+        Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "Bad_Sched_", "0 0 * * *")));
+        Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "_sched", "0 0 * * *")));
+        Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "-sched", "0 0 * * *")));
+        Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "sched-", "0 0 * * *")));
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "nightly", "   ")));
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "nightly", "* * * *")));
         Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "nightly", "0 0 12 * * ? 2026")));

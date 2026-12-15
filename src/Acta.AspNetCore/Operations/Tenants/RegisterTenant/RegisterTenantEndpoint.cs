@@ -57,7 +57,7 @@ internal static class RegisterTenantEndpoint
 
                 try
                 {
-                    var canonicalTenantName = HttpBoundaryValidation.CanonicalizeName(
+                    var canonicalTenantName = HttpBoundaryValidation.CanonicalizeDataName(
                         tenantName,
                         nameof(tenantName),
                         HttpBoundaryValidation.ExtendedNameMaxLength,

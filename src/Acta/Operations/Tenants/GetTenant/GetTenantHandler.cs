@@ -5,7 +5,7 @@ internal sealed class GetTenantHandler(IDbSession session)
 {
     public Task<GetTenantResponse?> HandleAsync(GetTenantQuery query, CancellationToken ct)
     {
-        var name = NameSyntax.Canonicalize(query.TenantName, "tenantName", NameSyntax.ExtendedMaxLength);
+        var name = NameSyntax.CanonicalizeDataName(query.TenantName, "tenantName", NameSyntax.ExtendedMaxLength);
 
         return session.QuerySingleAsync(
             "GetTenant",

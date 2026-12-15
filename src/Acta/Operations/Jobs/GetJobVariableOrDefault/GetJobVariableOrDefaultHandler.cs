@@ -8,7 +8,7 @@ internal sealed class GetJobVariableOrDefaultHandler(GetJobIdHandler getJobId, I
 {
     public async ValueTask<GetJobVariableOrDefaultResponse?> HandleAsync(GetJobVariableOrDefaultQuery query, CancellationToken ct)
     {
-        var name = NameSyntax.Canonicalize(query.Name, "name", NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        var name = NameSyntax.CanonicalizeDataName(query.Name, "name", NameSyntax.ExtendedMaxLength, reserveSystem: true);
         if (await getJobId.HandleAsync(new GetJobIdQuery(query.Job), ct) is not { JobId: var jobId })
         {
             return null;

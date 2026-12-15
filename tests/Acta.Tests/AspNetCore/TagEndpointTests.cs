@@ -124,7 +124,7 @@ public sealed class TagEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var query = Assert.Single(fakes.Tags.ListCalls);
-        Assert.Equal(EntityKind.Namespace, query.Target.EntityKind);
+        Assert.Equal(EntityKind.Namespace, query.Target.EntityCode);
         Assert.Equal("billing", query.Target.Lookup);
         Assert.Equal(7, query.PageSize);
         Assert.Equal("opaque-cursor_42", query.Cursor);

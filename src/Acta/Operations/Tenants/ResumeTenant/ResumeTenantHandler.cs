@@ -8,7 +8,7 @@ internal sealed class ResumeTenantHandler(IDbSession session, WorkerWakeupPublis
 {
     public async Task<ResumeTenantResponse> HandleAsync(ResumeTenantCommand command, CancellationToken ct)
     {
-        var name = NameSyntax.Canonicalize(command.TenantName, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        var name = NameSyntax.CanonicalizeDataName(command.TenantName, "tenantName", NameSyntax.ExtendedMaxLength, reserveSystem: true);
 
         var response = await session.ExecuteOneAsync(
             new StoreCommand("ResumeTenant"),

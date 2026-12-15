@@ -285,7 +285,7 @@
             {#if laneCheck.error}
               <span class="field-error" role="alert">{laneCheck.error}</span>
             {:else}
-              <span class="field-hint">Dotted kebab-case, up to 128 characters, folded to lowercase; never sys.</span>
+              <span class="field-hint">Letters, digits, hyphens, underscores, and dots, up to 128 characters, folded to lowercase; never sys.</span>
             {/if}
           </label>
           <label class="detail-field">
@@ -328,7 +328,7 @@
             {/each}
             <div class="tag-actions">
               <button type="button" disabled={busy || tagRows.length >= TAG_LIMITS.count} onclick={() => tagRows.push({ name: '', value: '' })}>Add tag</button>
-              <span class="field-hint">Up to {TAG_LIMITS.count} tags; a name is dotted kebab-case, a value is optional text up to {TAG_LIMITS.value} characters.</span>
+              <span class="field-hint">Up to {TAG_LIMITS.count} tags; a name uses letters, digits, hyphens, underscores, and dots, a value is optional text up to {TAG_LIMITS.value} characters.</span>
             </div>
           </div>
           <label class="detail-field">

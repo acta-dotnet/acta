@@ -45,7 +45,7 @@ internal static class JobEnqueueRequestValidation
     }
 
     private static string CanonicalizeName(string value, string paramName) =>
-        NameSyntax.Canonicalize(value, paramName, NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        NameSyntax.CanonicalizeDataName(value, paramName, NameSyntax.ExtendedMaxLength, reserveSystem: true);
 
     private static TagInput[]? NormalizeTags(IReadOnlyList<TagInput>? tags, string paramName) =>
         tags is null ? null : TagInput.NormalizeSet(tags, Field(paramName, nameof(EnqueueJobRequest.Tags)), "job");

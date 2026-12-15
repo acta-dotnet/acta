@@ -11,6 +11,7 @@ namespace Acta.Tests.Contracts;
 internal static partial class ActaOpenApiDocument
 {
     private const string NameSegment = "[A-Za-z](?:[-0-9A-Za-z]*[0-9A-Za-z])?";
+    private const string DataNameSegment = "[0-9A-Za-z](?:[-_0-9A-Za-z]*[0-9A-Za-z])?";
     private const string NameCharacter = "[-.0-9A-Za-z]";
 
     /// <summary>A ledger name: 1 to 16 lowercase letters, digits, or hyphens, starting with a letter and not ending with a hyphen.</summary>
@@ -45,6 +46,12 @@ internal static partial class ActaOpenApiDocument
     public static string NamePattern() => "^" + NameSegment + "(?:\\." + NameSegment + ")*$";
 
     /// <summary>
+    /// A runtime data name in RE2/ECMA-262 portable syntax (<c>[a-z0-9][a-z0-9_-]*</c> segments without a trailing
+    /// <c>-</c> or <c>_</c>). Length caps are emitted via <c>maxLength</c> and <c>sys.</c> reservations are server-side.
+    /// </summary>
+    public static string DataNamePattern() => "^" + DataNameSegment + "(?:\\." + DataNameSegment + ")*$";
+
+    /// <summary>
     /// One rule a handler or validator holds a request member to beyond its type, written into the member's schema:
     /// <c>minimum</c>, <c>maximum</c>, <c>maxLength</c>, <c>minItems</c>, <c>maxItems</c>, and <c>pattern</c> as given.
     /// </summary>
@@ -68,16 +75,22 @@ internal static partial class ActaOpenApiDocument
         // A key is any text, so it carries a length and no pattern; what the server refuses beyond that is in its description.
         new("EnqueueJobRequest", "idempotencyKey", MaxLength: IdempotencyKey.MaxLength, ReservesSystem: true),
         new("EnqueueJobRequest", "correlationKey", MaxLength: NameSyntax.DefaultMaxLength),
-        new("EnqueueJobRequest", "tenantName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new("EnqueueJobRequest", "tenantName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: DataNamePattern(), ReservesSystem: true),
         new("EnqueueJobRequest", "delaySeconds", Minimum: 0),
-        new("EnqueueJobRequest", "lane", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new("EnqueueJobRequest", "lane", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: DataNamePattern(), ReservesSystem: true),
         new("EnqueueJobRequest", "concurrencyKey", MaxLength: NameSyntax.ExtendedMaxLength),
         new("EnqueueJobRequest", "tags", MaxItems: TagLimits.MaxTagsPerTarget),
         new("EnqueueJobsRequest", "jobs", MinItems: 1, MaxItems: EnqueueJobsHandler.MaxRows),
-        new("TagInput", "name", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new("TagInput", "name", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: DataNamePattern(), ReservesSystem: true),
         new("TagInput", "value", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: DisplayValuePattern),
         new("UpsertTagRequest", "value", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: DisplayValuePattern),
-        new("RegisterTenantRequest", "tenantName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new(
+            "RegisterTenantRequest",
+            "tenantName",
+            MaxLength: NameSyntax.ExtendedMaxLength,
+            Pattern: DataNamePattern(),
+            ReservesSystem: true
+        ),
         new("RegisterTenantRequest", "displayName", MaxLength: TextLimits.TenantDisplayName),
         new("RegisterTenantRequest", "description", MaxLength: TextLimits.TenantDescription),
         new("UpdateTenantRequest", "displayName", MaxLength: TextLimits.TenantDisplayName),
@@ -110,7 +123,13 @@ internal static partial class ActaOpenApiDocument
         new("UpsertScheduleRequest", "expireAfterSeconds", Minimum: 1),
         new("UpsertScheduleRequest", "availability", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
         new("UpsertScheduleRequest", "description", MaxLength: TextLimits.ScheduleDescription),
-        new("UpsertScheduleRequest", "tenantName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
+        new(
+            "UpsertScheduleRequest",
+            "tenantName",
+            MaxLength: NameSyntax.ExtendedMaxLength,
+            Pattern: DataNamePattern(),
+            ReservesSystem: true
+        ),
     ];
 
     /// <summary>The member, and on a removal the query parameter, that says why an operator made a call.</summary>
@@ -129,9 +148,10 @@ internal static partial class ActaOpenApiDocument
             "jobRef" => JobRefPattern,
             "alertRef" => AlertRefPattern,
             "workerRef" => WorkerRefPattern,
-            "jobNamespace" or "jobName" or "scheduleName" or "calendarName" or "tenantName" or "tagName" or "signalName" => NamePattern(),
+            "jobNamespace" or "jobName" or "calendarName" => NamePattern(),
+            "scheduleName" or "tenantName" or "tagName" or "signalName" => DataNamePattern(),
             "checkpointKind" => "^(?:variable|signal|timer|progress|child)$",
-            "checkpointName" => "^[-.0-9a-z]{1," + NameSyntax.ExtendedMaxLength.ToString(CultureInfo.InvariantCulture) + "}$",
+            "checkpointName" => "^[-_.0-9a-z]{1," + NameSyntax.ExtendedMaxLength.ToString(CultureInfo.InvariantCulture) + "}$",
             _ => throw new InvalidOperationException($"The path parameter {parameter} states no pattern."),
         };
 
@@ -156,7 +176,7 @@ internal static partial class ActaOpenApiDocument
         {
             "jobNamespace" => empty + NamePattern(),
             "jobName" => empty + NamePattern(),
-            "tenantName" or "lane" => "^$|" + NamePattern(),
+            "tenantName" or "lane" => "^$|" + DataNamePattern(),
             "entityId" => empty + DigitsPattern,
             "jobRef" or "parentJobRef" => empty + JobRefPattern,
             "workerRef" => empty + WorkerRefPattern,

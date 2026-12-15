@@ -11,14 +11,15 @@ namespace Acta.Generators;
 internal static class JobPolicyValues
 {
     /// <summary>
-    /// The name rule the runtime enforces on a lane in <c>NameSyntax.Canonicalize</c>: trimmed and lowercased,
-    /// dotted kebab of at most 128 characters, and not the reserved <c>sys</c> or under <c>sys.</c>. The
-    /// descriptor carries the canonical form, the same value registration would store.
+    /// The name rule the runtime enforces on a lane in <c>NameSyntax.CanonicalizeDataName</c>: trimmed and lowercased,
+    /// <c>[a-z0-9][a-z0-9_-]*</c> segments without trailing <c>-</c> or <c>_</c>, at most 128 characters, and not the
+    /// reserved <c>sys</c> or under <c>sys.</c>. The descriptor carries the canonical form, the same value registration
+    /// would store.
     /// </summary>
     internal static bool TryCanonicalizeLane(string lane, out string canonical)
     {
         canonical = lane.Trim().ToLowerInvariant();
-        return KebabName.IsValid(canonical, maxLength: 128);
+        return KebabName.IsValidDataName(canonical, maxLength: 128);
     }
 
     /// <summary>

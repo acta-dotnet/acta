@@ -1,11 +1,11 @@
 // Pure validators for SignalDrawer's two inputs. Split out so node --test can exercise them
 // directly (no Svelte compiler needed) - same reason jobControlState.ts stays plain .ts.
 //
-// validateSignalName mirrors the backend's NameSyntax.Canonicalize with reserveSystem
+// validateSignalName mirrors the backend's NameSyntax.CanonicalizeDataName with reserveSystem
 // (src/Acta/Primitives/NameSyntax.cs), which the signal endpoint calls at the wire boundary: the name
-// is trimmed and lowercased, then must be dotted kebab (`[a-z][a-z0-9-]*` segments joined by '.', no
-// trailing '-'), neither the bare reserved name "sys" nor under the "sys." prefix, max
-// ExtendedMaxLength (128) chars. This is a client-side echo for fast inline feedback only - the server
+// is trimmed and lowercased, then must be dot-separated segments matching `[a-z0-9][a-z0-9_-]*`
+// without a trailing '-' or '_', neither the bare reserved name "sys" nor under the "sys." prefix,
+// max ExtendedMaxLength (128) chars. This is a client-side echo for fast inline feedback only - the server
 // stays authoritative and re-validates on every request.
 //
 // validateSignalPayload mirrors the signal endpoint's own empty-vs-JSON distinction: an empty (or
@@ -17,8 +17,8 @@ const RESERVED_NAME = 'sys';
 const RESERVED_PREFIX = 'sys.';
 const MAX_LENGTH = 128; // NameSyntax.ExtendedMaxLength
 
-function isKebab(segment: string): boolean {
-  return segment.length > 0 && !segment.endsWith('-') && /^[a-z][a-z0-9-]*$/.test(segment);
+function isDataSegment(segment: string): boolean {
+  return segment.length > 0 && !segment.endsWith('-') && !segment.endsWith('_') && /^[a-z0-9][a-z0-9_-]*$/.test(segment);
 }
 
 /** Returns an error message, or null if `input` is a legal signal name. */
@@ -30,8 +30,8 @@ export function validateSignalName(input: string): string | null {
   if (name.length > MAX_LENGTH) {
     return `Signal name must be at most ${MAX_LENGTH} characters.`;
   }
-  if (!name.split('.').every(isKebab)) {
-    return 'Signal name must be kebab-case: letters, digits, and hyphens, starting with a letter, with "." between segments (e.g. "payment-received").';
+  if (!name.split('.').every(isDataSegment)) {
+    return 'Signal name must use letters, digits, hyphens, and underscores, starting and ending each "." segment with a letter or digit (e.g. "payment-received").';
   }
   if (name === RESERVED_NAME || name.startsWith(RESERVED_PREFIX)) {
     return `"${RESERVED_NAME}" and the "${RESERVED_PREFIX}" prefix are reserved for system-internal signals.`;

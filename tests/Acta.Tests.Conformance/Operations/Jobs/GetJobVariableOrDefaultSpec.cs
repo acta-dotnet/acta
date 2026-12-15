@@ -78,7 +78,7 @@ public sealed class GetJobVariableOrDefaultSpec : ActaRuntimeTestBase<Conformanc
     }
 
     [Fact(
-        DisplayName = "A name under sys. or not dotted kebab is refused as the handler's own read refuses it, whether or not a job matches"
+        DisplayName = "A name under sys. or breaking the data-name rule is refused as the handler's own read refuses it, whether or not a job matches"
     )]
     public async Task A_reserved_or_malformed_name_is_refused()
     {
@@ -88,7 +88,22 @@ public sealed class GetJobVariableOrDefaultSpec : ActaRuntimeTestBase<Conformanc
             ct
         );
 
-        foreach (var name in new[] { "sys.progress", "sys", "", "cursor_id", ".cursor", "cursor.", "cursor..id", new string('a', 129) })
+        foreach (
+            var name in new[]
+            {
+                "sys.progress",
+                "sys",
+                "",
+                "_cursor",
+                "cursor_",
+                "-cursor",
+                "cursor-",
+                ".cursor",
+                "cursor.",
+                "cursor..id",
+                new string('a', 129),
+            }
+        )
         {
             await Assert.ThrowsAsync<ArgumentException>(async () =>
                 await Jobs.GetVariableOrDefaultAsync<string>(enqueued.JobRef, name, ct)
@@ -97,5 +112,11 @@ public sealed class GetJobVariableOrDefaultSpec : ActaRuntimeTestBase<Conformanc
         await Assert.ThrowsAsync<ArgumentException>(async () =>
             await Jobs.GetVariableOrDefaultAsync<string>(JobRef.New(), "sys.progress", ct)
         );
+
+        // Relaxed data-name reads (digits, leading digits, interior underscores) pass validation cleanly.
+        foreach (var validName in new[] { "charge.1042", "1042", "item.0", "audit.job_019a4f", "customer_42" })
+        {
+            Assert.Null(await Jobs.GetVariableOrDefaultAsync<string>(enqueued.JobRef, validName, ct));
+        }
     }
 }

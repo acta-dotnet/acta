@@ -33,7 +33,7 @@ public static class IdempotencyKey
     /// </summary>
     public static string ForTenant(string tenantName, string businessKey)
     {
-        var tenant = NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        var tenant = NameSyntax.CanonicalizeDataName(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
         var business = KeySyntax.Canonicalize(businessKey, nameof(businessKey));
 
         return Canonicalize($"{tenant}:{business}", nameof(businessKey));
