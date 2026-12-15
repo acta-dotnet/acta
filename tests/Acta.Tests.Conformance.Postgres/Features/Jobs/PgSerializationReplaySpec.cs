@@ -62,7 +62,7 @@ public sealed class PgSerializationReplaySpec : ActaRuntimeTestBase<PgConformanc
             Options = @"-c default_transaction_isolation=repeatable\ read",
         }.ConnectionString;
         var services = new ServiceCollection();
-        services.UseActa(j =>
+        services.AddActa(j =>
             j.UsePostgres(o =>
             {
                 o.ConnectionString = connectionString;

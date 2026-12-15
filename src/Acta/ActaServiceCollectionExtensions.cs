@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Acta;
 
 /// <summary>
-/// Entry point for wiring Acta into a DI container: <c>services.UseActa(j =&gt; { j.UseSqlServer(...);
+/// Entry point for wiring Acta into a DI container: <c>services.AddActa(j =&gt; { j.UseSqlServer(...);
 /// j.AddWorker&lt;UsersJobs&gt;(); })</c>, where <c>UsersJobs</c> is the source-generated manifest for the project's
 /// namespace, not a class you write.
 /// </summary>
@@ -28,7 +28,7 @@ public static class ActaServiceCollectionExtensions
     /// <see cref="InvalidOperationException"/> on return. The one host that selects none is a hub: every
     /// <c>AddLedger</c> line of its reaches a ledger by its API, and it runs no worker.
     /// </summary>
-    public static IServiceCollection UseActa(this IServiceCollection services, Action<IActaBuilder> configure)
+    public static IServiceCollection AddActa(this IServiceCollection services, Action<IActaBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);

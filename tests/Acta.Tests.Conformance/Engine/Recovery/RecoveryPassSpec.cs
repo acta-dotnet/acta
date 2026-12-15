@@ -37,7 +37,7 @@ public sealed class RecoveryPassSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        // Registered ahead of UseActa's TryAddSingleton, so the wakeups the pass publishes are read
+        // Registered ahead of AddActa's TryAddSingleton, so the wakeups the pass publishes are read
         // from the same transport the runtime resolves.
         services.AddSingleton<IWorkerWakeup>(_wakeups);
         base.ConfigureServices(services, testNamespace);

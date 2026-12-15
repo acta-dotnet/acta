@@ -333,7 +333,7 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
         db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider
         ?? throw new InvalidOperationException(
             $"{db.GetType().Name} was not created by the container that holds Acta: register it with AddDbContext, "
-                + "AddDbContextPool, or AddDbContextFactory beside UseActa(...)."
+                + "AddDbContextPool, or AddDbContextFactory beside AddActa(...)."
         );
 
     private static IJobs Jobs(DbContext db) => Services(db).GetRequiredService<IJobs>();

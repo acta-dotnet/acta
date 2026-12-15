@@ -30,7 +30,7 @@ public sealed class SessionProviderDiscriminatorSpec : IntegrationSpec<Conforman
     public async Task ActaDb_SurfacesProviderAndSchemaAndOpensTestConnection()
     {
         var services = new ServiceCollection();
-        services.UseActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
+        services.AddActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
 
         await using var provider = services.BuildServiceProvider(validateScopes: true);
         var db = provider.GetRequiredService<IDbSession>();
@@ -46,7 +46,7 @@ public sealed class SessionProviderDiscriminatorSpec : IntegrationSpec<Conforman
     public void ActaDb_IsSingletonAndScopeIndependent()
     {
         var services = new ServiceCollection();
-        services.UseActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
+        services.AddActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
 
         var descriptor = Assert.Single(services, d => d.ServiceType == typeof(IDbSession));
         Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);

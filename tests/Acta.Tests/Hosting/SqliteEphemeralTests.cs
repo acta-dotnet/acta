@@ -67,7 +67,7 @@ public sealed class SqliteEphemeralTests
         var services = new ServiceCollection();
 
         Assert.Throws<InvalidOperationException>(() =>
-            services.UseActa(builder =>
+            services.AddActa(builder =>
             {
                 builder.UsePostgres(static _ => { });
                 builder.UseSqliteEphemeral();

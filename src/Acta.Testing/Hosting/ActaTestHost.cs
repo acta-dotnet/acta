@@ -40,7 +40,7 @@ public static class ActaTestHost
         var schema = options.Schema ?? "acta_test_" + Guid.NewGuid().ToString("N")[..12];
 
         var services = new ServiceCollection();
-        services.UseActa(j => configureJobs(j, schema));
+        services.AddActa(j => configureJobs(j, schema));
         options.ConfigureServices?.Invoke(services);
         // A handler's service may take an ILogger<T>, which a host without logging cannot build; a test that wants the
         // lines registers logging in ConfigureServices, and these only fill in when it did not.

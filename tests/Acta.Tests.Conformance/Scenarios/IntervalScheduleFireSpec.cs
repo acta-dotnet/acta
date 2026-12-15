@@ -98,7 +98,7 @@ public sealed class IntervalScheduleFireSpec : ActaRuntimeTestBase<ConformanceFi
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        // Register the deterministic clock BEFORE UseActa so its TryAddSingleton<IActaClock> no-ops.
+        // Register the deterministic clock BEFORE AddActa so its TryAddSingleton<IActaClock> no-ops.
         Clock = new FakeClock(T0);
         services.AddSingleton<IActaClock>(Clock);
         base.ConfigureServices(services, testNamespace);

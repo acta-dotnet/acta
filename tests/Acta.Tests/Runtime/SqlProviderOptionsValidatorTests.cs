@@ -22,7 +22,7 @@ public sealed class SqlProviderOptionsValidatorTests
     private static ServiceProvider SqliteHost(Action<SqlProviderOptions> configure)
     {
         var services = new ServiceCollection();
-        services.UseActa(acta =>
+        services.AddActa(acta =>
             acta.UseSqlite(o =>
             {
                 o.ConnectionString = "Data Source=:memory:";

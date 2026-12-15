@@ -49,7 +49,7 @@ public static class ActaSharedDatabase
     internal static async Task RegisterLedgerAsync(IConformanceFixture fixture, string schemaName)
     {
         var services = new ServiceCollection();
-        services.UseActa(j => fixture.ApplyProvider(j, schemaName));
+        services.AddActa(j => fixture.ApplyProvider(j, schemaName));
         await using var provider = services.BuildServiceProvider();
         var ledger = provider.GetRequiredService<LedgerOperations>();
         await provider

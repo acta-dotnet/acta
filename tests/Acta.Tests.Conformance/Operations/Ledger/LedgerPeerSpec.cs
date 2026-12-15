@@ -110,7 +110,7 @@ public sealed class LedgerPeerSpec : LedgerSpecBase
         ActaServiceCollectionExtensions.CliArgsOverride.Value = () => null;
         try
         {
-            services.UseActa(j =>
+            services.AddActa(j =>
             {
                 Fixture.ApplyProvider(j, own.SchemaName);
                 Fixture.ApplyPeer(j, peerName, peerSchema ?? Schema.SchemaName);

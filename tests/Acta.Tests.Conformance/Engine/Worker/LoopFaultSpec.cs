@@ -24,7 +24,7 @@ public sealed class LoopFaultSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        // Registered ahead of UseActa's TryAddSingleton, so the claim loop waits through it.
+        // Registered ahead of AddActa's TryAddSingleton, so the claim loop waits through it.
         services.AddSingleton<IWorkerWakeup>(_wakeup);
         base.ConfigureServices(services, testNamespace);
     }

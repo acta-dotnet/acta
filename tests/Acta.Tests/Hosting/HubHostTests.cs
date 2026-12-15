@@ -198,7 +198,7 @@ public sealed class HubHostTests
         ActaServiceCollectionExtensions.CliArgsOverride.Value = () => cliArgs;
         try
         {
-            services.UseActa(j =>
+            services.AddActa(j =>
             {
                 declare(j);
                 if (cliArgs is not null)

@@ -161,7 +161,7 @@ public sealed class ActaHealthCheckTests
     public async Task A_hub_is_healthy_and_reads_nothing()
     {
         var services = new ServiceCollection();
-        services.UseActa(j => j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api")));
+        services.AddActa(j => j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api")));
         await using var provider = services.BuildServiceProvider();
 
         var result = await CheckAsync(provider);
@@ -178,9 +178,9 @@ public sealed class ActaHealthCheckTests
         var session = new ScriptedSession(_ => down ? throw fault : Overview(capacity: 8));
         var services = new ServiceCollection();
         services.AddLogging();
-        // Before UseActa on purpose: the check resolves Acta when it runs, not when it is added.
+        // Before AddActa on purpose: the check resolves Acta when it runs, not when it is added.
         services.AddActaHealthChecks(failureStatus: HealthStatus.Degraded, tags: ["ready"]);
-        services.UseActa(j => j.UseSqlite(static options => options.ConnectionString = "Data Source=:memory:"));
+        services.AddActa(j => j.UseSqlite(static options => options.ConnectionString = "Data Source=:memory:"));
         services.Replace(ServiceDescriptor.Singleton<IDbSession>(session));
         await using var provider = services.BuildServiceProvider();
         var health = provider.GetRequiredService<HealthCheckService>();

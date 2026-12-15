@@ -15,7 +15,7 @@ public sealed class OutboxRelayWiringTests
     private static ServiceProvider BuildTwoNamespaceHost()
     {
         var services = new ServiceCollection();
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             j.UseSqlite(o => o.ConnectionString = "Data Source=ledger.db");
             j.AddWorker<RelayAManifest>(w => w.AddOutboxRelay("src-a", s =>

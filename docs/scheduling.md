@@ -45,7 +45,7 @@ public Task Reconcile(JobContext ctx, CancellationToken ct) => ...;
 When a cadence, time zone, or feature flag comes from `IConfiguration` or environment variables instead of a compile-time constant, declare the schedule on `IWorkerBuilder` inside `AddWorker<TManifest>`:
 
 ```csharp
-builder.Services.UseActa(acta =>
+builder.Services.AddActa(acta =>
 {
     acta.UsePostgres(o => o.ConnectionString = conn);
     acta.AddWorker<BillingJobs>(w =>

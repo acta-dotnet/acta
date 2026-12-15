@@ -163,7 +163,7 @@ public sealed class ReleaseGoneWorkersSpec : ActaRuntimeTestBase<ConformanceFixt
     private ServiceProvider Replica()
     {
         var services = new ServiceCollection();
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
             j.OverrideNamespace<JobsOf<ReleaseGoneWorkersSpec>>(TestNamespace);

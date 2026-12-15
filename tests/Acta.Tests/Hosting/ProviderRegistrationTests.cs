@@ -12,7 +12,7 @@ public sealed class ProviderRegistrationTests
         var services = new ServiceCollection();
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            services.UseActa(builder =>
+            services.AddActa(builder =>
             {
                 builder.UsePostgres(static _ => { });
                 builder.UseSqlite(static _ => { });
@@ -32,7 +32,7 @@ public sealed class ProviderRegistrationTests
         var services = new ServiceCollection();
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            services.UseActa(builder =>
+            services.AddActa(builder =>
             {
                 builder.UseSqlite(static _ => { });
                 builder.UseSqlite(static _ => { });
@@ -51,7 +51,7 @@ public sealed class ProviderRegistrationTests
         var services = new ServiceCollection();
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            services.UseActa(builder =>
+            services.AddActa(builder =>
             {
                 builder.Services.AddSingleton(new SelectedProvider(DbProvider.Postgres));
                 builder.Services.AddSingleton(new SelectedProvider(DbProvider.Sqlite));
@@ -66,11 +66,11 @@ public sealed class ProviderRegistrationTests
     public void A_second_UseActa_on_one_collection_throws_before_its_callback_runs()
     {
         var services = new ServiceCollection();
-        services.UseActa(static builder => builder.UseSqlite(static _ => { }));
+        services.AddActa(static builder => builder.UseSqlite(static _ => { }));
         var registered = services.Count;
         var called = false;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => services.UseActa(_ => called = true));
+        var exception = Assert.Throws<InvalidOperationException>(() => services.AddActa(_ => called = true));
 
         Assert.Contains("Configure everything in one UseActa call", exception.Message, StringComparison.Ordinal);
         Assert.False(called);
@@ -114,7 +114,7 @@ public sealed class ProviderRegistrationTests
     private static SqlProviderOptions Configured(DbProvider provider, string connectionString, Action<SqlProviderOptions>? configure)
     {
         var services = new ServiceCollection();
-        services.UseActa(builder =>
+        services.AddActa(builder =>
             _ = provider switch
             {
                 DbProvider.Postgres => builder.UsePostgres(connectionString, configure),

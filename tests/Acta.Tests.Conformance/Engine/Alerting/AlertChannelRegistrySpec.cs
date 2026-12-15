@@ -25,7 +25,7 @@ public sealed class AlertChannelRegistrySpec : ActaTestBase<ConformanceFixture>
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
             j.OverrideNamespace<JobsOf<AlertChannelRegistrySpec>>(PrimaryNamespace);

@@ -13,7 +13,7 @@ public sealed class PayloadSerializerRegistrationTests
     public void A_registered_serializer_resolves_by_its_format_id()
     {
         var services = new ServiceCollection();
-        services.UseActa(builder => builder.UseSqlite(static _ => { }).AddPayloadSerializer<CustomSerializer>());
+        services.AddActa(builder => builder.UseSqlite(static _ => { }).AddPayloadSerializer<CustomSerializer>());
         using var provider = services.BuildServiceProvider();
 
         var registry = provider.GetRequiredService<IJobPayloadSerializerRegistry>();

@@ -875,7 +875,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.UseActa(j => j.AddLedger("peer", l => l.UseApi("http://127.0.0.1/acta/api")));
+        builder.Services.AddActa(j => j.AddLedger("peer", l => l.UseApi("http://127.0.0.1/acta/api")));
         await using var hub = builder.Build();
         hub.MapActaApi("/acta/api", o => o.Advanced.LedgerHttpHandler = ledger);
         await hub.StartAsync(Ct);
@@ -1229,7 +1229,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
             var builder = WebApplication.CreateBuilder();
             builder.Logging.ClearProviders();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
-            builder.Services.UseActa(j =>
+            builder.Services.AddActa(j =>
             {
                 lines?.Invoke(j);
                 if (ledgerName is null)

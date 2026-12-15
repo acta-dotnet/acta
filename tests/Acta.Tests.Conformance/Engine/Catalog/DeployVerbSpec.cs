@@ -105,7 +105,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         ActaServiceCollectionExtensions.CliArgsOverride.Value = () => args;
         try
         {
-            services.UseActa(j =>
+            services.AddActa(j =>
             {
                 Fixture.ApplyProvider(j, Schema.SchemaName);
                 j.AddCli();

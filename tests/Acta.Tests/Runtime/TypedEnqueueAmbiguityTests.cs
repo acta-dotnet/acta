@@ -8,7 +8,7 @@ namespace Acta.Tests.Runtime;
 
 /// <summary>
 /// Every door that routes by input type answers an ambiguous type with the registry's one message: the typed enqueue,
-/// its transaction form, the typed call, a handler's child enqueue, and a map. The graph is the one <c>UseActa</c> builds,
+/// its transaction form, the typed call, a handler's child enqueue, and a map. The graph is the one <c>AddActa</c> builds,
 /// over a scripted session, so each door runs its own code up to the throw and the throw comes before any write.
 /// </summary>
 public sealed class TypedEnqueueAmbiguityTests

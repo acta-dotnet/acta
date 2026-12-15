@@ -4,7 +4,7 @@
 
 Not yet released.
 
-rc.17 re-cuts the baseline once more on the way to 1.0.0, which freezes the data model, persisted codes, stored names, serialized payload contracts, and `/v1` HTTP API. It preserves `1.0.0-rc.16`'s `namespace Acta`, `UseActa(...)` entry points, and `*Code` enum names while delivering major throughput, latency, memory, package-size, and developer-experience improvements across PostgreSQL, SQL Server, and SQLite.
+rc.17 re-cuts the baseline once more on the way to 1.0.0, which freezes the data model, persisted codes, stored names, serialized payload contracts, and `/v1` HTTP API. It preserves `1.0.0-rc.16`'s `namespace Acta` while renaming `IServiceCollection.UseActa(...)` to `AddActa(...)` (EF Core's `DbContextOptionsBuilder.UseActa()` stays `UseActa()`), dropping the `Code` suffix on 31 public code enums (`EventCode` stays `EventCode`), and renaming `EntityCode` to `EntityKind`, alongside major throughput, latency, memory, package-size, and developer-experience improvements across PostgreSQL, SQL Server, and SQLite.
 
 ### What a consumer must change
 

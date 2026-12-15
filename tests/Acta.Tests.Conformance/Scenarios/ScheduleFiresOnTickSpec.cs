@@ -31,7 +31,7 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        // Register the deterministic clock BEFORE UseActa so its TryAddSingleton<IActaClock> no-ops.
+        // Register the deterministic clock BEFORE AddActa so its TryAddSingleton<IActaClock> no-ops.
         Clock = new FakeClock(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         services.AddSingleton<IActaClock>(Clock);
         base.ConfigureServices(services, testNamespace);

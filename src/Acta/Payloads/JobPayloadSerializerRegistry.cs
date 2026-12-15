@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// Default <see cref="IJobPayloadSerializerRegistry"/>. Built from <c>IEnumerable&lt;IJobPayloadSerializer&gt;</c>
 /// DI registrations; last registration wins for a given format id, so consumer apps can override
-/// the framework's built-in JSON serializer by registering their own after <c>UseActa</c>.
+/// the framework's built-in JSON serializer by registering their own after <c>AddActa</c>.
 /// </summary>
 internal sealed class JobPayloadSerializerRegistry : IJobPayloadSerializerRegistry
 {

@@ -125,7 +125,7 @@ public sealed class GetLedgerSpec : LedgerSpecBase
     private async Task<GetLedgerResponse?> FreshHostLedgerAsync(CancellationToken ct)
     {
         var services = new ServiceCollection();
-        services.UseActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
+        services.AddActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
         await using var provider = services.BuildServiceProvider();
         return await provider.GetRequiredService<IJobs>().Ledger.GetAsync(ct);
     }

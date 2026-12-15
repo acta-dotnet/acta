@@ -98,7 +98,7 @@ public abstract class DeployDurableNamesBase : ActaStorageTestBase<ConformanceFi
         ActaServiceCollectionExtensions.CliArgsOverride.Value = () => args.Length == 0 ? null : args;
         try
         {
-            services.UseActa(j =>
+            services.AddActa(j =>
             {
                 Fixture.ApplyProvider(j, Schema.SchemaName);
                 j.AddCli();

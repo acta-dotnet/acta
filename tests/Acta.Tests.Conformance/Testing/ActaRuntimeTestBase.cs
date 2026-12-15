@@ -49,7 +49,7 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
             if (RunAsWorker)
@@ -116,7 +116,7 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
         where TBuildManifest : class, IJobManifest
     {
         var services = new ServiceCollection();
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
             j.OverrideNamespace<TBuildManifest>(TestNamespace);

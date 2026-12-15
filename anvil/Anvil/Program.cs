@@ -93,7 +93,7 @@ static async Task RunDashboardAsync(string[] args, string provider)
     // Keying on schema alone collided two participants in DIFFERENT namespaces, which is the case that
     // must not share, and the second process died at startup unable to delete an open file.
     var outboxDb = new AnvilOutboxDatabase(Path.Combine(Path.GetTempPath(), $"anvil-outbox-{id.Schema}-{id.Namespace}.db"), session);
-    builder.Services.UseActa(j =>
+    builder.Services.AddActa(j =>
     {
         j.UseLocalDatabase(builder.Configuration, id.Schema, provider);
         j.UseJsonPayloads(AnvilPayloadJsonContext.Default);
@@ -192,7 +192,7 @@ static async Task RunWorkerAsync(string[] args)
     var builder = Host.CreateApplicationBuilder(args);
     // Workers never migrate: the dashboard created the run's schema and deployed its jobs before spawning them. On
     // SQLite a worker migration would fight the dashboard's seed for the single write lock and crash on start.
-    builder.Services.UseActa(j =>
+    builder.Services.AddActa(j =>
         ConfigureWorker(j, builder.Configuration, schema, provider, ns, outboxSource, workerName, applyMigrations: false)
     );
     var host = builder.Build();
@@ -208,7 +208,7 @@ static async Task DeployWorkerCatalogAsync(IConfiguration configuration, string 
 {
     var builder = Host.CreateApplicationBuilder();
     builder.Logging.ClearProviders();
-    builder.Services.UseActa(j => ConfigureWorker(j, configuration, schema, provider, ns, outboxSource, "deploy", applyMigrations: true));
+    builder.Services.AddActa(j => ConfigureWorker(j, configuration, schema, provider, ns, outboxSource, "deploy", applyMigrations: true));
     using var host = builder.Build();
     await host.StartAsync();
     await host.StopAsync();

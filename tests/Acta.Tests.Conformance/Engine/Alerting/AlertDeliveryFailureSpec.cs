@@ -58,10 +58,10 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        // Register FakeClock before UseActa so the TryAddSingleton<IActaClock, DbClock> no-ops.
+        // Register FakeClock before AddActa so the TryAddSingleton<IActaClock, DbClock> no-ops.
         Clock = new AdvancableClock(new DateTime(2025, 1, 1, 12, 0, 0, DateTimeKind.Utc));
         services.AddSingleton<IActaClock>(Clock);
-        // Add spy transports; LogAlertTransport (kind="log") is still registered by UseActa.
+        // Add spy transports; LogAlertTransport (kind="log") is still registered by AddActa.
         services.AddSingleton<IAlertTransport>(new ThrowingTransport());
         services.AddSingleton<IAlertTransport>(new PausingTransport());
         services.AddSingleton<IAlertTransport>(new HangingTransport());
@@ -273,7 +273,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
     {
         var ct = TestContext.Current.CancellationToken;
 
-        // Use the built-in log transport (registered by UseActa) for a succeeding delivery.
+        // Use the built-in log transport (registered by AddActa) for a succeeding delivery.
         await SeedChannelAsync(Db, "ch-log", "log", ct);
         await RaiseAlertAsync(Db, "ch-log", jobId: null, ct);
 

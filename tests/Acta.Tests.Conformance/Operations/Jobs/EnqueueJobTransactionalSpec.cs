@@ -36,7 +36,7 @@ public sealed class EnqueueJobTransactionalSpec : ActaRuntimeTestBase<Conformanc
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        // Register the recording wakeup before UseActa's TryAddSingleton so the no-wake fact can observe
+        // Register the recording wakeup before AddActa's TryAddSingleton so the no-wake fact can observe
         // that a transactional enqueue publishes nothing while an owned enqueue publishes one.
         services.AddSingleton<IWorkerWakeup>(_wakeup);
         base.ConfigureServices(services, testNamespace);

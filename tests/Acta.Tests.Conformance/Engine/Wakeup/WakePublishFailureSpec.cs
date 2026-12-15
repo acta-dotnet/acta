@@ -23,7 +23,7 @@ public sealed class WakePublishFailureSpec : ActaRuntimeTestBase<ConformanceFixt
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        // Registered ahead of UseActa's TryAddSingleton, so every publish in this host goes through the throwing transport.
+        // Registered ahead of AddActa's TryAddSingleton, so every publish in this host goes through the throwing transport.
         services.AddSingleton<IWorkerWakeup>(_wakeup);
         base.ConfigureServices(services, testNamespace);
     }

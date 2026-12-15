@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Acta;
 
 /// <summary>
-/// Configuration surface returned by <c>services.UseActa(...)</c>. Provider packages extend it through
+/// Configuration surface returned by <c>services.AddActa(...)</c>. Provider packages extend it through
 /// <c>this IActaBuilder</c> extension methods (<c>j.UseSqlServer(...)</c>, <c>j.UsePostgres(...)</c>, or the embedded
 /// <c>j.UseSqlite(...)</c> for the durable provider). Workers (<c>AddWorker</c>), payload serializers
 /// (<see cref="AddPayloadSerializer{TSerializer}"/>), and options (<see cref="ConfigureOptions"/>) are interface

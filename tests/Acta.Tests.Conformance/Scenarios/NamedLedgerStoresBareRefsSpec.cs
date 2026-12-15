@@ -49,7 +49,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
             j.OverrideNamespace<JobsOf<NamedLedgerStoresBareRefsSpec>>(testNamespace);

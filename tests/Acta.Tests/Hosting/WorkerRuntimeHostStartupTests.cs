@@ -32,7 +32,7 @@ public sealed class WorkerRuntimeHostStartupTests
         {
             CatalogReadingBootstrap? extra = null;
             var services = new ServiceCollection();
-            services.UseActa(j =>
+            services.AddActa(j =>
             {
                 j.UseSqlite(o =>
                 {
@@ -79,7 +79,7 @@ public sealed class WorkerRuntimeHostStartupTests
         {
             await SqliteMigrations.ApplyAsync(connectionString, ct: ct);
             var services = new ServiceCollection();
-            services.UseActa(j =>
+            services.AddActa(j =>
             {
                 j.UseSqlite(o => o.ConnectionString = connectionString);
                 j.OverrideNamespace<TestJobs.TestJobsManifest>(WorkerNamespace);
@@ -124,7 +124,7 @@ public sealed class WorkerRuntimeHostStartupTests
         {
             using var logging = new LoggerFactory([new ThrowingLoggerProvider()]);
             var services = new ServiceCollection();
-            services.UseActa(j =>
+            services.AddActa(j =>
             {
                 j.UseSqlite(o =>
                 {

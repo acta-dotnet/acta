@@ -160,7 +160,7 @@ sealed class Acta.ActaHost : System.IAsyncDisposable
     static System.Threading.Tasks.Task<Acta.ActaHost> StartAsync(System.Action<Acta.IActaBuilder> configure, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configureServices = null, System.Threading.CancellationToken ct = default)
 static class Acta.ActaServiceCollectionExtensions
     static Microsoft.Extensions.DependencyInjection.IHealthChecksBuilder AddActaHealthChecks(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Nullable<Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus> failureStatus = null, System.Collections.Generic.IEnumerable<System.String>? tags = null)
-    static Microsoft.Extensions.DependencyInjection.IServiceCollection UseActa(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Acta.IActaBuilder> configure)
+    static Microsoft.Extensions.DependencyInjection.IServiceCollection AddActa(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Acta.IActaBuilder> configure)
 sealed class Acta.AlertChannelOptions
     .ctor()
     Acta.AlertSeverity MinSeverity { get;set; }

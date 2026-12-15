@@ -380,7 +380,7 @@ public sealed class SendReceiptJob
 Behaviors wrap every handler invocation with cross-cutting concerns such as a logging scope, validation, or metrics. The first registered is outermost:
 
 ```csharp
-services.UseActa(jobs =>
+services.AddActa(jobs =>
 {
     jobs.AddPipelineBehavior<LoggingBehavior>();
     jobs.AddPipelineBehavior<ValidationBehavior>();
@@ -668,7 +668,7 @@ Unhandled exceptions escape the handler and are captured as attempt failures. Th
 Every exception Acta has no reason to call final is retried, an `ArgumentException` or your own validation error included: only the application knows that a type can never succeed. Declare the types that are final once, where the app is wired:
 
 ```csharp
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.DoNotRetry<ArgumentException>();
     // ...
@@ -808,7 +808,7 @@ Every host chooses one durable provider and then declares a worker with `AddWork
 more when it only enqueues.
 
 ```csharp
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UsePostgres(pg =>
     {
@@ -926,7 +926,7 @@ contracts assembly has no manifest to override, so it names the namespace on eac
 #### Without the generic host
 
 A console tool, a desktop app, or a script that runs no `Microsoft.Extensions.Hosting` host starts Acta with
-`ActaHost`. `StartAsync` takes the lines `UseActa` takes, applies the schema where the provider is set to, and
+`ActaHost`. `StartAsync` takes the lines `AddActa` takes, applies the schema where the provider is set to, and
 starts the registered workers. `Jobs` is the same `IJobs`, and disposing the host drains the workers and stops them:
 
 ```csharp
@@ -964,7 +964,7 @@ argument, `Acta:Provider`, `ACTA_LOCAL_PROVIDER`, then SQLite as the zero-setup 
 A host reaches another application's ledger by registering it beside its own and asking `IJobs` for it by name.
 
 ```csharp
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UsePostgres(builder.Configuration.GetConnectionString("acta")!);
     j.AddLedger("analytics", l => l.UsePostgres(analyticsConnectionString));
@@ -984,7 +984,7 @@ await jobs.For("analytics").EnqueueAsync(ReportJobs.Rebuild(day));
 - A line may also say where the ledger's HTTP API is mounted, `j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api"))`, alone or beside a provider. The URL is absolute `http` or `https` with no user info, query or fragment. `For` takes only a line with a provider. A host with a `UseApi` line sets its own `LedgerName`, and no line carries the host's own name: both are checked when the host starts. The host's HTTP API sends a request whose `X-Acta-Ledger` header names such a line on to that URL and answers with the ledger's answer; the operator guide's HTTP API section covers the header.
 - A host that reaches many ledgers adds its lines in a loop from its own configuration: `foreach (var region in builder.Configuration.GetSection("Regions").GetChildren()) j.AddLedger(region.Key, l => l.UseApi(region.Value!));`. The lines are read once, when the host starts.
 - `jobs.Ledger.ListAsync(new ListLedgersQuery())` answers the ledgers the host reaches: its own first (`IsHome`), then its lines by name, each with its `ApiUrl`. `new ListLedgersQuery(LedgerName: "us")` answers that one ledger or none. It reads the host's configuration and the ledger the host loaded, and connects to no other ledger. Asked through `For` it answers the same list, the host's.
-- A host that selects no provider is a hub: `UseActa(j => j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api")))` with `MapActa` serves the dashboard and the HTTP API over the ledgers its lines name, and holds no database. Each of its lines is `UseApi` alone, and it has no `AddWorker`: either one stops the host with a message that names the fix. It runs no worker, migration or deploy, and a `jobs` verb prints one line and exits 1. `jobs.Provider` and `jobs.Ledger.Current` are null there, `jobs.Ledger.ListAsync` answers the lines, and a call that would read or write a ledger of the host's own throws `LedgerRequiredException`.
+- A host that selects no provider is a hub: `AddActa(j => j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api")))` with `MapActa` serves the dashboard and the HTTP API over the ledgers its lines name, and holds no database. Each of its lines is `UseApi` alone, and it has no `AddWorker`: either one stops the host with a message that names the fix. It runs no worker, migration or deploy, and a `jobs` verb prints one line and exits 1. `jobs.Provider` and `jobs.Ledger.Current` are null there, `jobs.Ledger.ListAsync` answers the lines, and a call that would read or write a ledger of the host's own throws `LedgerRequiredException`.
 
 ### Worker And Cluster Options
 
@@ -1062,7 +1062,7 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - `ScheduleAsync` takes a `TimeSpan`, counted on the database clock and rounded up to whole seconds, or a `DateTimeOffset`, and it accepts the same `configure` callback as `EnqueueAsync`; the time wins over one set there. It creates one job; a recurring schedule is `[Schedule]`.
 - `CallAsync` is enqueue then wait in one call; its `JobExecutionOptions` carry the enqueue options plus the wait: `new JobExecutionOptions { IdempotencyKey = "invoice-8", WaitTimeout = TimeSpan.FromMinutes(1) }`. A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
 - The raw `EnqueueJobRequest` enqueue answers a `JobHandle` too; the batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.
-- To start work as the app starts, enqueue from an `IHostedService` registered after `UseActa`. Hosted services start in the order they were registered, and the one `UseActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one. Every instance and every restart runs that line, so give it an idempotency key: `IdempotencyKey.PerDay("import-catalogue", "startup")` for work wanted once a day.
+- To start work as the app starts, enqueue from an `IHostedService` registered after `AddActa`. Hosted services start in the order they were registered, and the one `AddActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one. Every instance and every restart runs that line, so give it an idempotency key: `IdempotencyKey.PerDay("import-catalogue", "startup")` for work wanted once a day.
 
 ### Traces
 
@@ -1106,7 +1106,7 @@ JobRef? jobRef = send.Ref;                                              // after
 
 `db.Enqueue(BillingJobs.SendInvoice(new SendInvoice(7)))` stages a call built now. Every form takes the `configure` callback `EnqueueAsync` takes; `UseActa()`, `UseActaOutbox`, `Enqueue`, and `StagedJob` are in the `Acta.EntityFrameworkCore` namespace.
 
-- Under `UseActa`, register the context with `AddDbContext`, `AddDbContextPool`, or `AddDbContextFactory` in the container that holds `UseActa`, and add `.UseActa()` to its options: the save enqueues through that container's `IJobs`. `db.Enqueue` on a context without either throws at the call and names the registration to add.
+- Under `UseActa`, register the context with `AddDbContext`, `AddDbContextPool`, or `AddDbContextFactory` in the container that holds `AddActa`, and add `.UseActa()` to its options: the save enqueues through that container's `IJobs`. `db.Enqueue` on a context without either throws at the call and names the registration to add.
 - `UseActaOutbox` needs no Acta container and no ledger connection. A staged call goes to the namespace its manifest declares, and the `Table` and `Schema` of `UseActaOutbox(outbox => ...)` name the outbox table the relay's source reads, `acta_outbox` in the connection's default schema unless set (on SQLite, `main`). Reference the provider package of the business database (`Acta.Postgres`, `Acta.SqlServer`, or `Acta.Sqlite`), which writes the row, and create the table as [the external outbox](#the-external-outbox) describes. A context configured with both `UseActa` and `UseActaOutbox` is refused where it is configured.
 - Interceptors run in the order they are added. Add `.UseActa()` or `.UseActaOutbox(...)` after a save interceptor that may suppress a save, so Acta sees the suppression and keeps the jobs staged, and before a transaction interceptor that may throw after a commit or a save interceptor that may begin a transaction as a save completes: run first, either hides the commit from Acta or takes the jobs into its transaction. An interceptor that suppresses a commit cannot share a context with staged jobs, since Acta takes them as committed.
 - An outbox row carries its job's input as JSON with Acta's default options, or as bytes. `db.Enqueue` refuses at once what the save would refuse: a default call or one built by hand with a blank name, a job that takes a payload format of the application's own, and a `ParentJobId`, since a row starts a root job. The entity form builds its call at the save, so it is checked at once against the loaded jobs that take its input type, and again by its own job as the save builds it.
@@ -1574,7 +1574,7 @@ A test runner may run test classes at once, and the tests of one class share wha
   instance.
 - Disposal does not drop the schema. Throwaway schemas accumulate in the test database; recycle the
   database periodically, or pin `ActaTestHostOptions.Schema` to a fixed name and reset it yourself.
-- Fakes and clocks go in `ConfigureServices`. It runs after `UseActa`, so it can replace
+- Fakes and clocks go in `ConfigureServices`. It runs after `AddActa`, so it can replace
   anything the runtime registered as well as register your handler classes' dependencies.
 - At-least-once still applies. The test host runs the production pipeline; a handler that is not
   idempotent fails in tests the same way it would in production.

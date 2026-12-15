@@ -103,7 +103,7 @@ public sealed class ClockSkewInitializationChaosSpec : ActaTestBase<ConformanceF
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
             j.OverrideNamespace<JobsOf<CompleteAndClockChaosSpec>>(testNamespace);
@@ -155,7 +155,7 @@ public sealed class ClockSkewInitializationChaosSpec : ActaTestBase<ConformanceF
     private ServiceProvider BuildClockSkewProvider(string testNamespace, bool allowClockSkew)
     {
         var services = new ServiceCollection();
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
             j.OverrideNamespace<JobsOf<CompleteAndClockChaosSpec>>(testNamespace);

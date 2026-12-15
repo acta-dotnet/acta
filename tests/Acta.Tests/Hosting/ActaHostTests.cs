@@ -84,19 +84,19 @@ public sealed class ActaHostTests
     {
         var services = new ServiceCollection();
         services.AddSingleton<IHostEnvironment>(new FakeHostEnvironment("Staging"));
-        services.UseActa(j => j.UseSqliteEphemeral());
+        services.AddActa(j => j.UseSqliteEphemeral());
         using var provider = services.BuildServiceProvider();
         Assert.Equal("Staging", provider.GetRequiredService<IOptions<JobsOptions>>().Value.EnvironmentName);
 
         var explicitServices = new ServiceCollection();
         explicitServices.AddSingleton<IHostEnvironment>(new FakeHostEnvironment("Staging"));
-        explicitServices.UseActa(j => j.UseSqliteEphemeral().ConfigureOptions(o => o.EnvironmentName = "Production"));
+        explicitServices.AddActa(j => j.UseSqliteEphemeral().ConfigureOptions(o => o.EnvironmentName = "Production"));
         using var explicitProvider = explicitServices.BuildServiceProvider();
         Assert.Equal("Production", explicitProvider.GetRequiredService<IOptions<JobsOptions>>().Value.EnvironmentName);
 
         var clearedServices = new ServiceCollection();
         clearedServices.AddSingleton<IHostEnvironment>(new FakeHostEnvironment("Staging"));
-        clearedServices.UseActa(j => j.UseSqliteEphemeral().ConfigureOptions(o => o.EnvironmentName = null));
+        clearedServices.AddActa(j => j.UseSqliteEphemeral().ConfigureOptions(o => o.EnvironmentName = null));
         using var clearedProvider = clearedServices.BuildServiceProvider();
         Assert.Null(clearedProvider.GetRequiredService<IOptions<JobsOptions>>().Value.EnvironmentName);
     }
@@ -109,12 +109,12 @@ public sealed class ActaHostTests
         try
         {
             var defaultServices = new ServiceCollection();
-            defaultServices.UseActa(j => j.UseSqliteEphemeral());
+            defaultServices.AddActa(j => j.UseSqliteEphemeral());
             Assert.DoesNotContain(defaultServices, d => d.ImplementationType == typeof(CliCommandHost));
             Assert.Contains(defaultServices, d => d.ImplementationType == typeof(WorkerRuntimeHost));
 
             var cliServices = new ServiceCollection();
-            cliServices.UseActa(j => j.UseSqliteEphemeral().AddCli());
+            cliServices.AddActa(j => j.UseSqliteEphemeral().AddCli());
             Assert.Contains(cliServices, d => d.ImplementationType == typeof(CliCommandHost));
             Assert.DoesNotContain(cliServices, d => d.ImplementationType == typeof(WorkerRuntimeHost));
         }

@@ -183,7 +183,7 @@ public sealed class PeerLedgersTests
         {
             await SqliteMigrations.ApplyAsync(peer, ct: ct);
             var services = new ServiceCollection();
-            services.UseActa(a => a.UsePostgres("Host=nowhere;Database=home").AddLedger("analytics", l => l.UseSqlite(peer)));
+            services.AddActa(a => a.UsePostgres("Host=nowhere;Database=home").AddLedger("analytics", l => l.UseSqlite(peer)));
             await using var host = services.BuildServiceProvider();
 
             // The SQLite file is read, by SQLite's own statements, and has a schema and no ledger yet.
@@ -209,7 +209,7 @@ public sealed class PeerLedgersTests
         try
         {
             var services = new ServiceCollection();
-            services.UseActa(a =>
+            services.AddActa(a =>
             {
                 a.UseSqlite(o =>
                 {
@@ -289,7 +289,7 @@ public sealed class PeerLedgersTests
         ActaServiceCollectionExtensions.CliArgsOverride.Value = () => null;
         try
         {
-            services.UseActa(a =>
+            services.AddActa(a =>
             {
                 a.UseSqlite(Home);
                 declare(a);

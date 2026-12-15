@@ -38,7 +38,7 @@ internal static class RuntimeHost
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(_ => effects is null ? new EffectClient() : new EffectClient(effects.Endpoint, effects.Token));
         builder.Services.AddSingleton(parity ?? ParityRecorder.Inactive);
-        builder.Services.UseActa(j =>
+        builder.Services.AddActa(j =>
         {
             switch (Protocol.Dialect(provider))
             {

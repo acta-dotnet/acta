@@ -173,7 +173,7 @@ public sealed partial class JsonMetadataValidatorTests
         Assert.NotNull(services.GetRequiredService<IOptions<JobsOptions>>().Value);
     }
 
-    // The check rides JobsOptions validation, which UseActa runs on start. A test host runs every start validation before
+    // The check rides JobsOptions validation, which AddActa runs on start. A test host runs every start validation before
     // anything starts, as a generic host does, so a host with no worker is refused too. Nothing reads these options, so
     // only that start validation can refuse them.
     [Fact]

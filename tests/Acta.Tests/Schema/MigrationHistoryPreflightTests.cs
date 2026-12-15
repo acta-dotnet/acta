@@ -92,7 +92,7 @@ public sealed class MigrationHistoryPreflightTests
         foreach (var message in new[] { missing.Message, foreign.Message, SchemaMigrations.NotProvisioned("acta", dialectToken).Message })
         {
             Assert.Contains(
-                "run this app with the arguments 'jobs migrate' ('dotnet run -- jobs migrate' from its project; the app calls AddCli() in UseActa for it)",
+                "run this app with the arguments 'jobs migrate' ('dotnet run -- jobs migrate' from its project; the app calls AddCli() in AddActa for it)",
                 message,
                 StringComparison.Ordinal
             );

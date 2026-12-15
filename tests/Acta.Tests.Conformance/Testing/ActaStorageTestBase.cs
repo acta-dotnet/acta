@@ -16,7 +16,7 @@ public abstract class ActaStorageTestBase<TFixture> : ActaTestBase<TFixture>
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        services.UseActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
+        services.AddActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
     }
 
     protected override async ValueTask AfterInitializeAsync()

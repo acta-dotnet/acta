@@ -102,7 +102,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<Carrier>();
 builder.Services.AddSingleton<LabelPrinter>();
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseSqlite(sqlite =>
     {
@@ -234,7 +234,7 @@ Make the carrier flaky again and `curl -X POST http://localhost:5090/orders/1045
 
 ### A failure only your application knows is final
 
-Acta retries every exception it has no reason to call final, an `ArgumentException` for a malformed order included, because only the application knows that a type can never succeed. Left alone, such a job keeps its fifteen attempts and fails about four and a half days later. Say which types are final once, in the `UseActa` call: `j.DoNotRetry<ArgumentException>();`. A job that throws one, or a type derived from it, then fails at once and is not retried, whatever attempts it had left. To end one job for a reason no exception type carries, the handler calls `ctx.FailAsync("why")`.
+Acta retries every exception it has no reason to call final, an `ArgumentException` for a malformed order included, because only the application knows that a type can never succeed. Left alone, such a job keeps its fifteen attempts and fails about four and a half days later. Say which types are final once, in the `AddActa` call: `j.DoNotRetry<ArgumentException>();`. A job that throws one, or a type derived from it, then fails at once and is not retried, whatever attempts it had left. To end one job for a reason no exception type carries, the handler calls `ctx.FailAsync("why")`.
 
 ## What each piece does
 
@@ -477,7 +477,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton<Carrier>();
 builder.Services.AddSingleton<LabelPrinter>();
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseSqlite(sqlite =>
     {
@@ -501,7 +501,7 @@ await host.WaitForShutdownAsync();
 
 ## Where to go next
 
-- Production: add `j.AddCli()` inside `UseActa(...)`, and a deploy step runs `<app> jobs migrate` in place of `MigrateOnStartup`. See [Deploying jobs](./operator-guide.md#deploying-jobs). Once it or `jobs deploy` has deployed a namespace, a `MigrateOnStartup` start writes no definition or schedule there, on a local database too, so a new or changed job takes `jobs deploy`, or a fresh local database.
+- Production: add `j.AddCli()` inside `AddActa(...)`, and a deploy step runs `<app> jobs migrate` in place of `MigrateOnStartup`. See [Deploying jobs](./operator-guide.md#deploying-jobs). Once it or `jobs deploy` has deployed a namespace, a `MigrateOnStartup` start writes no definition or schedule there, on a local database too, so a new or changed job takes `jobs deploy`, or a fresh local database.
 - Durable steps, signals, sleeps, and child jobs, so a handler survives a crash mid-work:
   [Concepts](./developer-guide.md#concepts-and-glossary) and the [Engineering Labs](./engineering-labs.md).
 - Recurring work: [Scheduling and calendars](./scheduling.md).

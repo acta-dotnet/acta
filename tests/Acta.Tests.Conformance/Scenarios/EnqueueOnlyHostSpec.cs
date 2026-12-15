@@ -29,7 +29,7 @@ public sealed class EnqueueOnlyHostSpec : ActaRuntimeTestBase<ConformanceFixture
 
         // A separate provider against the same schema, with no worker of its own.
         var services = new ServiceCollection();
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
             j.OverrideNamespace<TestJobsManifest>(TestNamespace);

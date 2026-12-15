@@ -258,7 +258,7 @@ public sealed class LedgerAddressEndpointTests
         ActaServiceCollectionExtensions.CliArgsOverride.Value = () => args;
         try
         {
-            services.UseActa(j =>
+            services.AddActa(j =>
             {
                 j.UseSqlite(o =>
                 {
@@ -363,7 +363,7 @@ public sealed class LedgerAddressEndpointTests
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
-        builder.Services.UseActa(j =>
+        builder.Services.AddActa(j =>
         {
             j.UseSqlite(o =>
             {

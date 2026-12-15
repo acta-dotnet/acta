@@ -153,7 +153,7 @@ public sealed partial class BatchAndSerializerTests
     private static ServiceProvider BuildProvider(string filePath, string connectionString)
     {
         var services = new ServiceCollection();
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             j.UseSqliteFile(filePath);
             j.AddWorker<EntityFrameworkCoreJobs>();

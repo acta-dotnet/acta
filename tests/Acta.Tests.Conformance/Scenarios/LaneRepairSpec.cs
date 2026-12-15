@@ -24,7 +24,7 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        // Registered ahead of UseActa's TryAddSingleton, so the pass publishes through the recorder.
+        // Registered ahead of AddActa's TryAddSingleton, so the pass publishes through the recorder.
         services.AddSingleton<IWorkerWakeup>(_wakeups);
         base.ConfigureServices(services, testNamespace);
     }

@@ -188,7 +188,7 @@ public sealed class CliRegistrationTests
         ActaServiceCollectionExtensions.CliArgsOverride.Value = () => cliArgs;
         try
         {
-            services.UseActa(j =>
+            services.AddActa(j =>
             {
                 if (useProvider is null)
                 {

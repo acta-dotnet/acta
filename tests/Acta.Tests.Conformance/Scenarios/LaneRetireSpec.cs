@@ -26,7 +26,7 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
-        // Registered ahead of UseActa's TryAddSingleton, so the retire publishes through it.
+        // Registered ahead of AddActa's TryAddSingleton, so the retire publishes through it.
         services.AddSingleton<IWorkerWakeup>(_wakeups);
         base.ConfigureServices(services, testNamespace);
         services.PostConfigure<JobsOptions>(static options => options.RetirePassSize = 2);

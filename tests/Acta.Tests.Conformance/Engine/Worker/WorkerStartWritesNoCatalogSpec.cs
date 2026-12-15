@@ -24,7 +24,7 @@ public sealed class WorkerStartWritesNoCatalogSpec : ActaTestBase<ConformanceFix
     private static readonly TimeSpan Blocked = TimeSpan.FromMilliseconds(500);
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace) =>
-        services.UseActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
+        services.AddActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
 
     [Fact(DisplayName = "A start of the deployed build completes under a held schedule lock and writes nothing in the catalog")]
     public async Task A_start_of_the_deployed_build_writes_nothing()
@@ -103,7 +103,7 @@ public sealed class WorkerStartWritesNoCatalogSpec : ActaTestBase<ConformanceFix
         where TManifest : class, IJobManifest
     {
         var services = new ServiceCollection();
-        services.UseActa(j =>
+        services.AddActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
             j.OverrideNamespace<TManifest>(ns);

@@ -124,7 +124,7 @@ public sealed class SlackAlertTransportTests
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK));
         var services = new ServiceCollection();
         services.AddSingleton(new HttpClient(handler));
-        services.UseActa(acta => acta.UseSqlite(static options => options.ConnectionString = "Data Source=:memory:"));
+        services.AddActa(acta => acta.UseSqlite(static options => options.ConnectionString = "Data Source=:memory:"));
         await using var provider = services.BuildServiceProvider();
         var transport = provider.GetServices<IAlertTransport>().Single(t => t.TransportKind == SlackAlertTransport.Kind);
 
@@ -141,7 +141,7 @@ public sealed class SlackAlertTransportTests
     {
         var services = new ServiceCollection();
         services.AddScoped<HttpClient>();
-        services.UseActa(acta => acta.UseSqlite(static options => options.ConnectionString = "Data Source=:memory:"));
+        services.AddActa(acta => acta.UseSqlite(static options => options.ConnectionString = "Data Source=:memory:"));
         using var provider = services.BuildServiceProvider(validateScopes: true);
 
         Assert.Contains(provider.GetServices<IAlertTransport>(), t => t.TransportKind == SlackAlertTransport.Kind);

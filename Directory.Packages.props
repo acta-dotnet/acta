@@ -15,7 +15,7 @@
     <PackageVersion Include="MinVer" Version="8.0.0" />
   </ItemGroup>
   <!-- Hosting + DI/Options surface. Acta depends on DI/Options abstractions to define
-       UseActa(IServiceCollection); consumers bring the full Hosting. -->
+       AddActa(IServiceCollection); consumers bring the full Hosting. -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.16" />

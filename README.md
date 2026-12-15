@@ -39,7 +39,7 @@ using Acta.Sqlite;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseSqlite(sqlite =>
     {
