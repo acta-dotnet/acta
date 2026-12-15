@@ -27,12 +27,14 @@ internal static class StaleAttemptCase
             new EnqueueJobRequest("verify", "work", JobPayload.Json(input, WorkJson.Default.WorkInput), IdempotencyKey: input.Key),
             ct
         );
-        var pid = await effects.WaitBarrierAsync("claim", TimeSpan.FromSeconds(30), ct);
+        var pid = await effects.WaitBarrierAsync("claim", TimeSpan.FromSeconds(plan.Deadline(1, 0, state.DrainRate)), ct);
         if (pid != original.Id)
         {
             return CaseResult.Incomplete(scenario.Id, environment.Provider, "fault", "Busy worker boundary was not observed.");
         }
         original.Pause();
+        var reader = new DurableReader(state);
+        DurableRow settled;
         try
         {
             using var replacement = OwnedWorker.Start(state, effects);
@@ -42,13 +44,14 @@ internal static class StaleAttemptCase
                 plan.Deadline(1, original.Settings!.LeaseSeconds, state.DrainRate),
                 ct
             );
+            settled = (await reader.ReadAsync([root.JobId], ct)).Single();
             await effects.ReleaseAsync(ct);
         }
         finally
         {
             original.Resume();
         }
-        if (await effects.WaitBarrierAsync("claim-returned", TimeSpan.FromSeconds(30), ct) != original.Id)
+        if (await effects.WaitBarrierAsync("claim-returned", TimeSpan.FromSeconds(plan.Deadline(1, 0, state.DrainRate)), ct) != original.Id)
         {
             return CaseResult.Incomplete(
                 scenario.Id,
@@ -57,24 +60,27 @@ internal static class StaleAttemptCase
                 "The stale attempt never returned a result to complete."
             );
         }
-        // Permit the engine to attempt the stale attempt's guarded completion.
-        await Task.Delay(3000, ct);
-        var actual = await new DurableReader(state).OutcomesAsync(ct);
-        var checks = OutcomeCheck.Reconcile(WorkloadModel.Expected([input]), actual).ToList();
-        await using var connection = await state.OpenAsync(ct);
-        await using var command = connection.CreateCommand();
-        command.CommandText =
-            $"SELECT COUNT(*) FROM {state.Table("jobs_state")} WHERE job_id=@id AND execution_number=1 AND result_format_id <> 0";
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = "@id";
-        parameter.Value = root.JobId;
-        command.Parameters.Add(parameter);
+        // Only the worker that held the stale attempt is left, and it finishes its jobs in the order they end, so once it
+        // has finished one that started later, it has sent the stale completion too.
+        var later = new WorkInput("later");
+        var next = await jobs.EnqueueAsync(
+            new EnqueueJobRequest("verify", "work", JobPayload.Json(later, WorkJson.Default.WorkInput), IdempotencyKey: later.Key),
+            ct
+        );
+        await FaultCaseRunner.WaitAsync(
+            async () => (await jobs.GetAsync(next, ct))?.Status.IsFinished == true,
+            plan.Deadline(1, original.Settings!.LeaseSeconds, state.DrainRate),
+            ct
+        );
+        var expected = WorkloadModel.Expected([input, later]);
+        var actual = await reader.OutcomesAsync(ct);
+        var checks = OutcomeCheck.Reconcile(expected, actual).ToList();
         checks.Add(
             new(
                 "stale-result-rejected",
                 input.Key,
-                Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 0,
-                "Old physical execution did not acquire an authoritative result after reclaim."
+                (await reader.ReadAsync([root.JobId], ct)).Single() == settled,
+                "The late completion left the settled row as it was, the instant it was last written included."
             )
         );
         bundle.Write($"histories/{tag}-checks.json", checks.ToArray(), VerifyJson.Default.CheckArray);
@@ -91,7 +97,7 @@ internal static class StaleAttemptCase
             "COMPLETE",
             "NOT_MEASURED",
             [],
-            [$"histories/{tag}-checks.json", .. bundle.WriteRows(tag, passed, WorkloadModel.Expected([input]), actual)],
+            [$"histories/{tag}-checks.json", .. bundle.WriteRows(tag, passed, expected, actual)],
             Instrumented: true
         );
     }

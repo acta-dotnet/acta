@@ -14,31 +14,19 @@ namespace Acta.Verify;
 /// </summary>
 public static partial class Report
 {
-    public static string Markdown(string directory, RunResult result) => Write(directory, result, full: true, [], []);
+    public static string Markdown(string directory, RunResult result) => Write(directory, result, full: true, []);
 
     /// <summary>
-    /// The report of a run published with its reruns. Each of <paramref name="databases"/> ran the whole suite again on
-    /// some of the run's databases, and its cases stand for the run's there. Each of <paramref name="reruns"/> ran missed
-    /// floors again on the same commit, and each missed cell's section lists every rerun trial. The verdict reads PASS
-    /// after reruns when every failure left was a missed performance floor that its latest rerun held.
+    /// The report of a run published with its reruns. Each of <paramref name="reruns"/> ran the whole suite again on some of
+    /// the run's databases, and its cases stand for the run's there.
     /// </summary>
-    public static string Markdown(
-        string directory,
-        RunResult result,
-        IReadOnlyList<RunResult> reruns,
-        IReadOnlyList<RunResult> databases
-    ) => Write(directory, result, full: true, reruns, databases);
+    public static string Markdown(string directory, RunResult result, IReadOnlyList<RunResult> reruns) =>
+        Write(directory, result, full: true, reruns);
 
     /// <summary>The verdict, the verdict table and the claim lines; the console prints it at the end of a run.</summary>
-    public static string Lead(string directory, RunResult result) => Write(directory, result, full: false, [], []);
+    public static string Lead(string directory, RunResult result) => Write(directory, result, full: false, []);
 
-    private static string Write(
-        string directory,
-        RunResult result,
-        bool full,
-        IReadOnlyList<RunResult> reruns,
-        IReadOnlyList<RunResult> databases
-    )
+    private static string Write(string directory, RunResult result, bool full, IReadOnlyList<RunResult> reruns)
     {
         ArgumentNullException.ThrowIfNull(result);
         var plan = Read(directory, "resolved-plan.json", VerifyJson.Default.RunPlan)
@@ -47,7 +35,7 @@ public static partial class Report
         var providers = Protocol.KnownProviders.Where(plan.Providers.Contains).ToArray();
         // A database run again whole stands for the run there: the latest such rerun's cases replace the run's.
         var again = new Dictionary<string, RunResult>(StringComparer.Ordinal);
-        foreach (var rerun in databases)
+        foreach (var rerun in reruns)
         {
             foreach (var provider in rerun.Scope.RequestedProviders.Where(providers.Contains))
             {
@@ -76,15 +64,14 @@ public static partial class Report
             };
         }
         var cases = result.Cases.Where(c => c.Provider != "harness").ToArray();
-        var held = HeldOnRerun(result, reruns);
-        var settled = again.Count > 0 && result.Status == "PASS" || PassedAfterReruns(plan, result, held);
+        var settled = again.Count > 0 && result.Status == "PASS";
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"# Acta Verify: {(settled ? "PASS after reruns" : Word(result.Status))}\n\n");
         text.Append(
             CultureInfo.InvariantCulture,
             $"{Opening(plan, result, environment, providers)}{string.Concat(again.Select(a => FromRerun(result, a.Key, a.Value)))}\n\n"
         );
-        VerdictTable(text, plan, cases, providers, held);
+        VerdictTable(text, plan, cases, providers);
         foreach (var claim in Claims(plan, cases, providers, environment))
         {
             text.Append(CultureInfo.InvariantCulture, $"> {claim}\n\n");
@@ -93,34 +80,27 @@ public static partial class Report
         {
             return text.ToString();
         }
-        RatesToRaise(text, plan, cases, providers);
         var measured = plan.Scenarios.Where(s => ScenarioRunner.PhaseOf(s) == "performance").ToArray();
         if (measured.Length > 0)
         {
             text.Append("## Performance\n\n");
             text.Append(
-                plan.MeasurementGatesVerdict
-                    ? "Each scenario's first written rate is its floor, which this suite requires to hold.\n\n"
-                    : $"Performance is information in the {plan.SuiteName} suite; correctness decides its verdict.\n\n"
+                "Speed is a number of the machine the run names and decides no verdict. Every job of every trial below was still reconciled, one by one, whether its rate held or not.\n\n"
             );
             foreach (var scenario in measured)
             {
-                Performance(text, plan, scenario, cases, providers, reruns);
+                Performance(text, plan, scenario, cases, providers);
             }
         }
         Correctness(text, plan, cases, providers);
-        NotPassing(text, plan, result, reruns);
+        NotPassing(text, plan, result);
         Made(text, directory, plan, result, environment, [.. providers.Where(p => !again.ContainsKey(p))]);
-        var named = again.Select(a => $"- {Name(a.Key)}'s rerun: `{a.Value.RunId}`.\n").ToList();
-        if (reruns.Count > 0)
+        if (again.Count > 0)
         {
-            named.Add(
-                $"- Reruns of the missed floors, on the same commit, in order: {string.Join(", ", reruns.Select(r => $"`{r.RunId}`"))}.\n"
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"\n{string.Concat(again.Select(a => $"- {Name(a.Key)}'s rerun: `{a.Value.RunId}`.\n"))}\n"
             );
-        }
-        if (named.Count > 0)
-        {
-            text.Append(CultureInfo.InvariantCulture, $"\n{string.Concat(named)}\n");
         }
         return text.ToString();
     }
@@ -136,33 +116,6 @@ public static partial class Report
                     : $", on commit `{commit[..Math.Min(9, commit.Length)]}`, which changes only Verify and the tests."
             );
     }
-
-    /// <summary>A run's failed cells, each a scenario on one database.</summary>
-    private static IEnumerable<(string Id, string Provider)> Failing(RunResult result) =>
-        result
-            .Cases.Where(c => c.Provider != "harness" && c.Status is not ("PASS" or "NOT_APPLICABLE"))
-            .Select(c => (c.Id, c.Provider))
-            .Distinct();
-
-    /// <summary>Whether a rerun ran the cell, and then whether it passed there: a case that passed, and none that did not.</summary>
-    private static bool? HeldIn(RunResult rerun, (string Id, string Provider) cell)
-    {
-        var ran = rerun.Cases.Where(c => c.Id == cell.Id && c.Provider == cell.Provider).ToArray();
-        return ran.Length == 0 ? null : ran.Any(c => c.Status == "PASS") && ran.All(c => c.Status is "PASS" or "NOT_APPLICABLE");
-    }
-
-    /// <summary>The run's failed cells that the latest rerun to run them held.</summary>
-    private static HashSet<(string Id, string Provider)> HeldOnRerun(RunResult result, IReadOnlyList<RunResult> reruns) =>
-        Failing(result).Where(cell => reruns.Select(r => HeldIn(r, cell)).LastOrDefault(h => h is not null) == true).ToHashSet();
-
-    /// <summary>A failed run whose every failure is a missed performance floor that the latest rerun of it held.</summary>
-    private static bool PassedAfterReruns(RunPlan plan, RunResult result, HashSet<(string Id, string Provider)> held) =>
-        result.Status == "FAIL"
-        && !result.HarnessError
-        && held.Count > 0
-        && result.Cases.All(c => c.Provider != "harness" || c.Status is "PASS" or "NOT_APPLICABLE")
-        && Failing(result)
-            .All(cell => held.Contains(cell) && plan.Scenarios.Any(s => s.Id == cell.Id && ScenarioRunner.PhaseOf(s) == "performance"));
 
     private static string Opening(RunPlan plan, RunResult result, Dictionary<string, string> environment, string[] providers)
     {
@@ -188,13 +141,7 @@ public static partial class Report
             ? start.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)
             : "an unrecorded time";
 
-    private static void VerdictTable(
-        StringBuilder text,
-        RunPlan plan,
-        CaseResult[] cases,
-        string[] providers,
-        HashSet<(string Id, string Provider)> held
-    )
+    private static void VerdictTable(StringBuilder text, RunPlan plan, CaseResult[] cases, string[] providers)
     {
         text.Append(
             CultureInfo.InvariantCulture,
@@ -236,25 +183,15 @@ public static partial class Report
                 : "not run";
         });
         var measured = plan.Scenarios.Where(s => ScenarioRunner.PhaseOf(s) == "performance").ToArray();
-        if (measured.Length > 0 && plan.MeasurementGatesVerdict)
-        {
-            Row("Performance floors", p => cases
-                    .Where(c => c.Provider == p && c.Phase == "reconcile" && c.Status == "FAIL" && c.Measurement == "MISSED")
-                    .ToArray()
-                    is { Length: > 0 } missed
-                    ? $"missed {missed.Length}" + (missed.All(c => held.Contains((c.Id, c.Provider))) ? ", held on rerun" : "")
-                : cases.Any(c => c.Provider == p && c.Phase == "measure" && c.Status == "PASS" && measured.Any(s => s.Id == c.Id)) ? "held"
-                : "not run");
-        }
         foreach (var scenario in measured.Where(s => s.Headline is not null))
         {
-            Row(scenario.Headline!, p => Headline(plan, scenario, cases, p));
+            Row(scenario.Headline!, p => Headline(scenario, cases, p));
         }
         text.Append('\n');
     }
 
     /// <summary>A scenario's result on a database in words: a ladder's confirmed or highest held rate, a drain's steady rate.</summary>
-    private static string Headline(RunPlan plan, Scenario scenario, CaseResult[] cases, string provider)
+    private static string Headline(Scenario scenario, CaseResult[] cases, string provider)
     {
         if (ScenarioRunner.Unwritten(scenario, provider) is not null)
         {
@@ -267,38 +204,25 @@ public static partial class Report
                 ? $"{Number(drain)} jobs/s"
                 : "no drain qualified";
         }
-        if (Confirmed(trials) is { } confirmed)
-        {
-            return $"{Number(Value(confirmed, "window_completed_rate"))} jobs/s";
-        }
-        return HeldEverywhere(plan, scenario, provider, trials) is { } held ? $"held {Number(held)}/s offered" : "held no written rate";
+        return trials.Length == 0 ? "not run"
+            : Confirmed(trials) is { } confirmed ? $"{Number(Sustained(confirmed))} jobs/s"
+            : Highest(trials) is { } held ? $"held {Number(held)}/s offered"
+            : "held no rate";
     }
 
-    /// <summary>The confirmation trial that held, the higher one when both ran.</summary>
+    /// <summary>The confirmation that held.</summary>
     private static CaseResult? Confirmed(IEnumerable<CaseResult> trials) =>
-        trials.Where(t => t.Phase == "confirm" && Verdicts.RateOutcome(t) == "held").MaxBy(t => Value(t, "offered_rate"));
+        trials.FirstOrDefault(t => t.Phase == "confirm" && Verdicts.RateOutcome(t) == "held");
 
-    /// <summary>The highest written rate held in every pass, or null when the floor missed.</summary>
-    private static double? HeldEverywhere(RunPlan plan, Scenario scenario, string provider, CaseResult[] trials)
-    {
-        var passes = ScenarioRunner.Passes(plan, scenario);
-        return ScenarioRunner
-            .LadderRates(plan, scenario, provider)
-            .TakeWhile(rate =>
-                Enumerable
-                    .Range(1, passes)
-                    .All(pass =>
-                        trials.Any(t =>
-                            t.Phase == "measure"
-                            && t.Repetition == pass
-                            && Value(t, "offered_rate") == rate
-                            && Verdicts.RateOutcome(t) == "held"
-                        )
-                    )
-            )
-            .Select(rate => (double?)rate)
-            .LastOrDefault();
-    }
+    /// <summary>The jobs a second a held trial completed, never above what it was offered: a window also completes what its warmup left.</summary>
+    private static double? Sustained(CaseResult trial) =>
+        Value(trial, "window_completed_rate") is { } completed && Value(trial, "offered_rate") is { } offered
+            ? Math.Min(completed, offered)
+            : null;
+
+    /// <summary>The highest rate a ladder held, or null when it held none.</summary>
+    private static double? Highest(IEnumerable<CaseResult> trials) =>
+        trials.Where(t => t.Phase == "measure" && Verdicts.RateOutcome(t) == "held").Max(t => Value(t, "offered_rate"));
 
     /// <summary>The claim a release may quote, one per headline ladder confirmed on a database.</summary>
     private static IEnumerable<string> Claims(RunPlan plan, CaseResult[] cases, string[] providers, Dictionary<string, string> environment)
@@ -312,69 +236,26 @@ public static partial class Report
                 {
                     continue;
                 }
-                var passes = ScenarioRunner.Passes(plan, scenario);
-                var window = ScenarioRunner.Window(plan, scenario, ScenarioRunner.LadderRates(plan, scenario, provider).Length);
                 var workers = scenario.Workers[provider];
                 var how = Wake(scenario, provider);
                 var wake = how == "by polling" ? " polling for work" : $", woken {how}";
-                yield return $"**{Number(Value(confirmed, "window_completed_rate"))} fully executed, durably completed jobs per second** on {Name(provider)}: "
+                yield return $"**{Number(Sustained(confirmed))} fully executed, durably completed jobs per second** on {Name(provider)}: "
                     + $"{workers} worker{(workers == 1 ? "" : "s")}{wake}, "
                     + $"{(scenario.JobsPerCall == 1 ? "one job" : $"{scenario.JobsPerCall} jobs")} per enqueue call, "
                     + $"up to {Number(ScenarioRunner.Calls(plan, scenario, provider))} calls in flight, "
-                    + $"held {(passes == 1 ? "" : $"{passes} × ")}{window} s and {plan.Suite.ConfirmSeconds} s at {Number(Value(confirmed, "offered_rate"))}/s offered, "
+                    + $"held {plan.Suite.ConfirmSeconds} s at {Number(Value(confirmed, "offered_rate"))}/s offered, "
                     + $"p99 {Milliseconds(Value(confirmed, "primary_latency_p99"))}, {environment.GetValueOrDefault("cpu_model", "this machine")}.";
             }
         }
     }
 
-    private static void Performance(
-        StringBuilder text,
-        RunPlan plan,
-        Scenario scenario,
-        CaseResult[] cases,
-        string[] providers,
-        IReadOnlyList<RunResult> reruns
-    )
-    {
-        Ladder(text, plan, scenario, cases, providers);
-        var rerun = reruns
-            .SelectMany(
-                (r, i) =>
-                    r
-                        .Cases.Where(c => c.Id == scenario.Id && c.Phase is "measure" or "confirm" && providers.Contains(c.Provider))
-                        .Select(c => (Number: i + 1, Trial: c))
-            )
-            .ToArray();
-        if (rerun.Length == 0)
-        {
-            return;
-        }
-        text.Append(
-            "Reruns of this scenario on the same commit, in order:\n\n| Database | Rerun | Offered/s | Completed/s | p99 | Disk write, mean / p95 | Result |\n|---|---:|---:|---:|---:|---:|---|\n"
-        );
-        foreach (var (number, trial) in rerun)
-        {
-            // A rerun's verdict for the cell is its own: a floor its reconcile called missed reads missed here too.
-            var missed = reruns[number - 1]
-                .Cases.FirstOrDefault(c =>
-                    c.Id == scenario.Id && c.Provider == trial.Provider && c.Phase == "reconcile" && c.Measurement == "MISSED"
-                );
-            var outcome = missed is null ? Outcome(plan, scenario, trial) : $"missed: {Why(plan, scenario, trial)}";
-            text.Append(
-                CultureInfo.InvariantCulture,
-                $"| {Name(trial.Provider)} | {number}{(trial.Phase == "confirm" ? ", confirm" : "")} | {Number(Value(trial, "offered_rate"))} | {Number(Value(trial, "window_completed_rate"))} | {Milliseconds(Value(trial, "primary_latency_p99"))} | {Disk(trial)} | {Cell(outcome)} |\n"
-            );
-        }
-        text.Append('\n');
-    }
-
-    private static void Ladder(StringBuilder text, RunPlan plan, Scenario scenario, CaseResult[] cases, string[] providers)
+    private static void Performance(StringBuilder text, RunPlan plan, Scenario scenario, CaseResult[] cases, string[] providers)
     {
         text.Append(CultureInfo.InvariantCulture, $"### {scenario.Title}\n\n{scenario.Question}\n\n{Setup(plan, scenario, providers)}\n\n");
         if (scenario.Runner == "competitive-parity")
         {
             text.Append(
-                "Informational single-engine profile (Result indicates clean completion and drain, not a performance floor gate). The completion write is stamped as its transaction begins, so its commit lands up to one write later.\n\n"
+                "Informational single-engine profile (Result indicates clean completion and drain, not a speed). The completion write is stamped as its transaction begins, so its commit lands up to one write later.\n\n"
                     + "| Database | Sub-benchmark | Throughput | Start p50 / p99 | Return p50 / p99 | Completion write p50 / p99 | Live / Alloc DB | Result |\n|---|---|---:|---:|---:|---:|---:|---|\n"
             );
             foreach (var provider in providers)
@@ -415,20 +296,20 @@ public static partial class Report
         if (scenario.Runner == "drain")
         {
             text.Append(
-                "| Database | Pass | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |\n|---|---:|---:|---:|---:|---:|---|\n"
+                "| Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |\n|---|---:|---:|---:|---:|---|\n"
             );
             foreach (var provider in providers)
             {
                 if (ScenarioRunner.Unwritten(scenario, provider) is { } reason)
                 {
-                    text.Append(CultureInfo.InvariantCulture, $"| {Name(provider)} | | | | | | {Cell(reason)} |\n");
+                    text.Append(CultureInfo.InvariantCulture, $"| {Name(provider)} | | | | | {Cell(reason)} |\n");
                     continue;
                 }
                 foreach (var trial in cases.Where(c => c.Provider == provider && c.Id == scenario.Id && c.Phase == "measure"))
                 {
                     text.Append(
                         CultureInfo.InvariantCulture,
-                        $"| {Name(provider)} | {trial.Repetition} | {Number(Value(trial, "intended_roots"))} | {Number(Value(trial, "db_steady_drain_rate"))} jobs/s | {Number(Value(trial, "db_drain_seconds"))} s | {Disk(trial)} | {Cell(Outcome(plan, scenario, trial))} |\n"
+                        $"| {Name(provider)} | {Number(Value(trial, "intended_roots"))} | {Number(Value(trial, "db_steady_drain_rate"))} jobs/s | {Number(Value(trial, "db_drain_seconds"))} s | {Disk(trial)} | {Cell(Outcome(plan, scenario, trial))} |\n"
                     );
                 }
             }
@@ -436,7 +317,7 @@ public static partial class Report
             return;
         }
         text.Append(
-            "| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |\n|---|---:|---:|---:|---:|---:|---|\n"
+            "| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |\n|---|---:|---:|---:|---:|---:|---|\n"
         );
         foreach (var provider in providers)
         {
@@ -445,93 +326,32 @@ public static partial class Report
                 text.Append(CultureInfo.InvariantCulture, $"| {Name(provider)} | | | | | | {Cell(reason)} |\n");
                 continue;
             }
-            var trials = cases.Where(c => c.Provider == provider && c.Id == scenario.Id && c.Phase is "measure" or "confirm").ToArray();
-            var rates =
-                scenario.Runner == "rate-ladder" ? ScenarioRunner.LadderRates(plan, scenario, provider) : scenario.Rates[provider][..1];
-            foreach (var rate in rates)
+            var trials = cases
+                .Where(c => c.Provider == provider && c.Id == scenario.Id && c.Phase is "capacity" or "measure" or "confirm")
+                .ToArray();
+            if (trials.Length == 0)
             {
-                var atRate = trials
-                    .Where(t => t.Phase == "measure" && Value(t, "offered_rate") == rate)
-                    .OrderBy(t => t.Repetition)
-                    .ToArray();
-                if (atRate.Length == 0)
-                {
-                    text.Append(CultureInfo.InvariantCulture, $"| {Name(provider)} | {Number(rate)} | | | | | not run by rule |\n");
-                    continue;
-                }
-                foreach (var trial in atRate)
-                {
-                    // An overload trial offers its overload rate first and the written rate after it.
-                    var offered = Value(trial, "overload_rate") is { } overload ? $"{Number(overload)}, then {Number(rate)}" : Number(rate);
-                    text.Append(
-                        CultureInfo.InvariantCulture,
-                        $"| {Name(provider)} | {offered} | {trial.Repetition} | {Number(Value(trial, "window_completed_rate"))} | {Milliseconds(Value(trial, "primary_latency_p99"))} | {Disk(trial)} | {Cell(Outcome(plan, scenario, trial))} |\n"
-                    );
-                }
+                text.Append(CultureInfo.InvariantCulture, $"| {Name(provider)} | | | | | | not run |\n");
             }
-            foreach (var trial in trials.Where(t => t.Phase == "confirm"))
+            foreach (var trial in trials)
             {
+                // An overload trial offers its overload rate first and the quiet rate after it.
+                var offered = Number(Value(trial, "offered_rate"));
                 text.Append(
                     CultureInfo.InvariantCulture,
-                    $"| {Name(provider)} | {Number(Value(trial, "offered_rate"))} | confirm, {Number(Value(trial, "scheduled_window_seconds"))} s | {Number(Value(trial, "window_completed_rate"))} | {Milliseconds(Value(trial, "primary_latency_p99"))} | {Disk(trial)} | {Cell(Outcome(plan, scenario, trial))} |\n"
+                    $"| {Name(provider)} | {(Value(trial, "overload_rate") is { } overload ? $"{Number(overload)}, then {offered}" : offered)} | {Number(Value(trial, "scheduled_window_seconds"))} s | {Number(Value(trial, "window_completed_rate"))} | {Milliseconds(Value(trial, "primary_latency_p99"))} | {Disk(trial)} | {Cell(Outcome(plan, scenario, trial))} |\n"
                 );
             }
         }
         text.Append('\n');
-        if (scenario.Runner == "rate-ladder")
+        if (
+            scenario.Runner == "rate-ladder"
+            && providers.Where(p => ScenarioRunner.Unwritten(scenario, p) is null).ToArray() is { Length: > 0 } ran
+        )
         {
-            var written = providers.Where(p => ScenarioRunner.Unwritten(scenario, p) is null).ToArray();
-            if (written.Length > 0)
-            {
-                var summary = string.Join("; ", written.Select(p => $"{Name(p)} {HighestText(plan, scenario, cases, p)}"));
-                text.Append(CultureInfo.InvariantCulture, $"Highest rate held in every pass: {summary}.\n\n");
-            }
+            var found = ran.Select(p => $"{Name(p)} {Headline(scenario, cases, p)}");
+            text.Append(CultureInfo.InvariantCulture, $"Result: {string.Join("; ", found)}.\n\n");
         }
-    }
-
-    /// <summary>The ladders that ask too little: one that held every written rate in every pass found no ceiling. It decides nothing.</summary>
-    private static void RatesToRaise(StringBuilder text, RunPlan plan, CaseResult[] cases, string[] providers)
-    {
-        var lines = new List<string>();
-        foreach (var scenario in plan.Scenarios.Where(s => s.Runner == "rate-ladder"))
-        {
-            foreach (var provider in providers.Where(p => ScenarioRunner.Unwritten(scenario, p) is null))
-            {
-                var trials = cases.Where(c => c.Provider == provider && c.Id == scenario.Id).ToArray();
-                var rates = ScenarioRunner.LadderRates(plan, scenario, provider);
-                if (rates.Length > 1 && HeldEverywhere(plan, scenario, provider, trials) == rates[^1])
-                {
-                    lines.Add(
-                        $"- **{scenario.Title}** on {Name(provider)}: every written rate held, up to {Number(rates[^1])}/s, so the ladder found no ceiling."
-                    );
-                }
-            }
-        }
-        if (lines.Count == 0)
-        {
-            return;
-        }
-        text.Append("## Rates to raise\n\n");
-        text.Append("These written rates ask less than the database ran; they decide nothing in this run.\n\n");
-        foreach (var line in lines)
-        {
-            text.Append(line).Append('\n');
-        }
-        text.Append('\n');
-    }
-
-    private static string HighestText(RunPlan plan, Scenario scenario, CaseResult[] cases, string provider)
-    {
-        var trials = cases.Where(c => c.Provider == provider && c.Id == scenario.Id).ToArray();
-        var held = HeldEverywhere(plan, scenario, provider, trials);
-        var rates = ScenarioRunner.LadderRates(plan, scenario, provider);
-        return held is null
-            ? Confirmed(trials) is null
-                ? "none, the floor missed"
-                : "none, and the floor held its confirmation"
-            : held == rates[^1]
-                ? $"{Number(held)}/s, every written rate, so the ceiling is above the ladder"
-                : $"{Number(held)}/s";
     }
 
     /// <summary>The topology a scenario runs, per database where it differs.</summary>
@@ -586,12 +406,12 @@ public static partial class Report
     private static string Outcome(RunPlan plan, Scenario scenario, CaseResult trial)
     {
         var deadlocks = Value(trial, "deadlocks") is > 0 and var count ? $"; {Number(count)} deadlocks" : "";
-        // An overload runs past its p99 target by design; its verdict is whether the backlog grew and then fell back.
-        if (scenario.Runner == "overload")
+        // An overload runs past its p99 target by design; its verdict is whether the backlog grew and everything completed.
+        if (scenario.Runner == "overload" && trial.Phase == "measure")
         {
             return (
                     trial.Status == "PASS" && trial.Reason is null
-                        ? "pass: the backlog grew, then fell back"
+                        ? $"pass: the backlog grew, then fell back in {Number(Value(trial, "recovery_seconds"))} s"
                         : $"{Word(trial.Status).ToLowerInvariant()}: {trial.Reason}"
                 ) + deadlocks;
         }
@@ -656,7 +476,7 @@ public static partial class Report
         }
     }
 
-    private static void NotPassing(StringBuilder text, RunPlan plan, RunResult result, IReadOnlyList<RunResult> reruns)
+    private static void NotPassing(StringBuilder text, RunPlan plan, RunResult result)
     {
         var failing = result.Cases.Where(c => c.Status is not ("PASS" or "NOT_APPLICABLE")).ToArray();
         if (failing.Length == 0)
@@ -664,64 +484,24 @@ public static partial class Report
             return;
         }
         text.Append("## What did not pass\n\n");
-        // A scenario's closing coverage check is left out where the scenario's own trial did not pass: it only repeats the
-        // cause. A missed floor is a finding of its own and always stays.
+        // A scenario's closing coverage check is left out where the scenario's own trial did not pass: it only repeats the cause.
         foreach (
             var c in failing.Where(c =>
-                c.Phase != "reconcile"
-                || c.Measurement == "MISSED"
-                || !failing.Any(o => o.Id == c.Id && o.Provider == c.Provider && o.Phase != "reconcile")
+                c.Phase != "reconcile" || !failing.Any(o => o.Id == c.Id && o.Provider == c.Provider && o.Phase != "reconcile")
             )
         )
         {
             var scenario = plan.Scenarios.FirstOrDefault(s => s.Id == c.Id);
             var where = c.Provider == "harness" ? "the harness" : Name(c.Provider);
             var reason = c.Reason ?? "no reason recorded";
-            if (
-                c.Measurement == "MISSED"
-                && scenario is not null
-                && FloorPass().Match(reason) is { Success: true } pass
-                && FloorMiss(plan, scenario, result.Cases, c.Provider, int.Parse(pass.Groups[1].Value, CultureInfo.InvariantCulture))
-                    is { } why
-            )
-            {
-                reason = $"{reason.TrimEnd('.')}: {why}.";
-            }
             var file = c.Evidence.FirstOrDefault(e => e.StartsWith("histories/", StringComparison.Ordinal));
-            var ran = reruns.Select(r => HeldIn(r, (c.Id, c.Provider))).OfType<bool>().ToArray();
-            var rerun =
-                ran.Length == 0
-                    ? ""
-                    : $" Reruns on the same commit: held in {ran.Count(h => h)} of {ran.Length}{(ran[^1] ? ", the last one included" : ", not the last one")}.";
             text.Append(
                 CultureInfo.InvariantCulture,
-                $"- **{scenario?.Title ?? c.Id}** on {where}, {Word(c.Status).ToLowerInvariant()}: {reason}{(file is null ? "" : $" (`{file}`)")}{rerun}\n"
+                $"- **{scenario?.Title ?? c.Id}** on {where}, {Word(c.Status).ToLowerInvariant()}: {reason}{(file is null ? "" : $" (`{file}`)")}\n"
             );
         }
         text.Append('\n');
     }
-
-    /// <summary>What ended pass <paramref name="pass"/> at a ladder's floor.</summary>
-    private static string? FloorMiss(RunPlan plan, Scenario scenario, IEnumerable<CaseResult> cases, string provider, int pass)
-    {
-        var floor = ScenarioRunner.LadderRates(plan, scenario, provider).FirstOrDefault();
-        return
-            cases.FirstOrDefault(c =>
-                c.Provider == provider
-                && c.Id == scenario.Id
-                && c.Phase == "measure"
-                && c.Repetition == pass
-                && Value(c, "offered_rate") == floor
-                && Verdicts.RateOutcome(c) == "missed"
-            )
-                is { } trial
-            ? Why(plan, scenario, trial)
-            : null;
-    }
-
-    /// <summary>The pass a floor miss names, as CoveragePolicy words it.</summary>
-    [GeneratedRegex(@"^Pass (\d+) missed the floor")]
-    private static partial Regex FloorPass();
 
     /// <summary>
     /// How the run was made. Its containers, connections, disk and wall time are told for <paramref name="providers"/>

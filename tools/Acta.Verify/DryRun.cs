@@ -4,8 +4,8 @@ using System.Text;
 namespace Acta.Verify;
 
 /// <summary>
-/// What a plan would run, before it runs: per database and scenario the most trials and jobs it can take, and a time
-/// estimate. A scenario's time comes from the newest bundle under the output directory that ran it on that database,
+/// What a plan would run, before it runs: per database and scenario about how many trials and jobs it takes, and a
+/// time estimate. A scenario's time comes from the newest bundle under the output directory that ran it on that database,
 /// its setup and verification per trial plus this plan's windows; a scenario no bundle has is estimated and marked so.
 /// </summary>
 internal static class DryRun
@@ -13,6 +13,9 @@ internal static class DryRun
     // Seconds a trial spends outside its window when no earlier bundle measured it: schema, host, workers, the drain
     // after the window, the paged verification and the ledger checks.
     private const double AssumedTrialOverhead = 25;
+
+    // Trials a ladder takes to find its highest rate from a written one near it.
+    private const int ClimbTrials = 8;
 
     /// <summary>
     /// The plan as a table per database, with the time of each phase: performance runs one database at a time, so its
@@ -24,7 +27,7 @@ internal static class DryRun
         var history = History(output);
         var text = new StringBuilder().Append(
             CultureInfo.InvariantCulture,
-            $"{plan.SuiteName}: {plan.Scenarios.Count} scenarios on {string.Join(", ", plan.Providers)}, at most:\n"
+            $"{plan.SuiteName}: {plan.Scenarios.Count} scenarios on {string.Join(", ", plan.Providers)}, about:\n"
         );
         Dictionary<string, double> phases = new(StringComparer.Ordinal);
         double embeddedChaos = 0;
@@ -90,27 +93,23 @@ internal static class DryRun
     }
 
     /// <summary>
-    /// The most trials a scenario runs on a database, the jobs they enqueue (null where a bespoke runner sets them in
+    /// About how many trials a scenario runs on a database, the jobs they enqueue (null where a bespoke runner sets them in
     /// code), and the seconds their windows offer load.
     /// </summary>
     private static (int Trials, long? Jobs, double Seconds) Size(RunPlan plan, Scenario scenario, string provider)
     {
         var suite = plan.Suite;
-        var passes = ScenarioRunner.Passes(plan, scenario);
         switch (scenario.Runner)
         {
             case "rate-ladder":
-                var rates = ScenarioRunner.LadderRates(plan, scenario, provider);
-                var window = suite.WarmupSeconds + ScenarioRunner.Window(plan, scenario, rates.Length);
-                var confirmations = scenario.Headline is null || suite.ConfirmSeconds == 0 ? 0 : Math.Min(2, rates.Length);
+                var rate = (long)scenario.Rates[provider][0];
+                var window = suite.WarmupSeconds + ScenarioRunner.Window(plan, scenario);
+                var climb = ScenarioRunner.ClimbsPast(suite, scenario) ? ClimbTrials : 1;
+                var confirmations = scenario.Headline is null || suite.ConfirmSeconds == 0 ? 0 : 1;
                 var confirm = suite.WarmupSeconds + suite.ConfirmSeconds;
-                return (
-                    passes * rates.Length + confirmations,
-                    passes * rates.Sum(r => (long)r * window) + (long)rates[^1] * confirm * confirmations,
-                    passes * rates.Length * window + confirmations * confirm
-                );
+                return (climb + confirmations, rate * (climb * window + confirmations * confirm), climb * window + confirmations * confirm);
             case "drain":
-                return (passes, (long)passes * scenario.Jobs[provider], 0);
+                return (1, scenario.Jobs[provider], 0);
             case "competitive-parity":
                 var parityRates = scenario.Rates[provider];
                 var parityWindow = (int)scenario.Setting("latency_seconds", provider) + Math.Min(suite.WarmupSeconds, 2);
@@ -121,14 +120,13 @@ internal static class DryRun
                     + parityRates.Sum(r => (long)r * parityWindow);
                 return (3 + parityRates.Length, parityJobs, parityRates.Length * parityWindow);
             case "overload":
-                var seconds = ScenarioRunner.Window(plan, scenario, 1);
+                // The written rate, its double, which misses, and the overload at three times what that completed.
+                var seconds = ScenarioRunner.Window(plan, scenario);
+                var offered = (long)scenario.Rates[provider][0];
                 return (
-                    1,
-                    (long)(
-                        scenario.Rates[provider][0] * suite.WarmupSeconds
-                        + (scenario.Setting("overload_rate", provider) + scenario.Setting("recovery_rate", provider)) * seconds / 2
-                    ),
-                    suite.WarmupSeconds + seconds
+                    3,
+                    offered * (3 * (suite.WarmupSeconds + suite.WindowSeconds) + seconds),
+                    2 * (suite.WarmupSeconds + suite.WindowSeconds) + suite.WarmupSeconds + seconds
                 );
             case "chaos":
                 return (1, scenario.Jobs[provider], scenario.Seconds ?? 0);

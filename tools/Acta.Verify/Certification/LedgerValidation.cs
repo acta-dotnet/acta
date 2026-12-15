@@ -41,6 +41,8 @@ internal static partial class LedgerValidation
         }
         var quiesced = result.Liveness == "PASS";
         var faultMustLand = result.Phase == "fault" && FaultCaseRunner.RequiresReclaim(result.Id);
+        // A rate trial, a drain and the endurance run kill nothing.
+        var faultFree = result.Phase is "measure" or "confirm" or "capacity";
         var metrics = new Dictionary<string, Metric>(result.Metrics, StringComparer.Ordinal);
         List<string> evidence = [.. result.Evidence];
         List<string> violated = [];
@@ -52,7 +54,7 @@ internal static partial class LedgerValidation
             TrialLedger ledger;
             try
             {
-                ledger = await RunAsync(trial, quiesced, faultMustLand, ct);
+                ledger = await RunAsync(trial, quiesced, faultMustLand, faultFree, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -116,7 +118,13 @@ internal static partial class LedgerValidation
             : result;
     }
 
-    private static async Task<TrialLedger> RunAsync(OwnedProvider trial, bool quiesced, bool faultMustLand, CancellationToken ct)
+    private static async Task<TrialLedger> RunAsync(
+        OwnedProvider trial,
+        bool quiesced,
+        bool faultMustLand,
+        bool faultFree,
+        CancellationToken ct
+    )
     {
         await using var connection = await trial.OpenAsync(ct);
         // {s} stands where a table's name follows, so it is the qualifier rendered without the name.
@@ -132,7 +140,7 @@ internal static partial class LedgerValidation
                 checks.Add(new(query.Name, "trial", true, "Not run: the trial did not resolve its accepted work."));
                 continue;
             }
-            if (query.Kind == CheckKind.Inverted && !faultMustLand)
+            if (query.Kind == CheckKind.Inverted && !faultMustLand && !faultFree)
             {
                 continue;
             }
@@ -142,6 +150,16 @@ internal static partial class LedgerValidation
                 continue;
             }
             var (rows, total) = await ReadAsync(connection, Render(query.Sql, prefix, trial.Provider, trial.ReclaimWindow), ct);
+            if (query.Kind == CheckKind.Inverted && faultFree)
+            {
+                // No worker died, so recovery had no attempt to take back: one it took ran twice.
+                checks.Add(new("orphan-without-fault", "trial", total == 0, total == 0 ? "No row." : FormatMeasured(query.Name, rows[0])));
+                if (total > 0)
+                {
+                    violated.Add("orphan-without-fault");
+                }
+                continue;
+            }
             if (query.Kind is CheckKind.Measured or CheckKind.Inverted)
             {
                 landed |= query.Kind == CheckKind.Inverted && total > 0;
@@ -257,15 +275,16 @@ internal static partial class LedgerValidation
         await using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT d.definition_id, d.definition_name, d.rate_limit_effective, e.created_at_utc
-            FROM   {prefix}events e
-            JOIN   {prefix}definitions d ON d.definition_id = e.definition_id
-            WHERE  e.event_code = 15 /* EventCode.JobNoteRecorded */
-              AND  e.event_message = 'metered-admitted'
-              AND  d.rate_limit_effective IS NOT NULL
+            FROM   {prefix}jobs j
+            JOIN   {prefix}definitions d ON d.definition_id = j.definition_id
+            LEFT   JOIN {prefix}events e ON e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = j.job_id
+                   AND  e.event_code = 15 /* EventCode.JobNoteRecorded */ AND e.event_message = 'metered-admitted'
+            WHERE  d.definition_name LIKE 'metered-%'
             ORDER  BY d.definition_id, e.created_at_utc
             """;
         command.CommandTimeout = 0;
-        List<(long Definition, string Name, string Rate, DateTime Instant)> notes = [];
+        // A job whose note is missing has no instant, and its admission cannot be judged.
+        List<(long Definition, string Name, string Rate, DateTime? Instant)> notes = [];
         await using (var reader = await command.ExecuteReaderAsync(ct))
         {
             while (await reader.ReadAsync(ct))
@@ -277,14 +296,17 @@ internal static partial class LedgerValidation
                         Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
                         reader.GetString(1),
                         reader.GetString(2),
-                        value is long ms ? DateTime.UnixEpoch.AddMilliseconds(ms) : Convert.ToDateTime(value, CultureInfo.InvariantCulture)
+                        value is DBNull ? null
+                        : value is long ms ? DateTime.UnixEpoch.AddMilliseconds(ms)
+                        : Convert.ToDateTime(value, CultureInfo.InvariantCulture)
                     )
                 );
             }
         }
         foreach (var meter in notes.GroupBy(n => (n.Definition, n.Name, n.Rate)))
         {
-            var instants = meter.Select(n => n.Instant).ToArray();
+            var instants = meter.Where(n => n.Instant is not null).Select(n => n.Instant!.Value).ToArray();
+            var unnoted = meter.Count() - instants.Length;
             var (perSecond, burst) = Meter(meter.Key.Rate);
             var budget1 = (int)Math.Floor(perSecond * (1 + NoteLagSeconds) + burst);
             var budget10 = (int)Math.Floor(perSecond * (10 + NoteLagSeconds) + burst);
@@ -295,12 +317,12 @@ internal static partial class LedgerValidation
                 new(
                     "rate-contract",
                     meter.Key.Name,
-                    over.Length == 0,
-                    $"rate={meter.Key.Rate} admitted={instants.Length} max_1s={max1} budget_1s={budget1} max_10s={max10} budget_10s={budget10}"
+                    over.Length == 0 && unnoted == 0,
+                    $"rate={meter.Key.Rate} admitted={instants.Length} unnoted={unnoted} max_1s={max1} budget_1s={budget1} max_10s={max10} budget_10s={budget10}"
                 )
             );
             checks.AddRange(over.Take(RecordedRows).Select(window => new Check("rate-contract", meter.Key.Name, false, window)));
-            if (over.Length > 0)
+            if (over.Length > 0 || unnoted > 0)
             {
                 violated.Add("rate-contract");
             }

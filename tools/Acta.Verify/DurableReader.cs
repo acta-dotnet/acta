@@ -103,7 +103,9 @@ internal sealed class DurableReader(OwnedProvider provider)
                    (SELECT COUNT(*) FROM {Table("events")} e WHERE e.event_code = 15 /* EventCode.JobNoteRecorded */),
                    (SELECT COUNT(*) FROM {alerts} a WHERE a.alert_kind_code = 40 /* AlertKind.Manual */ AND a.resolved_at_utc IS NOT NULL),
                    (SELECT COUNT(*) FROM {alerts} a WHERE a.alert_kind_code = 40 /* AlertKind.Manual */ AND a.resolved_at_utc IS NULL),
-                   (SELECT COUNT(*) FROM {Table("locks")} l WHERE l.lock_kind_code = 10 /* LockKind.Lock */)
+                   (SELECT COUNT(*) FROM {Table(
+                "locks"
+            )} l WHERE l.lock_kind_code IN (10 /* LockKind.Lock */, 20 /* LockKind.Concurrency */))
             FROM {jobs} j JOIN {definitions} d ON d.definition_id = j.definition_id LEFT JOIN {states} r ON r.job_id = j.job_id {childRootJoin}
             WHERE j.parent_job_id IS NOT NULL AND d.definition_name NOT LIKE 'sys.%'{childBackgroundFilter}
             """;

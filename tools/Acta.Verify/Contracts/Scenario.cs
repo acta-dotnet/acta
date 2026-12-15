@@ -156,8 +156,8 @@ public sealed record WorkShape(
 }
 
 /// <summary>
-/// A suite: the scenarios a run executes, in order, with the timings and passes it applies to them, whether measurement
-/// decides its verdict, and the fields it replaces in named scenarios.
+/// A suite: the scenarios a run executes, in order, with the timings it applies to them, the ladders it climbs past their
+/// written rate (<c>none</c>, <c>headlines</c> or <c>all</c>), and the fields it replaces in named scenarios.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record Suite(
@@ -165,13 +165,9 @@ public sealed record Suite(
     string Purpose,
     IReadOnlyList<string> Scenarios,
     int WarmupSeconds,
-    int LadderSeconds,
-    int SingleSeconds,
-    int Passes,
-    int HeadlinePasses,
+    int WindowSeconds,
     int ConfirmSeconds,
-    bool GatesPerformance,
-    bool FirstRateOnly,
+    string Climbs,
     int FaultRepetitions,
     IReadOnlyDictionary<string, JsonObject>? Overrides = null
 );
@@ -183,9 +179,16 @@ public sealed record Suite(
 public static class ScenarioFiles
 {
     /// <summary>The suite named <paramref name="name"/>.</summary>
-    public static Suite Suite(string name) =>
-        JsonSerializer.Deserialize(Protocol.Resource($"Acta.Verify.Suites.{name}.json"), VerifyJson.Default.Suite)
-        ?? throw new InvalidOperationException($"Empty suite {name}.");
+    public static Suite Suite(string name)
+    {
+        var suite = JsonSerializer.Deserialize(Protocol.Resource($"Acta.Verify.Suites.{name}.json"), VerifyJson.Default.Suite)
+            ?? throw new InvalidOperationException($"Empty suite {name}.");
+        return ScenarioRunner.Climbs.Contains(suite.Climbs)
+            ? suite
+            : throw new InvalidOperationException(
+                $"Suite {name} climbs {suite.Climbs}; it is one of {string.Join(", ", ScenarioRunner.Climbs)}."
+            );
+    }
 
     /// <summary>The suites this build carries.</summary>
     public static string[] SuiteNames() =>

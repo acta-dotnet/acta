@@ -88,13 +88,9 @@
     "chaos"
   ],
   "warmup_seconds": 5,
-  "ladder_seconds": 15,
-  "single_seconds": 10,
-  "passes": 1,
-  "headline_passes": 1,
+  "window_seconds": 10,
   "confirm_seconds": 0,
-  "gates_performance": false,
-  "first_rate_only": true,
+  "climbs": "none",
   "fault_repetitions": 1,
   "overrides": {
     "drain": {

@@ -12,8 +12,8 @@ public static class CleanStart
     private static readonly string[] Leftovers = ["acta-verify", "Acta.Verify", "acta-bench", "Acta.Bench", "Anvil", "pg_test_fsync"];
 
     /// <summary>
-    /// Whether the run may start. A test host does not leave anything behind, so it only warns, unless the run's
-    /// verdict rests on measurement.
+    /// Whether the run may start. A test host does not leave anything behind, so it only warns, unless the
+    /// run confirms the rates it reports.
     /// </summary>
     public static async Task<bool> CheckAsync(bool measures, CancellationToken ct)
     {

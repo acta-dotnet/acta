@@ -42,7 +42,7 @@ internal static class ReplyLossCases
         // The worker starts after the enqueue, so the completion injection can name the case's job.
         using var worker = OwnedWorker.Start(state, effects, enqueueLoss ? null : injection with { JobId = (await submission).JobId });
         await worker.ReadyAsync(ct);
-        var boundary = await effects.WaitBarrierAsync("committed-reply", TimeSpan.FromSeconds(30), ct);
+        var boundary = await effects.WaitBarrierAsync("committed-reply", TimeSpan.FromSeconds(plan.Deadline(1, 0, state.DrainRate)), ct);
         var reader = new DurableReader(state);
         var before = await reader.ReadAsync(null, ct);
         List<Check> checks =

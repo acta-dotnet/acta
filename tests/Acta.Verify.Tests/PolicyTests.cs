@@ -8,7 +8,7 @@ namespace Acta.Verify.Tests;
 public sealed class PolicyTests
 {
     private static readonly RunPlan Release = Protocol.Plan("release", ["pg"], 1729, ["throughput"]);
-    private static readonly int[] Rates = Release.Scenario("throughput").Rates["pg"];
+    private static readonly int Written = Release.Scenario("throughput").Rates["pg"][0];
 
     [Fact]
     public void Every_suite_plans_every_database_and_release_runs_every_written_scenario()
@@ -76,15 +76,13 @@ public sealed class PolicyTests
         Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(missingWorkers));
         var emptyRates = Release.Scenario("throughput") with { Rates = new Dictionary<string, int[]> { ["pg"] = [] } };
         Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(emptyRates));
+        var twoRates = Release.Scenario("throughput") with { Rates = new Dictionary<string, int[]> { ["pg"] = [100, 200] } };
+        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(twoRates));
         var unwrittenChaos = Protocol.Plan("release", ["cockroach"], 1729, ["chaos"]).Scenario("chaos") with
         {
             Jobs = new Dictionary<string, int>(),
         };
         Assert.NotNull(ScenarioRunner.Unwritten(unwrittenChaos, "cockroach"));
-        var overload = Protocol.Plan("release", ["pg"], 1729, ["overload-then-recover"]).Scenario("overload-then-recover");
-        Assert.Null(overload.SettingOrNull("overload_rate", "cockroach"));
-        var incompleteOverload = overload with { Rates = new Dictionary<string, int[]> { ["cockroach"] = [100] } };
-        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(incompleteOverload));
         var zeroWorkers = Release.Scenario("throughput") with
         {
             Workers = new Dictionary<string, int>(Release.Scenario("throughput").Workers) { ["pg"] = 0 },
@@ -293,7 +291,7 @@ public sealed class PolicyTests
     {
         var plan = Protocol.Plan("release", Protocol.AllProviders, 1729);
         Protocol.Validate(plan);
-        Assert.Equal(3, plan.MeasurementVersion);
+        Assert.Equal(4, plan.MeasurementVersion);
         Protocol.Validate(
             JsonSerializer.Deserialize(JsonSerializer.Serialize(plan, VerifyJson.Default.RunPlan), VerifyJson.Default.RunPlan)!
         );
@@ -306,141 +304,102 @@ public sealed class PolicyTests
         Assert.Throws<ArgumentException>(() => Protocol.Validate(plan with { Constants = JsonElement.Parse(constants.ToJsonString()) }));
     }
 
-    [Fact]
-    public void A_ladder_that_climbs_to_its_first_miss_in_every_pass_and_confirms_is_complete()
+    /// <summary>A machine that completes this share of the written rate at most, however fast or slow, ends with its own number.</summary>
+    [Theory]
+    [InlineData(0.004)]
+    [InlineData(0.1)]
+    [InlineData(0.9)]
+    [InlineData(1)]
+    [InlineData(1.02)]
+    [InlineData(3)]
+    [InlineData(20)]
+    public void A_climb_ends_one_step_below_what_the_machine_completes(double share)
     {
-        Assert.Empty(CoveragePolicy.Missing(Release, "pg", [.. Climb(Release, held: 2), Trial(Release, "confirm", 1, Rates[1])]));
-    }
+        var capacity = Written * share;
 
-    [Fact]
-    public void Holding_every_written_rate_ends_the_ladder_without_a_miss()
-    {
-        Assert.Empty(
-            CoveragePolicy.Missing(Release, "pg", [.. Climb(Release, held: Rates.Length), Trial(Release, "confirm", 1, Rates[^1])])
-        );
-    }
+        var trials = Climb(Release, capacity);
 
-    [Fact]
-    public void A_pass_that_stops_before_its_first_miss_leaves_a_gap()
-    {
-        var rows = Climb(Release, held: 2).Where(r => Offered(r) != Rates[2]).Append(Trial(Release, "confirm", 1, Rates[1]));
-        var gap = Assert.Single(CoveragePolicy.Missing(Release, "pg", rows));
-        Assert.Equal($"Pass 1 has no result at {Rates[2]}/s.", gap.Reason);
+        Assert.Empty(CoveragePolicy.Missing(Release, "pg", trials));
+        Assert.Equal("confirm", trials[^1].Phase);
+        Assert.InRange(Offered(trials[^1]), capacity / 1.055, capacity);
+        Assert.InRange(trials.Length, 2, 13);
+        Assert.Equal(trials.Length, trials.Select(t => (t.Phase, Offered(t))).Distinct().Count());
+        var gap = Assert.Single(CoveragePolicy.Missing(Release, "pg", trials[..^1]));
         Assert.Equal("INCONCLUSIVE", gap.Status);
+        Assert.StartsWith("The ladder stopped before its confirm trial at", gap.Reason);
     }
 
     [Fact]
-    public void Missing_the_floor_fails_only_where_the_suite_gates_on_measurement()
+    public void A_confirmation_that_misses_goes_down_until_one_holds()
     {
-        CaseResult[] missed = [Trial(Release, "measure", 1, Rates[0], "UNSTABLE"), Trial(Release, "confirm", 1, Rates[0], "UNSTABLE")];
-        var gaps = CoveragePolicy.Missing(Release, "pg", missed);
-        Assert.Contains(gaps, g => g.Status == "FAIL");
-        Assert.Equal("FAIL", Verdicts.Overall([.. missed, .. gaps], false, true));
+        // The short window holds the written rate, and the long one only nine tenths of it.
+        var trials = Climb(Release, Written, confirmed: 0.9 * Written);
 
-        var check = Protocol.Plan("check", ["pg"], 1729, ["throughput"]);
-        var floor = check.Scenario("throughput").Rates["pg"][0];
-        CaseResult[] slow =
-        [
-            .. Enumerable
-                .Range(1, ScenarioRunner.Passes(check, check.Scenario("throughput")))
-                .Select(p => Trial(check, "measure", p, floor, "UNSTABLE")),
-        ];
-        var informational = CoveragePolicy.Missing(check, "pg", slow);
-        Assert.All(informational, g => Assert.Equal("NOT_APPLICABLE", g.Status));
-        Assert.Equal("PASS", Verdicts.Overall([.. slow, .. informational], false, true));
+        Assert.Empty(CoveragePolicy.Missing(Release, "pg", trials));
+        Assert.True(trials.Count(t => t.Phase == "confirm") > 1);
+        Assert.InRange(Offered(trials[^1]), 0.75 * Written, 0.9 * Written);
     }
 
     [Fact]
-    public void A_missed_floor_is_decided_by_its_confirmation()
+    public void A_database_that_collapses_over_the_long_window_is_confirmed_in_a_few_trials()
     {
-        var floor = Trial(Release, "measure", 1, Rates[0], "UNSTABLE");
-        Assert.Empty(CoveragePolicy.Missing(Release, "pg", [floor, Trial(Release, "confirm", 1, Rates[0])]));
-        var gap = Assert.Single(CoveragePolicy.Missing(Release, "pg", [floor]));
-        Assert.Equal("INCONCLUSIVE", gap.Status);
-        Assert.Equal($"The confirmation of the missed floor of {Rates[0]}/s has no result.", gap.Reason);
+        // It holds the written rate for the short window, and over the long one completes two fifths of it whenever it is offered more.
+        var trials = Climb(Release, Written, confirmed: 0.4 * Written);
+
+        Assert.Empty(CoveragePolicy.Missing(Release, "pg", trials));
+        Assert.InRange(trials.Count(t => t.Phase == "confirm"), 2, 5);
+        Assert.InRange(Offered(trials[^1]), 0.2 * Written, 0.4 * Written);
     }
 
     [Fact]
-    public void A_harness_error_at_the_floor_is_incomplete_not_a_miss()
+    public void Release_climbs_its_headlines_and_every_other_ladder_runs_the_written_rate_or_goes_down()
     {
-        CaseResult[] late = [.. Enumerable.Range(1, 3).Select(p => Trial(Release, "measure", p, Rates[0], "GENERATOR_LIMITED"))];
-        var gaps = CoveragePolicy.Missing(Release, "pg", late);
-        Assert.NotEmpty(gaps);
-        Assert.All(gaps, g => Assert.Equal("INCONCLUSIVE", g.Status));
+        var release = Protocol.Plan("release", ["pg"], 1729, ["three-steps"]);
+        var written = release.Scenario("three-steps").Rates["pg"][0];
+
+        Assert.Equal([(double)written], Climb(release, 10 * written).Select(Offered));
+        var slow = Climb(release, 0.2 * written);
+        Assert.Equal(2, slow.Length);
+        Assert.InRange(Offered(slow[^1]), 0.17 * written, 0.2 * written);
+        Assert.True(Climb(Protocol.Plan("ab", ["pg"], 1729, ["three-steps"]), 10 * written).Length > 2);
+        Assert.Single(Climb(Protocol.Plan("quick", ["pg"], 1729, ["throughput"]), 10 * Written));
     }
 
     [Fact]
-    public void A_harness_error_above_the_floor_stops_the_ladder_short_and_leaves_a_gap()
+    public void A_machine_under_half_the_written_pace_starts_lower()
     {
-        CaseResult[] rows =
-        [
-            .. Climb(Release, held: 2).Where(r => !(r.Repetition == 1 && Offered(r) == Rates[2])),
-            Trial(Release, "measure", 1, Rates[2], "GENERATOR_LIMITED"),
-            Trial(Release, "confirm", 1, Rates[1]),
-        ];
+        var scenario = Release.Scenario("throughput");
+
+        Assert.Equal(Written, ScenarioRunner.Next(Release, scenario, "pg", [], pace: 0.5)!.Value.Rate);
+        Assert.InRange(ScenarioRunner.Next(Release, scenario, "pg", [], pace: 0.1)!.Value.Rate, 0.095 * Written, 0.1 * Written);
+    }
+
+    [Fact]
+    public void A_machine_that_holds_no_rate_passes_without_one()
+    {
+        var trials = Climb(Release, capacity: 0.5);
+
+        Assert.DoesNotContain(trials, t => Verdicts.RateOutcome(t) == "held");
+        Assert.All(trials, t => Assert.True(Offered(t) >= 1));
+        Assert.Empty(CoveragePolicy.Missing(Release, "pg", trials));
+        Assert.Equal("PASS", Verdicts.Overall(trials, false, true));
+    }
+
+    [Fact]
+    public void A_harness_error_stops_the_ladder_and_leaves_a_gap()
+    {
+        CaseResult[] rows = [Trial(Release, "measure", Written), Trial(Release, "measure", Written * 1.15, "UNAVAILABLE")];
+
+        Assert.Null(ScenarioRunner.Next(Release, Release.Scenario("throughput"), "pg", rows));
         var gap = Assert.Single(CoveragePolicy.Missing(Release, "pg", rows));
-        Assert.Equal($"Pass 1 stopped on a harness error at {Rates[2]}/s.", gap.Reason);
-    }
-
-    [Fact]
-    public void A_rate_some_pass_never_reached_is_not_summarized_as_held()
-    {
-        // Pass 1 misses the second rate, so passes 2 and 3 alone hold the third.
-        CaseResult[] rows =
-        [
-            Trial(Release, "measure", 1, Rates[0]),
-            Trial(Release, "measure", 1, Rates[1], "UNSTABLE"),
-            .. Enumerable.Range(2, 2).SelectMany(p => Rates.Take(3).Select(r => Trial(Release, "measure", p, r))),
-        ];
-        var summary = PerformanceSummary.Create(Release with { Suite = Release.Suite with { HeadlinePasses = 3 } }, rows);
-        Assert.True(summary.Single(s => s.OfferedRate == Rates[0]).Held);
-        Assert.False(summary.Single(s => s.OfferedRate == Rates[2]).Held);
-    }
-
-    [Fact]
-    public void A_headline_owes_a_confirmation_that_may_step_down_once()
-    {
-        var climbed = Climb(Release, held: 3);
-        Assert.Contains(CoveragePolicy.Missing(Release, "pg", climbed), g => g.Reason!.Contains("confirmation", StringComparison.Ordinal));
-        Assert.Empty(
-            CoveragePolicy.Missing(
-                Release,
-                "pg",
-                [.. climbed, Trial(Release, "confirm", 1, Rates[2], "UNSTABLE"), Trial(Release, "confirm", 1, Rates[1])]
-            )
-        );
-        Assert.Contains(
-            CoveragePolicy.Missing(
-                Release,
-                "pg",
-                [.. climbed, Trial(Release, "confirm", 1, Rates[2], "UNSTABLE"), Trial(Release, "confirm", 1, Rates[1], "UNSTABLE")]
-            ),
-            g => g.Reason!.Contains("Neither confirmation", StringComparison.Ordinal)
-        );
-    }
-
-    [Fact]
-    public void Release_climbs_its_headline_ladders_alone()
-    {
-        var release = Protocol.Plan("release", ["pg"], 1729, ["throughput", "hundred-steps"]);
-        var steps = release.Scenario("hundred-steps");
-        Assert.Equal(Rates, ScenarioRunner.LadderRates(release, release.Scenario("throughput"), "pg"));
-        Assert.Equal(steps.Rates["pg"][..1], ScenarioRunner.LadderRates(release, steps, "pg"));
-        var ab = Protocol.Plan("ab", ["pg"], 1729, ["hundred-steps"]);
-        Assert.Equal(steps.Rates["pg"], ScenarioRunner.LadderRates(ab, ab.Scenario("hundred-steps"), "pg"));
-    }
-
-    [Fact]
-    public void Quick_owes_each_ladder_its_first_rate_only()
-    {
-        var quick = Protocol.Plan("quick", ["pg"], 1729, ["throughput"]);
-        Assert.Empty(CoveragePolicy.Missing(quick, "pg", [Trial(quick, "measure", 1, quick.Scenario("throughput").Rates["pg"][0])]));
+        Assert.Equal("INCONCLUSIVE", gap.Status);
+        Assert.StartsWith("The ladder stopped on a harness error at", gap.Reason);
     }
 
     [Fact]
     public void A_trial_that_ran_another_topology_than_its_file_leaves_a_gap()
     {
-        CaseResult[] rows = [.. Climb(Release, held: 2), Trial(Release, "confirm", 1, Rates[1])];
+        var rows = Climb(Release, Written);
         rows[0].Metrics["worker_processes"] = new(1, "processes");
         Assert.Contains(CoveragePolicy.Missing(Release, "pg", rows), g => g.Reason!.Contains("1 workers, not 4", StringComparison.Ordinal));
     }
@@ -501,13 +460,13 @@ public sealed class PolicyTests
     [InlineData("PASS", "VALID", "held")]
     [InlineData("PASS", "UNSTABLE", "missed")]
     [InlineData("PASS", "OBSERVER_LIMITED", "missed")]
-    [InlineData("PASS", "GENERATOR_LIMITED", "harness error")]
+    [InlineData("PASS", "GENERATOR_LIMITED", "missed")]
     [InlineData("PASS", "UNAVAILABLE", "harness error")]
     [InlineData("INCONCLUSIVE", "VALID", "harness error")]
     [InlineData("FAIL", "VALID", "failed")]
     public void A_trial_names_what_it_says_about_its_rate(string status, string measurement, string outcome)
     {
-        Assert.Equal(outcome, Verdicts.RateOutcome(Trial(Release, "measure", 1, Rates[0], measurement) with { Status = status }));
+        Assert.Equal(outcome, Verdicts.RateOutcome(Trial(Release, "measure", Written, measurement) with { Status = status }));
     }
 
     [Fact]
@@ -660,25 +619,30 @@ public sealed class PolicyTests
         return plan with { Constants = JsonElement.Parse(constants.ToJsonString()) };
     }
 
-    /// <summary>Every pass of the plan's throughput ladder holding its first <paramref name="held"/> rates, then missing the next.</summary>
-    private static CaseResult[] Climb(RunPlan plan, int held) =>
-        [
-            .. Enumerable
-                .Range(1, ScenarioRunner.Passes(plan, plan.Scenario("throughput")))
-                .SelectMany(pass =>
-                    Rates
-                        .Take(held)
-                        .Select(rate => Trial(plan, "measure", pass, rate))
-                        .Concat(held < Rates.Length ? [Trial(plan, "measure", pass, Rates[held], "UNSTABLE")] : [])
-                ),
-        ];
+    /// <summary>
+    /// The trials the plan's one ladder runs on a machine that completes at most <paramref name="capacity"/> a second, or
+    /// <paramref name="confirmed"/> over the confirmation window.
+    /// </summary>
+    private static CaseResult[] Climb(RunPlan plan, double capacity, double? confirmed = null)
+    {
+        List<CaseResult> trials = [];
+        while (ScenarioRunner.Next(plan, plan.Scenarios[0], "pg", trials) is var (phase, rate))
+        {
+            var limit = phase == "confirm" ? confirmed ?? capacity : capacity;
+            var trial = Trial(plan, phase, rate, rate <= limit ? "VALID" : "UNSTABLE");
+            trial.Metrics["window_completed_rate"] = new(Math.Min(rate, limit), "roots/second");
+            trials.Add(trial);
+            Assert.True(trials.Count < 50, "The ladder does not end.");
+        }
+        return [.. trials];
+    }
 
     private static double Offered(CaseResult trial) => trial.Metrics["offered_rate"].Value!.Value;
 
-    /// <summary>A measured trial of the plan's throughput scenario on PostgreSQL, run with the topology its file writes.</summary>
-    private static CaseResult Trial(RunPlan plan, string phase, int pass, double rate, string measurement = "VALID")
+    /// <summary>A measured trial of the plan's one scenario on PostgreSQL, run with the topology its file writes.</summary>
+    private static CaseResult Trial(RunPlan plan, string phase, double rate, string measurement = "VALID")
     {
-        var scenario = plan.Scenario("throughput");
+        var scenario = plan.Scenarios[0];
         Dictionary<string, Metric> metrics = new()
         {
             ["offered_rate"] = new(rate, "roots/second"),
@@ -691,7 +655,7 @@ public sealed class PolicyTests
         {
             metrics["executors_per_worker"] = new(executors, "executors");
         }
-        return new("throughput", "pg", phase, pass, "PASS", null, "PASS", "PASS", "COMPLETE", measurement, metrics, ["checks.json"]);
+        return new(scenario.Id, "pg", phase, 1, "PASS", null, "PASS", "PASS", "COMPLETE", measurement, metrics, ["checks.json"]);
     }
 
     private static CaseResult Passed(string id, string phase, int repetition) =>

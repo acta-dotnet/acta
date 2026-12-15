@@ -19,7 +19,6 @@ public sealed class MassOrphanTests
             Assert.Equal(16, scenario.Workers[provider]);
             Assert.True(MassOrphanCase.Fits(scenario.Jobs[provider], scenario.Workers[provider], cpus: 16), provider);
             Assert.False(MassOrphanCase.Fits(scenario.Jobs[provider], scenario.Workers[provider], cpus: 15), provider);
-            Assert.False(MassOrphanCase.Fits(scenario.Jobs[provider], scenario.Workers[provider], cpus: 4), provider);
         }
     }
 

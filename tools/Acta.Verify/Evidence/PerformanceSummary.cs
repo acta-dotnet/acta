@@ -1,6 +1,6 @@
 namespace Acta.Verify;
 
-/// <summary>One scenario's measured trials at one offered rate on one database, summarized across its passes.</summary>
+/// <summary>One scenario's measured trials at one offered rate on one database, summarized.</summary>
 public sealed record PerformanceCellSummary(
     string CaseId,
     string Provider,
@@ -21,9 +21,8 @@ public static class PerformanceSummary
 {
     /// <summary>
     /// The measured and confirmation trials of <paramref name="results"/>, one row per scenario, database, phase and rate.
-    /// A measured rate holds only when it held in every pass its scenario owes, so a rate some pass never reached does not.
     /// </summary>
-    public static PerformanceCellSummary[] Create(RunPlan plan, IEnumerable<CaseResult> results) =>
+    public static PerformanceCellSummary[] Create(IEnumerable<CaseResult> results) =>
         results
             .Where(r => r.Phase is "measure" or "confirm")
             .GroupBy(r => (r.Id, r.Provider, r.Phase, Rate: r.Metrics.GetValueOrDefault("offered_rate")?.Value ?? 0))
@@ -32,10 +31,6 @@ public static class PerformanceSummary
                 var rows = g.ToArray();
                 var values = rows.Select(r => r.Metrics.GetValueOrDefault("primary_rate")?.Value).OfType<double>().Order().ToArray();
                 var held = rows.Count(r => Verdicts.RateOutcome(r) == "held");
-                var owed =
-                    g.Key.Phase == "confirm" ? 1
-                    : plan.Scenarios.FirstOrDefault(s => s.Id == g.Key.Id) is { } scenario ? ScenarioRunner.Passes(plan, scenario)
-                    : rows.Length;
                 return new PerformanceCellSummary(
                     g.Key.Id,
                     g.Key.Provider,
@@ -48,7 +43,7 @@ public static class PerformanceSummary
                     values.Length == 0 ? null : values[0],
                     values.Length == 0 ? null : values[^1],
                     Median(rows.Select(r => r.Metrics.GetValueOrDefault("primary_latency_p99")?.Value).OfType<double>().Order().ToArray()),
-                    held == rows.Length && held >= owed
+                    held == rows.Length
                 );
             })
             .ToArray();

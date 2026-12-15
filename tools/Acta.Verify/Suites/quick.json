@@ -1,6 +1,6 @@
 {
   "title": "Quick",
-  "purpose": "A few minutes on one database while changing the code: the main workloads at their first written rate, correctness only.",
+  "purpose": "A few minutes on one database while changing the code: the main workloads at their written rates.",
   "scenarios": [
     "drain-one-worker",
     "throughput",
@@ -14,14 +14,10 @@
     "signal-before-wait",
     "signal-after-wait"
   ],
-  "warmup_seconds": 1,
-  "ladder_seconds": 3,
-  "single_seconds": 3,
-  "passes": 1,
-  "headline_passes": 1,
+  "warmup_seconds": 3,
+  "window_seconds": 3,
   "confirm_seconds": 0,
-  "gates_performance": false,
-  "first_rate_only": true,
+  "climbs": "none",
   "fault_repetitions": 1,
   "overrides": {
     "drain-one-worker": {

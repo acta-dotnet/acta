@@ -1,6 +1,6 @@
 {
   "title": "A/B Benchmark",
-  "purpose": "Full ladder climb and 40-slot competitive-parity protocol with 10-second windows and 1 pass per rung for fast, apples-to-apples worktree A/B benchmarking.",
+  "purpose": "Every ladder climbed to the highest rate it holds, and the 40-slot competitive-parity protocol, with 10-second windows for fast, apples-to-apples worktree A/B benchmarking.",
   "scenarios": [
     "drain",
     "throughput",
@@ -14,13 +14,9 @@
     "competitive-parity"
   ],
   "warmup_seconds": 3,
-  "ladder_seconds": 10,
-  "single_seconds": 10,
-  "passes": 1,
-  "headline_passes": 1,
+  "window_seconds": 10,
   "confirm_seconds": 0,
-  "gates_performance": false,
-  "first_rate_only": false,
+  "climbs": "all",
   "fault_repetitions": 1,
   "overrides": {
     "drain": {

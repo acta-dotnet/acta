@@ -20,10 +20,6 @@ public sealed record RunPlan(
     JsonElement Constants
 )
 {
-    /// <summary>Whether measurement decides scenario statuses and the verdict. Where it does not, it runs and is reported.</summary>
-    [JsonIgnore]
-    public bool MeasurementGatesVerdict => Suite.GatesPerformance;
-
     /// <summary>The version of the measurement rules; two bundles compare only when theirs match.</summary>
     [JsonIgnore]
     public int MeasurementVersion => (int)Policy("measurement_version");
@@ -176,15 +172,6 @@ public sealed record CaseResult(
 {
     public static CaseResult Incomplete(string id, string provider, string phase, string reason) =>
         new(id, provider, phase, 0, "INCONCLUSIVE", reason, "UNVERIFIED", "UNVERIFIED", "INCOMPLETE", "NOT_MEASURED", [], []);
-
-    /// <summary>
-    /// A gap in capacity measurement: incomplete where the plan's suite gates its verdict on measurement, otherwise a
-    /// not-applicable row that still reports the gap.
-    /// </summary>
-    public static CaseResult MeasurementGap(RunPlan plan, string id, string provider, string phase, string reason) =>
-        plan.MeasurementGatesVerdict
-            ? Incomplete(id, provider, phase, reason)
-            : NotApplicable(id, provider, Verdicts.Informational(plan, reason), phase);
 
     /// <summary>A scenario that does not run on <paramref name="provider"/>, with the reason it says.</summary>
     public static CaseResult NotApplicable(string id, string provider, string reason, string phase = "skip") =>

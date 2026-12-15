@@ -307,7 +307,7 @@ public static class VerifyCommand
             Console.WriteLine(DryRun.Describe(plan, output));
             return 0;
         }
-        if (!await CleanStart.CheckAsync(plan.MeasurementGatesVerdict, ct))
+        if (!await CleanStart.CheckAsync(plan.Suite.ConfirmSeconds > 0, ct))
         {
             return 3;
         }
@@ -359,7 +359,6 @@ public static class VerifyCommand
         var result = Load(source);
         var plan = PlanOf(source);
         var reruns = new List<RunResult>();
-        var databases = new List<RunResult>();
         foreach (var directory in rerunDirectories)
         {
             var rerun = Load(directory);
@@ -371,25 +370,16 @@ public static class VerifyCommand
             {
                 throw new ArgumentException($"The rerun {rerun.RunId} {refusal}");
             }
-            (Whole(plan, rerunPlan) ? databases : reruns).Add(rerun);
+            reruns.Add(rerun);
         }
-        // A rerun of missed floors ran the run's commit; it says nothing of a database that a later commit's rerun stands for.
-        var replaced = databases.SelectMany(r => r.Scope.RequestedProviders).ToHashSet(StringComparer.Ordinal);
-        if (reruns.FirstOrDefault(r => r.Scope.RequestedProviders.Any(replaced.Contains)) is { } overlap)
-        {
-            throw new ArgumentException(
-                $"The rerun {overlap.RunId} ran missed floors on a database that a rerun of the whole suite stands for; publish one or the other."
-            );
-        }
-        return Report.Markdown(source, result, reruns, databases);
+        return Report.Markdown(source, result, reruns);
     }
 
     /// <summary>
     /// Why <paramref name="rerun"/> may not stand in the published record of <paramref name="run"/>, or null when it may.
-    /// Every rerun runs the run's protocol under its suite. A rerun of the whole suite stands for the run on the databases
-    /// it ran: it passed there, on the run's machine, on a commit with the same engine (CONTRIBUTING's "Two commits" lets
-    /// it change Verify and the tests), neither build with uncommitted changes, and it never stands for a database where
-    /// the run found a failure other than a missed floor. Any other rerun runs missed floors again, on the run's own commit.
+    /// A rerun stands for the run on the databases it ran: it ran the run's protocol and whole suite and passed, on the
+    /// run's machine, on a commit with the same engine (CONTRIBUTING's "Two commits" lets it change Verify and the tests),
+    /// neither build with uncommitted changes, and it never stands for a database where the run found a failure.
     /// </summary>
     internal static string? Refusal(
         RunResult run,
@@ -408,7 +398,7 @@ public static class VerifyCommand
         }
         if (!Whole(plan, rerunPlan))
         {
-            return otherCommit ? "ran another commit; a rerun of missed floors must run the published run's commit." : null;
+            return "or the run left out some of the suite; a rerun of the whole suite is what stands for a database.";
         }
         var requested = rerun.Scope.RequestedProviders;
         if (requested.Count == 0 || !requested.All(plan.Providers.Contains))
@@ -431,9 +421,8 @@ public static class VerifyCommand
         {
             return $"ran commit {rerun.Provenance.SourceCommit}, which this repository does not hold or which changes more than Verify and the tests.";
         }
-        return
-            run.Cases.FirstOrDefault(c => requested.Contains(c.Provider) && c.Status == "FAIL" && c.Measurement != "MISSED") is { } failed
-            ? $"stands for {failed.Provider}, where the run failed {failed.Id}; a rerun stands for a database's unfinished cases and missed floors, never for a failure."
+        return run.Cases.FirstOrDefault(c => requested.Contains(c.Provider) && c.Status == "FAIL") is { } failed
+            ? $"stands for {failed.Provider}, where the run failed {failed.Id}; a rerun stands for a database's unfinished cases, never for a failure."
             : null;
     }
 

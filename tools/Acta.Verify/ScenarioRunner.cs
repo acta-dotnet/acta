@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Acta.Verify;
 
 /// <summary>What a runner is given: the plan, its scenario, the database, the bundle, and where it records results.</summary>
@@ -66,7 +68,7 @@ public static class ScenarioRunner
         ["rate-ladder"] = [.. LoadFields, "headline", "rates", "seconds", "admission_only", "p99_ms", "settings"],
         ["drain"] = [.. LoadFields, "headline", "jobs"],
         ["competitive-parity"] = [.. LoadFields, "rates", "jobs", "seconds", "p99_ms", "settings"],
-        ["overload"] = [.. LoadFields, "rates", "seconds", "p99_ms", "settings"],
+        ["overload"] = [.. LoadFields, "rates", "seconds", "p99_ms"],
         ["verify"] = ["work", "jobs", "lanes", "lane", "concurrency_key", "settings"],
         ["fault"] = ["work"],
         ["chaos"] = ["jobs", "workers", "executors", "seconds", "settings"],
@@ -81,7 +83,6 @@ public static class ScenarioRunner
     {
         ["rate-ladder"] = ["background", "background_state", "queries_per_second"],
         ["competitive-parity"] = ["drain_10ms_jobs", "unpaced_jobs", "unpaced_calls", "latency_seconds"],
-        ["overload"] = ["overload_rate", "recovery_rate"],
         ["verify"] = ["send_signal", "signal_copies"],
         ["chaos"] = ["step_ms", "busy_kills"],
         ["node-stop"] = ["step_ms"],
@@ -100,7 +101,7 @@ public static class ScenarioRunner
 
     /// <summary>
     /// Refuses a scenario whose runner does not exist, that writes a setting its runner does not read, that asks for
-    /// more namespaces than the harness registers, or that writes load without matching topology or overload settings.
+    /// more namespaces than the harness registers, or that writes load without matching topology or with no rate to start at.
     /// </summary>
     public static void Validate(Scenario scenario)
     {
@@ -129,9 +130,14 @@ public static class ScenarioRunner
         };
         foreach (var provider in active.Where(p => !scenario.Skip.ContainsKey(p)))
         {
-            if (scenario.Runner is "rate-ladder" or "overload" or "competitive-parity" && scenario.Rates[provider].Length == 0)
+            if (
+                scenario.Runner is "rate-ladder" or "overload" && scenario.Rates[provider] is not [> 0]
+                || scenario.Runner == "competitive-parity" && scenario.Rates[provider].Length == 0
+            )
             {
-                throw new InvalidOperationException($"Scenario {scenario.Id} writes an empty rate list for {provider}.");
+                throw new InvalidOperationException(
+                    $"Scenario {scenario.Id} writes {scenario.Rates[provider].Length} rates for {provider}; a ladder and an overload start at one."
+                );
             }
             if (scenario.Runner == "competitive-parity" && (!scenario.Jobs.TryGetValue(provider, out var parityJobs) || parityJobs <= 0))
             {
@@ -197,15 +203,6 @@ public static class ScenarioRunner
                         + $"are owed, and {workers} workers of {perWorker} starting executors must hold them all at once."
                 );
             }
-            if (
-                scenario.Runner == "overload"
-                && (scenario.SettingOrNull("overload_rate", provider) is null || scenario.SettingOrNull("recovery_rate", provider) is null)
-            )
-            {
-                throw new InvalidOperationException(
-                    $"Scenario {scenario.Id} writes an overload rate for {provider} without overload_rate and recovery_rate."
-                );
-            }
         }
     }
 
@@ -228,40 +225,100 @@ public static class ScenarioRunner
         };
     }
 
-    /// <summary>The passes a measured scenario owes: the suite's headline passes for a headline, its passes otherwise.</summary>
-    public static int Passes(RunPlan plan, Scenario scenario)
+    /// <summary>The suites' answers to which ladders climb past their written rate.</summary>
+    public static readonly string[] Climbs = ["none", "headlines", "all"];
+
+    /// <summary>The steps a ladder's rates take between a rate and ten times it, so one step is about 5%.</summary>
+    private const int StepsPerDecade = 48;
+
+    /// <summary>Whether a ladder looks for the highest rate it holds instead of one it holds at or below its written rate.</summary>
+    public static bool ClimbsPast(Suite suite, Scenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(suite);
+        ArgumentNullException.ThrowIfNull(scenario);
+        return suite.Climbs == "all" || suite.Climbs == "headlines" && scenario.Headline is not null;
+    }
+
+    /// <summary>A measured window: the scenario's own, else the suite's.</summary>
+    public static int Window(RunPlan plan, Scenario scenario)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(scenario);
-        return scenario.Headline is null ? plan.Suite.Passes : plan.Suite.HeadlinePasses;
+        return scenario.Seconds ?? plan.Suite.WindowSeconds;
     }
 
     /// <summary>
-    /// The rates a ladder climbs on <paramref name="provider"/>: the written ones, or the first only where the suite
-    /// says so. A suite whose measurements gate climbs its headlines alone, since a floor is all another ladder decides.
+    /// The trial a ladder runs after <paramref name="trials"/>, given in the order they ran, or null once it has its answer:
+    /// the highest rate held. A ladder starts at its written rate, or lower where <paramref name="pace"/> says this machine
+    /// runs under half of what was written. While nothing holds it goes down, past what the last miss completed and in
+    /// growing steps. One that <see cref="ClimbsPast"/> also goes up while everything holds, and then halves the gap
+    /// between the highest rate held and the lowest missed until they are one step apart. A headline holds its rate again over
+    /// the suite's confirmation window, going down until it does. Below one a second nothing is left to try.
     /// </summary>
-    public static int[] LadderRates(RunPlan plan, Scenario scenario, string provider)
+    public static (string Phase, double Rate)? Next(
+        RunPlan plan,
+        Scenario scenario,
+        string provider,
+        IReadOnlyList<CaseResult> trials,
+        double pace = 1
+    )
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(scenario);
-        var rates = scenario.Rates[provider];
-        return plan.Suite.FirstRateOnly || (plan.MeasurementGatesVerdict && scenario.Headline is null) ? rates[..1] : rates;
+        ArgumentNullException.ThrowIfNull(trials);
+        double written = scenario.Rates[provider][0];
+        if (trials.Any(t => Verdicts.RateOutcome(t) is "failed" or "harness error"))
+        {
+            return null;
+        }
+        var confirmations = trials.Where(t => t.Phase == "confirm").ToArray();
+        if (confirmations.Length > 0)
+        {
+            // Halfway to what the miss completed: a database that collapses over the long window is far below its last rate.
+            var last = confirmations[^1];
+            return Held(last)
+                ? null
+                : Offer("confirm", Math.Min(StepOf(last) - (1 << (confirmations.Length - 1)), (StepOf(last) + BelowCompleted(last)) >> 1));
+        }
+        var measured = trials.Where(t => t.Phase == "measure").ToArray();
+        if (measured.Length == 0)
+        {
+            return Offer("measure", pace < 0.5 ? StepBelow(written * pace) : 0);
+        }
+        var missed = measured.Where(t => !Held(t)).Select(StepOf).ToArray();
+        if (missed.Length == measured.Length)
+        {
+            return Offer("measure", Math.Min(missed.Min() - (1 << (missed.Length - 1)), BelowCompleted(measured[^1])));
+        }
+        var held = measured.Where(Held).Select(StepOf).Max();
+        if (ClimbsPast(plan.Suite, scenario))
+        {
+            if (missed.Length == 0)
+            {
+                return Offer("measure", held + 3 * (1 << (measured.Length - 1)));
+            }
+            if (missed.Min() - held > 1)
+            {
+                return Offer("measure", held + (missed.Min() - held) / 2);
+            }
+        }
+        return scenario.Headline is not null && plan.Suite.ConfirmSeconds > 0 ? Offer("confirm", held) : null;
+
+        int StepOf(CaseResult trial) => (int)Math.Round(StepsPerDecade * Math.Log10(trial.Metrics["offered_rate"].Value!.Value / written));
+        int StepBelow(double rate) => (int)Math.Floor(StepsPerDecade * Math.Log10(rate / written));
+        int BelowCompleted(CaseResult trial) =>
+            StepBelow(0.9 * Math.Max(1, trial.Metrics.GetValueOrDefault("window_completed_rate")?.Value ?? 0));
+        (string, double)? Offer(string phase, int step) => Rate(written, step) is >= 1 and var rate ? (phase, rate) : null;
     }
 
-    /// <summary>A measured window: the scenario's own, else the suite's for a ladder of <paramref name="rates"/> rates.</summary>
-    public static int Window(RunPlan plan, Scenario scenario, int rates)
-    {
-        ArgumentNullException.ThrowIfNull(plan);
-        ArgumentNullException.ThrowIfNull(scenario);
-        return scenario.Seconds ?? (rates > 1 ? plan.Suite.LadderSeconds : plan.Suite.SingleSeconds);
-    }
-
-    /// <summary>Whether a floor that missed its window is tried once more: where the suite's confirmation window is the longer one.</summary>
-    public static bool ConfirmsFloor(RunPlan plan, Scenario scenario, int rates)
-    {
-        ArgumentNullException.ThrowIfNull(plan);
-        return Window(plan, scenario, rates) < plan.Suite.ConfirmSeconds;
-    }
+    /// <summary>The rate <paramref name="steps"/> steps above the written one, in three significant digits.</summary>
+    private static double Rate(double written, int steps) =>
+        steps == 0
+            ? written
+            : double.Parse(
+                (written * Math.Pow(10, steps / (double)StepsPerDecade)).ToString("G3", CultureInfo.InvariantCulture),
+                CultureInfo.InvariantCulture
+            );
 
     /// <summary>The repetitions of one bounded trial: the suite's for a fault scenario, one otherwise.</summary>
     public static int Repetitions(RunPlan plan, Scenario scenario)
@@ -395,99 +452,74 @@ public static class ScenarioRunner
         : null;
 
     /// <summary>
-    /// Each pass climbs the written rates in order and stops at the first that misses. A rate held in every pass is the
-    /// result, and a headline confirms the highest such rate once over the suite's confirmation window, stepping down one
-    /// rate if that misses. A floor that missed a shorter window is tried once more over the confirmation window, and
-    /// that trial decides it.
+    /// Runs the trials <see cref="Next"/> asks for until the ladder has its answer. The rate a headline holds against its
+    /// written one is this machine's pace, which the ladders after it start from.
     /// </summary>
     private static async Task RateLadderAsync(ScenarioRun run)
     {
-        var suite = run.Plan.Suite;
-        var rates = LadderRates(run.Plan, run.Scenario, run.Provider);
-        var seconds = Window(run.Plan, run.Scenario, rates.Length);
-        var heldEverywhere = rates.Length;
-        var floorMissed = false;
-        for (var pass = 1; pass <= Passes(run.Plan, run.Scenario); pass++)
+        List<CaseResult> trials = [];
+        while (Next(run.Plan, run.Scenario, run.Provider, trials, run.Environment.Pace) is var (phase, rate))
         {
-            var held = 0;
-            foreach (var rate in rates)
-            {
-                var result = await run.Record(
-                    await LoadTrial.RunAsync(run.Plan, run.Environment, run.Bundle, Spec(run, "measure", pass, rate, seconds), run.Ct)
-                );
-                if (!Held(result))
-                {
-                    floorMissed |= held == 0 && Verdicts.RateOutcome(result) == "missed";
-                    break;
-                }
-                held++;
-            }
-            heldEverywhere = Math.Min(heldEverywhere, held);
-        }
-        var confirms =
-            heldEverywhere == 0
-                ? floorMissed && ConfirmsFloor(run.Plan, run.Scenario, rates.Length)
-                : run.Scenario.Headline is not null && suite.ConfirmSeconds > 0;
-        if (!confirms)
-        {
-            return;
-        }
-        for (var step = Math.Max(0, heldEverywhere - 1); step >= Math.Max(0, heldEverywhere - 2); step--)
-        {
-            var confirmed = await run.Record(
-                await LoadTrial.RunAsync(
-                    run.Plan,
-                    run.Environment,
-                    run.Bundle,
-                    Spec(run, "confirm", 1, rates[step], suite.ConfirmSeconds),
-                    run.Ct
-                )
+            var seconds = phase == "confirm" ? run.Plan.Suite.ConfirmSeconds : Window(run.Plan, run.Scenario);
+            trials.Add(
+                await run.Record(await LoadTrial.RunAsync(run.Plan, run.Environment, run.Bundle, Spec(run, phase, rate, seconds), run.Ct))
             );
-            if (Held(confirmed))
-            {
-                return;
-            }
+        }
+        if (run.Scenario.Headline is not null && trials.Where(Held).Select(t => t.Metrics["offered_rate"].Value).Max() is { } held)
+        {
+            run.Environment.Pace = Math.Min(run.Environment.Pace, held / run.Scenario.Rates[run.Provider][0]);
         }
     }
 
-    private static async Task DrainAsync(ScenarioRun run)
-    {
-        for (var pass = 1; pass <= Passes(run.Plan, run.Scenario); pass++)
-        {
-            await run.Record(
-                await LoadTrial.RunAsync(
-                    run.Plan,
-                    run.Environment,
-                    run.Bundle,
-                    Spec(run, "measure", pass, 0, 0) with
-                    {
-                        Mode = LoadMode.Cohort,
-                        Segments = [],
-                        Cohort = run.Scenario.Jobs[run.Provider],
-                        WarmupSeconds = 0,
-                    },
-                    run.Ct
-                )
-            );
-        }
-    }
-
-    /// <summary>Offers the written rate through a warmup, the overload rate for half the window, then the recovery rate.</summary>
-    private static async Task OverloadAsync(ScenarioRun run)
-    {
-        var suite = run.Plan.Suite;
-        var rate = run.Scenario.Rates[run.Provider][0];
-        var seconds = Window(run.Plan, run.Scenario, 1);
-        var overload = run.Scenario.Setting("overload_rate", run.Provider);
-        var recovery = run.Scenario.Setting("recovery_rate", run.Provider);
+    private static async Task DrainAsync(ScenarioRun run) =>
         await run.Record(
             await LoadTrial.RunAsync(
                 run.Plan,
                 run.Environment,
                 run.Bundle,
-                Spec(run, "measure", 1, rate, seconds) with
+                Spec(run, "measure", 0, 0) with
                 {
-                    Segments = [new(suite.WarmupSeconds, rate), new(seconds / 2, overload), new(seconds - seconds / 2, recovery)],
+                    Mode = LoadMode.Cohort,
+                    Segments = [],
+                    Cohort = run.Scenario.Jobs[run.Provider],
+                    WarmupSeconds = 0,
+                },
+                run.Ct
+            )
+        );
+
+    /// <summary>
+    /// Doubles the written rate until it misses, which shows what these workers complete at most, then offers a tenth of that
+    /// through a warmup, three times it for a sixth of the window, and the tenth again. Three times and a sixth leave room for
+    /// workers that run at half or twice the speed they showed: the backlog still grows, and still has the time to fall.
+    /// </summary>
+    private static async Task OverloadAsync(ScenarioRun run)
+    {
+        var (plan, scenario) = (run.Plan, run.Scenario);
+        CaseResult trial;
+        double rate = scenario.Rates[run.Provider][0];
+        do
+        {
+            trial = await run.Record(
+                await LoadTrial.RunAsync(plan, run.Environment, run.Bundle, Spec(run, "capacity", rate, plan.Suite.WindowSeconds), run.Ct)
+            );
+            rate *= 2;
+        } while (Held(trial));
+        if (Verdicts.RateOutcome(trial) != "missed")
+        {
+            return;
+        }
+        var capacity = trial.Metrics["window_completed_rate"].Value ?? 0;
+        var seconds = Window(plan, scenario);
+        var (quiet, overload) = (Math.Max(1, capacity / 10), Math.Max(3, 3 * capacity));
+        await run.Record(
+            await LoadTrial.RunAsync(
+                plan,
+                run.Environment,
+                run.Bundle,
+                Spec(run, "measure", quiet, seconds) with
+                {
+                    Segments = [new(plan.Suite.WarmupSeconds, quiet), new(seconds / 6, overload), new(seconds - seconds / 6, quiet)],
                     OverloadRate = overload,
                 },
                 run.Ct
@@ -506,7 +538,7 @@ public static class ScenarioRunner
     }
 
     /// <summary>The measured trial of <paramref name="run"/>'s scenario at <paramref name="rate"/>, for its database.</summary>
-    private static LoadSpec Spec(ScenarioRun run, string phase, int pass, double rate, int seconds)
+    private static LoadSpec Spec(ScenarioRun run, string phase, double rate, int seconds)
     {
         var (plan, scenario, provider) = (run.Plan, run.Scenario, run.Provider);
         var background = (int)(scenario.SettingOrNull("background", provider) ?? 0);
@@ -515,7 +547,7 @@ public static class ScenarioRunner
         return new(
             scenario.Id,
             phase,
-            pass,
+            1,
             rate,
             scenario.AdmissionOnly ? LoadMode.Admission : LoadMode.Stream,
             [new(plan.Suite.WarmupSeconds + seconds, rate)],

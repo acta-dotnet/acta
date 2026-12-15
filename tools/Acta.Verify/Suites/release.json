@@ -87,12 +87,8 @@
     "chaos"
   ],
   "warmup_seconds": 5,
-  "ladder_seconds": 30,
-  "single_seconds": 30,
-  "passes": 1,
-  "headline_passes": 1,
+  "window_seconds": 60,
   "confirm_seconds": 120,
-  "gates_performance": true,
-  "first_rate_only": false,
+  "climbs": "headlines",
   "fault_repetitions": 2
 }

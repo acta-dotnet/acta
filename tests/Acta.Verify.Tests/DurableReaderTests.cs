@@ -77,12 +77,12 @@ public sealed class DurableReaderTests
                         (400, 'step-1', 100, NULL, 1000),
                         (10,  'step-1', 100, NULL, 2000);
                     -- One of each handler write the totals count, beside rows they skip: a reserved variable name, a
-                    -- system job's variable, another event, an alert of another kind, a concurrency slot.
+                    -- system job's variable, another event, an alert of another kind, a rate meter. A concurrency slot counts as a lock does.
                     INSERT INTO {provider.Table("checkpoints")} VALUES
                         (10, 10, 'var-1'), (10, 10, 'sys.deadline'), (10, 40, 'sys.progress'), (500, 10, 'var-1');
                     INSERT INTO {provider.Table("events")} VALUES (15), (15), (14);
                     INSERT INTO {provider.Table("alerts")} VALUES (40, 1000), (40, NULL), (30, 1000);
-                    INSERT INTO {provider.Table("locks")} VALUES (10), (20);
+                    INSERT INTO {provider.Table("locks")} VALUES (10), (20), (30);
                     """
                 );
             }
@@ -103,7 +103,7 @@ public sealed class DurableReaderTests
 
             // TreeTotals counts child 11 and step-1 on root 10 while excluding background child 401 and step on 400, and
             // one of each handler write.
-            Assert.Equal(new TreeTotals(1, 0, 1, 1, 1, 2, 1, 1, 1), await reader.TreeTotalsAsync(ct, excludeBackground: true));
+            Assert.Equal(new TreeTotals(1, 0, 1, 1, 1, 2, 1, 1, 2), await reader.TreeTotalsAsync(ct, excludeBackground: true));
 
             // LiveChildChecks catches executing child 11 under terminal root 10 and skips background child 401.
             var liveChecks = await reader.LiveChildChecksAsync([], ct, excludeBackground: true);

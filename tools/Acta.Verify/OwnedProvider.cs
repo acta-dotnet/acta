@@ -102,6 +102,9 @@ internal sealed class OwnedProvider : IAsyncDisposable
     /// <summary>The slowest drain trial this provider measured in the run, in jobs a second; trials inherit it.</summary>
     public double? DrainRate { get; set; }
 
+    /// <summary>The smallest share of its written rate a headline held on this database in the run; later ladders start from it.</summary>
+    public double Pace { get; set; } = 1;
+
     /// <summary>The trial's tag: the name of its state directory.</summary>
     public string Name => Path.GetFileName(_stateDirectory);
 

@@ -146,6 +146,8 @@ public sealed class WorkHandler(EffectClient effects)
                         Depth: Math.Max(0, input.Depth - 1),
                         Poison: input.PartialFailure && i == 0,
                         ChildNamespace: input.ChildNamespace,
+                        // Only the parent's cancellation ends these in time.
+                        SleepSeconds: input.Boundary == "cancel" ? 3600 : 0,
                         Boundary: input.Boundary == "join-after" && i == input.Children - 1 ? "claim" : null
                     );
                     var handle = await ctx.EnqueueChildAsync(
@@ -155,9 +157,9 @@ public sealed class WorkHandler(EffectClient effects)
                         JobPayload.Json(child, WorkJson.Default.WorkInput)
                     );
                     children.Add(handle);
-                    if (i == 3 && input.Boundary == "children" && ctx.ExecutionNumber == 1)
+                    if (i == 3 && input.Boundary is "children" or "cancel" && ctx.ExecutionNumber == 1)
                     {
-                        await effects.CallAsync("barrier", input.Key, "children", false, 0, ct);
+                        await effects.CallAsync("barrier", input.Key, input.Boundary, false, 0, ct);
                     }
                 }
                 if (input.Boundary == "join-before" && ctx.ExecutionNumber == 1)

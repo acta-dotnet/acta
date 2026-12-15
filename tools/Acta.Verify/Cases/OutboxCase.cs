@@ -58,7 +58,7 @@ internal static class OutboxCase
         using var host = await RuntimeHost.StartAsync(state.Provider, state.ConnectionString, state.Schema, false, true, ct);
         using var original = OwnedWorker.Start(state, effects, new("EnqueueJobs", "outbox-enqueued"), outboxSource: source);
         await original.ReadyAsync(ct);
-        var pid = await effects.WaitBarrierAsync("outbox-enqueued", TimeSpan.FromSeconds(60), ct);
+        var pid = await effects.WaitBarrierAsync("outbox-enqueued", TimeSpan.FromSeconds(plan.Deadline(1, 0, state.DrainRate)), ct);
         if (pid != original.Id)
         {
             return CaseResult.Incomplete(

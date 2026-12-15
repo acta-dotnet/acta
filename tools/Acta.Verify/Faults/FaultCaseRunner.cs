@@ -74,7 +74,7 @@ internal static class FaultCaseRunner
         {
             expected = expected
                 .Where(e => e.Parent is null || Enumerable.Range(0, 4).Any(i => e.Key == $"root/child-{i}"))
-                .Select(e => e.Parent is null ? e with { Status = "Cancelled", Result = null } : e with { Status = "CancelledOrSucceeded" })
+                .Select(e => e with { Status = "Cancelled", Result = null })
                 .ToArray();
         }
         List<OwnedWorker> workers = [];
@@ -162,7 +162,7 @@ internal static class FaultCaseRunner
             else
             {
                 var boundary = input.Boundary!;
-                var pid = await effects.WaitBarrierAsync(boundary, TimeSpan.FromSeconds(30), ct);
+                var pid = await effects.WaitBarrierAsync(boundary, TimeSpan.FromSeconds(bound), ct);
                 worker = workers.FirstOrDefault(w => w.Id == pid) ?? worker;
                 var inFlight = await jobs.GetAsync(root, ct);
                 var reached = pid == worker.Id && inFlight?.Status == JobStatus.Executing;
@@ -300,30 +300,7 @@ internal static class FaultCaseRunner
                 }
             }
             var actual = await RecoveryReadAsync(() => reader.OutcomesAsync(ct));
-            if (scenario.Id == "cancel-descendants")
-            {
-                checks.AddRange(OutcomeCheck.Reconcile(expected, actual));
-                checks.Add(
-                    new(
-                        "cancelled-parent",
-                        input.Key,
-                        actual.Single(r => r.Key == "root").Status == "Cancelled",
-                        "Parent cancellation is durable."
-                    )
-                );
-                checks.Add(
-                    new(
-                        "descendant-convergence",
-                        input.Key,
-                        actual.Where(r => r.Parent is not null).All(r => r.Status is "Cancelled" or "Succeeded"),
-                        "Already finished descendants remain finished; unfinished descendants converge."
-                    )
-                );
-            }
-            else
-            {
-                checks.AddRange(OutcomeCheck.Reconcile(expected, actual));
-            }
+            checks.AddRange(OutcomeCheck.Reconcile(expected, actual));
             var sink = await effects.CountsAsync(ct);
             if (input.EffectMode is not null)
             {

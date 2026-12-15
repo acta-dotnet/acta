@@ -120,8 +120,6 @@ public sealed class RecoveryTests : IDisposable
     public void Report_answers_first_with_the_verdict_table_and_the_claim_line()
     {
         var plan = Protocol.Plan("release", ["pg"], 1729, ["drain", "throughput"]);
-        var floor = plan.Scenario("throughput").Rates["pg"][0];
-        var next = plan.Scenario("throughput").Rates["pg"][1];
         var bundle = new EvidenceBundle(_root, plan.RunId);
         bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
         bundle.Write(
@@ -133,38 +131,24 @@ public sealed class RecoveryTests : IDisposable
             bundle,
             "PASS",
             [
-                .. Enumerable
-                    .Range(1, 3)
-                    .Select(pass =>
-                        Trial("drain", "measure", pass, "VALID", new() { ["db_steady_drain_rate"] = new(60_000 + pass * 5_000, "roots/s") })
-                    ),
-                .. Enumerable
-                    .Range(1, 3)
-                    .SelectMany(pass =>
-                        new[]
-                        {
-                            Trial("throughput", "measure", pass, "VALID", Rate(floor, floor, 900)),
-                            Trial("throughput", "measure", pass, "UNSTABLE", Rate(next, next * 0.9, 2500, backlog: 840)),
-                        }
-                    ),
-                Trial("throughput", "confirm", 1, "VALID", Rate(floor, 9_990, 1_000)),
+                Trial("drain", "measure", "VALID", new() { ["db_steady_drain_rate"] = new(70_000, "roots/s") }),
+                Trial("throughput", "measure", "VALID", Rate(10_000, 10_000, 900)),
+                Trial("throughput", "measure", "UNSTABLE", Rate(11_500, 10_350, 2500, backlog: 840)),
+                Trial("throughput", "confirm", "UNSTABLE", Rate(10_000, 9_500, 2_600)),
+                Trial("throughput", "confirm", "VALID", Rate(9_530, 9_560, 1_000)),
             ]
         );
         var report = File.ReadAllText(bundle.Resolve("report.md"));
         Assert.StartsWith("# Acta Verify: PASS", report, StringComparison.Ordinal);
-        Assert.Contains("| Throughput | 9,990 jobs/s |", report, StringComparison.Ordinal);
+        Assert.Contains("| Throughput | 9,530 jobs/s |", report, StringComparison.Ordinal);
         Assert.Contains("| Drain | 70,000 jobs/s |", report, StringComparison.Ordinal);
         Assert.Contains(
-            "> **9,990 fully executed, durably completed jobs per second** on PostgreSQL: 4 workers polling for work,",
+            "> **9,530 fully executed, durably completed jobs per second** on PostgreSQL: 4 workers polling for work,",
             report,
             StringComparison.Ordinal
         );
         Assert.Contains("missed: backlog grew 840 jobs/s", report, StringComparison.Ordinal);
-        Assert.Contains(
-            string.Create(CultureInfo.InvariantCulture, $"Highest rate held in every pass: PostgreSQL {floor:N0}/s"),
-            report,
-            StringComparison.Ordinal
-        );
+        Assert.Contains("Result: PostgreSQL 9,530 jobs/s.", report, StringComparison.Ordinal);
         Assert.True(
             report.IndexOf("## Performance", StringComparison.Ordinal)
                 < report.IndexOf("## How this run was made", StringComparison.Ordinal)
@@ -182,21 +166,8 @@ public sealed class RecoveryTests : IDisposable
                 ["worker_processes"] = new(4, "processes"),
             };
 
-        static CaseResult Trial(string id, string phase, int repetition, string measurement, Dictionary<string, Metric> metrics) =>
-            new(
-                id,
-                "pg",
-                phase,
-                repetition,
-                "PASS",
-                null,
-                "PASS",
-                "PASS",
-                "COMPLETE",
-                measurement,
-                metrics,
-                ["histories/trial-checks.json"]
-            );
+        static CaseResult Trial(string id, string phase, string measurement, Dictionary<string, Metric> metrics) =>
+            new(id, "pg", phase, 1, "PASS", null, "PASS", "PASS", "COMPLETE", measurement, metrics, ["histories/trial-checks.json"]);
     }
 
     [Fact]
@@ -285,7 +256,7 @@ public sealed class RecoveryTests : IDisposable
     }
 
     [Fact]
-    public void What_did_not_pass_says_what_missed_a_floor_and_leaves_out_a_check_that_repeats_its_cause()
+    public void A_missed_rate_is_a_number_and_what_did_not_pass_leaves_out_a_check_that_repeats_its_cause()
     {
         var plan = Protocol.Plan("quick", ["pg", "sqlite"], 1729, ["three-steps"]);
         var bundle = new EvidenceBundle(_root, plan.RunId);
@@ -329,78 +300,18 @@ public sealed class RecoveryTests : IDisposable
             [
                 Row("sqlite", "measure", "PASS", "UNSTABLE", null, pass: 1, p99: 6000),
                 Row("sqlite", "measure", "PASS", "UNSTABLE", null, pass: 2, slope: 5),
-                Row("sqlite", "reconcile", "FAIL", "MISSED", "Pass 1 missed the floor of 40/s."),
-                Row("sqlite", "reconcile", "FAIL", "MISSED", "Pass 2 missed the floor of 40/s."),
                 Row("pg", "verify", "INCONCLUSIVE", "NOT_MEASURED", "Scenario did not finish."),
                 Row("pg", "reconcile", "INCONCLUSIVE", "NOT_MEASURED", "Chaos did not show 10 busy kills."),
-                Row("pg", "reconcile", "FAIL", "MISSED", "Pass 1 missed the floor of 1000/s."),
             ]
         );
 
         var report = Report.Markdown(bundle.DirectoryPath, BundleVerifier.Load(bundle.DirectoryPath));
 
-        Assert.Contains("Pass 1 missed the floor of 40/s: p99 6.0 s against a 5.0 s target.", report);
-        Assert.Contains("Pass 2 missed the floor of 40/s: backlog grew 5 jobs/s, 1 allowed.", report);
+        Assert.Contains("missed: p99 6.0 s against a 5.0 s target", report);
+        Assert.Contains("missed: backlog grew 5 jobs/s, 1 allowed", report);
         Assert.Contains("Scenario did not finish.", report);
-        Assert.Contains("Pass 1 missed the floor of 1000/s.", report);
+        Assert.DoesNotContain("on SQLite, ", report);
         Assert.DoesNotContain("busy kills", report);
-    }
-
-    [Fact]
-    public void A_missed_floor_that_its_last_rerun_held_reads_pass_after_reruns_with_every_rerun_listed()
-    {
-        var plan = Protocol.Plan("release", ["pg"], 1729, ["three-steps"]);
-        var bundle = new EvidenceBundle(_root, plan.RunId);
-        bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
-        bundle.Write("histories/trial-checks.json", new[] { new Check("trial", "root", true, "") }, VerifyJson.Default.CheckArray);
-        static CaseResult Trial(string phase, string status, string measurement, string? reason, double p99 = 0) =>
-            new(
-                "three-steps",
-                "pg",
-                phase,
-                1,
-                status,
-                reason,
-                "PASS",
-                "PASS",
-                "COMPLETE",
-                measurement,
-                phase == "measure"
-                    ? new()
-                    {
-                        ["offered_rate"] = new(1000, "roots/second"),
-                        ["window_completed_rate"] = new(1000, "roots/second"),
-                        ["primary_latency_p99"] = new(p99, "milliseconds"),
-                    }
-                    : [],
-                ["histories/trial-checks.json"]
-            );
-        static CaseResult[] Missed(double p99) =>
-            [Trial("measure", "PASS", "UNSTABLE", null, p99), Trial("reconcile", "FAIL", "MISSED", "Pass 1 missed the floor of 1000/s.")];
-        Finish(bundle, "FAIL", Missed(6000));
-        var round = BundleVerifier.Load(bundle.DirectoryPath);
-        RunResult Rerun(int number, bool held, double p99) =>
-            round with
-            {
-                RunId = $"rerun-{number}",
-                Status = held ? "PASS" : "FAIL",
-                Cases = held ? [Trial("measure", "PASS", "VALID", null, p99)] : Missed(p99),
-            };
-
-        var settled = Report.Markdown(bundle.DirectoryPath, round, [Rerun(1, held: false, 7000), Rerun(2, held: true, 900)], []);
-        var unsettled = Report.Markdown(bundle.DirectoryPath, round, [Rerun(1, held: true, 900), Rerun(2, held: false, 8000)], []);
-
-        Assert.StartsWith("# Acta Verify: PASS after reruns", settled);
-        Assert.Contains("| Performance floors | missed 1, held on rerun |", settled);
-        Assert.Contains("| PostgreSQL | 1 | 1,000 | 1,000 | 7.0 s |", settled);
-        Assert.Contains("| PostgreSQL | 2 | 1,000 | 1,000 | 900 ms |", settled);
-        Assert.Contains("Reruns on the same commit: held in 1 of 2, the last one included.", settled);
-        Assert.Contains("`rerun-1`, `rerun-2`", settled);
-        Assert.StartsWith("# Acta Verify: FAIL", unsettled);
-        Assert.Contains("held in 1 of 2, not the last one.", unsettled);
-        // A rerun whose only case of the cell is not applicable, as a suite that does not gate on floors reports, holds nothing.
-        var skipped = Rerun(1, held: false, 0) with { Cases = [Trial("reconcile", "NOT_APPLICABLE", "NOT_MEASURED", "Not gated.")] };
-        Assert.StartsWith("# Acta Verify: FAIL", Report.Markdown(bundle.DirectoryPath, round, [skipped], []));
     }
 
     [Fact]
@@ -422,9 +333,9 @@ public sealed class RecoveryTests : IDisposable
             Cases = [Checked("sqlite", "PASS", null)],
         };
 
-        var report = Report.Markdown(directory, run, [], [rerun]);
-        var harnessFailed = Report.Markdown(directory, run, [], [rerun with { HarnessError = true }]);
-        var noSelfChecks = Report.Markdown(directory, run with { Cases = [.. run.Cases.Where(c => c.Provider != "harness")] }, [], [rerun]);
+        var report = Report.Markdown(directory, run, [rerun]);
+        var harnessFailed = Report.Markdown(directory, run, [rerun with { HarnessError = true }]);
+        var noSelfChecks = Report.Markdown(directory, run with { Cases = [.. run.Cases.Where(c => c.Provider != "harness")] }, [rerun]);
 
         Assert.StartsWith("# Acta Verify: PASS after reruns", report);
         Assert.Contains("| Correctness | pass | pass |", report);
@@ -467,16 +378,10 @@ public sealed class RecoveryTests : IDisposable
             "never for a failure",
             Refusal(run with { Cases = [Checked("sqlite", "FAIL", "Ledger checks returned 1 violation.")] }, rerun)
         );
-        Assert.Null(
-            Refusal(run with { Cases = [Checked("sqlite", "FAIL", "Pass 1 missed the floor.") with { Measurement = "MISSED" }] }, rerun)
-        );
-        // A rerun of one scenario runs missed floors again, on the run's own commit.
-        var floors = Protocol.Plan("release", ["sqlite"], 1729, ["three-steps"]);
-        Assert.Contains("another commit", Refusal(run, rerun, floors));
-        Assert.Null(Refusal(run, rerun with { Provenance = run.Provenance }, floors));
-        // As many scenarios as the suite holds are not the suite: one of another name makes it a rerun of missed floors.
+        Assert.Contains("left out some of the suite", Refusal(run, rerun, Protocol.Plan("release", ["sqlite"], 1729, ["three-steps"])));
+        // As many scenarios as the suite holds are not the suite when one has another name.
         var renamed = again with { Scenarios = [.. again.Scenarios.Skip(1), again.Scenarios[0] with { Id = "another" }] };
-        Assert.Contains("another commit", Refusal(run, rerun, renamed));
+        Assert.Contains("left out some of the suite", Refusal(run, rerun, renamed));
     }
 
     /// <summary>
@@ -531,17 +436,17 @@ public sealed class RecoveryTests : IDisposable
         );
 
     [Fact]
-    public void A_run_stopped_before_its_first_trial_reports_ledger_checks_and_floors_as_not_run()
+    public void A_run_stopped_before_its_first_trial_reports_its_ledger_checks_and_headlines_as_not_run()
     {
-        var plan = Protocol.Plan("release", ["pg"], 1729, ["three-steps"]);
+        var plan = Protocol.Plan("release", ["pg"], 1729, ["throughput"]);
         var bundle = new EvidenceBundle(_root, plan.RunId);
         bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
-        Finish(bundle, "INCONCLUSIVE", [CaseResult.Incomplete("three-steps", "pg", "measure", "Interrupted before the first trial.")]);
+        Finish(bundle, "INCONCLUSIVE", [CaseResult.NotApplicable("drain", "pg", "Interrupted before the first trial.")]);
 
         var report = Report.Markdown(bundle.DirectoryPath, BundleVerifier.Load(bundle.DirectoryPath));
 
         Assert.Contains("| Ledger checks | not run |", report);
-        Assert.Contains("| Performance floors | not run |", report);
+        Assert.Contains("| Throughput | not run |", report);
     }
 
     private string Measured(params (double Rate, string Measurement, double P99)[] trials) => Measured(1729, trials);

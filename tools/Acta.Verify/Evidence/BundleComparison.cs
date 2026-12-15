@@ -83,7 +83,7 @@ internal static class BundleComparison
                 {
                     continue;
                 }
-                if (Resolved(ja, id, provider) != Resolved(jb, id, provider))
+                if (Resolved(pa, ja, id, provider) != Resolved(pb, jb, id, provider))
                 {
                     notCompared.Add($"**{title}** on {Report.Name(provider)}: the scenario changed.");
                     continue;
@@ -111,7 +111,7 @@ internal static class BundleComparison
                 {
                     foreach (var phase in new[] { "measure", "confirm" })
                     {
-                        if (Performance(pa, a, pb, b, id, provider, phase) is { } row)
+                        if (Performance(a, b, id, provider, phase) is { } row)
                         {
                             rows.Add($"| {title}{(phase == "confirm" ? ", confirmation" : "")} | {Report.Name(provider)} | {row.Text}");
                             slower += row.Slower ? 1 : 0;
@@ -140,7 +140,7 @@ internal static class BundleComparison
                 text.AppendJoin("", rows.Select(r => r + "\n"));
                 text.Append(
                     Invariant(
-                        $"\nA ladder's result is the highest rate held in every pass, a confirmation's and a drain's the jobs per second they completed. A change beyond {Tolerance * 100:0}% in that, or in p99 at the highest rate both held, is faster or slower; rerun a slower one on both trees, back to back, twice, before believing it.\n\n"
+                        $"\nA ladder's result is the highest rate held, a confirmation's and a drain's the jobs per second they completed. A change beyond {Tolerance * 100:0}% in that, or in p99 at the highest rate both held, is faster or slower; rerun a slower one on both trees, back to back, twice, before believing it.\n\n"
                     )
                 );
             }
@@ -224,21 +224,23 @@ internal static class BundleComparison
     }
 
     /// <summary>
-    /// What a scenario runs on one database: its fields with every per-database map narrowed to that database, its title
-    /// and question left out, and the suite's timing.
+    /// What a scenario runs on one database: its fields with every per-database map narrowed to that database, and the
+    /// suite's timing. Its title and question are left out, and so is a rate that is only where a search starts.
     /// </summary>
-    private static string Resolved(JsonNode plan, string id, string provider)
+    private static string Resolved(RunPlan run, JsonNode plan, string id, string provider)
     {
+        var written = run.Scenario(id);
+        var searches = written.Runner == "overload" || written.Runner == "rate-ladder" && ScenarioRunner.ClimbsPast(run.Suite, written);
         var scenario = plan["scenarios"]!.AsArray().Single(s => s!["id"]!.GetValue<string>() == id)!.AsObject();
         var suite = plan["suite"]!.AsObject();
         var timing = new JsonObject(
             suite
-                .Where(p => p.Key is not ("title" or "purpose" or "scenarios" or "overrides" or "passes" or "headline_passes"))
+                .Where(p => p.Key is not ("title" or "purpose" or "scenarios" or "overrides"))
                 .Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone()))
         );
         return new JsonObject(
             scenario
-                .Where(p => p.Key is not ("title" or "question"))
+                .Where(p => p.Key is not ("title" or "question") && !(searches && p.Key == "rates"))
                 .Select(p => KeyValuePair.Create(p.Key, Narrow(p.Value, provider)))
                 .Append(KeyValuePair.Create("suite", (JsonNode?)timing))
         ).ToJsonString();
@@ -258,10 +260,10 @@ internal static class BundleComparison
             _ => node.DeepClone(),
         };
 
-    /// <summary>A scenario's correctness on a database, leaving out the measurement that decides a performance floor.</summary>
+    /// <summary>A scenario's correctness on a database.</summary>
     private static string Standing(IEnumerable<CaseResult> cases, string id, string provider)
     {
-        var rows = cases.Where(c => c.Id == id && c.Provider == provider && c.Measurement != "MISSED").ToArray();
+        var rows = cases.Where(c => c.Id == id && c.Provider == provider).ToArray();
         return rows.Length == 0 ? "not run"
             : rows.Any(r => r.Status == "FAIL") ? "fail"
             : rows.All(r => r.Status is "PASS" or "NOT_APPLICABLE") ? "pass"
@@ -269,28 +271,12 @@ internal static class BundleComparison
     }
 
     /// <summary>One performance row: the results before and after, their change, and the word for it.</summary>
-    private static (string Text, bool Slower)? Performance(
-        RunPlan pa,
-        RunResult a,
-        RunPlan pb,
-        RunResult b,
-        string id,
-        string provider,
-        string phase
-    )
+    private static (string Text, bool Slower)? Performance(RunResult a, RunResult b, string id, string provider, string phase)
     {
-        PerformanceCellSummary[] Cells(RunPlan plan, RunResult result) =>
-            [.. PerformanceSummary.Create(plan, result.Cases).Where(c => c.CaseId == id && c.Provider == provider && c.Phase == phase)];
-        var ran = Cells(pb, b);
-        // A ladder rate the later run never offered says nothing of it: a suite that climbs less did not lose the rate.
-        PerformanceCellSummary[] before =
-        [
-            .. Cells(pa, a)
-                .Where(c =>
-                    c.Held && (phase != "measure" || c.OfferedRate == 0 || ran.Length == 0 || ran.Any(r => r.OfferedRate == c.OfferedRate))
-                ),
-        ];
-        PerformanceCellSummary[] after = [.. ran.Where(c => c.Held)];
+        PerformanceCellSummary[] Cells(RunResult result) =>
+            [.. PerformanceSummary.Create(result.Cases).Where(c => c.CaseId == id && c.Provider == provider && c.Phase == phase)];
+        PerformanceCellSummary[] before = [.. Cells(a).Where(c => c.Held)];
+        PerformanceCellSummary[] after = [.. Cells(b).Where(c => c.Held)];
         if (before.Length == 0 && after.Length == 0)
         {
             return phase == "measure" ? ("held no rate | held no rate | | no rate held either time |", false) : null;

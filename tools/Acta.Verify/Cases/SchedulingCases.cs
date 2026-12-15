@@ -45,7 +45,9 @@ internal static class SchedulingCases
         for (var i = 0; i < input.Length; i++)
         {
             var lane =
-                scenario.Id == "lane-order-many" ? $"lane-{i % 1000}"
+                // A lane's two jobs are neighbours in the queue, so one claim would take both if the lane did not hold.
+                scenario.Id == "lane-order-many"
+                    ? $"lane-{i / 2}"
                 : scenario.Id == "lane-order-hot" ? "hot"
                 : null;
             var request = new EnqueueJobRequest(

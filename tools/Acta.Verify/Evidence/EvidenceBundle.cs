@@ -252,7 +252,7 @@ public sealed class EvidenceBundle
         ArgumentNullException.ThrowIfNull(result);
         Write("checks.json", result.Cases.ToArray(), VerifyJson.Default.CaseResultArray);
         var plan = JsonSerializer.Deserialize(File.ReadAllText(Resolve("resolved-plan.json")), VerifyJson.Default.RunPlan)!;
-        Write("performance-summary.json", PerformanceSummary.Create(plan, result.Cases), VerifyJson.Default.PerformanceCellSummaryArray);
+        Write("performance-summary.json", PerformanceSummary.Create(result.Cases), VerifyJson.Default.PerformanceCellSummaryArray);
         Render(DirectoryPath, result);
         var artifacts = Directory
             .EnumerateFiles(DirectoryPath, "*", SearchOption.AllDirectories)

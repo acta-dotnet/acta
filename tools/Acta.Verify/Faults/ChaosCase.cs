@@ -13,6 +13,8 @@ namespace Acta.Verify;
 /// </summary>
 public static class ChaosCase
 {
+    private static readonly string[] KilledShapes = ["charge-", "metered-", "laned-"];
+
     private static readonly string[] Tenants = ["acme", "globex", "initech"];
 
     private sealed record CohortJob(string JobName, WorkInput Work, int? DelaySeconds = null, string? Lane = null, bool High = false);
@@ -220,9 +222,15 @@ public static class ChaosCase
                 }
                 await Task.Delay(1000, ct);
             }
+            var rows = (await new DurableReader(state).ReadAsync(null, ct)).ToDictionary(r => r.JobId);
+            // A charge whose first attempt no kill interrupted has no reason to fail.
+            var interruptedCharges = rows
+                .Values.Where(r => r.ExecutionNumber > 1 && r.Key.StartsWith("charge-", StringComparison.Ordinal))
+                .Select(r => r.Key)
+                .ToHashSet(StringComparer.Ordinal);
             var expected = WorkloadModel
                 .Expected(cohort.Select(s => s.Work).Concat(producerCounts.Keys.Select(k => new WorkInput(k))))
-                .Select(e => e.Key.StartsWith("charge-", StringComparison.Ordinal) ? e with { Status = "FailedOrSucceeded" } : e)
+                .Select(e => interruptedCharges.Contains(e.Key) ? e with { Status = "FailedOrSucceeded" } : e)
                 .ToArray();
             var observed = await new DurableReader(state).OutcomesAsync(ct);
             var delivered = observed.Count(o => o.Key.StartsWith("outbox-", StringComparison.Ordinal));
@@ -243,7 +251,6 @@ public static class ChaosCase
                     $"staged={producerCounts.Operations} ledger_jobs={delivered}"
                 )
             );
-            var rows = (await new DurableReader(state).ReadAsync(null, ct)).ToDictionary(r => r.JobId);
             var reclaimed = victims.Count(v => rows.TryGetValue(v.Id, out var row) && row.ExecutionNumber > v.Execution);
             var recoveredHits = hits.Count(hit => hit.Any(v => rows.TryGetValue(v.Id, out var row) && row.ExecutionNumber > v.Execution));
             bundle.Write($"histories/{tag}-checks.json", checks.ToArray(), VerifyJson.Default.CheckArray);
@@ -253,7 +260,11 @@ public static class ChaosCase
                 .ToHashSet(StringComparer.Ordinal);
             var safe = OutcomeCheck.SafetyFailures(checks.Where(c => c.Code != "outbox-drained"), unresolved, _ => true).Length == 0;
             var live = quiesced && producerCounts.Pending == 0;
-            var covered = refused == 0 && recoveredHits >= scenario.Setting("busy_kills", environment.Provider);
+            // The kills prove nothing about a shape they never interrupted: the charges, the meters and the lanes each lost attempts.
+            var reached = KilledShapes.All(shape =>
+                victims.Any(v => rows.TryGetValue(v.Id, out var row) && row.Key.StartsWith(shape, StringComparison.Ordinal))
+            );
+            var covered = refused == 0 && reached && recoveredHits >= scenario.Setting("busy_kills", environment.Provider);
             // The cohort is what the producer database holds, the rows delivery is checked against: a batch whose commit
             // threw after it was durable counts, one that rolled back does not.
             var staged = producerCounts.Operations;
@@ -284,7 +295,7 @@ public static class ChaosCase
                             shortCohort
                         )
                     : shortCohort is not null ? shortCohort
-                    : !covered ? "Required busy-worker kills with observed reclaim were not all established."
+                    : !covered ? "Required busy-worker kills with observed reclaim, reaching every job shape, were not all established."
                     : limits.Count > 0 ? string.Join(" ", limits)
                     : null,
                 safe ? "PASS" : "FAIL",

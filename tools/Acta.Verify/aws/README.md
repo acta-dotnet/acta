@@ -162,6 +162,6 @@ aws sts get-caller-identity --query Arn --output text
 - `acta-log 200` prints more lines. While the box is still installing its tools, `acta-log` prints the end of that log instead.
 - `box.sh` reads the database password from Secrets Manager into the shell's memory and sets `ACTA_VERIFY_PG`, `ACTA_VERIFY_PG_DESCRIPTION` and `ACTA_TEST_PG`, each with `SSL Mode=VerifyFull` and AWS's certificate bundle. It prints when the stack deletes the box.
 - The conformance suite runs in the database `acta_test`, which the stack creates, and makes its own schema on first run.
-- `check` runs every scenario briefly, and its verdict rests on correctness; performance is information. Rates and floors are sized on the certification machine, so at `release` timings a missed floor on this box describes the box: `on_box "acta-run run throughput endurance"` adds the four-worker ladder and the endurance run that way.
+- `check` runs every scenario briefly. Its verdict, like every suite's, rests on correctness, so a small box passes with smaller numbers. `on_box "acta-run run throughput endurance"` adds the four-worker ladder at `release` timings, which finds the rate this box and database hold, and the endurance run.
 - Both build with `-p:ActaDashboardSkipNpm=true`, which skips the dashboard's npm build; the box has no Node.js.
 - However the run ends, `run.sh` zips `artifacts/`, Verify's bundles and the conformance results, into the bucket.

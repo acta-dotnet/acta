@@ -57,17 +57,8 @@ internal static class MassOrphanCase
         var state = environment.Trial(bundle.Resolve($"repro/state/{tag}"));
         var jobCount = scenario.Jobs[environment.Provider];
         var workerCount = scenario.Workers[environment.Provider];
-        if (!Fits(jobCount, workerCount, Environment.ProcessorCount))
-        {
-            var perWorker = StartingExecutors(Environment.ProcessorCount);
-            return CaseResult.Incomplete(
-                scenario.Id,
-                environment.Provider,
-                "fault",
-                $"Host has {Environment.ProcessorCount} logical processors ({perWorker} starting executors per worker); "
-                    + $"{workerCount} workers hold at most {workerCount * perWorker} jobs at once and {jobCount} are owed."
-            );
-        }
+        // A host with fewer processors starts fewer executors by default; its handlers only wait, so it can hold the crowd too.
+        int? executors = Fits(jobCount, workerCount, Environment.ProcessorCount) ? null : StartingExecutors(FullDefaultPoolCpus);
         using var host = await RuntimeHost.StartAsync(state.Provider, state.ConnectionString, state.Schema, false, true, ct);
         var jobs = host.Services.GetRequiredService<IJobs>();
         var inputs = Enumerable.Range(0, jobCount).Select(i => new WorkInput($"held-{i}", Boundary: "hold", Witness: true)).ToArray();
@@ -77,7 +68,7 @@ internal static class MassOrphanCase
         {
             for (var i = 0; i < workerCount; i++)
             {
-                workers.Add(OwnedWorker.Start(state, heartbeatSeconds: HeartbeatSeconds));
+                workers.Add(OwnedWorker.Start(state, executors: executors, heartbeatSeconds: HeartbeatSeconds));
             }
             await Task.WhenAll(workers.Select(w => w.ReadyAsync(ct)));
             var settings = workers[0].Settings!;
@@ -183,7 +174,7 @@ internal static class MassOrphanCase
             List<OwnedWorker> survivors = [];
             for (var i = 0; i < workerCount; i++)
             {
-                survivors.Add(OwnedWorker.Start(state, heartbeatSeconds: HeartbeatSeconds));
+                survivors.Add(OwnedWorker.Start(state, executors: executors, heartbeatSeconds: HeartbeatSeconds));
             }
             workers.AddRange(survivors);
             await Task.WhenAll(survivors.Select(w => w.ReadyAsync(ct)));

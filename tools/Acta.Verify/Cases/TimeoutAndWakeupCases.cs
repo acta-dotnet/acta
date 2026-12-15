@@ -41,10 +41,6 @@ internal static class TimeoutAndWakeupCases
             plan.Deadline(1 + input.Children, 0, state.DrainRate),
             ct
         );
-        if (scenario.Id == "timeout-late-attempt")
-        {
-            await Task.Delay(3000, ct);
-        }
         var actual = await new DurableReader(state).OutcomesAsync(ct);
         var checks = OutcomeCheck.Reconcile(expected, actual).ToList();
         if (scenario.Id == "timeout-late-attempt")

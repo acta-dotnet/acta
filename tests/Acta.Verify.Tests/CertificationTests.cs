@@ -231,6 +231,107 @@ public sealed class CertificationTests
     }
 
     [Fact]
+    public void Lane_order_flags_a_later_member_that_ended_before_the_earlier_one_even_without_notes()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        // No job writes a note. In lane 1 the second member ended first; in lane 2 both ended in lane order.
+        Execute(
+            db,
+            $"""
+            CREATE TABLE jobs_state (job_id INTEGER, lane_id INTEGER, lane_position INTEGER);
+            CREATE TABLE events (event_id INTEGER, entity_code INTEGER, entity_id INTEGER, event_code INTEGER, created_at_utc TEXT);
+            INSERT INTO jobs_state VALUES (10, 1, 5), (20, 1, 6), (30, 2, 5), (40, 2, 6);
+            INSERT INTO events VALUES
+                (1, {Job}, 10, {Succeeded}, '2026-01-01T10:00:02.000Z'),
+                (2, {Job}, 20, {Succeeded}, '2026-01-01T10:00:01.000Z'),
+                (3, {Job}, 30, {Succeeded}, '2026-01-01T10:00:01.000Z'),
+                (4, {Job}, 40, {Succeeded}, '2026-01-01T10:00:02.000Z');
+            """
+        );
+
+        using var command = db.CreateCommand();
+        command.CommandText = Check("lane-order");
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal((10L, 20L), (reader.GetInt64(reader.GetOrdinal("earlier_job")), reader.GetInt64(reader.GetOrdinal("later_job"))));
+        Assert.False(reader.Read());
+    }
+
+    [Fact]
+    public void Wait_not_early_names_a_wait_that_ended_before_it_was_due()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        const byte timer = (byte)CheckpointKind.Timer;
+        const byte signal = (byte)CheckpointKind.Signal;
+        const byte consumed = (byte)CheckpointStatus.Consumed;
+        const byte expired = (byte)CheckpointStatus.Expired;
+        // 1 and 3 ended early. 2 ended on time and 4 at its due instant exactly; 5 is still waiting; a signal that arrived, 6, may end
+        // its wait early; 7 never had a due instant.
+        Execute(
+            db,
+            $"""
+            CREATE TABLE checkpoints (job_id INTEGER, checkpoint_kind_code INTEGER, checkpoint_name TEXT, checkpoint_status_code INTEGER,
+                due_at_utc INTEGER, modified_at_utc INTEGER);
+            INSERT INTO checkpoints VALUES
+                (1, {timer}, 'sleep', {consumed}, 5000, 4999), (2, {timer}, 'sleep', {consumed}, 5000, 5001),
+                (3, {signal}, 'go', {expired}, 5000, 1000), (4, {signal}, 'go', {expired}, 5000, 5000),
+                (5, {timer}, 'sleep', {(byte)CheckpointStatus.Pending}, 5000, 1000), (6, {signal}, 'go', {consumed}, 5000, 1000),
+                (7, {timer}, 'sleep', {consumed}, NULL, 1000);
+            """
+        );
+
+        using var command = db.CreateCommand();
+        command.CommandText = Check("wait-not-early") + " ORDER BY c.job_id";
+        using var reader = command.ExecuteReader();
+        List<long> early = [];
+        while (reader.Read())
+        {
+            early.Add(reader.GetInt64(reader.GetOrdinal("job_id")));
+        }
+
+        Assert.Equal([1L, 3L], early);
+    }
+
+    [Fact]
+    public void Finish_recorded_names_a_finished_job_whose_last_attempt_left_no_ending()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        const byte audit = (byte)EventRecording.Audit;
+        const byte succeeded = (byte)JobStatus.Succeeded;
+        const byte failed = (byte)JobStatus.Failed;
+        // 1 and 3 hold their ending. 2 has none, 4 only its first attempt's, 5 a success it did not land on. 6 records
+        // failures alone, 7 is still running, and 8 was cancelled, so none of them owes one.
+        Execute(
+            db,
+            $"""
+            CREATE TABLE jobs (job_id INTEGER, event_recording_code INTEGER);
+            CREATE TABLE jobs_state (job_id INTEGER, job_status_code INTEGER, execution_number INTEGER);
+            CREATE TABLE events (entity_code INTEGER, entity_id INTEGER, event_code INTEGER, execution_number INTEGER);
+            INSERT INTO jobs VALUES (1, {audit}), (2, {audit}), (3, {audit}), (4, {audit}), (5, {audit}),
+                (6, {(byte)EventRecording.Failures}), (7, {audit}), (8, {audit});
+            INSERT INTO jobs_state VALUES (1, {succeeded}, 1), (2, {succeeded}, 1), (3, {failed}, 2), (4, {succeeded}, 2), (5, {failed}, 1),
+                (6, {succeeded}, 1), (7, {Executing}, 1), (8, {(byte)JobStatus.Cancelled}, 1);
+            INSERT INTO events VALUES ({Job}, 1, {Succeeded}, 1), ({Job}, 3, {JobFailed}, 2), ({Job}, 4, {Succeeded}, 1),
+                ({Job}, 5, {Succeeded}, 1);
+            """
+        );
+
+        using var command = db.CreateCommand();
+        command.CommandText = Check("finish-recorded") + " ORDER BY r.job_id";
+        using var reader = command.ExecuteReader();
+        List<long> silent = [];
+        while (reader.Read())
+        {
+            silent.Add(reader.GetInt64(reader.GetOrdinal("job_id")));
+        }
+
+        Assert.Equal([2L, 4L, 5L], silent);
+    }
+
+    [Fact]
     public void Clock_backsteps_counts_cross_attempt_inversions_and_ignores_cross_job_event_id_order()
     {
         using var db = new SqliteConnection("Data Source=:memory:");

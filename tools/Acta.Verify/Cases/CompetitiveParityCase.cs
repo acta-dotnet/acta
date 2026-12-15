@@ -71,7 +71,7 @@ public sealed class ParityWorkHandler(ParityRecorder parity)
 /// (4) paced arrival latency profiles reporting start, handler-return, and completion-write
 /// p50/p95/p99 latencies measured from the scheduled arrival instant plus database footprint. The completion write is
 /// stamped as its transaction begins, so its commit lands up to one write later.
-/// Clean completion and drain decide the phase status; this scenario reports measurements rather than gating a floor.
+/// Clean completion and drain decide the phase status; its measurements are numbers to read.
 /// </summary>
 internal static class CompetitiveParityCase
 {

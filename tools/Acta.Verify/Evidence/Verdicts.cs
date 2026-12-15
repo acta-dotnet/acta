@@ -16,17 +16,14 @@ public static class Verdicts
         return settingsVerified && cases.Length > 0 && cases.All(c => c.Status is "PASS" or "NOT_APPLICABLE") ? "PASS" : "INCONCLUSIVE";
     }
 
-    /// <summary><paramref name="reason"/>, marked as reported only because the plan's suite does not gate its verdict on measurement.</summary>
-    public static string Informational(RunPlan plan, string reason) =>
-        $"{reason} Informational: measurement does not decide the {plan.SuiteName} suite's verdict.";
-
     /// <summary>
     /// What a measured trial says about its rate: held when its jobs reconciled and its measurement qualified; missed when
-    /// the engine fell behind or a call was refused; a harness error when the harness, not the engine, voids the window.
+    /// the machine did not keep up with it, whether in the engine or in the harness that shares it; a harness error when
+    /// the window measured nothing.
     /// </summary>
     public static string RateOutcome(CaseResult trial) =>
         trial.Status == "FAIL" ? "failed"
-        : trial.Status != "PASS" || trial.Measurement is "GENERATOR_LIMITED" or "UNAVAILABLE" or "NOT_MEASURED" ? "harness error"
+        : trial.Status != "PASS" || trial.Measurement is "UNAVAILABLE" or "NOT_MEASURED" ? "harness error"
         : trial.Measurement == "VALID" ? "held"
         : "missed";
 

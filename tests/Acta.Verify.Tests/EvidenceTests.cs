@@ -84,9 +84,8 @@ public sealed class EvidenceTests
     {
         var plan = Protocol.Plan("release", ["sqlite", "pg", "mssql"], 1729);
         Assert.Equal(5, plan.Suite.WarmupSeconds);
-        Assert.Equal(30, plan.Suite.LadderSeconds);
-        Assert.Equal(30, plan.Suite.SingleSeconds);
-        Assert.Equal(1, plan.Suite.HeadlinePasses);
+        Assert.Equal(60, plan.Suite.WindowSeconds);
+        Assert.Equal("headlines", plan.Suite.Climbs);
         Assert.Equal(120, plan.Suite.ConfirmSeconds);
         var roundTrip = JsonSerializer.Deserialize(JsonSerializer.Serialize(plan, VerifyJson.Default.RunPlan), VerifyJson.Default.RunPlan)!;
         Assert.Equal(plan.Scenarios.Select(c => c.Id), roundTrip.Scenarios.Select(c => c.Id));
@@ -228,7 +227,7 @@ public sealed class EvidenceTests
     }
 
     [Fact]
-    public void Competitive_parity_is_standalone_and_endurance_and_floors_validate()
+    public void Competitive_parity_is_standalone_and_endurance_makes_every_handler_write()
     {
         var release = Protocol.Plan("release", Protocol.AllProviders, 1729);
         Protocol.Validate(release);
@@ -280,10 +279,5 @@ public sealed class EvidenceTests
         Assert.Equal([1], hotKey.Rates["pg"]);
         Assert.Equal([1], hotKey.Rates["mssql"]);
         Assert.Equal([4], hotKey.Rates["sqlite"]);
-
-        var throughput = release.Scenario("throughput");
-        Assert.True(throughput.Rates["pg"][^1] >= 50000);
-        Assert.True(throughput.Rates["mssql"][^1] >= 30000);
-        Assert.True(throughput.Rates["sqlite"][^1] >= 12000);
     }
 }

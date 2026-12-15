@@ -4,7 +4,7 @@
   "runner": "fault",
   "work": [
     {
-      "sleep_seconds": 2
+      "sleep_seconds": 10
     }
   ]
 }

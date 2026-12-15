@@ -340,16 +340,17 @@ WHERE  e.entity_code = 4 /* EntityKind.Job */ AND e.event_code = 15 /* EventCode
 -- 15. lane members kept strict positions and did not start before the previous finish stamp [QUIESCED ONLY]
 -- ---------------------------------------------------------------------------------------------
 -- What this proves without ordered event ids: within each lane, consecutive members carry strictly
--- increasing `lane_position`, no later member noted a start while the earlier member recorded no
--- finish at all, and no later member's first note carries a `created_at_utc` earlier than the
--- earlier member's last attempt-ending `created_at_utc`, through kills, reclaims, and re-runs.
+-- increasing `lane_position`, no later member noted a start or ended an attempt while the earlier
+-- member recorded no finish at all, and neither the later member's first note nor its first
+-- attempt-ending carries a `created_at_utc` earlier than the earlier member's last attempt-ending
+-- `created_at_utc`, through kills, reclaims, and re-runs.
 --
 -- What this cannot prove on its own: an event id carries no global write order across sessions, so
 -- two events of different jobs that share a stamp are not ordered (a tie passes), a finish that took
 -- its stamp before waiting on a lock can hide an overtake inside that wait, a recorded clock that ran
 -- backwards can flag a valid pair, and a later member claimed early but silent until the earlier one
--- finished (or writing no note at all) escapes this check. Consecutive pairs are enough because each
--- member finishes after it starts, so the order is transitive.
+-- finished escapes this check. Consecutive pairs are enough because each member finishes after it
+-- starts, so the order is transitive.
 SELECT 'lane-order' AS check_name, p.lane_id, p.job_id AS earlier_job, p.next_job_id AS later_job
 FROM   (SELECT r.lane_id, r.job_id, r.lane_position,
                LEAD(r.job_id) OVER (PARTITION BY r.lane_id ORDER BY r.lane_position, r.job_id) AS next_job_id,
@@ -358,7 +359,10 @@ FROM   (SELECT r.lane_id, r.job_id, r.lane_position,
         WHERE  r.lane_id IS NOT NULL) p
 LEFT   JOIN (SELECT entity_id, MIN(created_at_utc) AS first_start
              FROM   {s}events
-             WHERE  entity_code = 4 /* EntityKind.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */
+             WHERE  entity_code = 4 /* EntityKind.Job */
+               AND  event_code IN (
+                        9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */,
+                        12 /* EventCode.JobExecutionYielded */, 13 /* EventCode.JobFailed */, 15 /* EventCode.JobNoteRecorded */)
              GROUP  BY entity_id) s ON s.entity_id = p.next_job_id
 LEFT   JOIN (SELECT entity_id, MAX(created_at_utc) AS last_finish
              FROM   {s}events
@@ -428,3 +432,33 @@ FROM   {s}events
 WHERE  entity_code = 4 /* EntityKind.Job */ AND event_code = 10 /* EventCode.JobExecutionOrphaned */
 GROUP  BY namespace_id, created_at_utc
 HAVING COUNT(*) > {reclaim_batch};
+
+-- ---------------------------------------------------------------------------------------------
+-- 20. no wait ended before its due instant               [any time]
+-- ---------------------------------------------------------------------------------------------
+-- A sleep's timer is Consumed, and a signal's or a child's wait Expired, only at or after the instant it was due. A job
+-- that wakes early still ends with the result its model expects, so nothing else in this file or in the outcome check
+-- would show it. Both instants are the database's: one was stored when the wait began, the other when it ended.
+SELECT 'wait-not-early' AS check_name, c.job_id, c.checkpoint_kind_code, c.checkpoint_name, c.due_at_utc, c.modified_at_utc
+FROM   {s}checkpoints c
+WHERE  c.modified_at_utc < c.due_at_utc
+  AND  (c.checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND c.checkpoint_status_code = 120 /* CheckpointStatus.Consumed */
+        OR c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
+           AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */);
+
+-- ---------------------------------------------------------------------------------------------
+-- 21. every finished job left its ending                 [QUIESCED ONLY]
+-- ---------------------------------------------------------------------------------------------
+-- A job that records its history at Audit and landed Succeeded or Failed holds the event of the attempt that ended it.
+-- Check 2 holds the other half, at most one ending per attempt: a ledger with no events at all passes every check that
+-- reads them.
+SELECT 'finish-recorded' AS check_name, r.job_id, r.execution_number, r.job_status_code
+FROM   {s}jobs_state r
+JOIN   {s}jobs j ON j.job_id = r.job_id
+LEFT   JOIN {s}events e ON e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = r.job_id AND e.execution_number = r.execution_number
+       AND  (r.job_status_code = 100 /* JobStatus.Succeeded */ AND e.event_code = 11 /* EventCode.JobExecutionSucceeded */
+             OR r.job_status_code = 200 /* JobStatus.Failed */ AND e.event_code IN (
+                    9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */))
+WHERE  r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */)
+  AND  j.event_recording_code = 20 /* EventRecording.Audit */
+  AND  e.entity_id IS NULL;

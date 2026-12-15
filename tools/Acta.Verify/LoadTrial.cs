@@ -107,7 +107,8 @@ internal static class LoadTrial
         {
             throw new InvalidOperationException("Cohort mode does not support a seeded background population.");
         }
-        var tag = $"{environment.Provider}-{spec.CaseId}-{spec.Phase}-{spec.Repetition}-{(int)rate}";
+        var tag =
+            $"{environment.Provider}-{spec.CaseId}-{spec.Phase}-{spec.Repetition}-{rate.ToString("0.##", CultureInfo.InvariantCulture)}";
         var trialStarted = Stopwatch.GetTimestamp();
         var writeSecondsAtStart = bundle.WriteSeconds;
         Console.WriteLine($"  START {tag}");
@@ -147,7 +148,7 @@ internal static class LoadTrial
         {
             throw new ArgumentException("A measured trial offers at least one job.");
         }
-        var perRoot = 1 + Enumerable.Range(0, Math.Min(count, 5)).Max(i => WorkloadModel.Totals(spec.Work(i)).Descendants);
+        var perRoot = 1 + Enumerable.Range(0, Math.Min(count, 1000)).Max(i => WorkloadModel.Totals(spec.Work(i)).Descendants);
         var outcome = new byte[count];
         var ids = new long[count];
         using var workers = new OwnedWorkerPool();
@@ -448,42 +449,33 @@ internal static class LoadTrial
                 plan.Policy("capacity", "max_generator_missed_fraction_for_valid_capacity")
             );
 
-        // An overload trial must grow the backlog in its overload half and bring it under the threshold in its recovery half.
-        string? overloadGap = null;
+        // An overload trial must grow the backlog while it offers the overload. How soon the backlog falls back after it is a
+        // number: every job it left still has to complete for the trial to pass.
+        var overloaded = true;
+        double? recovery = null;
         if (spec.OverloadRate > 0)
         {
-            var overloadEnd = start + spec.WindowSeconds / 2 * Stopwatch.Frequency;
+            var overloadSeconds = spec.Segments[1].Seconds;
+            var overloadEnd = start + (long)(overloadSeconds * Stopwatch.Frequency);
             var growth = BacklogTrend.Slope(
                 backlog.Where(t => t.Timestamp >= start && t.Timestamp < overloadEnd).ToArray(),
                 Stopwatch.Frequency
             );
+            overloaded =
+                growth
+                > Math.Max(
+                    spec.OverloadRate * plan.Policy("capacity", "overload", "saturation_backlog_slope_fraction_of_overload_rate"),
+                    plan.Policy("capacity", "backlog_slope_resolution_floor_roots_per_interval") / overloadSeconds
+                );
             var threshold = Math.Max(
                 plan.Policy("capacity", "overload", "backlog_threshold_floor_roots"),
                 spec.OverloadRate * plan.Policy("capacity", "overload", "backlog_threshold_fraction_of_overload_rate")
             );
-            var saturated =
-                growth
-                > Math.Max(
-                    spec.OverloadRate * plan.Policy("capacity", "overload", "saturation_backlog_slope_fraction_of_overload_rate"),
-                    spec.WindowSeconds / 2 > 0
-                        ? plan.Policy("capacity", "backlog_slope_resolution_floor_roots_per_interval") / (spec.WindowSeconds / 2)
-                        : 0
-                );
-            var recoveredBelow = backlog.Any(t => t.Timestamp >= overloadEnd && t.Timestamp < end && t.Backlog < threshold);
-            overloadGap =
-                !saturated
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"The offered overload of {spec.OverloadRate:N0} jobs/s did not grow the backlog during the overload half."
-                    )
-                : !recoveredBelow
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"The backlog did not fall below {threshold:N0} jobs during the recovery half."
-                    )
-                : null;
+            recovery = backlog
+                .Where(t => t.Timestamp >= overloadEnd && t.Backlog < threshold)
+                .Select(t => (double?)Seconds(t.Timestamp - overloadEnd))
+                .FirstOrDefault();
         }
-        var overloadGates = overloadGap is not null && plan.MeasurementGatesVerdict;
         var exercised = completedRoots + unresolved > 0;
         var metrics = Metrics();
         foreach (var (name, metric) in resources.Summary(completedRoots))
@@ -524,7 +516,7 @@ internal static class LoadTrial
 
         var status =
             safety > 0 || unresolved > 0 ? "FAIL"
-            : refused > 0 || !state.SettingsVerified || overloadGates || workerExit || !exercised ? "INCONCLUSIVE"
+            : refused > 0 || !state.SettingsVerified || !overloaded || workerExit || !exercised ? "INCONCLUSIVE"
             : "PASS";
         // The checks stream in pages and keep only failures; a trial with none records what held, in aggregate.
         Check[] checks =
@@ -599,19 +591,22 @@ internal static class LoadTrial
             safety > 0 ? $"{failureCount} failed identity or outcome checks; the first {Math.Min(failureCount, FailureCap)} are kept."
                 : unresolved > 0 ? "Accepted cohort remains unresolved."
                 : refused > 0 ? $"{refused} enqueues ended without a reply and left no row; their fate is unknown."
-                : overloadGates ? overloadGap
+                : !overloaded
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The offered overload of {spec.OverloadRate:N0} jobs/s did not grow the backlog."
+                    )
                 : workerExit ? "An owned worker exited unexpectedly; this trial cannot establish clean performance."
                 : !exercised ? "No submitted logical workload was observed in durable state; the required workload was not exercised."
                 : clockStepped ? $"The database clock moved {drift:F0} ms against the stopwatch during the trial."
-                : overloadGap is null ? null
-                : Verdicts.Informational(plan, overloadGap),
+                : null,
             safety > 0 ? "FAIL"
                 : unresolved > 0 || !exercised ? "UNVERIFIED"
                 : "PASS",
             unresolved > 0 ? "FAIL"
                 : !exercised ? "UNVERIFIED"
                 : "PASS",
-            !overloadGates && !workerExit && exercised && refused == 0 ? "COMPLETE" : "INCOMPLETE",
+            overloaded && !workerExit && exercised && refused == 0 ? "COMPLETE" : "INCOMPLETE",
             measurement,
             metrics,
             evidence,
@@ -1003,7 +998,13 @@ internal static class LoadTrial
             if (spec.OverloadRate > 0)
             {
                 result["overload_rate"] = new(spec.OverloadRate, "roots/second");
-                result["recovery_rate"] = new(spec.Segments[^1].Rate, "roots/second");
+                result["recovery_seconds"] = recovery is { } recovered
+                    ? new(
+                        recovered,
+                        "seconds",
+                        Reason: "From the end of the overload until the backlog was under a tenth of a second of it."
+                    )
+                    : Metric.Missing("seconds", "The backlog never fell back.");
             }
             return result;
         }

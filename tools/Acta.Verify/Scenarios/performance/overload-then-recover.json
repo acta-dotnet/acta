@@ -5,21 +5,11 @@
   "seconds": 60,
   "rates": {
     "pg": [
-      2500
+      20000
     ],
     "mssql": [
-      1000
+      10000
     ]
-  },
-  "settings": {
-    "overload_rate": {
-      "pg": 30000,
-      "mssql": 15000
-    },
-    "recovery_rate": {
-      "pg": 2500,
-      "mssql": 1000
-    }
   },
   "skip": {
     "sqlite": "SQLite's one writer serves the enqueues and the worker alike, so an offer past what it absorbs queues in the caller, not in the database."
