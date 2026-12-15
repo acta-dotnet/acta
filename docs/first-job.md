@@ -443,10 +443,10 @@ dotnet test
 
 `ActaTestHost.StartAsync` builds the same container production uses, migrates a fresh database, and
 deploys the manifest's jobs, but starts no claim loop. `RunOnceAsync(job)` claims and runs exactly that job
-and answers what the tick did: `Completed`, `Failed`, `Rearmed` (re-armed for a later attempt), or
-`NothingClaimed`. The carrier and the printer are the app's own classes, registered through
+and answers what the tick did: `Succeeded`, `Cancelled`, `Failed`, `Retrying`, `Suspended`, `Paused`,
+`Rescheduled`, `Bounced`, or `NothingClaimed`. The carrier and the printer are the app's own classes, registered through
 `ConfigureServices` as the singletons the handler resolves, so each fact sets the outage it tests. A
-retry is due when the backoff says, and `ForceJobDueAsync(job)` makes it due now, so the retry
+retry is due when the backoff says, and `ForceDueAsync(job)` (or `ForceJobDueAsync(job)`) makes it due now, so the retry
 fact waits for nothing. The same facts run on PostgreSQL or SQL Server: reference that
 provider in place of `Acta.Sqlite`, register it on the host's throwaway schema, and drop the file
 cleanup; [Testing custom jobs](./developer-guide.md#testing-custom-jobs) shows that setup, with

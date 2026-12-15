@@ -516,7 +516,7 @@ for production deployments, not for an evaluation.
   follows the host's processors (it starts with four executors per processor, at most 64, and may reach four times
   that), and every handler write goes through the cluster's
   consensus, so handlers beyond the cluster's write capacity queue inside the database until their commands time
-  out. The fences and retries keep that correct, and it is slow: in the rc.16 release run, eight workers at 64
+  out. The fences and retries keep that correct, and it is slow: in one release run, eight workers at 64
   executors ran 512 handlers against one YugabyteDB node that sustained about 75 jobs a second, and handler writes
   ran past the command timeout. Start low, and raise it while handler writes stay well inside the timeout.
 - Keep inline payloads small. Store large or sensitive bodies externally and enqueue references.
@@ -754,30 +754,34 @@ at 24 and 32. Size a namespace by its work (peak jobs per second times average h
 divided by executors per worker) plus a spare for a crash or a deploy, and when it needs more than 16
 workers, split its work across a second namespace, which has a claim head of its own.
 
-Leave `MaxConcurrentExecutors` unset. A worker left unset starts with four executors per processor, from 8 to 64,
-and may reach four times that, from 32 to 256:
+Leave `MaxConcurrentExecutors` and `MinConcurrentExecutors` unset. A worker left unset starts at
+`MinConcurrentExecutors` (four executors per processor, from 8 to 64) and may scale up to `MaxConcurrentExecutors`
+(sixteen per processor, from 32 to 256):
 
-- After a window in which every claim came back full, it doubles its executors. A window is two seconds, or two
-  handler runs when that is longer.
+- After a window in which every claim came back full, it doubles its executors (capped at `MaxConcurrentExecutors`).
+  A window is two seconds, or two handler runs when that is longer.
 - It keeps a doubling that finished a fifth more handlers a second. One that did not is taken back at the next
   window, because the limit is elsewhere: the database, the connection pool, or the processors. The next doubling
   then waits five windows, and twice as many after each one taken back in a row.
-- When a claim finds nothing and fewer than half its starting executors are busy, it returns to the start.
+- When a claim finds nothing and fewer than half its starting executors are busy, it returns to `MinConcurrentExecutors`.
 - Each change logs one line, `changed its executors`, with the count before, the count after and the reason: a
   doubling or a return to the start at Debug, a doubling taken back at Information.
 
 The count is per worker, and every `AddWorker(...)` in a process is its own worker: two workers in a process each
-find their own count, and six replicas of a namespace run up to six times one worker's most before job-level limits
+find their own count, and six replicas of a namespace run up to six times one worker's ceiling before job-level limits
 apply.
 
-A worker given `MaxConcurrentExecutors` runs that many executors from its start and keeps them. Give one a number
-in these cases:
+`MaxConcurrentExecutors` is a ceiling, not a fixed pool: lowering it below the default `MinConcurrentExecutors` clamps
+the starting pool down to match, while raising it above `MinConcurrentExecutors` raises only the ceiling. Set both
+`MinConcurrentExecutors` and `MaxConcurrentExecutors` to the same value when you want a fixed executor count from
+startup. Tune them only in these cases:
 
-- **One job at a time**: `MaxConcurrentExecutors = 1` on the namespace's only worker is the developer guide's
-  [best-effort serial dispatch](./developer-guide.md#ordering-and-exclusion).
-- **CockroachDB and YugabyteDB**: set it from what the cluster sustains ([Production checklist](#production-checklist)).
-- **Handlers that run for minutes**: the rule judges by handlers that finish, so each doubling then takes two
-  handler runs.
+- **One job at a time**: `MaxConcurrentExecutors = 1` on the namespace's only worker (which clamps the start to `1` as
+  well) is the developer guide's [best-effort serial dispatch](./developer-guide.md#ordering-and-exclusion).
+- **CockroachDB and YugabyteDB**: set `MaxConcurrentExecutors` from what the cluster sustains ([Production checklist](#production-checklist)).
+- **Handlers that run for minutes**: the adaptive rule judges by handlers that finish, so each doubling takes two
+  handler runs; set `MinConcurrentExecutors` (or `MinConcurrentExecutors = MaxConcurrentExecutors = N`) when the worker
+  must hold a larger pool immediately at startup.
 
 A downstream system's limit belongs on the job: `[Job(ConcurrencyLimit = N)]` and `RateLimit` count across every
 worker of the namespace, where a worker's number multiplies with each replica. The connection pool bounds a worker
@@ -1048,13 +1052,13 @@ included, is one durable system.
 - `Critical` is for a job whose failure somebody must see now; Acta's own jobs use it. `None` turns off automatic alerts only; `ctx.AlertAsync` still raises manual ones.
 - A `Cancelled` job never alerts, whether an operator, `ctx.CancelAsync`, or a deadline cancelled it. Budget-neutral re-arms (a held concurrency key, a rate limit) do not alert either.
 - Automatic alerts do not depend on the recording level: `Failures` records the failed, orphaned, terminal, and recovery transitions as `Audit` does, and under an enabled alert profile also a one-shot's success past its first attempt, so every profile fires the same at every level, and resolves the same except where [known limitations](./known-limitations.md#execution-model) say a permanent job's does not.
-- For recurring work use `OnFailure`: a permanent job's failures never land `Failed` (a spent budget returns it to `Idle`), so `OnFinalFailure` and `Info` stay silent for them.
+- On an opt-in `ScheduledDelivery.Permanent` job, use `OnFailure`: a permanent job's ordinary failures never land `Failed` (a spent budget returns it to `Idle`), so `OnFinalFailure` and `Info` stay silent for them. On the default `ScheduledDelivery.PerOccurrence`, a failed occurrence does land `Failed`, so `OnFinalFailure` and `Info` alert on it like any ordinary root job.
 
 ### Incidents
 
-An automatic alert is an incident: one open row per job, kind (`FirstFailure`, `ThresholdReached`, `FinalFailure`), and reason. A repeat folds into it and raises `occurrence_count`; the job's next success resolves it, and a later failure opens a new incident. `ThresholdReached` fires once, when the incident's count reaches `AlertFailureThreshold` (default 3). The pass that raises a job's `FinalFailure` resolves the job's open `FirstFailure` and `ThresholdReached` alerts, which said it was retrying, so a job that failed for good has one open alert; one not yet sent is not sent.
+An automatic alert is an incident: one open row per job, kind (`FirstFailure`, `ThresholdReached`, `FinalFailure`), and reason. A repeat on that same job folds into it and raises `occurrence_count`; that job's next success resolves it, and a later failure opens a new incident. `ThresholdReached` fires once, when the incident's count reaches `AlertFailureThreshold` (default 3). The pass that raises a job's `FinalFailure` resolves the job's open `FirstFailure` and `ThresholdReached` alerts, which said it was retrying, so a job that failed for good has one open alert; one not yet sent is not sent.
 
-A one-shot job raises at most three alerts, and its incidents end with it. A permanent job's incident stays open until a retry of the failing firing succeeds, a later fire succeeds at `Audit`, or an operator resolves it, and is delivered again every `AlertReminderInterval` (default 24 hours): an alert still open is the sign that nobody fixed it.
+A one-shot job (including each root created by a `ScheduledDelivery.PerOccurrence` schedule, the default) raises at most three alerts. Because automatic alerts are keyed per job, a later occurrence's success on a `PerOccurrence` schedule is a different job and does **not** resolve an earlier failed occurrence's alert: that failed occurrence's alert stays open, sending a reminder every `AlertReminderInterval` (default 24 hours), until the failed job itself is restarted and succeeds or an operator resolves the alert (or retention expires it). A `ScheduledDelivery.Permanent` job reuses one job across firings, so its incident stays open until a retry of the failing firing succeeds, a later firing succeeds at `Audit`, or an operator resolves it, reminding on the same 24-hour cadence: an alert still open is the sign that nobody fixed it.
 
 A handler's own alert with a deduplication key folds its repeats the same way. A repeat at a higher severity is sent again, at once and with a fresh delivery budget; one at the same or a lower severity only counts. Keys starting with `sys.` or `auto:` are Acta's own, and a handler that passes one gets an `ArgumentException`.
 
@@ -1190,9 +1194,9 @@ A retire cancels the parked jobs in passes before it answers, and the passes run
 stops waiting. Passes a crash cut short run when the definition is retired again: the retire answers
 Applied and cancels what is left.
 
-A permanent job follows the same rule. A deploy that drops every schedule of one leaves it `Idle`
+A permanent job (`ScheduledDelivery.Permanent`) follows the same rule. A deploy that drops every schedule of one leaves it `Idle`
 with nothing due, and a deploy that brings a schedule back puts the schedule in front of the admitter
-again. A deploy that adds a `[Schedule]` registers the permanent job beside any ordinary job of that name: the
+again. A deploy that adds a `[Schedule]` to a `ScheduledDelivery.Permanent` definition registers the permanent job beside any ordinary job of that name (a default `PerOccurrence` definition registers no permanent job and creates a fresh `Occurrence` root on each firing): the
 permanent job carries no idempotency key, so an ordinary job keyed by the job name is unrelated to it. See
 [Scheduling and calendars](./scheduling.md).
 

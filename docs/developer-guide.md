@@ -170,7 +170,7 @@ Execution is at-least-once: a crash, a lease expiry, a failed completion write, 
 
 Names given to steps, signals, timers, variables, children, and child groups are persisted keys: renaming one makes a new one (see [renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)). Durable state belongs to the job, not to one fire, so a permanent job's succeeded step replays its stored result on the next fire; a handler that must start clean calls `ctx.ResetStateAsync`.
 
-Retention follows the same rule. A permanent job keeps its steps for as long as it exists, which retention allows while its definition is live ([retention](./operator-guide.md#retention)), and the children it started until it has finished and is due, which an `Idle` one never is, so a child or a step it names per period is never deleted while it runs. Give per-occurrence work a job of its own by declaring the definition `PerOccurrence`: each admitted occurrence is then a fresh root job with the definition's default input (`new TInput()` serialized when the definition deploys, the same for every occurrence; the occurrence itself is `ctx.TriggeringSchedules[0].OccurrenceAtUtc`), its own steps, children, retries, and retention, and `MaxOutstanding` bounds how many of one schedule's roots may be unsettled at once ([delivery and capacity](./scheduling.md#delivery-and-capacity)).
+Retention follows the same rule. By default (`ScheduledDelivery.PerOccurrence`), each admitted occurrence is a fresh root job (`JobKind.Occurrence`) with the definition's default input (`new TInput()` serialized when the definition deploys, or a dynamic schedule's own input; the occurrence instant is `ctx.TriggeringSchedules[0].OccurrenceAtUtc`), its own steps, children, retries, and retention, and `MaxOutstanding` bounds how many of one schedule's roots may be unsettled at once ([delivery and capacity](./scheduling.md#delivery-and-capacity)). By contrast, a definition that opts into `ScheduledDelivery.Permanent` reuses one permanent job across firings: it keeps its steps for as long as its definition is live ([retention](./operator-guide.md#retention)), and holds the direct children it started until it has finished and is due, which an `Idle` permanent job never is, so a child or a step it names per period is never deleted while it runs.
 
 ```csharp
 [Job("import-files")] // PerOccurrence (default): a fresh root per occurrence
@@ -993,7 +993,8 @@ alert settings, or lease/heartbeat relationships fail fast.
 
 | Option | Default | Scope | Notes |
 | --- | --- | --- | --- |
-| `MaxConcurrentExecutors` | `clamp(ProcessorCount * 16, 32, 256)` | per worker | The most handlers a worker runs at once; each `AddWorker(...)` in a process is its own worker with this many. Leave it unset: a worker then starts with `clamp(ProcessorCount * 4, 8, 64)` executors, doubles them while every claim comes back full and the doubling finishes a fifth more handlers a second, and returns to the start when it runs out of work. A worker given a number runs that many executors from its start and keeps them; the operator guide names the cases that need one: [Worker count and executor count](operator-guide.md#worker-count-and-executor-count). A claim takes one row for every free executor. |
+| `MaxConcurrentExecutors` | `clamp(ProcessorCount * 16, 32, 256)` | per worker | The ceiling on handlers a worker runs at once; each `AddWorker(...)` in a process is its own worker with this ceiling. Leave both `MinConcurrentExecutors` and `MaxConcurrentExecutors` unset: a worker then starts at `MinConcurrentExecutors`, doubles its executors up to `MaxConcurrentExecutors` while every claim comes back full and the doubling finishes a fifth more handlers a second, and returns to `MinConcurrentExecutors` when it runs out of work. Setting `MaxConcurrentExecutors` changes only the ceiling (clamping the default start down when lowered below it); set `MinConcurrentExecutors` and `MaxConcurrentExecutors` to the same number for a fixed pool ([Worker count and executor count](operator-guide.md#worker-count-and-executor-count)). A claim takes one row for every free executor. |
+| `MinConcurrentExecutors` | `clamp(ProcessorCount * 4, 8, 64)` | per worker | The starting and idle executor count per worker, between `1` and `1024`; always clamped down to `MaxConcurrentExecutors` when higher. |
 | `Advanced.SafetyPollInterval` | 1 second | per process | Idle polling ceiling when no wakeup is received. Must be at least 100 ms; under 1 second every idle worker polls that much more often. |
 | `Advanced.HeartbeatInterval` | 45 seconds | coordination invariant | Worker heartbeat cadence, and the only timing value you set. Must be 6 hours or less. |
 | `Advanced.LeaseTtl` | 180 (derived) | read-only | `HeartbeatInterval` x4. Lease window refreshed while handlers run. |
@@ -1049,18 +1050,18 @@ Receipt sent = (await invoice.WaitAsync()).ValueOrThrow();
 Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 ```
 
-- Each job's member on the generated manifest is a factory (`BillingJobs.SendInvoice(...)`): it takes the handler's input parameters, none when the input carries no data, and returns the job's call. A call names its job, so nothing is inferred from the input's type. The factory is public, unless the job takes or returns a type other assemblies cannot see: then it is internal, as is the job's argument record. Enqueue and schedule take it with options as a `configure` callback, and `CallAsync` with its `JobExecutionOptions`.
+- Each job's member on the generated manifest is a factory (`BillingJobs.SendInvoice(...)`): it takes the handler's input parameters, none when the input carries no data, and returns the job's call. A call names its job, so nothing is inferred from the input's type. The factory is public, unless the job takes or returns a type other assemblies cannot see: then it is internal, as is the job's argument record. Enqueue and schedule take it with options as a `configure` callback, and `CallAsync` takes an optional wait timeout and the same `configure` callback.
 - A typed enqueue, of an input or of a job's call, answers a `JobHandle`: the `EnqueueJobResponse` (`JobRef`, `JobId`, `Action`) plus `GetStatusAsync`, `WaitAsync`, `GetResultAsync`, `TryGetResultAsync`, `CancelAsync`, and `ExplainAsync`, each addressed by the job's id, so none spends a query resolving the job.
 - Enqueuing a result job's call answers `JobHandle<TResult>`, so the wait and the result read need no type argument; an input-typed enqueue names it: `once.WaitAsync<Receipt>()`.
 - `WaitAsync` returns the outcome, never throws it; a timeout (30 seconds by default) or a cancelled token stops the wait, never the job. A typed wait on a job that succeeded and stored no result answers a succeeded outcome with no value: `HasValue` and `TryGetValue` are false, and `ValueOrThrow()` throws `JobResultMissingException`. A result declared `Task<int?>` is an `int` result, and reads as `int` or as `int?`. It throws when no job matches, for a non-positive timeout, when its token is cancelled, and when a typed wait or result read meets a job whose definition, as this process registers it, produces another result type, which an idempotency key shared across definitions can hand back. A job of a definition this process does not register is decoded without that check.
 - A successful wait's result is the one the execution it saw succeed stored.
 - `GetResultAsync<T>` reads a result you expect: it returns the stored result, and throws `InvalidOperationException`, naming the job and its status, when the job has stored none. `TryGetResultAsync<T>` reads a result that may not exist yet and answers `(bool Found, T? Value)`, so a stored zero is not mistaken for no result: `await handle.TryGetResultAsync<T>() is (true, var value)`. Both are point-in-time reads that never wait; `WaitAsync` follows the job to its result.
-- `IJobs.GetInputAsync<T>(jobRef)` reads a job's input, as enqueued or last updated, as its type. Like `GetResultAsync<T>` it expects a value: it throws when no job matches, when the job carries no input, and when this process registers the job with another input type.
-- `IJobs.GetVariableOrDefaultAsync<T>(jobRef, name)` reads a variable the job's handler stored, as its type, from outside the job, for a screen that shows how far a job has come. It answers default when the variable is not set or no job matches, and refuses a name the handler could not set.
+- `IJobs.GetInputAsync<T>(jobRef)` reads a job's input, as enqueued or last updated, as its type. Like `GetResultAsync<T>` it expects a value: it throws when no job matches, when the job carries no input, and when this process registers the job with another input type. `IJobs.TryGetInputAsync<T>(jobRef)` answers `(bool Found, T? Value)` without throwing when the job does not exist or carries no input, and `IJobs.TryGetStepResultAsync<T>(jobRef, stepName)` reads a recorded step's result the same way.
+- `IJobs.GetVariableOrDefaultAsync<T>(jobRef, name)` reads a variable the job's handler stored, as its type, from outside the job, for a screen that shows how far a job has come; `IJobs.TryGetVariableAsync<T>(jobRef, name)` answers `(bool Found, T? Value)` when you need to distinguish an unset variable from a stored default. Both refuse a name the handler could not set.
 - `IJobs.GetAsync(jobRef)` states the format and the size of the job's input and of its result (`InputFormatId`, `InputByteLength`, `ResultFormatId`, `ResultByteLength`) and carries neither, and `ListCheckpointsAsync` states the same of each checkpoint's value (`ValueFormatId`, `ValueByteLength`). A body is always its own read: `GetInputAsync`, `GetResultAsync`, and `IJobs.GetCheckpointValueAsync(jobRef, CheckpointKind.Signal, "approved")` for one checkpoint's value as stored, null when the checkpoint holds none or does not exist.
 - `IJobs.WaitAsync(jobRef)` waits on a job another process enqueued, and `IJobs.GetHandleAsync(jobRef)` rebuilds a handle for it, or answers null when no job matches; `GetHandleAsync<Receipt>(jobRef)` rebuilds the typed handle a call of a result job answers.
 - `ScheduleAsync` takes a `TimeSpan`, counted on the database clock and rounded up to whole seconds, or a `DateTimeOffset`, and it accepts the same `configure` callback as `EnqueueAsync`; the time wins over one set there. It creates one job; a recurring schedule is `[Schedule]`.
-- `CallAsync` is enqueue then wait in one call; its `JobExecutionOptions` carry the enqueue options plus the wait: `new JobExecutionOptions { IdempotencyKey = "invoice-8", WaitTimeout = TimeSpan.FromMinutes(1) }`. A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
+- `CallAsync` is enqueue then wait in one call, taking an optional wait timeout and the same `configure` callback as `EnqueueAsync`: `jobs.CallAsync(new SendInvoice(8), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("invoice-8"))`. A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("invoice-7"))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
 - The raw `EnqueueJobRequest` enqueue answers a `JobHandle` too; the batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.
 - To start work as the app starts, enqueue from an `IHostedService` registered after `AddActa`. Hosted services start in the order they were registered, and the one `AddActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one. Every instance and every restart runs that line, so give it an idempotency key: `IdempotencyKey.PerDay("import-catalogue", "startup")` for work wanted once a day.
 
@@ -1099,19 +1100,19 @@ services.AddDbContext<ShopDb>(o => o.UseNpgsql(cs).UseActa());          // the l
 services.AddDbContext<ShopDb>(o => o.UseNpgsql(cs).UseActaOutbox());    // or: an outbox
 
 db.Orders.Add(order);
-var send = db.Enqueue(order, o => BillingJobs.SendInvoice(new(o.Id)));
+var send = db.Enqueue(order, o => new SendInvoice(o.Id));
 await db.SaveChangesAsync(ct);                                          // the order and the job commit together
 JobRef? jobRef = send.Ref;                                              // after the save; bare in outbox mode
 ```
 
-`db.Enqueue(BillingJobs.SendInvoice(new SendInvoice(7)))` stages a call built now. Every form takes the `configure` callback `EnqueueAsync` takes; `UseActa()`, `UseActaOutbox`, `Enqueue`, and `StagedJob` are in the `Acta.EntityFrameworkCore` namespace.
+`db.Enqueue(new SendInvoice(7))` stages an input built now, and `db.Enqueue(BillingJobs.SendInvoice(new(7)))` or `db.Enqueue(order, o => BillingJobs.SendInvoice(new(o.Id)))` stages a generated call. Every form takes the `configure` callback `EnqueueAsync` takes; `UseActa()`, `UseActaOutbox`, `Enqueue`, and `StagedJob` are in the `Acta.EntityFrameworkCore` namespace.
 
 - Under `UseActa`, register the context with `AddDbContext`, `AddDbContextPool`, or `AddDbContextFactory` in the container that holds `AddActa`, and add `.UseActa()` to its options: the save enqueues through that container's `IJobs`. `db.Enqueue` on a context without either throws at the call and names the registration to add.
 - `UseActaOutbox` needs no Acta container and no ledger connection. A staged call goes to the namespace its manifest declares, and the `Table` and `Schema` of `UseActaOutbox(outbox => ...)` name the outbox table the relay's source reads, `acta_outbox` in the connection's default schema unless set (on SQLite, `main`). Reference the provider package of the business database (`Acta.Postgres`, `Acta.SqlServer`, or `Acta.Sqlite`), which writes the row, and create the table as [the external outbox](#the-external-outbox) describes. A context configured with both `UseActa` and `UseActaOutbox` is refused where it is configured.
 - Interceptors run in the order they are added. Add `.UseActa()` or `.UseActaOutbox(...)` after a save interceptor that may suppress a save, so Acta sees the suppression and keeps the jobs staged, and before a transaction interceptor that may throw after a commit or a save interceptor that may begin a transaction as a save completes: run first, either hides the commit from Acta or takes the jobs into its transaction. An interceptor that suppresses a commit cannot share a context with staged jobs, since Acta takes them as committed.
 - An outbox row carries its job's input as JSON with Acta's default options, or as bytes. `db.Enqueue` refuses at once what the save would refuse: a default call or one built by hand with a blank name, a job that takes a payload format of the application's own, and a `ParentJobId`, since a row starts a root job. The entity form builds its call at the save, so it is checked at once against the loaded jobs that take its input type, and again by its own job as the save builds it.
 - Save with `SaveChangesAsync`. Acta writes asynchronously only, so the synchronous `SaveChanges` refuses a context with staged jobs and writes nothing.
-- A job built from a key the database generates takes the entity form, `db.Enqueue(order, o => ...)`. EF Core sets the generated key on the entity object only after its commit, so a call built from `order.Id` before or during the save reads 0; the entity form builds the call when the save writes the entity, from a copy of its property values, navigations left out.
+- A job built from a key the database generates takes the entity form, `db.Enqueue(order, o => ...)`. EF Core sets the generated key on the entity object only after its commit, so a call built from `order.Id` before or during the save reads 0; the entity form builds the input or call when the save writes the entity, from a snapshot of its scalar and foreign-key property values (`o.Id`, `o.CustomerId`) with loaded navigation references copied onto it. Those copied navigation references still point to the live entity objects, whose own database-generated keys are populated by EF Core only after the commit: when a related entity is also newly inserted in the same save, `o.Customer.Id` or `o.Lines[0].Id` reads 0 inside the callback, so read the foreign key on the saved entity (`o.CustomerId`) instead.
 - The save writes its jobs last, inside its own transaction: it opens one even for a one-statement save, whatever `AutoTransactionBehavior` says, and opens one of its own when it writes nothing else. Inside a transaction you opened on the context, the jobs join it, and they, their `Receipt`, and their `Ref` are provisional until you commit. They are written after EF Core has written the save's changes, so after a save fails inside your transaction, roll the transaction back before you retry: what the save wrote before it failed stays in the transaction. Roll the whole transaction back, never to a savepoint, once a save in it has written staged jobs: the context's transaction refuses such a rollback with `InvalidOperationException`, and one sent as SQL undoes the jobs' rows unseen.
 - `Ref` is null until a save has written the job: the receipt's `JobRef` under `UseActa`, and under `UseActaOutbox` the bare ref staging returns, which names no job until the relay has carried the row. `Receipt` is null until a save has written the job, and always under `UseActaOutbox`. A failed or cancelled save keeps its staged jobs, as EF Core keeps the entities it could not save, so the next save writes them; disposing the context drops them, and a pooled context starts each rental with none.
 - Under `UseActa` a worker is woken once the jobs commit, so the job is picked up at once; inside your own transaction the wake follows your `CommitAsync`, and a synchronous `Commit` leaves the job to the poll. A wake that fails is logged as a warning and never fails the committed save: it costs only pickup latency, since the worker's poll finds the job. An outbox row wakes no worker: the relay polls.
@@ -1475,12 +1476,28 @@ With `MaxAttempts = 2`, making both attempts throw turns the second tick into
 
 ### Testing a scheduled job
 
-A `[Schedule]` declares a permanent job that sits `Idle` until the admission engine finds a schedule
-due, and the test host runs no admitter loop, so a scheduled job fires through two helpers:
+The test host runs no background admitter loop, so a `[Schedule]` fires through two helpers:
 `ForceScheduleDueAsync(lookup)` moves the schedule's next occurrence and evaluation instant to moments
-ago, inside the misfire grace, and `AdmitOnceAsync(namespace)` runs one admission pass, which admits
-the firing onto the permanent job and reports how many it admitted. The job is then `Ready`, `RunOnceAsync`
-runs the firing like any job, and a success returns it to `Idle`.
+ago, inside the misfire grace, and `AdmitOnceAsync(namespace)` runs one admission pass and reports how
+many firings it admitted.
+
+Under the default `ScheduledDelivery.PerOccurrence`, admission creates a fresh `JobKind.Occurrence`
+root job (the schedule itself has no `JobRef`), which `RunOnceAsync` then runs to completion:
+
+```csharp
+var lookup = new ScheduleLookup("shipping", "import-files", "hourly");
+await host.ForceScheduleDueAsync(lookup);
+Assert.Equal(1, (await host.AdmitOnceAsync("shipping")).Admitted);
+
+var occurrence = Assert.Single(
+    (await host.Jobs.ListAsync(new ListJobsQuery(JobNamespace: "shipping", JobName: "import-files"))).Items
+);
+Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(occurrence.JobRef));
+```
+
+On a definition that declares `ScheduledDelivery = ScheduledDelivery.Permanent`, the schedule owns one
+permanent job (`schedule.JobRef!.Value`) that sits `Idle` between firings, moves to `Ready` on
+admission, and returns to `Idle` when `RunOnceAsync` succeeds:
 
 ```csharp
 var lookup = new ScheduleLookup("shipping", "sync-orders", "every-5s");
@@ -1490,10 +1507,10 @@ Assert.Equal(1, (await host.AdmitOnceAsync("shipping")).Admitted);
 Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job));
 ```
 
-A forced occurrence is admitted under the schedule's own misfire policy, a paused schedule stays
-paused, and a per-occurrence schedule admits a fresh root rather than a permanent job. A schedule bound to a
-calendar cannot be forced, since the admitter admits only the instants the calendar produces: fire
-the permanent job with `TriggerAsync`.
+A forced occurrence is admitted under the schedule's own misfire policy, and a paused schedule stays
+paused. A schedule bound to a calendar cannot be forced, since the admitter admits only the instants
+the calendar produces: advance the host's clock to one, or trigger the schedule immediately with
+`TriggerAsync`.
 
 ### Testing orchestration: signals
 
