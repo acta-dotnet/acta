@@ -558,6 +558,10 @@ LIMIT 1;
   which CockroachDB's PL/pgSQL lacks or refuses, and names no output of a
   `SELECT ... INTO` or `RETURNING ... INTO` like a parameter, result column or local, because CockroachDB also assigns
   the output to that variable.
+- PostgreSQL SQL that can wait on several row locks sorts the ids inside an array and locks one row a probe,
+  `FROM unnest(ARRAY(SELECT ... ORDER BY 1)) AS k (id) CROSS JOIN LATERAL (SELECT ... WHERE t.id = k.id FOR UPDATE OF t)`,
+  because CockroachDB takes the locks of a sorted subquery or of `ORDER BY ... FOR UPDATE` in another order
+  ([docs/sql-internals.md](./docs/sql-internals.md), "Locks on several rows").
 - A writing CTE in PostgreSQL SQL returns a column, `RETURNING 1` where nothing reads it, because CockroachDB refuses
   one that returns none.
 - In a PostgreSQL batch that answers rows, a statement that only takes a lock selects no column, so the session passes

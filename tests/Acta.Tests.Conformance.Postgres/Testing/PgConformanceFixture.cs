@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using Acta.Tests.Conformance.Testing;
@@ -12,6 +13,28 @@ namespace Acta.Tests.Conformance.Postgres.Testing;
 /// </summary>
 public sealed partial class PgConformanceFixture : IConformanceFixture
 {
+    /// <summary>
+    /// The deadlock victims this process was answered, whoever caught them since. The errors themselves are kept, so each
+    /// prints the statement and the whole way up to the test once its trace is complete.
+    /// </summary>
+    private static readonly ConcurrentDictionary<PostgresException, DateTime> DeadlockVictims = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>A constructor, so the watch starts with the first fixture: a field's initializer alone waits for its first read.</summary>
+    static PgConformanceFixture() =>
+        AppDomain.CurrentDomain.FirstChanceException += (_, thrown) =>
+        {
+            if (
+                thrown.Exception is PostgresException ex
+                && (
+                    ex.SqlState == PostgresErrorCodes.DeadlockDetected
+                    || ex.MessageText.Contains("ABORT_REASON_PUSHER_ABORTED", StringComparison.Ordinal)
+                )
+            )
+            {
+                DeadlockVictims.TryAdd(ex, DateTime.UtcNow);
+            }
+        };
+
     /// <summary>
     /// A lock a NOWAIT probe could not take, or a timeout; never a deadlock, which the census counts instead. On
     /// CockroachDB and YugabyteDB also a restart (40001), which the DDL other specs run in parallel causes there by
@@ -112,14 +135,18 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
     }
 
     /// <summary>
-    /// Neither server keeps a deadlock graph a query can read. PostgreSQL logs each deadlock's processes and statements,
-    /// which CI prints into the job summary; CockroachDB only aborts one transaction of each.
+    /// Neither server keeps a deadlock graph a query can read, so the victims the tests were answered are printed. PostgreSQL
+    /// also logs each deadlock's processes and statements, which CI prints into the job summary; CockroachDB logs none, and
+    /// it counts and replays on its own a deadlock of its internal transactions or of a statement outside a transaction.
     /// </summary>
     public ValueTask<IReadOnlyList<string>> ReadDeadlocksAsync(DateTime sinceUtc) =>
         ValueTask.FromResult<IReadOnlyList<string>>([
             IntegrationConfig.PostgresServer == PgServer.CockroachDb
-                ? "CockroachDB aborts one transaction of each deadlock with 40001 ABORT_REASON_PUSHER_ABORTED and does not log it."
+                ? $"{DeadlockVictims.Count} victim(s) reached a test. CockroachDB logs no deadlock; one it replayed on its own reaches none."
                 : "PostgreSQL logs each deadlock's processes and statements as 'deadlock detected' in the server log (CI: the job summary).",
+            .. DeadlockVictims
+                .OrderBy(victim => victim.Value)
+                .Select(victim => $"{victim.Value:O} {victim.Key.BatchCommand?.CommandText}\n{victim.Key}"),
         ]);
 
     private static async Task<long> ScalarAsync(NpgsqlConnection conn, string sql, string database)

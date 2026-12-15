@@ -110,8 +110,8 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RaiseAlertAsync(Db, "ch-log", jobId: null, ct);
 
         // The send is given up at its limit, which is already more than this pass may spend, so the pass ends there.
-        // A pass that spent its millisecond before its first send sent nothing, and is run again.
-        var budget = new AlertDeliveryBudget(Send: TimeSpan.FromMilliseconds(20), Pass: TimeSpan.FromMilliseconds(1));
+        // A pass whose read of the due alerts alone spent the budget sent nothing, and is run again.
+        var budget = new AlertDeliveryBudget(Send: TimeSpan.FromMilliseconds(300), Pass: TimeSpan.FromMilliseconds(150));
         var first = await SpecWaits.RepeatUntilAsync(
             async () =>
             {

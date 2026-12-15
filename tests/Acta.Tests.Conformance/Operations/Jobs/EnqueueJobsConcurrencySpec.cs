@@ -89,6 +89,7 @@ public sealed class EnqueueJobsConcurrencySpec : ActaRuntimeTestBase<Conformance
         var two = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 2))), ct);
         // The parents are locked in id order.
         var (first, second) = one.JobId < two.JobId ? (one.JobId, two.JobId) : (two.JobId, one.JobId);
+        await CockroachRanges.SplitAsync(Db, "jobs", [first, second], ct);
         await using var holder = await Db.OpenConnectionAsync(ct);
         await using var held = await holder.BeginTransactionAsync(ct);
         await JobRowLock.TakeAsync(Db, held, "jobs", first, noWait: false, ct);

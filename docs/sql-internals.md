@@ -552,6 +552,45 @@ a fresh snapshot. So in the PostgreSQL SQL, which CockroachDB runs too, a holder
 - PostgreSQL and YugabyteDB read each statement afresh, so skipping the CockroachDB-only write-backs on the hot paths
   avoids extra dead tuples while preserving snapshot refresh on CockroachDB.
 
+### Locks on several rows
+
+Two statements that lock some of the same rows wait for each other without a deadlock only when both take the rows in
+one order. PostgreSQL and YugabyteDB lock in the order of the query's sort. CockroachDB does not:
+
+- It drops the sort of a subquery, so a `LATERAL` lock driven by `(SELECT ... ORDER BY ...) k` takes the rows as the
+  subquery happens to list them.
+- A lock in the sorted `SELECT` itself, `SELECT ... ORDER BY ... FOR UPDATE`, reaches a table's ranges at once. While the
+  table is one range it waits without holding any of the rows, and once CockroachDB has split the table, by size or by
+  load, it holds the free rows of every range while it waits for the held one.
+
+So PostgreSQL SQL that can wait on several rows sorts their ids inside an array, which keeps its order on every server,
+and locks by one key probe per element:
+
+```sql
+FROM unnest(ARRAY(SELECT DISTINCT ... ORDER BY 1)) AS k (lane_id)
+CROSS JOIN LATERAL (SELECT 1 FROM {{schema}}.lanes l WHERE l.lane_id = k.lane_id FOR UPDATE OF l) locked_rows
+```
+
+`complete_executions` sorts nothing for its own rows: the finalizer sends each batch in job id order. A lock under
+`SKIP LOCKED` never waits, so it may keep the plain form. `DialectLeakageAssert` refuses the two forms above.
+
+### A row before its index entries
+
+CockroachDB locks an index entry apart from its row. Once the two are in different ranges, as they are in a large table,
+a write reaches both at once. An `UPDATE` with a condition beyond the key reads its row without a lock, and so does an
+upsert, so either can take an index entry while it waits for the row. A transaction that holds the row and changes the
+same entry then deadlocks with it. A `DELETE` through an index locks the entry it read before the row, which closes the
+same circle. PostgreSQL has no lock on an index entry.
+
+So a statement that changes or deletes an index entry locks the row first, in the same statement or in one before it,
+wherever another transaction may be changing that row. These do not. Each pair meets only in one instant, most of them
+after a crash, and the aborted call runs again:
+
+- `AcquireLock` and `AcquireLockSlot` when two callers take over one expired hold, and `ReleaseLock` against the heartbeat
+  that renews the same hold.
+- `StopWorker` against its own worker's last heartbeat.
+- `ClaimOutbox` when two relays recover the same expired claims.
+
 ### Claim watermark
 
 A claim removes each row it takes from `ix_jobs_state_claim_ready`, and the removed entries stay at the
@@ -626,6 +665,10 @@ finds the job gone is refused, so no alert outlives its job.
   and lock the row by primary key in a second statement, as the readers of `ix_alerts_job` do: one
   statement that sought the ref under an update lock held its key while it waited for the row, and a
   delete of that alert holds the row and then wants the key.
+- On PostgreSQL's SQL every alert writer locks the alert row before it writes it ("A row before its index entries"): a
+  raise its identity's open row, a job's resolve and the job sweep their alerts in id order, and a delivery update its one
+  row. Two raises that open one identity's incident at once still race on `ux_alerts_deduplication_key`, and the one that
+  finds the other's row updates it without that lock.
 - SQLite runs one writer at a time, and each alert write reads its job inside that one transaction.
 
 ### Lane lock order

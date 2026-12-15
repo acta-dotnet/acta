@@ -112,7 +112,25 @@ WHERE
     entity_code = 4 /* EntityKind.Job */
     AND entity_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
 -- The job's settled alerts go with it, so no alert outlives its job (docs/sql-internals.md, "Alert lock order").
-DELETE FROM {{schema}}.alerts a WHERE a.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
+-- Each alert row is locked before it goes, in id order, as every writer of an alert locks it.
+WITH purge_expired_jobs_alert_lock AS (
+    SELECT a.alert_id
+    FROM unnest(ARRAY(
+        SELECT a.alert_id
+        FROM {{schema}}.alerts a
+        WHERE a.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[])
+        ORDER BY a.alert_id
+    )) AS k (alert_id)
+    CROSS JOIN LATERAL (
+        SELECT a.alert_id
+        FROM {{schema}}.alerts a
+        WHERE a.alert_id = k.alert_id
+        FOR UPDATE OF a
+    ) a
+)
+DELETE FROM {{schema}}.alerts a
+USING purge_expired_jobs_alert_lock k
+WHERE a.alert_id = k.alert_id AND a.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
 DELETE FROM {{schema}}.checkpoints c WHERE c.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
 DELETE FROM {{schema}}.steps s WHERE s.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
 DELETE FROM {{schema}}.schedules_state st

@@ -194,6 +194,9 @@ internal sealed partial class WorkerFinalizer(
                 return [];
             }
 
+            // Job id order, the order complete_executions locks the rows in on PostgreSQL, CockroachDB and YugabyteDB.
+            writes.Sort(static (a, b) => a.Row.JobId.CompareTo(b.Row.JobId));
+
             CompleteExecutionsResponse? answer = null;
             try
             {

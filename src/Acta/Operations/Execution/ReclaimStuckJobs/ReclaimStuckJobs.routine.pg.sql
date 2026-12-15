@@ -156,18 +156,22 @@ BEGIN
         version = w.version + 1
     FROM (
         SELECT w0.worker_id
-        FROM {{schema}}.workers w0
-        WHERE w0.worker_id IN (
-            SELECT r.leased_by_worker_id
+        FROM unnest(ARRAY(
+            SELECT DISTINCT r.leased_by_worker_id
             FROM {{schema}}.jobs_state r
             WHERE
                 r.job_id = ANY (v_batch)
                 AND r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.lease_expires_at_utc < now()
                 AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
-        )
-        ORDER BY w0.worker_id
-        FOR UPDATE
+            ORDER BY r.leased_by_worker_id
+        )) AS x (worker_id)
+        CROSS JOIN LATERAL (
+            SELECT w0.worker_id
+            FROM {{schema}}.workers w0
+            WHERE w0.worker_id = x.worker_id
+            FOR UPDATE OF w0
+        ) w0
     ) k
     WHERE w.worker_id = k.worker_id;
 
@@ -413,8 +417,7 @@ BEGIN
         -- Lock every affected schedules_state row in id order before pausing schedules (docs/sql-internals.md, "Schedule lock").
         v_locked_schedules := ARRAY(
             SELECT st.schedule_id
-            FROM {{schema}}.schedules_state st
-            WHERE st.schedule_id IN (
+            FROM unnest(ARRAY(
                 SELECT js.schedule_id
                 FROM {{schema}}.schedules js
                 WHERE js.job_id = ANY (v_idle_slots)
@@ -428,9 +431,14 @@ BEGIN
                     ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
                     OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
                 WHERE j.job_id = ANY (v_pause_jobs)
-            )
-            ORDER BY st.schedule_id
-            FOR UPDATE OF st
+                ORDER BY 1
+            )) AS k (schedule_id)
+            CROSS JOIN LATERAL (
+                SELECT st.schedule_id
+                FROM {{schema}}.schedules_state st
+                WHERE st.schedule_id = k.schedule_id
+                FOR UPDATE OF st
+            ) st
         );
 
         -- A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy

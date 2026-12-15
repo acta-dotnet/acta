@@ -979,9 +979,9 @@ BEGIN
         ),
         eligible AS (
             SELECT r.job_id, r.execution_number, r.failure_count AS prior_failure_count
-            FROM (SELECT c.job_id, c.execution_number FROM completions c ORDER BY c.job_id) c
-            -- One pk_jobs_state probe per completion, in job id order, though CockroachDB may drop a subquery's order
-            -- (docs/sql-internals.md, "Locking reads seek").
+            -- One pk_jobs_state probe per completion, in the job id order the finalizer sends (docs/sql-internals.md,
+            -- "Locks on several rows").
+            FROM completions c
             CROSS JOIN LATERAL (
                 SELECT r.job_id, r.execution_number, r.failure_count
                 FROM {{schema}}.jobs_state r
@@ -1097,17 +1097,25 @@ BEGIN
 
     /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
        own and parent jobs_state rows in one pass, the checkpoints own rows await, parent latches, and then
-       schedules_state and schedules, each in key order (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
+       schedules_state and schedules, each but the latches in key order (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
     -- Each read of jobs, jobs_state and checkpoints below is a key probe (same policy, "Locking reads seek").
     -- CockroachDB keeps one routine snapshot unless the holder writes the row it locked; PostgreSQL and YugabyteDB
     -- read each statement afresh, so a plain FOR UPDATE holds the lane without leaving a dead tuple.
     IF current_setting('crdb_version', true) IS NOT NULL THEN
         WITH locked_rows AS (
             SELECT l.lane_id
-            FROM {{schema}}.lanes l
-            WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids) AND r.lane_id IS NOT NULL)
-            ORDER BY l.lane_id
-            FOR UPDATE OF l
+            FROM unnest(ARRAY(
+                SELECT DISTINCT r.lane_id
+                FROM {{schema}}.jobs_state r
+                WHERE r.job_id = ANY (p_job_ids) AND r.lane_id IS NOT NULL
+                ORDER BY r.lane_id
+            )) AS k (lane_id)
+            CROSS JOIN LATERAL (
+                SELECT l.lane_id
+                FROM {{schema}}.lanes l
+                WHERE l.lane_id = k.lane_id
+                FOR UPDATE OF l
+            ) l
         )
         UPDATE {{schema}}.lanes l
         SET last_position = l.last_position
@@ -1115,7 +1123,7 @@ BEGIN
         WHERE l.lane_id = k.lane_id;
     ELSE
         SELECT count(*) INTO v_locked_count
-        FROM (
+        FROM unnest(ARRAY(
             SELECT DISTINCT r.lane_id
             FROM unnest(p_job_ids) AS c (job_id)
             CROSS JOIN LATERAL (
@@ -1125,7 +1133,7 @@ BEGIN
                 OFFSET 0
             ) r
             ORDER BY r.lane_id
-        ) k
+        )) AS k (lane_id)
         CROSS JOIN LATERAL (
             SELECT 1
             FROM {{schema}}.lanes l
@@ -1156,11 +1164,11 @@ BEGIN
     -- passes, two batches that each hold a row the other needs as a parent deadlock.
     IF v_parent_locks IS NOT NULL THEN
         SELECT count(*) INTO v_locked_count
-        FROM (
+        FROM unnest(ARRAY(
             SELECT DISTINCT x.job_id
             FROM unnest(p_job_ids || v_parent_locks) AS x (job_id)
             ORDER BY x.job_id
-        ) k
+        )) AS k (job_id)
         CROSS JOIN LATERAL (
             SELECT 1
             FROM {{schema}}.jobs_state r
@@ -1192,7 +1200,7 @@ BEGIN
             -- A wait with no checkpoint has nothing to wait on, so it lands Ready as one whose raise won the race does.
             COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatus.Set */) AS sig_state,
             s.due_at_utc AS sig_due
-        FROM (SELECT c.job_id, c.execution_number, c.wait_signal_name, c.parent_job_id FROM completions c ORDER BY c.job_id) c
+        FROM completions c
         CROSS JOIN LATERAL (
             SELECT r.job_id, r.execution_number, r.failure_count, r.lane_id
             FROM {{schema}}.jobs_state r
@@ -1426,25 +1434,22 @@ BEGIN
     -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only a
     -- latch that was Pending releases, so another child landing costs the parent no execution.
     IF v_children IS NOT NULL THEN
+        -- The latches need no order: the parents' rows, locked above, keep out every statement that takes more than one.
         SELECT count(*) INTO v_locked_count
-        FROM (
-            SELECT j.parent_job_id, 'sys.child.' || replace(j.job_ref::text, '-', '') AS checkpoint_name
-            FROM unnest(v_children) AS c (job_id)
-            CROSS JOIN LATERAL (
-                SELECT j.parent_job_id, j.job_ref
-                FROM {{schema}}.jobs j
-                WHERE j.job_id = c.job_id
-                OFFSET 0
-            ) j
-            ORDER BY 1, 2
-        ) k
+        FROM unnest(v_children) AS c (job_id)
+        CROSS JOIN LATERAL (
+            SELECT j.parent_job_id, j.job_ref
+            FROM {{schema}}.jobs j
+            WHERE j.job_id = c.job_id
+            OFFSET 0
+        ) j
         CROSS JOIN LATERAL (
             SELECT 1
             FROM {{schema}}.checkpoints s
             WHERE
-                s.job_id = k.parent_job_id
+                s.job_id = j.parent_job_id
                 AND s.checkpoint_kind_code = 50 /* CheckpointKind.Child */
-                AND s.checkpoint_name = k.checkpoint_name
+                AND s.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
             FOR UPDATE OF s
         ) locked_rows;
 
@@ -1719,8 +1724,7 @@ BEGIN
             -- Lock every affected schedules_state row in id order before pausing or updating schedules (docs/sql-internals.md, "Schedule lock").
             v_locked_schedules := ARRAY(
                 SELECT st.schedule_id
-                FROM {{schema}}.schedules_state st
-                WHERE st.schedule_id IN (
+                FROM unnest(ARRAY(
                     SELECT js.schedule_id
                     FROM {{schema}}.schedules js
                     WHERE js.job_id = ANY (v_wake_slots)
@@ -1739,9 +1743,14 @@ BEGIN
                     INNER JOIN {{schema}}.schedules js
                         ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
                         OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
-                )
-                ORDER BY st.schedule_id
-                FOR UPDATE OF st
+                    ORDER BY 1
+                )) AS k (schedule_id)
+                CROSS JOIN LATERAL (
+                    SELECT st.schedule_id
+                    FROM {{schema}}.schedules_state st
+                    WHERE st.schedule_id = k.schedule_id
+                    FOR UPDATE OF st
+                ) st
             );
 
             /* Firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other
@@ -2641,22 +2650,24 @@ BEGIN
             ORDER BY e.namespace_id, e.lane_name
             ON CONFLICT (namespace_id, lane_name) DO NOTHING;
 
-            -- Only a row this statement locked is held, so a lane that another transaction creates after it
-            -- cannot pass for a locked one.
             SELECT
-                array_agg(k.lane_id ORDER BY k.lane_id),
-                array_agg(k.namespace_name ORDER BY k.lane_id),
-                array_agg(k.lane_name ORDER BY k.lane_id),
-                COUNT(*)
-            INTO v_locked_id, v_locked_ns_name, v_locked_name, locked_count
-            FROM (
-                SELECT l.lane_id, e.namespace_name, l.lane_name
+                array_agg(l.lane_id ORDER BY l.lane_id),
+                array_agg(e.namespace_name ORDER BY l.lane_id),
+                array_agg(l.lane_name ORDER BY l.lane_id)
+            INTO v_locked_id, v_locked_ns_name, v_locked_name
+            FROM {{schema}}.lanes l
+            INNER JOIN unnest(v_lane_ns, v_lane_ns_name, v_lane_name) AS e(namespace_id, namespace_name, lane_name)
+                ON e.namespace_id = l.namespace_id AND e.lane_name = l.lane_name;
+
+            -- Only a row this statement locked counts, so a lane retention deleted since the read above is created again.
+            SELECT COUNT(*) INTO locked_count
+            FROM unnest(v_locked_id) AS k(lane_id)
+            CROSS JOIN LATERAL (
+                SELECT 1
                 FROM {{schema}}.lanes l
-                INNER JOIN unnest(v_lane_ns, v_lane_ns_name, v_lane_name) AS e(namespace_id, namespace_name, lane_name)
-                    ON e.namespace_id = l.namespace_id AND e.lane_name = l.lane_name
-                ORDER BY l.lane_id
+                WHERE l.lane_id = k.lane_id
                 FOR UPDATE OF l
-            ) k;
+            ) locked_rows;
 
             EXIT WHEN locked_count = lane_count;
         END LOOP;
@@ -2740,12 +2751,12 @@ BEGIN
             END IF;
         ELSE
             SELECT COUNT(*) INTO parent_locked
-            FROM (
+            FROM unnest(ARRAY(
                 SELECT DISTINCT b.parent_job_id
                 FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
                 WHERE b.parent_job_id IS NOT NULL
                 ORDER BY b.parent_job_id
-            ) p
+            )) AS p(parent_job_id)
             CROSS JOIN LATERAL (
                 SELECT 1
                 FROM {{schema}}.jobs j
@@ -3795,18 +3806,22 @@ BEGIN
         version = w.version + 1
     FROM (
         SELECT w0.worker_id
-        FROM {{schema}}.workers w0
-        WHERE w0.worker_id IN (
-            SELECT r.leased_by_worker_id
+        FROM unnest(ARRAY(
+            SELECT DISTINCT r.leased_by_worker_id
             FROM {{schema}}.jobs_state r
             WHERE
                 r.job_id = ANY (v_batch)
                 AND r.job_status_code = 50 /* JobStatus.Executing */
                 AND r.lease_expires_at_utc < now()
                 AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
-        )
-        ORDER BY w0.worker_id
-        FOR UPDATE
+            ORDER BY r.leased_by_worker_id
+        )) AS x (worker_id)
+        CROSS JOIN LATERAL (
+            SELECT w0.worker_id
+            FROM {{schema}}.workers w0
+            WHERE w0.worker_id = x.worker_id
+            FOR UPDATE OF w0
+        ) w0
     ) k
     WHERE w.worker_id = k.worker_id;
 
@@ -4052,8 +4067,7 @@ BEGIN
         -- Lock every affected schedules_state row in id order before pausing schedules (docs/sql-internals.md, "Schedule lock").
         v_locked_schedules := ARRAY(
             SELECT st.schedule_id
-            FROM {{schema}}.schedules_state st
-            WHERE st.schedule_id IN (
+            FROM unnest(ARRAY(
                 SELECT js.schedule_id
                 FROM {{schema}}.schedules js
                 WHERE js.job_id = ANY (v_idle_slots)
@@ -4067,9 +4081,14 @@ BEGIN
                     ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
                     OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
                 WHERE j.job_id = ANY (v_pause_jobs)
-            )
-            ORDER BY st.schedule_id
-            FOR UPDATE OF st
+                ORDER BY 1
+            )) AS k (schedule_id)
+            CROSS JOIN LATERAL (
+                SELECT st.schedule_id
+                FROM {{schema}}.schedules_state st
+                WHERE st.schedule_id = k.schedule_id
+                FOR UPDATE OF st
+            ) st
         );
 
         -- A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
@@ -5263,5 +5282,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261215122758_init', {{content_hash}})
+VALUES ('M20261216084113_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

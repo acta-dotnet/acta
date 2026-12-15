@@ -966,6 +966,24 @@ public sealed class WorkerFinalizerTests
         Assert.Equal([2L], JobIds(session.Calls[1]));
     }
 
+    // complete_executions locks the rows in the order the batch lists them.
+    [Fact(DisplayName = "A batch lists its completions in job id order, whichever finished first")]
+    public async Task A_batch_lists_its_completions_in_job_id_order()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var session = new ScriptedSession(call => Landed(JobIds(call)));
+        var (finalizer, registry) = Finalizer(session, NullLogger.Instance);
+        foreach (var jobId in new long[] { 3, 1, 2 })
+        {
+            Complete(registry, jobId);
+        }
+        registry.Completed.Writer.Complete();
+
+        await finalizer.RunLoopAsync(ct);
+
+        Assert.Equal([1L, 2L, 3L], JobIds(Assert.Single(session.Calls)));
+    }
+
     [Fact(DisplayName = "An answer whose rows come back in another order lands each row on its own completion")]
     public async Task An_answer_out_of_order_lands_each_row_on_its_own_completion()
     {

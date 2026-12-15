@@ -5,11 +5,18 @@ SELECT FROM pg_advisory_xact_lock_shared({{schedules_lock_key}}, @p_namespace_id
 
 WITH admit_schedule_firings_lock AS (
     SELECT r.job_id
-    FROM json_to_recordset(@p_groups::json) AS g (job_id BIGINT)
-    INNER JOIN {{schema}}.jobs_state r ON r.job_id = g.job_id
-    WHERE g.job_id IS NOT NULL
-    ORDER BY r.job_id
-    FOR UPDATE OF r
+    FROM unnest(ARRAY(
+        SELECT g.job_id
+        FROM json_to_recordset(@p_groups::json) AS g (job_id BIGINT)
+        WHERE g.job_id IS NOT NULL
+        ORDER BY g.job_id
+    )) AS k (job_id)
+    CROSS JOIN LATERAL (
+        SELECT r.job_id
+        FROM {{schema}}.jobs_state r
+        WHERE r.job_id = k.job_id
+        FOR UPDATE OF r
+    ) r
 )
 UPDATE {{schema}}.jobs_state r
 SET failure_count = r.failure_count
@@ -20,15 +27,22 @@ WHERE r.job_id = k.job_id;
 SELECT
 FROM set_config('acta.admit_schedule_firings_locked', ARRAY(
     SELECT st.schedule_id
-    FROM {{schema}}.schedules_state st
-    INNER JOIN {{schema}}.schedules s ON s.schedule_id = st.schedule_id
-    WHERE st.schedule_id IN (
-        SELECT a.schedule_id FROM json_to_recordset(@p_rows::json) AS a (schedule_id INT4)
-        UNION
-        SELECT g.schedule_id FROM json_to_recordset(@p_groups::json) AS g (schedule_id INT4) WHERE g.schedule_id IS NOT NULL
-    )
-    ORDER BY st.schedule_id
-    FOR UPDATE OF st
+    FROM unnest(ARRAY(
+        SELECT s.schedule_id
+        FROM {{schema}}.schedules s
+        WHERE s.schedule_id IN (
+            SELECT a.schedule_id FROM json_to_recordset(@p_rows::json) AS a (schedule_id INT4)
+            UNION
+            SELECT g.schedule_id FROM json_to_recordset(@p_groups::json) AS g (schedule_id INT4) WHERE g.schedule_id IS NOT NULL
+        )
+        ORDER BY s.schedule_id
+    )) AS k (schedule_id)
+    CROSS JOIN LATERAL (
+        SELECT st.schedule_id
+        FROM {{schema}}.schedules_state st
+        WHERE st.schedule_id = k.schedule_id
+        FOR UPDATE OF st
+    ) st
 )::TEXT, true) AS admit_schedule_firings_lock;
 
 -- A group applies whole or not at all: a slot, a member, or a per-occurrence schedule's own state another writer

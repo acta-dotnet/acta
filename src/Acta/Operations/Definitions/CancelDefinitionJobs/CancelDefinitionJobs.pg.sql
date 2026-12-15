@@ -42,14 +42,18 @@ FROM set_config('acta.cancel_definition_jobs_slice', ARRAY(
 -- as locked (same doc, "A read after a lock"); lane_id never changes, so the unlocked read that finds them is safe.
 WITH cancel_definition_jobs_lock AS (
     SELECT l.lane_id
-    FROM {{schema}}.lanes l
-    WHERE l.lane_id IN (
-        SELECT r.lane_id
+    FROM unnest(ARRAY(
+        SELECT DISTINCT r.lane_id
         FROM {{schema}}.jobs_state r
         WHERE r.job_id = ANY (current_setting('acta.cancel_definition_jobs_slice')::BIGINT[]) AND r.lane_id IS NOT NULL
-    )
-    ORDER BY l.lane_id
-    FOR UPDATE
+        ORDER BY r.lane_id
+    )) AS k (lane_id)
+    CROSS JOIN LATERAL (
+        SELECT l.lane_id
+        FROM {{schema}}.lanes l
+        WHERE l.lane_id = k.lane_id
+        FOR UPDATE OF l
+    ) l
 )
 UPDATE {{schema}}.lanes l
 SET last_position = l.last_position
@@ -69,16 +73,25 @@ WITH parked AS (
         j.event_recording_code,
         COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
         r.execution_number
-    FROM {{schema}}.jobs j
-    INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-    WHERE
-        j.job_id = ANY (current_setting('acta.cancel_definition_jobs_slice')::BIGINT[])
-        AND r.job_status_code IN (
-            10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */, 40 /* JobStatus.Idle */
-        )
-    -- Locked here, in id order, so the execution_number each event records is the one the sweep below cancels.
-    ORDER BY j.job_id
-    FOR UPDATE OF r
+    -- Locked here, in the slice's id order, so the execution_number each event records is the one the sweep below cancels.
+    FROM unnest(current_setting('acta.cancel_definition_jobs_slice')::BIGINT[]) AS k (job_id)
+    CROSS JOIN LATERAL (
+        SELECT r.job_id, r.execution_number
+        FROM {{schema}}.jobs_state r
+        WHERE
+            r.job_id = k.job_id
+            AND r.job_status_code IN (
+                10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */, 30 /* JobStatus.Paused */, 40 /* JobStatus.Idle */
+            )
+        FOR UPDATE OF r
+    ) r
+    CROSS JOIN LATERAL (
+        SELECT
+            j.job_id, j.parent_job_id, j.job_ref, j.namespace_id, j.tenant_id, j.definition_id, j.event_recording_code, j.lineage_root_job_id
+        FROM {{schema}}.jobs j
+        WHERE j.job_id = r.job_id
+        OFFSET 0
+    ) j
 ),
 swept AS (
     UPDATE {{schema}}.jobs_state r

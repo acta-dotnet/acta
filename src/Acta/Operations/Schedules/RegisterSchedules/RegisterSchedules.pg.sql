@@ -5,12 +5,16 @@ SELECT FROM pg_advisory_xact_lock({{schedules_lock_key}}, @p_namespace_id) AS re
 -- The existing slots' state rows, in id order, before the upsert below writes their jobs rows (docs/sql-internals.md,
 -- "Job lock order"): a deploy never holds a slot's jobs row while it waits for a handler that holds the state row.
 SELECT
-FROM (
-    SELECT r.job_id
+FROM unnest(ARRAY(
+    SELECT j.job_id
     FROM {{schema}}.jobs AS j
-    INNER JOIN {{schema}}.jobs_state AS r ON r.job_id = j.job_id
     WHERE j.definition_id = ANY(@p_d_definition_id) AND j.job_kind_code = 20 /* JobKind.Permanent */
-    ORDER BY r.job_id
+    ORDER BY j.job_id
+)) AS k (job_id)
+CROSS JOIN LATERAL (
+    SELECT r.job_id
+    FROM {{schema}}.jobs_state AS r
+    WHERE r.job_id = k.job_id
     FOR UPDATE OF r
 ) register_schedules_lock;
 

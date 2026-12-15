@@ -45,6 +45,10 @@ public sealed class PgRegisterTenantSnapshotTests : ActaStorageTestBase<PgConfor
     [Fact(DisplayName = "Registering a tenant that is already there takes no tenant id")]
     public async Task A_repeated_registration_takes_no_tenant_id()
     {
+        Assert.SkipWhen(
+            IntegrationConfig.PostgresServer == PgServer.YugabyteDb,
+            "YugabyteDB hands each connection a block of ids, so two registrations need not take neighbouring ones."
+        );
         var ct = TestContext.Current.CancellationToken;
         var tenants = Services.GetRequiredService<IJobs>().Tenants;
         const int Repeats = 8;

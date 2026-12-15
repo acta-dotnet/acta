@@ -321,22 +321,24 @@ BEGIN
             ORDER BY e.namespace_id, e.lane_name
             ON CONFLICT (namespace_id, lane_name) DO NOTHING;
 
-            -- Only a row this statement locked is held, so a lane that another transaction creates after it
-            -- cannot pass for a locked one.
             SELECT
-                array_agg(k.lane_id ORDER BY k.lane_id),
-                array_agg(k.namespace_name ORDER BY k.lane_id),
-                array_agg(k.lane_name ORDER BY k.lane_id),
-                COUNT(*)
-            INTO v_locked_id, v_locked_ns_name, v_locked_name, locked_count
-            FROM (
-                SELECT l.lane_id, e.namespace_name, l.lane_name
+                array_agg(l.lane_id ORDER BY l.lane_id),
+                array_agg(e.namespace_name ORDER BY l.lane_id),
+                array_agg(l.lane_name ORDER BY l.lane_id)
+            INTO v_locked_id, v_locked_ns_name, v_locked_name
+            FROM {{schema}}.lanes l
+            INNER JOIN unnest(v_lane_ns, v_lane_ns_name, v_lane_name) AS e(namespace_id, namespace_name, lane_name)
+                ON e.namespace_id = l.namespace_id AND e.lane_name = l.lane_name;
+
+            -- Only a row this statement locked counts, so a lane retention deleted since the read above is created again.
+            SELECT COUNT(*) INTO locked_count
+            FROM unnest(v_locked_id) AS k(lane_id)
+            CROSS JOIN LATERAL (
+                SELECT 1
                 FROM {{schema}}.lanes l
-                INNER JOIN unnest(v_lane_ns, v_lane_ns_name, v_lane_name) AS e(namespace_id, namespace_name, lane_name)
-                    ON e.namespace_id = l.namespace_id AND e.lane_name = l.lane_name
-                ORDER BY l.lane_id
+                WHERE l.lane_id = k.lane_id
                 FOR UPDATE OF l
-            ) k;
+            ) locked_rows;
 
             EXIT WHEN locked_count = lane_count;
         END LOOP;
@@ -420,12 +422,12 @@ BEGIN
             END IF;
         ELSE
             SELECT COUNT(*) INTO parent_locked
-            FROM (
+            FROM unnest(ARRAY(
                 SELECT DISTINCT b.parent_job_id
                 FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
                 WHERE b.parent_job_id IS NOT NULL
                 ORDER BY b.parent_job_id
-            ) p
+            )) AS p(parent_job_id)
             CROSS JOIN LATERAL (
                 SELECT 1
                 FROM {{schema}}.jobs j

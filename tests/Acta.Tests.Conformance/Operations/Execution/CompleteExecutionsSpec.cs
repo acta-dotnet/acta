@@ -133,6 +133,35 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
         }
     }
 
+    [Fact(DisplayName = "A batch locks its own rows in job id order")]
+    public async Task A_batch_locks_its_rows_in_job_id_order()
+    {
+        Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite runs one writer at a time, so a batch locks the file and no rows.");
+        var ct = TestContext.Current.CancellationToken;
+        var workerId = await WorkerIdAsync(ct);
+        var one = await ExecutingAsync(AddNumbers(), workerId, ct);
+        var two = await ExecutingAsync(AddNumbers(), workerId, ct);
+        var (first, second) = one.JobId < two.JobId ? (one, two) : (two, one);
+        await CockroachRanges.SplitAsync(Db, "jobs_state", [first.JobId, second.JobId], ct);
+
+        // The batch waits for the first row, which it takes before the second.
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var holder = await RowLockGate.HoldAsync(Db, connection, "jobs_state", "job_id", first.JobId, ct);
+        var landing = CompleteAsync(workerId, [Plain(first), Plain(second)], ct);
+        await LockWaitProbe.WaitAsync(Db, "complete_executions", LockWait.Row, landing, holder, ct);
+        await using (var other = await Db.OpenConnectionAsync(ct))
+        await using (var free = await other.BeginTransactionAsync(ct))
+        {
+            await JobRowLock.TakeAsync(Db, free, "jobs_state", second.JobId, noWait: true, ct);
+        }
+        await holder.CommitAsync(ct);
+
+        var answers = await landing;
+        Assert.All([first, second], job =>
+            Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatus.Succeeded), Answer(answers, job))
+        );
+    }
+
     [Fact(DisplayName = "A row another worker leases is NotOwner, a terminal row AlreadyTerminal, and neither is touched")]
     public async Task Foreign_and_terminal_rows_are_answered_and_left_alone()
     {

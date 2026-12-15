@@ -31,7 +31,7 @@ public sealed class ListCalendarSchedulesSpec : ActaStorageTestBase<ConformanceF
         var localOnly = (await handler.HandleAsync(new ListCalendarSchedulesQuery(TestNamespaceId, local), ct)).Schedules;
 
         Assert.Equal(2, everywhere.Count);
-        Assert.Equal([TestNamespaceId, otherNamespaceId], everywhere.Select(s => s.NamespaceId).Order());
+        Assert.Equal(new[] { TestNamespaceId, otherNamespaceId }.Order(), everywhere.Select(s => s.NamespaceId).Order());
         Assert.All(everywhere, s => Assert.Equal(shared, s.AvailabilityCalendarName));
         Assert.Equal(TestNamespaceId, Assert.Single(own).NamespaceId);
         var bound = Assert.Single(localOnly);

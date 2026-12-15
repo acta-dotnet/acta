@@ -126,6 +126,16 @@ public sealed class LaneLockOrderSpec : ActaRuntimeTestBase<ConformanceFixture, 
             // a lane one batch creates would instead hold the other on its uncommitted insert.
             string[] lanes = [.. Enumerable.Range(0, 8).Select(i => $"{(char)('a' + i)}-{round}")];
             var seeds = (await Jobs.EnqueueJobsAsync([.. lanes.Select(l => Step(l, $"seed-{l}"))], ct)).Jobs;
+            if (round >= Rounds / 2)
+            {
+                // The rounds before this race on one range of lanes, and the rest on a range per lane.
+                await CockroachRanges.SplitAsync(
+                    Db,
+                    "lanes",
+                    [.. (await Db.From<LaneEntity>().ToListAsync(ct)).Where(l => lanes.Contains(l.LaneName)).Select(l => l.Id)],
+                    ct
+                );
+            }
             var complete = await StartedAsync(seeds[0], ct);
 
             var batches = Enumerable

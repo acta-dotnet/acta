@@ -84,7 +84,7 @@ public sealed class DialectLeakageAssertTests
     [InlineData("BEGIN ANALYZE s; END;", "DECLARE v INT4 []; BEGIN SELECT array_agg(x.a) INTO v FROM x; END;")]
     [InlineData(
         "DECLARE r RECORD; BEGIN FOR r IN SELECT x.a FROM x ORDER BY x.a FOR UPDATE LOOP UPDATE y SET b = r.a WHERE y.a = r.a; END LOOP; END;",
-        "DECLARE v INT4; BEGIN SELECT COUNT(*) INTO v FROM (SELECT x.a FROM x ORDER BY x.a FOR UPDATE) k; END;"
+        "DECLARE v INT4; BEGIN SELECT COUNT(*) INTO v FROM (SELECT x.a FROM x WHERE x.a = 1 FOR UPDATE) k; END;"
     )]
     [InlineData(
         "DECLARE r RECORD; BEGIN FOR r IN (WITH w AS (SELECT 1 AS a) SELECT w.a FROM w) LOOP RETURN; END LOOP; END;",
@@ -141,6 +141,29 @@ public sealed class DialectLeakageAssertTests
         Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", refused));
         Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", common));
     }
+
+    // Locks on several rows that CockroachDB takes in another order than the sort, then the form it keeps.
+    [Theory]
+    [InlineData("SELECT FROM (SELECT x.a FROM x WHERE x.a IN (SELECT y.a FROM y) ORDER BY x.a FOR UPDATE OF x) k;")]
+    [InlineData("SELECT FROM (SELECT x.a FROM x ORDER BY lower(x.b), x.a LIMIT 5 FOR SHARE) k;")]
+    [InlineData(
+        "SELECT FROM (SELECT DISTINCT y.a FROM y ORDER BY y.a) k CROSS JOIN LATERAL (SELECT 1 FROM x WHERE x.a = k.a FOR UPDATE OF x) l;"
+    )]
+    [InlineData(
+        "SELECT FROM (SELECT y.a FROM y ORDER BY y.a) AS k (a) CROSS JOIN LATERAL (SELECT 1 FROM x WHERE x.a IN (SELECT k.a) FOR UPDATE) l;"
+    )]
+    public void Pg_lock_on_several_rows_in_a_sort_cockroachdb_drops_fails(string refused) =>
+        Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", refused));
+
+    // A sort inside the array, a lock that skips a held row and so never waits, and a sort in another statement.
+    [Theory]
+    [InlineData(
+        "SELECT FROM unnest(ARRAY(SELECT DISTINCT y.a FROM y ORDER BY y.a)) AS k (a) CROSS JOIN LATERAL (SELECT 1 FROM x WHERE x.a = k.a FOR UPDATE OF x) l;"
+    )]
+    [InlineData("SELECT FROM (SELECT x.a FROM x ORDER BY x.a LIMIT 5 FOR UPDATE OF x SKIP LOCKED) k;")]
+    [InlineData("SELECT x.a FROM x ORDER BY x.a;\nSELECT FROM (SELECT x.a FROM x WHERE x.a = 1 FOR UPDATE) k;")]
+    public void Pg_lock_on_several_rows_in_an_order_every_server_keeps_passes(string common) =>
+        Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", common));
 
     // A lanes row locked and never written, then the same lock with the write-back; a lock of another table that only
     // reads lanes needs none.

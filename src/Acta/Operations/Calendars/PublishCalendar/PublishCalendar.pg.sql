@@ -12,11 +12,13 @@ FROM unnest(ARRAY(
 )) AS x (namespace_id), pg_advisory_xact_lock({{schedules_lock_key}}, x.namespace_id) AS publish_calendar_lock;
 
 SELECT
-FROM (
+FROM unnest(ARRAY(
+    SELECT r.schedule_id FROM json_to_recordset(@p_rows::json) AS r (schedule_id INT4) ORDER BY r.schedule_id
+)) AS k (schedule_id)
+CROSS JOIN LATERAL (
     SELECT st.schedule_id
     FROM {{schema}}.schedules_state st
-    WHERE st.schedule_id IN (SELECT r.schedule_id FROM json_to_recordset(@p_rows::json) AS r (schedule_id INT4))
-    ORDER BY st.schedule_id
+    WHERE st.schedule_id = k.schedule_id
     FOR UPDATE OF st
 ) publish_calendar_lock;
 

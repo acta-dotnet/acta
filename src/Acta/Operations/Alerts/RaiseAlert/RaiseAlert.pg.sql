@@ -57,6 +57,17 @@ BEGIN
 END
 $$;
 
+-- The identity's open row, locked before the upsert below writes it (docs/sql-internals.md, "Alert lock order").
+SELECT FROM (
+    SELECT a.alert_id
+    FROM {{schema}}.alerts a
+    WHERE
+        a.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
+        AND a.deduplication_key = @p_deduplication_key
+        AND a.resolved_at_utc IS NULL
+    FOR UPDATE
+) raise_alert_lock;
+
 INSERT INTO {{schema}}.alerts (
     namespace_id,
     alert_ref,

@@ -29,6 +29,105 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
     // One fact holds an alert row locked until the sweep waits on it, which would stall any spec that scans alerts.
     protected override bool OwnSchema => true;
 
+    public enum Writer
+    {
+        ResolveOfTheJob,
+        EscalatedRaiseOfAnotherJob,
+        DeliveryUpdate,
+        JobSweep,
+    }
+
+    // Deterministic, where the races below depend on timing. CockroachDB replays the victim by itself, so a deadlock here can
+    // pass the fact, and the run's deadlock count fails instead (DeadlockCensusSpec).
+    [Theory(DisplayName = "A writer that waits for a held alert row holds none of the alert's index entries")]
+    [InlineData(Writer.ResolveOfTheJob)]
+    [InlineData(Writer.EscalatedRaiseOfAnotherJob)]
+    [InlineData(Writer.DeliveryUpdate)]
+    [InlineData(Writer.JobSweep)]
+    public async Task A_writer_waiting_for_a_held_alert_holds_none_of_its_index_entries(Writer writer)
+    {
+        DeadlockRetryOff.SkipOnSqlite(Services);
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var store = Services.GetRequiredService<AlertsOperations>();
+        await SplitAlertsAsync(ct);
+        var request = new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2)));
+        var jobs = (await Jobs.EnqueueJobsAsync([request, request], ct)).Jobs;
+        foreach (var job in jobs)
+        {
+            await JobStateStaging.SetStatusAsync(Db, job.JobId, JobStatus.Failed, ct);
+        }
+        if (writer == Writer.JobSweep)
+        {
+            await ExpireAsync(jobs[0].JobId, ct);
+        }
+        var key = $"race:held:{jobs[0].JobId}";
+        await RaiseAsync(jobs[0].JobId, AlertKind.FirstFailure, ct, AlertDeliveryStatus.Delivered, key);
+        var alert = Assert.Single(await Db.From<AlertEntity>().Where(a => a.DeduplicationKey == key).ToListAsync(ct));
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var holder = await connection.BeginTransactionAsync(ct);
+        await HoldAsync("version = version + 1");
+        var writing = writer switch
+        {
+            Writer.ResolveOfTheJob => store.ResolveAlertsAsync(ns, jobs[0].JobId, long.MaxValue, ct),
+            Writer.EscalatedRaiseOfAnotherJob => AlertTestOps.RaiseAsync(
+                Services,
+                TestNamespace,
+                jobs[1].JobId,
+                AlertSeverity.Critical,
+                AlertKind.FirstFailure,
+                "race",
+                "race",
+                "default",
+                AlertDeliveryStatus.Pending,
+                key,
+                ct
+            ),
+            Writer.DeliveryUpdate => store.UpdateAlertDeliveryAsync(
+                alert.Id,
+                alert.Version,
+                AlertDeliveryStatus.Failed,
+                1,
+                DateTime.UtcNow.AddHours(1),
+                ct
+            ),
+            _ => SweepJobsAsync(ns, () => Task.FromResult(true), ct),
+        };
+        await LockWaitProbe.WaitAsync(Db, "alerts", LockWait.Row, writing, holder, ct);
+        await HoldAsync(
+            $"resolved_at_utc = created_at_utc, delivery_status_code = 150, job_id = {jobs[1].JobId}, job_ref = '{jobs[1].JobRef.Value}'"
+        );
+        await holder.CommitAsync(ct);
+        await writing;
+
+        // Each writer read the row as it was before the holder changed it, and leaves it as the holder wrote it.
+        var left = Assert.Single(await Db.From<AlertEntity>().Where(a => a.Id == alert.Id).ToListAsync(ct));
+        Assert.Equal((AlertDeliveryStatus.Suppressed, jobs[1].JobId), (left.DeliveryStatusCode, left.JobId));
+
+        async Task HoldAsync(string assignments)
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.Transaction = holder;
+            cmd.CommandText = $"UPDATE {Db.Qualify("alerts")} SET {assignments} WHERE alert_id = {alert.Id}";
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
+        }
+    }
+
+    private Task SplitAlertsAsync(CancellationToken ct) =>
+        CockroachRanges.SplitIndexesAsync(
+            Db,
+            "alerts",
+            [
+                "ix_alerts_delivery_due",
+                "ix_alerts_namespace_created",
+                "ix_alerts_namespace_unresolved",
+                "ix_alerts_job",
+                "ux_alerts_deduplication_key",
+            ],
+            ct
+        );
+
     [Fact(
         DisplayName = "Raising, resolving, and sweeping alerts at once never deadlocks, and the next sweep deletes every alert past its retention"
     )]
@@ -38,6 +137,7 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var store = Services.GetRequiredService<AlertsOperations>();
+        await SplitAlertsAsync(ct);
 
         for (var round = 0; round < Rounds; round++)
         {
@@ -123,6 +223,7 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var store = Services.GetRequiredService<AlertsOperations>();
+        await SplitAlertsAsync(ct);
         var ids = await TerminalJobsWithAlertsAsync(round: 0, ct, AlertDeliveryStatus.Delivered);
 
         // Each pair is a job past its retention and one that stays, and the expired one holds an alert on a key they share.

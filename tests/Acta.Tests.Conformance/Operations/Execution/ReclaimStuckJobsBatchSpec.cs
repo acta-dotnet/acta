@@ -151,11 +151,20 @@ public sealed class ReclaimStuckJobsBatchSpec : ActaRuntimeTestBase<ConformanceF
             ],
             ct
         );
-        var claimed = await Services
-            .GetRequiredService<ExecutionOperations>()
-            .ClaimJobsAsync(new ClaimOptions(ns, workerId, MaxBatch: count), leaseTtlSeconds: -5, ct);
-        Assert.Equal(count, claimed.Jobs.Count);
-        return [.. claimed.Jobs.Select(j => j.JobId).Order()];
+        // CockroachDB's SKIP LOCKED passes over rows for some milliseconds after their commit, so one claim can miss a few.
+        var execution = Services.GetRequiredService<ExecutionOperations>();
+        var claimed = new List<long>();
+        await SpecWaits.UntilAsync(
+            async () =>
+            {
+                var claim = await execution.ClaimJobsAsync(new ClaimOptions(ns, workerId, MaxBatch: count), leaseTtlSeconds: -5, ct);
+                claimed.AddRange(claim.Jobs.Select(j => j.JobId));
+                return claimed.Count == count;
+            },
+            "the worker never claimed every job",
+            ct
+        );
+        return [.. claimed.Order()];
     }
 
     // Locks the jobs' jobs_state rows on a transaction of its own, as a transaction still writing them does.

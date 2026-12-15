@@ -226,7 +226,7 @@ public sealed partial class PgHardeningTests
                     await cleanup.OpenAsync(CancellationToken.None);
                     await PgConformanceFixture.ExecuteDdlAsync(
                         cleanup,
-                        $"DROP SCHEMA IF EXISTS {migrated}, {scripted} CASCADE; DROP ROLE IF EXISTS {login};",
+                        $"DROP SCHEMA IF EXISTS {migrated} CASCADE; DROP SCHEMA IF EXISTS {scripted} CASCADE; DROP ROLE IF EXISTS {login};",
                         CancellationToken.None
                     );
                 })

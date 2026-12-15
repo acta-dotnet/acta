@@ -15,6 +15,11 @@ public static partial class DialectLeakageAssert
     // blanked before token scanning or a decode-kind name could theoretically collide with a token.
     private static readonly Regex TemplateToken = MyRegex();
 
+    private const string RowLock = @"\bFOR\s+(NO\s+KEY\s+UPDATE|UPDATE|KEY\s+SHARE|SHARE)\b";
+
+    // Text of one statement up to the next row lock or the parenthesis that closes the one it starts in.
+    private const string Balanced = @"(?>(?!" + RowLock + @")[^();]|\((?<d>)|\)(?<-d>))*(?(d)(?!))";
+
     private static readonly (string Token, Regex Pattern)[] PgBanned =
     [
         ("NVARCHAR", Word("NVARCHAR")),
@@ -48,6 +53,22 @@ public static partial class DialectLeakageAssert
             "writing CTE without RETURNING (RETURNING 1)",
             new(
                 @"(\b\w+\s+|""[^""]+""\s*)AS\s*(NOT\s+)?(MATERIALIZED\s*)?\(\s*(INSERT|UPDATE|DELETE)\b(?>(?!\bRETURNING\b)[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!))\)",
+                RegexOptions.Compiled | RegexOptions.IgnoreCase
+            )
+        ),
+        // CockroachDB sorts neither form's locks (docs/sql-internals.md, "Locks on several rows"): a lock in the sorted SELECT
+        // itself, unless it skips locked rows and so never waits, and a lock per row of a sorted subquery.
+        (
+            "ORDER BY ... FOR UPDATE (lock from unnest(ARRAY(... ORDER BY ...)), one row a probe)",
+            new(
+                @"\bORDER\s+BY\b" + Balanced + RowLock + @"(?!(\s+OF\s+\w+(\s*,\s*\w+)*)?\s+SKIP\s+LOCKED\b)",
+                RegexOptions.Compiled | RegexOptions.IgnoreCase
+            )
+        ),
+        (
+            "lock per row of a sorted subquery (lock from unnest(ARRAY(... ORDER BY ...)), one row a probe)",
+            new(
+                @"\bORDER\s+BY\b" + Balanced + @"\)\s*(AS\s+)?\w+\s*(\([^()]*\)\s*)?CROSS\s+JOIN\s+LATERAL\s*\(" + Balanced + RowLock,
                 RegexOptions.Compiled | RegexOptions.IgnoreCase
             )
         ),

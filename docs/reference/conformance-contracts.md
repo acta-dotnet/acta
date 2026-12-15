@@ -233,6 +233,7 @@
 ### Alert writers race the job sweep without a deadlock or an orphaned alert
 - **Contract:** Raising and resolving alerts while retention deletes their jobs never deadlocks and never leaves an alert on a deleted job.
 - **Guarantees:**
+  - A writer that waits for a held alert row holds none of the alert's index entries
   - Raising, resolving, and sweeping alerts at once never deadlocks, and the next sweep deletes every alert past its retention
   - An alert another job's raise takes over while retention deletes its first job stays with the job that took it
   - Retention deleting finished jobs while their alerts are raised and resolved never deadlocks or orphans an alert
@@ -1247,6 +1248,7 @@
   - Successes with different results and an exhausted failure land the same rows written alone as written together
   - A child sets its latch on the parent and a lane head hands the lane on, in the same batch
   - Two batches that each land a child of a job the other completes both land, with no deadlock
+  - A batch locks its own rows in job id order
   - A row another worker leases is NotOwner, a terminal row AlreadyTerminal, and neither is touched
   - A reclaimed attempt's late completion stores no result, and the attempt that replaced it stores its own
   - At the failures level a failed attempt is recorded, and a success only when it recovers from counted failures
