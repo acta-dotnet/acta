@@ -28,16 +28,17 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
 
     /// <summary>
     /// Stages a job for the context's next save: <paramref name="enqueue"/> writes it under <c>UseActa</c>, and the outbox
-    /// stages <paramref name="call"/> under <c>UseActaOutbox</c>; <paramref name="builtAtSave"/> is the input type of a
-    /// call the save builds, null for one built now.
+    /// stages <paramref name="value"/> under <c>UseActaOutbox</c>; <paramref name="builtAtSave"/> is the input type of a
+    /// job the save builds, null for one built now.
     /// </summary>
-    public static StagedJob Stage(
+    public static StagedJob Stage<T>(
         DbContext db,
         Func<IJobs, DbTransaction, CancellationToken, Task<EnqueueJobResponse>> enqueue,
-        Func<IJobCall> call,
+        Func<T> value,
         Action<JobEnqueueOptionsBuilder>? configure,
         Type? builtAtSave
     )
+        where T : notnull
     {
         ArgumentNullException.ThrowIfNull(db);
         var name = db.GetType().Name;
@@ -46,20 +47,46 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
                 $"{name} is not registered for Acta: add .UseActa(), or .UseActaOutbox() to stage outbox rows, to its options "
                     + $"where the context is registered, for example services.AddDbContext<{name}>(o => o.UseNpgsql(connectionString).UseActa())."
             );
+        var options = BuildOptions(configure);
         Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> send;
         if (interceptor.Outbox is { } staging)
         {
-            var insert = staging.Stage(db, call, configure, builtAtSave);
+            var insert = staging.Stage(db, value, options, builtAtSave);
             send = async (_, transaction, ct) => new Answer(null, await insert(transaction, ct));
         }
         else
         {
-            _ = Jobs(db);
-            send = async (jobs, transaction, ct) =>
+            var services = Services(db);
+            _ = services.GetRequiredService<IJobs>();
+            var routing = services.GetService<JobRequestRouting>();
+            var routes = routing?.Routes ?? JobManifestRegistry.Loaded.Routes;
+            if (builtAtSave is null)
             {
-                var receipt = await enqueue(jobs!, transaction, ct);
-                return new Answer(receipt, receipt.JobRef);
-            };
+                var immediate = value();
+                if (immediate is IJobCall immediateCall)
+                {
+                    immediateCall.Route.ThrowIfUninitialized();
+                }
+                else
+                {
+                    routes.Resolve(typeof(T), options?.JobNamespace);
+                }
+            }
+            else if (!typeof(IJobCall).IsAssignableFrom(typeof(T)))
+            {
+                routes.Resolve(typeof(T), options?.JobNamespace);
+            }
+            send = routing is not null
+                ? async (jobs, transaction, ct) =>
+                {
+                    var receipt = await jobs!.EnqueueAsync(transaction, routing.FromInput(value(), options), ct);
+                    return new Answer(receipt, receipt.JobRef);
+                }
+                : async (jobs, transaction, ct) =>
+                {
+                    var receipt = await enqueue(jobs!, transaction, ct);
+                    return new Answer(receipt, receipt.JobRef);
+                };
         }
         var pending = Get(db);
         if (pending is null)
@@ -72,7 +99,7 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
             db.SaveChangesFailed += Saved;
         }
         var handle = new StagedJob();
-        pending.Jobs.Add(new StagedEntry(send, call, configure, handle));
+        pending.Jobs.Add(new StagedEntry(send, (routing, opts) => routing.FromInput(value(), opts), options, handle));
         return handle;
     }
 
@@ -361,7 +388,7 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
                 for (var i = 0; i < count; i++)
                 {
                     var entry = pending.Jobs[from + i];
-                    requests[i] = routing.FromInput(entry.Call(), BuildOptions(entry.Configure));
+                    requests[i] = entry.BuildRequest(routing, entry.Options);
                 }
 
                 await SendWavesAsync(jobs, transaction, requests, written, ct);
@@ -599,20 +626,20 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
     private readonly struct StagedEntry
     {
         public readonly Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> Send;
-        public readonly Func<IJobCall> Call;
-        public readonly Action<JobEnqueueOptionsBuilder>? Configure;
+        public readonly Func<JobRequestRouting, JobEnqueueOptions?, EnqueueJobRequest> BuildRequest;
+        public readonly JobEnqueueOptions? Options;
         public readonly StagedJob Handle;
 
         public StagedEntry(
             Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> Send,
-            Func<IJobCall> Call,
-            Action<JobEnqueueOptionsBuilder>? Configure,
+            Func<JobRequestRouting, JobEnqueueOptions?, EnqueueJobRequest> BuildRequest,
+            JobEnqueueOptions? Options,
             StagedJob Handle
         )
         {
             this.Send = Send;
-            this.Call = Call;
-            this.Configure = Configure;
+            this.BuildRequest = BuildRequest;
+            this.Options = Options;
             this.Handle = Handle;
         }
     }

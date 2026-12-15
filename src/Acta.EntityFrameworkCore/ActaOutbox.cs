@@ -27,47 +27,64 @@ internal sealed class ActaOutbox(
     private readonly ConditionalWeakTable<IJobPayloadSerializerRegistry, JobRequestRouting> _routings = new();
 
     /// <summary>
-    /// Checks a staged job now and answers the insert the save runs. A call built now is checked by its own route. A call
-    /// the save builds, one of <paramref name="builtAtSave"/> input, is refused now only when no loaded job that takes
-    /// the input is one the outbox can write, and is checked by its own route as the save builds it.
+    /// Checks a staged job now and answers the insert the save runs. A call or input built now is checked by its own
+    /// route. A job the save builds, one of <paramref name="builtAtSave"/> input, is refused now only when no loaded job
+    /// that takes the input is one the outbox can write, and is checked by its own route as the save builds it.
     /// </summary>
-    public Func<DbTransaction, CancellationToken, Task<JobRef>> Stage(
+    public Func<DbTransaction, CancellationToken, Task<JobRef>> Stage<T>(
         DbContext db,
-        Func<IJobCall> call,
-        Action<JobEnqueueOptionsBuilder>? configure,
+        Func<T> value,
+        JobEnqueueOptions? options,
         Type? builtAtSave
     )
+        where T : notnull
     {
         var name = db.GetType().Name;
         var serializers = ResolvePayloads(db);
         var routing = RoutingFor(serializers);
-        JobEnqueueOptions? options = null;
-        if (configure is not null)
-        {
-            var builder = new JobEnqueueOptionsBuilder();
-            configure(builder);
-            options = builder.Build();
-        }
         if (options?.ParentJobId is not null)
         {
             throw new ArgumentException(
                 $"{name} stages outbox rows, and an outbox row starts a root job: the configure callback sets no ParentJobId.",
-                nameof(configure)
+                nameof(options)
             );
         }
         if (builtAtSave is null)
         {
-            Admit(name, call().Route, serializers);
+            var immediate = value();
+            if (immediate is IJobCall immediateCall)
+            {
+                Admit(name, immediateCall.Route, serializers);
+            }
+            else
+            {
+                Admit(name, routing.Routes.Resolve(typeof(T), options?.JobNamespace), serializers);
+            }
         }
-        else if (routing.Routes.RoutesTaking(builtAtSave) is { Count: > 0 } taking && !taking.Any(r => Writes(r, serializers)))
+        else if (typeof(IJobCall).IsAssignableFrom(typeof(T)))
         {
-            Admit(name, taking[0], serializers);
+            if (routing.Routes.RoutesTaking(builtAtSave) is { Count: > 0 } taking && !taking.Any(r => Writes(r, serializers)))
+            {
+                Admit(name, taking[0], serializers);
+            }
+        }
+        else
+        {
+            Admit(name, routing.Routes.Resolve(typeof(T), options?.JobNamespace), serializers);
         }
         var insert = Insert(db);
         return (transaction, ct) =>
         {
-            var built = call();
-            Admit(name, built.Route, serializers);
+            var built = value();
+            ArgumentNullException.ThrowIfNull(built);
+            if (built is IJobCall builtCall)
+            {
+                Admit(name, builtCall.Route, serializers);
+            }
+            else
+            {
+                Admit(name, routing.Routes.Resolve(typeof(T), options?.JobNamespace), serializers);
+            }
             return insert(transaction, routing.FromInput(built, options), table, schema, ct);
         };
     }

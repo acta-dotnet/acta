@@ -63,6 +63,48 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
     }
 
     [Fact]
+    public async Task Bare_input_and_entity_input_stage_outbox_rows_under_UseActaOutbox()
+    {
+        var key = Unique("bare-outbox");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        var fromEntity = db.Enqueue(order, o => new SendInvoice(o.Id, o.Number), o => o.CorrelationKey(key));
+        var direct = db.Enqueue(new SendInvoice(42, key), o => o.CorrelationKey(key));
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.NotEqual(0, order.Id);
+        var rows = await RowsAsync(key);
+        Assert.Equal(2, rows.Count);
+        var entityRow = Assert.Single(rows, r => r.JobRef == fromEntity.Ref?.Value);
+        var directRow = Assert.Single(rows, r => r.JobRef == direct.Ref?.Value);
+        Assert.Equal(order.Id, entityRow.Input.OrderId);
+        Assert.Equal(42, directRow.Input.OrderId);
+    }
+
+    [Fact]
+    public async Task Bare_input_of_unsupported_format_is_refused_at_staging_and_stages_nothing()
+    {
+        var key = Unique("bare-refused");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+
+        var direct = Assert.Throws<InvalidOperationException>(() => db.Enqueue(new PackedInvoice(key), o => o.CorrelationKey(key)));
+        var fromEntity = Assert.Throws<InvalidOperationException>(() =>
+            db.Enqueue(order, o => new PackedInvoice(o.Number), o => o.CorrelationKey(key))
+        );
+        await db.SaveChangesAsync(Ct);
+
+        Assert.All(new[] { direct, fromEntity }, e => Assert.Contains("as 'packed'", e.Message, StringComparison.Ordinal));
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Empty(await RowsAsync(key));
+    }
+
+    [Fact]
     public async Task A_failed_save_writes_no_row_and_the_next_save_writes_the_job_it_kept()
     {
         var container = Container();

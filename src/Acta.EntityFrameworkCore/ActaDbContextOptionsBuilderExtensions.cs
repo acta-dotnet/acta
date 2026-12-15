@@ -12,7 +12,7 @@ public static class ActaDbContextOptionsBuilderExtensions
     /// <summary>
     /// Lets the context stage jobs with <c>db.Enqueue(...)</c>, which its <c>SaveChangesAsync</c> then writes in the save's
     /// transaction. Register the context with <c>AddDbContext</c>, <c>AddDbContextPool</c>, or <c>AddDbContextFactory</c> in
-    /// the container that holds <c>UseActa</c>: the save enqueues through that container's <see cref="IJobs"/>. Add it after
+    /// the container that holds <c>AddActa</c>: the save enqueues through that container's <see cref="IJobs"/>. Add it after
     /// an interceptor that may suppress a save, and before one that may throw after a commit or begin a transaction.
     /// </summary>
     public static TBuilder UseActa<TBuilder>(this TBuilder options)

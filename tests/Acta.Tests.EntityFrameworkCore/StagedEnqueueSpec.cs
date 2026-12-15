@@ -69,6 +69,28 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
     }
 
     [Fact]
+    public async Task Bare_input_and_entity_input_commit_with_their_rows_under_UseActa()
+    {
+        var key = Unique("bare-staged");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        var fromEntity = db.Enqueue(order, o => new SendInvoice(o.Id, o.Number), o => o.CorrelationKey(key));
+        var direct = db.Enqueue(new SendInvoice(42, key), o => o.CorrelationKey(key));
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.NotEqual(0, order.Id);
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(2, await JobsAsync(key));
+        Assert.NotNull(fromEntity.Receipt);
+        Assert.NotNull(direct.Receipt);
+        Assert.Equal(order.Id, (await Host.Jobs.GetInputAsync<SendInvoice>(fromEntity.Receipt, Ct)).OrderId);
+        Assert.Equal(42, (await Host.Jobs.GetInputAsync<SendInvoice>(direct.Receipt, Ct)).OrderId);
+    }
+
+    [Fact]
     public async Task A_failed_save_leaves_no_job()
     {
         var container = Container();
