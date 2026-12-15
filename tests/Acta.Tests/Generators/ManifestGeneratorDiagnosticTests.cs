@@ -819,8 +819,24 @@ public class ManifestGeneratorDiagnosticTests
 
         Assert.Equal(
             "`[Schedule(\"tick\")]` on `[Job(\"sync\")]` has the cron `*/5 * * * * *`, which can fire more than once a minute, and "
-                + "every firing writes events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which "
-                + "events to keep, for example `EventRecording = EventRecording.Failures`.",
+                + "every firing makes a new job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. "
+                + "State both on the job, for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`.",
+            Assert.Single(Of(result, "ACTA0108")).GetMessage()
+        );
+        AssertEmitted(result, "sync");
+    }
+
+    [Fact]
+    public void A_permanent_job_under_a_minute_warns_to_state_event_recording()
+    {
+        var result = RunGenerator(
+            FrequentSource("[Job(\"sync\", ScheduledDelivery = ScheduledDelivery.Permanent)]", "[Schedule(\"tick\", \"PT5S\")]")
+        );
+
+        Assert.Equal(
+            "`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `PT5S`, 6,307,200 times a year, and every firing writes "
+                + "events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which events to keep, "
+                + "for example `EventRecording = EventRecording.Failures`.",
             Assert.Single(Of(result, "ACTA0108")).GetMessage()
         );
         AssertEmitted(result, "sync");
@@ -846,9 +862,8 @@ public class ManifestGeneratorDiagnosticTests
     // A permanent job reuses one job row, so its events are what a firing adds: stating EventRecording, whatever its value,
     // silences the warning.
     [Theory]
-    [InlineData("[Job(\"sync\", EventRecording = EventRecording.Failures)]")]
-    [InlineData("[Job(\"sync\", EventRecording = EventRecording.Audit)]")]
-    [InlineData("[Job(\"sync\", EventRecording = EventRecording.Audit, ScheduledDelivery = ScheduledDelivery.Permanent)]")]
+    [InlineData("[Job(\"sync\", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Failures)]")]
+    [InlineData("[Job(\"sync\", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]")]
     public void A_permanent_job_that_states_its_event_recording_is_silent(string job)
     {
         var result = RunGenerator(FrequentSource(job, "[Schedule(\"tick\", \"PT5S\")]", "[Schedule(\"tock\", \"*/5 * * * * *\")]"));
@@ -1322,7 +1337,7 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Fact]
-    public void Scheduled_delivery_is_emitted_into_the_descriptor_and_defaults_to_Permanent()
+    public void Scheduled_delivery_is_emitted_into_the_descriptor_and_defaults_to_PerOccurrence()
     {
         var result = RunGenerator(
             """
@@ -1331,10 +1346,10 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("per-occurrence", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
+                [Job("per-occurrence")]
                 public static void PerOccurrence() { }
 
-                [Job("permanent")]
+                [Job("permanent", ScheduledDelivery = ScheduledDelivery.Permanent)]
                 public static void Permanent() { }
             }
             """
@@ -1694,10 +1709,8 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Single(Of(result, "ACTA0124"));
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData(", ScheduledDelivery = ScheduledDelivery.Permanent")]
-    public void Max_outstanding_above_one_on_a_permanent_definition_errors_ACTA0125(string delivery)
+    [Fact]
+    public void Max_outstanding_above_one_on_a_permanent_definition_errors_ACTA0125()
     {
         var result = RunGenerator(
             """
@@ -1706,7 +1719,7 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("slot-capacity"{{delivery}})]
+                [Job("slot-capacity", ScheduledDelivery = ScheduledDelivery.Permanent)]
                 [Schedule("tick", "0 * * * *", MaxOutstanding = 3)]
                 public static void Run() { }
             }
@@ -1727,11 +1740,11 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("per-occurrence", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
+                [Job("per-occurrence")]
                 [Schedule("tick", "0 * * * *", MaxOutstanding = 3, FullBehavior = ScheduleFullBehavior.Skip)]
                 public static void PerOccurrence() { }
 
-                [Job("permanent")]
+                [Job("permanent", ScheduledDelivery = ScheduledDelivery.Permanent)]
                 [Schedule("tock", "0 * * * *")]
                 public static void Permanent() { }
             }

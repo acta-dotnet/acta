@@ -22,7 +22,7 @@ public static class FailuresAuditSlot
 
     public static int Fires(string jobNamespace) => _fires.TryGetValue(jobNamespace, out var n) ? n : 0;
 
-    [Job("failures-audit-slot", MaxAttempts = 1, EventRecording = EventRecording.Failures)]
+    [Job("failures-audit-slot", MaxAttempts = 1, EventRecording = EventRecording.Failures, ScheduledDelivery = ScheduledDelivery.Permanent)]
     [Schedule("default", "0 0 * * *")]
     public static async Task Run(JobContext ctx, CancellationToken ct)
     {

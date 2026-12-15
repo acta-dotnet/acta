@@ -72,7 +72,7 @@ public static class ChildTimeoutProbes
         var child = await ctx.EnqueueChildAsync("only", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
         if (await ctx.ExistsVariableAsync("child.timed-out"))
         {
-            await ctx.WaitChildAsync(child);
+            _ = await ctx.WaitChildAsync(child);
             await ctx.NoteAsync("unbounded child wait resumed");
             return;
         }

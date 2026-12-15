@@ -181,11 +181,11 @@ internal static class JobDefinitionRegistration
 
         if (descriptor.Lane is { } lane)
         {
-            _ = NameSyntax.Canonicalize(lane, nameof(descriptor.Lane), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+            _ = NameSyntax.CanonicalizeDataName(lane, nameof(descriptor.Lane), NameSyntax.ExtendedMaxLength, reserveSystem: true);
             if (!descriptor.Schedules.IsDefaultOrEmpty)
             {
                 throw Invalid(
-                    $"declares the lane \"{lane}\" and a schedule. A permanent job never finishes, so it would hold its lane forever; "
+                    $"declares the lane \"{lane}\" and a schedule. Scheduled definitions cannot declare a lane; "
                         + "drop the lane, or enqueue laned work from the scheduled job."
                 );
             }

@@ -150,7 +150,7 @@ public static class ChildJobProbes
     public static async Task ParentOfTree(JobContext ctx, CancellationToken ct)
     {
         (await ctx.CallChildAsync("echo", TestJobsManifest.JobChildEcho(new ChildEcho(21)))).ThrowIfFailed();
-        await ctx.MapAsync("items", (string[])["alpha", "Beta Gamma"], k => k, k => new ChildEcho(k.Length), TimeSpan.FromMinutes(5));
+        _ = await ctx.MapAsync("items", (string[])["alpha", "Beta Gamma"], k => k, k => new ChildEcho(k.Length), TimeSpan.FromMinutes(5));
         var doomed = await ctx.EnqueueChildAsync("doomed", ctx.JobNamespace, "job-child-fail", JobPayload.None);
         var quick = await ctx.EnqueueChildAsync("quick", new ChildEcho(1));
         (await ctx.WaitChildrenAsync([doomed, quick], TimeSpan.FromMinutes(5))).ThrowIfAnyFailed();

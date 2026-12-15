@@ -114,7 +114,7 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
             removedEvents.Select(e => EventDetail(e, "schedule")!).Order().ToArray()
         );
         var dynEvent = Assert.Single(removedEvents, e => EventDetail(e, "schedule") == "retired-dynamic");
-        Assert.Equal(EntityKind.Definition, dynEvent.EntityKind);
+        Assert.Equal(EntityKind.Definition, dynEvent.EntityCode);
         Assert.Equal(retiredDef, dynEvent.EntityId);
         Assert.Equal(retiredDef, dynEvent.DefinitionId);
         Assert.Equal(tenantId, dynEvent.TenantId);

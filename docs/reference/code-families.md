@@ -52,24 +52,24 @@ Treat the arrangement as a reading aid. Only `JobPriority`, `AlertSeverity` and 
 | [`FiringFailurePolicy`](#code-family-firingfailurepolicy) | `firing-failure-policy` | `byte` |
 | [`JobKind`](#code-family-jobkind) | `job-kind` | `byte` |
 | [`JobPayloadFormat`](#code-family-jobpayloadformat) | `payload-format` | `byte` |
-| [`JobPriority`](#code-family-jobprioritycode) | `job-priority` | `byte` |
-| [`JobStatus`](#code-family-jobstatuscode) | `job-status` | `byte` |
-| [`LockKind`](#code-family-lockkindcode) | `lock-kind` | `byte` |
-| [`MisfireStrategy`](#code-family-misfirestrategycode) | `misfire-strategy` | `byte` |
-| [`NamespaceStatus`](#code-family-namespacestatuscode) | `namespace-status` | `byte` |
-| [`OutboxStatus`](#code-family-outboxstatuscode) | `outbox-status` | `byte` |
-| [`OverdueDecision`](#code-family-overduedecisioncode) | `overdue-decision` | `byte` |
-| [`ScheduleEvaluationStatus`](#code-family-scheduleevaluationstatuscode) | `schedule-evaluation-status` | `byte` |
-| [`ScheduleExpireAction`](#code-family-scheduleexpireactioncode) | `schedule-expire-action` | `byte` |
-| [`ScheduleExpressionKind`](#code-family-scheduleexpressionkindcode) | `schedule-expression-kind` | `byte` |
-| [`ScheduleFullBehavior`](#code-family-schedulefullbehaviorcode) | `schedule-full-behavior` | `byte` |
-| [`ScheduleOrigin`](#code-family-scheduleorigincode) | `schedule-origin` | `byte` |
-| [`ScheduleStatus`](#code-family-schedulestatuscode) | `schedule-status` | `byte` |
-| [`ScheduledDelivery`](#code-family-scheduleddeliverycode) | `scheduled-delivery` | `byte` |
-| [`StepStatus`](#code-family-stepstatuscode) | `step-status` | `byte` |
-| [`TenantRequirement`](#code-family-tenantrequirementcode) | `tenant-requirement` | `byte` |
-| [`TenantStatus`](#code-family-tenantstatuscode) | `tenant-status` | `byte` |
-| [`WorkerStatus`](#code-family-workerstatuscode) | `worker-status` | `byte` |
+| [`JobPriority`](#code-family-jobpriority) | `job-priority` | `byte` |
+| [`JobStatus`](#code-family-jobstatus) | `job-status` | `byte` |
+| [`LockKind`](#code-family-lockkind) | `lock-kind` | `byte` |
+| [`MisfireStrategy`](#code-family-misfirestrategy) | `misfire-strategy` | `byte` |
+| [`NamespaceStatus`](#code-family-namespacestatus) | `namespace-status` | `byte` |
+| [`OutboxStatus`](#code-family-outboxstatus) | `outbox-status` | `byte` |
+| [`OverdueDecision`](#code-family-overduedecision) | `overdue-decision` | `byte` |
+| [`ScheduleEvaluationStatus`](#code-family-scheduleevaluationstatus) | `schedule-evaluation-status` | `byte` |
+| [`ScheduleExpireAction`](#code-family-scheduleexpireaction) | `schedule-expire-action` | `byte` |
+| [`ScheduleExpressionKind`](#code-family-scheduleexpressionkind) | `schedule-expression-kind` | `byte` |
+| [`ScheduleFullBehavior`](#code-family-schedulefullbehavior) | `schedule-full-behavior` | `byte` |
+| [`ScheduleOrigin`](#code-family-scheduleorigin) | `schedule-origin` | `byte` |
+| [`ScheduleStatus`](#code-family-schedulestatus) | `schedule-status` | `byte` |
+| [`ScheduledDelivery`](#code-family-scheduleddelivery) | `scheduled-delivery` | `byte` |
+| [`StepStatus`](#code-family-stepstatus) | `step-status` | `byte` |
+| [`TenantRequirement`](#code-family-tenantrequirement) | `tenant-requirement` | `byte` |
+| [`TenantStatus`](#code-family-tenantstatus) | `tenant-status` | `byte` |
+| [`WorkerStatus`](#code-family-workerstatus) | `worker-status` | `byte` |
 
 ## Codes
 
@@ -402,13 +402,13 @@ Treat the arrangement as a reading aid. Only `JobPriority`, `AlertSeverity` and 
 | `Paused` | 30 | `paused` | Paused, by an operator or by the engine under a firing failure policy or an expiry action; it does not fire until it is resumed, or until pausedUntilUtc passes when that is set. | Active |
 | `Orphaned` | 240 | `orphaned` | The application's code no longer declares the schedule; it cannot fire, be paused, or be resumed. | Active |
 
-### `ScheduledDelivery` · `scheduled-delivery` <a id="code-family-scheduleddeliverycode"></a>
+### `ScheduledDelivery` · `scheduled-delivery` <a id="code-family-scheduleddelivery"></a>
 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
 | `Unspecified` | 0 | `unspecified` | Scheduled delivery not recognized by this build; the row was written by a newer Acta. | Active |
-| `Permanent` | 10 | `permanent` | Default. The definition's schedules fire one permanent job again and again. | Active |
-| `PerOccurrence` | 20 | `per-occurrence` | Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention. | Active |
+| `Permanent` | 10 | `permanent` | The definition's schedules fire one permanent job again and again. | Active |
+| `PerOccurrence` | 20 | `per-occurrence` | Default. Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention. | Active |
 
 ### `StepStatus` · `step-status` <a id="code-family-stepstatus"></a>
 

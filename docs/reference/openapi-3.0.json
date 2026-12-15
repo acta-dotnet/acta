@@ -11612,7 +11612,7 @@
                 "$ref": "#/components/schemas/JobKind"
               }
             ],
-            "description": "Whether the job is an ordinary job or a scheduled definition's permanent job."
+            "description": "Whether the job is an ordinary job, a scheduled occurrence root, or a permanent job."
           },
           "jobNamespace": {
             "type": "string",
@@ -15573,7 +15573,7 @@
           "per-occurrence"
         ],
         "type": "string",
-        "description": "How a schedule delivers a definition's work: one permanent job fired again and again, or a fresh root job per admitted occurrence. Immutable once the definition is registered.\n\nValues:\n- permanent: Default. The definition's schedules fire one permanent job again and again.\n- per-occurrence: Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention.",
+        "description": "How a schedule delivers a definition's work: one permanent job fired again and again, or a fresh root job per admitted occurrence. Immutable once the definition is registered.\n\nValues:\n- permanent: The definition's schedules fire one permanent job again and again.\n- per-occurrence: Default. Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention.",
         "example": "permanent"
       },
       "ScheduleEvaluationStatus": {

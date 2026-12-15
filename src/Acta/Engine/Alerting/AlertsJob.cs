@@ -92,6 +92,7 @@ internal sealed class AlertsJob(
         Priority = JobPriority.Realtime,
         EventRecording = EventRecording.Failures,
         AlertProfile = AlertProfile.Critical,
+        ScheduledDelivery = ScheduledDelivery.Permanent,
         Backoff = SystemJobs.Backoff
     )]
     [Schedule("default", "* * * * *")]

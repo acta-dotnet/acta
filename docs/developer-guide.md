@@ -138,7 +138,7 @@ A signal or child wait can take a timeout (`WaitSignalAsync(name, timeout)`, `Wa
 
 ### Schedules, workers, and providers
 
-A **Schedule** is catalog metadata plus the work it delivers: by default one permanent job per definition, which sits `Idle` between firings, or with `[Job(ScheduledDelivery = ScheduledDelivery.PerOccurrence)]` a fresh root job of kind `occurrence` per admitted occurrence. [Scheduling and calendars](./scheduling.md) is its home.
+A **Schedule** is catalog metadata plus the work it delivers: by default a fresh root job of kind `occurrence` per admitted occurrence (`PerOccurrence`), or with `[Job(ScheduledDelivery = ScheduledDelivery.Permanent)]` one permanent job per definition, which sits `Idle` between firings. [Scheduling and calendars](./scheduling.md) is its home.
 
 A **Worker** is a peer process loop: it starts in a namespace its build has deployed in, heartbeats, claims ready rows,
 executes handlers, and refreshes leases. There is no leader or control-plane service.
@@ -173,7 +173,7 @@ Names given to steps, signals, timers, variables, children, and child groups are
 Retention follows the same rule. A permanent job keeps its steps for as long as it exists, which retention allows while its definition is live ([retention](./operator-guide.md#retention)), and the children it started until it has finished and is due, which an `Idle` one never is, so a child or a step it names per period is never deleted while it runs. Give per-occurrence work a job of its own by declaring the definition `PerOccurrence`: each admitted occurrence is then a fresh root job with the definition's default input (`new TInput()` serialized when the definition deploys, the same for every occurrence; the occurrence itself is `ctx.TriggeringSchedules[0].OccurrenceAtUtc`), its own steps, children, retries, and retention, and `MaxOutstanding` bounds how many of one schedule's roots may be unsettled at once ([delivery and capacity](./scheduling.md#delivery-and-capacity)).
 
 ```csharp
-[Job("import-files", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
+[Job("import-files")] // PerOccurrence (default): a fresh root per occurrence
 [Schedule("hourly", "PT1H", MaxOutstanding = 1)]
 public async Task ImportFiles(JobContext ctx)
 {

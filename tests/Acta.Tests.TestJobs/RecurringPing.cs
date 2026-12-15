@@ -42,7 +42,7 @@ public static class RecurringPingHandler
     public static IReadOnlyList<IReadOnlyList<string>> TriggersFor(string jobNamespace) =>
         Triggers.TryGetValue(jobNamespace, out var list) ? list : Array.Empty<IReadOnlyList<string>>();
 
-    [Job("recurring-ping", EventRecording = EventRecording.Audit, MaxAttempts = 2)]
+    [Job("recurring-ping", EventRecording = EventRecording.Audit, MaxAttempts = 2, ScheduledDelivery = ScheduledDelivery.Permanent)]
     [Schedule("every-5-minutes", "*/5 * * * *")]
     public static async Task<RecurringPingResult> Run(RecurringPing input, JobContext ctx, CancellationToken ct)
     {

@@ -3,9 +3,9 @@ namespace Acta;
 /// <summary>
 /// Declares a named recurring schedule on a <c>[Job]</c> handler. Several may decorate one handler; each becomes a
 /// <c>schedules</c> row with its own cursor. Under the default <see cref="ScheduledDelivery.PerOccurrence"/> delivery
-/// each admitted occurrence is a fresh root job with its own retries and retention; under opt-in
+/// each admitted occurrence is a fresh occurrence job with its own retries and retention; under opt-in
 /// <see cref="ScheduledDelivery.Permanent"/> the engine admits one firing of the definition's single permanent job at a
-/// time, reading <see cref="JobContext.TriggeringSchedules"/>.
+/// time. In either mode, a handler reads <see cref="JobContext.TriggeringSchedules"/> to see which schedule(s) fired it.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class ScheduleAttribute : Attribute

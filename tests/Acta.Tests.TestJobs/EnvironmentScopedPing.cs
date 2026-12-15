@@ -12,12 +12,12 @@ namespace TestJobs;
 /// </summary>
 public static class EnvironmentScopedPingHandler
 {
-    [Job("env-gated-ping")]
+    [Job("env-gated-ping", ScheduledDelivery = ScheduledDelivery.Permanent)]
     [Schedule("staging-tick", "*/5 * * * *", Environments = new[] { "staging" })]
     [Schedule("prod-tick", "*/5 * * * *", Environments = new[] { "production" })]
     public static Task Run() => Task.CompletedTask;
 
-    [Job("env-prod-only-ping")]
+    [Job("env-prod-only-ping", ScheduledDelivery = ScheduledDelivery.Permanent)]
     [Schedule("prod-tick", "*/5 * * * *", Environments = new[] { "production" })]
     public static Task RunProdOnly() => Task.CompletedTask;
 }

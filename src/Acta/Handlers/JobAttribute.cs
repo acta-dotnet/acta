@@ -54,9 +54,8 @@ public sealed class JobAttribute(string name) : Attribute
     /// <summary>
     /// Default lane for this definition's jobs: the jobs of one lane in one namespace run one at a time, in enqueue
     /// order, the equivalent of an SQS FIFO message group. An enqueue's <see cref="JobEnqueueOptions.Lane"/> overrides
-    /// it but cannot clear it. Code-owned, with no operator override; a name, trimmed and lowercased to dotted kebab,
-    /// and checked at compile time. A laned definition cannot declare a <see cref="ScheduleAttribute"/>,
-    /// because a permanent job never finishes and would hold its lane forever.
+    /// it but cannot clear it. Code-owned, with no operator override; a data name, trimmed and lowercased, and checked
+    /// at compile time. A laned definition cannot declare a <see cref="ScheduleAttribute"/>.
     /// </summary>
     public string? Lane { get; init; }
 
@@ -154,11 +153,11 @@ public sealed class JobAttribute(string name) : Attribute
     public FiringFailurePolicy FiringFailurePolicy { get; init; } = FiringFailurePolicy.Continue;
 
     /// <summary>
-    /// How a schedule delivers this definition's work: <c>Permanent</c>, one permanent job the schedules fire
-    /// again and again; <c>PerOccurrence</c>, a fresh <see cref="JobKind.Occurrence"/> root per admitted
-    /// occurrence, with its own state, retries, and retention. Immutable once registered: change it under a new job name.
+    /// How a schedule delivers this definition's work: <c>PerOccurrence</c> (the default), a fresh
+    /// <see cref="JobKind.Occurrence"/> root per admitted occurrence with its own state, retries, and retention;
+    /// <c>Permanent</c>, one permanent job the schedules fire again and again. Immutable once registered.
     /// </summary>
-    public ScheduledDelivery ScheduledDelivery { get; init; } = ScheduledDelivery.Permanent;
+    public ScheduledDelivery ScheduledDelivery { get; init; } = ScheduledDelivery.PerOccurrence;
 
     /// <summary>
     /// Operator-stable alert channel name to which this Job's alerts route.

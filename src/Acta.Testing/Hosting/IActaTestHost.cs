@@ -77,7 +77,7 @@ public interface IActaTestHost : IAsyncDisposable
     /// Move the schedule's next occurrence and its next evaluation to moments ago, inside the misfire grace,
     /// so the next <see cref="AdmitOnceAsync"/> admits it under its own policy. A paused schedule stays paused;
     /// throws when the schedule does not exist, and for a schedule bound to a calendar, which admits only the
-    /// instants the calendar produces: advance the host's clock to one, or fire the permanent job with
+    /// instants the calendar produces: advance the host's clock to one, or trigger the schedule immediately with
     /// <see cref="ISchedules.TriggerAsync"/>.
     /// </summary>
     Task ForceScheduleDueAsync(ScheduleLookup schedule, CancellationToken ct = default);

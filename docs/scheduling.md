@@ -5,10 +5,11 @@ How a `[Schedule]` becomes work, what the admission engine does with the occurre
 ## The model
 
 Acta represents a scheduled job as one row per named schedule, whose cursor sits in a narrow companion
-row, plus the work a schedule delivers: one permanent job per definition by default, or a fresh root
-per admitted occurrence under `PerOccurrence` delivery. It does not create future job rows for every
-calendar occurrence. The schedule cursors move; the admission engine admits a firing onto the `Idle`
-permanent job, or inserts the occurrence's root, when a cursor is due, and the claim runs it.
+row, plus the work a schedule delivers: a fresh root of kind `occurrence` per admitted occurrence by
+default (`PerOccurrence`), or one permanent job per definition under opt-in `ScheduledDelivery.Permanent`.
+It does not create future job rows for every calendar occurrence. The schedule cursors move; the
+admission engine inserts the occurrence's root, or admits a firing onto the `Idle` permanent job, when
+a cursor is due, and the claim runs it.
 
 The admission engine admits a firing when a schedule is due: on a permanent job, due schedules coalesce into one firing, and `JobContext.TriggeringSchedules` names what fired, each with its occurrence; a per-occurrence schedule admits a root of its own. A firing retries under `MaxAttempts` like a one-shot, and a spent budget returns the permanent job to `Idle` for its next firing; what a firing that fails for good does to the schedules is the definition's `FiringFailurePolicy`, and what a job verb does to the permanent job is in [trigger, pause, resume, and preview](#trigger-pause-resume-and-preview).
 
@@ -32,9 +33,9 @@ understandable in SQL and the dashboard.
 public Task Reconcile(JobContext ctx, CancellationToken ct) => ...;
 ```
 
-- A schedule's name is kebab-case, stable for operators, and unique within the definition; several `[Schedule]` may decorate one handler, each with its own cursor.
+- A schedule's name follows the data-name rule (dot-separated `[a-z0-9][a-z0-9_-]*` segments without trailing `-` or `_`, max 128 characters, `sys` and `sys.` reserved), is stable for operators, and is unique within the definition; several `[Schedule]` may decorate one handler, each with its own cursor.
 - The expression is a cron with five fields, or six for seconds (for example `"0 * * * *"` or `"*/15 * * * * *"`), an ISO 8601 duration (`"PT5M"`), or a plain one (`"5m"`, `"1h"`). A duration's largest unit is the day: a month or a year has no fixed length, so write it as a cron. An interval steps on the grid of its anchor, the deploy that introduced it, and never drifts.
-- `TimeZoneId` is an IANA or Windows id, UTC by default. An interval on its own ignores it; one held to an availability calendar reads the calendar's windows in it.
+- `TimeZoneId` is `"UTC"` (the default; null or whitespace normalizes to `"UTC"`) or an IANA zone id such as `"Europe/Ljubljana"`. Windows ids and `"localtime"` are refused at compile time (`ACTA0124`) and at runtime. An interval on its own ignores it; one held to an availability calendar reads the calendar's windows in it.
 - On the night the clocks change, a cron that names an hour they skip fires at the moment they jump, one that names an hour they repeat fires once, in its first pass, and a cron that steps through that hour (`*/30 * * * *`) fires in both passes.
 - `Environments` names the environments the schedule registers in, matched against `JobsOptions.EnvironmentName` by the deploy; a schedule with no list registers everywhere. The attribute expression is compile-time code, so a cadence per environment can be two `[Schedule]` attributes with their own names and `Environments` (`"2s"` for `demo`, `"30s"` for `production`), or read from configuration at startup with `IWorkerBuilder.AddSchedule` below.
 - `Description` is persisted on the schedule row, apart from the note an operator writes when pausing or resuming.
@@ -76,7 +77,7 @@ builder.Services.AddActa(acta =>
 });
 ```
 
-- `AddSchedule(jobName, scheduleName, expression, configure)` and `AddCalendarSchedule(jobName, scheduleName, calendarName, configure)` target a job in this worker's manifest by canonical kebab-case name; `AddSchedule<TInput>(...)` and `AddCalendarSchedule<TInput>(...)` resolve the unique job in this manifest taking `TInput` (and fail fast if zero or multiple jobs match).
+- `AddSchedule(jobName, scheduleName, expression, configure)` and `AddCalendarSchedule(jobName, scheduleName, calendarName, configure)` target a job in this worker's manifest by canonical kebab-case name (`scheduleName` takes data-name syntax); `AddSchedule<TInput>(...)` and `AddCalendarSchedule<TInput>(...)` resolve the unique job in this manifest taking `TInput` (and fail fast if zero or multiple jobs match).
 - `ScheduleOptions` carries the same settings and defaults as `[Schedule]` (`TimeZoneId = "UTC"`, `MisfireStrategy = Skip`, `MaxOutstanding = 1`, `FullBehavior = Wait`, `ExpireAfter` / `ExpireAction`, `Availability`, `StartAtUtc` / `EndBeforeUtc`, `Description`, `Environments`).
 - Code-registered schedules merge with `[Schedule]` attributes before catalog validation and obey every rule identically: schedule names must be unique per job across both sources, the target job's input must be zero-input, none-format, or default-constructible (source-generated with zero reflection and full Native AOT support), and omitting a previously registered schedule on a later deploy marks it `Orphaned` until re-added.
 
@@ -125,10 +126,9 @@ waits for capacity and is woken by the settlement. One firing can carry several
 Historical executions are visible in the event timeline (`schedule.admitted`, `schedule.skipped`);
 Acta does not pre-materialize a queue of future occurrences.
 
-Every firing writes its events, work or no work: a permanent job firing every 5 seconds writes `schedule.admitted`
-and its execution's event each time, some 35,000 rows a day kept for `JobsOptions.Retention` (90 days by default). A
-sub-minute schedule usually wants `[Job(EventRecording = EventRecording.Failures)]`, which keeps the failures and
-drops the routine rows; a screen that needs a rare event reads it by code, `ListEventsQuery(EventCode: ...)`, rather
+Every firing writes its events, work or no work: a job firing every 5 seconds writes `schedule.admitted`
+and its execution's event each time, some 35,000 rows a day kept for `JobsOptions.Retention` (90 days by default), and a `PerOccurrence` job creates a new job row per firing as well. A
+sub-minute schedule usually wants `[Job(EventRecording = EventRecording.Failures, JobRetention = "1d")]`, which keeps failures, drops routine events, and bounds per-occurrence row growth; a screen that needs a rare event reads it by code, `ListEventsQuery(EventCode: ...)`, rather
 than from the newest page. Acta keeps no read of a permanent job's firings; to show them, write a row of your own in
 the firing's first step, keyed by `ctx.FiringId`.
 
@@ -137,28 +137,28 @@ the firing's first step, keyed by `ctx.FiringId`.
 `[Job(ScheduledDelivery = ...)]` says how a definition's schedules deliver its work, and it is immutable
 once deployed: a changed mode fails the deploy, so a new mode takes a new job name.
 
-- `Permanent` (the default): one permanent job per definition. Due schedules coalesce into one firing of
-  it, the handler keeps its durable state across firings, and the permanent job's capacity is one outstanding
-  firing.
-- `PerOccurrence`: each admitted occurrence is a fresh root job of kind `occurrence` with the definition's default
+- `PerOccurrence` (the default): each admitted occurrence is a fresh root job of kind `occurrence` with the definition's default
   input (serialized at the deploy and stored on the definition, so any host admits it), the schedule as
   its provenance (`jobs.schedule_id`), its own steps, children, retries, and retention, and an idempotency
   key of the schedule and the nominal instant, so an occurrence is never admitted twice. Three schedules
   due at one instant make three roots.
+- `Permanent`: one permanent job per definition. Due schedules coalesce into one firing of
+  it, the handler keeps its durable state across firings, and the permanent job's capacity is one outstanding
+  firing.
 
 | Mode | What a firing runs | Best for |
 | --- | --- | --- |
-| `Permanent` (the default) | The one permanent job, `Idle` between firings; its steps, variables, and progress persist across firings, and the handler may reset them as its final action | Synchronization, reconciliation, incremental controllers, repeated maintenance |
-| `PerOccurrence` | A fresh root per occurrence (kind `occurrence`), with its own state, retries, result, and retention | Work where each period or event is distinct: a billing run, an import, a notification |
+| `PerOccurrence` (the default) | A fresh root per occurrence (kind `occurrence`), with its own state, retries, result, and retention | Work where each period or event is distinct: a billing run, an import, a notification |
+| `Permanent` | The one permanent job, `Idle` between firings; its steps, variables, and progress persist across firings, and the handler may reset them as its final action | Synchronization, reconciliation, incremental controllers, repeated maintenance |
 
 ```csharp
-[Job("sync-orders", EventRecording = EventRecording.Failures)]                // Permanent: one job, fired again and again
-[Schedule("every-5s", "PT5S")]
-public Task Sync(JobContext ctx, CancellationToken ct) => ...;
-
-[Job("import-files", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]    // a fresh root per occurrence
+[Job("import-files")]                                                        // PerOccurrence (default): a fresh root per occurrence
 [Schedule("hourly", "PT1H", MaxOutstanding = 1)]
 public Task Import(ImportFiles input, JobContext ctx, CancellationToken ct) => ...;
+
+[Job("sync-orders", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Failures)]
+[Schedule("every-5s", "PT5S")]
+public Task Sync(JobContext ctx, CancellationToken ct) => ...;
 ```
 
 Both modes run through the same admission and execution engine, and a definition without schedules is
@@ -176,7 +176,7 @@ A restart of a finished root takes the charge again and is Rejected when the sch
 a root that lands `Failed` is a firing that failed for good under `FiringFailurePolicy`. At the limit,
 `Wait` leaves the occurrence undecided and parks the schedule until a settlement wakes it, when the
 misfire policy decides the backlog; `Skip` passes over the occurrence with the audited reason `capacity`
-(`schedule.skipped`) and advances. A `Permanent` definition's schedules allow exactly 1 (`ACTA0125`).
+(`schedule.skipped`) and advances. An opt-in `Permanent` definition's schedules allow only 1 (`ACTA0125`).
 
 A per-occurrence schedule's decisions that make no root, a skip or an ended pause, are audited against the
 definition; an admission or a manual trigger is audited against the root. The
@@ -299,7 +299,7 @@ The step runs again as it is: a file nobody changed saves nothing, and its versi
 | `union` | Either | `of`: inline definitions of the calendar's role |
 
 - The `settlement-days` family above could be `{"kind":"business-day","select":"last","period":"month","time":"16:00"}`: the last weekday of each month at 16:00 in the schedule's zone.
-- `timeZone`, on the kinds that read local times, is `"schedule"` (or left out, for the schedule's zone), `"UTC"`, or an IANA zone id such as `Europe/Ljubljana` that the host knows (Windows ids and `"localtime"` are refused; `[Schedule]`'s `TimeZoneId` keeps its own resolution rules). A kind that combines other definitions takes none, since each operand names its own.
+- `timeZone`, on the kinds that read local times, is `"schedule"` (or left out, for the schedule's zone), `"UTC"`, or an IANA zone id such as `Europe/Ljubljana` that the host knows (Windows ids and `"localtime"` are refused; `[Schedule]`'s `TimeZoneId` enforces the same IANA-or-UTC rule). A kind that combines other definitions takes none, since each operand names its own.
 - A local time in a DST gap resolves to the instant time resumes; an ambiguous one to its earlier instant.
 - A rule the kinds cannot express is a cron, an interval, or a list of `explicit-instants` that a job or a deploy step generates and publishes.
 - The format is calendar definition version 1, and its meaning is fixed for every 1.x release: a definition a 1.0 build takes hashes to the same bytes and computes the same calendar in each later one. The language grows only by new kinds and new optional members; every v1 object is closed and a build that does not know a member refuses it by path, never reads it as something else. A later breaking format version requires an explicit new root member; `"$schema"` is an editor aid only and is never a version switch.

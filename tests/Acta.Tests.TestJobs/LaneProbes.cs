@@ -83,7 +83,7 @@ public static class LaneProbes
         var child = await ctx.EnqueueChildAsync("child", new LaneStep(input.ChildLane, input.Label + "-child"), options =>
             options.Lane(input.ChildLane)
         );
-        await ctx.WaitChildAsync(child);
+        _ = await ctx.WaitChildAsync(child);
     }
 
     private static async Task RecordAsync(string jobNamespace, string lane, string label, CancellationToken ct)

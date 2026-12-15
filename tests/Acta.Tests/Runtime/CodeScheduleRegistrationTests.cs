@@ -105,8 +105,11 @@ public sealed class CodeScheduleRegistrationTests
             Assert.Equal(600, perOcc.ExpireAfterSeconds);
             Assert.Equal(ScheduleExpireAction.Continue, perOcc.ExpireAction);
 
-            // Both [Schedule] attribute and AddSchedule coexist on code-schedule-mixed.
-            Assert.NotNull(await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-mixed", "from-attr"), ct));
+            // Both [Schedule] attribute and AddSchedule coexist on code-schedule-mixed (which omits ScheduledDelivery and defaults to PerOccurrence).
+            var mixedFromAttr = await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-mixed", "from-attr"), ct);
+            Assert.NotNull(mixedFromAttr);
+            Assert.Equal(ScheduledDelivery.PerOccurrence, mixedFromAttr.ScheduledDelivery);
+            Assert.Equal(ScheduledDelivery.Permanent, dtoSchedule.ScheduledDelivery);
             Assert.NotNull(await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-mixed", "from-code"), ct));
             Assert.NotNull(await host.Jobs.Schedules.GetAsync(new ScheduleLookup(Ns, "code-schedule-marker", "hourly-marker"), ct));
 

@@ -221,6 +221,46 @@ public sealed class WorkerCatalogValidationTests
         Assert.Contains("outside ASCII", ex.Message);
     }
 
+    [Theory]
+    [InlineData("Central European Standard Time")]
+    [InlineData("Eastern Standard Time")]
+    [InlineData("localtime")]
+    [InlineData("GMT")]
+    [InlineData("../etc/passwd")]
+    public void A_non_iana_time_zone_id_fails_startup_on_cron_and_interval(string timeZoneId)
+    {
+        var cron = Hourly("year-end", "cron-push") with { TimeZoneId = timeZoneId };
+        var interval = Hourly("year-end", "interval-push") with
+        {
+            ExpressionKind = ScheduleExpressionKind.Interval,
+            Expression = "PT5M",
+            TimeZoneId = timeZoneId,
+        };
+
+        var cronEx = Assert.Throws<InvalidOperationException>(() =>
+            CatalogRegistrar.ValidateScheduleTimeZones([Descriptor("year-end", typeof(HandlerA)) with { Schedules = [cron] }])
+        );
+        var intervalEx = Assert.Throws<InvalidOperationException>(() =>
+            CatalogRegistrar.ValidateScheduleTimeZones([Descriptor("year-end", typeof(HandlerA)) with { Schedules = [interval] }])
+        );
+
+        Assert.Contains("IANA", cronEx.Message);
+        Assert.Contains("IANA", intervalEx.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    [InlineData("UTC")]
+    [InlineData("Europe/Ljubljana")]
+    [InlineData("America/New_York")]
+    [InlineData("Etc/GMT+5")]
+    public void A_blank_utc_or_iana_time_zone_id_passes_startup(string? timeZoneId)
+    {
+        var schedule = Hourly("year-end", "push") with { TimeZoneId = timeZoneId };
+        CatalogRegistrar.ValidateScheduleTimeZones([Descriptor("year-end", typeof(HandlerA)) with { Schedules = [schedule] }]);
+    }
+
     [Fact]
     public void A_hand_built_schedule_bound_that_is_not_utc_fails_startup()
     {

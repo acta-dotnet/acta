@@ -14,7 +14,7 @@ public enum ScheduledDelivery : byte
     Unspecified = 0,
 
     /// <summary>One permanent job that the definition's schedules fire again and again.</summary>
-    [Code("permanent", "Default. The definition's schedules fire one permanent job again and again.")]
+    [Code("permanent", "The definition's schedules fire one permanent job again and again.")]
     Permanent = 10,
 
     /// <summary>
@@ -23,7 +23,7 @@ public enum ScheduledDelivery : byte
     /// </summary>
     [Code(
         "per-occurrence",
-        "Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention."
+        "Default. Each admitted occurrence enqueues a fresh root job of kind occurrence, with its own state, retries, and retention."
     )]
     PerOccurrence = 20,
 }

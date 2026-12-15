@@ -100,7 +100,7 @@ public static class JobStepKeyProbes
 
     // A permanent job's per-period charge: the first body throws, which fails the firing with one attempt, and a later
     // firing finds the step started and runs it again.
-    [Job("job-step-key-period", MaxAttempts = 1)]
+    [Job("job-step-key-period", MaxAttempts = 1, ScheduledDelivery = ScheduledDelivery.Permanent)]
     [Schedule("daily", "0 0 * * *")]
     public static Task StepKeyPeriod(JobContext ctx, CancellationToken ct) => ctx.RunStepAsync(PeriodStep, async step =>
         {
@@ -111,7 +111,7 @@ public static class JobStepKeyProbes
         });
 
     // A permanent job that charges and resets its state as its last action, so each firing starts the step afresh.
-    [Job("job-step-key-reset")]
+    [Job("job-step-key-reset", ScheduledDelivery = ScheduledDelivery.Permanent)]
     [Schedule("daily", "0 0 * * *")]
     public static async Task StepKeyReset(JobContext ctx, CancellationToken ct)
     {

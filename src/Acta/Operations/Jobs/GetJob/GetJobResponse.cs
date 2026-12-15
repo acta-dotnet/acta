@@ -15,7 +15,7 @@ public sealed class GetJobResponse
     /// <summary>The job's ref; on a named ledger, its address.</summary>
     public JobRef JobRef { get; init; }
 
-    /// <summary>Whether the job is an ordinary job or a scheduled definition's permanent job.</summary>
+    /// <summary>Whether the job is an ordinary job, a scheduled occurrence root, or a permanent job.</summary>
     public JobKind Kind { get; init; }
 
     /// <summary>The namespace of the job's definition.</summary>

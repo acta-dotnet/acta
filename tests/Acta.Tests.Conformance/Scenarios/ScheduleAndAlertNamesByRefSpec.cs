@@ -17,15 +17,7 @@ public sealed class ScheduleAndAlertNamesManifest : IJobManifest
     public static JobDescriptorManifest Descriptors { get; } =
         new(
             "default",
-            [
-                PerOccurrenceManifest.Descriptor(
-                    JobName,
-                    2,
-                    ScheduleFullBehavior.Wait,
-                    fails: true,
-                    alertProfile: AlertProfile.OnFailure
-                ),
-            ]
+            [PerOccurrenceManifest.Descriptor(JobName, 2, ScheduleFullBehavior.Wait, fails: true, alertProfile: AlertProfile.OnFailure)]
         );
 }
 

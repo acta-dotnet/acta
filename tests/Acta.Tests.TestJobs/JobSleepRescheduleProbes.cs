@@ -59,24 +59,27 @@ public static class JobSleepRescheduleProbes
         // locals, since the build itself refuses such a constant (ACTA0152).
         string badName = "Bad Name",
             reservedName = "sys.reserved";
-        var invalid = await Rejects<ActaException>(() => ctx.SleepAsync(badName, TimeSpan.FromMinutes(1)));
-        var reserved = await Rejects<ActaException>(() => ctx.SleepAsync(reservedName, TimeSpan.FromMinutes(1)));
+        var invalid = false;
+        try
+        {
+            await ctx.SleepAsync(badName, TimeSpan.FromMinutes(1));
+        }
+        catch (ActaException ex) when (ex is not JobControlException)
+        {
+            invalid = true;
+        }
+
+        var reserved = false;
+        try
+        {
+            await ctx.SleepAsync(reservedName, TimeSpan.FromMinutes(1));
+        }
+        catch (ActaException ex) when (ex is not JobControlException)
+        {
+            reserved = true;
+        }
         // A remaining time computed against a passed deadline is negative, and the sleep it bounds is over.
         await ctx.SleepAsync("neg", TimeSpan.FromSeconds(-1));
         return new SleepValidationResult(invalid, reserved, NegativeDelayReturned: true);
-    }
-
-    private static async Task<bool> Rejects<TException>(Func<Task> action)
-        where TException : Exception
-    {
-        try
-        {
-            await action();
-            return false;
-        }
-        catch (TException)
-        {
-            return true;
-        }
     }
 }

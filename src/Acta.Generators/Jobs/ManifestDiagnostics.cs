@@ -429,7 +429,7 @@ internal static class ManifestDiagnostics
     public static DiagnosticRecord LanedSchedule(DiscoveredJob job) =>
         new(
             InvalidSchedule,
-            $"`[Job(\"{job.JobName}\")]` declares a `Lane` and a `[Schedule]`. A permanent job never finishes, so it would hold its lane forever; drop the lane, or enqueue laned work from the scheduled job.",
+            $"`[Job(\"{job.JobName}\")]` declares a `Lane` and a `[Schedule]`. Scheduled definitions cannot declare a lane; drop the lane (schedule concurrency is bounded by `MaxOutstanding` and `FullBehavior`), or enqueue laned work from the scheduled job.",
             job.Location
         );
 

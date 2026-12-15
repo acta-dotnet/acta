@@ -338,7 +338,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
         long definitionEntityId = defId;
         var audited = (
             await Db.From<EventEntity>()
-                .Where(e => e.EntityKind == EntityKind.Definition && e.EntityId == definitionEntityId)
+                .Where(e => e.EntityCode == EntityKind.Definition && e.EntityId == definitionEntityId)
                 .ToListAsync(ct)
         )
             .Where(e => e.EventCode is EventCode.SchedulePaused or EventCode.ScheduleResumed or EventCode.ScheduleTriggered)

@@ -315,7 +315,7 @@ public static class PulseJob
 {
     // Two independently moving schedule cursors on one recurring slot (an ISO interval plus a cron
     // sweep), so the dashboard always has live recurring executions to show.
-    [Job("pulse")]
+    [Job("pulse", ScheduledDelivery = ScheduledDelivery.Permanent)]
     [Schedule("pulse", "PT1M")]
     [Schedule("cron-sweep", "*/5 * * * *")]
     public static void Handle(Pulse input) { }

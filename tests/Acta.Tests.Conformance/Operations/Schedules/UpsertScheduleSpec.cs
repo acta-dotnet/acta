@@ -470,17 +470,7 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
                     0,
                     ReadOnlyMemory<byte>.Empty,
                     ScheduledDelivery.PerOccurrence,
-                    [
-                        new SlotSchedule(
-                            "declared-one",
-                            "*/5 * * * *",
-                            null,
-                            MisfireStrategy.Skip,
-                            ScheduleExpressionKind.Cron,
-                            null,
-                            cursor
-                        ),
-                    ]
+                    [new SlotSchedule("declared-one", "*/5 * * * *", null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor)]
                 ),
             ],
             ct
@@ -654,6 +644,23 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         );
         Assert.Equal(ControlAction.Applied, hugeInterval.Action);
         Assert.Null(hugeInterval.NextOccurrenceAtUtc);
+
+        // Blank TimeZoneId normalizes to UTC; valid IANA zones persist verbatim.
+        var blankTz = new ScheduleLookup(TestNamespace, jobName, "blank-tz");
+        Assert.Equal(
+            ControlAction.Applied,
+            (await Schedules.UpsertAsync(blankTz, new UpsertScheduleRequest(Expression: "0 9 * * *", TimeZoneId: "  "), ct)).Action
+        );
+        Assert.Equal("UTC", (await Schedules.GetAsync(blankTz, ct))!.TimeZoneId);
+
+        var ianaTz = new ScheduleLookup(TestNamespace, jobName, "ny-tz");
+        Assert.Equal(
+            ControlAction.Applied,
+            (
+                await Schedules.UpsertAsync(ianaTz, new UpsertScheduleRequest(Expression: "0 9 * * *", TimeZoneId: "America/New_York"), ct)
+            ).Action
+        );
+        Assert.Equal("America/New_York", (await Schedules.GetAsync(ianaTz, ct))!.TimeZoneId);
     }
 
     [Fact(
@@ -854,6 +861,16 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
                 ct
             )
         );
+        foreach (var rejectedTz in new[] { "Central European Standard Time", "Eastern Standard Time", "localtime", "GMT" })
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                Schedules.UpsertAsync(
+                    new ScheduleLookup(TestNamespace, "job", "s1"),
+                    new UpsertScheduleRequest(Expression: "0 9 * * *", TimeZoneId: rejectedTz),
+                    ct
+                )
+            );
+        }
         await Assert.ThrowsAsync<ArgumentException>(() =>
             Schedules.UpsertAsync(new ScheduleLookup(TestNamespace, "job", "s1"), new UpsertScheduleRequest(Calendar: "sys.cal"), ct)
         );

@@ -42,10 +42,7 @@ public sealed class ReclaimStuckJobsScheduleLockSpec : ActaStorageTestBase<Confo
                     InputFormatId: 0,
                     Input: ReadOnlyMemory<byte>.Empty,
                     ScheduledDelivery: ScheduledDelivery.PerOccurrence,
-                    Schedules:
-                    [
-                        new SlotSchedule("only", Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor),
-                    ]
+                    Schedules: [new SlotSchedule("only", Cron5, null, MisfireStrategy.Skip, ScheduleExpressionKind.Cron, null, cursor)]
                 ),
             ],
             ct

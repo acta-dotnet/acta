@@ -151,13 +151,30 @@ public static class JobVariableProbes
     [Job("job-variable-validation")]
     public static async Task<VariableValidationResult> Validation(JobContext ctx, CancellationToken ct)
     {
-        var invalidNames = new[] { "", "cursor_id", ".cursor", "cursor.", "cursor..id", new string('a', 129) };
+        var invalidNames = new[]
+        {
+            "",
+            "_cursor",
+            "cursor_",
+            "-cursor",
+            "cursor-",
+            ".cursor",
+            "cursor.",
+            "cursor..id",
+            new string('a', 129),
+        };
 
         var invalidNamesRejected = true;
         foreach (var name in invalidNames)
         {
             // A name a handler records that breaks the rule is an ActaException, which fails the job at once.
             invalidNamesRejected &= await ThrowsAsync<ActaException>(() => ctx.ExistsVariableAsync(name));
+        }
+
+        // Relaxed data-name reads (digit-leading segments and interior underscores) pass validation without throwing.
+        foreach (var validName in new[] { "cursor_id", "charge.1042", "1042", "item.0", "audit.job_019a4f", "customer_42" })
+        {
+            invalidNamesRejected &= !await ctx.ExistsVariableAsync(validName);
         }
 
         // A local, since the build itself refuses a reserved constant (ACTA0152).

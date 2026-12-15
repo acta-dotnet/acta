@@ -36,7 +36,7 @@ public static class CodeScheduleProbes
     public static readonly ConcurrentQueue<int> SeenBatchSizes = new();
     public static readonly ConcurrentQueue<string> SeenTags = new();
 
-    [Job("code-schedule-dto")]
+    [Job("code-schedule-dto", ScheduledDelivery = ScheduledDelivery.Permanent)]
     public static Task RunDto(CodeScheduleDefaultDto input, CancellationToken ct)
     {
         SeenBatchSizes.Enqueue(input.BatchSize);
@@ -69,6 +69,6 @@ public static class CodeScheduleProbes
     [Job("code-schedule-tenant", TenantRequirement = TenantRequirement.Required)]
     public static Task RunTenant(CancellationToken ct) => Task.CompletedTask;
 
-    [Job("code-schedule-deadline", Deadline = "30m")]
+    [Job("code-schedule-deadline", Deadline = "30m", ScheduledDelivery = ScheduledDelivery.Permanent)]
     public static Task RunDeadline(CancellationToken ct) => Task.CompletedTask;
 }

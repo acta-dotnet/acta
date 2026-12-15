@@ -486,19 +486,20 @@ until the job ends or the wait times out; a handler's wait parks the job and hol
 
 ## Recurring work
 
-`[Schedule("every-5s", "PT5S")]` on a `[Job]` makes a permanent job: one durable job the schedule
-fires again and again. A schedule faster than once a minute makes the build warn (ACTA0108) until the
-job states `EventRecording`, for example `EventRecording = EventRecording.Failures`. The job sits `Idle` between firings and holds no thread; the admission
-engine makes it `Ready` when a schedule is due, a worker claims it like any job, and the handler
-returns when its bounded work is done. Never loop forever inside the handler and never poll from it:
-a firing that finds nothing to do returns, and the next firing comes on schedule. Acta's progress is
-the schedule cursor (`next_occurrence_at_utc`); the handler's progress, such as a synchronization
-watermark, is a durable variable on the job (`ctx.GetVariableOrDefaultAsync` at the top of every
-execution, `ctx.SetVariableAsync` after the work it covers), carried across firings, retries, and
-workers, so a recovered firing continues where the lost one stopped. Write the work first and the
-variable after it, and make the work an upsert: an attempt that dies between the two replays one
-batch. A definition whose occurrences are each their own job, with
-their own retries, result, and retention, declares `ScheduledDelivery = ScheduledDelivery.PerOccurrence`.
+`[Schedule("hourly", "0 * * * *")]` on a `[Job]` defaults to `ScheduledDelivery.PerOccurrence`: each admitted
+occurrence becomes a fresh root job of its own with the definition's default input, its own steps, children,
+retries, and retention. Declare `ScheduledDelivery = ScheduledDelivery.Permanent` when a recurring job should
+instead use one permanent job slot fired again and again, keeping its durable state across firings (`Idle`
+between firings, holding no thread). A schedule faster than once a minute makes the build warn (`ACTA0108`)
+until the job states `EventRecording` (and `JobRetention` as well under the default `PerOccurrence` delivery),
+for example `EventRecording = EventRecording.Failures, JobRetention = "1d"`. The admission engine makes work
+`Ready` when a schedule is due, a worker claims it like any job, and the handler returns when its bounded work
+is done. Never loop forever inside the handler and never poll from it: a firing that finds nothing to do
+returns, and the next firing comes on schedule. On a `Permanent` job, Acta's progress is the schedule cursor
+(`next_occurrence_at_utc`) while the handler's progress, such as a synchronization watermark, is a durable
+variable on the job (`ctx.GetVariableOrDefaultAsync` at the top of every execution, `ctx.SetVariableAsync`
+after the work it covers), carried across firings, retries, and workers; write the work first and the variable
+after it, and make the work an upsert so an attempt that dies between the two replays one batch.
 A finite schedule declares `StartAtUtc` and `EndBeforeUtc` (UTC with a `Z`): its occurrences fall in
 [start, end) and it reads `exhausted` past the end. When cadences, time zones, or feature flags come from
 `IConfiguration`, register them at startup inside `AddWorker<TManifest>(w => ...)` via `w.AddSchedule(jobName, scheduleName, expression, o => ...)` / `w.AddCalendarSchedule(...)` (or the `<TInput>` overloads) using `ScheduleOptions`; code schedules merge with `[Schedule]` attributes, obey the same rules, and orphan cleanly when omitted on a later deploy. When schedules are data-driven at runtime (such as per-tenant cadences with per-schedule inputs on `PerOccurrence` definitions), create, update, and hard-delete them via `jobs.Schedules.UpsertAsync` / `UpsertAsync<TInput>` / `UpsertCalendarAsync<TInput>` / `RemoveAsync`, HTTP `PUT`/`DELETE /v1/schedules/{jobNamespace}/{jobName}/{scheduleName}`, or CLI `jobs schedule upsert|remove`; dynamic schedules are tagged `ScheduleOrigin.Dynamic`, never modified or orphaned by deploys, and pause admission automatically while their bound tenant is suspended. The runnable proof, with a killed worker, is
@@ -668,7 +669,7 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   fresh, since a child's name is unique only within its parent.
 - Tags are for finding jobs, not for carrying data: input is typed and versioned, tags are
   searchable labels.
-- A permanent job keeps its step results, variables and signals from one fire to the next: a step
+- A permanent job (declared with `ScheduledDelivery = ScheduledDelivery.Permanent`) keeps its step results, variables and signals from one fire to the next: a step
   that succeeded on Monday returns Monday's result on Tuesday, and Monday's signal answers Tuesday's
   wait. Put the period in the step or signal name (`$"invoice.{period}"`), or call `ctx.ResetStateAsync` as the handler's last action so the next fire
   starts clean. Never at the top: a reset there also runs on every retry and replay of the same fire,
@@ -677,8 +678,8 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   good never reaches its reset and leaves its steps to the next one, so name a fire's steps by the fire:
   `$"plan.{ctx.FiringId:N}"`.
 - Children a permanent job starts stay until it has finished and is due, which an Idle one never is, since
-  retention deletes a child only once its parent has finished and is due. For per-occurrence fan-out, declare the definition
-  `ScheduledDelivery = ScheduledDelivery.PerOccurrence`: each occurrence is then a root job of its
+  retention deletes a child only once its parent has finished and is due. For per-occurrence fan-out, use the default
+  `PerOccurrence` delivery: each occurrence is then a root job of its
   own, and the children it starts drain with it.
 
 ## Watch a job

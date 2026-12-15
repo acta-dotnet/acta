@@ -23,7 +23,7 @@ internal static class JobPolicyReader
     internal const string DefaultEventRecordingName = "Audit";
     internal const string DefaultAlertProfileName = "OnFailure";
     internal const string DefaultFiringFailurePolicyName = "Continue";
-    internal const string DefaultScheduledDeliveryName = "Permanent";
+    internal const string DefaultScheduledDeliveryName = "PerOccurrence";
 
     internal static PolicyDraft ReadAttributePolicy(AttributeData attr, List<DiagnosticRecord> diagnostics, Location location)
     {
@@ -306,7 +306,7 @@ internal static class JobPolicyReader
                             ManifestDiagnostics.InvalidPolicyValue(
                                 named.Key,
                                 $"\"{ln}\"",
-                                "Lanes are names: dotted kebab-case (`[a-z][a-z0-9-]*` segments joined by '.'), at most 128 chars after trimming and lowercasing, and not the reserved `sys` or under `sys.`.",
+                                "Lanes are names: `[a-z0-9][a-z0-9_-]*` segments without trailing `-` or `_` joined by `.`, at most 128 chars after trimming and lowercasing, and not the reserved `sys` or under `sys.`.",
                                 location
                             )
                         );
