@@ -140,9 +140,9 @@ public sealed class ServerTuningTests
         var singleWorker = Protocol.Plan("quick", ["yugabyte"], 1729, ["drain-one-worker"]);
         Assert.Equal((1024, 500), ServerTuning.YugabyteSettings(singleWorker, "yugabyte"));
         var check = Protocol.Plan("check", ["yugabyte"], 1729);
-        Assert.Equal((1024, 744), ServerTuning.YugabyteSettings(check, "yugabyte"));
+        Assert.Equal((1024, 1744), ServerTuning.YugabyteSettings(check, "yugabyte"));
         var release = Protocol.Plan("release", ["yugabyte"], 1729);
-        Assert.Equal((1024, 944), ServerTuning.YugabyteSettings(release, "yugabyte"));
+        Assert.Equal((1024, 1744), ServerTuning.YugabyteSettings(release, "yugabyte"));
         Assert.Equal("pg", Protocol.Dialect("cockroach"));
         Assert.Equal("pg", Protocol.Dialect("yugabyte"));
         Assert.Equal("pg", Protocol.Dialect("cockroach-cluster"));
@@ -156,7 +156,7 @@ public sealed class ServerTuningTests
         var clusterQuick = Protocol.Plan("quick", ["yugabyte-cluster"], 1729);
         Assert.Equal((1024, 544), ServerTuning.YugabyteSettings(clusterQuick, "yugabyte-cluster"));
         var clusterCheck = Protocol.Plan("check", ["yugabyte-cluster"], 1729);
-        Assert.Equal((1024, 744), ServerTuning.YugabyteSettings(clusterCheck, "yugabyte-cluster"));
+        Assert.Equal((1024, 1744), ServerTuning.YugabyteSettings(clusterCheck, "yugabyte-cluster"));
         Assert.Equal(10922, ServerTuning.ClusterNodeMemoryCapMb(quick, 32768, 3));
         Assert.Throws<ServerSetupException>(() => ServerTuning.ClusterNodeMemoryCapMb(quick, 6000, 3));
         Assert.Throws<ArgumentOutOfRangeException>(() => ServerTuning.ClusterNodeMemoryCapMb(quick, 32768, 0));

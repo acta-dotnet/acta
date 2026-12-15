@@ -30,9 +30,9 @@ internal sealed class WorkerClaimer(
     );
     private readonly ActaLog.NonThrowingLogger _log = new(log);
 
-    // The executors in use: a claim takes up to this many rows, less the ones in flight. A worker given its number
-    // stays at it; one left at the default starts below its most, and AdjustExecutors moves it between the two.
-    private int _executors = options.InitialConcurrentExecutors;
+    // The executors in use: a claim takes up to this many rows, less the ones in flight. A worker starts at its
+    // effective minimum and AdjustExecutors moves it between that floor and MaxConcurrentExecutors.
+    private int _executors = options.EffectiveMinConcurrentExecutors;
 
     // Permits to swallow as they come back, after the executors in use went down.
     private int _surplusPermits;
@@ -261,11 +261,14 @@ internal sealed class WorkerClaimer(
                 if (result is { Jobs.Count: 0 })
                 {
                     metrics?.RecordClaim(ns, "nothing-claimed");
-                    if (_executors > options.InitialConcurrentExecutors && registry.Count() * 2 < options.InitialConcurrentExecutors)
+                    if (
+                        _executors > options.EffectiveMinConcurrentExecutors
+                        && registry.Count() * 2 < options.EffectiveMinConcurrentExecutors
+                    )
                     {
                         // The rush that raised the executors is over; a doubling still waiting for its verdict gets none.
                         _doubledFrom = 0;
-                        SetExecutors(options.InitialConcurrentExecutors, LogLevel.Debug, "the worker ran out of work");
+                        SetExecutors(options.EffectiveMinConcurrentExecutors, LogLevel.Debug, "the worker ran out of work");
                     }
                     // A claim from a watermark sought no band below its band and no row due before its instant, and
                     // the horizon reads every band from its head: a horizon already due shows a row that claim did not

@@ -185,11 +185,16 @@ public static class ScenarioRunner
                     $"Scenario {scenario.Id} writes load for {provider} without workers and namespaces for it."
                 );
             }
-            if (scenario.Runner == "mass-orphan" && !MassOrphanCase.Fits(scenario.Jobs[provider], workers, scenario.Executors))
+            if (scenario.Runner == "mass-orphan" && scenario.Executors is not null)
             {
+                throw new InvalidOperationException($"Scenario {scenario.Id} runs on product defaults and must not set executors.");
+            }
+            if (scenario.Runner == "mass-orphan" && !MassOrphanCase.Fits(scenario.Jobs[provider], workers))
+            {
+                var perWorker = MassOrphanCase.StartingExecutors(MassOrphanCase.FullDefaultPoolCpus);
                 throw new InvalidOperationException(
                     $"Scenario {scenario.Id} writes {scenario.Jobs[provider]} jobs for {provider}: more than {MassOrphanCase.MinimumJobs} "
-                        + $"are owed, and {workers} workers of {scenario.Executors} executors must hold them all at once."
+                        + $"are owed, and {workers} workers of {perWorker} starting executors must hold them all at once."
                 );
             }
             if (

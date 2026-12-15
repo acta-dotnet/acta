@@ -17,16 +17,22 @@ internal static class MassOrphanCase
 
     /// <summary>
     /// The heartbeat these workers run, a second longer than <see cref="OwnedWorker.FaultHeartbeatSeconds"/>: each beat renews
-    /// the leases of hundreds of running attempts, and a beat that outlasts the lease would orphan live ones before the kill.
+    /// the leases of up to 64 running attempts, and a beat that outlasts the lease would orphan live ones before the kill.
     /// </summary>
     private const int HeartbeatSeconds = 2;
 
-    /// <summary>The most executors one worker may run, <c>JobsOptions.MaxConcurrentExecutors</c>' ceiling.</summary>
-    private const int ExecutorCeiling = 1024;
+    /// <summary>The logical CPU count where the default starting pool (<c>clamp(cpus * 4, 8, 64)</c>) reaches its 64-executor cap.</summary>
+    internal const int FullDefaultPoolCpus = 16;
 
-    /// <summary>Whether <paramref name="workers"/> workers of <paramref name="executors"/> executors can hold <paramref name="jobs"/> running handlers at once.</summary>
-    public static bool Fits(int jobs, int workers, int? executors) =>
-        jobs > MinimumJobs && executors is > 0 and <= ExecutorCeiling && (long)workers * executors >= jobs;
+    /// <summary>The executors a worker starts with and holds for non-returning handlers under the default starting pool.</summary>
+    public static int StartingExecutors(int cpus) => Math.Clamp(cpus * 4, 8, 64);
+
+    /// <summary>
+    /// Whether <paramref name="workers"/> workers can hold <paramref name="jobs"/> non-returning handlers at once under the
+    /// default starting pool <c>clamp(cpus * 4, 8, 64)</c>.
+    /// </summary>
+    public static bool Fits(int jobs, int workers, int cpus = FullDefaultPoolCpus) =>
+        jobs > MinimumJobs && workers > 0 && (long)workers * StartingExecutors(cpus) >= jobs;
 
     /// <summary>
     /// Seconds a recovery may take once its workers are up: the longest a pass can wait to fall due and be taken (one
@@ -51,7 +57,17 @@ internal static class MassOrphanCase
         var state = environment.Trial(bundle.Resolve($"repro/state/{tag}"));
         var jobCount = scenario.Jobs[environment.Provider];
         var workerCount = scenario.Workers[environment.Provider];
-        var executors = scenario.Executors;
+        if (!Fits(jobCount, workerCount, Environment.ProcessorCount))
+        {
+            var perWorker = StartingExecutors(Environment.ProcessorCount);
+            return CaseResult.Incomplete(
+                scenario.Id,
+                environment.Provider,
+                "fault",
+                $"Host has {Environment.ProcessorCount} logical processors ({perWorker} starting executors per worker); "
+                    + $"{workerCount} workers hold at most {workerCount * perWorker} jobs at once and {jobCount} are owed."
+            );
+        }
         using var host = await RuntimeHost.StartAsync(state.Provider, state.ConnectionString, state.Schema, false, true, ct);
         var jobs = host.Services.GetRequiredService<IJobs>();
         var inputs = Enumerable.Range(0, jobCount).Select(i => new WorkInput($"held-{i}", Boundary: "hold", Witness: true)).ToArray();
@@ -61,7 +77,7 @@ internal static class MassOrphanCase
         {
             for (var i = 0; i < workerCount; i++)
             {
-                workers.Add(OwnedWorker.Start(state, executors: executors, heartbeatSeconds: HeartbeatSeconds));
+                workers.Add(OwnedWorker.Start(state, heartbeatSeconds: HeartbeatSeconds));
             }
             await Task.WhenAll(workers.Select(w => w.ReadyAsync(ct)));
             var settings = workers[0].Settings!;
@@ -167,7 +183,7 @@ internal static class MassOrphanCase
             List<OwnedWorker> survivors = [];
             for (var i = 0; i < workerCount; i++)
             {
-                survivors.Add(OwnedWorker.Start(state, executors: executors, heartbeatSeconds: HeartbeatSeconds));
+                survivors.Add(OwnedWorker.Start(state, heartbeatSeconds: HeartbeatSeconds));
             }
             workers.AddRange(survivors);
             await Task.WhenAll(survivors.Select(w => w.ReadyAsync(ct)));

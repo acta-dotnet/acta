@@ -14,7 +14,12 @@ public sealed class MassOrphanTests
         foreach (var provider in Protocol.AllProviders)
         {
             Assert.Null(ScenarioRunner.Unwritten(scenario, provider));
-            Assert.True(MassOrphanCase.Fits(scenario.Jobs[provider], scenario.Workers[provider], scenario.Executors), provider);
+            Assert.Null(scenario.Executors);
+            Assert.Equal(1024, scenario.Jobs[provider]);
+            Assert.Equal(16, scenario.Workers[provider]);
+            Assert.True(MassOrphanCase.Fits(scenario.Jobs[provider], scenario.Workers[provider], cpus: 16), provider);
+            Assert.False(MassOrphanCase.Fits(scenario.Jobs[provider], scenario.Workers[provider], cpus: 15), provider);
+            Assert.False(MassOrphanCase.Fits(scenario.Jobs[provider], scenario.Workers[provider], cpus: 4), provider);
         }
     }
 
@@ -26,9 +31,10 @@ public sealed class MassOrphanTests
         Assert.Throws<InvalidOperationException>(() =>
             ScenarioRunner.Validate(scenario with { Jobs = new Dictionary<string, int> { ["pg"] = 1000 } })
         );
-        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(scenario with { Executors = 400 }));
-        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(scenario with { Executors = null }));
-        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(scenario with { Executors = 2000 }));
+        Assert.Throws<InvalidOperationException>(() =>
+            ScenarioRunner.Validate(scenario with { Workers = new Dictionary<string, int> { ["pg"] = 15 } })
+        );
+        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(scenario with { Executors = 40 }));
     }
 
     [Fact]

@@ -20,26 +20,20 @@ public sealed class JobsOptions
 
     /// <summary>
     /// The most handlers one worker runs at once. Each <c>AddWorker(...)</c> in a process is its own worker with this
-    /// many executors, so a process running two workers runs up to twice as many. A worker given a number runs that
-    /// many from its start. Left unset, the most is <c>clamp(ProcessorCount * 16, 32, 256)</c> and the worker starts
-    /// with <c>clamp(ProcessorCount * 4, 8, 64)</c>: it doubles its executors while every claim comes back full and
-    /// the doubling finishes a fifth more handlers a second, and returns to the start when it runs out of work.
+    /// many executors, so a process running two workers runs up to twice as many. Default
+    /// <c>clamp(ProcessorCount * 16, 32, 256)</c>. Set both <see cref="MinConcurrentExecutors"/> and this property to
+    /// the same value for fixed concurrency.
     /// </summary>
-    public int MaxConcurrentExecutors
-    {
-        get;
-        set
-        {
-            field = value;
-            InitialConcurrentExecutors = value;
-        }
-    } = Math.Clamp(Environment.ProcessorCount * 16, 32, 256);
+    public int MaxConcurrentExecutors { get; set; } = Math.Clamp(Environment.ProcessorCount * 16, 32, 256);
 
     /// <summary>
-    /// The executors a worker starts with. Setting <see cref="MaxConcurrentExecutors"/> sets this too, which is how a
-    /// worker given a number keeps it; a test that wants the two apart sets this one second.
+    /// The fewest handlers one worker runs at once, and the executor count it starts with before full claims scale it
+    /// toward <see cref="MaxConcurrentExecutors"/>. Default <c>clamp(ProcessorCount * 4, 8, 64)</c>. Always capped at
+    /// <see cref="MaxConcurrentExecutors"/> when higher.
     /// </summary>
-    internal int InitialConcurrentExecutors { get; set; } = Math.Clamp(Environment.ProcessorCount * 4, 8, 64);
+    public int MinConcurrentExecutors { get; set; } = Math.Clamp(Environment.ProcessorCount * 4, 8, 64);
+
+    internal int EffectiveMinConcurrentExecutors => Math.Min(MinConcurrentExecutors, MaxConcurrentExecutors);
 
     private string? _environmentName = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
         ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")

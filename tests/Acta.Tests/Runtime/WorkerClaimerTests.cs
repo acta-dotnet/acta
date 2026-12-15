@@ -531,7 +531,7 @@ public sealed class WorkerClaimerTests
         new(
             JobId: jobId,
             JobRef: JobRef.New(),
-            JobKind: JobKind.Ordinary,
+            JobKindCode: JobKind.Ordinary,
             DefinitionId: 1,
             ParentJobId: null,
             TenantId: null,
@@ -539,7 +539,7 @@ public sealed class WorkerClaimerTests
             ConcurrencyKey: null,
             InputFormatId: 0,
             Input: null,
-            EventRecording: EventRecording.Audit,
+            EventRecordingCode: EventRecording.Audit,
             LaneId: null,
             JobPriorityCode: priority,
             NextRunAtUtc: DateTime.UtcNow,
@@ -750,10 +750,10 @@ public sealed class WorkerClaimerTests
     }
 
     [Fact]
-    public void A_worker_given_its_number_keeps_it()
+    public void A_worker_given_fixed_min_and_max_keeps_its_number()
     {
         var log = new RecordingLogger();
-        var (claimer, registry) = Claimer(Idle(), log, TimeSpan.FromMinutes(10), executors: 4);
+        var (claimer, registry) = Claimer(Idle(), log, TimeSpan.FromMinutes(10), executors: 4, initialExecutors: 4);
         var now = Stopwatch.GetTimestamp();
 
         EndWindow(claimer, registry, ref now, finished: 10);
@@ -762,6 +762,18 @@ public sealed class WorkerClaimerTests
         Assert.Equal(4, claimer.Executors);
         Assert.Equal(4, registry.Permits.CurrentCount);
         Assert.Empty(log.Entries);
+    }
+
+    [Fact]
+    public void Lowering_only_MaxConcurrentExecutors_clamps_effective_minimum_to_ceiling()
+    {
+        var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, new("default", []), []));
+        var options = new JobsOptions { MaxConcurrentExecutors = 4 };
+        var registry = new InFlightJobRegistry(options);
+        var claimer = new WorkerClaimer(Idle().Execution(), options, context, registry, new IdleWakeup(), new RecordingLogger());
+
+        Assert.Equal(4, claimer.Executors);
+        Assert.Equal(4, registry.Permits.CurrentCount);
     }
 
     [Fact]
@@ -1001,6 +1013,7 @@ public sealed class WorkerClaimerTests
         var options = new JobsOptions
         {
             MaxConcurrentExecutors = executors,
+            MinConcurrentExecutors = initialExecutors ?? executors,
             Advanced =
             {
                 SafetyPollInterval = safetyPoll,
@@ -1009,10 +1022,6 @@ public sealed class WorkerClaimerTests
                 MinFailedPollBackoff = TimeSpan.Zero,
             },
         };
-        if (initialExecutors is { } initial)
-        {
-            options.InitialConcurrentExecutors = initial;
-        }
         var registry = new InFlightJobRegistry(options);
         return (
             new WorkerClaimer(

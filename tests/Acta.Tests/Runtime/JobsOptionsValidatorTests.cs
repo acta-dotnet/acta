@@ -285,13 +285,49 @@ public sealed class JobsOptionsValidatorTests
     }
 
     [Fact]
-    public void A_worker_given_no_number_starts_below_its_most_and_one_given_a_number_starts_at_it()
+    public void MinConcurrentExecutors_below_one_fails()
     {
-        var unset = new JobsOptions();
-        var set = new JobsOptions { MaxConcurrentExecutors = 200 };
+        var result = Validate(o => o.MinConcurrentExecutors = 0);
+        Assert.True(result.Failed);
+        Assert.Contains("MinConcurrentExecutors", result.FailureMessage);
+    }
 
-        Assert.True(unset.InitialConcurrentExecutors < unset.MaxConcurrentExecutors);
-        Assert.Equal(200, set.InitialConcurrentExecutors);
+    [Fact]
+    public void MinConcurrentExecutors_above_max_fails()
+    {
+        var result = Validate(o => o.MinConcurrentExecutors = 10_000);
+        Assert.True(result.Failed);
+        Assert.Contains("MinConcurrentExecutors", result.FailureMessage);
+    }
+
+    [Fact]
+    public void Low_MaxConcurrentExecutors_clamps_effective_min_and_validates_including_from_configuration()
+    {
+        var explicitHigher = new JobsOptions { MinConcurrentExecutors = 100, MaxConcurrentExecutors = 50 };
+        Assert.True(Validator.Validate(name: null, explicitHigher).Succeeded);
+        Assert.Equal(50, explicitHigher.EffectiveMinConcurrentExecutors);
+
+        var fromConfig = new JobsOptions();
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["MaxConcurrentExecutors"] = "4" })
+            .Build()
+            .Bind(fromConfig);
+        Assert.True(Validator.Validate(name: null, fromConfig).Succeeded);
+        Assert.Equal(4, fromConfig.EffectiveMinConcurrentExecutors);
+
+        var unset = new JobsOptions();
+        var raisedMax = new JobsOptions { MaxConcurrentExecutors = 200 };
+        var loweredMax = new JobsOptions { MaxConcurrentExecutors = 4 };
+        var fixedPool = new JobsOptions { MinConcurrentExecutors = 64, MaxConcurrentExecutors = 64 };
+
+        Assert.True(unset.MinConcurrentExecutors < unset.MaxConcurrentExecutors);
+        Assert.Equal(unset.MinConcurrentExecutors, unset.EffectiveMinConcurrentExecutors);
+        Assert.Equal(unset.MinConcurrentExecutors, raisedMax.MinConcurrentExecutors);
+        Assert.Equal(unset.MinConcurrentExecutors, raisedMax.EffectiveMinConcurrentExecutors);
+        Assert.Equal(4, loweredMax.EffectiveMinConcurrentExecutors);
+        Assert.True(Validator.Validate(name: null, loweredMax).Succeeded);
+        Assert.Equal(64, fixedPool.EffectiveMinConcurrentExecutors);
+        Assert.True(Validator.Validate(name: null, fixedPool).Succeeded);
     }
 
     [Fact]
@@ -302,6 +338,7 @@ public sealed class JobsOptionsValidatorTests
             .AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
+                    ["MinConcurrentExecutors"] = "16",
                     ["MaxConcurrentExecutors"] = "16",
                     ["Advanced:HeartbeatInterval"] = "00:00:10",
                     ["Advanced:SafetyPollInterval"] = "00:00:05",
@@ -315,7 +352,8 @@ public sealed class JobsOptionsValidatorTests
         config.Bind(options);
 
         Assert.Equal(16, options.MaxConcurrentExecutors);
-        Assert.Equal(16, options.InitialConcurrentExecutors);
+        Assert.Equal(16, options.MinConcurrentExecutors);
+        Assert.Equal(16, options.EffectiveMinConcurrentExecutors);
         Assert.Equal(TimeSpan.FromSeconds(10), options.Advanced.HeartbeatInterval);
         Assert.Equal(TimeSpan.FromSeconds(40), options.Advanced.LeaseTtl);
         Assert.Equal(TimeSpan.FromSeconds(70), options.Advanced.WorkerDeadAfter);

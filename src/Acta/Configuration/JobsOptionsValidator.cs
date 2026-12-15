@@ -69,6 +69,11 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
             options.MaxConcurrentExecutors < 1,
             "JobsOptions.MaxConcurrentExecutors must be >= 1: a worker with no executors claims nothing."
         );
+        Fail(
+            failures,
+            options.MinConcurrentExecutors < 1,
+            "JobsOptions.MinConcurrentExecutors must be >= 1: a worker with no executors claims nothing."
+        );
         Fail(failures, options.RetirePassSize < 1, "JobsOptions.RetirePassSize must be >= 1: a retire pass of no jobs cancels none.");
         Fail(
             failures,
@@ -160,6 +165,7 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
             "JobsOptions.Advanced.SafetyPollInterval must be <= 1h: it bounds discovery of work with no delivered wake."
         );
         Fail(failures, options.MaxConcurrentExecutors > 1024, "JobsOptions.MaxConcurrentExecutors must be <= 1024.");
+        Fail(failures, options.MinConcurrentExecutors > 1024, "JobsOptions.MinConcurrentExecutors must be <= 1024.");
         Fail(
             failures,
             options.ConcurrencyKeyBounceDelaySeconds > 3600,

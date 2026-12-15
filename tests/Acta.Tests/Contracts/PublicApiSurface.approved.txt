@@ -1697,6 +1697,7 @@ sealed class Acta.JobsOptions
     Acta.JobsAdvancedOptions Advanced { get; }
     System.Int32 AlertFailureThreshold { get;set; }
     System.Int32 MaxConcurrentExecutors { get;set; }
+    System.Int32 MinConcurrentExecutors { get;set; }
     System.String? DeploymentVersion { get;set; }
     System.String? EnvironmentName { get;set; }
     System.TimeSpan AlertReminderInterval { get;set; }

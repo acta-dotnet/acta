@@ -21,7 +21,7 @@ internal sealed class InFlightJobRegistry
         var executors = options.MaxConcurrentExecutors;
         MaxPrefetch = Math.Clamp(options.Advanced.PrefetchSlots, 0, Math.Min(executors, 64));
         var totalPermits = executors + MaxPrefetch;
-        Permits = new SemaphoreSlim(options.InitialConcurrentExecutors, totalPermits);
+        Permits = new SemaphoreSlim(options.EffectiveMinConcurrentExecutors, totalPermits);
         Claimed = Channel.CreateBounded<InFlightJob>(new BoundedChannelOptions(totalPermits) { SingleWriter = true, SingleReader = false });
         // Room for a full batch and the executors behind it, so a batch can grow while the finalizers write.
         Completed = Channel.CreateBounded<InFlightJob>(
