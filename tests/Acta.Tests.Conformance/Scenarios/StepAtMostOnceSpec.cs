@@ -61,6 +61,14 @@ internal static class AtMostOnceStepHandler
             atMostOnce: true
         );
 
+    /// <summary>A charge whose first run ends the job with <paramref name="end"/>, and whose next one goes through.</summary>
+    public static Task RunEndedAsync(JobContext ctx, Func<Task> end) =>
+        ctx.RunStepAsync(
+            StepName,
+            step => BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1) == 1 ? end() : Task.CompletedTask,
+            atMostOnce: true
+        );
+
     public static Task RunWaitInsideAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             StepName,
@@ -130,6 +138,9 @@ public sealed class AtMostOnceStepManifest : IJobManifest
     public const string OutcomeUnknownProbe = "at-most-once-outcome-unknown";
     public const string NestedOutcomeUnknownProbe = "at-most-once-nested-outcome-unknown";
     public const string ThenOrdinaryProbe = "at-most-once-then-ordinary";
+    public const string FailInsideProbe = "at-most-once-fail-inside";
+    public const string CancelInsideProbe = "at-most-once-cancel-inside";
+    public const string ResetThenFailProbe = "at-most-once-reset-then-fail";
 
     public static JobDescriptorManifest Descriptors { get; } =
         new(
@@ -142,6 +153,13 @@ public sealed class AtMostOnceStepManifest : IJobManifest
                 Probe(WaitInsideProbe, AtMostOnceStepHandler.RunWaitInsideAsync),
                 Probe(CarriedWaitProbe, AtMostOnceStepHandler.RunCarriedWaitAsync),
                 Probe(ThenOrdinaryProbe, AtMostOnceStepHandler.RunThenOrdinaryAsync),
+                Probe(FailInsideProbe, (ctx, _) => AtMostOnceStepHandler.RunEndedAsync(ctx, () => ctx.FailAsync("card declined"))),
+                Probe(CancelInsideProbe, (ctx, _) => AtMostOnceStepHandler.RunEndedAsync(ctx, () => ctx.CancelAsync("card declined"))),
+                Probe(ResetThenFailProbe, (ctx, _) => AtMostOnceStepHandler.RunEndedAsync(ctx, async () =>
+                    {
+                        await ctx.ResetStateAsync();
+                        await ctx.FailAsync("card declined");
+                    })),
             ]
         );
 
@@ -300,6 +318,41 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, AtMostOnceStepHandler.BodyInvocations[enqueued.JobId]);
         Assert.Equal(StepStatus.Interrupted, (await ReadStepAsync(enqueued.JobId, ct)).Status);
+    }
+
+    [Theory(DisplayName = "A body that fails or cancels its job ends the step Failed with its reason, and a restart runs it again")]
+    [InlineData(AtMostOnceStepManifest.FailInsideProbe, JobStatus.Failed)]
+    [InlineData(AtMostOnceStepManifest.CancelInsideProbe, JobStatus.Cancelled)]
+    public async Task A_body_that_ends_the_job_ends_its_step_failed(string probe, JobStatus landed)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, probe, JobPayload.None), ct);
+
+        _ = await Runtime.RunOnceAsync(enqueued, ct);
+        var row = await ReadStepAsync(enqueued.JobId, ct);
+        Assert.Equal((StepStatus.Failed, "card declined"), (row.Status, row.FailureMessage));
+        var ended = await Jobs.ExplainAsync(enqueued, ct);
+        Assert.Equal((landed, "card declined"), (ended!.Status, ended.Reason));
+
+        Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, "new card", ct: ct)).Action);
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal(2, AtMostOnceStepHandler.BodyInvocations[enqueued.JobId]);
+        Assert.Equal(StepStatus.Succeeded, (await ReadStepAsync(enqueued.JobId, ct)).Status);
+    }
+
+    [Fact(DisplayName = "A body that resets the job's state and then fails the job ends it at once, with no retry")]
+    public async Task A_body_that_resets_the_job_and_fails_it_is_not_retried()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, AtMostOnceStepManifest.ResetThenFailProbe, JobPayload.None),
+            ct
+        );
+
+        _ = await Runtime.RunOnceAsync(enqueued, ct);
+        var ended = await Jobs.ExplainAsync(enqueued, ct);
+        Assert.Equal((JobStatus.Failed, "card declined"), (ended!.Status, ended.Reason));
+        Assert.Equal(1, AtMostOnceStepHandler.BodyInvocations[enqueued.JobId]);
     }
 
     [Fact(DisplayName = "An at-most-once step around one whose outcome is unknown stays started too, and a restart runs neither body")]

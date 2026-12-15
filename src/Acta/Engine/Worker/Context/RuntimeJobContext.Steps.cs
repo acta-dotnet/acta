@@ -310,11 +310,22 @@ internal sealed partial class RuntimeJobContext
         {
             value = await body(step);
         }
-        catch (JobControlException control) when (atMostOnce && control is not (HandlerFailException or HandlerCancelException))
+        catch (JobControlException ended) when (atMostOnce && ended is HandlerFailException or HandlerCancelException)
+        {
+            // The body ended the job and said why, so its step failed as one whose body threw does, and a restart runs it
+            // again. A body that reset the job's state took the step's row with it; the job still ends as asked, since a
+            // retry would run the body again.
+            try
+            {
+                _ = await RecordFailureAsync(name, start!.Version, resetCount, ended);
+            }
+            catch (StepOwnershipLostException) { }
+            throw;
+        }
+        catch (JobControlException control) when (atMostOnce)
         {
             // A wait begun outside the body and awaited inside it got past the refusal at the call; resuming it would
-            // find the step started and interrupt it, so it is refused here. Fail and cancel end the job and pass
-            // through.
+            // find the step started and interrupt it, so it is refused here.
             throw await RecordFailureAsync(
                 name,
                 start!.Version,
@@ -327,7 +338,7 @@ internal sealed partial class RuntimeJobContext
                 && (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             )
         {
-            // A business failure. A cancel of the attempt is NOT caught here, nor a control verb the body
+            // A business failure. A cancel of the attempt is NOT caught here, nor a control verb an ordinary body
             // called (fail, cancel, reschedule, a wait), nor a write the fence refused: each decides the attempt's
             // outcome, not this step's.
             if (!atMostOnce)

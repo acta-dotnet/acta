@@ -307,9 +307,9 @@ catch (StepInterruptedException)
 
 If the worker dies after the step's start is recorded but before its outcome, the step becomes `Interrupted` and `RunStepAsync` throws `StepInterruptedException`: the body ran zero or one times, and Acta cannot tell which. Reconcile against the external system; never assume the effect happened. Uncaught, the exception fails the job terminally (`step-interrupted`).
 
-A body that throws leaves the step `Failed`, and `RunStepAsync` throws `StepFailedException` then and on every replay without running the body; catch it where the job can go on. Uncaught, it fails the job at once instead of retrying it, since every retry would throw again. Restarting the job runs the step again.
+A body that throws leaves the step `Failed`, and `RunStepAsync` throws `StepFailedException` then and on every replay without running the body; catch it where the job can go on. Uncaught, it fails the job at once instead of retrying it, since every retry would throw again. Restarting the job runs the step again. A body that ends the job with `ctx.FailAsync` or `ctx.CancelAsync` leaves its step `Failed` too, with that reason, and a restart runs it again as well.
 
-A body that cannot know whether its effect happened, such as a capture that timed out after the request left, throws `OutcomeUnknownException` instead of failing. The step then ends as a crash ends it: it stays started, `RunStepAsync` throws `StepInterruptedException`, and neither a retry nor a restart runs the body again, so an operator restart cannot charge twice.
+A body that cannot know whether its effect happened, such as a capture that timed out after the request left, throws `OutcomeUnknownException` instead of failing or ending the job. The step then ends as a crash ends it: it stays started, `RunStepAsync` throws `StepInterruptedException`, and neither a retry nor a restart runs the body again, so an operator restart cannot charge twice.
 
 ```csharp
 await ctx.RunStepAsync("charge-card", async step =>

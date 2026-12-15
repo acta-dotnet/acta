@@ -170,6 +170,7 @@ rc.17 re-cuts the baseline once more on the way to 1.0.0, which freezes the data
 - The health check does not read Degraded for a schedule that is late only because its own earlier job has not finished.
 - A job whose lease is lost while its setup repeats a failing read goes back to the queue uncharged. The setup repeated the read until the worker stopped, and the job held an executor.
 - A failed step is recorded when the attempt is cancelled as its body throws, as a successful one is. An at-most-once step was left `pending`, so its next execution read it as interrupted and lost the reason.
+- An at-most-once step whose body ends the job with `ctx.FailAsync` or `ctx.CancelAsync` is recorded `failed` with that reason, so a restart runs it again, as it does after a body that threw. The step was left `pending`, and the restarted job failed with the step interrupted although the body had said how it ended. A body that cannot know whether its effect happened throws `OutcomeUnknownException`, and no restart runs it again.
 - An outbox requeue or discard over many quarantined rows moves them in batches. One statement moved them all, and a large enough quarantine outlasted the command timeout on every pass.
 - With `PrefetchSlots` set, a job claimed for an executor that is free but whose last result is still being written is not handed back unrun as prefetched.
 - On SQL Server, a schema install or migration that loses a deadlock runs again. It failed the deploy.
