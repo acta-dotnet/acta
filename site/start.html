@@ -6,7 +6,7 @@
   <title>Get started · run your first durable job in five minutes · Acta</title>
   <meta name="description" content="Run your first durable Acta job in five minutes: ASP.NET Core, embedded SQLite, one job, and the Acta dashboard. Copy a prompt for your AI agent, or follow the quickstart by hand. No Docker, no database server." />
   <link rel="canonical" href="https://useacta.net/start" />
-  <meta name="theme-color" content="#0B0E15" />
+  <meta name="theme-color" content="#ffffff" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="Get started with Acta · your first durable job in five minutes" />
@@ -17,64 +17,81 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@markovoncina" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="preload" href="assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-700.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/site.css" />
+  <script src="/assets/theme.js"></script>
   <style>
-    /* Self-hosted latin subsets of the three families, preloaded and served immutable (see _headers),
-       so a reload paints them from cache with no swap and a first visit swaps them in as they land.
-       Fraunces and Plex Sans are variable files. */
-    @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/fraunces-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "Fraunces"; font-style: italic; font-weight: 400 500; font-display: swap; src: url(assets/fonts/fraunces-italic-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url(assets/fonts/ibm-plex-mono-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url(assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-  </style>
-  <link rel="stylesheet" href="assets/site.css" />
-  <script src="assets/theme.js"></script>
-  <style>
-    /* prompts and code: panels with the copy button in the tab */
-    .code-card pre { white-space: pre-wrap; }
+    .pick-start { max-width: 620px; margin: 26px 0 24px; }
+    .pick-start .pick-label { margin-bottom: 12px; }
+    .release-note { max-width: 100ch; margin-top: 1.1rem; color: var(--subtle); font: 400 .78rem/1.65 var(--mono); }
+    /* Prompts and code: panels with the copy button in the tab. */
     .code-card { margin: 1.1rem 0; }
-    .lede + .prompt, .lede + .code-card { margin-top: 1rem; }
+    .code-card pre { white-space: pre-wrap; }
   </style>
 </head>
 <body>
   <a class="skip-link" href="#content">Skip to content</a>
-  <div class="chrome">
+  <header class="chrome">
     <div class="wrap chrome-inner">
-    <a class="brand site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-    <span class="meta">Durable execution for .NET</span>
-    <nav aria-label="Primary links">
-      <a href="/start" aria-current="page">Start</a>
-      <a href="/capabilities">Capabilities</a>
-      <a href="/benchmark">Benchmark</a>
-      <a href="/learn">Learn</a>
-      <a href="/hosting">Hosting</a>
-      <a href="/choosing">Choosing</a>
-      <a href="https://github.com/acta-dotnet/acta" class="gh" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
-    </nav>
-    <span class="header-appearance" data-theme-controls></span>
+      <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+      <nav class="primary" aria-label="Primary links">
+        <a href="/how-it-works">How it works</a>
+        <a href="/features">Features</a>
+        <a href="/learn">Learn</a>
+        <a href="/benchmark">Benchmark</a>
+        <a href="/support">Support</a>
+        <a href="/share">Share</a>
+      </nav>
+      <div class="chrome-tools">
+        <a class="icon-button" href="https://github.com/acta-dotnet/acta" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+        <button type="button" class="icon-button" data-snow-toggle aria-label="Turn the December snowfall on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M3.5 10l3.5.5-1.5 3M20.5 10l-3.5.5 1.5 3"/></svg></button>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+        <a class="chrome-cta" href="/start">Get started</a>
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav aria-label="All pages">
+            <a href="/start" aria-current="page">Get started</a>
+            <a href="/how-it-works">How it works</a>
+            <a href="/features">Features</a>
+            <a href="/learn">Learn</a>
+            <a href="/benchmark">Benchmark</a>
+            <a href="/support">Support</a>
+            <a href="/share">Share</a>
+          </nav>
+        </details>
+      </div>
     </div>
-  </div>
-
+  </header>
   <main id="content">
     <header class="wrap page-head">
       <p class="record">get started · five minutes</p>
       <h1>Run your first durable job in five minutes.</h1>
-      <p class="lede">ASP.NET Core, embedded SQLite, one job, and the Acta dashboard. No Docker, no database server, nothing to provision; the only prerequisite is the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI agent, or type it yourself.</p>
+      <p data-db="sqlite" class="lede">ASP.NET Core, embedded SQLite, one job, and the Acta dashboard. No Docker, no database server, nothing to provision; the only prerequisite is the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI agent, or type it yourself.</p>
+      <p data-db="postgres" hidden class="lede">ASP.NET Core, your PostgreSQL server, one job, and the Acta dashboard. The app creates its database on the first start; all you need is the server and the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI agent, or type it yourself.</p>
+      <p data-db="sqlserver" hidden class="lede">ASP.NET Core, your SQL Server, one job, and the Acta dashboard. The app creates its database on the first start; all you need is the server and the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI agent, or type it yourself.</p>
+      <div class="pick-start" hidden>
+        <p class="pick-label" id="pick-label">Your database</p>
+        <div class="pick-db" role="radiogroup" aria-labelledby="pick-label">
+          <label><input type="radio" name="database" value="sqlite" checked /><svg viewBox="0 0 40 44" fill="currentColor" aria-hidden="true"><path d="M18 42c0-11 4-25 12-34-5 8-7 14-9 22 3-4 5-5 8-6l-4-1 6-1c2-3 5-9 7-19-10 2-17 8-20 15l3-1-4 3c-2 6-1 10 0 12L15 42Z" /><path d="M3 7q0-2 2-2h17q-2 2-4 5H7v25h6v4H5q-2 0-2-2Z" /></svg>SQLite</label>
+          <label><input type="radio" name="database" value="postgres" /><svg viewBox="0 0 52 54" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 6C11 1 2 4 2 14c0 10 4 25 9 25 2 0 5-5 8-8M30 5c5-3 20-2 20 7 0 6-6 20-10 23" /><path d="M15 23C13 13 18 5 25 5c9-1 16 7 17 14-7-2-9 2-8 7l1 11c0 10-2 14-6 14-5 0-5-3-5-14-2 5-10 5-11 2-1-2 5 0 8-6 2-3 4-1 3 4M15 22c1 6-2 10 5 10 4-1 7-16-5-10ZM41 19c-2 4 2 9-5 14 2 4 8 2 11 2-1 4-9 6-12 4" /><path d="M19 23h1m17-2h1" stroke-width="3.1" /></svg>PostgreSQL</label>
+          <label><input type="radio" name="database" value="sqlserver" /><svg viewBox="0 0 42 46" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 26 1c-4 9-6 16-3 23L6 36c3-10 5-19-4-29Zm0 0 19 3-12 7 14 7-15 4 13-13-2-12L9 16m-1-3 12 8L4 8" /><path d="M5 44c10-20 23-25 34-28-10 9-11 16-2 25-12-5-23-4-32 3Zm0 0 27-21-19 9 12-10-4 15 11-14-3 15-12-9 4 8-9-3 13-12 7 3-2 6-16 0L5 44m2-4 24-9 5 9-15-3 9-6-5-9 14-6" stroke-width="1.2" /></svg>SQL Server</label>
+        </div>
+      </div>
       <p class="hint">New to Acta and want the why behind every line? <a href="/learn/first-project">Learn Acta: the first-time tutorial</a></p>
       <p class="hint">Not sure it fits? <a href="/choosing">When Acta is the right choice, and when another tool is</a></p>
-      <p class="hiw-note">1.0.0-rc.16 is a release candidate: it needs a fresh database, 1.0.0 may still need one more, and from 1.0.0 every upgrade is a migration. Runs on .NET 10 and .NET 11 with PostgreSQL 16+, SQL Server 2019+, or SQLite 3.51+; <code>Acta.Postgres</code> also runs on CockroachDB and YugabyteDB (conformance on one node and 3-node failover verified locally; release validation and benchmark stay on PostgreSQL, SQL Server, and SQLite).</p>
+      <p class="release-note">1.0.0-rc.17 is a release candidate: it needs a fresh database, 1.0.0 may still need one more, and from 1.0.0 every upgrade is a migration. Runs on .NET 10 and .NET 11 with PostgreSQL 16+, SQL Server 2019+, or SQLite 3.51+; <code>Acta.Postgres</code> also runs on CockroachDB and YugabyteDB (conformance on one node and 3-node failover verified locally; release validation and benchmark stay on PostgreSQL, SQL Server, and SQLite).</p>
     </header>
 
     <section class="wrap">
       <p class="record">Door one</p>
       <h2>Create it with AI.</h2>
       <p class="lede">Copy a prompt, paste it into your coding agent, done. The agent finds everything it needs from <code>useacta.net</code>; you never need to know how.</p>
-      <div class="prompt panel">
+      <div data-db="sqlite" class="prompt panel">
         <div class="panel-tab">Prompt · short form<button class="copy" type="button" data-copy-target="#prompt-short">Copy prompt</button></div>
         <pre id="prompt-short">Use useacta.net to add Acta here.
 
@@ -82,12 +99,60 @@ Create a worker, one job, and the dashboard. Job description: [what the job shou
 
 Build and run it when finished. Run the job once and show me its job ref, its jobs explain output, and the dashboard URL.</pre>
       </div>
+      <div data-db="postgres" hidden class="prompt panel">
+        <div class="panel-tab">Prompt · short form<button class="copy" type="button" data-copy-target="#prompt-short-postgres">Copy prompt</button></div>
+        <pre id="prompt-short-postgres">Use useacta.net to add Acta here, on PostgreSQL.
+
+Create a worker, one job, and the dashboard. Job description: [what the job should do]
+
+Build and run it when finished. Run the job once and show me its job ref, its jobs explain output, and the dashboard URL.</pre>
+      </div>
+      <div data-db="sqlserver" hidden class="prompt panel">
+        <div class="panel-tab">Prompt · short form<button class="copy" type="button" data-copy-target="#prompt-short-sqlserver">Copy prompt</button></div>
+        <pre id="prompt-short-sqlserver">Use useacta.net to add Acta here, on SQL Server.
+
+Create a worker, one job, and the dashboard. Job description: [what the job should do]
+
+Build and run it when finished. Run the job once and show me its job ref, its jobs explain output, and the dashboard URL.</pre>
+      </div>
       <p class="lede">Working in an existing codebase, or want the guardrails spelled out? The long form:</p>
-      <div class="prompt panel">
+      <div data-db="sqlite" class="prompt panel">
         <div class="panel-tab">Prompt · long form<button class="copy" type="button" data-copy-target="#prompt-long">Copy prompt</button></div>
         <pre id="prompt-long">Add Acta to this project by following useacta.net.
 
 If this is an empty directory, create a minimal ASP.NET Core Acta app using SQLite, with one worker, one job, and the dashboard at /acta.
+
+If this is an existing application, inspect its hosting and database setup first, preserve its architecture, and add Acta appropriately.
+
+Detect whether the producer and worker are in the same assembly or separate assemblies and use the correct Acta registration model.
+
+Create one job for this description: [describe the job here]
+
+Name the namespace for the work this app owns, and tell me the name you chose: it is permanent.
+
+Restore, build, start the app, and run the job once. Show me its job ref, its jobs explain output, and the dashboard URL. Only enable automatic migrations for local development.</pre>
+      </div>
+      <div data-db="postgres" hidden class="prompt panel">
+        <div class="panel-tab">Prompt · long form<button class="copy" type="button" data-copy-target="#prompt-long-postgres">Copy prompt</button></div>
+        <pre id="prompt-long-postgres">Add Acta to this project by following useacta.net.
+
+If this is an empty directory, create a minimal ASP.NET Core Acta app using PostgreSQL, with one worker, one job, and the dashboard at /acta.
+
+If this is an existing application, inspect its hosting and database setup first, preserve its architecture, and add Acta appropriately.
+
+Detect whether the producer and worker are in the same assembly or separate assemblies and use the correct Acta registration model.
+
+Create one job for this description: [describe the job here]
+
+Name the namespace for the work this app owns, and tell me the name you chose: it is permanent.
+
+Restore, build, start the app, and run the job once. Show me its job ref, its jobs explain output, and the dashboard URL. Only enable automatic migrations for local development.</pre>
+      </div>
+      <div data-db="sqlserver" hidden class="prompt panel">
+        <div class="panel-tab">Prompt · long form<button class="copy" type="button" data-copy-target="#prompt-long-sqlserver">Copy prompt</button></div>
+        <pre id="prompt-long-sqlserver">Add Acta to this project by following useacta.net.
+
+If this is an empty directory, create a minimal ASP.NET Core Acta app using SQL Server, with one worker, one job, and the dashboard at /acta.
 
 If this is an existing application, inspect its hosting and database setup first, preserve its architecture, and add Acta appropriately.
 
@@ -104,65 +169,161 @@ Restore, build, start the app, and run the job once. Show me its job ref, its jo
     <section class="wrap">
       <p class="record">Door two</p>
       <h2>By hand: three commands, one file.</h2>
-      <div class="code-card panel">
+      <div data-db="sqlite" class="code-card panel">
         <div class="panel-tab">Terminal</div>
-        <pre><code>dotnet new web -n Shipping &amp;&amp; cd Shipping
-dotnet add package Acta.Sqlite --prerelease
-dotnet add package Acta.Dashboard --prerelease</code></pre>
+        <pre><code><span class="f">dotnet</span> new web <span class="k">-n</span> Shipping &amp;&amp; <span class="f">cd</span> Shipping
+<span class="f">dotnet</span> add package Acta.Sqlite <span class="k">--prerelease</span>
+<span class="f">dotnet</span> add package Acta.Dashboard <span class="k">--prerelease</span></code></pre>
+      </div>
+      <div data-db="postgres" hidden class="code-card panel">
+        <div class="panel-tab">Terminal</div>
+        <pre><code><span class="f">dotnet</span> new web <span class="k">-n</span> Shipping &amp;&amp; <span class="f">cd</span> Shipping
+<span class="f">dotnet</span> add package Acta.Postgres <span class="k">--prerelease</span>
+<span class="f">dotnet</span> add package Acta.Dashboard <span class="k">--prerelease</span></code></pre>
+      </div>
+      <div data-db="sqlserver" hidden class="code-card panel">
+        <div class="panel-tab">Terminal</div>
+        <pre><code><span class="f">dotnet</span> new web <span class="k">-n</span> Shipping &amp;&amp; <span class="f">cd</span> Shipping
+<span class="f">dotnet</span> add package Acta.SqlServer <span class="k">--prerelease</span>
+<span class="f">dotnet</span> add package Acta.Dashboard <span class="k">--prerelease</span></code></pre>
       </div>
       <p class="lede">Replace <code>Program.cs</code> with this, all of it:</p>
-      <div class="code-card panel">
+      <div data-db="sqlite" class="code-card panel">
         <div class="panel-tab">Program.cs</div>
-        <pre><code>using Shipping;                 // the generated manifest lands in your project's root namespace
-using Acta;
-using Acta.Dashboard;
-using Acta.Sqlite;
+        <pre><code><span class="k">using</span> Shipping;                 <span class="c">// the generated manifest lands in your project's root namespace</span>
+<span class="k">using</span> Acta;
+<span class="k">using</span> Acta.Dashboard;
+<span class="k">using</span> Acta.Sqlite;
 
-[assembly: JobNamespace("shipping")]   // the namespace every job of this project is stored under
+[<span class="k">assembly</span>: <span class="t">JobNamespace</span>(<span class="s">"shipping"</span>)]   <span class="c">// the namespace every job of this project is stored under</span>
 
-var builder = WebApplication.CreateBuilder(args);
+<span class="k">var</span> builder = <span class="t">WebApplication</span>.<span class="f">CreateBuilder</span>(args);
 
-builder.Services.UseActa(j =&gt;
+builder.Services.<span class="f">AddActa</span>(j =&gt;
 {
-    j.UseSqlite(sqlite =&gt;
+    j.<span class="f">UseSqlite</span>(sqlite =&gt;
     {
-        sqlite.ConnectionString = "Data Source=acta-local.db";
-        sqlite.MigrateOnStartup = true;   // local development only; in production a deploy step runs "jobs migrate"
+        sqlite.ConnectionString = <span class="s">"Data Source=acta-local.db"</span>;
+        sqlite.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
     });
-    j.AddWorker&lt;ShippingJobs&gt;();
+    j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();
 });
 
-var app = builder.Build();
-app.MapActa("/acta");           // dashboard + JSON API; local-only by default, controls disabled
+<span class="k">var</span> app = builder.<span class="f">Build</span>();
+app.<span class="f">MapActa</span>(<span class="s">"/acta"</span>);           <span class="c">// dashboard + JSON API; local-only by default, controls disabled</span>
 
-// Your own endpoint enqueues: the job is a durable row before the response goes out.
-app.MapPost("/orders/{orderId:int}", async (int orderId, IJobs jobs) =&gt;
+<span class="c">// Your own endpoint enqueues: the job is a durable row before the response goes out.</span>
+app.<span class="f">MapPost</span>(<span class="s">"/orders/{orderId:int}"</span>, <span class="k">async</span> (<span class="k">int</span> orderId, <span class="t">IJobs</span> jobs) =&gt;
 {
-    var job = await jobs.EnqueueAsync(new ShipOrder(orderId));
-    return Results.Accepted("/acta", new { job.JobRef });
+    <span class="k">var</span> job = <span class="k">await</span> jobs.<span class="f">EnqueueAsync</span>(<span class="k">new</span> <span class="t">ShipOrder</span>(orderId));
+    <span class="k">return</span> <span class="t">Results</span>.<span class="f">Accepted</span>(<span class="s">"/acta"</span>, <span class="k">new</span> { job.JobRef });
 });
 
-app.Run();
+app.<span class="f">Run</span>();
 
-public sealed record ShipOrder(int OrderId);
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">ShipOrder</span>(<span class="k">int</span> OrderId);
 
-public static class ShippingHandlers
+<span class="k">public</span> <span class="k">static</span> <span class="k">class</span> <span class="t">ShippingHandlers</span>
 {
-    [Job("ship-order")]
-    public static void Handle(ShipOrder input) =&gt; Console.WriteLine($"Shipping order {input.OrderId}");
+    [<span class="t">Job</span>(<span class="s">"ship-order"</span>)]
+    <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> <span class="f">Handle</span>(<span class="t">ShipOrder</span> input) =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"Shipping order </span>{input.OrderId}<span class="s">"</span>);
+}</code></pre>
+      </div>
+      <div data-db="postgres" hidden class="code-card panel">
+        <div class="panel-tab">Program.cs</div>
+        <pre><code><span class="k">using</span> Shipping;                 <span class="c">// the generated manifest lands in your project's root namespace</span>
+<span class="k">using</span> Acta;
+<span class="k">using</span> Acta.Dashboard;
+<span class="k">using</span> Acta.Postgres;
+
+[<span class="k">assembly</span>: <span class="t">JobNamespace</span>(<span class="s">"shipping"</span>)]   <span class="c">// the namespace every job of this project is stored under</span>
+
+<span class="k">var</span> builder = <span class="t">WebApplication</span>.<span class="f">CreateBuilder</span>(args);
+
+builder.Services.<span class="f">AddActa</span>(j =&gt;
+{
+    j.<span class="f">UsePostgres</span>(pg =&gt;
+    {
+        pg.ConnectionString = <span class="s">"Host=localhost;Database=shipping;Username=postgres;Password=your-password"</span>;
+        pg.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
+    });
+    j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();
+});
+
+<span class="k">var</span> app = builder.<span class="f">Build</span>();
+app.<span class="f">MapActa</span>(<span class="s">"/acta"</span>);           <span class="c">// dashboard + JSON API; local-only by default, controls disabled</span>
+
+<span class="c">// Your own endpoint enqueues: the job is a durable row before the response goes out.</span>
+app.<span class="f">MapPost</span>(<span class="s">"/orders/{orderId:int}"</span>, <span class="k">async</span> (<span class="k">int</span> orderId, <span class="t">IJobs</span> jobs) =&gt;
+{
+    <span class="k">var</span> job = <span class="k">await</span> jobs.<span class="f">EnqueueAsync</span>(<span class="k">new</span> <span class="t">ShipOrder</span>(orderId));
+    <span class="k">return</span> <span class="t">Results</span>.<span class="f">Accepted</span>(<span class="s">"/acta"</span>, <span class="k">new</span> { job.JobRef });
+});
+
+app.<span class="f">Run</span>();
+
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">ShipOrder</span>(<span class="k">int</span> OrderId);
+
+<span class="k">public</span> <span class="k">static</span> <span class="k">class</span> <span class="t">ShippingHandlers</span>
+{
+    [<span class="t">Job</span>(<span class="s">"ship-order"</span>)]
+    <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> <span class="f">Handle</span>(<span class="t">ShipOrder</span> input) =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"Shipping order </span>{input.OrderId}<span class="s">"</span>);
+}</code></pre>
+      </div>
+      <div data-db="sqlserver" hidden class="code-card panel">
+        <div class="panel-tab">Program.cs</div>
+        <pre><code><span class="k">using</span> Shipping;                 <span class="c">// the generated manifest lands in your project's root namespace</span>
+<span class="k">using</span> Acta;
+<span class="k">using</span> Acta.Dashboard;
+<span class="k">using</span> Acta.SqlServer;
+
+[<span class="k">assembly</span>: <span class="t">JobNamespace</span>(<span class="s">"shipping"</span>)]   <span class="c">// the namespace every job of this project is stored under</span>
+
+<span class="k">var</span> builder = <span class="t">WebApplication</span>.<span class="f">CreateBuilder</span>(args);
+
+builder.Services.<span class="f">AddActa</span>(j =&gt;
+{
+    j.<span class="f">UseSqlServer</span>(sql =&gt;
+    {
+        sql.ConnectionString = <span class="s">"Server=localhost;Database=shipping;User Id=sa;Password=your-password;TrustServerCertificate=true"</span>;
+        sql.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
+    });
+    j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();
+});
+
+<span class="k">var</span> app = builder.<span class="f">Build</span>();
+app.<span class="f">MapActa</span>(<span class="s">"/acta"</span>);           <span class="c">// dashboard + JSON API; local-only by default, controls disabled</span>
+
+<span class="c">// Your own endpoint enqueues: the job is a durable row before the response goes out.</span>
+app.<span class="f">MapPost</span>(<span class="s">"/orders/{orderId:int}"</span>, <span class="k">async</span> (<span class="k">int</span> orderId, <span class="t">IJobs</span> jobs) =&gt;
+{
+    <span class="k">var</span> job = <span class="k">await</span> jobs.<span class="f">EnqueueAsync</span>(<span class="k">new</span> <span class="t">ShipOrder</span>(orderId));
+    <span class="k">return</span> <span class="t">Results</span>.<span class="f">Accepted</span>(<span class="s">"/acta"</span>, <span class="k">new</span> { job.JobRef });
+});
+
+app.<span class="f">Run</span>();
+
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> <span class="t">ShipOrder</span>(<span class="k">int</span> OrderId);
+
+<span class="k">public</span> <span class="k">static</span> <span class="k">class</span> <span class="t">ShippingHandlers</span>
+{
+    [<span class="t">Job</span>(<span class="s">"ship-order"</span>)]
+    <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> <span class="f">Handle</span>(<span class="t">ShipOrder</span> input) =&gt; <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$"Shipping order </span>{input.OrderId}<span class="s">"</span>);
 }</code></pre>
       </div>
       <p class="lede"><code>dotnet run</code>, then enqueue from a second terminal on the port it printed:</p>
       <div class="code-card panel">
-        <div class="panel-tab output">Output</div>
-        <pre>curl -X POST http://localhost:5090/orders/1042
-# the app prints: Shipping order 1042</pre>
+        <div class="panel-tab">Second terminal</div>
+        <pre><span class="f">curl</span> <span class="k">-X</span> POST http://localhost:5090/orders/1042
+<span class="c"># the app prints: Shipping order 1042</span></pre>
       </div>
       <p class="lede">The endpoint answers <code>202 Accepted</code> with the job's ref once the row is stored. Open <code>/acta</code> on the same port: the Jobs screen lists <code>ship-order</code> as succeeded. Ctrl+C stops the app.</p>
       <p class="hint">Run a job later with <code>ScheduleAsync(input, TimeSpan.FromMinutes(10))</code>, and follow one with <code>await job.WaitAsync()</code>: its timeout, 30 seconds by default, stops the wait, never the job. A recurring schedule is <code>[Schedule]</code>.</p>
       <p class="hint"><code>ShippingJobs</code> is generated from the namespace the project declares, in Pascal case, plus <code>Jobs</code>. Declare <code>"orders"</code> and it is <code>OrdersJobs</code>.</p>
       <p class="hint"><code>"shipping"</code> is the namespace, and it is permanent: every job row, the dashboard and the CLI carry it, and there is no rename. Choose it once, for the work the app owns, such as <code>billing</code>, not for an environment or a version.</p>
-      <p class="hint">The job was a row in <code>acta-local.db</code> before it was a method call. Swap the package and the <code>using</code> for <code>Acta.Postgres</code> or <code>Acta.SqlServer</code> and <code>UseSqlite</code> for <code>UsePostgres</code> or <code>UseSqlServer</code>, point the connection string at your server, and nothing else changes.</p>
+      <p data-db="sqlite" class="hint">The job was a row in <code>acta-local.db</code> before it was a method call. Swap the package and the <code>using</code> for <code>Acta.Postgres</code> or <code>Acta.SqlServer</code> and <code>UseSqlite</code> for <code>UsePostgres</code> or <code>UseSqlServer</code>, point the connection string at your server, and nothing else changes.</p>
+      <p data-db="postgres" hidden class="hint">The job was a row in the <code>shipping</code> database on your PostgreSQL server before it was a method call. Another database needs its own package, <code>using</code>, <code>Use...</code> call and connection string, and nothing else changes.</p>
+      <p data-db="sqlserver" hidden class="hint">The job was a row in the <code>shipping</code> database on your SQL Server before it was a method call. Another database needs its own package, <code>using</code>, <code>Use...</code> call and connection string, and nothing else changes.</p>
     </section>
 
     <section class="wrap">
@@ -179,56 +340,62 @@ public static class ShippingHandlers
         <a class="button primary" href="/learn/first-project">Learn Acta: the first-time tutorial</a>
         <a class="button" href="/learn">See every how-to</a>
         <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/first-job.md">Your first job, end to end</a>
-        <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#concepts-and-glossary">Retries, steps, and waits</a>
+        <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#steps-variables-signals-and-timers">Retries, steps, and waits</a>
         <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/operator-guide.md">Running it in production</a>
       </div>
-      <p class="also">Also: <a href="/how-it-works">how Acta works</a><span class="sep">·</span><a href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md">the developer guide</a><span class="sep">·</span><a href="/llms.txt">llms.txt, for your agent</a></p>
+      <p class="also">Also: <a href="/how-it-works">how Acta works</a> <a href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md">the developer guide</a> <a href="/llms.txt">llms.txt, for your agent</a></p>
     </section>
-
-    <footer class="site-footer">
-      <div class="wrap">
-        <div class="footer-grid">
-          <div class="footer-about">
-            <a class="site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-            <p>Durable execution for .NET.</p>
-            <p>A library inside your application.<br />Durable state in your SQL database.</p>
-            <p class="footer-license">Apache-2.0 · built in the open</p>
-          </div>
-          <nav aria-label="Explore">
-            <p class="footer-head">Explore</p>
-            <a href="/how-it-works">How Acta works</a>
-            <a href="/capabilities">Capabilities</a>
-            <a href="/engine">Inside one worker</a>
-            <a href="/fleet">Workers and recovery</a>
-            <a href="/gates">Order and limits</a>
-            <a href="/benchmark">Benchmark and evidence</a>
-            <a href="/choosing">Choosing Acta</a>
-          </nav>
-          <nav aria-label="Build">
-            <p class="footer-head">Build</p>
-            <a href="/start">Get started</a>
-            <a href="/learn">Learn Acta</a>
-            <a href="/hosting">Hosting</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
-            <a href="/llms.txt">llms.txt for coding agents</a>
-          </nav>
-          <div class="footer-release">
-            <p class="footer-head">Release</p>
-            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.16 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
-            <a href="/support">Support Acta</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
-            <a href="https://github.com/acta-dotnet/acta">Source on GitHub <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-        <div class="footer-bottom">
-          <p>Created and maintained by <a href="https://www.linkedin.com/in/marko-voncina">Marko Vončina</a></p>
-          <span data-theme-controls></span>
-        </div>
-      </div>
-    </footer>
   </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about">
+          <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+          <p>Durable execution for .NET.</p>
+          <p>A library inside your application.<br />Durable state in your SQL database.</p>
+          <p class="word-origin"><b>acta</b>, n. pl., Latin: <i>the things that have been done; the official record of proceedings.</i></p>
+        </div>
+        <nav aria-label="Explore">
+          <p class="footer-head">Explore</p>
+          <a href="/how-it-works">How Acta works</a>
+          <a href="/features">Features</a>
+          <a href="/engine">Inside one worker</a>
+          <a href="/fleet">Workers and recovery</a>
+          <a href="/gates">Order and limits</a>
+          <a href="/benchmark">Benchmark and evidence</a>
+        </nav>
+        <nav aria-label="Learn">
+          <p class="footer-head">Learn</p>
+          <a href="/articles/what-you-can-do-with-acta">Articles</a>
+          <a href="/learn#tutorials">Tutorials</a>
+          <a href="/learn#how-tos">How-tos</a>
+          <a href="/hosting">Hosting</a>
+          <a href="/choosing">Choosing Acta</a>
+          <a href="/llms.txt">llms.txt for coding agents</a>
+        </nav>
+        <nav aria-label="Build">
+          <p class="footer-head">Build</p>
+          <a href="/start">Get started</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+        </nav>
+        <nav aria-label="Release">
+          <p class="footer-head">Release</p>
+          <a class="footer-version" href="https://github.com/acta-dotnet/acta/releases"><span class="release-dot" aria-hidden="true"></span>1.0.0-rc.17</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+          <a href="/support">Support Acta</a>
+          <a href="/share">Share Acta</a>
+          <a class="footer-source" href="https://github.com/acta-dotnet/acta"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg>Source on GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Apache-2.0, built in the open.</p>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+      </div>
+    </div>
+  </footer>
+  <script src="/assets/start.js"></script>
 </body>
 </html>

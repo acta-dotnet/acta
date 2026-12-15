@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 290">
+    <g stroke="#141414" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M78 58v16c0 12-30 14-30 44v148a18 18 0 0 0 18 18h128a18 18 0 0 0 18-18V118c0-30-30-32-30-44V58z" fill="#cfeadd"/>
+      <rect x="66" y="8" width="128" height="50" rx="10" fill="#1f7a5e"/><path d="M90 20v26M110 20v26M130 20v26M150 20v26M170 20v26" fill="none" stroke="#141414" stroke-width="2.4"/>
+      <rect x="48" y="126" width="164" height="132" fill="#fff"/><path d="M48 164h164" fill="none" stroke-width="2"/>
+      <g transform="rotate(-28 250 258)"><rect x="222" y="244" width="60" height="27" rx="13.5" fill="#fff"/><path d="M252 244h-16.500a13.5 13.5 0 0 0 0 27H252z" fill="#1f7a5e"/></g>
+      <g transform="rotate(24 244 214)"><rect x="222" y="202" width="50" height="23" rx="11.5" fill="#fff"/><path d="M247 202h-13.5a11.5 11.5 0 0 0 0 23H247z" fill="#8fd9b8"/></g>
+    </g>
+    <text x="62" y="153" class="t b" style="font-size:21px">Retries</text><text x="198" y="153" text-anchor="end" class="t b g" style="font-size:21px">Rx</text>
+    <text x="62" y="189" class="t" style="font-size:17px;fill:#141414">Up to 5 tries.</text>
+    <text x="62" y="214" class="t" style="font-size:17px;fill:#141414">Double the wait.</text>
+    <text x="62" y="239" class="t" style="font-size:17px;fill:#141414">Max 10 a minute.</text>
+</svg>

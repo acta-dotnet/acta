@@ -7,7 +7,7 @@
   <meta name="description" content="How Acta works, in ten questions: what a job is, definitions and instances, steps and checkpoints, parents and children, the permanent job a schedule fires again and again, per-occurrence delivery, the scheduler and the executor, what survives a crash, where at-least-once ends, and why there is no separate workflow engine." />
   <link rel="canonical" href="https://useacta.net/how-it-works" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <meta name="theme-color" content="#0B0E15" />
+  <meta name="theme-color" content="#ffffff" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="How Acta works · one job model for everything that outlives the request" />
@@ -18,151 +18,282 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@markovoncina" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="preload" href="assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-700.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="stylesheet" href="/assets/diagrams.css" />
+  <script src="/assets/theme.js"></script>
   <style>
-    /* Self-hosted latin subsets of the three families, preloaded and served immutable (see _headers),
-       so a reload paints them from cache with no swap and a first visit swaps them in as they land.
-       Fraunces and Plex Sans are variable files. */
-    @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/fraunces-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "Fraunces"; font-style: italic; font-weight: 400 500; font-display: swap; src: url(assets/fonts/fraunces-italic-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url(assets/fonts/ibm-plex-mono-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url(assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-  </style>
-  <link rel="stylesheet" href="assets/site.css" />
-  <script src="assets/theme.js"></script>
-  <link rel="stylesheet" href="assets/explainers.css" />
-  <style>
-    /* The ten questions are ruled rows: the question in the serif, the answer beside it. */
+    /* The ten questions are ruled rows: the question on the left, the answer beside it. */
     .vs-row .who b { max-width: 14ch; }
-    .vs-row .why p { margin: 0 0 0.6rem; }
-    .vs-row .why .links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; }
-    .vs-row .why .links .golink { margin-top: 0.3rem; }
-    .rows { margin-top: 2.2rem; max-width: 62rem; }
-    .rows pre { font-size: 0.82rem; }
-    .rows .c { display: block; }
+    .vs-row .why p { margin-bottom: .6rem; }
+    .links { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; }
+    /* A link named by a whole how-to title wraps on a phone; its arrow stays with the last word. */
+    .links .golink { display: inline; margin-top: .3rem; }
+    .links .golink::after { margin-left: .35em; white-space: nowrap; }
+    .rows { max-width: 62rem; margin-top: 2.2rem; }
+    #recovery .rows .c { display: block; }
   </style>
 </head>
 <body>
   <a class="skip-link" href="#content">Skip to content</a>
-  <div class="chrome">
+  <header class="chrome">
     <div class="wrap chrome-inner">
-    <a class="brand site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-    <span class="meta">Durable execution for .NET</span>
-    <nav aria-label="Primary links">
-      <a href="/start">Start</a>
-      <a href="/capabilities">Capabilities</a>
-      <a href="/benchmark">Benchmark</a>
-      <a href="/learn">Learn</a>
-      <a href="/hosting">Hosting</a>
-      <a href="/choosing">Choosing</a>
-      <a href="https://github.com/acta-dotnet/acta" class="gh" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
-    </nav>
-    <span class="header-appearance" data-theme-controls></span>
+      <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+      <nav class="primary" aria-label="Primary links">
+        <a href="/how-it-works" aria-current="page">How it works</a>
+        <a href="/features">Features</a>
+        <a href="/learn">Learn</a>
+        <a href="/benchmark">Benchmark</a>
+        <a href="/support">Support</a>
+        <a href="/share">Share</a>
+      </nav>
+      <div class="chrome-tools">
+        <a class="icon-button" href="https://github.com/acta-dotnet/acta" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+        <button type="button" class="icon-button" data-snow-toggle aria-label="Turn the December snowfall on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M3.5 10l3.5.5-1.5 3M20.5 10l-3.5.5 1.5 3"/></svg></button>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+        <a class="chrome-cta" href="/start">Get started</a>
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav aria-label="All pages">
+            <a href="/start">Get started</a>
+            <a href="/how-it-works" aria-current="page">How it works</a>
+            <a href="/features">Features</a>
+            <a href="/learn">Learn</a>
+            <a href="/benchmark">Benchmark</a>
+            <a href="/support">Support</a>
+            <a href="/share">Share</a>
+          </nav>
+        </details>
+      </div>
     </div>
-  </div>
-
+  </header>
   <main id="content">
     <header class="wrap page-head">
       <p class="record">How Acta works</p>
       <h1>Everything is a job, and every job is a row.</h1>
-      <p class="lede">Acta is a library in your .NET process and tables in your database. Everything that has to outlive a request is a job: a row a worker claims under a lease, retries under a budget, and records in an event history. Steps, waits, signals, and progress are durable state on that row. Children are more rows, with lineage. A schedule makes one row claimable again and again, or starts a fresh one for each occurrence. One model, one engine, one set of views, and nothing else to run.</p>
+      <p class="lede">Acta is a library in your .NET process and tables in your database. Everything that has to outlive a request is a job: a row a worker claims under a lease, retries under a budget, and records in an event history. Steps, waits, signals, and progress are rows of their own, saved beside it. Children are more rows, with lineage. A schedule makes one row claimable again and again, or starts a fresh one for each occurrence. One model, one engine, one set of views, and nothing else to run.</p>
     </header>
 
-    <section class="wrap" id="lifecycle">
-      <p class="record">The model in one figure</p>
-      <h2>A permanent job, through one firing.</h2>
-      <p class="lede">A scheduled definition owns one permanent job by default, and the figure follows it. Admission makes the job claimable when a schedule is due, a worker runs the handler for a bounded amount of work, and the job returns to <code>Idle</code> holding no thread. Acta's progress and the job's are two different rows, and they never touch.</p>
-      <figure class="pipe">
-        <div class="pipe-scroll">
-          <svg class="pipe-wide" viewBox="0 0 1000 356" role="img" aria-label="A permanent job moves from Idle through Admission, where a due schedule moves the cursor and writes the firing envelope, to Ready, to Executing under a lease for one batch, and back to Idle; beneath it the job's watermark, a durable variable, advances from 120 to 160 only while the handler executes, written after the batch; an empty firing moves the cursor and not the watermark, a manual trigger moves the watermark and not the cursor.">
-            <defs>
-              <marker id="lc-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-fg"/></marker>
-            </defs>
-            <rect class="band" x="30" y="14" width="950" height="54" rx="4"/>
-            <text class="tt" x="48" y="38">Your database</text>
-            <text class="tm" x="48" y="57">the job, its schedule cursor, its firing envelope, and its watermark are rows here</text>
-
-            <text class="tm" x="30" y="112">Acta's progress: the schedule cursor and the firing envelope, moved by admission and settlement</text>
-            <rect class="box" x="30" y="124" width="130" height="84" rx="4"/>
-            <text class="tt" x="48" y="154">Idle</text>
-            <text class="tm" x="48" y="176">no thread, no lease</text>
-            <line class="ln" x1="160" y1="166" x2="186" y2="166" marker-end="url(#lc-ah)"/>
-
-            <rect class="box" x="190" y="124" width="230" height="84" rx="4"/>
-            <text class="tt" x="208" y="154">Admission</text>
-            <text class="tm" x="208" y="176">a schedule is due: the cursor</text>
-            <text class="tm" x="208" y="194">moves, the envelope is written</text>
-            <line class="ln" x1="420" y1="166" x2="446" y2="166" marker-end="url(#lc-ah)"/>
-
-            <rect class="box" x="450" y="124" width="120" height="84" rx="4"/>
-            <text class="tt" x="468" y="154">Ready</text>
-            <text class="tm" x="468" y="176">any worker</text>
-            <text class="tm" x="468" y="194">may claim it</text>
-            <line class="ln" x1="570" y1="166" x2="596" y2="166" marker-end="url(#lc-ah)"/>
-
-            <rect class="box" x="600" y="124" width="230" height="84" rx="4"/>
-            <text class="tt" x="618" y="154">Executing</text>
-            <text class="tm" x="618" y="176">your handler, under a lease:</text>
-            <text class="tm" x="618" y="194">one batch, then return</text>
-            <line class="ln" x1="830" y1="166" x2="856" y2="166" marker-end="url(#lc-ah)"/>
-
-            <rect class="box" x="860" y="124" width="120" height="84" rx="4"/>
-            <text class="tt" x="878" y="154">Idle</text>
-            <text class="tm" x="878" y="176">until the next</text>
-            <text class="tm" x="878" y="194">firing</text>
-
-            <text class="tm" x="30" y="258">The job's progress: the watermark, a durable variable written after each batch, where the next firing, or a recovered one, continues</text>
-            <line class="ln dash" x1="30" y1="290" x2="980" y2="290"/>
-            <line class="ln acc" x1="655" y1="280" x2="655" y2="300"/>
-            <line class="ln acc" x1="775" y1="280" x2="775" y2="300"/>
-            <text class="tm acc-t" x="655" y="318" text-anchor="middle">120</text>
-            <text class="tm acc-t" x="775" y="318" text-anchor="middle">160</text>
-            <text class="tm" x="30" y="318">moves only while the handler executes</text>
-            <text class="t" x="505" y="348" text-anchor="middle">the two never touch: an empty firing moves the cursor and not the watermark; a manual trigger moves the watermark and not the cursor</text>
-          </svg>
-          <svg class="pipe-tall" viewBox="0 0 360 638" role="img" aria-label="A permanent job moves from Idle through Admission, where a due schedule moves the cursor and writes the firing envelope, to Ready, to Executing under a lease for one batch, and back to Idle; the job's watermark, a durable variable, advances from 120 to 160 only while the handler executes, written after the batch, and the cursor and the watermark never touch.">
-            <defs>
-              <marker id="lc-m-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-fg"/></marker>
-            </defs>
-            <rect class="band" x="10" y="10" width="340" height="50" rx="4"/>
-            <text class="tt" x="24" y="32">Your database</text>
-            <text class="tm" x="24" y="50">the job, the cursor, the envelope, the watermark</text>
-
-            <rect class="box" x="40" y="84" width="280" height="66" rx="4"/>
-            <text class="tt" x="56" y="110">Idle</text>
-            <text class="tm" x="56" y="132">no thread, no lease</text>
-            <line class="ln" x1="180" y1="150" x2="180" y2="176" marker-end="url(#lc-m-ah)"/>
-
-            <rect class="box" x="40" y="180" width="280" height="66" rx="4"/>
-            <text class="tt" x="56" y="206">Admission</text>
-            <text class="tm" x="56" y="228">a schedule is due: cursor and envelope move</text>
-            <line class="ln" x1="180" y1="246" x2="180" y2="272" marker-end="url(#lc-m-ah)"/>
-
-            <rect class="box" x="40" y="276" width="280" height="66" rx="4"/>
-            <text class="tt" x="56" y="302">Ready</text>
-            <text class="tm" x="56" y="324">any worker may claim it</text>
-            <line class="ln" x1="180" y1="342" x2="180" y2="368" marker-end="url(#lc-m-ah)"/>
-
-            <rect class="box" x="40" y="372" width="280" height="66" rx="4"/>
-            <text class="tt" x="56" y="398">Executing</text>
-            <text class="tm" x="56" y="420">your handler under a lease, one batch</text>
-            <line class="ln" x1="180" y1="438" x2="180" y2="464" marker-end="url(#lc-m-ah)"/>
-
-            <rect class="box" x="40" y="468" width="280" height="66" rx="4"/>
-            <text class="tt" x="56" y="494">Idle</text>
-            <text class="tm" x="56" y="516">until the next firing</text>
-
-            <rect class="band" x="10" y="556" width="340" height="72" rx="4"/>
-            <text class="tt acc-t" x="24" y="578">The job's watermark</text>
-            <text class="tm" x="24" y="598">120 → 160, a variable written after the batch;</text>
-            <text class="tm" x="24" y="616">the cursor and the watermark never touch</text>
-          </svg>
-        </div>
+    <section class="wrap" id="workflow">
+      <p class="record">An enqueued job</p>
+      <h2>Steps, a wait, and a replay, on one row.</h2>
+      <p class="lede">Most work starts with an enqueue, often in the same SQL transaction as your own write. A worker claims the <code>Ready</code> row under a lease and runs your C# handler. Each finished step records its result; a wait on a signal, a timer, or child jobs parks the row <code>Suspended</code> holding no worker and no thread; and the next execution re-enters from the top, reading saved steps from the database instead of running them again.</p>
+      <figure class="drawing">
+<svg class="dg dg-workflow-wide" viewBox="36 0 1168 450" role="img" aria-label="An enqueued job starts Ready in your database; Execution 1 claims it under a lease, records steps book and charge, arms a signal wait, and parks the row Suspended holding no worker; when the signal arrives the row becomes Ready again; Execution 2 on any worker re-enters the handler from the top, reads book and charge from the database without running them again, records ship, and marks the job Succeeded.">
+  <text class="dg-t-ink" x="36" y="44">Ready</text>
+  <text class="dg-t-muted" x="36" y="66">enqueued with</text>
+  <text class="dg-t-muted" x="36" y="88">your own write</text>
+  <text class="dg-t-ink" x="252" y="44">Executing</text>
+  <text class="dg-t-muted" x="252" y="66">execution 1, under a lease:</text>
+  <text class="dg-t-muted" x="252" y="88">runs 2 steps, then waits</text>
+  <text class="dg-t-ink" x="596" y="44">Suspended</text>
+  <text class="dg-t-muted" x="596" y="66">no worker, no thread</text>
+  <text class="dg-t-muted" x="596" y="88">until signal or timer</text>
+  <text class="dg-t-ink" x="808" y="44">Executing</text>
+  <text class="dg-t-muted" x="808" y="66">execution 2, from the top:</text>
+  <text class="dg-t-muted" x="808" y="88">reads saved steps, runs the rest</text>
+  <text class="dg-t-ink" x="1080" y="44">Succeeded</text>
+  <text class="dg-t-muted" x="1080" y="66">result &amp; events</text>
+  <text class="dg-t-muted" x="1080" y="88">kept on the row</text>
+  <rect class="dg-worker" x="252" y="116" width="312" height="56" rx="8"/>
+  <rect class="dg-worker" x="808" y="116" width="244" height="56" rx="8"/>
+  <rect class="dg-db-bed" x="36" y="228" width="1168" height="140" rx="8"/>
+  <text class="dg-t-muted" x="56" y="254">job, wait checkpoint</text>
+  <text class="dg-t-muted" x="56" y="322">steps, matched by name</text>
+  <path class="dg-edge-db" d="M 96 272 H 266 A 6 6 0 0 0 272 266 V 172"/>
+  <line class="dg-edge-rec" x1="544" y1="172" x2="544" y2="261.5"/>
+  <path class="dg-arrow-rec" d="M 539.5 257 L 544 262.5 L 548.5 257"/>
+  <line class="dg-edge-wait" x1="550" y1="272" x2="654" y2="272"/>
+  <line class="dg-edge-rec" x1="666" y1="272" x2="734" y2="272"/>
+  <path class="dg-edge-db" d="M 746 272 H 822 A 6 6 0 0 0 828 266 V 172"/>
+  <line class="dg-edge-rec" x1="1032" y1="172" x2="1032" y2="261.5"/>
+  <path class="dg-arrow-rec" d="M 1027.5 257 L 1032 262.5 L 1036.5 257"/>
+  <line class="dg-record-line" x1="352" y1="340" x2="1032" y2="340"/>
+  <line class="dg-edge-rec" x1="352" y1="172" x2="352" y2="329.5"/>
+  <path class="dg-arrow-rec" d="M 347.5 325 L 352 330.5 L 356.5 325"/>
+  <line class="dg-edge-rec" x1="456" y1="172" x2="456" y2="329.5"/>
+  <path class="dg-arrow-rec" d="M 451.5 325 L 456 330.5 L 460.5 325"/>
+  <line class="dg-edge-rec" x1="876" y1="334.5" x2="876" y2="177.5"/>
+  <path class="dg-arrow-rec" d="M 871.5 182 L 876 176.5 L 880.5 182"/>
+  <line class="dg-edge-rec" x1="988" y1="172" x2="988" y2="329.5"/>
+  <path class="dg-arrow-rec" d="M 983.5 325 L 988 330.5 L 992.5 325"/>
+  <rect class="dg-step-rec" x="84" y="266" width="12" height="12" rx="2.5"/>
+  <rect class="dg-step-rec" x="538" y="266" width="12" height="12" rx="2.5"/>
+  <circle class="dg-step-wait" cx="660" cy="272" r="5.5"/>
+  <rect class="dg-step-rec" x="734" y="266" width="12" height="12" rx="2.5"/>
+  <rect class="dg-step-rec" x="1026" y="266" width="12" height="12" rx="2.5"/>
+  <rect class="dg-step-rec" x="346" y="334" width="12" height="12" rx="2.5"/>
+  <rect class="dg-step-rec" x="450" y="334" width="12" height="12" rx="2.5"/>
+  <circle class="dg-read-node" cx="876" cy="340" r="5.5"/>
+  <rect class="dg-step-rec" x="982" y="334" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-muted" x="36" y="398">rows in your database</text>
+  <text class="dg-t-muted" x="36" y="422">finished steps never run again</text>
+  <text class="dg-t-muted" x="404" y="398" text-anchor="middle">writes book &amp; charge</text>
+  <text class="dg-t-muted" x="660" y="398" text-anchor="middle">signal wakes the row</text>
+  <text class="dg-t-muted" x="876" y="398" text-anchor="middle">reads saved</text>
+  <text class="dg-t-muted" x="996" y="398" text-anchor="middle">writes ship</text>
+</svg>
+<svg class="dg dg-workflow-tall" viewBox="0 0 340 584" role="img" aria-label="An enqueued job starts Ready in your database; Execution 1 claims it under a lease, records steps book and charge, arms a signal wait, and parks the row Suspended holding no worker; when the signal arrives the row becomes Ready again; Execution 2 re-enters from the top, reads book and charge without running them again, records ship, and finishes Succeeded.">
+  <rect class="dg-db-bed" x="16" y="20" width="56" height="500" rx="8"/>
+  <rect class="dg-worker" x="102" y="96" width="30" height="156" rx="8"/>
+  <rect class="dg-worker" x="102" y="352" width="30" height="132" rx="8"/>
+  <path class="dg-edge-db" d="M 56 54 V 104 A 6 6 0 0 0 62 110 H 102"/>
+  <line class="dg-edge-rec" x1="102" y1="238" x2="65.5" y2="238"/>
+  <path class="dg-arrow-rec" d="M 69 234.5 L 64.5 238 L 69 241.5"/>
+  <line class="dg-edge-wait" x1="56" y1="244" x2="56" y2="294"/>
+  <path class="dg-edge-db" d="M 56 306 V 360 A 6 6 0 0 0 62 366 H 102"/>
+  <line class="dg-edge-rec" x1="102" y1="472" x2="65.5" y2="472"/>
+  <path class="dg-arrow-rec" d="M 69 468.5 L 64.5 472 L 69 475.5"/>
+  <line class="dg-record-line" x1="32" y1="148" x2="32" y2="444"/>
+  <line class="dg-edge-rec" x1="102" y1="148" x2="41.5" y2="148"/>
+  <path class="dg-arrow-rec" d="M 45 144.5 L 40.5 148 L 45 151.5"/>
+  <line class="dg-edge-rec" x1="102" y1="192" x2="41.5" y2="192"/>
+  <path class="dg-arrow-rec" d="M 45 188.5 L 40.5 192 L 45 195.5"/>
+  <line class="dg-edge-rec" x1="37" y1="396" x2="97.5" y2="396"/>
+  <path class="dg-arrow-rec" d="M 94 392.5 L 98.5 396 L 94 399.5"/>
+  <line class="dg-edge-rec" x1="102" y1="440" x2="41.5" y2="440"/>
+  <path class="dg-arrow-rec" d="M 45 436.5 L 40.5 440 L 45 443.5"/>
+  <rect class="dg-step-rec" x="50.5" y="44" width="11" height="11" rx="2.5"/>
+  <rect class="dg-step-rec" x="50.5" y="232.5" width="11" height="11" rx="2.5"/>
+  <circle class="dg-step-wait" cx="56" cy="300" r="5"/>
+  <rect class="dg-step-rec" x="50.5" y="466.5" width="11" height="11" rx="2.5"/>
+  <rect class="dg-step-rec" x="26.5" y="142.5" width="11" height="11" rx="2.5"/>
+  <rect class="dg-step-rec" x="26.5" y="186.5" width="11" height="11" rx="2.5"/>
+  <circle class="dg-read-node" cx="32" cy="396" r="5"/>
+  <rect class="dg-step-rec" x="26.5" y="434.5" width="11" height="11" rx="2.5"/>
+  <text class="dg-t-ink" x="148" y="48">Ready</text>
+  <text class="dg-t-muted" x="148" y="66">enqueued with your write</text>
+  <text class="dg-t-ink" x="148" y="114">Executing (1)</text>
+  <text class="dg-t-muted" x="148" y="152">writes book</text>
+  <text class="dg-t-muted" x="148" y="196">writes charge</text>
+  <text class="dg-t-muted" x="148" y="242">arms wait, releases worker</text>
+  <text class="dg-t-ink" x="148" y="294">Suspended</text>
+  <text class="dg-t-muted" x="148" y="312">no thread until signal arrives</text>
+  <text class="dg-t-ink" x="148" y="370">Executing (2)</text>
+  <text class="dg-t-muted" x="148" y="400">reads saved</text>
+  <text class="dg-t-muted" x="148" y="444">writes ship</text>
+  <text class="dg-t-ink" x="148" y="492">Succeeded</text>
+  <text class="dg-t-muted" x="16" y="546">rows in your database</text>
+  <text class="dg-t-muted" x="16" y="564">finished steps never run again</text>
+</svg>
       </figure>
+      <div class="facts">
+        <div>
+          <b>Steps skip on re-entry</b>
+          <p>A handler is plain C# that runs from the top on every execution. When it reaches <code>RunStepAsync</code> for a step that already succeeded, Acta returns the stored result from <code>steps_view</code> without running the body again, and hands each step a stable <code>step.IdempotencyKey</code> for the outside call.</p>
+        </div>
+        <div>
+          <b>Waits hold no thread</b>
+          <p><code>WaitSignalAsync</code>, <code>SleepAsync</code>, and <code>WaitChildrenAsync</code> write a checkpoint row, mark the job <code>Suspended</code>, and free the worker at once. While a job waits a week for an approval, it is only a row in your database.</p>
+        </div>
+        <div>
+          <b>Children are more rows</b>
+          <p>A parent starts child jobs one by one or with <code>Map</code>, and waits on a durable latch. Each child is an ordinary job row with its own lease, retry budget, and result, and cancelling a parent cancels its unfinished descendants.</p>
+        </div>
+      </div>
+      <div class="panel rows">
+        <div class="panel-tab">C# · the handler behind those rows</div>
+        <pre><code>[<span class="t">Job</span>(<span class="s">"fulfill-order"</span>)]
+<span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Fulfill</span>(<span class="t">Order</span> order, <span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
+{
+    <span class="k">var</span> booking = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"book"</span>,
+        step =&gt; shipping.<span class="f">BookAsync</span>(order.Id, step.IdempotencyKey, ct));
+
+    <span class="k">var</span> charge = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"charge"</span>,
+        step =&gt; payments.<span class="f">ChargeAsync</span>(order.Total, step.IdempotencyKey, ct));
+
+    <span class="k">await</span> ctx.<span class="f">WaitSignalAsync</span>(<span class="s">"approved"</span>);
+
+    <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"ship"</span>,
+        step =&gt; warehouse.<span class="f">DispatchAsync</span>(booking.Id, charge.Id, step.IdempotencyKey, ct));
+}</code></pre>
+      </div>
+    </section>
+
+    <section class="wrap" id="lifecycle">
+      <p class="record">Scheduled work</p>
+      <h2>A permanent job, through one firing.</h2>
+      <p class="lede">Not every job is enqueued once and finished. A scheduled definition starts a fresh root job per occurrence by default, or owns one permanent job when it declares <code>ScheduledDelivery.Permanent</code> to carry state across firings. Admission makes the permanent job claimable when a schedule is due, a worker runs one bounded batch, and the job returns to <code>Idle</code> holding no thread. Acta's progress and the job's are two different rows, and they never touch.</p>
+      <figure class="drawing">
+<svg class="dg dg-firing-wide" viewBox="36 0 1168 450" role="img" aria-label="A permanent job moves from Idle through Admission, where a due schedule moves the cursor and writes the firing envelope, to Ready, to Executing under a lease for one batch, and back to Idle; beneath it the job's watermark, a durable variable, advances from 120 to 160 only while the handler executes, written after the batch; an empty firing moves the cursor and not the watermark, a manual trigger moves the watermark and not the cursor.">
+  <text class="dg-t-ink" x="36" y="44">Idle</text>
+  <text class="dg-t-muted" x="36" y="66">no thread, no lease</text>
+  <text class="dg-t-ink" x="228" y="44">Admission</text>
+  <text class="dg-t-muted" x="228" y="66">a schedule is due: the cursor</text>
+  <text class="dg-t-muted" x="228" y="88">moves, the envelope is written</text>
+  <text class="dg-t-ink" x="516" y="44">Ready</text>
+  <text class="dg-t-muted" x="516" y="66">any worker</text>
+  <text class="dg-t-muted" x="516" y="88">may claim it</text>
+  <text class="dg-t-ink" x="656" y="44">Executing</text>
+  <text class="dg-t-muted" x="656" y="66">your handler, under a lease:</text>
+  <text class="dg-t-muted" x="656" y="88">one batch, then return</text>
+  <text class="dg-t-ink" x="1072" y="44">Idle</text>
+  <text class="dg-t-muted" x="1072" y="66">until the next</text>
+  <text class="dg-t-muted" x="1072" y="88">firing</text>
+  <rect class="dg-worker" x="656" y="116" width="380" height="56" rx="8"/>
+  <rect class="dg-db-bed" x="36" y="228" width="1168" height="140" rx="8"/>
+  <text class="dg-t-muted" x="56" y="254">cursor, firing envelope</text>
+  <text class="dg-t-muted" x="56" y="322">watermark, a durable variable</text>
+  <line class="dg-edge-rec" x1="360" y1="272" x2="560.5" y2="272"/>
+  <path class="dg-edge-db" d="M 571.5 272 H 666 A 6 6 0 0 0 672 266 V 172"/>
+  <line class="dg-edge-rec" x1="1020" y1="172" x2="1020" y2="261.5"/>
+  <path class="dg-arrow-rec" d="M 1015.5 257 L 1020 262.5 L 1024.5 257"/>
+  <line class="dg-record-line" x1="56" y1="340" x2="1184" y2="340"/>
+  <line class="dg-edge-rec" x1="752" y1="334.5" x2="752" y2="177.5"/>
+  <path class="dg-arrow-rec" d="M 747.5 182 L 752 176.5 L 756.5 182"/>
+  <line class="dg-edge-rec" x1="940" y1="172" x2="940" y2="329.5"/>
+  <path class="dg-arrow-rec" d="M 935.5 325 L 940 330.5 L 944.5 325"/>
+  <rect class="dg-step-rec" x="348" y="266" width="12" height="12" rx="2.5"/>
+  <circle class="dg-step-wait" cx="566" cy="272" r="5.5"/>
+  <rect class="dg-step-rec" x="1014" y="266" width="12" height="12" rx="2.5"/>
+  <circle class="dg-read-node" cx="752" cy="340" r="5.5"/>
+  <rect class="dg-step-rec" x="934" y="334" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-muted" x="36" y="398">rows in your database</text>
+  <text class="dg-t-muted" x="36" y="422">cursor and watermark never touch</text>
+  <text class="dg-t-muted" x="752" y="398" text-anchor="middle">reads 120</text>
+  <text class="dg-t-muted" x="940" y="398" text-anchor="middle">writes 160</text>
+  <text class="dg-t-muted" x="940" y="422" text-anchor="middle">after the batch</text>
+</svg>
+<svg class="dg dg-firing-tall" viewBox="0 0 340 564" role="img" aria-label="A permanent job moves from Idle through Admission, where a due schedule moves the cursor and writes the firing envelope, to Ready, to Executing under a lease for one batch, and back to Idle; the job's watermark, a durable variable, advances from 120 to 160 only while the handler executes, written after the batch, and the cursor and the watermark never touch.">
+  <rect class="dg-db-bed" x="16" y="20" width="56" height="480" rx="8"/>
+  <rect class="dg-worker" x="102" y="244" width="30" height="192" rx="8"/>
+  <line class="dg-edge-rec" x1="56" y1="115.5" x2="56" y2="181"/>
+  <path class="dg-edge-db" d="M 56 191 V 250 A 6 6 0 0 0 62 256 H 102"/>
+  <line class="dg-edge-rec" x1="102" y1="424" x2="65.5" y2="424"/>
+  <path class="dg-arrow-rec" d="M 69 420.5 L 64.5 424 L 69 427.5"/>
+  <line class="dg-record-line" x1="32" y1="32" x2="32" y2="488"/>
+  <line class="dg-edge-rec" x1="37" y1="334" x2="97.5" y2="334"/>
+  <path class="dg-arrow-rec" d="M 94 330.5 L 98.5 334 L 94 337.5"/>
+  <line class="dg-edge-rec" x1="102" y1="388" x2="41.5" y2="388"/>
+  <path class="dg-arrow-rec" d="M 45 384.5 L 40.5 388 L 45 391.5"/>
+  <rect class="dg-step-rec" x="50.5" y="104.5" width="11" height="11" rx="2.5"/>
+  <circle class="dg-step-wait" cx="56" cy="186" r="5"/>
+  <rect class="dg-step-rec" x="50.5" y="418.5" width="11" height="11" rx="2.5"/>
+  <circle class="dg-read-node" cx="32" cy="334" r="5"/>
+  <rect class="dg-step-rec" x="26.5" y="382.5" width="11" height="11" rx="2.5"/>
+  <text class="dg-t-ink" x="148" y="40">Idle</text>
+  <text class="dg-t-muted" x="148" y="58">no thread, no lease</text>
+  <text class="dg-t-ink" x="148" y="98">Admission</text>
+  <text class="dg-t-muted" x="148" y="116">a schedule is due: cursor</text>
+  <text class="dg-t-muted" x="148" y="134">moves, envelope written</text>
+  <text class="dg-t-ink" x="148" y="181">Ready</text>
+  <text class="dg-t-muted" x="148" y="199">any worker may claim it</text>
+  <text class="dg-t-ink" x="148" y="260">Executing</text>
+  <text class="dg-t-muted" x="148" y="278">your handler under a lease</text>
+  <text class="dg-t-muted" x="148" y="296">one batch, then return</text>
+  <text class="dg-t-muted" x="148" y="338.5">reads watermark 120</text>
+  <text class="dg-t-muted" x="148" y="385">writes watermark 160</text>
+  <text class="dg-t-muted" x="148" y="403">after the batch</text>
+  <text class="dg-t-ink" x="148" y="468">Idle</text>
+  <text class="dg-t-muted" x="148" y="486">until the next firing</text>
+  <text class="dg-t-muted" x="16" y="524">rows in your database</text>
+  <text class="dg-t-muted" x="16" y="542">cursor and watermark never touch</text>
+</svg>
+        </figure>
       <div class="facts">
         <div>
           <b>Acta's progress</b>
@@ -176,6 +307,19 @@
           <b>Why they never touch</b>
           <p>A firing that finds nothing to sync still moves the cursor. A manual trigger moves the watermark and not the cursor. Each kind of progress answers one question, and neither has to be reconciled with the other.</p>
         </div>
+      </div>
+      <div class="panel rows">
+        <div class="panel-tab">C# · the permanent job behind those rows</div>
+        <pre><code>[<span class="t">Job</span>(<span class="s">"sync-orders"</span>, ScheduledDelivery = <span class="t">ScheduledDelivery</span>.Permanent)]
+[<span class="t">Schedule</span>(<span class="s">"every-5s"</span>, <span class="s">"PT5S"</span>)]
+<span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Sync</span>(<span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
+{
+    <span class="k">var</span> watermark = <span class="k">await</span> ctx.<span class="f">GetVariableOrDefaultAsync</span>(<span class="s">"watermark"</span>, <span class="n">0L</span>);
+    <span class="k">var</span> changes = <span class="k">await</span> shop.<span class="f">ChangesAfterAsync</span>(watermark, <span class="n">40</span>, ct);
+    <span class="k">if</span> (changes.Count == <span class="n">0</span>) <span class="k">return</span>;   <span class="c">// up to date until the next firing</span>
+    <span class="k">await</span> store.<span class="f">ApplyAsync</span>(changes, ct);   <span class="c">// an upsert: a replay lands once</span>
+    <span class="k">await</span> ctx.<span class="f">SetVariableAsync</span>(<span class="s">"watermark"</span>, changes[^<span class="n">1</span>].ChangeId);
+}</code></pre>
       </div>
     </section>
 
@@ -209,21 +353,21 @@
           <div class="who"><b>What are parents and children?</b><span>more rows</span></div>
           <div class="why">
             <p>Ordinary jobs. A parent enqueues children one by one or with Map; each child is a row with the parent's lineage, its own retries, and its own result, and the parent waits on a durable latch without holding a worker. Fan-out is more jobs, not another kind of thing.</p>
-            <div class="links"><a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#child-job-groups-map-and-waitchildren">Child-job groups</a><a class="golink" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/211-child-jobs">211-child-jobs</a></div>
-          </div>
-        </div>
-        <div class="vs-row" id="permanent">
-          <div class="who"><b>What is a permanent job?</b><span>one job, fired again and again</span></div>
-          <div class="why">
-            <p>The default for a definition with a <code>[Schedule]</code>: one permanent job the schedule fires again and again. It is <code>Idle</code> between firings and holds no thread; admission makes it <code>Ready</code> when a schedule is due, a worker claims it, and the handler does a bounded amount of work and returns. Its steps and progress persist across firings, and the handler may reset them as its final action. This is how a synchronization controller runs without a loop that must never die.</p>
-            <div class="links"><a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/scheduling.md#delivery-and-capacity">Delivery and capacity</a><a class="golink" href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/109-continuous-synchronization">The synchronization lab</a></div>
+            <div class="links"><a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#child-job-groups-map-and-waitchildren">Child-job groups</a><a class="golink" href="/learn/211-child-jobs">Start child jobs and wait for them</a></div>
           </div>
         </div>
         <div class="vs-row" id="per-occurrence">
           <div class="who"><b>What is per-occurrence delivery?</b><span>a job per occurrence</span></div>
           <div class="why">
-            <p>The other mode for a schedule. Each occurrence becomes a fresh ordinary root job with its own state, retries, result, and retention, and <code>MaxOutstanding</code> bounds how many of one schedule's roots may be unsettled at once. Use it when each period is its own business event: a statement run, an import whose files must each be tracked. Backfilling past periods is application work under either mode.</p>
+            <p>The default for a definition with a <code>[Schedule]</code>. Each occurrence becomes a fresh occurrence job with its own state, retries, result, and retention, and <code>MaxOutstanding</code> bounds how many of one schedule's occurrences may be unsettled at once. Use it when each period is its own business event: a statement run, an import whose files must each be tracked. Backfilling past periods is application work under either mode.</p>
             <div class="links"><a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/scheduling.md#delivery-and-capacity">Delivery and capacity</a><a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/scheduling.md#backfill">Backfill</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="permanent">
+          <div class="who"><b>What is a permanent job?</b><span>one job, fired again and again</span></div>
+          <div class="why">
+            <p>The other mode for a schedule, declared with <code>ScheduledDelivery.Permanent</code>: one permanent job the schedule fires again and again. It is <code>Idle</code> between firings and holds no thread; admission makes it <code>Ready</code> when a schedule is due, a worker claims it, and the handler does a bounded amount of work and returns. Its steps and progress persist across firings, and the handler may reset them as its final action. This is how a synchronization controller runs without a loop that must never die.</p>
+            <div class="links"><a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/scheduling.md#delivery-and-capacity">Delivery and capacity</a><a class="golink" href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/109-continuous-synchronization">The synchronization lab</a></div>
           </div>
         </div>
         <div class="vs-row" id="scheduler">
@@ -243,8 +387,8 @@
         <div class="vs-row" id="at-least-once">
           <div class="who"><b>Where does at-least-once end?</b><span>at your side effects</span></div>
           <div class="why">
-            <p>Put each outside effect in a step of its own: a finished step never runs again, and a line outside a step runs on every entry. A step's recorded outcome is repeat-safe, but your writes and Acta's record of them commit separately, so a handler can run again for work that already landed. An idempotency key, an upsert, or a watermark written after the work makes that harmless. A step with a check asks the provider before it repeats, and <code>atMostOnce: true</code> trades a possible repeat for an explicitly ambiguous outcome.</p>
-            <div class="links"><a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#at-most-once-steps">At-most-once steps</a><a class="golink" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/224-check-step">224-check-step</a><a class="golink" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/220-at-most-once-step">220-at-most-once-step</a></div>
+            <p>Put each outside effect in a step of its own: a finished step never runs again, and a line outside a step runs on every entry. A step's recorded outcome is repeat-safe, but your writes and Acta's record of them commit separately, so a handler can run again for work that already landed. <code>step.IdempotencyKey</code>, an upsert, or a watermark written after the work makes that harmless. <code>atMostOnce: true</code> trades a possible repeat for an explicitly interrupted outcome.</p>
+            <div class="links"><a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#at-most-once-steps">At-most-once steps</a><a class="golink" href="/learn/225-step-idempotency-key">Charge a card once with the step's idempotency key</a><a class="golink" href="/learn/220-at-most-once-step">Refuse to repeat a side effect after a crash</a></div>
           </div>
         </div>
         <div class="vs-row" id="no-workflow-engine">
@@ -259,83 +403,76 @@
 
     <section class="wrap" id="recovery">
       <p class="record">The crash, in rows</p>
-      <h2>Kill the worker after a batch. The next execution reads the same watermark and continues.</h2>
-      <p class="lede">The synchronization lab arms a crash after the next batch, kills its own process, and is restarted. What the rows said before and after, on embedded SQLite, from a fresh clone.</p>
-      <figure class="pipe">
-        <div class="pipe-scroll">
-          <svg class="pipe-wide" viewBox="0 0 1000 300" role="img" aria-label="Execution 7 applies a batch and writes watermark 160; the worker is killed before the attempt completes; the durable state is kept, the job executing under a lease nobody renews, the envelope pending, the watermark at 160; the lease lapses and a heartbeat reclaims the row as job.execution-orphaned, back to Ready; execution 8 of the same firing re-enters from the top, reads watermark 160, and applies the next batch, nothing applied twice.">
-            <defs>
-              <marker id="cr-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-fg"/></marker>
-              <marker id="cr-ah-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-acc"/></marker>
-              <marker id="cr-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-warn"/></marker>
-            </defs>
-            <rect class="box" x="30" y="40" width="220" height="84" rx="4"/>
-            <text class="tt" x="48" y="70">Executing</text>
-            <text class="tm" x="48" y="92">execution 7, batch applied:</text>
-            <text class="tm" x="48" y="110">watermark 160</text>
-            <line class="ln warn" x1="250" y1="82" x2="276" y2="82" marker-end="url(#cr-ah-warn)"/>
-
-            <rect class="box warn" x="280" y="40" width="170" height="84" rx="4"/>
-            <text class="tt warn-t" x="298" y="70">Worker killed</text>
-            <text class="tm" x="298" y="92">before the attempt</text>
-            <text class="tm" x="298" y="110">completes</text>
-            <line class="ln" x1="450" y1="82" x2="476" y2="82" marker-end="url(#cr-ah)"/>
-
-            <rect class="band" x="480" y="40" width="260" height="84" rx="4"/>
-            <text class="tt" x="498" y="70">Durable state kept</text>
-            <text class="tm" x="498" y="92">job executing, lease unrenewed,</text>
-            <text class="tm" x="498" y="110">envelope pending, watermark 160</text>
-            <line class="ln" x1="740" y1="82" x2="766" y2="82" marker-end="url(#cr-ah)"/>
-
-            <rect class="box" x="770" y="40" width="210" height="84" rx="4"/>
-            <text class="tt" x="788" y="70">Lease lapses</text>
-            <text class="tm" x="788" y="92">a heartbeat reclaims the row:</text>
-            <text class="tm" x="788" y="110">execution-orphaned, Ready</text>
-
-            <path class="ln acc" d="M 875 124 V 222 H 594" marker-end="url(#cr-ah-acc)"/>
-            <text class="tm acc-t" x="866" y="212" text-anchor="end">any peer, or the restarted worker</text>
-            <rect class="box acc" x="30" y="180" width="560" height="84" rx="4"/>
-            <text class="tt acc-t" x="48" y="210">Execution 8, the same firing</text>
-            <text class="tm" x="48" y="232">re-enters from the top, reads watermark 160, applies the next batch:</text>
-            <text class="tm" x="48" y="250">same job_ref, same firing id, one more execution_number, nothing applied twice</text>
-          </svg>
-          <svg class="pipe-tall" viewBox="0 0 360 540" role="img" aria-label="Execution 7 applies a batch and writes watermark 160; the worker is killed before the attempt completes; the durable state is kept, the job executing under a lease nobody renews, the envelope pending, the watermark at 160; the lease lapses and a heartbeat reclaims the row as job.execution-orphaned, back to Ready; execution 8 of the same firing re-enters from the top, reads watermark 160, and applies the next batch, nothing applied twice.">
-            <defs>
-              <marker id="cr-m-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-fg"/></marker>
-              <marker id="cr-m-ah-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-acc"/></marker>
-              <marker id="cr-m-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-warn"/></marker>
-            </defs>
-            <rect class="box" x="40" y="10" width="280" height="66" rx="4"/>
-            <text class="tt" x="56" y="36">Executing</text>
-            <text class="tm" x="56" y="58">execution 7, batch applied, watermark 160</text>
-            <line class="ln warn" x1="180" y1="76" x2="180" y2="102" marker-end="url(#cr-m-ah-warn)"/>
-
-            <rect class="box warn" x="40" y="106" width="280" height="66" rx="4"/>
-            <text class="tt warn-t" x="56" y="132">Worker killed</text>
-            <text class="tm" x="56" y="154">before the attempt completes</text>
-            <line class="ln" x1="180" y1="172" x2="180" y2="198" marker-end="url(#cr-m-ah)"/>
-
-            <rect class="band" x="40" y="202" width="280" height="84" rx="4"/>
-            <text class="tt" x="56" y="228">Durable state kept</text>
-            <text class="tm" x="56" y="250">job executing, lease unrenewed,</text>
-            <text class="tm" x="56" y="268">envelope pending, watermark 160</text>
-            <line class="ln" x1="180" y1="286" x2="180" y2="312" marker-end="url(#cr-m-ah)"/>
-
-            <rect class="box" x="40" y="316" width="280" height="66" rx="4"/>
-            <text class="tt" x="56" y="342">Lease lapses</text>
-            <text class="tm" x="56" y="364">a heartbeat reclaims the row: Ready</text>
-            <line class="ln acc" x1="180" y1="382" x2="180" y2="408" marker-end="url(#cr-m-ah-acc)"/>
-
-            <rect class="box acc" x="40" y="412" width="280" height="84" rx="4"/>
-            <text class="tt acc-t" x="56" y="438">Execution 8, the same firing</text>
-            <text class="tm" x="56" y="460">reads watermark 160, applies the next batch:</text>
-            <text class="tm" x="56" y="478">same job, same firing id, nothing applied twice</text>
-            <text class="tm" x="180" y="526" text-anchor="middle">any peer, or the restarted worker</text>
-          </svg>
-        </div>
+      <h2>Kill the worker mid-flight. The next execution reads what committed and continues.</h2>
+      <p class="lede">Recovery works the same way for every job: a multi-step workflow re-enters from the top and reads its recorded steps; a permanent job re-enters from the top and reads its recorded watermark. Here the synchronization lab arms a crash after a batch, kills its own process, and is restarted on embedded SQLite.</p>
+      <figure class="drawing">
+<svg class="dg dg-crash-wide" viewBox="36 0 1168 376" role="img" aria-label="Execution 7 applies a batch and writes watermark 160; the worker is killed before the attempt completes; the durable state is kept, the job executing under a lease nobody renews, the envelope pending, the watermark at 160; the lease lapses and a heartbeat reclaims the row as job.execution-orphaned, back to Ready; execution 8 of the same firing re-enters from the top, reads watermark 160, and applies the next batch, nothing applied twice.">
+  <text class="dg-t-ink" x="36" y="54">execution 7</text>
+  <text class="dg-t-muted" x="36" y="76">applies a batch</text>
+  <text class="dg-t-ink" x="396" y="54" text-anchor="middle">worker killed</text>
+  <text class="dg-t-muted" x="396" y="76" text-anchor="middle">before the attempt completes</text>
+  <text class="dg-t-muted" x="696" y="54" text-anchor="middle">lease lapses</text>
+  <text class="dg-t-muted" x="696" y="76" text-anchor="middle">a heartbeat reclaims the row</text>
+  <text class="dg-t-ink" x="856" y="54">execution 8</text>
+  <text class="dg-t-muted" x="856" y="76">the same firing</text>
+  <path class="dg-worker" d="M 44 104 H 396 V 160 H 44 A 8 8 0 0 1 36 152 V 112 A 8 8 0 0 1 44 104 Z"/>
+  <line class="dg-kill-cut" x1="396" y1="96" x2="396" y2="168"/>
+  <path class="dg-kill-x" d="M 408.5 126.5 L 419.5 137.5 M 419.5 126.5 L 408.5 137.5"/>
+  <path class="dg-edge-lease" d="M 406 160 H 750 A 6 6 0 0 1 756 166 V 218.5"/>
+  <rect class="dg-worker" x="856" y="104" width="348" height="56" rx="8"/>
+  <rect class="dg-db-bed" x="36" y="224" width="1168" height="70" rx="8"/>
+  <line class="dg-record-line" x1="226" y1="259" x2="884.5" y2="259"/>
+  <line class="dg-edge-rec" x1="220" y1="160" x2="220" y2="248.5"/>
+  <path class="dg-arrow-rec" d="M 215.5 244 L 220 249.5 L 224.5 244"/>
+  <line class="dg-edge-rec" x1="890" y1="253.5" x2="890" y2="165.5"/>
+  <path class="dg-arrow-rec" d="M 885.5 170 L 890 164.5 L 894.5 170"/>
+  <line class="dg-edge-rec" x1="1110" y1="160" x2="1110" y2="248.5"/>
+  <path class="dg-arrow-rec" d="M 1105.5 244 L 1110 249.5 L 1114.5 244"/>
+  <circle class="dg-reclaim-node" cx="756" cy="224" r="5.5"/>
+  <rect class="dg-step-rec" x="214" y="253" width="12" height="12" rx="2.5"/>
+  <circle class="dg-read-node" cx="890" cy="259" r="5.5"/>
+  <rect class="dg-step-rec" x="1104" y="253" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-muted" x="220" y="324" text-anchor="middle">writes watermark 160</text>
+  <text class="dg-t-muted" x="576" y="324" text-anchor="middle">durable state kept</text>
+  <text class="dg-t-muted" x="890" y="324" text-anchor="middle">reads watermark 160</text>
+  <text class="dg-t-muted" x="1110" y="324" text-anchor="middle">applies the next batch</text>
+  <text class="dg-t-muted" x="1110" y="348" text-anchor="middle">nothing applied twice</text>
+</svg>
+<svg class="dg dg-crash-tall" viewBox="0 0 340 480" role="img" aria-label="Execution 7 applies a batch and writes watermark 160; the worker is killed before the attempt completes; the durable state is kept, the job executing under a lease nobody renews, the envelope pending, the watermark at 160; the lease lapses and a heartbeat reclaims the row as job.execution-orphaned, back to Ready; execution 8 of the same firing re-enters from the top, reads watermark 160, and applies the next batch, nothing applied twice.">
+  <rect class="dg-db-bed" x="16" y="20" width="34" height="440" rx="8"/>
+  <path class="dg-worker" d="M 84 148 V 28 A 8 8 0 0 1 92 20 H 108 A 8 8 0 0 1 116 28 V 148 Z"/>
+  <rect class="dg-worker" x="84" y="306" width="32" height="154" rx="8"/>
+  <line class="dg-record-line" x1="33" y1="103.5" x2="33" y2="367"/>
+  <line class="dg-edge-rec" x1="84" y1="98" x2="42.5" y2="98"/>
+  <path class="dg-arrow-rec" d="M 46 94.5 L 41.5 98 L 46 101.5"/>
+  <line class="dg-kill-cut" x1="78" y1="148" x2="122" y2="148"/>
+  <path class="dg-kill-x" d="M 95.5 157.5 L 104.5 166.5 M 104.5 157.5 L 95.5 166.5"/>
+  <path class="dg-edge-lease" d="M 84 156 V 244 A 6 6 0 0 1 78 250 H 55"/>
+  <line class="dg-edge-rec" x1="38" y1="372" x2="79.5" y2="372"/>
+  <path class="dg-arrow-rec" d="M 76 368.5 L 80.5 372 L 76 375.5"/>
+  <line class="dg-edge-rec" x1="84" y1="428" x2="42.5" y2="428"/>
+  <path class="dg-arrow-rec" d="M 46 424.5 L 41.5 428 L 46 431.5"/>
+  <circle class="dg-reclaim-node" cx="50" cy="250" r="5"/>
+  <rect class="dg-step-rec" x="27.5" y="92.5" width="11" height="11" rx="2.5"/>
+  <circle class="dg-read-node" cx="33" cy="372" r="5"/>
+  <rect class="dg-step-rec" x="27.5" y="422.5" width="11" height="11" rx="2.5"/>
+  <text class="dg-t-ink" x="134" y="38">execution 7</text>
+  <text class="dg-t-muted" x="134" y="56">applies a batch</text>
+  <text class="dg-t-muted" x="134" y="102.5">writes watermark 160</text>
+  <text class="dg-t-ink" x="134" y="152">worker killed</text>
+  <text class="dg-t-muted" x="134" y="170">before the attempt completes</text>
+  <text class="dg-t-muted" x="134" y="246">lease lapses</text>
+  <text class="dg-t-muted" x="134" y="264">a heartbeat reclaims the row</text>
+  <text class="dg-t-ink" x="134" y="324">execution 8</text>
+  <text class="dg-t-muted" x="134" y="342">the same firing</text>
+  <text class="dg-t-muted" x="134" y="376.5">reads watermark 160</text>
+  <text class="dg-t-muted" x="134" y="425">applies the next batch</text>
+  <text class="dg-t-muted" x="134" y="443">nothing applied twice</text>
+</svg>
+        <figcaption>Any worker that runs this job can carry on from here, not only the restarted one.</figcaption>
       </figure>
       <div class="panel rows">
-        <div class="panel-tab output">SQL · what the rows said, on 2026-10-30</div>
+        <div class="panel-tab">SQL · what the rows said, on 2026-10-30</div>
         <pre><code><span class="c">-- after the kill: the job the dead worker left behind, and the watermark it wrote</span>
 job_ref                               job_status  execution_number  leased_by_worker_host_name  lease_expires_at_utc
 01a18cba-b966-7a5a-aaf2-83061ba0af99  executing   7                 DESKTOP-MVKQH5M             2026-10-30 12:14:08.857Z
@@ -343,7 +480,7 @@ sys.firing  pending   {"firingId":"01a18cbb-422e-7ac2-9e3…
 watermark   variable  160
 feed head: change 180; local orders: 40 (newest change 160)
 
-<span class="c">-- after the restart: the reclaim, the same firing finished under execution 8, the next admission</span>
+-- after the restart: the reclaim, the same firing finished under execution 8, the next admission
 19  job.execution-orphaned   7  {"reason":"process-ended","to":"ready"}
 20  job.execution-succeeded  8
 21  schedule.skipped         8  {"schedule":"every-5s","from":"2026…
@@ -353,57 +490,62 @@ feed head: change 180; local orders: 40 (newest change 180)</code></pre>
       </div>
       <p class="hint">No admission sits between the reclaim and execution 8, so execution 8 ran the firing execution 7 lost, not a new one: it read watermark 160 and applied the twenty changes the dead process never reached. The occurrences missed while no worker ran were skipped by the misfire policy, and event 22 admits the next firing with an id of its own. The destination holds forty orders at change 180, one row per order. <a href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/109-continuous-synchronization">The lab README</a> has every row in full, and <a href="https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/804-continuous-synchronization-tests">its tests</a> prove each claim on the real runtime without a sleep.</p>
       <div class="actions">
-        <a class="button primary" href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/109-continuous-synchronization">Run the synchronization lab</a>
+        <a class="button primary" href="/start">Run your first durable job</a>
+        <a class="button" href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/109-continuous-synchronization">Run the synchronization lab</a>
         <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md">The developer guide</a>
-        <a class="button" href="/start">Run your first durable job</a>
       </div>
-      <p class="also">Also: <a href="/engine">how one worker runs a job</a><span class="sep">·</span><a href="/gates">order, concurrency, and rate</a><span class="sep">·</span><a href="/fleet">many workers, no coordinator</a></p>
+      <p class="also">Also: <a href="/engine">how one worker runs a job</a> <a href="/gates">order, concurrency, and rate</a> <a href="/fleet">many workers, no coordinator</a></p>
     </section>
-
-    <footer class="site-footer">
-      <div class="wrap">
-        <div class="footer-grid">
-          <div class="footer-about">
-            <a class="site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-            <p>Durable execution for .NET.</p>
-            <p>A library inside your application.<br />Durable state in your SQL database.</p>
-            <p class="footer-license">Apache-2.0 · built in the open</p>
-          </div>
-          <nav aria-label="Explore">
-            <p class="footer-head">Explore</p>
-            <a href="/how-it-works">How Acta works</a>
-            <a href="/capabilities">Capabilities</a>
-            <a href="/engine">Inside one worker</a>
-            <a href="/fleet">Workers and recovery</a>
-            <a href="/gates">Order and limits</a>
-            <a href="/benchmark">Benchmark and evidence</a>
-            <a href="/choosing">Choosing Acta</a>
-          </nav>
-          <nav aria-label="Build">
-            <p class="footer-head">Build</p>
-            <a href="/start">Get started</a>
-            <a href="/learn">Learn Acta</a>
-            <a href="/hosting">Hosting</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
-            <a href="/llms.txt">llms.txt for coding agents</a>
-          </nav>
-          <div class="footer-release">
-            <p class="footer-head">Release</p>
-            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.16 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
-            <a href="/support">Support Acta</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
-            <a href="https://github.com/acta-dotnet/acta">Source on GitHub <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-        <div class="footer-bottom">
-          <p>Created and maintained by <a href="https://www.linkedin.com/in/marko-voncina">Marko Vončina</a></p>
-          <span data-theme-controls></span>
-        </div>
-      </div>
-    </footer>
   </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about">
+          <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+          <p>Durable execution for .NET.</p>
+          <p>A library inside your application.<br />Durable state in your SQL database.</p>
+          <p class="word-origin"><b>acta</b>, n. pl., Latin: <i>the things that have been done; the official record of proceedings.</i></p>
+        </div>
+        <nav aria-label="Explore">
+          <p class="footer-head">Explore</p>
+          <a href="/how-it-works">How Acta works</a>
+          <a href="/features">Features</a>
+          <a href="/engine">Inside one worker</a>
+          <a href="/fleet">Workers and recovery</a>
+          <a href="/gates">Order and limits</a>
+          <a href="/benchmark">Benchmark and evidence</a>
+        </nav>
+        <nav aria-label="Learn">
+          <p class="footer-head">Learn</p>
+          <a href="/articles/what-you-can-do-with-acta">Articles</a>
+          <a href="/learn#tutorials">Tutorials</a>
+          <a href="/learn#how-tos">How-tos</a>
+          <a href="/hosting">Hosting</a>
+          <a href="/choosing">Choosing Acta</a>
+          <a href="/llms.txt">llms.txt for coding agents</a>
+        </nav>
+        <nav aria-label="Build">
+          <p class="footer-head">Build</p>
+          <a href="/start">Get started</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+        </nav>
+        <nav aria-label="Release">
+          <p class="footer-head">Release</p>
+          <a class="footer-version" href="https://github.com/acta-dotnet/acta/releases"><span class="release-dot" aria-hidden="true"></span>1.0.0-rc.17</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+          <a href="/support">Support Acta</a>
+          <a href="/share">Share Acta</a>
+          <a class="footer-source" href="https://github.com/acta-dotnet/acta"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg>Source on GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Apache-2.0, built in the open.</p>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 282 272">
+    <rect x="14" y="22" width="224" height="232" rx="16" fill="#fff"/>
+    <path d="M14 76V38a16 16 0 0 1 16-16h192a16 16 0 0 1 16 16v38z" fill="#b93a2f"/>
+    <rect x="14" y="22" width="224" height="232" rx="16" fill="none" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M14 76h224M72 8v28M180 8v28" fill="none" stroke="#141414" stroke-width="3.5" stroke-linecap="round"/>
+    <text x="126" y="57" text-anchor="middle" class="t b" style="font-size:19px;fill:#fff;letter-spacing:.09em">DECEMBER</text>
+    <text x="126" y="146" text-anchor="middle" class="t b" style="font-size:56px">25</text>
+    <text x="126" y="177" text-anchor="middle" class="m" style="font-size:16.5px;fill:#6b6f76">holiday · skip</text>
+    <g transform="rotate(-8 180 218)">
+        <rect x="92" y="195" width="176" height="46" rx="9" fill="#cfeadd" stroke="#1f7a5e" stroke-width="3.2" stroke-linejoin="round"/>
+        <text x="180" y="224" text-anchor="middle" class="m" style="font-size:18px;fill:#1f7a5e;font-weight:700">PUBLISHED · v2</text>
+    </g>
+</svg>

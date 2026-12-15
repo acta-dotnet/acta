@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 276">
+    <rect x="48" y="14" width="160" height="248" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <rect x="68" y="34" width="120" height="24" rx="4" fill="#cfeadd" stroke="#141414" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M164 46h12" fill="none" stroke="#141414" stroke-width="2.6" stroke-linecap="round"/>
+    <rect x="68" y="70" width="120" height="16" rx="3" fill="#fff" stroke="#141414" stroke-width="2.4"/>
+    <circle cx="80" cy="110" r="9" fill="#1f7a5e" stroke="#141414" stroke-width="2.4"/>
+    <circle cx="104" cy="110" r="4" fill="#1f7a5e"/>
+    <path d="M68 202h120M68 216h120M68 230h120M68 244h120" fill="none" stroke="#141414" stroke-width="2.6" stroke-linecap="round"/>
+    <g transform="rotate(-6 172 152)">
+        <rect x="108" y="106" width="144" height="92" rx="4" fill="#fff4c7" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+        <rect x="160" y="96" width="40" height="16" rx="2" fill="#cfeadd" stroke="#141414" stroke-width="2.4"/>
+        <text x="180" y="146" text-anchor="middle" class="t b" style="font-size:21px;fill:#b93a2f">DO NOT</text>
+        <text x="180" y="176" text-anchor="middle" class="t b" style="font-size:21px;fill:#b93a2f">TURN OFF</text>
+    </g>
+</svg>

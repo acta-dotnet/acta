@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 264">
+    <rect x="6" y="14" width="298" height="236" rx="14" fill="#fff"/>
+    <path d="M6 56V28a14 14 0 0 1 14-14h270a14 14 0 0 1 14 14v28z" fill="#cfeadd"/>
+    <rect x="6" y="14" width="298" height="236" rx="14" fill="none" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M6 56h298" fill="none" stroke="#141414" stroke-width="3"/>
+    <circle cx="28" cy="35" r="4.5" fill="#141414"/>
+    <circle cx="44" cy="35" r="4.5" fill="#141414"/>
+    <circle cx="60" cy="35" r="4.5" fill="#141414"/>
+    <text x="286" y="41" text-anchor="end" class="m" style="font-size:14px;fill:#3f3f3f">blog / 2011</text>
+    <text x="26" y="96" class="t b" style="font-size:21px;fill:#6b6f76">Never use SQL</text>
+    <path d="M24 89h156" fill="none" stroke="#b93a2f" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="26" y="126" class="t b" style="font-size:21px;fill:#6b6f76">as a queue</text>
+    <path d="M24 119h116" fill="none" stroke="#b93a2f" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M26 154h230M26 172h186M26 190h120" fill="none" stroke="#141414" stroke-width="2.4" stroke-linecap="round" stroke-opacity=".2"/>
+    <g transform="rotate(-11 196 194)">
+        <rect x="116" y="168" width="164" height="48" rx="8" fill="#cfeadd" stroke="#1f7a5e" stroke-width="3.2" stroke-linejoin="round"/>
+        <text x="198" y="199" text-anchor="middle" class="m" style="font-size:19px;fill:#1f7a5e;font-weight:700">SKIP LOCKED</text>
+    </g>
+</svg>

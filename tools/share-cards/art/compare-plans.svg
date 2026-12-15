@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 276">
+    <rect x="4" y="12" width="328" height="252" rx="14" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <rect x="114" y="14" width="108" height="248" fill="#cfeadd"/>
+    <rect x="4" y="12" width="328" height="252" rx="14" fill="none" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M114 12v252M222 12v252M4 64h328" fill="none" stroke="#141414" stroke-width="3" stroke-linecap="round"/>
+    <text x="59" y="45" text-anchor="middle" class="t b" style="font-size:19px">Free</text>
+    <text x="168" y="45" text-anchor="middle" class="t b g" style="font-size:19px">Pro</text>
+    <text x="277" y="45" text-anchor="middle" class="t b" style="font-size:19px">Ent.</text>
+    <path d="M49 95l7 7 14-15M158 95l7 7 14-15M267 95l7 7 14-15" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M49 135l7 7 14-15M158 135l7 7 14-15M267 135l7 7 14-15" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M49 175l7 7 14-15M158 175l7 7 14-15M267 175l7 7 14-15" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M20 206h296" fill="none" stroke="#141414" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 9"/>
+    <text x="59" y="244" text-anchor="middle" class="t b g" style="font-size:25px">$0</text>
+    <text x="168" y="244" text-anchor="middle" class="t b g" style="font-size:25px">$0</text>
+    <text x="277" y="244" text-anchor="middle" class="t b g" style="font-size:25px">$0</text>
+</svg>

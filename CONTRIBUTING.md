@@ -404,10 +404,10 @@ inside a call to the `JobContext`, and an output line or a `runs.json` line the 
 hold.
 
 A drawing is an `.svg` file in the tutorial's folder, shown once with `<!-- learn: run.svg -->`. It
-goes into the page as it is, drawn with the classes of `.host-art` in `site/assets/site.css` and
-`learn.css`, so it follows the theme: it opens with
-`<svg xmlns="http://www.w3.org/2000/svg" viewBox="..." role="img" aria-label="...">` and carries no
-style, script, or id. Its label says in plain words what it shows, and stands in for it in the
+goes into the page as it is, drawn with the classes of `site/assets/diagrams.css`, so it follows the
+theme: it opens with
+`<svg xmlns="http://www.w3.org/2000/svg" class="dg ..." viewBox="..." role="img" aria-label="...">`
+and carries no style, script, or id. Its label says in plain words what it shows, and stands in for it in the
 Markdown twin. A link shared from a tutorial shows `site/assets/cards/<name>.png`, a picture of 1200
 by 630 made by hand, when that file exists, and the site's card when it does not.
 
@@ -427,6 +427,7 @@ hand-written page goes in `docs/`. A stale contract test names its own regenerat
 | `docs/reference/calendar-definition.schema.json` (mirrored at `site/schemas/calendar-definition-v1.json`) | Hand-maintained JSON Schema, contract-tested against `CalendarDefinition` and OpenAPI by `CalendarDefinitionSchemaTests` |
 | `tests/Acta.Tests/Contracts/PublicApiSurface.approved.txt` | `ACTA_EMIT_API=1 dotnet test tests/Acta.Tests --filter PublicApiContractTests` |
 | `docs/reference/benchmark.md` and `site/benchmark.html` | `acta-verify publish <run-directory> [--rerun <run-directory>]... --to docs/reference/benchmark.md`; the title and the lines above the verdict are then written by hand, and publishing the record onto itself renders the site page again |
+| `site/share/` and the cards of `site/support.html` | `node tools/share-cards/share-cards.mjs`, from the words in `tools/share-cards/cards.json` and the drawings beside them; `--pages` leaves the pictures as they are |
 | The persisted-code hash in `PersistedCodeContractTests` | re-pin by hand |
 
 `site/learn/first-project.html` is written by hand. `TutorialListingTests` compiles its listings against

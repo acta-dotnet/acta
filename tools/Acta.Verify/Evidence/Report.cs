@@ -910,15 +910,15 @@ public static partial class Report
         + "</html>";
 
     /// <summary>
-    /// The published report as a page of the site: the site's stylesheet and theme switch, and the header bar and footer
-    /// of <paramref name="framePage"/> (site/start.html; every page of the site shares them), around the same body
+    /// The published report as a page of the site: the site's stylesheet and theme switch, and the font preloads, header
+    /// and footer of <paramref name="framePage"/> (site/start.html; every page of the site shares them), around the same body
     /// as report.html, opened like every other page by a record line, the title, and the paragraph under it as the lede.
     /// A test keeps site/benchmark.html equal to this page of docs/reference/benchmark.md.
     /// </summary>
     public static string SitePage(string markdown, string framePage)
     {
         ArgumentNullException.ThrowIfNull(markdown);
-        var (chrome, footer) = SiteFrame(framePage);
+        var (preloads, chrome, footer) = SiteFrame(framePage);
         var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var verdict = Array.Find(lines, line => line.StartsWith("# Acta Verify: ", StringComparison.Ordinal));
         var status = verdict is null ? "" : verdict["# Acta Verify: ".Length..].Trim();
@@ -934,58 +934,47 @@ public static partial class Report
         )
         {
             head =
-                "<header class=\"wrap page-head\">\n  <p class=\"record\">Benchmark</p>\n"
-                + (lines[0] == verdict ? $"  <h1 class=\"{WebUtility.HtmlEncode(status)}\">" : "  <h1>")
-                + $"{Inline(lines[0][2..])}</h1>\n  <p class=\"lede\">{Inline(lines[lede])}</p>\n</header>\n";
+                "    <header class=\"wrap page-head\">\n      <p class=\"record\">Benchmark</p>\n"
+                + (lines[0] == verdict ? $"      <h1 class=\"{WebUtility.HtmlEncode(status)}\">" : "      <h1>")
+                + $"{Inline(lines[0][2..])}</h1>\n      <p class=\"lede\">{Inline(lines[lede])}</p>\n    </header>\n";
             lines = lines[(lede + 1)..];
         }
 
-        return SiteHead.Replace("\r\n", "\n", StringComparison.Ordinal)
+        return SiteHead.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("{preloads}", preloads, StringComparison.Ordinal)
             + chrome
-            + "\n<main id=\"content\">\n"
+            + "\n  <main id=\"content\">\n"
             + head
-            + "<div class=\"wrap benchmark\">\n"
+            + "    <div class=\"wrap benchmark\">\n"
             // A page headed by its title keeps that as its one h1, so the record's verdict heading sits a level below.
             + Body(string.Join('\n', lines), status, head.Length > 0 ? "h2" : "h1")
-            + "</div>\n"
+            + "    </div>\n  </main>\n"
             + footer
-            + "</main>\n</body>\n</html>\n";
+            + "\n</body>\n</html>\n";
     }
 
-    /// <summary>
-    /// The header bar and the footer of a site page, so the benchmark page carries the same ones as the rest of the site;
-    /// the footer moves to the benchmark page's indentation, directly inside its main.
-    /// </summary>
-    private static (string Chrome, string Footer) SiteFrame(string page)
+    /// <summary>What the benchmark page takes from another page of the site, so it opens and closes like all of them.</summary>
+    private static (string Preloads, string Chrome, string Footer) SiteFrame(string page)
     {
         ArgumentNullException.ThrowIfNull(page);
         var text = page.Replace("\r\n", "\n", StringComparison.Ordinal);
-        const string chromeOpen = "  <div class=\"chrome\">";
-        const string chromeClose = "\n  </div>\n";
-        const string footerOpen = "<footer class=\"site-footer\">";
-        const string footerClose = "</footer>";
-        var chromeStart = text.IndexOf(chromeOpen, StringComparison.Ordinal);
-        var chromeEnd = chromeStart < 0 ? -1 : text.IndexOf(chromeClose, chromeStart, StringComparison.Ordinal);
-        var footerStart = text.IndexOf(footerOpen, StringComparison.Ordinal);
-        var footerEnd = footerStart < 0 ? -1 : text.IndexOf(footerClose, footerStart, StringComparison.Ordinal);
-        if (chromeEnd < 0 || footerEnd < 0)
+        string Cut(string from, string to)
         {
-            throw new InvalidOperationException("The site page has no header bar or no footer to frame the benchmark page with.");
+            var start = text.IndexOf(from, StringComparison.Ordinal);
+            var end = start < 0 ? -1 : text.IndexOf(to, start, StringComparison.Ordinal);
+            return end < 0
+                ? throw new InvalidOperationException($"The site page to frame the benchmark page with has no {from.Trim()}.")
+                : text[start..(end + to.Length)];
         }
 
-        var lineStart = text.LastIndexOf('\n', footerStart) + 1;
-        var cut = new string(' ', Math.Max(0, footerStart - lineStart - 2));
-        var footer = string.Join(
-            '\n',
-            text[lineStart..(footerEnd + footerClose.Length)]
-                .Split('\n')
-                .Select(line => line.StartsWith(cut, StringComparison.Ordinal) ? line[cut.Length..] : line)
-        );
-        // The frame page marks its own header link as the page the reader is on; here that link is Benchmark's.
-        var chrome = text[chromeStart..(chromeEnd + chromeClose.Length - 1)]
+        // The frame page marks its own links as the page the reader is on; here those links are Benchmark's.
+        var chrome = Cut("  <a class=\"skip-link\"", "</header>")
             .Replace(" aria-current=\"page\"", "", StringComparison.Ordinal)
             .Replace("<a href=\"/benchmark\">", "<a href=\"/benchmark\" aria-current=\"page\">", StringComparison.Ordinal);
-        return (chrome, footer + "\n");
+        return (
+            string.Join('\n', text.Split('\n').Where(line => line.Contains("rel=\"preload\"", StringComparison.Ordinal))),
+            chrome,
+            Cut("  <footer class=\"site-footer\">", "</footer>")
+        );
     }
 
     private const string SiteHead = """
@@ -997,7 +986,7 @@ public static partial class Report
           <title>Benchmark and release validation · Acta, durable execution for .NET</title>
           <meta name="description" content="The published Acta Verify run: every scenario on PostgreSQL, SQL Server and SQLite, its verdict, and the measured rates." />
           <link rel="canonical" href="https://useacta.net/benchmark" />
-          <meta name="theme-color" content="#0B0E15" />
+          <meta name="theme-color" content="#ffffff" />
           <meta property="og:type" content="website" />
           <meta property="og:site_name" content="Acta for .NET" />
           <meta property="og:title" content="Benchmark and release validation · Acta, durable execution for .NET" />
@@ -1008,32 +997,33 @@ public static partial class Report
           <meta property="og:image:height" content="630" />
           <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
           <meta name="twitter:card" content="summary_large_image" />
+          <meta name="twitter:creator" content="@markovoncina" />
           <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-          <link rel="preload" href="assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+        {preloads}
+          <link rel="stylesheet" href="/assets/site.css" />
+          <script src="/assets/theme.js"></script>
           <style>
-            @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/fraunces-latin.woff2) format("woff2"); }
-            @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); }
-            @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url(assets/fonts/ibm-plex-mono-400-latin.woff2) format("woff2"); }
-            .benchmark { padding-block: 1.5rem 5rem; }
+            .benchmark { padding-block: 28px var(--section); }
             .benchmark h1 { max-width: none; }
-            .page-head h1.PASS, .benchmark .PASS { color: var(--verdi); }
-            .page-head h1.FAIL, .benchmark .FAIL { color: var(--bad); }
-            .page-head h1.INCOMPLETE, .page-head h1.ABORTED, .benchmark .INCOMPLETE, .benchmark .ABORTED { color: var(--oxide); }
-            .benchmark h2 { margin-block-start: 3rem; }
-            .benchmark h3 { font-family: var(--serif); font-weight: 500; font-size: 1.35rem; margin-block: 2.25rem .5rem; }
-            .benchmark p, .benchmark li { color: var(--muted); max-width: 80ch; }
-            .benchmark .table { overflow-x: auto; margin-block: 1rem 1.5rem; }
-            .benchmark table { border-collapse: collapse; min-width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; }
-            .benchmark th, .benchmark td { padding: .5rem .75rem; border-bottom: 1px solid var(--hair); text-align: left; vertical-align: top; }
-            .benchmark th { color: var(--faint); font-weight: 500; }
-            .benchmark blockquote { margin: 1.5rem 0; padding: 1rem 1.25rem; border-left: 3px solid var(--verdi); background: var(--verdi-wash); border-radius: 0 var(--r-card) var(--r-card) 0; }
-            .benchmark code { font-family: var(--mono); font-size: .85em; color: var(--code-inline); overflow-wrap: anywhere; }
+            h1.PASS, .benchmark .PASS { color: var(--link); }
+            h1.FAIL, .benchmark .FAIL { color: var(--bad); }
+            h1.INCOMPLETE, h1.ABORTED, .benchmark .INCOMPLETE, .benchmark .ABORTED { color: var(--amber); }
+            .benchmark h2 { margin-top: 64px; }
+            .benchmark h3 { margin-top: 40px; font-size: 1.25rem; }
+            .benchmark p, .benchmark li { max-width: 80ch; color: var(--muted); }
+            .benchmark ul { padding-left: 1.1em; }
+            .benchmark :is(h2, h3, p) + :is(p, ul) { margin-top: 14px; }
+            .benchmark li + li { margin-top: 10px; }
+            .benchmark li::marker { color: var(--line); }
+            .benchmark .table { margin-block: 18px 28px; overflow-x: auto; }
+            .benchmark table { min-width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+            .benchmark th, .benchmark td { padding: 9px 24px 9px 0; border-bottom: 1px solid var(--outline); text-align: left; vertical-align: top; }
+            .benchmark th { border-bottom-color: var(--line); color: var(--subtle); font-weight: 400; }
+            .benchmark blockquote { margin: 18px 0; padding: 16px 20px; border-left: 2px solid var(--accent); background: var(--tint); }
+            .benchmark code { font-size: .88em; overflow-wrap: anywhere; }
           </style>
-          <link rel="stylesheet" href="assets/site.css" />
-          <script src="assets/theme.js"></script>
         </head>
         <body>
-          <a class="skip-link" href="#content">Skip to content</a>
 
         """;
 

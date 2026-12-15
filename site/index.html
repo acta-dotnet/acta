@@ -7,7 +7,7 @@
   <meta name="description" content="Acta is free, open-source durable execution for .NET: workflows and jobs that survive restarts. Steps and variables that survive a crash, child jobs with fan-out and joins, signals and long waits, lanes for strict per-entity order, and concurrency and rate limits across every worker, all as rows in the Postgres, SQL Server, or SQLite you already run, with no broker and no separate server." />
   <link rel="canonical" href="https://useacta.net/" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <meta name="theme-color" content="#0E1625" />
+  <meta name="theme-color" content="#ffffff" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="Acta · Durable execution for .NET: workflows and jobs that survive restarts" />
@@ -18,96 +18,128 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@markovoncina" />
   <meta name="twitter:title" content="Acta · Durable execution for .NET: workflows and jobs that survive restarts" />
   <meta name="twitter:description" content="Durable execution for .NET: steps, variables, child jobs, signals, ordered lanes, and limits across every worker. Every job is a row in your database; kill the worker and the next one continues from what finished." />
   <meta name="twitter:image" content="https://useacta.net/assets/social-card.png" />
   <meta name="twitter:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
-  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="assets/site.css" />
-  <script src="assets/theme.js"></script>
-  <link rel="preload" href="assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <style>
-    /* Self-hosted latin subsets of the three families, preloaded and served immutable (see _headers),
-       so a reload paints them from cache with no swap and a first visit swaps them in as they land. Fraunces and Plex Sans are variable files. */
-    @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/fraunces-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "Fraunces"; font-style: italic; font-weight: 400 500; font-display: swap; src: url(assets/fonts/fraunces-italic-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url(assets/fonts/ibm-plex-mono-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url(assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-  </style>
-  <link rel="stylesheet" href="assets/home.css" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Acta","description":"Free, open-source durable execution for .NET: workflows and jobs with steps, variables, child jobs, signals, lanes, and fleet-wide limits, as rows in your own PostgreSQL, SQL Server, or SQLite database. No broker and no separate server.","url":"https://useacta.net/","codeRepository":"https://github.com/acta-dotnet/acta","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"keywords":"durable execution, workflow engine, durable workflows, background jobs, job scheduler, job queue, outbox, .NET, C#, PostgreSQL, SQL Server, SQLite","programmingLanguage":"C#","runtimePlatform":".NET 10","sameAs":["https://github.com/acta-dotnet/acta","https://www.nuget.org/packages/Acta"],"subjectOf":{"@type":"DigitalDocument","name":"Acta for coding agents","url":"https://useacta.net/llms.txt","encodingFormat":"text/plain"},"author":{"@type":"Person","name":"Marko Vončina","url":"https://www.linkedin.com/in/marko-voncina"}}
+    {"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Acta","description":"Free, open-source durable execution for .NET: workflows and jobs with steps, variables, child jobs, signals, lanes, and fleet-wide limits, as rows in your own PostgreSQL, SQL Server, or SQLite database. No broker and no separate server.","url":"https://useacta.net/","codeRepository":"https://github.com/acta-dotnet/acta","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"keywords":"durable execution, workflow engine, durable workflows, background jobs, job scheduler, job queue, outbox, .NET, C#, PostgreSQL, SQL Server, SQLite","programmingLanguage":"C#","runtimePlatform":".NET 10","sameAs":["https://github.com/acta-dotnet/acta","https://www.nuget.org/packages/Acta"],"subjectOf":{"@type":"DigitalDocument","name":"Acta for coding agents","url":"https://useacta.net/llms.txt","encodingFormat":"text/plain"},"author":{"@type":"Person","name":"Marko Vončina","url":"https://www.linkedin.com/in/marko-voncina","sameAs":["https://x.com/markovoncina"]}}
   </script>
+  <link rel="preload" href="/assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-700.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="stylesheet" href="/assets/home.css" />
+  <link rel="stylesheet" href="/assets/diagrams.css" />
+  <script src="/assets/theme.js"></script>
 </head>
-<body class="homepage">
+<body class="home">
   <a class="skip-link" href="#content">Skip to content</a>
-  <div class="chrome">
+  <header class="chrome">
     <div class="wrap chrome-inner">
-    <a class="brand site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-    <span class="meta">Durable execution for .NET</span>
-    <nav aria-label="Primary links">
-      <a href="/start">Start</a>
-      <a href="/capabilities">Capabilities</a>
-      <a href="/benchmark">Benchmark</a>
-      <a href="/learn">Learn</a>
-      <a href="/hosting">Hosting</a>
-      <a href="/choosing">Choosing</a>
-      <a href="https://github.com/acta-dotnet/acta" class="gh" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
-    </nav>
-    <span class="header-appearance" data-theme-controls></span>
-    </div>
-  </div>
-
-  <main id="content">
-    <header class="wrap hero">
-      <div class="hero-grid">
-        <div class="hero-copy">
-          <p class="hero-eyebrow"><span aria-hidden="true"></span> Your code. Your database. Durable by design.</p>
-          <h1 class="hero-title">Workflows and jobs<br class="desktop-break" /> that <span>survive restarts.</span></h1>
-          <p class="subhead">Everything is a job, and every job is a row.</p>
-          <p class="lede">Write workflows and jobs as plain C# handlers, and Acta keeps them as rows in the Postgres, SQL Server, or SQLite database you already run.</p>
-          <p class="lede hero-for">Made for developers who want to read every job in SQL, and for the <a href="/llms.txt">AI agents</a> that build with them.</p>
-          <div class="actions">
-            <a class="button primary" href="/start">Get started <span aria-hidden="true">→</span></a>
-            <a class="button" href="/how-it-works">How Acta works <span aria-hidden="true">↗</span></a>
-          </div>
-          <p class="hero-footnote">Free, Apache-2.0 <span>·</span> .NET 10 <span>·</span> In your own database</p>
-        </div>
-        <figure class="workflow-preview" aria-labelledby="workflow-caption">
-          <div class="preview-heading"><span class="preview-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v16m0-8h6m0 0V5h8m-8 7v7h8"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/></svg></span><div><span class="preview-kicker">An ordinary C# handler</span><strong>One workflow. A durable record.</strong></div><span class="code-tag">C#</span></div>
-          <div class="preview-code"><div><span class="code-line">01</span><code><span class="a">[Job</span>(<span class="s">"process-order"</span>)]</code></div><div><span class="code-line">02</span><code><span class="k">public async</span> Task Process(…)</code></div></div>
-          <div class="workflow-ledger">
-            <div class="ledger-label"><span>Execution record</span><span>Illustrative order workflow</span></div>
-            <ol>
-              <li><span class="step-mark done" aria-hidden="true">✓</span><div><code>book-shipment</code><span>Confirmed booking saved</span></div><span class="step-badge saved">Recorded</span></li>
-              <li><span class="step-mark done" aria-hidden="true">✓</span><div><code>issue-invoice</code><span>After booking and payment</span></div><span class="step-badge saved">Recorded</span></li>
-              <li><span class="step-mark waiting" aria-hidden="true">↻</span><div><code>send-receipt</code><span>Same invoice, same delivery key</span></div><span class="step-badge">Retrying</span></li>
-            </ol>
-          </div>
-          <figcaption id="workflow-caption"><span class="record-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v14c0 4 14 4 14 0V5M5 12c0 4 14 4 14 0"/></svg></span><div><strong>The worker can stop. The record stays.</strong><span>Finished steps return their saved results on replay.</span></div><a href="#ex-workflow" aria-label="Explore the example workflow">↗</a></figcaption>
-        </figure>
+      <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+      <nav class="primary" aria-label="Primary links">
+        <a href="/how-it-works">How it works</a>
+        <a href="/features">Features</a>
+        <a href="/learn">Learn</a>
+        <a href="/benchmark">Benchmark</a>
+        <a href="/support">Support</a>
+        <a href="/share">Share</a>
+      </nav>
+      <div class="chrome-tools">
+        <a class="icon-button" href="https://github.com/acta-dotnet/acta" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+        <button type="button" class="icon-button" data-snow-toggle aria-label="Turn the December snowfall on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M3.5 10l3.5.5-1.5 3M20.5 10l-3.5.5 1.5 3"/></svg></button>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+        <a class="chrome-cta" href="/start">Get started</a>
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav aria-label="All pages">
+            <a href="/start">Get started</a>
+            <a href="/how-it-works">How it works</a>
+            <a href="/features">Features</a>
+            <a href="/learn">Learn</a>
+            <a href="/benchmark">Benchmark</a>
+            <a href="/support">Support</a>
+            <a href="/share">Share</a>
+          </nav>
+        </details>
       </div>
-      <div class="database-strip" aria-label="Supported databases"><span>Runs on the database you already trust</span><div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v14c0 4 14 4 14 0V5M5 12c0 4 14 4 14 0"/></svg>PostgreSQL</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>SQL Server</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 19 4-12 11-3-3 11-12 4Zm0 0 9-9"/></svg>SQLite</span></div></div>
-              <nav class="toc" aria-label="What you get">
-          <a href="/how-it-works#steps"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 8-4 4 4 4m8-8 4 4-4 4m-3-11-2 14"/></svg></span><span><span class="t">Durable workflows in ordinary C#</span><span class="s">Steps, variables, child jobs, signals, and schedules in plain handlers. After a crash, a finished step returns its result instead of running again.</span></span><span class="feature-arrow" aria-hidden="true">↗</span></a>
-          <a href="/gates"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg></span><span><span class="t">Order and limits shared by every worker</span><span class="s">Lanes keep one customer's jobs in order, and concurrency and rate limits are counted in the database, not per process.</span></span><span class="feature-arrow" aria-hidden="true">↗</span></a>
-          <a href="/fleet"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></svg></span><span><span class="t">No workflow service to operate</span><span class="s">Your app is the worker and your database holds the state. Add a worker and it starts claiming; a dead worker's jobs go to the others.</span></span><span class="feature-arrow" aria-hidden="true">↗</span></a>
-        </nav>
-      <details class="release-details"><summary><span class="release-dot" aria-hidden="true"></span> 1.0.0-rc.16 <span class="release-summary">Release &amp; compatibility</span><span class="release-chevron" aria-hidden="true">⌄</span></summary>          <dl class="status" aria-label="Release status">
-            <dt>Release</dt><dd>1.0.0-rc.16, a release candidate</dd>
-            <dt>Runs on</dt><dd>.NET&nbsp;10 and .NET&nbsp;11 with PostgreSQL&nbsp;16+, SQL&nbsp;Server&nbsp;2019+, or SQLite&nbsp;3.51+; <code>Acta.Postgres</code> also runs on CockroachDB and YugabyteDB (conformance on one node and 3-node failover verified locally; release validation and benchmark stay on PostgreSQL, SQL&nbsp;Server, and SQLite)</dd>
-            <dt>Upgrades</dt><dd>rc.16 starts from a new baseline, so a database from an earlier candidate is dropped and provisioned again (a SQLite file is deleted), and 1.0.0 may ask for a fresh one once more. From 1.0.0, every upgrade is a migration on the database you have. <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a></dd>
-          </dl></details>
-      <p class="word-origin"><b>acta</b>, n. pl. · Latin: <i>the things that have been done; the official record of proceedings.</i></p>
-    </header>
+    </div>
+  </header>
+  <main id="content">
+    <div class="wrap hero">
+      <div class="hero-copy">
+        <p class="record">Durable execution for .NET</p>
+        <h1>One runtime for<br /> jobs &amp; workflows<span class="full-stop">.</span></h1>
+        <p class="lede">Start with a background job. Grow into durable workflows. Keep your database. Plain C# inside your .NET app, with every job stored as a row in SQL.</p>
+        <div class="actions">
+          <a class="button primary" href="/start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 6 6-6 6M12 18h8" /></svg>Get started</a>
+          <a class="button" href="#how" data-run-demo><svg class="play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.75c0-.96 1.05-1.57 1.88-1.07l12 7.25a1.24 1.24 0 0 1 0 2.14l-12 7.25C7.05 20.82 6 20.21 6 19.25Z" /></svg>Run demo</a>
+        </div>
+        <p class="quick-command"><span aria-hidden="true">$</span><code><span class="f">dotnet</span> add package Acta.Sqlite <span class="k">--prerelease</span></code><button type="button" class="copy icon" data-copy="dotnet add package Acta.Sqlite --prerelease" title="Copy the install command" aria-label="Copy the install command"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="12" height="13" x="9" y="8" rx="2" /><path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></button></p>
+        <p class="needs">Needs .NET 10 or later.</p>
+      </div>
+
+      <figure class="hero-art">
+        <img src="/assets/hero-mark.svg" width="700" height="580" alt="The Acta mark: the letter A in a field of points" />
+      </figure>
+    </div>
+
+    <div class="strip">
+      <div class="wrap strip-inner">
+        <p class="strip-title">Runs on your database</p>
+        <ul class="databases">
+          <li><svg viewBox="0 0 52 54" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 6C11 1 2 4 2 14c0 10 4 25 9 25 2 0 5-5 8-8M30 5c5-3 20-2 20 7 0 6-6 20-10 23" /><path d="M15 23C13 13 18 5 25 5c9-1 16 7 17 14-7-2-9 2-8 7l1 11c0 10-2 14-6 14-5 0-5-3-5-14-2 5-10 5-11 2-1-2 5 0 8-6 2-3 4-1 3 4M15 22c1 6-2 10 5 10 4-1 7-16-5-10ZM41 19c-2 4 2 9-5 14 2 4 8 2 11 2-1 4-9 6-12 4" /><path d="M19 23h1m17-2h1" stroke-width="3.1" /></svg>PostgreSQL</li>
+          <li><svg viewBox="0 0 42 46" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 26 1c-4 9-6 16-3 23L6 36c3-10 5-19-4-29Zm0 0 19 3-12 7 14 7-15 4 13-13-2-12L9 16m-1-3 12 8L4 8" /><path d="M5 44c10-20 23-25 34-28-10 9-11 16-2 25-12-5-23-4-32 3Zm0 0 27-21-19 9 12-10-4 15 11-14-3 15-12-9 4 8-9-3 13-12 7 3-2 6-16 0L5 44m2-4 24-9 5 9-15-3 9-6-5-9 14-6" stroke-width="1.2" /></svg>SQL Server</li>
+          <li><svg viewBox="0 0 40 44" fill="currentColor" aria-hidden="true"><path d="M18 42c0-11 4-25 12-34-5 8-7 14-9 22 3-4 5-5 8-6l-4-1 6-1c2-3 5-9 7-19-10 2-17 8-20 15l3-1-4 3c-2 6-1 10 0 12L15 42Z" /><path d="M3 7q0-2 2-2h17q-2 2-4 5H7v25h6v4H5q-2 0-2-2Z" /></svg>SQLite</li>
+        </ul>
+        <a class="licence" href="https://github.com/acta-dotnet/acta/blob/main/LICENSE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v17M6 21h12M3 7l18-3M5 7l-4 8a5 5 0 0 0 8 0L5 7m14-2-4 8a5 5 0 0 0 8 0l-4-8" /></svg>Free, Apache-2.0</a>
+      </div>
+    </div>
+
+    <section class="wrap" id="how">
+      <p class="record">Recovery demo</p>
+      <h2>Stop a worker. Watch it recover.</h2>
+      <div class="demo" data-run="idle">
+        <div class="demo-code">
+          <p class="demo-head"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14" /></svg>ProcessOrder.cs</span><span>C#</span></p>
+          <ol class="clines">
+            <li><code>[<span class="t">Job</span>(<span class="s">"process-order"</span>)]</code></li>
+            <li><code><span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Process</span>(<span class="t">Order</span> order, <span class="t">JobContext</span> ctx, …)</code></li>
+            <li><code>{</code></li>
+            <li class="in" data-step="1"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"book-shipment"</span>, …);</code></li>
+            <li class="in" data-step="2"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"charge-card"</span>, …);</code></li>
+            <li class="in" data-step="3"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"issue-invoice"</span>, …);</code></li>
+            <li class="in" data-step="4"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"send-receipt"</span>, …);</code></li>
+            <li><code>}</code></li>
+          </ol>
+        </div>
+        <div class="demo-record">
+          <p class="demo-head"><span>Execution record</span><span class="workers" aria-hidden="true"><i data-worker="1">worker-01</i><i data-worker="2">worker-02</i></span></p>
+          <ol class="steps">
+            <li><span class="mark" aria-hidden="true"></span><div><code>book-shipment</code><span>Confirmed booking saved</span></div><span class="badge">Recorded</span></li>
+            <li><span class="mark" aria-hidden="true"></span><div><code>charge-card</code><span>Confirmed payment saved</span></div><span class="badge">Recorded</span></li>
+            <li><span class="mark" aria-hidden="true"></span><div><code>issue-invoice</code><span>After booking and payment</span></div><span class="badge">Recorded</span></li>
+            <li class="live"><span class="mark" aria-hidden="true"></span><div><code>send-receipt</code><span>Same invoice, same delivery key</span></div><span class="badge" data-demo-badge>Ready</span></li>
+          </ol>
+        </div>
+        <div class="demo-bar">
+          <p class="demo-say" aria-live="polite"><b data-demo-title>Three steps saved. One left to send.</b><span data-demo-text>A worker stops while it sends the receipt, and another one finishes the job.</span></p>
+          <div class="demo-controls">
+            <button type="button" class="icon-button" data-demo-reset title="Back to the start" aria-label="Put the demo back to its start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg></button>
+            <button type="button" class="button primary" data-demo-button>Run demo</button>
+          </div>
+        </div>
+      </div>
+      <p class="hint">A simulation of what the engine does. Acta reads finished steps from your database. A step interrupted before it is saved runs again, so the mail service must recognize the delivery key it has already seen. <a href="#ex-workflow">See the full handler</a>.</p>
+    </section>
 
     <section class="wrap" id="flagship">
-      <p class="record">Code that keeps its progress</p>
-      <h2>Ordinary code.<br />Extraordinary staying power.</h2>
-      <p class="lede flagship-intro">Four examples: a plain background job, order completion, recurring synchronization, and PDF approvals with parallel child jobs.</p>
+      <p class="record">Examples</p>
+      <h2>From C# to SQL.</h2>
+      <p class="lede">Pick a handler to see the records it leaves in your database.</p>
       <div class="tabs" role="tablist" aria-label="Example handlers" hidden>
         <button type="button" role="tab" id="tab-job" aria-controls="ex-job" aria-selected="true">A · Background job</button>
         <button type="button" role="tab" id="tab-workflow" aria-controls="ex-workflow" aria-selected="false" tabindex="-1">B · Order &amp; receipt</button>
@@ -115,25 +147,26 @@
         <button type="button" role="tab" id="tab-proof" aria-controls="ex-proof" aria-selected="false" tabindex="-1">D · PDF approvals</button>
       </div>
 
+      <div class="panels">
       <div class="example" id="ex-job" role="tabpanel" aria-labelledby="tab-job">
         <h3 class="example-name">A · Background job</h3>
         <p class="lede">The smallest job is a method: an attribute, its input, and a cancellation token. One line enqueues it, or schedules its first run for later, and from that line on the job is a row you can read.</p>
         <div class="flow">
-          <div class="panel solo">
+          <div class="panel">
             <div class="panel-tab">C# · the job, and the lines that enqueue or schedule it</div>
-            <pre><code><span class="a">[Job(<span class="s">"send-welcome-email"</span>)]</span>
-<span class="k">public</span> Task Send(WelcomeEmail email, CancellationToken ct) =&gt;
-    mail.SendWelcomeAsync(email.To, email.Name, ct);
+            <pre><code>[<span class="t">Job</span>(<span class="s">"send-welcome-email"</span>)]
+<span class="k">public</span> <span class="t">Task</span> <span class="f">Send</span>(<span class="t">WelcomeEmail</span> email, <span class="t">CancellationToken</span> ct) =&gt;
+    mail.<span class="f">SendWelcomeAsync</span>(email.To, email.Name, ct);
 
 <span class="c">// From a controller, a handler, anywhere in the app:</span>
-<span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> WelcomeEmail(user.Email, user.Name));
+<span class="k">await</span> jobs.<span class="f">EnqueueAsync</span>(<span class="k">new</span> <span class="t">WelcomeEmail</span>(user.Email, user.Name));
 
 <span class="c">// Or schedule its first run: after a delay, or at a set time.</span>
-<span class="k">await</span> jobs.ScheduleAsync(
-    <span class="k">new</span> WelcomeEmail(user.Email, user.Name), TimeSpan.FromHours(1));</code></pre>
-            <div class="panel-tab output">SQL · the row either line wrote</div>
+<span class="k">await</span> jobs.<span class="f">ScheduleAsync</span>(
+    <span class="k">new</span> <span class="t">WelcomeEmail</span>(user.Email, user.Name), <span class="t">TimeSpan</span>.<span class="f">FromHours</span>(<span class="n">1</span>));</code></pre>
+            <div class="panel-tab">SQL · the row either line wrote</div>
             <pre><code><span class="k">SELECT</span> job_status, failure_count, next_run_at_utc
-<span class="k">FROM</span> acta.jobs_view
+<span class="k">FROM</span> acta.jobs_view  <span class="c">-- on SQLite: acta_jobs_view</span>
 <span class="k">WHERE</span> definition_name = <span class="s">'send-welcome-email'</span>;</code></pre>
           </div>
           <ol class="flow-rows" aria-label="What the query answers as the job runs">
@@ -147,7 +180,7 @@
         <p class="hint"><b>At least once.</b> A retry or a takeover runs the method again, so make the send safe to repeat: give the mail provider a key it deduplicates on.</p>
         <div class="actions">
           <a class="button primary" href="/start">Get started</a>
-          <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/first-job.md">Write your first job</a>
+          <a class="button" href="/learn/001-hello-acta">Run your first job</a>
         </div>
       </div>
 
@@ -155,30 +188,30 @@
         <h3 class="example-name">B · Order &amp; receipt</h3>
         <p class="lede">Book a shipment, confirm payment, issue the invoice, then send its receipt. Each operation waits for the one it depends on. An unconfirmed booking stops the job before charging or invoicing.</p>
         <div class="flow">
-          <div class="panel solo">
+          <div class="panel">
             <div class="panel-tab">C# · order completion with explicit dependencies</div>
-            <pre><code><span class="a">[Job</span>(<span class="s">"process-order"</span>)]
-<span class="k">public</span> <span class="k">async</span> Task Process(Order order, JobContext ctx, CancellationToken ct)
+            <pre><code>[<span class="t">Job</span>(<span class="s">"process-order"</span>)]
+<span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Process</span>(<span class="t">Order</span> order, <span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
 {
-    <span class="k">var</span> booking = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"book-shipment"</span>,
-        step =&gt; shipping.BookAsync(order.Id, step.IdempotencyKey, ct));
+    <span class="k">var</span> booking = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"book-shipment"</span>,
+        step =&gt; shipping.<span class="f">BookAsync</span>(order.Id, step.IdempotencyKey, ct));
 
     <span class="k">if</span> (!booking.Confirmed)
     {
-        <span class="k">await</span> ctx.FailAsync(<span class="s">"Shipment booking was rejected"</span>);
+        <span class="k">await</span> ctx.<span class="f">FailAsync</span>(<span class="s">"Shipment booking was rejected"</span>);
         <span class="k">return</span>;
     }
 
-    <span class="k">var</span> charge = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"charge-card"</span>,
-        step =&gt; paymentIntents.CreateAsync(order.ToPaymentIntent(),
-            <span class="k">new</span> RequestOptions { IdempotencyKey = step.IdempotencyKey }, ct));
+    <span class="k">var</span> charge = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"charge-card"</span>,
+        step =&gt; paymentIntents.<span class="f">CreateAsync</span>(order.<span class="f">ToPaymentIntent</span>(),
+            <span class="k">new</span> <span class="t">RequestOptions</span> { IdempotencyKey = step.IdempotencyKey }, ct));
 
-    <span class="k">var</span> invoice = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"issue-invoice"</span>,
-        step =&gt; invoices.IssueAsync(order.Id, booking.Id, charge.Id,
+    <span class="k">var</span> invoice = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"issue-invoice"</span>,
+        step =&gt; invoices.<span class="f">IssueAsync</span>(order.Id, booking.Id, charge.Id,
             step.IdempotencyKey, ct));
 
-    <span class="k">await</span> ctx.RunStepAsync(<span class="s">"send-receipt"</span>,
-        step =&gt; mail.ReceiptAsync(invoice.Id, step.IdempotencyKey, ct));
+    <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"send-receipt"</span>,
+        step =&gt; mail.<span class="f">ReceiptAsync</span>(invoice.Id, step.IdempotencyKey, ct));
 }</code></pre>
           </div>
           <ol class="flow-rows" aria-label="Order steps and their dependencies">
@@ -190,8 +223,8 @@
         </div>
         <p class="hint"><b>Application contract.</b> This example starts with a validated order whose stock is already reserved. Each external call must honor the key it is given. The charge must end in an exception unless the payment is confirmed. Booking cancellation, stock release, and refunds need explicit business recovery paths when an order cannot finish; Acta does not roll back external operations.</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/201-durable-checkout">Explore the checkout lab</a>
-          <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#compensating-on-the-last-attempt">Read about compensation</a>
+          <a class="button primary" href="/learn/202-durable-step">Keep finished work from repeating on a retry</a>
+          <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#compensating-on-the-last-attempt">Read about compensation <span aria-hidden="true">↗</span></a>
         </div>
       </div>
 
@@ -199,17 +232,17 @@
         <h3 class="example-name">C · Recurring sync</h3>
         <p class="lede">One job keeps a local copy of a web shop's orders current: each firing reads where the last one stopped, applies the next batch, and writes the new position back.</p>
         <div class="flow">
-          <div class="panel solo">
+          <div class="panel">
             <div class="panel-tab">C# · the handler, simplified from the lab</div>
-            <pre><code><span class="a">[Job(<span class="s">"sync-orders"</span>)]</span>
-<span class="a">[Schedule(<span class="s">"every-5s"</span>, <span class="s">"PT5S"</span>)]</span>
-<span class="k">public async</span> Task Sync(JobContext ctx, CancellationToken ct)
+            <pre><code>[<span class="t">Job</span>(<span class="s">"sync-orders"</span>, ScheduledDelivery = <span class="t">ScheduledDelivery</span>.Permanent)]
+[<span class="t">Schedule</span>(<span class="s">"every-5s"</span>, <span class="s">"PT5S"</span>)]
+<span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Sync</span>(<span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
 {
-    <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s">"watermark"</span>, 0L);
-    <span class="k">var</span> changes = <span class="k">await</span> shop.ChangesAfterAsync(watermark, 40, ct);
-    <span class="k">if</span> (changes.Count == 0) <span class="k">return</span>;   <span class="c">// up to date until the next firing</span>
-    <span class="k">await</span> store.ApplyAsync(changes, ct);   <span class="c">// an upsert: a replay lands once</span>
-    <span class="k">await</span> ctx.SetVariableAsync(<span class="s">"watermark"</span>, changes[^1].ChangeId);
+    <span class="k">var</span> watermark = <span class="k">await</span> ctx.<span class="f">GetVariableOrDefaultAsync</span>(<span class="s">"watermark"</span>, <span class="n">0L</span>);
+    <span class="k">var</span> changes = <span class="k">await</span> shop.<span class="f">ChangesAfterAsync</span>(watermark, <span class="n">40</span>, ct);
+    <span class="k">if</span> (changes.Count == <span class="n">0</span>) <span class="k">return</span>;   <span class="c">// up to date until the next firing</span>
+    <span class="k">await</span> store.<span class="f">ApplyAsync</span>(changes, ct);   <span class="c">// an upsert: a replay lands once</span>
+    <span class="k">await</span> ctx.<span class="f">SetVariableAsync</span>(<span class="s">"watermark"</span>, changes[^<span class="n">1</span>].ChangeId);
 }</code></pre>
           </div>
           <ol class="flow-rows" aria-label="The rows this job keeps">
@@ -220,47 +253,47 @@
         </div>
         <p class="hint">Stop the worker mid-batch, with a deploy or a kill, and the next one picks the job up at the same watermark; a replayed batch is an upsert, so it lands once.</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/109-continuous-synchronization">Run the sync lab</a>
+          <a class="button primary" href="/learn/109-continuous-synchronization">Keep another system in sync with a permanent job</a>
         </div>
       </div>
       <div class="example" id="ex-proof" role="tabpanel" aria-labelledby="tab-proof">
         <h3 class="example-name">D · PDF approvals</h3>
         <p class="lede">Build a manuscript's proof PDF and check its references in parallel child jobs. Request review, wait for author and editor approvals of that exact proof, then publish it.</p>
         <div class="flow">
-          <div class="panel solo">
+          <div class="panel">
             <div class="panel-tab">C# · PDF production and human approvals</div>
-            <pre><code><span class="a">[Job</span>(<span class="s">"publish-manuscript"</span>)]
-<span class="k">public</span> <span class="k">async</span> Task Publish(
-    Manuscript manuscript, JobContext ctx, CancellationToken ct)
+            <pre><code>[<span class="t">Job</span>(<span class="s">"publish-manuscript"</span>)]
+<span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Publish</span>(
+    <span class="t">Manuscript</span> manuscript, <span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
 {
-    <span class="k">var</span> proofId = <span class="k">await</span> ctx.GetOrSetVariableAsync(
-        <span class="s">"proof-id"</span>, Guid.NewGuid);
+    <span class="k">var</span> proofId = <span class="k">await</span> ctx.<span class="f">GetOrSetVariableAsync</span>(
+        <span class="s">"proof-id"</span>, <span class="t">Guid</span>.NewGuid);
 
-    <span class="k">var</span> pdf = <span class="k">await</span> ctx.EnqueueChildAsync(<span class="s">"pdf"</span>,
-        <span class="k">new</span> BuildProofPdf(manuscript.RevisionKey, proofId));
-    <span class="k">var</span> references = <span class="k">await</span> ctx.EnqueueChildAsync(<span class="s">"references"</span>,
-        <span class="k">new</span> CheckReferences(manuscript.RevisionKey));
-    <span class="k">var</span> prepared = <span class="k">await</span> ctx.WaitChildrenAsync([pdf, references]);
+    <span class="k">var</span> pdf = <span class="k">await</span> ctx.<span class="f">EnqueueChildAsync</span>(<span class="s">"pdf"</span>,
+        <span class="k">new</span> <span class="t">BuildProofPdf</span>(manuscript.RevisionKey, proofId));
+    <span class="k">var</span> references = <span class="k">await</span> ctx.<span class="f">EnqueueChildAsync</span>(<span class="s">"references"</span>,
+        <span class="k">new</span> <span class="t">CheckReferences</span>(manuscript.RevisionKey));
+    <span class="k">var</span> prepared = <span class="k">await</span> ctx.<span class="f">WaitChildrenAsync</span>([pdf, references]);
 
-    prepared.ThrowIfAnyFailed();
+    prepared.<span class="f">ThrowIfAnyFailed</span>();
 
-    <span class="k">await</span> ctx.RunStepAsync(<span class="s">"request-review"</span>,
-        step =&gt; proofs.RequestReviewAsync(proofId, ct));
+    <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"request-review"</span>,
+        step =&gt; proofs.<span class="f">RequestReviewAsync</span>(proofId, ct));
 
     <span class="k">foreach</span> (<span class="k">var</span> role <span class="k">in</span> <span class="k">new</span>[] { <span class="s">"author"</span>, <span class="s">"editor"</span> })
     {
-        <span class="k">var</span> approval = (<span class="k">await</span> ctx.WaitSignalAsync&lt;ProofApproval&gt;(
-            $<span class="s">"{role}-approval"</span>, TimeSpan.FromDays(14))).Value;
+        <span class="k">var</span> approval = (<span class="k">await</span> ctx.<span class="f">WaitSignalAsync</span>&lt;<span class="t">ProofApproval</span>&gt;(
+            <span class="s">$"</span>{role}<span class="s">-approval"</span>, <span class="t">TimeSpan</span>.<span class="f">FromDays</span>(<span class="n">14</span>))).Value;
 
         <span class="k">if</span> (approval <span class="k">is</span> <span class="k">not</span> { Approved: <span class="k">true</span> } || approval.ProofId != proofId)
         {
-            <span class="k">await</span> ctx.CancelAsync(<span class="s">"This proof was not approved"</span>);
+            <span class="k">await</span> ctx.<span class="f">CancelAsync</span>(<span class="s">"This proof was not approved"</span>);
             <span class="k">return</span>;
         }
     }
 
-    <span class="k">await</span> ctx.RunStepAsync(<span class="s">"publish"</span>,
-        step =&gt; proofs.PublishAsync(proofId, ct));
+    <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"publish"</span>,
+        step =&gt; proofs.<span class="f">PublishAsync</span>(proofId, ct));
 }</code></pre>
           </div>
           <ol class="flow-rows" aria-label="Manuscript workflow and durable records">
@@ -274,149 +307,65 @@
         <p class="hint"><b>Application contract.</b> One job handles one manuscript revision, and a correction starts a new job. The review and publication adapters deduplicate by proof ID.</p>
         <div class="actions">
           <a class="button primary" href="/how-it-works#steps">Explore durable workflows</a>
-          <a class="button" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/215-map-wait-children">Run the fan-out lab</a>
+          <a class="button" href="/learn/215-map-wait-children">Fan out to child jobs with Map or WaitChildren</a>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <section class="wrap" id="numbers">
+      <p class="record">Numbers</p>
+      <div class="split">
+        <div>
+          <h2>What one PostgreSQL rig measured.</h2>
+          <p class="lede">One rig, 32 logical cores and NVMe, under Acta Verify: a measurement for rough sizing, not a promise for yours.</p>
+          <p class="numbers-link"><a href="/benchmark">Read the benchmark</a></p>
+        </div>
+        <div class="bench-line">
+          <a href="/benchmark"><b>15,049</b><span>fully executed, durably completed jobs per second · four workers</span></a>
+          <a href="/benchmark"><b>1,000,000</b><span>jobs, none lost, a worker killed every 5 s</span></a>
         </div>
       </div>
     </section>
 
-    <section class="wrap" id="capabilities">
-      <p class="record">Capabilities</p>
-      <h2>Everything your workflows and jobs need.</h2>
-      <p class="lede">Every item links to its explanation on <a href="/capabilities">the capabilities page</a>.</p>
-      <div class="fgrid">
-        <div class="fcol">
-          <h3><a href="/capabilities#handler">Inside a handler</a></h3>
-          <ul>
-            <li><a href="/capabilities#re-entry">Re-entry you can reason about</a></li>
-            <li><a href="/capabilities#steps">Durable steps</a></li>
-            <li><a href="/capabilities#at-most-once">At-most-once steps</a></li>
-            <li><a href="/capabilities#variables">Durable variables</a></li>
-            <li><a href="/capabilities#sleeps">Durable sleeps and timers</a></li>
-            <li><a href="/capabilities#signals">Signals</a></li>
-            <li><a href="/capabilities#children">Child jobs with lineage</a></li>
-            <li><a href="/capabilities#fan-out">Map and WaitChildren</a></li>
-            <li><a href="/capabilities#locks">Handler locks</a></li>
-            <li><a href="/capabilities#plain-classes">Plain classes, constructor injection</a></li>
-            <li><a href="/capabilities#behaviors">Shared behavior around every handler</a></li>
-          </ul>
-        </div>
-        <div class="fcol">
-          <h3><a href="/capabilities#gates">Order, concurrency, and pacing</a></h3>
-          <ul>
-            <li><a href="/capabilities#lanes">Lanes for strict order</a></li>
-            <li><a href="/capabilities#concurrency-keys">Concurrency keys</a></li>
-            <li><a href="/capabilities#concurrency-limits">Concurrency limits</a></li>
-            <li><a href="/capabilities#rate-limits">Rate limits</a></li>
-            <li><a href="/capabilities#overrides">Policy changes without a deploy</a></li>
-          </ul>
-        </div>
-        <div class="fcol">
-          <h3><a href="/capabilities#recovery">Retries, failure, and recovery</a></h3>
-          <ul>
-            <li><a href="/capabilities#retries">Retries with a backoff you declare</a></li>
-            <li><a href="/capabilities#timeouts">Execution timeouts and deadlines</a></li>
-            <li><a href="/capabilities#leases">Leases and heartbeats</a></li>
-            <li><a href="/capabilities#fenced-writes">A stale attempt cannot overwrite a new one</a></li>
-            <li><a href="/capabilities#scale-out">Distributed, leaderless workers</a></li>
-            <li><a href="/capabilities#crash-recovery">Crash recovery with no leader</a></li>
-            <li><a href="/capabilities#backpressure">A slow database never grows memory</a></li>
-            <li><a href="/capabilities#rolling-deploys">Rolling deploys and rollbacks</a></li>
-            <li><a href="/capabilities#evolution">Contract drift reported at deploy</a></li>
-            <li><a href="/capabilities#restart">Restart with the stored input</a></li>
-            <li><a href="/capabilities#explain">Explain a stuck or failed job</a></li>
-            <li><a href="/capabilities#failure-alerts">A full alerting system for jobs</a></li>
-          </ul>
-        </div>
-        <div class="fcol">
-          <h3><a href="/capabilities#jobs">Jobs and how they start</a></h3>
-          <ul>
-            <li><a href="/capabilities#fire-and-forget">Fire-and-forget jobs</a></li>
-            <li><a href="/capabilities#delayed">Delayed jobs</a></li>
-            <li><a href="/capabilities#recurring">Scheduled jobs</a></li>
-            <li><a href="/capabilities#per-occurrence">A fresh job per occurrence</a></li>
-            <li><a href="/capabilities#typed">Typed enqueue and handles</a></li>
-            <li><a href="/capabilities#identities">Three ways to address a job</a></li>
-            <li><a href="/capabilities#idempotency-keys">Idempotency keys</a></li>
-            <li><a href="/capabilities#transactional">Enqueue in your own transaction</a></li>
-            <li><a href="/capabilities#ef-core">Saved with your entities, by EF Core</a></li>
-            <li><a href="/capabilities#outbox">An outbox across databases</a></li>
-            <li><a href="/capabilities#enqueue-from-sql">Enqueue from SQL</a></li>
-            <li><a href="/capabilities#namespaces">Namespaces and tenants</a></li>
-          </ul>
-        </div>
-        <div class="fcol">
-          <h3><a href="/capabilities#schedules">Schedules and calendars</a></h3>
-          <ul>
-            <li><a href="/capabilities#cron">Cron expressions and intervals</a></li>
-            <li><a href="/capabilities#several-schedules">Several schedules on one job</a></li>
-            <li><a href="/capabilities#misfire">Missed occurrences, four ways</a></li>
-            <li><a href="/capabilities#schedule-controls">Trigger now, pause, resume, preview</a></li>
-            <li><a href="/capabilities#catalog-calendars">Calendars as data</a></li>
-            <li><a href="/capabilities#backfill">Backfill</a></li>
-          </ul>
-        </div>
-        <div class="fcol">
-          <h3><a href="/capabilities#operations">Visibility and control</a></h3>
-          <ul>
-            <li><a href="/capabilities#sql">Every row queryable, with views</a></li>
-            <li><a href="/capabilities#event-history">An append-only event history</a></li>
-            <li><a href="/capabilities#logs">Job identifiers in your logs</a></li>
-            <li><a href="/capabilities#metrics">Built-in metrics</a></li>
-            <li><a href="/capabilities#dashboard">The embedded dashboard</a></li>
-            <li><a href="/capabilities#http-api">An HTTP API with OpenAPI</a></li>
-            <li><a href="/capabilities#several-databases">One dashboard over several databases</a></li>
-            <li><a href="/capabilities#verbs">Cancel, pause, restart, signal</a></li>
-            <li><a href="/capabilities#cli">A control CLI in every host</a></li>
-            <li><a href="/capabilities#authorization">A permission for every operation</a></li>
-            <li><a href="/capabilities#retention">Retention</a></li>
-          </ul>
-        </div>
-        <div class="fcol">
-          <h3><a href="/capabilities#quality">Engineering quality</a></h3>
-          <ul>
-            <li><a href="/capabilities#providers">Postgres, SQL Server, SQLite</a></li>
-            <li><a href="/capabilities#drivers">Plain database drivers, no ORM</a></li>
-            <li><a href="/capabilities#data-model">A small data model, frozen from 1.0</a></li>
-            <li><a href="/capabilities#performance">Performance, measured</a></li>
-            <li><a href="/capabilities#generated">Source-generated dispatch, Native AOT</a></li>
-            <li><a href="/capabilities#diagnostics">Build-time diagnostics</a></li>
-            <li><a href="/capabilities#startup-checks">Startup checks that fail fast</a></li>
-            <li><a href="/capabilities#testing">Fast, deterministic tests</a></li>
-            <li><a href="/capabilities#conformance">One conformance suite, three providers</a></li>
-            <li><a href="/capabilities#measured">Chaos-tested by the project</a></li>
-            <li><a href="/capabilities#schema-scripts">Schema scripts for a DBA</a></li>
-            <li><a href="/capabilities#license">Apache-2.0, all of it</a></li>
-          </ul>
-        </div>
+    <section class="wrap" id="dashboard">
+      <p class="record">The dashboard</p>
+      <h2>See every job from your app.</h2>
+      <p class="lede">The dashboard runs inside your app and reads the same rows you can query in SQL.</p>
+      <div class="tabs" role="tablist" aria-label="Dashboard views" hidden>
+        <button type="button" role="tab" id="tab-overview" aria-controls="overview" aria-selected="true">A · Overview</button>
+        <button type="button" role="tab" id="tab-explain" aria-controls="explain" aria-selected="false" tabindex="-1">B · Explain</button>
+        <button type="button" role="tab" id="tab-performance" aria-controls="performance" aria-selected="false" tabindex="-1">C · Performance</button>
+        <button type="button" role="tab" id="tab-calendars" aria-controls="calendars" aria-selected="false" tabindex="-1">D · Calendars</button>
       </div>
-    </section>
 
-    <section class="wrap center" id="dashboard">
-      <p class="record centered">The dashboard</p>
-      <h2>A built-in dashboard shows what every job is doing.</h2>
-      <p class="lede">It runs inside your app and reads the same rows you can query yourself.</p>
-      <figure class="shot">
-        <div class="shot-media" tabindex="0" aria-label="Dashboard screenshot; horizontally scrollable on small screens">
-          <img data-theme="dark" src="assets/dash-dark-overview.webp" alt="Acta operator dashboard, dark theme: the Overview page mid-run, with a health verdict, a backlog of 93,523 ready jobs, the oldest waiting 1 minute 17 seconds, 128 executing on 128 executors, no failures, no alerts, two active workers with their heartbeats, and the next schedules" loading="lazy" width="3200" height="2000" />
-          <img data-theme="light" src="assets/dash-light-overview.webp" alt="Acta operator dashboard, light theme: the Overview page mid-run, with a health verdict, a backlog of 93,523 ready jobs, the oldest waiting 1 minute 17 seconds, 128 executing on 128 executors, no failures, no alerts, two active workers with their heartbeats, and the next schedules" loading="lazy" width="3200" height="2000" />
+      <div class="panels">
+        <div class="example" id="overview" role="tabpanel" aria-labelledby="tab-overview">
+          <h3 class="example-name">A · Overview</h3>
+          <p class="lede">Two workers are running 128 jobs. The oldest job in the queue has waited 1 minute and 17 seconds.</p>
+          <a class="shot" data-theme="dark" href="/assets/dash-dark-overview.webp" title="Open the full-size screenshot">
+            <img src="/assets/dash-dark-overview.webp" alt="Dashboard overview with 93,523 ready jobs, no failures or alerts, worker heartbeats and upcoming schedules." loading="lazy" width="3200" height="2000" />
+          </a>
+          <a class="shot" data-theme="light" href="/assets/dash-light-overview.webp" title="Open the full-size screenshot">
+            <img src="/assets/dash-light-overview.webp" alt="Dashboard overview with 93,523 ready jobs, no failures or alerts, worker heartbeats and upcoming schedules." loading="lazy" width="3200" height="2000" />
+          </a>
         </div>
-      </figure>
-    </section>
 
-    <section class="wrap" id="explain">
-      <p class="record">Explain</p>
-      <h2>Ask a job why, and it answers in words.</h2>
-      <p class="lede">One read of a job's row, its lease, its steps, and its last failure says what happened and what to do next. It is the first thing to open for a job that is stuck, waiting, or failed: on the job's page in the dashboard, from the command line, or from code.</p>
-      <figure class="shot">
-        <div class="shot-media" tabindex="0" aria-label="Dashboard screenshot; horizontally scrollable on small screens">
-          <img data-theme="dark" src="assets/dash-dark-explain.webp" alt="Acta operator dashboard, dark theme: the page of a print-label job in the shipping namespace. Its first panel reads: Failed after 1 attempt. Printer offline; label AP00001042 not printed. Below it are Activity, Stored data, and Technical details." loading="lazy" width="2720" height="1200" />
-          <img data-theme="light" src="assets/dash-light-explain.webp" alt="Acta operator dashboard, light theme: the page of a print-label job in the shipping namespace. Its first panel reads: Failed after 1 attempt. Printer offline; label AP00001042 not printed. Below it are Activity, Stored data, and Technical details." loading="lazy" width="2720" height="1200" />
-        </div>
-      </figure>
-      <div class="answers">
-        <div class="panel">
-          <div class="panel-tab output">jobs explain · the same job, from the command line</div>
-          <pre><code>job_01a1e8f26abf799faddc628d4d43fef4  shipping/print-label
+        <div class="example" id="explain" role="tabpanel" aria-labelledby="tab-explain">
+          <h3 class="example-name">B · Explain</h3>
+          <p class="lede">Ask a job why, and it answers in words. This shipping label never printed because the printer was offline.</p>
+          <a class="shot" data-theme="dark" href="/assets/dash-dark-explain.webp" title="Open the full-size screenshot">
+            <img src="/assets/dash-dark-explain.webp" alt="The print-label job failed after one attempt. Its explanation identifies the missing label as AP00001042." loading="lazy" width="3200" height="2000" />
+          </a>
+          <a class="shot" data-theme="light" href="/assets/dash-light-explain.webp" title="Open the full-size screenshot">
+            <img src="/assets/dash-light-explain.webp" alt="The print-label job failed after one attempt. Its explanation identifies the missing label as AP00001042." loading="lazy" width="3200" height="2000" />
+          </a>
+          <details class="fold">
+            <summary><b>Command-line examples</b><span>See what to do next when a job fails or waits for approval.</span></summary>
+            <div class="answers">
+              <div class="panel">
+                <div class="panel-tab">jobs explain · a failed print job</div>
+                <pre><code>job_01a1e8f26abf799faddc628d4d43fef4  shipping/print-label
 Failed after 1 attempt.
 
 Reason:
@@ -428,10 +377,10 @@ Last activity:
 Next actions:
 - Inspect the timeline with 'jobs events'.
 - Restart the job only after the underlying cause is fixed.</code></pre>
-        </div>
-        <div class="panel">
-          <div class="panel-tab output">jobs explain · a job that waits for a person</div>
-          <pre><code>job_01a1e8e75db8773582acdff65aaba15c  jobs-cli/review-document
+              </div>
+              <div class="panel">
+                <div class="panel-tab">jobs explain · a job waiting for approval</div>
+                <pre><code>job_01a1e8e75db8773582acdff65aaba15c  jobs-cli/review-document
 Suspended, waiting for signal "legal-approval".
 
 Last activity:
@@ -440,15 +389,103 @@ Last activity:
 Next actions:
 - Raise signal "legal-approval".
 - Cancel the job.</code></pre>
+              </div>
+            </div>
+            <p class="hint">Try the <a href="/learn/026-first-job">first-job app</a> with the printer switched off, or <a href="/learn/021-jobs-cli">inspect a waiting review from the command line</a>. In C#, call <code>IJobs.ExplainAsync</code> for the same answer.</p>
+          </details>
+        </div>
+
+        <div class="example" id="performance" role="tabpanel" aria-labelledby="tab-performance">
+          <h3 class="example-name">C · Performance</h3>
+          <p class="lede">Did the release help? After version 1.4.1, p99 fell from about 450 ms to under 200 ms per order.</p>
+          <a class="shot" data-theme="dark" href="/assets/dash-dark-performance.webp" title="Open the full-size screenshot">
+            <img src="/assets/dash-dark-performance.webp" alt="The process-order report shows the failure rate, a histogram of run times and the 50th, 95th and 99th percentiles over time with deployments marked." loading="lazy" width="3200" height="2000" />
+          </a>
+          <a class="shot" data-theme="light" href="/assets/dash-light-performance.webp" title="Open the full-size screenshot">
+            <img src="/assets/dash-light-performance.webp" alt="The process-order report shows the failure rate, a histogram of run times and the 50th, 95th and 99th percentiles over time with deployments marked." loading="lazy" width="3200" height="2000" />
+          </a>
+        </div>
+
+        <div class="example" id="calendars" role="tabpanel" aria-labelledby="tab-calendars">
+          <h3 class="example-name">D · Calendars</h3>
+          <p class="lede">Close an hour earlier on Fridays. Publish the new <a href="/learn/112-office-hours">office hours</a> without redeploying your app.</p>
+          <a class="shot" data-theme="dark" href="/assets/dash-dark-calendars.webp" title="Open the full-size screenshot">
+            <img src="/assets/dash-dark-calendars.webp" alt="The office-hours calendar shows draft version 2 ready to publish, with Friday closing at 16:00, Monday through Thursday at 17:00, and two holiday date overrides." loading="lazy" width="3200" height="2000" />
+          </a>
+          <a class="shot" data-theme="light" href="/assets/dash-light-calendars.webp" title="Open the full-size screenshot">
+            <img src="/assets/dash-light-calendars.webp" alt="The office-hours calendar shows draft version 2 ready to publish, with Friday closing at 16:00, Monday through Thursday at 17:00, and two holiday date overrides." loading="lazy" width="3200" height="2000" />
+          </a>
         </div>
       </div>
-      <p class="hint">Both jobs are from programs you can run: the failed label is <a href="/learn/026-first-job">the first-job app</a> with its printer switched off, and the waiting review is <a href="/learn/021-jobs-cli">how to inspect a job from the command line</a>. In code the same answer is <code>IJobs.ExplainAsync</code>.</p>
+    </section>
+
+    <section class="wrap" id="messages">
+      <p class="record">Messages and jobs</p>
+      <h2><span>A message says that something happened.</span> <span>A job is work that has to finish.</span></h2>
+      <p class="lede">Many systems split one process across services and queues so that each part can fail and be retried on its own. A durable job gives every step that inside one handler, so the process stays ordinary code you read from top to bottom.</p>
+      <div class="versus">
+        <figure>
+          <div class="drawing"><svg class="dg dg-message-chain" viewBox="0 0 320 240" role="img" aria-label="Four services in a chain. Orders sends OrderCreated to Shipping, Shipping sends ShipmentBooked to Payments, and Payments sends PaymentCompleted to Notifications.">
+  <rect class="dg-worker" x="62" y="12" width="124" height="30" rx="8"/>
+  <text class="dg-t-ink" x="124" y="31.5" text-anchor="middle">Orders</text>
+  <line class="dg-edge" x1="124" y1="42" x2="124" y2="70"/>
+  <path class="dg-edge" d="M 120.5 66.5 L 124 71 M 127.5 66.5 L 124 71"/>
+  <text class="dg-t-muted dg-mono" x="139" y="62">OrderCreated</text>
+  <rect class="dg-worker" x="62" y="74" width="124" height="30" rx="8"/>
+  <text class="dg-t-ink" x="124" y="93.5" text-anchor="middle">Shipping</text>
+  <line class="dg-edge" x1="124" y1="104" x2="124" y2="132"/>
+  <path class="dg-edge" d="M 120.5 128.5 L 124 133 M 127.5 128.5 L 124 133"/>
+  <text class="dg-t-muted dg-mono" x="139" y="124">ShipmentBooked</text>
+  <rect class="dg-worker" x="62" y="136" width="124" height="30" rx="8"/>
+  <text class="dg-t-ink" x="124" y="155.5" text-anchor="middle">Payments</text>
+  <line class="dg-edge" x1="124" y1="166" x2="124" y2="194"/>
+  <path class="dg-edge" d="M 120.5 190.5 L 124 195 M 127.5 190.5 L 124 195"/>
+  <text class="dg-t-muted dg-mono" x="139" y="186">PaymentCompleted</text>
+  <rect class="dg-worker" x="62" y="198" width="124" height="30" rx="8"/>
+  <text class="dg-t-ink" x="124" y="217.5" text-anchor="middle">Notifications</text>
+</svg></div>
+          <figcaption><b>A chain of messages.</b> Four handlers and three message contracts. Each handler carries its own retry and duplicate handling, and no one place knows where an order is.</figcaption>
+        </figure>
+        <figure>
+          <div class="drawing"><svg class="dg dg-one-job" viewBox="0 0 320 240" role="img" aria-label="One job, process-order, holds four steps: book-shipment and charge-card are recorded, issue-invoice is running, send-receipt has not started. The job is stored in your database.">
+  <rect class="dg-db-bed" x="16" y="58" width="288" height="146" rx="8"/>
+  <line class="dg-edge-rec" x1="40" y1="88" x2="40" y2="106"/>
+  <line class="dg-edge-db" x1="40" y1="122" x2="40" y2="138.5"/>
+  <line class="dg-edge-wait" x1="40" y1="157.5" x2="40" y2="173"/>
+  <rect class="dg-step-rec" x="34.5" y="74.5" width="11" height="11" rx="2.5"/>
+  <rect class="dg-step-rec" x="34.5" y="108.5" width="11" height="11" rx="2.5"/>
+  <circle class="dg-step-run-ring" cx="40" cy="148" r="6"/>
+  <circle class="dg-step-run-core" cx="40" cy="148" r="2.3"/>
+  <circle class="dg-step-wait" cx="40" cy="182" r="5.5"/>
+  <text class="dg-t-ink dg-mono" x="58" y="84.5">book-shipment</text>
+  <text class="dg-t-muted" x="286" y="84.5" text-anchor="end">recorded</text>
+  <text class="dg-t-ink dg-mono" x="58" y="118.5">charge-card</text>
+  <text class="dg-t-muted" x="286" y="118.5" text-anchor="end">recorded</text>
+  <text class="dg-t-ink dg-mono" x="58" y="152.5">issue-invoice</text>
+  <text class="dg-t-muted" x="286" y="152.5" text-anchor="end">running</text>
+  <text class="dg-t-muted dg-mono" x="58" y="186.5">send-receipt</text>
+  <text class="dg-t-muted" x="286" y="186.5" text-anchor="end">not started</text>
+  <text class="dg-t-muted" x="160" y="226" text-anchor="middle"><tspan class="dg-mono">process-order</tspan> in your database</text>
+</svg></div>
+          <figcaption><b>One durable job.</b> One handler, read from top to bottom. Each finished step is a row.</figcaption>
+        </figure>
+      </div>
+      <p class="lede asks-lede">With the process in one job, these have short answers.</p>
+      <dl class="asks">
+        <div><dt>Where is this order stuck?</dt><dd><code>jobs explain &lt;job-ref&gt;</code> Says in words what the job waits for or why it failed, and what to do next.</dd></div>
+        <div><dt>Which steps have finished?</dt><dd><code>SELECT step_name, step_status FROM acta.steps_view</code> Every finished step is a row that holds its result. On SQLite the view is <code>acta_steps_view</code>.</dd></div>
+        <div><dt>Can I cancel the whole thing?</dt><dd><code>jobs cancel &lt;job-ref&gt;</code> Cancels the job and every child job that has not finished.</dd></div>
+        <div><dt>What happens after a crash?</dt><dd>Another worker runs the handler again, and each finished step returns its saved result.</dd></div>
+        <div><dt>Can it wait a week for a person?</dt><dd><code>var answer = await ctx.WaitSignalAsync("approved", TimeSpan.FromDays(7));</code> The job waits as a row and holds no worker. If the week passes without an answer, the handler goes on and <code>answer.TimedOut</code> is true.</dd></div>
+        <div><dt>Can the whole thing have a deadline?</dt><dd><code>[Job("process-order", Deadline = "2h")]</code> Past the deadline, the job is cancelled when a worker would next run it, and no retry is scheduled.</dd></div>
+      </dl>
+      <p class="hint"><b>Keep your broker</b> for what it does well: fan-out to many consumers, streams you replay, services in other languages. Its consumer enqueues a job with the message id as the idempotency key and acknowledges, so a message delivered twice finds the same job. <a href="/choosing#messaging">When a broker is the better tool</a>.</p>
     </section>
 
     <section class="wrap" id="hosting">
       <p class="record">Hosting</p>
-      <h2>Run it in one process, or give every region its own database.</h2>
-      <p class="lede flagship-intro">A host is a few lines: its database, the jobs it runs, and the other databases it can reach. One dashboard shows all of them.</p>
+      <h2>From one process to many regions.</h2>
+      <p class="lede">With a PostgreSQL database per region, workers claim jobs and save steps locally. That can cut write latency when a distributed database would wait for another region to confirm each commit. One dashboard still shows every region.</p>
       <div class="tabs" role="tablist" aria-label="Ways to host Acta" hidden>
         <button type="button" role="tab" id="tab-host-one" aria-controls="host-one" aria-selected="true">A · One process</button>
         <button type="button" role="tab" id="tab-host-shared" aria-controls="host-shared" aria-selected="false" tabindex="-1">B · Services on one database</button>
@@ -456,21 +493,31 @@ Next actions:
         <button type="button" role="tab" id="tab-host-hub" aria-controls="host-hub" aria-selected="false" tabindex="-1">D · A dashboard, no database</button>
       </div>
 
+      <div class="panels">
       <div class="example" id="host-one" role="tabpanel" aria-labelledby="tab-host-one">
         <h3 class="example-name">A · One process</h3>
         <p class="lede">The whole of it in the app you already have: the HTTP API, the worker and the dashboard in one process, on one file. A job enqueued before a restart runs after it. B to D add hosts and databases when you need them.</p>
         <div class="flow host">
-          <div class="panel solo">
+          <div class="panel">
             <div class="panel-tab">C# · the app</div>
-            <pre><code>builder.Services.UseActa(j =&gt;
+            <pre><code>builder.Services.<span class="f">AddActa</span>(j =&gt;
 {
-    j.UseSqlite(<span class="s">"Data Source=app.db"</span>);
-    j.AddWorker&lt;AppJobs&gt;();
+    j.<span class="f">UseSqlite</span>(<span class="s">"Data Source=app.db"</span>);
+    j.<span class="f">AddWorker</span>&lt;<span class="t">AppJobs</span>&gt;();
 });
 
-app.MapActa(<span class="s">"/acta"</span>);  <span class="c">// the dashboard and the HTTP API</span></code></pre>
+app.<span class="f">MapActa</span>(<span class="s">"/acta"</span>);  <span class="c">// the dashboard and the HTTP API</span></code></pre>
           </div>
-          <figure class="host-art"><svg viewBox="0 0 320 236" role="img" aria-label="One process holds the HTTP API, the worker and the dashboard, on one SQLite file."><rect class="frame" x="24" y="18" width="272" height="104" rx="6"/><text class="tm" x="38" y="40">Your app, one process</text><rect class="box" x="38" y="54" width="78" height="50" rx="4"/><text class="t" x="77" y="83.5" text-anchor="middle">HTTP API</text><rect class="box" x="121" y="54" width="78" height="50" rx="4"/><text class="t" x="160" y="83.5" text-anchor="middle">Worker</text><rect class="box" x="204" y="54" width="78" height="50" rx="4"/><text class="t" x="243" y="83.5" text-anchor="middle">Dashboard</text><line class="ln" x1="160" y1="122" x2="160" y2="160"/><path class="db" d="M112 167 a48 7 0 0 1 96 0 v40 a48 7 0 0 1 -96 0 z"/><path class="db-rim" d="M112 167 a48 7 0 0 0 96 0"/><text class="tm" x="160" y="195" text-anchor="middle">app.db</text></svg></figure>
+          <figure class="drawing"><svg class="dg dg-home-one-process" viewBox="0 0 320 240" role="img" aria-label="One process holds the HTTP API, the worker and the dashboard, on one SQLite file.">
+  <text class="dg-t-muted" x="160" y="42" text-anchor="middle">Your app, one process</text>
+  <rect class="dg-worker" x="16" y="58" width="288" height="56" rx="8"/>
+  <text class="dg-t-ink" x="64" y="90.5" text-anchor="middle">HTTP API</text>
+  <text class="dg-t-ink" x="160" y="90.5" text-anchor="middle">Worker</text>
+  <text class="dg-t-ink" x="256" y="90.5" text-anchor="middle">Dashboard</text>
+  <line class="dg-edge" x1="160" y1="114" x2="160" y2="160"/>
+  <rect class="dg-db-bed" x="16" y="160" width="288" height="44" rx="8"/>
+  <text class="dg-t-muted dg-mono" x="160" y="226" text-anchor="middle">app.db</text>
+</svg></figure>
         </div>
       </div>
 
@@ -478,20 +525,35 @@ app.MapActa(<span class="s">"/acta"</span>);  <span class="c">// the dashboard a
         <h3 class="example-name">B · Services on one database</h3>
         <p class="lede">An API that only enqueues, and a service for each kind of work. They share one database, with no message broker between them: each service runs its own jobs, any of them can enqueue for another, and the dashboard shows all of it. Stop a service and its jobs wait; start it and they run.</p>
         <div class="flow host">
-          <div class="panel solo">
+          <div class="panel">
             <div class="panel-tab">C# · three services, one connection string</div>
             <pre><code><span class="c">// Api: enqueues, and serves the dashboard</span>
-builder.Services.UseActa(j =&gt; j.UsePostgres(connectionString));
-app.MapActa(<span class="s">"/acta"</span>);
+builder.Services.<span class="f">AddActa</span>(j =&gt; j.<span class="f">UsePostgres</span>(connectionString));
+app.<span class="f">MapActa</span>(<span class="s">"/acta"</span>);
 
 <span class="c">// Billing, and Shipping the same with its own jobs</span>
-builder.Services.UseActa(j =&gt;
+builder.Services.<span class="f">AddActa</span>(j =&gt;
 {
-    j.UsePostgres(connectionString);
-    j.AddWorker&lt;BillingJobs&gt;();
+    j.<span class="f">UsePostgres</span>(connectionString);
+    j.<span class="f">AddWorker</span>&lt;<span class="t">BillingJobs</span>&gt;();
 });</code></pre>
           </div>
-          <figure class="host-art"><svg viewBox="0 0 320 236" role="img" aria-label="Three services on one database: an API that enqueues and serves the dashboard, and a worker service each for billing and shipping."><rect class="box" x="12" y="22" width="92" height="58" rx="4"/><text class="t" x="58" y="48" text-anchor="middle">Api</text><text class="tm" x="58" y="64" text-anchor="middle">enqueues</text><rect class="box" x="114" y="22" width="92" height="58" rx="4"/><text class="t" x="160" y="48" text-anchor="middle">Billing</text><text class="tm" x="160" y="64" text-anchor="middle">worker</text><rect class="box" x="216" y="22" width="92" height="58" rx="4"/><text class="t" x="262" y="48" text-anchor="middle">Shipping</text><text class="tm" x="262" y="64" text-anchor="middle">worker</text><line class="ln" x1="58" y1="80" x2="130" y2="154"/><line class="ln" x1="160" y1="80" x2="160" y2="153"/><line class="ln" x1="262" y1="80" x2="190" y2="154"/><path class="db" d="M112 160 a48 7 0 0 1 96 0 v40 a48 7 0 0 1 -96 0 z"/><path class="db-rim" d="M112 160 a48 7 0 0 0 96 0"/><text class="tm" x="160" y="188" text-anchor="middle">one database</text></svg></figure>
+          <figure class="drawing"><svg class="dg dg-services" viewBox="0 0 320 240" role="img" aria-label="Three services on one database: an API that enqueues and serves the dashboard, and a worker service each for billing and shipping.">
+  <rect class="dg-worker" x="16" y="58" width="86" height="56" rx="8"/>
+  <rect class="dg-worker" x="117" y="58" width="86" height="56" rx="8"/>
+  <rect class="dg-worker" x="218" y="58" width="86" height="56" rx="8"/>
+  <text class="dg-t-ink" x="59" y="82" text-anchor="middle">Api</text>
+  <text class="dg-t-muted" x="59" y="100" text-anchor="middle">enqueues</text>
+  <text class="dg-t-ink" x="160" y="82" text-anchor="middle">Billing</text>
+  <text class="dg-t-muted" x="160" y="100" text-anchor="middle">worker</text>
+  <text class="dg-t-ink" x="261" y="82" text-anchor="middle">Shipping</text>
+  <text class="dg-t-muted" x="261" y="100" text-anchor="middle">worker</text>
+  <line class="dg-edge" x1="59" y1="114" x2="59" y2="160"/>
+  <line class="dg-edge" x1="160" y1="114" x2="160" y2="160"/>
+  <line class="dg-edge" x1="261" y1="114" x2="261" y2="160"/>
+  <rect class="dg-db-bed" x="16" y="160" width="288" height="44" rx="8"/>
+  <text class="dg-t-muted" x="160" y="226" text-anchor="middle">one database</text>
+</svg></figure>
         </div>
       </div>
 
@@ -499,23 +561,42 @@ builder.Services.UseActa(j =&gt;
         <h3 class="example-name">C · A database per region</h3>
         <p class="lede">Each region runs its own jobs on its own database, gives it a short name, and names the others by their address. Acta calls a named database a ledger. Ask any region about another and it sends the request on, after its own permission check; that region checks again. Stop one region and the others keep working.</p>
         <div class="flow host">
-          <div class="panel solo">
+          <div class="panel">
             <div class="panel-tab">C# · one region</div>
             <pre><code><span class="c">// The host in eu. The ones in us and apac differ by their names.</span>
-builder.Services.UseActa(j =&gt;
+builder.Services.<span class="f">AddActa</span>(j =&gt;
 {
-    j.UsePostgres(connectionString, o =&gt; o.LedgerName = <span class="s">"eu"</span>);
-    j.AddLedger(<span class="s">"us"</span>, l =&gt; l.UseApi(<span class="s">"https://us.internal/acta/api"</span>));
-    j.AddLedger(<span class="s">"apac"</span>, l =&gt; l.UseApi(<span class="s">"https://apac.internal/acta/api"</span>));
-    j.AddWorker&lt;OrdersJobs&gt;();
+    j.<span class="f">UsePostgres</span>(connectionString, o =&gt; o.LedgerName = <span class="s">"eu"</span>);
+    j.<span class="f">AddLedger</span>(<span class="s">"us"</span>, l =&gt; l.<span class="f">UseApi</span>(<span class="s">"https://us.internal/acta/api"</span>));
+    j.<span class="f">AddLedger</span>(<span class="s">"apac"</span>, l =&gt; l.<span class="f">UseApi</span>(<span class="s">"https://apac.internal/acta/api"</span>));
+    j.<span class="f">AddWorker</span>&lt;<span class="t">OrdersJobs</span>&gt;();
 });
 
 <span class="c">// A scope is a permission: acta.read everywhere, acta.us.read on us alone</span>
-builder.Services.AddAuthorization(o =&gt; o.AddActaScopePolicies());
+builder.Services.<span class="f">AddAuthorization</span>(o =&gt; o.<span class="f">AddActaScopePolicies</span>());
 
-app.MapActa(<span class="s">"/acta"</span>, o =&gt; o.RequirePermissions = <span class="k">true</span>);</code></pre>
+app.<span class="f">MapActa</span>(<span class="s">"/acta"</span>, o =&gt; o.RequirePermissions = <span class="k">true</span>);</code></pre>
           </div>
-          <figure class="host-art"><svg viewBox="0 0 320 236" role="img" aria-label="Three regions, each a host on its own database. The hosts reach one another over HTTP."><path class="ln dash" d="M58 50 V28 H262 V50 M160 28 V50"/><text class="tm" x="160" y="18" text-anchor="middle">HTTP, with the caller's token</text><rect class="box" x="12" y="50" width="92" height="52" rx="4"/><text class="t" x="58" y="80.5" text-anchor="middle">eu</text><rect class="box" x="114" y="50" width="92" height="52" rx="4"/><text class="t" x="160" y="80.5" text-anchor="middle">us</text><rect class="box" x="216" y="50" width="92" height="52" rx="4"/><text class="t" x="262" y="80.5" text-anchor="middle">apac</text><line class="ln" x1="58" y1="102" x2="58" y2="150"/><line class="ln" x1="160" y1="102" x2="160" y2="150"/><line class="ln" x1="262" y1="102" x2="262" y2="150"/><path class="db" d="M16 157 a42 7 0 0 1 84 0 v40 a42 7 0 0 1 -84 0 z"/><path class="db-rim" d="M16 157 a42 7 0 0 0 84 0"/><text class="tm" x="58" y="185" text-anchor="middle">its jobs</text><path class="db" d="M118 157 a42 7 0 0 1 84 0 v40 a42 7 0 0 1 -84 0 z"/><path class="db-rim" d="M118 157 a42 7 0 0 0 84 0"/><text class="tm" x="160" y="185" text-anchor="middle">its jobs</text><path class="db" d="M220 157 a42 7 0 0 1 84 0 v40 a42 7 0 0 1 -84 0 z"/><path class="db-rim" d="M220 157 a42 7 0 0 0 84 0"/><text class="tm" x="262" y="185" text-anchor="middle">its jobs</text></svg></figure>
+          <figure class="drawing"><svg class="dg dg-regions" viewBox="0 0 320 240" role="img" aria-label="Three regions, each a host on its own database. The hosts reach one another over HTTP.">
+  <text class="dg-t-muted" x="160" y="20" text-anchor="middle">HTTP, with the caller's token</text>
+  <path class="dg-edge-http" d="M 59 58 V 41 A 6 6 0 0 1 65 35 H 255 A 6 6 0 0 1 261 41 V 58"/>
+  <line class="dg-edge-http" x1="160" y1="35" x2="160" y2="58"/>
+  <rect class="dg-worker" x="16" y="58" width="86" height="56" rx="8"/>
+  <rect class="dg-worker" x="117" y="58" width="86" height="56" rx="8"/>
+  <rect class="dg-worker" x="218" y="58" width="86" height="56" rx="8"/>
+  <text class="dg-t-ink" x="59" y="90.5" text-anchor="middle">eu</text>
+  <text class="dg-t-ink" x="160" y="90.5" text-anchor="middle">us</text>
+  <text class="dg-t-ink" x="261" y="90.5" text-anchor="middle">apac</text>
+  <line class="dg-edge" x1="59" y1="114" x2="59" y2="160"/>
+  <line class="dg-edge" x1="160" y1="114" x2="160" y2="160"/>
+  <line class="dg-edge" x1="261" y1="114" x2="261" y2="160"/>
+  <rect class="dg-db-bed" x="16" y="160" width="86" height="44" rx="8"/>
+  <rect class="dg-db-bed" x="117" y="160" width="86" height="44" rx="8"/>
+  <rect class="dg-db-bed" x="218" y="160" width="86" height="44" rx="8"/>
+  <text class="dg-t-muted" x="59" y="226" text-anchor="middle">its jobs</text>
+  <text class="dg-t-muted" x="160" y="226" text-anchor="middle">its jobs</text>
+  <text class="dg-t-muted" x="261" y="226" text-anchor="middle">its jobs</text>
+</svg></figure>
         </div>
       </div>
 
@@ -523,201 +604,143 @@ app.MapActa(<span class="s">"/acta"</span>, o =&gt; o.RequirePermissions = <span
         <h3 class="example-name">D · A dashboard, no database</h3>
         <p class="lede">A host that names other databases and has none of its own. It runs no job and holds no database credential; it serves one dashboard and one HTTP API over every region.</p>
         <div class="flow host">
-          <div class="panel solo">
+          <div class="panel">
             <div class="panel-tab">C# · the hub</div>
-            <pre><code>builder.Services.UseActa(j =&gt;
+            <pre><code>builder.Services.<span class="f">AddActa</span>(j =&gt;
 {
-    j.AddLedger(<span class="s">"eu"</span>, l =&gt; l.UseApi(<span class="s">"https://eu.internal/acta/api"</span>));
-    j.AddLedger(<span class="s">"us"</span>, l =&gt; l.UseApi(<span class="s">"https://us.internal/acta/api"</span>));
+    j.<span class="f">AddLedger</span>(<span class="s">"eu"</span>, l =&gt; l.<span class="f">UseApi</span>(<span class="s">"https://eu.internal/acta/api"</span>));
+    j.<span class="f">AddLedger</span>(<span class="s">"us"</span>, l =&gt; l.<span class="f">UseApi</span>(<span class="s">"https://us.internal/acta/api"</span>));
 });
 
-app.MapActa(<span class="s">"/acta"</span>);</code></pre>
+app.<span class="f">MapActa</span>(<span class="s">"/acta"</span>);</code></pre>
           </div>
-          <figure class="host-art"><svg viewBox="0 0 320 236" role="img" aria-label="A hub with no database of its own serves one dashboard and reaches two regions over HTTP, each on its own database."><rect class="box" x="84" y="16" width="152" height="56" rx="4"/><text class="t" x="160" y="41" text-anchor="middle">Hub</text><text class="tm" x="160" y="57" text-anchor="middle">dashboard, no database</text><path class="ln dash" d="M120 72 L78 112 M200 72 L242 112"/><rect class="box" x="32" y="112" width="92" height="46" rx="4"/><text class="t" x="78" y="139.5" text-anchor="middle">eu</text><rect class="box" x="196" y="112" width="92" height="46" rx="4"/><text class="t" x="242" y="139.5" text-anchor="middle">us</text><line class="ln" x1="78" y1="158" x2="78" y2="178"/><line class="ln" x1="242" y1="158" x2="242" y2="178"/><path class="db" d="M36 185 a42 7 0 0 1 84 0 v34 a42 7 0 0 1 -84 0 z"/><path class="db-rim" d="M36 185 a42 7 0 0 0 84 0"/><text class="tm" x="78" y="210" text-anchor="middle">its jobs</text><path class="db" d="M200 185 a42 7 0 0 1 84 0 v34 a42 7 0 0 1 -84 0 z"/><path class="db-rim" d="M200 185 a42 7 0 0 0 84 0"/><text class="tm" x="242" y="210" text-anchor="middle">its jobs</text></svg></figure>
+          <figure class="drawing"><svg class="dg dg-home-hub" viewBox="0 0 320 300" role="img" aria-label="A hub with no database of its own serves one dashboard and reaches two regions over HTTP, each on its own database.">
+  <line class="dg-edge-http" x1="160" y1="100" x2="160" y2="72"/>
+  <path class="dg-edge-http" d="M 84 128 V 106 A 6 6 0 0 1 90 100 H 230 A 6 6 0 0 1 236 106 V 128"/>
+  <line class="dg-edge" x1="84" y1="184" x2="84" y2="220"/>
+  <line class="dg-edge" x1="236" y1="184" x2="236" y2="220"/>
+  <rect class="dg-worker" x="68" y="16" width="184" height="56" rx="8"/>
+  <text class="dg-t-ink" x="160" y="40" text-anchor="middle">Hub</text>
+  <text class="dg-t-muted" x="160" y="58" text-anchor="middle">dashboard, no database</text>
+  <rect class="dg-worker" x="16" y="128" width="136" height="56" rx="8"/>
+  <rect class="dg-worker" x="168" y="128" width="136" height="56" rx="8"/>
+  <text class="dg-t-ink" x="84" y="160.5" text-anchor="middle">eu</text>
+  <text class="dg-t-ink" x="236" y="160.5" text-anchor="middle">us</text>
+  <rect class="dg-db-bed" x="16" y="220" width="136" height="44" rx="8"/>
+  <rect class="dg-db-bed" x="168" y="220" width="136" height="44" rx="8"/>
+  <text class="dg-t-muted" x="84" y="286" text-anchor="middle">its jobs</text>
+  <text class="dg-t-muted" x="236" y="286" text-anchor="middle">its jobs</text>
+</svg></figure>
         </div>
+      </div>
       </div>
 
       <p class="hint">Also: <a href="/hosting#modular-monolith">modules in one process</a>, <a href="/hosting#external-outbox">jobs started from another database</a>, <a href="/hosting#workload-isolation">heavy work in its own database</a>, <a href="/hosting#tiered-saas">a database per customer</a>, <a href="/hosting#edge-fleet">a database on every device</a>, and <a href="/hosting#geo-distributed">one database across regions</a>. <a href="/hosting">See every shape</a>.</p>
     </section>
 
-    <section class="wrap" id="numbers">
-      <p class="record">Numbers</p>
-      <div class="split">
-        <div>
-          <h2>What one PostgreSQL rig measured.</h2>
-          <p class="lede">One rig, 32 logical cores and NVMe, under Acta Verify: a measurement for rough sizing, not a promise for yours.</p>
-        </div>
-        <div class="bench-line">
-          <a href="/benchmark"><b>15,049</b><span>fully executed, durably completed jobs per second · four workers</span></a>
-          <a href="/benchmark"><b>1,000,000</b><span>jobs, none lost, a worker killed every 5 s</span></a>
-        </div>
-      </div>
-    </section>
-
-    <section class="wrap" id="more">
-      <p class="record">Explore Acta</p>
-      <h2>A closer look, at your own pace.</h2>
-      <nav class="more" aria-label="The rest of the site">
-        <a href="/choosing"><span class="t">Choosing Acta</span><span class="s">When Hangfire, Quartz, or a workflow platform is the better choice, and when Acta is.</span></a>
-        <a href="/how-it-works"><span class="t">How Acta works</span><span class="s">One job model for everything that outlives the request, in ten questions.</span></a>
-        <a href="/learn"><span class="t">Learn Acta</span><span class="s">How to do one thing at a time, each a small program you can run, starting with a report service that survives a crash.</span></a>
-        <a href="/engine"><span class="t">Inside one worker</span><span class="s">How one worker claims, runs, and finalizes a job, and what happens when the database is slow.</span></a>
-        <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md"><span class="t">Engineering labs</span><span class="s">Every design decision as a small project you can run from a fresh clone.</span></a>
-        <a href="https://github.com/acta-dotnet/acta/blob/main/docs/architecture-decisions.md"><span class="t">What Acta leaves out</span><span class="s">No visual designer or BPMN, no message bus, no hosted control plane: a library in your process and tables in your database.</span></a>
+    <section class="wrap" id="learn">
+      <p class="record">Learn</p>
+      <h2>Build an app, kill it, and watch the work finish.</h2>
+      <nav class="more" aria-label="Learn Acta">
+        <a href="/learn/triple-double"><span class="t">Survive a triple-double</span><span class="s">Tutorial, about 30 minutes. Kill a worker in the middle of a job with one command.</span></a>
+        <a href="/learn/ai-agent"><span class="t">Build an AI agent that survives crashes without refunding twice</span><span class="s">Tutorial, about 45 minutes. A support agent, three kills, one refund.</span></a>
+        <a href="/learn/first-project"><span class="t">Build a report service that survives a crash</span><span class="s">Tutorial, about an hour. The first project, in an ASP.NET Core app with the dashboard.</span></a>
+        <a href="/learn#how-tos"><span class="t">How-tos</span><span class="s">One task at a time, each a small program you can run.</span></a>
+        <a href="/hosting"><span class="t">Hosting</span><span class="s">One process, several services, a database per region.</span></a>
+        <a href="/choosing"><span class="t">Choosing Acta</span><span class="s">When Acta fits, and when another tool is the better pick.</span></a>
       </nav>
+      <p class="hint">Also: <a href="/how-it-works">How Acta works</a>, <a href="/engine">Inside one worker</a>, <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>, <a href="https://github.com/acta-dotnet/acta/blob/main/docs/architecture-decisions.md#what-acta-is-not">What Acta leaves out</a>.</p>
     </section>
 
-    <section class="wrap" id="build">
-      <p class="record">Start building</p>
-      <h2>Build it with your coding agent.</h2>
-      <p class="lede">Paste one of these into Claude Code or Codex. The agent reads <a href="/llms.txt">useacta.net/llms.txt</a> and builds the app.</p>
-      <div class="build-pair">
-        <div class="install">
-          <div class="prompt-row primary">
-            <p>Read https://useacta.net/llms.txt, then build an Acta pizza shop on SQLite: POST /orders bakes each pizza in a 30-second durable sleep that survives restarting the app mid-bake. Enqueue one order and keep its job ref, restart the app during the bake, and show me that same ref finishing: its jobs explain output, its events, and the dashboard URL.</p>
-            <button type="button" class="copy" data-copy="Read https://useacta.net/llms.txt, then build an Acta pizza shop on SQLite: POST /orders bakes each pizza in a 30-second durable sleep that survives restarting the app mid-bake. Enqueue one order and keep its job ref, restart the app during the bake, and show me that same ref finishing: its jobs explain output, its events, and the dashboard URL." aria-label="Copy the pizza shop prompt">Copy</button>
-          </div>
-          <div class="prompt-row">
-            <p>Read https://useacta.net/llms.txt, then build an Acta app on SQLite that shows a new joke every 10 seconds, fails every fifth time and retries after a second so I can watch the retries. Show me one job's ref and its jobs explain output after a retry, and the dashboard URL.</p>
-            <button type="button" class="copy" data-copy="Read https://useacta.net/llms.txt, then build an Acta app on SQLite that shows a new joke every 10 seconds, fails every fifth time and retries after a second so I can watch the retries. Show me one job's ref and its jobs explain output after a retry, and the dashboard URL." aria-label="Copy the joke app prompt">Copy</button>
-          </div>
-          <div class="prompt-row">
-            <p>Read https://useacta.net/llms.txt, then add Acta to this app on the database it already uses, move one slow endpoint into a durable job with retries, and tell me which one you picked. Run it once and show me its job ref, its jobs explain output, and its rows.</p>
-            <button type="button" class="copy" data-copy="Read https://useacta.net/llms.txt, then add Acta to this app on the database it already uses, move one slow endpoint into a durable job with retries, and tell me which one you picked. Run it once and show me its job ref, its jobs explain output, and its rows." aria-label="Copy the existing app prompt">Copy</button>
-          </div>
-        </div>
-        <div class="install">
-          <div class="install-row primary">
-            <div class="install-meta"><b>Zero setup</b><span>embedded SQLite, single node</span></div>
-            <code>dotnet add package Acta.Sqlite --prerelease</code>
-            <button type="button" class="copy" data-copy="dotnet add package Acta.Sqlite --prerelease" aria-label="Copy the SQLite install command">Copy</button>
-          </div>
-          <div class="install-row">
-            <div class="install-meta"><b>Postgres</b><span>production · also runs on CockroachDB and YugabyteDB</span></div>
-            <code>dotnet add package Acta.Postgres --prerelease</code>
-            <button type="button" class="copy" data-copy="dotnet add package Acta.Postgres --prerelease" aria-label="Copy the Postgres install command">Copy</button>
-          </div>
-          <div class="install-row">
-            <div class="install-meta"><b>SQL Server</b><span>production</span></div>
-            <code>dotnet add package Acta.SqlServer --prerelease</code>
-            <button type="button" class="copy" data-copy="dotnet add package Acta.SqlServer --prerelease" aria-label="Copy the SQL Server install command">Copy</button>
-          </div>
-        </div>
+    <section class="wrap start-band" id="quickstart">
+      <div>
+        <p class="record">Quickstart</p>
+        <h2>Get started with Acta.</h2>
+        <p class="lede">Pick your database and add the package. The start page takes you from there to a job you can watch in the dashboard, in about five minutes: typed by hand, or as a prompt for your coding agent.</p>
       </div>
-      <p class="hiw-note">Add <code>Acta.Dashboard</code> for the dashboard.</p>
+      <div class="pick">
+        <p class="pick-label" id="pick-label">Your database</p>
+        <div class="pick-db" role="radiogroup" aria-labelledby="pick-label">
+          <label><input type="radio" name="database" value="sqlite" checked /><svg viewBox="0 0 40 44" fill="currentColor" aria-hidden="true"><path d="M18 42c0-11 4-25 12-34-5 8-7 14-9 22 3-4 5-5 8-6l-4-1 6-1c2-3 5-9 7-19-10 2-17 8-20 15l3-1-4 3c-2 6-1 10 0 12L15 42Z" /><path d="M3 7q0-2 2-2h17q-2 2-4 5H7v25h6v4H5q-2 0-2-2Z" /></svg>SQLite</label>
+          <label><input type="radio" name="database" value="postgres" /><svg viewBox="0 0 52 54" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 6C11 1 2 4 2 14c0 10 4 25 9 25 2 0 5-5 8-8M30 5c5-3 20-2 20 7 0 6-6 20-10 23" /><path d="M15 23C13 13 18 5 25 5c9-1 16 7 17 14-7-2-9 2-8 7l1 11c0 10-2 14-6 14-5 0-5-3-5-14-2 5-10 5-11 2-1-2 5 0 8-6 2-3 4-1 3 4M15 22c1 6-2 10 5 10 4-1 7-16-5-10ZM41 19c-2 4 2 9-5 14 2 4 8 2 11 2-1 4-9 6-12 4" /><path d="M19 23h1m17-2h1" stroke-width="3.1" /></svg>PostgreSQL</label>
+          <label><input type="radio" name="database" value="sqlserver" /><svg viewBox="0 0 42 46" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M2 7 26 1c-4 9-6 16-3 23L6 36c3-10 5-19-4-29Zm0 0 19 3-12 7 14 7-15 4 13-13-2-12L9 16m-1-3 12 8L4 8" /><path d="M5 44c10-20 23-25 34-28-10 9-11 16-2 25-12-5-23-4-32 3Zm0 0 27-21-19 9 12-10-4 15 11-14-3 15-12-9 4 8-9-3 13-12 7 3-2 6-16 0L5 44m2-4 24-9 5 9-15-3 9-6-5-9 14-6" stroke-width="1.2" /></svg>SQL Server</label>
+        </div>
+        <div class="pick-lines">
+          <div class="pick-line" data-db="sqlite">
+            <p class="quick-command boxed"><span aria-hidden="true">$</span><code><span class="f">dotnet</span> add package Acta.Sqlite <span class="k">--prerelease</span></code><button type="button" class="copy icon" data-copy="dotnet add package Acta.Sqlite --prerelease" title="Copy the command" aria-label="Copy the command that adds Acta.Sqlite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="12" height="13" x="9" y="8" rx="2" /><path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></button></p>
+            <p class="pick-note">Embedded: no server to install. The jobs live in a file beside your app.</p>
+          </div>
+          <div class="pick-line" data-db="postgres">
+            <p class="quick-command boxed"><span aria-hidden="true">$</span><code><span class="f">dotnet</span> add package Acta.Postgres <span class="k">--prerelease</span></code><button type="button" class="copy icon" data-copy="dotnet add package Acta.Postgres --prerelease" title="Copy the command" aria-label="Copy the command that adds Acta.Postgres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="12" height="13" x="9" y="8" rx="2" /><path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></button></p>
+            <p class="pick-note">PostgreSQL 16 or newer. The same package runs on CockroachDB and YugabyteDB.</p>
+          </div>
+          <div class="pick-line" data-db="sqlserver">
+            <p class="quick-command boxed"><span aria-hidden="true">$</span><code><span class="f">dotnet</span> add package Acta.SqlServer <span class="k">--prerelease</span></code><button type="button" class="copy icon" data-copy="dotnet add package Acta.SqlServer --prerelease" title="Copy the command" aria-label="Copy the command that adds Acta.SqlServer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="12" height="13" x="9" y="8" rx="2" /><path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></button></p>
+            <p class="pick-note">SQL Server 2019 or newer.</p>
+          </div>
+        </div>
+        <p class="pick-go"><a class="button primary" href="/start" data-start><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 6 6-6 6M12 18h8" /></svg>Get started</a><span>Needs the .NET 10 or .NET 11 SDK.</span></p>
+      </div>
     </section>
 
-    <footer class="site-footer">
-      <div class="wrap">
-        <div class="footer-grid">
-          <div class="footer-about">
-            <a class="site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-            <p>Durable execution for .NET.</p>
-            <p>A library inside your application.<br />Durable state in your SQL database.</p>
-            <p class="footer-license">Apache-2.0 · built in the open</p>
-          </div>
-          <nav aria-label="Explore">
-            <p class="footer-head">Explore</p>
-            <a href="/how-it-works">How Acta works</a>
-            <a href="/capabilities">Capabilities</a>
-            <a href="/engine">Inside one worker</a>
-            <a href="/fleet">Workers and recovery</a>
-            <a href="/gates">Order and limits</a>
-            <a href="/benchmark">Benchmark and evidence</a>
-            <a href="/choosing">Choosing Acta</a>
-          </nav>
-          <nav aria-label="Build">
-            <p class="footer-head">Build</p>
-            <a href="/start">Get started</a>
-            <a href="/learn">Learn Acta</a>
-            <a href="/hosting">Hosting</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
-            <a href="/llms.txt">llms.txt for coding agents</a>
-          </nav>
-          <div class="footer-release">
-            <p class="footer-head">Release</p>
-            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.16 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
-            <a href="/support">Support Acta</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
-            <a href="https://github.com/acta-dotnet/acta">Source on GitHub <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-        <div class="footer-bottom">
-          <p>Created and maintained by <a href="https://www.linkedin.com/in/marko-voncina">Marko Vončina</a></p>
-          <span data-theme-controls></span>
-        </div>
-      </div>
-    </footer>
+    <div class="wrap release">
+<details class="release-details"><summary><span class="release-dot" aria-hidden="true"></span> 1.0.0-rc.17 <span class="release-summary">Release &amp; compatibility</span><span class="release-chevron" aria-hidden="true">⌄</span></summary>          <dl class="status" aria-label="Release status">
+            <dt>Release</dt><dd>1.0.0-rc.17, a release candidate</dd>
+            <dt>Runs on</dt><dd>.NET&nbsp;10 and .NET&nbsp;11 with PostgreSQL&nbsp;16+, SQL&nbsp;Server&nbsp;2019+, or SQLite&nbsp;3.51+; <code>Acta.Postgres</code> also runs on CockroachDB and YugabyteDB (conformance on one node and 3-node failover verified locally; release validation and benchmark stay on PostgreSQL, SQL&nbsp;Server, and SQLite)</dd>
+            <dt>Upgrades</dt><dd>rc.17 starts from a new baseline, so a database from an earlier candidate is dropped and provisioned again (a SQLite file is deleted), and 1.0.0 may ask for a fresh one once more. From 1.0.0, every upgrade is a migration on the database you have. <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a></dd>
+          </dl></details>
+    </div>
   </main>
-  <script>
-    // Two short links for the outside. useacta.net/#capabilities is the section above; useacta.net/#concepts
-    // is the address the how-tos had before the site had a page for them, and goes on to /learn.
-    const goOnToLearn = () => {
-      if (location.hash === '#concepts') {
-        location.replace('/learn');
-      }
-    };
-    goOnToLearn();
-    addEventListener('hashchange', goOnToLearn);
-
-    // Each tab list shows one panel at a time, with arrow-key navigation between its tabs.
-    for (const tablist of document.querySelectorAll('.tabs')) {
-      const tabs = [...tablist.querySelectorAll('[role="tab"]')];
-      const select = (tab) => {
-        for (const t of tabs) {
-          const on = t === tab;
-          t.setAttribute('aria-selected', String(on));
-          t.tabIndex = on ? 0 : -1;
-          document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
-        }
-      };
-      // A link to one panel, such as the hero's to the order workflow, opens that panel's tab. The page was scrolled
-      // to the panel while every panel still showed, so it is brought back once the others are away.
-      const linked = () => tabs.find((t) => '#' + t.getAttribute('aria-controls') === location.hash);
-      const open = () => {
-        const tab = linked();
-        if (!tab) return;
-        select(tab);
-        requestAnimationFrame(() => tablist.scrollIntoView({ behavior: 'instant' }));
-      };
-      tablist.hidden = false;
-      select(tabs[0]);
-      open();
-      addEventListener('hashchange', open);
-      for (const tab of tabs) {
-        tab.addEventListener('click', () => select(tab));
-        tab.addEventListener('keydown', (e) => {
-          const at = tabs.indexOf(tab);
-          const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key];
-          if (to === undefined) return;
-          e.preventDefault();
-          const next = tabs[(to + tabs.length) % tabs.length];
-          select(next);
-          next.focus();
-        });
-      }
-    }
-
-    // Copy buttons on the prompts and the install commands. Progressive enhancement: without JS the
-    // text is still selectable, and the button simply does nothing rather than lying about it.
-    for (const button of document.querySelectorAll('.copy')) {
-      button.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(button.dataset.copy);
-        } catch {
-          return;
-        }
-        button.textContent = 'Copied';
-        button.dataset.copied = '';
-        setTimeout(() => {
-          button.textContent = 'Copy';
-          delete button.dataset.copied;
-        }, 1600);
-      });
-    }
-  </script>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about">
+          <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+          <p>Durable execution for .NET.</p>
+          <p>A library inside your application.<br />Durable state in your SQL database.</p>
+          <p class="word-origin"><b>acta</b>, n. pl., Latin: <i>the things that have been done; the official record of proceedings.</i></p>
+        </div>
+        <nav aria-label="Explore">
+          <p class="footer-head">Explore</p>
+          <a href="/how-it-works">How Acta works</a>
+          <a href="/features">Features</a>
+          <a href="/engine">Inside one worker</a>
+          <a href="/fleet">Workers and recovery</a>
+          <a href="/gates">Order and limits</a>
+          <a href="/benchmark">Benchmark and evidence</a>
+        </nav>
+        <nav aria-label="Learn">
+          <p class="footer-head">Learn</p>
+          <a href="/articles/what-you-can-do-with-acta">Articles</a>
+          <a href="/learn#tutorials">Tutorials</a>
+          <a href="/learn#how-tos">How-tos</a>
+          <a href="/hosting">Hosting</a>
+          <a href="/choosing">Choosing Acta</a>
+          <a href="/llms.txt">llms.txt for coding agents</a>
+        </nav>
+        <nav aria-label="Build">
+          <p class="footer-head">Build</p>
+          <a href="/start">Get started</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+        </nav>
+        <nav aria-label="Release">
+          <p class="footer-head">Release</p>
+          <a class="footer-version" href="https://github.com/acta-dotnet/acta/releases"><span class="release-dot" aria-hidden="true"></span>1.0.0-rc.17</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+          <a href="/support">Support Acta</a>
+          <a href="/share">Share Acta</a>
+          <a class="footer-source" href="https://github.com/acta-dotnet/acta"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg>Source on GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Apache-2.0, built in the open.</p>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+      </div>
+    </div>
+  </footer>
+  <script src="/assets/home.js"></script>
 </body>
 </html>

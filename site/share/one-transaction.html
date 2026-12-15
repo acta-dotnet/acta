@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Save the order. Queue the job. · Acta</title>
+  <meta name="description" content="Save the order and enqueue the job in the same SQL transaction. Either both are committed or neither is." />
+  <meta name="robots" content="noindex" />
+  <link rel="canonical" href="https://useacta.net/share/one-transaction" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Acta for .NET" />
+  <meta property="og:title" content="Save the order. Queue the job." />
+  <meta property="og:description" content="Save the order and enqueue the job in the same SQL transaction. Either both are committed or neither is." />
+  <meta property="og:url" content="https://useacta.net/share/one-transaction" />
+  <meta property="og:image" content="https://useacta.net/share/cards/one-transaction.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="628" />
+  <meta property="og:image:alt" content="Acta for .NET. Save the order. Queue the job. Commit both in one SQL transaction." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@markovoncina" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-700.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="stylesheet" href="/assets/share.css" />
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="chrome">
+    <div class="wrap chrome-inner">
+      <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+      <nav class="primary" aria-label="Primary links">
+        <a href="/how-it-works">How it works</a>
+        <a href="/features">Features</a>
+        <a href="/learn">Learn</a>
+        <a href="/benchmark">Benchmark</a>
+        <a href="/support">Support</a>
+        <a href="/share" aria-current="true">Share</a>
+      </nav>
+      <div class="chrome-tools">
+        <a class="icon-button" href="https://github.com/acta-dotnet/acta" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+        <button type="button" class="icon-button" data-snow-toggle aria-label="Turn the December snowfall on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M3.5 10l3.5.5-1.5 3M20.5 10l-3.5.5 1.5 3"/></svg></button>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+        <a class="chrome-cta" href="/start">Get started</a>
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav aria-label="All pages">
+            <a href="/start">Get started</a>
+            <a href="/how-it-works">How it works</a>
+            <a href="/features">Features</a>
+            <a href="/learn">Learn</a>
+            <a href="/benchmark">Benchmark</a>
+            <a href="/support">Support</a>
+            <a href="/share" aria-current="true">Share</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+  <main id="content">
+    <div class="wrap share-one">
+      <p class="record"><a href="/share#team">All cards</a></p>
+      <div class="share-one-grid">
+        <img src="/share/cards/one-transaction.webp" alt="Acta for .NET. Save the order. Queue the job. Commit both in one SQL transaction." width="910" height="476" />
+        <div>
+          <h1>Save the order.<br />Queue the job.</h1>
+          <p class="share-say">Save the order and enqueue the job in the same SQL transaction. Either both are committed or neither is.</p>
+          <div class="share-ways">
+            <div class="share-row"><span>Post</span>
+              <a class="button" data-way="linkedin" target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction">LinkedIn</a>
+              <a class="button" data-way="x" target="_blank" rel="noopener" href="https://x.com/intent/post?text=Save%20the%20order%20and%20enqueue%20the%20job%20in%20the%20same%20SQL%20transaction.%20Either%20both%20are%20committed%20or%20neither%20is.&amp;url=https%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction">X</a>
+              <a class="button" data-way="reddit" target="_blank" rel="noopener" href="https://www.reddit.com/submit?url=https%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction&amp;title=Save%20the%20order.%20Queue%20the%20job.%20Acta%20for%20.NET">Reddit</a>
+            </div>
+            <div class="share-row"><span>Send</span>
+              <a class="button" data-way="email" href="mailto:?subject=Save%20the%20order.%20Queue%20the%20job.%20(Acta%20for%20.NET)&amp;body=Save%20the%20order%20and%20enqueue%20the%20job%20in%20the%20same%20SQL%20transaction.%20Either%20both%20are%20committed%20or%20neither%20is.%0A%0Ahttps%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction">Email</a>
+              <a class="button" data-way="gmail" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;su=Save%20the%20order.%20Queue%20the%20job.%20(Acta%20for%20.NET)&amp;body=Save%20the%20order%20and%20enqueue%20the%20job%20in%20the%20same%20SQL%20transaction.%20Either%20both%20are%20committed%20or%20neither%20is.%0A%0Ahttps%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction">Gmail</a>
+              <button type="button" class="button" data-way="link" data-copy="https://useacta.net/share/one-transaction">Copy link</button>
+              <button type="button" class="button" data-way="say" data-copy="Save the order and enqueue the job in the same SQL transaction. Either both are committed or neither is.">Copy the words</button>
+              <button type="button" class="button" data-way="device" hidden>Share from this device</button>
+            </div>
+            <div class="share-row"><span>Keep</span>
+              <button type="button" class="button" data-way="copy-picture" data-copy-image="/share/cards/one-transaction.jpg" hidden>Copy picture</button>
+              <a class="button" data-way="picture" href="/share/cards/one-transaction.jpg" download="acta-one-transaction.jpg">Download the picture</a>
+            </div>
+          </div>
+          <p class="hint">LinkedIn takes only the link — paste the words yourself. In Gmail or chat, copy the picture and press Ctrl+V.</p>
+        </div>
+      </div>
+    </div>
+    <section class="wrap share-group">
+      <h2>More for your team chat</h2>
+      <div class="cards">
+        <article class="card" id="parallel-child-jobs">
+          <a class="card-pic" href="/share/parallel-child-jobs" data-open="parallel-child-jobs"><img src="/share/cards/parallel-child-jobs.webp" alt="Acta for .NET. Split the work. Join the results. Run child jobs in parallel and wait for them in one C# handler." width="910" height="476" loading="lazy" decoding="async" /></a>
+          <div class="card-row">
+            <h3><a href="/share/parallel-child-jobs" data-open="parallel-child-jobs">Parallel child jobs</a></h3>
+            <a class="icon-button" href="/share/cards/parallel-child-jobs.jpg" download="acta-parallel-child-jobs.jpg" aria-label="Download the picture: Parallel child jobs" title="Download the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg></a>
+          </div>
+        </article>
+        <article class="card" id="waiting-for-a-person">
+          <a class="card-pic" href="/share/waiting-for-a-person" data-open="waiting-for-a-person"><img src="/share/cards/waiting-for-a-person.webp" alt="Acta for .NET. Days of waiting. No busy thread. The job waits as a row and holds no worker until the signal arrives." width="910" height="476" loading="lazy" decoding="async" /></a>
+          <div class="card-row">
+            <h3><a href="/share/waiting-for-a-person" data-open="waiting-for-a-person">Waiting for a person</a></h3>
+            <a class="icon-button" href="/share/cards/waiting-for-a-person.jpg" download="acta-waiting-for-a-person.jpg" aria-label="Download the picture: Waiting for a person" title="Download the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg></a>
+          </div>
+        </article>
+        <article class="card" id="per-customer-order">
+          <a class="card-pic" href="/share/per-customer-order" data-open="per-customer-order"><img src="/share/cards/per-customer-order.webp" alt="Acta for .NET. One customer. One job at a time. Keep each customer's jobs in order." width="910" height="476" loading="lazy" decoding="async" /></a>
+          <div class="card-row">
+            <h3><a href="/share/per-customer-order" data-open="per-customer-order">Per-customer order</a></h3>
+            <a class="icon-button" href="/share/cards/per-customer-order.jpg" download="acta-per-customer-order.jpg" aria-label="Download the picture: Per-customer order" title="Download the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg></a>
+          </div>
+        </article>
+        <article class="card" id="millisecond-test">
+          <a class="card-pic" href="/share/millisecond-test" data-open="millisecond-test"><img src="/share/cards/millisecond-test.webp" alt="Acta for .NET. A 7-day wait. A millisecond test. Tell the test host the timer is due. No sleeps, no flakes. A test runner card showing Wait_7_days checked in green at 14 ms." width="910" height="476" loading="lazy" decoding="async" /></a>
+          <div class="card-row">
+            <h3><a href="/share/millisecond-test" data-open="millisecond-test">A millisecond test</a></h3>
+            <a class="icon-button" href="/share/cards/millisecond-test.jpg" download="acta-millisecond-test.jpg" aria-label="Download the picture: A millisecond test" title="Download the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg></a>
+          </div>
+        </article>
+        <article class="card" id="step-three-failed">
+          <a class="card-pic" href="/share/step-three-failed" data-open="step-three-failed"><img src="/share/cards/step-three-failed.webp" alt="Acta for .NET. Step 3 failed. 1 and 2 stay done. A rerun returns the saved results and retries only the step that failed. Three step rows: steps 1 and 2 checked in green, step 3 marked with a red cross and a retry loop." width="910" height="476" loading="lazy" decoding="async" /></a>
+          <div class="card-row">
+            <h3><a href="/share/step-three-failed" data-open="step-three-failed">Steps 1 and 2 stay done</a></h3>
+            <a class="icon-button" href="/share/cards/step-three-failed.jpg" download="acta-step-three-failed.jpg" aria-label="Download the picture: Steps 1 and 2 stay done" title="Download the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg></a>
+          </div>
+        </article>
+        <article class="card" id="clicked-pay-twice">
+          <a class="card-pic" href="/share/clicked-pay-twice" data-open="clicked-pay-twice"><img src="/share/cards/clicked-pay-twice.webp" alt="Acta for .NET. Clicked Pay twice. One job. Pass an idempotency key. The second click returns the first job. Two cursors clicking a Pay button, both arrows converging into one database row." width="910" height="476" loading="lazy" decoding="async" /></a>
+          <div class="card-row">
+            <h3><a href="/share/clicked-pay-twice" data-open="clicked-pay-twice">Clicked Pay twice</a></h3>
+            <a class="icon-button" href="/share/cards/clicked-pay-twice.jpg" download="acta-clicked-pay-twice.jpg" aria-label="Download the picture: Clicked Pay twice" title="Download the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg></a>
+          </div>
+        </article>
+        <article class="card" id="permanent-job">
+          <a class="card-pic" href="/share/permanent-job" data-open="permanent-job"><img src="/share/cards/permanent-job.webp" alt="Acta for .NET. Fires every 5 seconds. Still one row. One permanent job wakes, moves its watermark, and sleeps Idle in between. Three state pills cycling Idle, Ready, and Executing in a loop above one persistent watermark pill." width="910" height="476" loading="lazy" decoding="async" /></a>
+          <div class="card-row">
+            <h3><a href="/share/permanent-job" data-open="permanent-job">Permanent jobs</a></h3>
+            <a class="icon-button" href="/share/cards/permanent-job.jpg" download="acta-permanent-job.jpg" aria-label="Download the picture: Permanent jobs" title="Download the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg></a>
+          </div>
+        </article>
+        <article class="card" id="step-idempotency-key">
+          <a class="card-pic" href="/share/step-idempotency-key" data-open="step-idempotency-key"><img src="/share/cards/step-idempotency-key.webp" alt="Acta for .NET. Retry the step. Keep the same key. Acta hands every step a stable UUID key across retries, crashes, and reclaims. A key icon labeled step.IdempotencyKey, followed by try 1 crashing and try 2 succeeding with the same key for 1 charge." width="910" height="476" loading="lazy" decoding="async" /></a>
+          <div class="card-row">
+            <h3><a href="/share/step-idempotency-key" data-open="step-idempotency-key">Step idempotency key</a></h3>
+            <a class="icon-button" href="/share/cards/step-idempotency-key.jpg" download="acta-step-idempotency-key.jpg" aria-label="Download the picture: Step idempotency key" title="Download the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg></a>
+          </div>
+        </article>
+        <article class="card" id="at-most-once">
+          <a class="card-pic" href="/share/at-most-once" data-open="at-most-once"><img src="/share/cards/at-most-once.webp" alt="Acta for .NET. API takes no key? Run it at most once. Acta gives every step a key. When an API takes none, atMostOnce never repeats it. A charge $4,200 step hit by a crash bolt, halted at an Interrupted stop block under atMostOnce: true." width="910" height="476" loading="lazy" decoding="async" /></a>
+          <div class="card-row">
+            <h3><a href="/share/at-most-once" data-open="at-most-once">At-most-once steps</a></h3>
+            <a class="icon-button" href="/share/cards/at-most-once.jpg" download="acta-at-most-once.jpg" aria-label="Download the picture: At-most-once steps" title="Download the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg></a>
+          </div>
+        </article>
+      </div>
+    </section>
+    <script type="application/json" id="share-cards">[{"slug":"one-transaction","title":"One transaction","say":"Save the order and enqueue the job in the same SQL transaction. Either both are committed or neither is.","image":"/share/cards/one-transaction.webp","alt":"Acta for .NET. Save the order. Queue the job. Commit both in one SQL transaction.","ways":{"linkedin":"https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction","x":"https://x.com/intent/post?text=Save%20the%20order%20and%20enqueue%20the%20job%20in%20the%20same%20SQL%20transaction.%20Either%20both%20are%20committed%20or%20neither%20is.&url=https%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction","reddit":"https://www.reddit.com/submit?url=https%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction&title=Save%20the%20order.%20Queue%20the%20job.%20Acta%20for%20.NET","email":"mailto:?subject=Save%20the%20order.%20Queue%20the%20job.%20(Acta%20for%20.NET)&body=Save%20the%20order%20and%20enqueue%20the%20job%20in%20the%20same%20SQL%20transaction.%20Either%20both%20are%20committed%20or%20neither%20is.%0A%0Ahttps%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction","gmail":"https://mail.google.com/mail/?view=cm&fs=1&su=Save%20the%20order.%20Queue%20the%20job.%20(Acta%20for%20.NET)&body=Save%20the%20order%20and%20enqueue%20the%20job%20in%20the%20same%20SQL%20transaction.%20Either%20both%20are%20committed%20or%20neither%20is.%0A%0Ahttps%3A%2F%2Fuseacta.net%2Fshare%2Fone-transaction","link":"https://useacta.net/share/one-transaction","picture":"/share/cards/one-transaction.jpg"}}]</script>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about">
+          <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+          <p>Durable execution for .NET.</p>
+          <p>A library inside your application.<br />Durable state in your SQL database.</p>
+          <p class="word-origin"><b>acta</b>, n. pl., Latin: <i>the things that have been done; the official record of proceedings.</i></p>
+        </div>
+        <nav aria-label="Explore">
+          <p class="footer-head">Explore</p>
+          <a href="/how-it-works">How Acta works</a>
+          <a href="/features">Features</a>
+          <a href="/engine">Inside one worker</a>
+          <a href="/fleet">Workers and recovery</a>
+          <a href="/gates">Order and limits</a>
+          <a href="/benchmark">Benchmark and evidence</a>
+        </nav>
+        <nav aria-label="Learn">
+          <p class="footer-head">Learn</p>
+          <a href="/articles/what-you-can-do-with-acta">Articles</a>
+          <a href="/learn#tutorials">Tutorials</a>
+          <a href="/learn#how-tos">How-tos</a>
+          <a href="/hosting">Hosting</a>
+          <a href="/choosing">Choosing Acta</a>
+          <a href="/llms.txt">llms.txt for coding agents</a>
+        </nav>
+        <nav aria-label="Build">
+          <p class="footer-head">Build</p>
+          <a href="/start">Get started</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+        </nav>
+        <nav aria-label="Release">
+          <p class="footer-head">Release</p>
+          <a class="footer-version" href="https://github.com/acta-dotnet/acta/releases"><span class="release-dot" aria-hidden="true"></span>1.0.0-rc.17</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+          <a href="/support">Support Acta</a>
+          <a href="/share">Share Acta</a>
+          <a class="footer-source" href="https://github.com/acta-dotnet/acta"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg>Source on GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Apache-2.0, built in the open.</p>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+      </div>
+    </div>
+  </footer>
+  <script src="/assets/share.js"></script>
+</body>
+</html>

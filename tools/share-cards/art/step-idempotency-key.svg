@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 254">
+    <path d="M47.36 35H94v9h-8v10h-9V44H67v7h-8v-7H47.6A20 20 0 1 1 47.36 35Z" fill="#fff3c4" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="24" cy="40" r="6.5" fill="#fff8f0" stroke="#141414" stroke-width="2.6"/>
+    <text x="106" y="45" class="m" style="font-size:16px;fill:#1f7a5e;font-weight:700">step.IdempotencyKey</text>
+    <rect x="6" y="88" width="284" height="58" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="22" y="123" class="m" style="font-size:17px;fill:#6b6f76">try 1 · <tspan style="fill:#141414;font-weight:700">0198…4c</tspan></text>
+    <circle cx="256" cy="117" r="16" fill="#fff3c4" stroke="#141414" stroke-width="2.5"/>
+    <path d="M259 106l-8 11h7l-3 10 10-12h-7z" fill="#b93a2f" stroke="#b93a2f" stroke-width="1" stroke-linejoin="round"/>
+    <rect x="6" y="164" width="284" height="72" rx="12" fill="#cfeadd" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="36" cy="200" r="15" fill="#1f7a5e"/>
+    <path d="M29 200l5 5 9-10" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="64" y="195" class="m" style="font-size:17px;font-weight:700">try 2 · 0198…4c</text>
+    <text x="64" y="219" class="m" style="font-size:16.5px;fill:#1f7a5e;font-weight:700">1 charge · deduped</text>
+</svg>

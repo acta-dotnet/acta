@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 348 266">
+    <rect x="4" y="106" width="84" height="52" rx="10" fill="#cfeadd" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="46" y="138" text-anchor="middle" class="m" style="font-size:17px;fill:#1f7a5e;font-weight:700">retry</text>
+    <path d="M88 132h48M126 122l11 10-11 10" fill="none" stroke="#141414" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M186 46L266 28M186 46L236 108M186 46L172 132M266 28L318 82M266 28L236 108M318 82L292 162M318 82L236 108M172 132L236 108M172 132L204 214M236 108L292 162M236 108L204 214M292 162L284 236M204 214L284 236M236 108L284 236" fill="none" stroke="#141414" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="150" y="28" width="72" height="36" rx="8" fill="#fff" stroke="#141414" stroke-width="2.8"/>
+    <text x="186" y="51" text-anchor="middle" class="m" style="font-size:13px">broker</text>
+    <rect x="234" y="10" width="64" height="36" rx="8" fill="#fff" stroke="#141414" stroke-width="2.8"/>
+    <text x="266" y="33" text-anchor="middle" class="m" style="font-size:13px">mesh</text>
+    <rect x="286" y="64" width="58" height="36" rx="8" fill="#fff" stroke="#141414" stroke-width="2.8"/>
+    <text x="315" y="87" text-anchor="middle" class="m" style="font-size:13px">ctrl</text>
+    <rect x="200" y="90" width="72" height="36" rx="8" fill="#cfeadd" stroke="#141414" stroke-width="2.8"/>
+    <text x="236" y="113" text-anchor="middle" class="m" style="font-size:13px">server</text>
+    <rect x="140" y="114" width="64" height="36" rx="8" fill="#fff" stroke="#141414" stroke-width="2.8"/>
+    <text x="172" y="137" text-anchor="middle" class="m" style="font-size:13px">proxy</text>
+    <rect x="256" y="144" width="72" height="36" rx="8" fill="#fff" stroke="#141414" stroke-width="2.8"/>
+    <text x="292" y="167" text-anchor="middle" class="m" style="font-size:13px">shard</text>
+    <rect x="168" y="196" width="72" height="36" rx="8" fill="#fff" stroke="#141414" stroke-width="2.8"/>
+    <text x="204" y="219" text-anchor="middle" class="m" style="font-size:13px">store</text>
+    <rect x="250" y="218" width="68" height="36" rx="8" fill="#fff" stroke="#141414" stroke-width="2.8"/>
+    <text x="284" y="241" text-anchor="middle" class="m" style="font-size:13px">cache</text>
+</svg>

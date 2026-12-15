@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 232">
+    <rect x="4" y="14" width="272" height="204" rx="14" fill="#fff"/>
+    <path d="M4 54V28a14 14 0 0 1 14-14h244a14 14 0 0 1 14 14v26z" fill="#cfeadd"/>
+    <rect x="4" y="14" width="272" height="204" rx="14" fill="none" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M4 54h272" fill="none" stroke="#141414" stroke-width="3"/>
+    <circle cx="26" cy="34" r="4.5" fill="#141414"/>
+    <circle cx="42" cy="34" r="4.5" fill="#141414"/>
+    <circle cx="58" cy="34" r="4.5" fill="#141414"/>
+    <text x="256" y="40" text-anchor="end" class="m" style="font-size:14px;fill:#3f3f3f">sql</text>
+    <text x="22" y="98" class="m" style="font-size:18px;font-weight:700">&gt; DROP SCHEMA acta</text>
+    <text x="43.6" y="126" class="m" style="font-size:18px;font-weight:700">CASCADE;</text>
+    <text x="22" y="178" class="m" style="font-size:17px;fill:#1f7a5e;font-weight:700">DROP SCHEMA</text>
+</svg>

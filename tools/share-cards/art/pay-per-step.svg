@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 290">
+    <path d="M60 8h236v250l-19.6 18-19.7-18-19.7 18-19.6-18-19.7 18-19.7-18-19.6 18-19.7-18-19.7 18-19.6-18-19.7 18-19.7-18z" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="84" y="52" class="m">INSERT</text><text x="272" y="52" text-anchor="end" class="m">0.00</text><text x="84" y="86" class="m">INSERT</text><text x="272" y="86" text-anchor="end" class="m">0.00</text><text x="84" y="120" class="m">UPDATE</text><text x="272" y="120" text-anchor="end" class="m">0.00</text><text x="84" y="154" class="m">INSERT</text><text x="272" y="154" text-anchor="end" class="m">0.00</text>
+    <path d="M84 178H272" fill="none" stroke="#141414" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 9"/><text x="84" y="222" class="t b" style="font-size:25px">Total</text><text x="272" y="222" text-anchor="end" class="t b g" style="font-size:25px">0.00</text>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 290">
+    <text x="0" y="74" class="t b" style="font-size:27px">1,000,000 of 1,000,000</text>
+    <rect x="0" y="92" width="360" height="40" rx="20" fill="#1f7a5e"/>
+    <text x="0" y="164" class="t">finished</text>
+    <path d="M0 222H360" stroke="#141414" stroke-width="3" stroke-linecap="round"/>
+    <path d="M22 214l16 16m0-16-16 16" stroke="#141414" stroke-width="3" stroke-linecap="round"/><path d="M82 214l16 16m0-16-16 16" stroke="#141414" stroke-width="3" stroke-linecap="round"/><path d="M142 214l16 16m0-16-16 16" stroke="#141414" stroke-width="3" stroke-linecap="round"/><path d="M202 214l16 16m0-16-16 16" stroke="#141414" stroke-width="3" stroke-linecap="round"/><path d="M262 214l16 16m0-16-16 16" stroke="#141414" stroke-width="3" stroke-linecap="round"/><path d="M322 214l16 16m0-16-16 16" stroke="#141414" stroke-width="3" stroke-linecap="round"/>
+    <text x="0" y="262" class="t">a worker killed every 5 seconds</text>
+</svg>

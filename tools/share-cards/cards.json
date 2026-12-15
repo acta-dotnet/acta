@@ -1,0 +1,711 @@
+{
+  "social": {
+    "slug": "social-card",
+    "target": "assets/social-card.png",
+    "lines": [
+      "One runtime for",
+      "jobs & workflows."
+    ],
+    "sub": "Durable execution for .NET, on PostgreSQL, SQL Server or SQLite."
+  },
+  "tutorials": [
+    {
+      "slug": "triple-double",
+      "art": "social-card",
+      "target": "assets/cards/triple-double.png",
+      "lines": [
+        "Survive a",
+        "triple-double"
+      ],
+      "sub": "Kill a worker in the middle of a job and watch another one finish it. A highlight clip, a push to a million phones and a record book entry each happen once.",
+      "site": "useacta.net/learn/triple-double",
+      "foot": [
+        "A tutorial, about 30 minutes",
+        ".NET 10, embedded SQLite, no Docker"
+      ]
+    },
+    {
+      "slug": "ai-agent",
+      "art": "social-card",
+      "target": "assets/cards/ai-agent.png",
+      "lines": [
+        "Build an AI agent",
+        "that survives crashes",
+        "without refunding twice"
+      ],
+      "sub": "Durable AI execution with .NET, Microsoft.Extensions.AI and Acta. No message broker. No orchestration server. No dedicated agent framework.",
+      "site": "useacta.net/learn/ai-agent",
+      "foot": [
+        "A tutorial, about 45 minutes",
+        ".NET 10, embedded SQLite, no Docker, no API key"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": "team",
+      "name": "For your team chat",
+      "say": "One thing Acta does, in one picture. Drop it in the channel when the topic comes up."
+    },
+    {
+      "id": "lead",
+      "name": "For your tech lead",
+      "say": "For the person who says yes to trying it."
+    },
+    {
+      "id": "dba",
+      "name": "For your DBA",
+      "say": "For the person whose database it would live in."
+    },
+    {
+      "id": "oncall",
+      "name": "For whoever is on call",
+      "say": "For the person who gets the page at night."
+    },
+    {
+      "id": "fun",
+      "name": "For fun",
+      "say": "No case to make. Just a card."
+    },
+    {
+      "id": "opinionated",
+      "name": "Opinionated",
+      "say": "Cards with an opinion. Not everybody will agree.",
+      "folded": true
+    }
+  ],
+  "cards": [
+    {
+      "slug": "parallel-child-jobs",
+      "group": "team",
+      "title": "Parallel child jobs",
+      "lines": [
+        "Split the work.",
+        "Join the results."
+      ],
+      "say": "Split the work into child jobs, run them in parallel, and wait for all of them in one C# handler. Acta keeps each one as a row in your own SQL database.",
+      "sub": "Run child jobs in parallel and wait for them in one C# handler."
+    },
+    {
+      "slug": "waiting-for-a-person",
+      "group": "team",
+      "title": "Waiting for a person",
+      "lines": [
+        "Days of waiting.",
+        "No busy thread."
+      ],
+      "sub": "The job waits as a row and holds no worker until the signal arrives.",
+      "say": "A job can wait a week for someone to approve. While it waits it is a row in the database, and it holds no worker and no thread."
+    },
+    {
+      "slug": "one-transaction",
+      "group": "team",
+      "title": "One transaction",
+      "lines": [
+        "Save the order.",
+        "Queue the job."
+      ],
+      "say": "Save the order and enqueue the job in the same SQL transaction. Either both are committed or neither is.",
+      "sub": "Commit both in one SQL transaction."
+    },
+    {
+      "slug": "per-customer-order",
+      "group": "team",
+      "title": "Per-customer order",
+      "lines": [
+        "One customer.",
+        "One job at a time."
+      ],
+      "say": "One customer, one job at a time. A lane keeps each customer's jobs in order while other customers run in parallel.",
+      "sub": "Keep each customer's jobs in order."
+    },
+    {
+      "slug": "millisecond-test",
+      "group": "team",
+      "title": "A millisecond test",
+      "lines": [
+        "A 7-day wait.",
+        "A millisecond test."
+      ],
+      "say": "Test a 7-day wait without waiting. Acta ships a test host: tell it the timer is due, run the job again, and check the result. No sleeps.",
+      "sub": "Tell the test host the timer is due. No sleeps, no flakes.",
+      "shows": "A test runner card showing Wait_7_days checked in green at 14 ms."
+    },
+    {
+      "slug": "step-three-failed",
+      "group": "team",
+      "title": "Steps 1 and 2 stay done",
+      "lines": [
+        "Step 3 failed.",
+        "1 and 2 stay done."
+      ],
+      "say": "When step 3 fails, steps 1 and 2 stay done. A rerun returns their saved results and retries only step 3.",
+      "sub": "A rerun returns the saved results and retries only the step that failed.",
+      "shows": "Three step rows: steps 1 and 2 checked in green, step 3 marked with a red cross and a retry loop."
+    },
+    {
+      "slug": "clicked-pay-twice",
+      "group": "team",
+      "title": "Clicked Pay twice",
+      "lines": [
+        "Clicked Pay twice.",
+        "One job."
+      ],
+      "say": "A customer clicks Pay twice. Pass an idempotency key on enqueue, and the second request returns the job the first one created.",
+      "sub": "Pass an idempotency key. The second click returns the first job.",
+      "shows": "Two cursors clicking a Pay button, both arrows converging into one database row."
+    },
+    {
+      "slug": "permanent-job",
+      "group": "team",
+      "title": "Permanent jobs",
+      "lines": [
+        "Fires every 5 seconds.",
+        "Still one row."
+      ],
+      "say": "Need a background sync loop that survives deploys without spawning thousands of job rows a day? A permanent job in Acta is one job row that wakes on a schedule, advances its stored watermark, and sleeps Idle between firings.",
+      "sub": "One permanent job wakes, moves its watermark, and sleeps Idle in between.",
+      "shows": "Three state pills cycling Idle, Ready, and Executing in a loop above one persistent watermark pill."
+    },
+    {
+      "slug": "step-idempotency-key",
+      "group": "team",
+      "title": "Step idempotency key",
+      "lines": [
+        "Retry the step.",
+        "Keep the same key."
+      ],
+      "say": "Every step receives step.IdempotencyKey: a deterministic 36-character UUID that stays identical across retries, worker crashes, and lease reclaims. Pass it to Stripe, an HTTP API, or a unique SQL column, and the other side can spot a retry instead of charging twice.",
+      "sub": "Acta hands every step a stable UUID key across retries, crashes, and reclaims.",
+      "shows": "A key icon labeled step.IdempotencyKey, followed by try 1 crashing and try 2 succeeding with the same key for 1 charge."
+    },
+    {
+      "slug": "at-most-once",
+      "group": "team",
+      "title": "At-most-once steps",
+      "lines": [
+        "API takes no key?",
+        "Run it at most once."
+      ],
+      "say": "Acta hands every step a stable idempotency key. When you call a legacy API that takes no key, mark the step atMostOnce: true: if a worker dies mid-call, Acta marks it Interrupted instead of running it twice.",
+      "sub": "Acta gives every step a key. When an API takes none, atMostOnce never repeats it.",
+      "shows": "A charge $4,200 step hit by a crash bolt, halted at an Interrupted stop block under atMostOnce: true."
+    },
+    {
+      "slug": "one-endpoint",
+      "group": "lead",
+      "title": "Try it on one endpoint",
+      "lines": [
+        "Try it on",
+        "one endpoint."
+      ],
+      "sub": "Add a package and one handler. Nothing else in the app changes.",
+      "subject": "Could we try Acta on one endpoint?",
+      "say": "I would like to try Acta on one endpoint. It is a package and one handler inside our app, on the database we already have, so the trial is small and easy to take out again."
+    },
+    {
+      "slug": "your-app-your-database",
+      "group": "lead",
+      "title": "Your app, your database",
+      "lines": [
+        "Your app.",
+        "Your database."
+      ],
+      "subject": "A job engine that runs inside our app",
+      "say": "Acta runs inside our .NET process and keeps its state in our own database. There is no broker, no sidecar, and no hosted control plane to add.",
+      "sub": "Acta runs inside your .NET process."
+    },
+    {
+      "slug": "zero-servers",
+      "group": "lead",
+      "title": "Zero extra servers",
+      "lines": [
+        "How many extra",
+        "workflow servers?"
+      ],
+      "subject": "Workflows with no extra servers",
+      "say": "How many extra workflow servers does Acta need? None. It runs in the app and stores jobs in SQL.",
+      "sub": "Acta runs in your app and stores jobs in SQL."
+    },
+    {
+      "slug": "free-nothing-to-host",
+      "group": "lead",
+      "title": "Free, nothing to host",
+      "lines": [
+        "Free.",
+        "Nothing to host."
+      ],
+      "sub": "An Apache-2.0 library in your app, on the database you already have.",
+      "subject": "Acta: free, and nothing to host",
+      "say": "Acta is free under Apache-2.0 and adds nothing to host. It is a library in the app we already run, on the database we already have."
+    },
+    {
+      "slug": "calendars-as-data",
+      "group": "lead",
+      "title": "Calendars as data",
+      "lines": [
+        "Add a holiday.",
+        "No code deploy."
+      ],
+      "sub": "Calendars live in SQL, not C#. Preview affected schedules and publish live.",
+      "subject": "Business calendars in SQL, with no code deploy",
+      "say": "Business calendars in Acta live as versioned rows in SQL, not hardcoded C# classes. Draft a holiday or blackout window, preview every affected schedule, and publish without redeploying your app.",
+      "shows": "A tear-off wall calendar sheet for December 25 marked holiday skip, stamped PUBLISHED v2 in green."
+    },
+    {
+      "slug": "just-tables",
+      "group": "dba",
+      "title": "It is just tables",
+      "lines": [
+        "It is just",
+        "tables."
+      ],
+      "sub": "Jobs, steps and schedules are rows in a schema of their own, in your database.",
+      "subject": "A job engine that is only a schema in our database",
+      "say": "The job engine I am looking at keeps everything as rows in our own database, in a schema of its own, with views made to be queried. Its schema changes come as migrations that a deploy step runs. Would you take a look?"
+    },
+    {
+      "slug": "ask-sql",
+      "group": "dba",
+      "title": "Ask SQL",
+      "lines": [
+        "Where's my job?",
+        "Ask SQL."
+      ],
+      "subject": "Job status as a query",
+      "say": "Where is my job? With Acta the answer is a query: job status is in acta.jobs_view, in our own database.",
+      "sub": "Query job status in acta.jobs_view."
+    },
+    {
+      "slug": "no-ddl-in-app",
+      "group": "dba",
+      "title": "The app runs no DDL",
+      "lines": [
+        "The app runs no DDL.",
+        "You run the script."
+      ],
+      "subject": "No runtime DDL: migrations ship as plain SQL",
+      "say": "In production, the application never alters your database. Migrations ship as plain SQL scripts for your deploy step, and workers run with DML permissions only.",
+      "sub": "Workers need only DML on the acta schema. Migrations ship as plain SQL.",
+      "shows": "A permissions list with CREATE, ALTER and DROP struck out and SELECT, INSERT, UPDATE, DELETE and EXECUTE checked."
+    },
+    {
+      "slug": "backup-already",
+      "group": "dba",
+      "title": "You already back it up",
+      "lines": [
+        "Back up the jobs?",
+        "You already do."
+      ],
+      "subject": "Orders and jobs in the same backup",
+      "say": "How do you back up your job state? You already do. Orders and jobs live in the same SQL database, so one point-in-time backup restores both in sync.",
+      "sub": "Orders and jobs sit in the same database, so one backup covers both.",
+      "shows": "One database backup cylinder holding both dbo.orders and acta.jobs."
+    },
+    {
+      "slug": "flat-memory",
+      "group": "dba",
+      "title": "Flat memory under load",
+      "lines": [
+        "Database slows down.",
+        "Memory stays flat."
+      ],
+      "sub": "Workers claim only what they can run and pause intake when writes stall.",
+      "subject": "A slow database stops intake instead of growing memory",
+      "say": "No unbounded in-process buffer sits in front of your database. When SQL slows down, Acta workers stop claiming new rows instead of piling work into RAM until the process runs out of memory.",
+      "shows": "A telemetry graph where DB wait spikes into a sharp red peak while worker RAM stays flat in green."
+    },
+    {
+      "slug": "worker-stops",
+      "group": "oncall",
+      "title": "After a worker stops",
+      "lines": [
+        "A worker stops.",
+        "What happens next?"
+      ],
+      "say": "A worker stops in the middle of a job. With Acta another worker takes the job over once the lease expires, and the steps that had finished return their saved results.",
+      "sub": "After the lease expires, another worker can reuse the three saved results."
+    },
+    {
+      "slug": "read-the-record",
+      "group": "oncall",
+      "title": "Read the record",
+      "lines": [
+        "What ran at 03:12?",
+        "Read the record."
+      ],
+      "sub": "Each attempt and each finished step is recorded with the job, in your database.",
+      "say": "What happened to that job at 03:12? With Acta each attempt and each finished step is recorded with the job, in our own database. The answer is a query, or one page of the dashboard."
+    },
+    {
+      "slug": "million-jobs",
+      "group": "oncall",
+      "title": "A million jobs, none lost",
+      "lines": [
+        "1,000,000 jobs.",
+        "None lost."
+      ],
+      "sub": "One PostgreSQL rig, with a worker killed every 5 seconds.",
+      "site": "useacta.net/benchmark",
+      "say": "One recovery test: 1,000,000 jobs on one PostgreSQL rig while a worker was killed every 5 seconds. None were lost. The evidence is published at useacta.net/benchmark."
+    },
+    {
+      "slug": "night-shift",
+      "group": "oncall",
+      "title": "The night shift",
+      "lines": [
+        "I love C#.",
+        "I also love sleep."
+      ],
+      "say": "I love C#. I also love sleep. Let Acta take the night shift.",
+      "sub": "Let Acta take the night shift.",
+      "shows": "A cat asleep on a laptop under a crescent moon."
+    },
+    {
+      "slug": "ask-the-job",
+      "group": "oncall",
+      "title": "Ask the job",
+      "lines": [
+        "Why is it stuck?",
+        "Ask the job."
+      ],
+      "say": "Why is that job stuck? Run jobs explain and the job answers in plain English: what it is waiting on, which steps finished, and what to do next.",
+      "sub": "jobs explain reads waits, steps, and leases, and prints the next action.",
+      "shows": "A terminal running jobs explain, showing a signal wait, a succeeded step, and the next action."
+    },
+    {
+      "slug": "under-someones-desk",
+      "group": "oncall",
+      "title": "Under someone's desk",
+      "lines": [
+        "The nightly job lives",
+        "under someone's desk."
+      ],
+      "say": "Every company has a critical nightly job on a tower PC under someone's desk. Move it to Acta in your SQL database so any worker can run it and every run leaves a record.",
+      "sub": "Move scheduled work into SQL. Any worker can run it, and every firing leaves a record.",
+      "shows": "A desktop tower PC with a crooked sticky note reading DO NOT TURN OFF."
+    },
+    {
+      "slug": "silent-night",
+      "group": "fun",
+      "title": "A silent night",
+      "lines": [
+        "Dear Santa,",
+        "one silent night."
+      ],
+      "say": "Dear Santa, one silent night. With love, the on-call team.",
+      "sub": "With love, the on-call team.",
+      "shows": "A folded green Christmas tree with checkmark ornaments, lights and wrapped gifts."
+    },
+    {
+      "slug": "gift",
+      "group": "fun",
+      "title": "A gift for C# developers",
+      "lines": [
+        "I love C#.",
+        "I made you this."
+      ],
+      "say": "A gift for the C# developers I know: durable jobs and workflows, free, on the database you already have.",
+      "sub": "Hope you like it.",
+      "shows": "A mint gift box with a green bow and a C# tag."
+    },
+    {
+      "slug": "schrodinger",
+      "group": "fun",
+      "title": "Schrödinger's job",
+      "lines": [
+        "Did the job finish?",
+        "Ask SQL."
+      ],
+      "say": "Did the job finish? Ask SQL. The cat declined to comment.",
+      "sub": "The cat declined to comment."
+    },
+    {
+      "slug": "extinct",
+      "group": "fun",
+      "title": "Extinction exception",
+      "lines": [
+        "I went extinct.",
+        "My job didn't."
+      ],
+      "say": "I went extinct. My job didn't. The last step had already saved its result.",
+      "sub": "The last step had already saved its result."
+    },
+    {
+      "slug": "shakespeare",
+      "group": "fun",
+      "title": "To retry, or not to retry",
+      "lines": [
+        "To retry,",
+        "or not to retry."
+      ],
+      "say": "To retry, or not to retry. Shakespeare sets MaxAttempts.",
+      "sub": "Shakespeare sets MaxAttempts."
+    },
+    {
+      "slug": "out-of-office",
+      "group": "fun",
+      "title": "Out of office",
+      "lines": [
+        "Out of office.",
+        "Still processing."
+      ],
+      "say": "Out of office. Still processing. Schedule your .NET jobs before you go.",
+      "sub": "Schedule your .NET jobs before you go."
+    },
+    {
+      "slug": "deploy-on-friday",
+      "group": "fun",
+      "title": "Deploy on Friday",
+      "lines": [
+        "Deploy on Friday.",
+        "The jobs pick up after."
+      ],
+      "say": "Deploy on Friday at 16:55. Workers drain cleanly on stop, leases recover the rest, and finished steps stay saved in SQL.",
+      "sub": "Workers drain on stop, leases recover the rest, and finished steps stay saved.",
+      "shows": "A calendar page showing FRIDAY 16:55 above a green Deploy pill."
+    },
+    {
+      "slug": "job-security",
+      "group": "fun",
+      "title": "Job security",
+      "lines": [
+        "My jobs have better",
+        "job security than I do."
+      ],
+      "say": "My jobs have better job security than I do. A job in Acta is a row in your database: it survives the crash, the deploy, and the reorg.",
+      "sub": "A job is a row. It survives the crash, the deploy and the reorg.",
+      "shows": "An employment contract made out to ship-order with 5 retries, no termination, and a green approval seal."
+    },
+    {
+      "slug": "pay-per-step",
+      "group": "opinionated",
+      "title": "Pay per step?",
+      "lines": [
+        "Pay per step?",
+        "It is an INSERT."
+      ],
+      "say": "Some workflow services bill you per step. In Acta a step is a row in your own database, and the library is free.",
+      "sub": "A step is a row you already own.",
+      "shows": "A receipt for three INSERTs and an UPDATE. The total is 0.00."
+    },
+    {
+      "slug": "not-yaml",
+      "group": "opinionated",
+      "title": "Not a YAML file",
+      "lines": [
+        "Your workflow is",
+        "not a YAML file."
+      ],
+      "say": "Your workflow is not a YAML file. In Acta it is a C# method: review it, test it, put a breakpoint in it.",
+      "sub": "It is a C# method. Put a breakpoint in it.",
+      "shows": "Three lines of YAML, the third one space too far to the right."
+    },
+    {
+      "slug": "post-from-2011",
+      "group": "opinionated",
+      "title": "That post is from 2011",
+      "lines": [
+        "SQL as a queue?",
+        "That post is from 2011."
+      ],
+      "say": "People still quote 'never use SQL as a queue' from 2011. Postgres got SKIP LOCKED, SQL Server had READPAST, and the warning stayed.",
+      "sub": "Postgres got SKIP LOCKED. SQL Server had READPAST. The warning stayed.",
+      "shows": "A 2011 blog post titled Never use SQL as a queue struck through in red, with a green SKIP LOCKED stamp across the corner."
+    },
+    {
+      "slug": "fire-and-forget",
+      "group": "opinionated",
+      "title": "Fire and forget",
+      "lines": [
+        "Fire and forget",
+        "is mostly forget."
+      ],
+      "say": "Fire and forget is mostly forget. Task.Run loses your work on every deploy. Acta writes the job to your database first, so a restart has something to come back to.",
+      "sub": "Task.Run forgets on every deploy. A row does not.",
+      "shows": "A paper plane flies off and leaves a dotted loop behind it."
+    },
+    {
+      "slug": "exactly-once",
+      "group": "opinionated",
+      "title": "Exactly once?",
+      "lines": [
+        "Exactly once?",
+        "Nobody does it."
+      ],
+      "say": "Nobody runs your code exactly once. Acta says at least once out loud, saves every finished step, and gives each step a key, so the other side can spot a repeat.",
+      "sub": "Acta says at least once, and hands you a key to spot the repeat.",
+      "shows": "The sign for at least one."
+    },
+    {
+      "slug": "non-determinism",
+      "group": "opinionated",
+      "title": "You added a step",
+      "lines": [
+        "Non-determinism?",
+        "You added a step."
+      ],
+      "say": "Hit a non-determinism error after inserting one new step? Acta matches finished steps by name instead of replaying every call in order.",
+      "sub": "Acta matches finished steps by name, not by replaying every call in order.",
+      "shows": "A code card with a red squiggle under an inserted step call and NonDeterminismException below."
+    },
+    {
+      "slug": "extra-steps",
+      "group": "opinionated",
+      "title": "A job queue is a table",
+      "lines": [
+        "A job queue is a table",
+        "with extra steps."
+      ],
+      "say": "A job queue is a table with extra steps. Acta kept the table: every job is a row in the SQL database you already run.",
+      "sub": "Acta kept the table.",
+      "shows": "A queue of small green boxes climbs a staircase to a table."
+    },
+    {
+      "slug": "dlq-graveyard",
+      "group": "opinionated",
+      "title": "A dead-letter queue",
+      "lines": [
+        "A dead-letter queue",
+        "is a graveyard."
+      ],
+      "say": "A dead-letter queue is where failed jobs go to be forgotten. Acta keeps failed jobs with their saved steps and errors so you can restart them when the fix ships.",
+      "sub": "A failed job keeps its steps and its error. Restart it when the fix ships.",
+      "shows": "A stone marker engraved with DLQ and 4,812 unread."
+    },
+    {
+      "slug": "compare-plans",
+      "group": "opinionated",
+      "title": "Compare plans",
+      "lines": [
+        "Compare plans.",
+        "There is one plan."
+      ],
+      "say": "Compare plans: Community, Pro, Enterprise. Same packages for everyone, every feature included, Apache-2.0 for good.",
+      "sub": "Same packages for everyone. Every feature. Apache-2.0.",
+      "shows": "A three-column pricing table for Free, Pro and Enterprise where every row is checked and every total is $0.",
+      "foot": "Sales team: 0"
+    },
+    {
+      "slug": "while-loop",
+      "group": "opinionated",
+      "title": "A while loop",
+      "lines": [
+        "Your AI agent is",
+        "a while loop."
+      ],
+      "say": "Your AI agent is a while loop around a model. Save each answer as a step, and a crash does not make you pay for it twice.",
+      "sub": "Save each answer as a step, and a crash does not buy it twice.",
+      "shows": "A small robot inside an arrow that goes round in a circle."
+    },
+    {
+      "slug": "darwin",
+      "group": "opinionated",
+      "title": "Darwin's field guide",
+      "lines": [
+        "Fads go extinct.",
+        "SQL survived."
+      ],
+      "say": "Fads go extinct. SQL survived. Fifty years of natural selection, and a row in your own database still beats another box to run.",
+      "sub": "Fifty years of natural selection. Put your jobs in a table.",
+      "shows": "Darwin studies a fossil of an old computer through a magnifying glass.",
+      "foot": "Fictional field notes"
+    },
+    {
+      "slug": "wanted-a-retry",
+      "group": "opinionated",
+      "title": "You wanted a retry",
+      "lines": [
+        "You wanted a retry.",
+        "You got a cluster."
+      ],
+      "say": "You only wanted a durable retry, and ended up maintaining a cluster. Acta is a library in your app on the SQL database you already run.",
+      "sub": "A library in your app and a table in your database do the job.",
+      "shows": "A small retry box with an arrow pointing to a sprawl of eight connected server boxes."
+    },
+    {
+      "slug": "send-an-email",
+      "group": "opinionated",
+      "title": "To send an email",
+      "lines": [
+        "Three clusters.",
+        "To send an email."
+      ],
+      "say": "Three clusters, a broker, and a workflow server just to send an email. Great tools at hyperscale; overkill for a background job in your .NET app.",
+      "sub": "Great tools at hyperscale. Overkill for a background job.",
+      "shows": "A short, round cargo ship with three containers, and one envelope on top of them."
+    },
+    {
+      "slug": "been-a-method",
+      "group": "opinionated",
+      "title": "Could have been a method",
+      "lines": [
+        "That service could",
+        "have been a method."
+      ],
+      "say": "That whole background service could have been one C# method. No extra Dockerfile, no pipeline, no port, no separate on-call rotation.",
+      "sub": "No separate repo, no Dockerfile, no extra port. Just a C# handler in your app.",
+      "shows": "A list with Dockerfile, CI pipeline, port and on-call rotation struck out above one C# job method."
+    },
+    {
+      "slug": "bad-for-resume",
+      "group": "opinionated",
+      "title": "Good for your weekends",
+      "lines": [
+        "Bad for your résumé.",
+        "Good for your weekends."
+      ],
+      "say": "Acta is bad for a buzzword résumé and great for your weekends. Plain C# and the SQL database you already run.",
+      "sub": "No extra infrastructure to learn, tune, or answer a page for.",
+      "shows": "A résumé sheet whose entire Skills section holds two tags: C# and SQL."
+    },
+    {
+      "slug": "drop-schema",
+      "group": "opinionated",
+      "title": "Lock-in?",
+      "lines": [
+        "Lock-in?",
+        "DROP SCHEMA acta."
+      ],
+      "say": "Worried about lock-in? Everything Acta writes lives in its own schema in your database. On PostgreSQL you leave in one statement: DROP SCHEMA acta CASCADE.",
+      "sub": "Your data stays in your own database. On PostgreSQL, one statement.",
+      "shows": "A SQL prompt with DROP SCHEMA acta CASCADE; and the answer DROP SCHEMA in green."
+    },
+    {
+      "slug": "database-down",
+      "group": "opinionated",
+      "title": "Database down?",
+      "lines": [
+        "Database down?",
+        "So is your app."
+      ],
+      "say": "What if the database goes down? Then your app is already down. Jobs in the same SQL database add no other server that can go down.",
+      "sub": "Acta adds no other server that can go down.",
+      "shows": "A status page showing Database down, App down, and Job service up with nothing to do."
+    },
+    {
+      "slug": "boxes-and-arrows",
+      "group": "opinionated",
+      "title": "Boxes and arrows",
+      "lines": [
+        "Boxes and arrows",
+        "don't code-review."
+      ],
+      "say": "Visual drag-and-drop workflows look great in a sales demo and terrible in a pull request. With Acta, your workflow is plain C# that diffs, reviews, and refactors like the rest of your codebase.",
+      "sub": "Great in a sales demo. Unreadable in a pull request. Plain C# diffs cleanly.",
+      "shows": "A tangled flowchart with +4,812 -4,799 in red above a one-line C# pull request diff."
+    },
+    {
+      "slug": "mind-the-dose",
+      "group": "opinionated",
+      "title": "Mind the dose",
+      "lines": [
+        "Retries are medicine.",
+        "Mind the dose."
+      ],
+      "say": "Retries are medicine, so mind the dose. Too many, too fast, and the API never recovers. In Acta you write the dose on the job: how many attempts, how long to wait between them, and how many starts a minute.",
+      "sub": "Too many, too fast, and the API never recovers.",
+      "shows": "A medicine bottle labelled Retries, Rx: up to 5 tries, double the wait, max 10 a minute. Two capsules lie beside it."
+    }
+  ]
+}

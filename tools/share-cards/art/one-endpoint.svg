@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 290">
+    <rect x="1.5" y="31.5" width="357" height="227" rx="14" fill="#fff" stroke="#141414" stroke-width="3"/>
+    <rect x="24" y="60" width="150" height="11" rx="5.5" fill="#dcd6c8"/>
+    <rect x="24" y="88" width="230" height="11" rx="5.5" fill="#dcd6c8"/>
+    <rect x="14" y="116" width="332" height="46" rx="9" fill="#cfeadd"/>
+    <text x="26" y="146" class="m" style="font-size:15.5px">await jobs.EnqueueAsync(order);</text>
+    <rect x="24" y="182" width="190" height="11" rx="5.5" fill="#dcd6c8"/>
+    <rect x="24" y="210" width="120" height="11" rx="5.5" fill="#dcd6c8"/>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 252">
+    <path d="M84 138 L116 124 L148 26 L180 62 L208 134 L208 138 Z" fill="#fdecea"/>
+    <path d="M24 139 L84 138 L116 124 L148 26 L180 62 L208 134 L286 138" fill="none" stroke="#b93a2f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="172" y="36" class="m" style="font-size:18px;fill:#b93a2f;font-weight:700">DB wait</text>
+    <rect x="24" y="196" width="262" height="30" fill="#cfeadd"/>
+    <path d="M24 196 H286" fill="none" stroke="#1f7a5e" stroke-width="4" stroke-linecap="round"/>
+    <text x="40" y="183" class="m" style="font-size:18px;fill:#1f7a5e;font-weight:700">Worker RAM</text>
+    <path d="M24 16 V226 H290" fill="none" stroke="#141414" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

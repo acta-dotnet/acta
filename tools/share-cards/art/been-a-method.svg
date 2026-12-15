@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 272">
+    <rect x="6" y="10" width="318" height="252" rx="14" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M30 44l10 10M40 44l-10 10" fill="none" stroke="#b93a2f" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="56" y="55" class="m" style="font-size:18px;fill:#6b6f76">Dockerfile</text>
+    <path d="M54 49h112" fill="none" stroke="#b93a2f" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M30 80l10 10M40 80l-10 10" fill="none" stroke="#b93a2f" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="56" y="91" class="m" style="font-size:18px;fill:#6b6f76">CI pipeline</text>
+    <path d="M54 85h124" fill="none" stroke="#b93a2f" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M30 116l10 10M40 116l-10 10" fill="none" stroke="#b93a2f" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="56" y="127" class="m" style="font-size:18px;fill:#6b6f76">port :8084</text>
+    <path d="M54 121h112" fill="none" stroke="#b93a2f" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M30 152l10 10M40 152l-10 10" fill="none" stroke="#b93a2f" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="56" y="163" class="m" style="font-size:18px;fill:#6b6f76">on-call rotation</text>
+    <path d="M54 157h178" fill="none" stroke="#b93a2f" stroke-width="2.2" stroke-linecap="round"/>
+    <rect x="22" y="186" width="286" height="58" rx="10" fill="#cfeadd" stroke="#141414" stroke-width="2.8" stroke-linejoin="round"/>
+    <text x="165" y="221" text-anchor="middle" class="m" style="font-size:18px;fill:#1f7a5e;font-weight:700">[Job("send-email")]</text>
+</svg>

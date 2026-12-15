@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 280">
+    <rect x="18" y="10" width="228" height="260" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="66" cy="58" r="22" fill="#cfeadd" stroke="#141414" stroke-width="2.8"/>
+    <circle cx="66" cy="52" r="7" fill="#1f7a5e"/>
+    <path d="M52 73a15 15 0 0 1 28 0" fill="#1f7a5e"/>
+    <path d="M106 48h112M106 66h76" fill="none" stroke="#141414" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M40 100h184" fill="none" stroke="#141414" stroke-width="2.4" stroke-linecap="round"/>
+    <text x="42" y="132" class="t b" style="font-size:16px;letter-spacing:.08em;fill:#6b6f76">SKILLS</text>
+    <rect x="42" y="148" width="70" height="42" rx="10" fill="#cfeadd" stroke="#141414" stroke-width="2.8"/>
+    <text x="77" y="175" text-anchor="middle" class="m" style="font-size:19px;fill:#1f7a5e;font-weight:700">C#</text>
+    <rect x="124" y="148" width="84" height="42" rx="10" fill="#cfeadd" stroke="#141414" stroke-width="2.8"/>
+    <text x="166" y="175" text-anchor="middle" class="m" style="font-size:19px;fill:#1f7a5e;font-weight:700">SQL</text>
+    <text x="42" y="236" class="m" style="font-size:14px;fill:#6b6f76">That is the list.</text>
+</svg>

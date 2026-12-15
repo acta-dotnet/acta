@@ -3,3 +3,7 @@
 /learn/*.md
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex
+/schemas/*
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=0, must-revalidate

@@ -7,7 +7,7 @@
   <meta name="description" content="Inside an Acta worker: one claimer, N executors, and one finalizer, an in-flight registry, and a heartbeat that renews exactly what the worker holds. Every channel size, batch cap, and lease deadline, and the backpressure that stops intake when the database is slow." />
   <link rel="canonical" href="https://useacta.net/engine" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <meta name="theme-color" content="#0B0E15" />
+  <meta name="theme-color" content="#ffffff" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="How one worker claims, runs, and finalizes a job · Acta, durable execution for .NET" />
@@ -18,76 +18,59 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@markovoncina" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="preload" href="assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-700.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="stylesheet" href="/assets/diagrams.css" />
+  <script src="/assets/theme.js"></script>
   <style>
-    /* Self-hosted latin subsets of the three families, preloaded and served immutable (see _headers),
-       so a reload paints them from cache with no swap and a first visit swaps them in as they land.
-       Fraunces and Plex Sans are variable files. */
-    @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/fraunces-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "Fraunces"; font-style: italic; font-weight: 400 500; font-display: swap; src: url(assets/fonts/fraunces-italic-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url(assets/fonts/ibm-plex-mono-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url(assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-  </style>
-  <link rel="stylesheet" href="assets/site.css" />
-  <script src="assets/theme.js"></script>
-  <style>
-    /* The pipeline figures, drawn in the site's tokens: one dark palette, like every page here. */
-    .eng-figure { margin: 2.4rem 0 0; }
-    .eng-scroll { overflow-x: auto; border: 1px solid var(--hair); border-radius: var(--r-panel); background: var(--panel); padding: 1rem; }
-    .eng-scroll svg { display: block; width: 100%; min-width: 900px; height: auto; color: var(--muted); font-family: var(--sans); }
-    .eng-figure figcaption { margin: 1rem 0.2rem 0; color: var(--muted); font-size: 0.95rem; max-width: 88ch; }
-    .box { fill: var(--panel-2); stroke: var(--faint); stroke-width: 1.3; }
-    .ghost { fill: var(--panel-2); stroke: var(--hair); stroke-width: 1.2; }
-    .band { fill: var(--bg); stroke: var(--hair); stroke-width: 1; }
-    .slot { stroke: var(--hair); stroke-width: 1; }
-    .t { fill: var(--text); font-size: 13px; }
-    .tt { fill: var(--text); font-family: var(--serif); font-weight: 600; font-size: 16px; }
-    .tm { fill: var(--muted); font-size: 12px; }
-    .code { fill: var(--code); font-family: var(--mono); font-size: 12px; }
-    .ln { stroke: currentColor; stroke-width: 1.4; fill: none; }
-    .dash { stroke-dasharray: 5 4; }
-    .acc { stroke: var(--verdi); }
-    .acc-t { fill: var(--verdi); }
-    .warn { stroke: var(--oxide); }
-    .warn-t { fill: var(--oxide); }
-    .fill-fg { fill: currentColor; }
-    .fill-acc { fill: var(--verdi); }
-    .fill-warn { fill: var(--oxide); }
-    .bar-warn { fill: var(--oxide); opacity: 0.16; }
     .eng-table { overflow-x: auto; margin-top: 2rem; }
-    .eng-caps { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
-    .eng-caps th, .eng-caps td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
-    .eng-caps thead th { font-family: var(--mono); font-size: var(--label); letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); font-weight: 400; }
+    .eng-caps { width: 100%; border-collapse: collapse; font-size: .95rem; }
+    .eng-caps :is(th, td) { padding: .7rem .9rem; border-bottom: 1px solid var(--outline); text-align: left; vertical-align: top; }
+    .eng-caps thead th { color: var(--subtle); font: 400 .72rem var(--mono); letter-spacing: .12em; text-transform: uppercase; }
     .eng-caps td { color: var(--muted); }
-    .eng-caps td:first-child { color: var(--text); }
-    .eng-caps td.v { font-family: var(--mono); font-size: 0.85rem; color: var(--verdi); white-space: nowrap; }
-    .eng-caps th.grp { font-family: var(--serif); font-weight: 600; font-size: 1.05rem; color: var(--text); padding-top: 1.6rem; border-bottom-color: var(--hair); }
-    .eng-path { font-family: var(--mono); font-size: 0.82rem; color: var(--code); margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+    .eng-caps td:first-child { color: var(--ink); }
+    .eng-caps td.v { color: var(--link); font: 400 .85rem/1.6 var(--mono); white-space: nowrap; }
+    .eng-caps th.grp { padding-top: 1.6rem; font-size: 1.05rem; font-weight: 700; letter-spacing: -.02em; }
+    .eng-path { margin-bottom: .4rem; color: var(--ink); font: 400 .82rem/1.6 var(--mono); overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
   <a class="skip-link" href="#content">Skip to content</a>
-  <div class="chrome">
+  <header class="chrome">
     <div class="wrap chrome-inner">
-    <a class="brand site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-    <span class="meta">Durable execution for .NET</span>
-    <nav aria-label="Primary links">
-      <a href="/start">Start</a>
-      <a href="/capabilities">Capabilities</a>
-      <a href="/benchmark">Benchmark</a>
-      <a href="/learn">Learn</a>
-      <a href="/hosting">Hosting</a>
-      <a href="/choosing">Choosing</a>
-      <a href="https://github.com/acta-dotnet/acta" class="gh" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
-    </nav>
-    <span class="header-appearance" data-theme-controls></span>
+      <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+      <nav class="primary" aria-label="Primary links">
+        <a href="/how-it-works">How it works</a>
+        <a href="/features">Features</a>
+        <a href="/learn">Learn</a>
+        <a href="/benchmark">Benchmark</a>
+        <a href="/support">Support</a>
+        <a href="/share">Share</a>
+      </nav>
+      <div class="chrome-tools">
+        <a class="icon-button" href="https://github.com/acta-dotnet/acta" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+        <button type="button" class="icon-button" data-snow-toggle aria-label="Turn the December snowfall on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M3.5 10l3.5.5-1.5 3M20.5 10l-3.5.5 1.5 3"/></svg></button>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+        <a class="chrome-cta" href="/start">Get started</a>
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav aria-label="All pages">
+            <a href="/start">Get started</a>
+            <a href="/how-it-works">How it works</a>
+            <a href="/features">Features</a>
+            <a href="/learn">Learn</a>
+            <a href="/benchmark">Benchmark</a>
+            <a href="/support">Support</a>
+            <a href="/share">Share</a>
+          </nav>
+        </details>
+      </div>
     </div>
-  </div>
-
+  </header>
   <main id="content">
     <header class="wrap page-head">
       <p class="record">Inside a worker</p>
@@ -98,89 +81,118 @@
     <section class="wrap">
       <p class="record">The pipeline</p>
       <h2>The pipeline inside one worker.</h2>
-      <figure class="eng-figure">
-        <div class="eng-scroll">
-          <svg viewBox="0 0 1280 470" role="img" aria-label="One worker: the claimer takes one row per free executor in one call against permits and hands them through the Claimed channel to N executors; each executor hands its completion through the Completed channel to one finalizer, which writes up to 128 completions of any shape in one call; the heartbeat renews the registry's held set in one call every 45 seconds; a full Completed channel blocks the executors, which hold their permits, which stops the claimer.">
-            <defs>
-              <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-fg"/></marker>
-              <marker id="ah-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-acc"/></marker>
-              <marker id="ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fill-warn"/></marker>
-            </defs>
-            <rect class="band" x="30" y="20" width="1220" height="66" rx="4"/>
-            <text class="tt" x="48" y="48">Database</text>
-            <text class="code" x="48" y="70">jobs_state · locks · events · workers</text>
-
-            <line class="ln" x1="115" y1="168" x2="115" y2="90" marker-end="url(#ah)" marker-start="url(#ah)"/>
-            <text class="code" x="125" y="122">claim_jobs</text>
-            <text class="tm" x="125" y="138">a row per free executor, 1 call</text>
-            <line class="ln acc" x1="850" y1="168" x2="850" y2="90" marker-end="url(#ah-acc)"/>
-            <text class="code acc-t" x="842" y="114" text-anchor="end">complete_executions</text>
-            <text class="tm" x="842" y="130" text-anchor="end">≤ 128 rows, any shape</text>
-            <line class="ln" x1="1100" y1="168" x2="1100" y2="90" marker-end="url(#ah)"/>
-            <text class="code" x="1110" y="114">extend_worker_leases</text>
-            <text class="tm" x="1110" y="130">held set + locks, 1 call</text>
-
-            <rect class="box" x="30" y="170" width="170" height="100" rx="4"/>
-            <text class="tt" x="44" y="194">WorkerClaimer</text>
-            <text class="tm" x="44" y="214">1 loop</text>
-            <text class="tm" x="44" y="231">waits for 1 permit,</text>
-            <text class="tm" x="44" y="248">then takes all free</text>
-
-            <text class="code" x="240" y="182">Claimed</text>
-            <rect class="box" x="240" y="190" width="140" height="56" rx="3"/>
-            <line class="slot" x1="268" y1="190" x2="268" y2="246"/><line class="slot" x1="296" y1="190" x2="296" y2="246"/>
-            <line class="slot" x1="324" y1="190" x2="324" y2="246"/><line class="slot" x1="352" y1="190" x2="352" y2="246"/>
-            <text class="tm" x="240" y="264">cap = permits, never blocks</text>
-            <line class="ln" x1="200" y1="218" x2="238" y2="218" marker-end="url(#ah)"/>
-
-            <rect class="ghost" x="440" y="150" width="180" height="100" rx="4"/>
-            <rect class="ghost" x="430" y="160" width="180" height="100" rx="4"/>
-            <rect class="box" x="420" y="170" width="180" height="100" rx="4"/>
-            <text class="tt" x="434" y="194">WorkerExecutor × N</text>
-            <text class="tm" x="434" y="214">N = 4 per core, 8 to 64</text>
-            <text class="tm" x="434" y="231">start · admit · handler</text>
-            <text class="tm" x="434" y="248">timeout 300 s default</text>
-            <line class="ln" x1="380" y1="218" x2="418" y2="218" marker-end="url(#ah)"/>
-
-            <text class="code" x="640" y="182">Completed</text>
-            <rect class="box" x="640" y="190" width="140" height="56" rx="3"/>
-            <line class="slot" x1="668" y1="190" x2="668" y2="246"/><line class="slot" x1="696" y1="190" x2="696" y2="246"/>
-            <line class="slot" x1="724" y1="190" x2="724" y2="246"/><line class="slot" x1="752" y1="190" x2="752" y2="246"/>
-            <text class="tm" x="640" y="264">cap 128 + N</text>
-            <line class="ln" x1="600" y1="218" x2="638" y2="218" marker-end="url(#ah)"/>
-
-            <rect class="box" x="820" y="170" width="190" height="100" rx="4"/>
-            <text class="tt" x="834" y="194">WorkerFinalizer</text>
-            <text class="tm" x="834" y="214">1 loop, takes what waits</text>
-            <text class="tm" x="834" y="231">≤ 128 rows · ≤ 4 MiB</text>
-            <text class="tm" x="834" y="248">+ ≤ 50 ms if backlog</text>
-            <line class="ln" x1="780" y1="218" x2="818" y2="218" marker-end="url(#ah)"/>
-
-            <rect class="box" x="1080" y="170" width="170" height="100" rx="4"/>
-            <text class="tt" x="1094" y="194">WorkerHeartbeat</text>
-            <text class="tm" x="1094" y="214">every 45 s</text>
-            <text class="tm" x="1094" y="231">renews, cancels,</text>
-            <text class="tm" x="1094" y="248">reloads policy</text>
-
-            <path class="ln dash warn" d="M 710 270 C 710 335, 160 335, 160 274" marker-end="url(#ah-warn)"/>
-            <text class="t warn-t" x="450" y="356" text-anchor="middle">Completed full → executors wait holding their permits → no permits → claimer stops</text>
-
-            <rect class="band" x="30" y="380" width="1220" height="62" rx="4"/>
-            <text class="tt" x="48" y="402">InFlightJobRegistry</text>
-            <text class="tm" x="48" y="424">one entry per claim, keyed (job, execution)</text>
-            <line class="slot" x1="410" y1="386" x2="410" y2="436"/>
-            <line class="slot" x1="620" y1="386" x2="620" y2="436"/>
-            <text class="code" x="300" y="416" text-anchor="middle">Claimed</text>
-            <text class="code" x="515" y="416" text-anchor="middle">Executing</text>
-            <text class="code" x="815" y="416" text-anchor="middle">Finalizing</text>
-            <line class="ln" x1="80" y1="270" x2="80" y2="378" marker-end="url(#ah)"/>
-            <text class="tm" x="88" y="372">adds entry, arms its deadline</text>
-            <line class="ln" x1="930" y1="270" x2="930" y2="378" marker-end="url(#ah)"/>
-            <text class="tm" x="922" y="372" text-anchor="end">removes it after the commit</text>
-            <line class="ln dash" x1="1165" y1="270" x2="1165" y2="378" marker-end="url(#ah)"/>
-            <text class="tm" x="1157" y="372" text-anchor="end">snapshot · re-arm · cancel</text>
-          </svg>
-        </div>
+      <figure class="drawing">
+<svg class="dg dg-worker-wide" viewBox="36 0 1168 532" role="img" aria-label="One worker: the claimer takes one row per free executor in one call against permits and hands them through the Claimed channel to N executors; each executor hands its completion through the Completed channel to one finalizer, which writes up to 128 completions of any shape in one call; the heartbeat renews the registry's held set in one call every 45 seconds; a full Completed channel blocks the executors, which hold their permits, which stops the claimer.">
+  <text class="dg-t-ink" x="620" y="30" text-anchor="middle">Database</text>
+  <rect class="dg-db-bed" x="36" y="44" width="1168" height="44" rx="8"/>
+  <rect class="dg-worker" x="36" y="174" width="192" height="76" rx="8"/>
+  <rect class="dg-worker" x="372" y="174" width="240" height="76" rx="8"/>
+  <rect class="dg-worker" x="756" y="174" width="192" height="76" rx="8"/>
+  <rect class="dg-worker" x="1012" y="174" width="192" height="76" rx="8"/>
+  <rect class="dg-worker" x="36" y="404" width="1168" height="52" rx="8"/>
+  <line class="dg-edge" x1="132" y1="93.5" x2="132" y2="168.5"/>
+  <path class="dg-d-arrow" d="M 127.5 98 L 132 92.5 L 136.5 98"/>
+  <path class="dg-d-arrow" d="M 127.5 164 L 132 169.5 L 136.5 164"/>
+  <line class="dg-edge-rec" x1="852" y1="174" x2="852" y2="93.5"/>
+  <path class="dg-arrow-rec" d="M 847.5 98 L 852 92.5 L 856.5 98"/>
+  <line class="dg-edge" x1="1108" y1="174" x2="1108" y2="93.5"/>
+  <path class="dg-d-arrow" d="M 1103.5 98 L 1108 92.5 L 1112.5 98"/>
+  <path class="dg-hold" d="M 684 213.5 V 288 A 8 8 0 0 1 676 296 H 188 A 8 8 0 0 1 180 288 V 255.5"/>
+  <path class="dg-hold" d="M 175.5 260 L 180 254.5 L 184.5 260"/>
+  <line class="dg-edge" x1="228" y1="212" x2="366.5" y2="212"/>
+  <path class="dg-d-arrow" d="M 362 207.5 L 367.5 212 L 362 216.5"/>
+  <line class="dg-edge" x1="612" y1="212" x2="750.5" y2="212"/>
+  <path class="dg-d-arrow" d="M 746 207.5 L 751.5 212 L 746 216.5"/>
+  <line class="dg-edge" x1="84" y1="250" x2="84" y2="398.5"/>
+  <path class="dg-d-arrow" d="M 79.5 394 L 84 399.5 L 88.5 394"/>
+  <line class="dg-edge" x1="852" y1="250" x2="852" y2="398.5"/>
+  <path class="dg-d-arrow" d="M 847.5 394 L 852 399.5 L 856.5 394"/>
+  <line class="dg-edge-lease" x1="1108" y1="250" x2="1108" y2="398.5"/>
+  <path class="dg-d-arrow" d="M 1103.5 394 L 1108 399.5 L 1112.5 394"/>
+  <text class="dg-t-ink dg-mono" x="148" y="124">claim_jobs</text>
+  <text class="dg-t-muted" x="148" y="146">a row per free executor, 1 call</text>
+  <text class="dg-t-rec dg-mono" x="836" y="124" text-anchor="end">complete_executions</text>
+  <text class="dg-t-muted" x="836" y="146" text-anchor="end">up to 128 rows, 1 call</text>
+  <text class="dg-t-ink dg-mono" x="1092" y="124" text-anchor="end">extend_worker_leases</text>
+  <text class="dg-t-muted" x="1092" y="146" text-anchor="end">held set + locks, 1 call</text>
+  <text class="dg-t-ink" x="132" y="206" text-anchor="middle">WorkerClaimer</text>
+  <text class="dg-t-muted" x="132" y="230" text-anchor="middle">1 loop</text>
+  <text class="dg-t-ink dg-mono" x="300" y="196" text-anchor="middle">Claimed</text>
+  <text class="dg-t-ink" x="492" y="206" text-anchor="middle">WorkerExecutor × N</text>
+  <text class="dg-t-muted" x="492" y="230" text-anchor="middle">N from 4 to 16 per core</text>
+  <text class="dg-t-ink dg-mono" x="684" y="196" text-anchor="middle">Completed</text>
+  <text class="dg-t-ink" x="852" y="206" text-anchor="middle">WorkerFinalizer</text>
+  <text class="dg-t-muted" x="852" y="230" text-anchor="middle">1 loop</text>
+  <text class="dg-t-ink" x="1108" y="206" text-anchor="middle">WorkerHeartbeat</text>
+  <text class="dg-t-muted" x="1108" y="230" text-anchor="middle">every 45 s</text>
+  <text class="dg-t-hold" x="432" y="322" text-anchor="middle">when Completed is full, executors wait holding their permits,</text>
+  <text class="dg-t-hold" x="432" y="344" text-anchor="middle">so no permits are free and the claimer stops</text>
+  <text class="dg-t-muted" x="98" y="388">adds entry</text>
+  <text class="dg-t-muted" x="836" y="388" text-anchor="end">removes it after the commit</text>
+  <text class="dg-t-muted" x="1092" y="388" text-anchor="end">snapshot · re-arm · cancel</text>
+  <text class="dg-t-muted dg-mono" x="132" y="435.5" text-anchor="middle">Claimed</text>
+  <text class="dg-t-muted dg-mono" x="492" y="435.5" text-anchor="middle">Executing</text>
+  <text class="dg-t-muted dg-mono" x="852" y="435.5" text-anchor="middle">Finalizing</text>
+  <text class="dg-t-ink" x="620" y="484" text-anchor="middle">InFlightJobRegistry</text>
+  <text class="dg-t-muted" x="620" y="506" text-anchor="middle">one entry per claim</text>
+</svg>
+<svg class="dg dg-worker-tall" viewBox="0 0 340 760" role="img" aria-label="One worker: the claimer takes one row per free executor in one call against permits and hands them through the Claimed channel to N executors; each executor hands its completion through the Completed channel to one finalizer, which writes up to 128 completions of any shape in one call; the heartbeat renews the registry's held set in one call every 45 seconds; a full Completed channel blocks the executors, which hold their permits, which stops the claimer.">
+  <text class="dg-t-ink" x="16" y="20">Database</text>
+  <rect class="dg-db-bed" x="16" y="34" width="22" height="602" rx="8"/>
+  <rect class="dg-worker" x="112" y="104" width="172" height="52" rx="8"/>
+  <rect class="dg-worker" x="112" y="206" width="172" height="52" rx="8"/>
+  <rect class="dg-worker" x="112" y="388" width="172" height="52" rx="8"/>
+  <rect class="dg-worker" x="112" y="524" width="172" height="52" rx="8"/>
+  <rect class="dg-worker" x="16" y="658" width="308" height="46" rx="8"/>
+  <path class="dg-edge" d="M 42.3 78 H 142 A 6 6 0 0 1 148 84 V 99.7"/>
+  <path class="dg-d-arrow" d="M 46 74.5 L 41.5 78 L 46 81.5"/>
+  <path class="dg-d-arrow" d="M 144.5 96 L 148 100.5 L 151.5 96"/>
+  <line class="dg-edge" x1="198" y1="156" x2="198" y2="201.7"/>
+  <path class="dg-d-arrow" d="M 194.5 198 L 198 202.5 L 201.5 198"/>
+  <path class="dg-hold" d="M 196.7 284 H 62 A 6 6 0 0 1 56 278 V 136 A 6 6 0 0 1 62 130 H 107.7"/>
+  <path class="dg-hold" d="M 104 126.5 L 108.5 130 L 104 133.5"/>
+  <line class="dg-edge" x1="198" y1="258" x2="198" y2="383.7"/>
+  <path class="dg-d-arrow" d="M 194.5 380 L 198 384.5 L 201.5 380"/>
+  <path class="dg-edge-rec" d="M 148 440 V 452 A 6 6 0 0 1 142 458 H 42.3"/>
+  <path class="dg-arrow-rec" d="M 46 454.5 L 41.5 458 L 46 461.5"/>
+  <path class="dg-edge" d="M 148 576 V 588 A 6 6 0 0 1 142 594 H 42.3"/>
+  <path class="dg-d-arrow" d="M 46 590.5 L 41.5 594 L 46 597.5"/>
+  <path class="dg-edge" d="M 284 130 H 306 A 6 6 0 0 1 312 136 V 653.7"/>
+  <path class="dg-d-arrow" d="M 308.5 650 L 312 654.5 L 315.5 650"/>
+  <path class="dg-edge" d="M 248 440 V 452 A 6 6 0 0 0 254 458 H 292 A 6 6 0 0 1 298 464 V 653.7"/>
+  <path class="dg-d-arrow" d="M 294.5 650 L 298 654.5 L 301.5 650"/>
+  <line class="dg-edge-lease" x1="275" y1="576" x2="275" y2="653.7"/>
+  <path class="dg-d-arrow" d="M 271.5 650 L 275 654.5 L 278.5 650"/>
+  <text class="dg-t-ink dg-mono" x="50" y="48">claim_jobs</text>
+  <text class="dg-t-muted" x="50" y="65">a row per free executor, 1 call</text>
+  <text class="dg-t-ink" x="198" y="126" text-anchor="middle">WorkerClaimer</text>
+  <text class="dg-t-muted" x="198" y="144" text-anchor="middle">1 loop</text>
+  <text class="dg-t-ink dg-mono" x="186" y="185" text-anchor="end">Claimed</text>
+  <text class="dg-t-muted" x="300" y="185" text-anchor="end">adds entry</text>
+  <text class="dg-t-ink" x="198" y="228" text-anchor="middle">WorkerExecutor × N</text>
+  <text class="dg-t-muted" x="198" y="246" text-anchor="middle">4 to 16 per core</text>
+  <text class="dg-t-ink dg-mono" x="210" y="288">Completed</text>
+  <text class="dg-t-hold" x="56" y="321">if full, executors wait</text>
+  <text class="dg-t-hold" x="56" y="338">holding their permits,</text>
+  <text class="dg-t-hold" x="56" y="355">so the claimer stops</text>
+  <text class="dg-t-ink" x="198" y="410" text-anchor="middle">WorkerFinalizer</text>
+  <text class="dg-t-muted" x="198" y="428" text-anchor="middle">1 loop</text>
+  <text class="dg-t-rec dg-mono" x="50" y="480">complete_executions</text>
+  <text class="dg-t-muted" x="50" y="497">≤ 128 rows, 1 call</text>
+  <text class="dg-t-muted" x="286" y="480" text-anchor="end">removes</text>
+  <text class="dg-t-muted" x="286" y="497" text-anchor="end">after commit</text>
+  <text class="dg-t-ink" x="198" y="546" text-anchor="middle">WorkerHeartbeat</text>
+  <text class="dg-t-muted" x="198" y="564" text-anchor="middle">every 45 s</text>
+  <text class="dg-t-ink dg-mono" x="50" y="616">extend_worker_leases</text>
+  <text class="dg-t-muted" x="50" y="633">held set + locks, 1 call</text>
+  <text class="dg-t-muted" x="263" y="616" text-anchor="end">re-arms,</text>
+  <text class="dg-t-muted" x="263" y="633" text-anchor="end">cancels</text>
+  <text class="dg-t-muted dg-mono" x="66" y="685.5" text-anchor="middle">Claimed</text>
+  <text class="dg-t-muted dg-mono" x="158" y="685.5" text-anchor="middle">Executing</text>
+  <text class="dg-t-muted dg-mono" x="262" y="685.5" text-anchor="middle">Finalizing</text>
+  <text class="dg-t-ink" x="170" y="726" text-anchor="middle">InFlightJobRegistry</text>
+  <text class="dg-t-muted" x="170" y="744" text-anchor="middle">one entry per claim</text>
+</svg>
         <figcaption>One worker process. Every arrow into the database is one round trip. The green call carries every completion of a batch together, whatever its shape. The amber loop is the backpressure: when the database is slow, intake stops instead of memory growing.</figcaption>
       </figure>
     </section>
@@ -200,32 +212,77 @@
     <section class="wrap">
       <p class="record">The lease clock</p>
       <h2>Every deadline comes from one setting: the heartbeat interval.</h2>
-      <figure class="eng-figure">
-        <div class="eng-scroll">
-          <svg viewBox="0 0 1000 210" role="img" aria-label="Lease timeline from a claim: the heartbeat renews at 45, 90 and 135 seconds; if renewals stop, the attempt is cancelled at 112.5 seconds, the lease lapses at 180 seconds for recovery to reclaim, and a worker with no heartbeat at all is marked Dead at 315 seconds.">
-            <defs>
-              <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="fill-fg"/></marker>
-            </defs>
-            <rect class="bar-warn" x="374" y="92" width="189" height="26"/>
-            <line class="ln" x1="60" y1="118" x2="955" y2="118" marker-end="url(#ah2)"/>
-            <g class="ln"><line x1="60" y1="112" x2="60" y2="124"/><line x1="186" y1="112" x2="186" y2="124"/><line x1="311" y1="112" x2="311" y2="124"/><line x1="437" y1="112" x2="437" y2="124"/><line x1="563" y1="112" x2="563" y2="124"/><line x1="940" y1="112" x2="940" y2="124"/></g>
-            <g class="code" text-anchor="middle">
-              <text x="60" y="142">0 s</text><text x="186" y="142">45</text><text x="311" y="142">90</text><text x="437" y="142">135</text><text x="563" y="142">180</text><text x="940" y="142">315</text>
-            </g>
-            <circle class="fill-acc" cx="186" cy="118" r="5"/><circle class="fill-acc" cx="311" cy="118" r="5"/><circle class="fill-acc" cx="437" cy="118" r="5"/>
-            <text class="t acc-t" x="311" y="76" text-anchor="middle">heartbeats renew: deadline = request start + 112.5 s</text>
-            <line class="ln acc" x1="311" y1="82" x2="311" y2="110"/>
-            <text class="t" x="60" y="40">claim: lease 180 s, deadline armed at 112.5 s</text>
-            <line class="ln" x1="60" y1="46" x2="60" y2="110"/>
-            <line class="ln warn" x1="374" y1="92" x2="374" y2="164"/>
-            <text class="t warn-t" x="380" y="180">renewals failing: handler cancelled at 112.5 s</text>
-            <text class="tm" x="468" y="108" text-anchor="middle">67.5 s to unwind</text>
-            <line class="ln warn" x1="563" y1="150" x2="563" y2="186"/>
-            <text class="t warn-t" x="569" y="200">lease lapses at 180 s: recovery reclaims the row</text>
-            <line class="ln" x1="940" y1="46" x2="940" y2="110"/>
-            <text class="t" x="940" y="40" text-anchor="end">no heartbeat at all: worker marked Dead at 315 s</text>
-          </svg>
-        </div>
+      <figure class="drawing">
+<svg class="dg dg-lease-wide" viewBox="36 0 1168 324" role="img" aria-label="Lease timeline from a claim: the heartbeat renews at 45, 90 and 135 seconds; if renewals stop, the attempt is cancelled at 112.5 seconds, the lease lapses at 180 seconds for recovery to reclaim, and a worker with no heartbeat at all is marked Dead at 315 seconds.">
+  <rect class="dg-c-hold-bed" x="460" y="188" width="240" height="44"/>
+  <line class="dg-edge" x1="60" y1="52" x2="60" y2="270"/>
+  <line class="dg-edge" x1="1180" y1="52" x2="1180" y2="270"/>
+  <line class="dg-edge" x1="60" y1="264" x2="1180" y2="264"/>
+  <line class="dg-edge" x1="220" y1="258" x2="220" y2="270"/>
+  <line class="dg-edge" x1="380" y1="258" x2="380" y2="270"/>
+  <line class="dg-edge" x1="540" y1="258" x2="540" y2="270"/>
+  <line class="dg-edge" x1="700" y1="264" x2="700" y2="270"/>
+  <line class="dg-edge-rec" x1="60" y1="114" x2="609" y2="114"/>
+  <path class="dg-arrow-rec" d="M 604.5 109.5 L 610 114 L 604.5 118.5"/>
+  <rect class="dg-step-rec" x="214" y="108" width="12" height="12" rx="2.5"/>
+  <rect class="dg-step-rec" x="374" y="108" width="12" height="12" rx="2.5"/>
+  <rect class="dg-step-rec" x="534" y="108" width="12" height="12" rx="2.5"/>
+  <line class="dg-c-hold-dash" x1="60" y1="210" x2="460" y2="210"/>
+  <line class="dg-hold" x1="460" y1="184" x2="460" y2="264"/>
+  <line class="dg-hold" x1="700" y1="188" x2="700" y2="204.5"/>
+  <line class="dg-hold" x1="700" y1="215.5" x2="700" y2="264"/>
+  <circle class="dg-reclaim-node" cx="700" cy="210" r="5.5"/>
+  <text class="dg-t-ink" x="60" y="38">claim: lease 180 s, deadline armed at 112.5 s</text>
+  <text class="dg-t-ink" x="1180" y="38" text-anchor="end">no heartbeat at all: worker marked Dead at 315 s</text>
+  <text class="dg-t-rec" x="220" y="90">heartbeats renew: deadline = request start + 112.5 s</text>
+  <text class="dg-t-hold" x="460" y="166">renewals failing: handler cancelled at 112.5 s</text>
+  <text class="dg-t-hold" x="580" y="215.5" text-anchor="middle">67.5 s to unwind</text>
+  <text class="dg-t-hold" x="718" y="215.5">lease lapses at 180 s: recovery reclaims the row</text>
+  <text class="dg-t-muted dg-mono" x="60" y="296" text-anchor="middle">0 s</text>
+  <text class="dg-t-muted dg-mono" x="220" y="296" text-anchor="middle">45</text>
+  <text class="dg-t-muted dg-mono" x="380" y="296" text-anchor="middle">90</text>
+  <text class="dg-t-muted dg-mono" x="540" y="296" text-anchor="middle">135</text>
+  <text class="dg-t-muted dg-mono" x="700" y="296" text-anchor="middle">180</text>
+  <text class="dg-t-muted dg-mono" x="1180" y="296" text-anchor="middle">315</text>
+</svg>
+<svg class="dg dg-lease-tall" viewBox="0 0 340 564" role="img" aria-label="Lease timeline from a claim: the heartbeat renews at 45, 90 and 135 seconds; if renewals stop, the attempt is cancelled at 112.5 seconds, the lease lapses at 180 seconds for recovery to reclaim, and a worker with no heartbeat at all is marked Dead at 315 seconds.">
+  <rect class="dg-c-hold-bed" x="96" y="212" width="24" height="102"/>
+  <line class="dg-edge" x1="52" y1="42" x2="52" y2="518"/>
+  <line class="dg-edge" x1="48" y1="42" x2="108" y2="42"/>
+  <line class="dg-edge" x1="48" y1="110" x2="56" y2="110"/>
+  <line class="dg-edge" x1="48" y1="178" x2="56" y2="178"/>
+  <line class="dg-edge" x1="48" y1="246" x2="56" y2="246"/>
+  <line class="dg-edge" x1="48" y1="314" x2="56" y2="314"/>
+  <line class="dg-edge" x1="48" y1="518" x2="122" y2="518"/>
+  <line class="dg-edge-rec" x1="76" y1="42" x2="76" y2="275"/>
+  <path class="dg-arrow-rec" d="M 72.5 271.5 L 76 276 L 79.5 271.5"/>
+  <rect class="dg-step-rec" x="70.5" y="104.5" width="11" height="11" rx="2.5"/>
+  <rect class="dg-step-rec" x="70.5" y="172.5" width="11" height="11" rx="2.5"/>
+  <rect class="dg-step-rec" x="70.5" y="240.5" width="11" height="11" rx="2.5"/>
+  <line class="dg-c-hold-dash" x1="108" y1="42" x2="108" y2="212"/>
+  <line class="dg-hold" x1="92" y1="212" x2="124" y2="212"/>
+  <line class="dg-hold" x1="96" y1="314" x2="103" y2="314"/>
+  <line class="dg-hold" x1="113" y1="314" x2="120" y2="314"/>
+  <circle class="dg-reclaim-node" cx="108" cy="314" r="5"/>
+  <text class="dg-t-muted dg-mono" x="38" y="46.5" text-anchor="end">0 s</text>
+  <text class="dg-t-muted dg-mono" x="38" y="114.5" text-anchor="end">45</text>
+  <text class="dg-t-muted dg-mono" x="38" y="182.5" text-anchor="end">90</text>
+  <text class="dg-t-muted dg-mono" x="38" y="250.5" text-anchor="end">135</text>
+  <text class="dg-t-muted dg-mono" x="38" y="318.5" text-anchor="end">180</text>
+  <text class="dg-t-muted dg-mono" x="38" y="522.5" text-anchor="end">315</text>
+  <text class="dg-t-ink" x="136" y="46.5">claim: lease 180 s,</text>
+  <text class="dg-t-muted" x="136" y="64.5">deadline armed at 112.5 s</text>
+  <text class="dg-t-rec" x="136" y="114.5">heartbeats renew:</text>
+  <text class="dg-t-rec" x="136" y="132.5">deadline = request start</text>
+  <text class="dg-t-rec" x="136" y="150.5">+ 112.5 s</text>
+  <text class="dg-t-hold" x="136" y="211">renewals failing:</text>
+  <text class="dg-t-hold" x="136" y="229">handler cancelled at 112.5 s</text>
+  <text class="dg-t-hold" x="136" y="270">67.5 s to unwind</text>
+  <text class="dg-t-hold" x="136" y="318.5">lease lapses at 180 s:</text>
+  <text class="dg-t-hold" x="136" y="336.5">recovery reclaims the row</text>
+  <text class="dg-t-muted" x="136" y="522.5">no heartbeat at all:</text>
+  <text class="dg-t-ink" x="136" y="540.5">worker marked Dead at 315 s</text>
+</svg>
         <figcaption>The lease clock of one claim with the default heartbeat of 45 s. Every number derives from that one setting: the lease is four beats, and the deadline sits halfway between one beat and the lease, so a healthy attempt never comes near it and a cancelled one has 67.5 s to stop before another worker may take the row. The claim itself starts the execution, so recovery charges a reclaimed row one attempt of its retry budget, whether or not its handler had begun.</figcaption>
       </figure>
     </section>
@@ -239,10 +296,11 @@
           <thead><tr><th scope="col">Threshold</th><th scope="col">Value</th><th scope="col">What it bounds</th></tr></thead>
           <tbody>
             <tr><th class="grp" scope="rowgroup" colspan="3">Claiming</th></tr>
-            <tr><td><code>MaxConcurrentExecutors</code></td><td class="v">4 per core, 8 to 64</td><td>Executor loops per worker. A 2-core container gets 8, an 8-core host 32, anything from 16 cores up gets 64.</td></tr>
+            <tr><td><code>MaxConcurrentExecutors</code></td><td class="v">16 per core, 32 to 256</td><td>The ceiling on handlers a worker runs at once. A worker starts at <code>MinConcurrentExecutors</code> and doubles up to this ceiling while more executors finish more work; set both equal for a fixed count, or leave both unset.</td></tr>
+            <tr><td><code>MinConcurrentExecutors</code></td><td class="v">4 per core, 8 to 64</td><td>The starting and idle executor count per worker (clamped down to <code>MaxConcurrentExecutors</code> when only the ceiling is lowered).</td></tr>
             <tr><td>Permits</td><td class="v">N</td><td>Claims held and not yet handed to the finalizer. A claim takes a row only for a free executor.</td></tr>
             <tr><td><code>Claimed</code> channel</td><td class="v">= permits</td><td>Sized so the claimer's hand-off never blocks.</td></tr>
-            <tr><td><code>SafetyPollInterval</code></td><td class="v">1 s</td><td>The longest idle sleep, the back-off after a failed claim, and the delay on a claim handed back for want of a handler.</td></tr>
+            <tr><td><code>SafetyPollInterval</code></td><td class="v">1 s</td><td>The longest idle sleep. The back-off after a failed claim and the delay on a claim handed back for want of a handler follow it, and are never under a second.</td></tr>
             <tr><td>Poll floor · idle jitter</td><td class="v">50 ms · ≤ 100 ms</td><td>The shortest idle sleep, and the spread that keeps idle workers from claiming in lockstep.</td></tr>
             <tr><th class="grp" scope="rowgroup" colspan="3">Executing</th></tr>
             <tr><td>Execution timeout</td><td class="v">300 s default</td><td>Per attempt, set per definition; a timeout is retried under the failure budget.</td></tr>
@@ -271,53 +329,58 @@
         <div><b>In the ledger</b><p class="eng-path">Ready → Executing → Succeeded | Failed | Ready</p><p>The claim itself starts the execution, so there is no separate start write. A claim whose answer was lost is treated as a crash right after it.</p></div>
         <div><b>In the registry</b><p class="eng-path">Claimed → Executing → Finalizing → removed</p><p>Reported by <code>acta.jobs.inflight</code>, tagged by state; batch sizes by <code>acta.completions.batch</code>.</p></div>
       </div>
-      <p class="also">Also: <a href="/how-it-works">how Acta works</a><span class="sep">·</span><a href="/gates">order, concurrency, and rate</a><span class="sep">·</span><a href="/fleet">many workers, no coordinator</a></p>
+      <p class="also">Also: <a href="/how-it-works">how Acta works</a> <a href="/gates">order, concurrency, and rate</a> <a href="/fleet">many workers, no coordinator</a></p>
     </section>
-
-    <footer class="site-footer">
-      <div class="wrap">
-        <div class="footer-grid">
-          <div class="footer-about">
-            <a class="site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
-            <p>Durable execution for .NET.</p>
-            <p>A library inside your application.<br />Durable state in your SQL database.</p>
-            <p class="footer-license">Apache-2.0 · built in the open</p>
-          </div>
-          <nav aria-label="Explore">
-            <p class="footer-head">Explore</p>
-            <a href="/how-it-works">How Acta works</a>
-            <a href="/capabilities">Capabilities</a>
-            <a href="/engine">Inside one worker</a>
-            <a href="/fleet">Workers and recovery</a>
-            <a href="/gates">Order and limits</a>
-            <a href="/benchmark">Benchmark and evidence</a>
-            <a href="/choosing">Choosing Acta</a>
-          </nav>
-          <nav aria-label="Build">
-            <p class="footer-head">Build</p>
-            <a href="/start">Get started</a>
-            <a href="/learn">Learn Acta</a>
-            <a href="/hosting">Hosting</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
-            <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
-            <a href="/llms.txt">llms.txt for coding agents</a>
-          </nav>
-          <div class="footer-release">
-            <p class="footer-head">Release</p>
-            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.16 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
-            <a href="/support">Support Acta</a>
-            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
-            <a href="https://github.com/acta-dotnet/acta">Source on GitHub <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-        <div class="footer-bottom">
-          <p>Created and maintained by <a href="https://www.linkedin.com/in/marko-voncina">Marko Vončina</a></p>
-          <span data-theme-controls></span>
-        </div>
-      </div>
-    </footer>
   </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about">
+          <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+          <p>Durable execution for .NET.</p>
+          <p>A library inside your application.<br />Durable state in your SQL database.</p>
+          <p class="word-origin"><b>acta</b>, n. pl., Latin: <i>the things that have been done; the official record of proceedings.</i></p>
+        </div>
+        <nav aria-label="Explore">
+          <p class="footer-head">Explore</p>
+          <a href="/how-it-works">How Acta works</a>
+          <a href="/features">Features</a>
+          <a href="/engine">Inside one worker</a>
+          <a href="/fleet">Workers and recovery</a>
+          <a href="/gates">Order and limits</a>
+          <a href="/benchmark">Benchmark and evidence</a>
+        </nav>
+        <nav aria-label="Learn">
+          <p class="footer-head">Learn</p>
+          <a href="/articles/what-you-can-do-with-acta">Articles</a>
+          <a href="/learn#tutorials">Tutorials</a>
+          <a href="/learn#how-tos">How-tos</a>
+          <a href="/hosting">Hosting</a>
+          <a href="/choosing">Choosing Acta</a>
+          <a href="/llms.txt">llms.txt for coding agents</a>
+        </nav>
+        <nav aria-label="Build">
+          <p class="footer-head">Build</p>
+          <a href="/start">Get started</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+        </nav>
+        <nav aria-label="Release">
+          <p class="footer-head">Release</p>
+          <a class="footer-version" href="https://github.com/acta-dotnet/acta/releases"><span class="release-dot" aria-hidden="true"></span>1.0.0-rc.17</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+          <a href="/support">Support Acta</a>
+          <a href="/share">Share Acta</a>
+          <a class="footer-source" href="https://github.com/acta-dotnet/acta"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg>Source on GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Apache-2.0, built in the open.</p>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 264">
+    <rect x="4" y="10" width="332" height="244" rx="14" fill="#fff"/>
+    <path d="M4 56V24a14 14 0 0 1 14-14h304a14 14 0 0 1 14 14v32z" fill="#cfeadd"/>
+    <rect x="4" y="10" width="332" height="244" rx="14" fill="none" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M4 56h332" fill="none" stroke="#141414" stroke-width="3"/>
+    <text x="26" y="40" class="t b" style="font-size:18px">System status</text>
+    <circle cx="34" cy="92" r="8" fill="#b93a2f"/>
+    <text x="56" y="99" class="m" style="font-size:18px">Database</text>
+    <text x="314" y="99" text-anchor="end" class="m" style="font-size:17px;fill:#b93a2f;font-weight:700">down</text>
+    <circle cx="34" cy="134" r="8" fill="#b93a2f"/>
+    <text x="56" y="141" class="m" style="font-size:18px">App</text>
+    <text x="314" y="141" text-anchor="end" class="m" style="font-size:17px;fill:#b93a2f;font-weight:700">down</text>
+    <path d="M24 166h292" fill="none" stroke="#141414" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1 9"/>
+    <circle cx="34" cy="198" r="8" fill="#1f7a5e"/>
+    <text x="56" y="205" class="m" style="font-size:18px">Job service</text>
+    <text x="314" y="205" text-anchor="end" class="m" style="font-size:17px;fill:#1f7a5e;font-weight:700">up</text>
+    <text x="56" y="232" class="m" style="font-size:15px;fill:#6b6f76">nothing to do</text>
+</svg>

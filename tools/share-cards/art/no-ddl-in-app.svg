@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 326 270">
+    <rect x="6" y="10" width="314" height="250" rx="14" fill="#fff"/>
+    <path d="M6 56V24a14 14 0 0 1 14-14h286a14 14 0 0 1 14 14v32z" fill="#cfeadd"/>
+    <rect x="6" y="10" width="314" height="250" rx="14" fill="none" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M6 56h314" fill="none" stroke="#141414" stroke-width="3"/>
+    <text x="28" y="40" class="m" style="font-size:17px;font-weight:700">GRANT ON SCHEMA acta</text>
+    <path d="M30 82l12 12M42 82l-12 12" fill="none" stroke="#b93a2f" stroke-width="2.8" stroke-linecap="round"/>
+    <text x="58" y="94" class="m" style="font-size:18px;fill:#b93a2f">CREATE</text>
+    <path d="M56 88h76" fill="none" stroke="#b93a2f" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M174 82l12 12M186 82l-12 12" fill="none" stroke="#b93a2f" stroke-width="2.8" stroke-linecap="round"/>
+    <text x="202" y="94" class="m" style="font-size:18px;fill:#b93a2f">ALTER</text>
+    <path d="M200 88h64" fill="none" stroke="#b93a2f" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M30 122l12 12M42 122l-12 12" fill="none" stroke="#b93a2f" stroke-width="2.8" stroke-linecap="round"/>
+    <text x="58" y="134" class="m" style="font-size:18px;fill:#b93a2f">DROP</text>
+    <path d="M56 128h54" fill="none" stroke="#b93a2f" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M26 160h274" fill="none" stroke="#141414" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 9"/>
+    <path d="M28 192l6 6 12-13" fill="none" stroke="#1f7a5e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="58" y="198" class="m" style="font-size:18px;fill:#1f7a5e;font-weight:700">SELECT, INSERT, UPDATE</text>
+    <path d="M28 230l6 6 12-13" fill="none" stroke="#1f7a5e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="58" y="236" class="m" style="font-size:18px;fill:#1f7a5e;font-weight:700">DELETE, EXECUTE</text>
+</svg>

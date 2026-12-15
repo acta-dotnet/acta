@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 298 244">
+    <rect x="95" y="8" width="108" height="32" rx="16" fill="#cfeadd" stroke="#1f7a5e" stroke-width="2.6"/>
+    <text x="149" y="29" text-anchor="middle" class="m" style="font-size:16px;fill:#1f7a5e;font-weight:700">every 5s</text>
+    <rect x="6" y="58" width="68" height="52" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="40" y="90" text-anchor="middle" class="m" style="font-size:16.5px;font-weight:700">Idle</text>
+    <path d="M79 84h12" fill="none" stroke="#141414" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M85 78l7 6-7 6" fill="none" stroke="#141414" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="97" y="58" width="76" height="52" rx="12" fill="#cfeadd" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="135" y="90" text-anchor="middle" class="m" style="font-size:16.5px;fill:#1f7a5e;font-weight:700">Ready</text>
+    <path d="M178 84h12" fill="none" stroke="#141414" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M184 78l7 6-7 6" fill="none" stroke="#141414" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="196" y="58" width="96" height="52" rx="12" fill="#1f7a5e" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="244" y="90" text-anchor="middle" class="m" style="font-size:16px;fill:#fff;font-weight:700">Executing</text>
+    <path d="M244 112v22a14 14 0 0 1-14 14H54a14 14 0 0 1-14-14v-14" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 127l8-9 8 9" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="6" y="176" width="286" height="56" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="24" y="210" class="m" style="font-size:17px;fill:#3f3f3f">watermark</text>
+    <text x="274" y="210" text-anchor="end" class="m" style="font-size:18.5px;fill:#1f7a5e;font-weight:700">48,210</text>
+</svg>

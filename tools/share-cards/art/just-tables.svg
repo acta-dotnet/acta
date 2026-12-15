@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 290">
+    <rect x="1.5" y="21.5" width="357" height="247" rx="14" fill="#fff" stroke="#141414" stroke-width="3"/>
+    <path d="M3 68V36a13 13 0 0 1 13-13h328a13 13 0 0 1 13 13v32z" fill="#cfeadd"/>
+    <path d="M1.5 68H358.5" stroke="#141414" stroke-width="3"/>
+    <text x="22" y="53" class="m" style="font-weight:500">schema acta</text>
+    <text x="22" y="101" class="m">jobs_view</text><text x="22" y="151" class="m">steps_view</text><path d="M3 118H357" stroke="#141414" stroke-width="1.5" opacity=".2"/><text x="22" y="201" class="m">schedules_view</text><path d="M3 168H357" stroke="#141414" stroke-width="1.5" opacity=".2"/><text x="22" y="251" class="m">events_view</text><path d="M3 218H357" stroke="#141414" stroke-width="1.5" opacity=".2"/>
+</svg>

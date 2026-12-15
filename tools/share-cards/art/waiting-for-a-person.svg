@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 290">
+    <path d="M28 140H290" fill="none" stroke="#141414" stroke-width="3"/>
+    <circle cx="28" cy="140" r="15" fill="#cfeadd" stroke="#141414" stroke-width="3"/><circle cx="72" cy="140" r="15" fill="#cfeadd" stroke="#141414" stroke-width="3"/><circle cx="116" cy="140" r="15" fill="#cfeadd" stroke="#141414" stroke-width="3"/><circle cx="160" cy="140" r="15" fill="#cfeadd" stroke="#141414" stroke-width="3"/><circle cx="204" cy="140" r="15" fill="#cfeadd" stroke="#141414" stroke-width="3"/><circle cx="248" cy="140" r="15" fill="#cfeadd" stroke="#141414" stroke-width="3"/>
+    <circle cx="318" cy="140" r="34" fill="#1f7a5e"/><path d="M303.72 141.36l9.520000000000001 9.520000000000001 17.68-19.72" fill="none" stroke="#fff" stroke-width="5.78" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="138" y="208" text-anchor="middle" class="t b">Waiting, as a row</text>
+    <text x="318" y="208" text-anchor="middle" class="t b g">Signal</text>
+</svg>

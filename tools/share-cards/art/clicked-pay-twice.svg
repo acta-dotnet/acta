@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 326 276">
+    <rect x="78" y="18" width="170" height="58" rx="12" fill="#1f7a5e" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="163" y="55" text-anchor="middle" class="t b" style="font-size:24px;fill:#fff">Pay</text>
+    <path d="M106 60l4 34 10-9 12 10 5-5-12-10 11-7z" fill="#fff" stroke="#141414" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M206 60l4 34 10-9 12 10 5-5-12-10 11-7z" fill="#fff" stroke="#141414" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M108 112v28c0 14 55 12 55 34M218 112v28c0 14-55 12-55 34M153 166l10 11 10-11" fill="none" stroke="#141414" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="20" y="192" width="286" height="68" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <rect x="22" y="194" width="282" height="64" rx="10" fill="#cfeadd"/>
+    <rect x="20" y="192" width="286" height="68" rx="12" fill="none" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="54" cy="226" r="15" fill="#1f7a5e"/>
+    <path d="M47 226l5 5 9-10" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="84" y="232" class="m" style="font-size:18px;font-weight:700">pay-ord-4821</text>
+    <text x="288" y="232" text-anchor="end" class="m" style="font-size:15px;fill:#1f7a5e;font-weight:700">1 row</text>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 276">
+    <path d="M40 56v174c0 20 49 36 110 36s110-16 110-36V56" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="150" cy="56" rx="110" ry="34" fill="#cfeadd" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="150" y="62" text-anchor="middle" class="t b g" style="font-size:19px">Daily backup</text>
+    <rect x="66" y="114" width="168" height="44" rx="8" fill="#cfeadd" stroke="#141414" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M84 136l5 5 10-11" fill="none" stroke="#1f7a5e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="112" y="142" class="m" style="font-size:17px;font-weight:700">dbo.orders</text>
+    <rect x="66" y="174" width="168" height="44" rx="8" fill="#cfeadd" stroke="#141414" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M84 196l5 5 10-11" fill="none" stroke="#1f7a5e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="112" y="202" class="m" style="font-size:17px;font-weight:700">acta.jobs</text>
+    <circle cx="256" cy="212" r="24" fill="#1f7a5e" stroke="#141414" stroke-width="3"/>
+    <path d="M245 212l7 7 15-16" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

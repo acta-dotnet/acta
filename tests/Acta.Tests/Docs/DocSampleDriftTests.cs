@@ -43,6 +43,19 @@ public sealed class DocSampleDriftTests
     }
 
     [Fact]
+    public void The_first_run_program_on_another_database_differs_only_where_it_names_the_database()
+    {
+        string[] provider = ["using Acta.", "j.Use", ".ConnectionString", ".MigrateOnStartup"];
+        var shared = DocSampleExtraction
+            .FirstRunPrograms("site/start.html")
+            .Select(program => program.Split('\n').Where(line => !provider.Any(mark => line.Contains(mark, StringComparison.Ordinal))))
+            .ToList();
+
+        Assert.Equal(3, shared.Count);
+        Assert.All(shared, program => Assert.Equal(shared[0], program));
+    }
+
+    [Fact]
     public void The_site_copy_of_llms_txt_matches_the_repository_root_copy()
     {
         // Raw bytes, not normalized text: the site copy is a copy, so a byte-order mark or a line-ending

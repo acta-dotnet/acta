@@ -1,0 +1,56 @@
+/* The drawings, in one style. The database is a soft green form and a worker, a host or a service a soft grey one; a
+   line is a relation, dashed for HTTP and for waiting; a small green square is something recorded. */
+.drawing { display: grid; place-items: center; padding-block: 12px; }
+.dg { display: block; width: 100%; max-width: 420px; height: auto; --dg-hold: color-mix(in oklab, var(--bad) 45%, var(--code-f)); }
+.dg text { fill: var(--ink); font: 400 12.5px var(--sans); }
+.dg .dg-mono { font-family: var(--mono); }
+.dg .dg-t-muted { fill: var(--muted); }
+.dg .dg-t-hold { fill: var(--dg-hold); }
+.dg .dg-t-rec { fill: var(--link); }
+
+/* A wide drawing is 1168 units across and has a twin of 340 for a small window. One of the two shows. */
+.drawing:has(> .dg[class*="-wide"]) { display: block; margin-top: 2rem; padding: 0; }
+.dg[class*="-wide"] { max-width: none; }
+.dg[class*="-wide"] text { font-size: 16px; }
+.dg[class*="-tall"] { display: none; max-width: 400px; margin-inline: auto; }
+@media (max-width: 1000px) {
+  .dg[class*="-wide"] { display: none; }
+  .dg[class*="-tall"] { display: block; }
+}
+.drawing figcaption { max-width: 88ch; margin-top: 1rem; color: var(--muted); font-size: .95rem; }
+
+/* Forms */
+.dg-db-bed { fill: color-mix(in srgb, var(--accent) 20%, var(--pale)); }
+.dg-worker { fill: color-mix(in srgb, var(--line) 40%, var(--bg)); }
+.dg-c-hold-bed { fill: color-mix(in oklab, var(--code-f) 10%, var(--bad-pale)); }
+
+/* Marks: recorded, running, waiting, reclaimed, read, killed */
+.dg-step-rec { fill: var(--link); }
+.dg-step-run-ring { fill: var(--bg); stroke: var(--run); stroke-width: 1.75; }
+.dg-step-run-core { fill: var(--run); }
+.dg-step-wait { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-dasharray: 2.8 2.4; }
+.dg-reclaim-node { fill: var(--bg); stroke: var(--muted); stroke-width: 1.75; }
+.dg-read-node { fill: var(--bg); stroke: var(--link); stroke-width: 2; }
+.dg-kill-cut, .dg-kill-x { fill: none; stroke: var(--bad); stroke-linecap: round; }
+.dg-kill-cut { stroke-width: 2.5; }
+.dg-kill-x { stroke-width: 2; }
+
+/* Lines */
+.dg-edge, .dg-edge-db, .dg-edge-wait, .dg-edge-http, .dg-edge-rec, .dg-edge-lease, .dg-record-line,
+.dg-arrow-rec, .dg-d-arrow, .dg-e-arrow, .dg-hold, .dg-c-hold-dash { fill: none; stroke: var(--subtle); stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+.dg-edge-db, .dg-edge-wait { stroke: var(--muted); }
+.dg-edge-wait { stroke-dasharray: 2.5 3; }
+.dg-edge-http { stroke-dasharray: 4 3.5; }
+.dg-edge-lease { stroke-width: 1.65; stroke-dasharray: 4 5; }
+.dg-e-arrow { stroke-width: 1.5; }
+.dg-edge-rec, .dg-arrow-rec, .dg-record-line { stroke: var(--link); }
+.dg-edge-rec { stroke-width: 1.5; }
+.dg-arrow-rec { stroke-width: 1.75; }
+.dg-record-line { stroke-width: 2.75; }
+/* Amber: intake held back, and renewals that fail. */
+.dg-hold, .dg-c-hold-dash { stroke: var(--dg-hold); }
+.dg-hold { stroke-width: 1.75; }
+.dg-c-hold-dash { stroke-width: 1.65; stroke-dasharray: 4 5; }
+.dg[class*="-wide"] .dg-edge-rec { stroke-width: 1.75; }
+.dg-worker-wide :is(.dg-edge, .dg-d-arrow) { stroke-width: 1.65; }
+.dg-worker-tall .dg-edge-lease { stroke-width: 1.35; }

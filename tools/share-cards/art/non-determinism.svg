@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 290">
+    <rect x="2" y="26" width="326" height="224" rx="14" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text class="m" style="font-size:20px" xml:space="preserve"><tspan x="24" y="74">  await step("charge");</tspan><tspan x="24" y="114">+ await step("audit");</tspan><tspan x="24" y="158">  await step("ship");</tspan></text>
+    <path d="M24 125q4.5-5.5 9 0t9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0 9 0" fill="none" stroke="#b93a2f" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="24" y="218" class="m" style="font-size:16.5px;fill:#b93a2f">NonDeterminismException</text>
+</svg>

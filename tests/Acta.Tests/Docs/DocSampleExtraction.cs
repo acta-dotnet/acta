@@ -5,8 +5,8 @@ namespace Acta.Tests.Docs;
 
 /// <summary>
 /// The one parser for code samples embedded in shipped prose: fenced <c>csharp</c> blocks in
-/// Markdown-ish documents and <c>&lt;pre&gt;&lt;code&gt;</c> blocks in the site's HTML, with entities
-/// decoded and line endings normalized so a CRLF checkout compares equal to an LF one.
+/// Markdown-ish documents and <c>&lt;pre&gt;&lt;code&gt;</c> blocks in the site's HTML, with the spans that colour
+/// them taken out, entities decoded and line endings normalized so a CRLF checkout compares equal to an LF one.
 /// </summary>
 public static partial class DocSampleExtraction
 {
@@ -52,23 +52,27 @@ public static partial class DocSampleExtraction
                     (
                         File: CaptionPart(m.Groups["caption"].Value, "file"),
                         Note: CaptionPart(m.Groups["caption"].Value, "note"),
-                        Code: Normalize(WebUtility.HtmlDecode(m.Groups["code"].Value))
+                        Code: Shown(m.Groups["code"].Value)
                     )
                 )
                 .Where(listing => listing.File.Length > 0),
         ];
 
+    /// <summary>The first-run program as the document publishes it, once for each database the reader can pick.</summary>
+    public static IReadOnlyList<string> FirstRunPrograms(string relativeDocument) =>
+        CodeBlocks(relativeDocument).Where(b => b.StartsWith(FirstRunMarker, StringComparison.Ordinal)).ToList();
+
     /// <summary>
-    /// The first-run program as the document publishes it. Exactly one block must open with
-    /// <see cref="FirstRunMarker"/>; zero or several means the document changed shape.
+    /// The first-run program on SQLite, which every door publishes. A document holds exactly one; zero or several means
+    /// it changed shape.
     /// </summary>
     public static string FirstRunProgram(string relativeDocument)
     {
-        var matches = CodeBlocks(relativeDocument).Where(b => b.StartsWith(FirstRunMarker, StringComparison.Ordinal)).ToList();
+        var matches = FirstRunPrograms(relativeDocument).Where(b => b.Contains("using Acta.Sqlite;", StringComparison.Ordinal)).ToList();
         return matches.Count == 1
             ? matches[0]
             : throw new InvalidOperationException(
-                $"{relativeDocument}: expected exactly one code block opening with '{FirstRunMarker}', found {matches.Count}."
+                $"{relativeDocument}: expected exactly one SQLite program opening with '{FirstRunMarker}', found {matches.Count}."
             );
     }
 
@@ -115,7 +119,9 @@ public static partial class DocSampleExtraction
     }
 
     private static IReadOnlyList<string> HtmlCodeBlocks(string text) =>
-        PreCodeRegex().Matches(text).Select(m => Normalize(WebUtility.HtmlDecode(m.Groups[1].Value))).ToList();
+        PreCodeRegex().Matches(text).Select(m => Shown(m.Groups[1].Value)).ToList();
+
+    private static string Shown(string code) => Normalize(WebUtility.HtmlDecode(SpanTagRegex().Replace(code, "")));
 
     private static string CaptionPart(string caption, string part) =>
         CaptionSpanRegex().Matches(caption).FirstOrDefault(m => m.Groups["part"].Value == part) is { } span
@@ -137,6 +143,9 @@ public static partial class DocSampleExtraction
             "DocSampleExtraction could not locate Acta.slnx marking the repo root from " + AppContext.BaseDirectory
         );
     }
+
+    [GeneratedRegex("</?span[^>]*>")]
+    private static partial Regex SpanTagRegex();
 
     [GeneratedRegex(@"<pre><code>(.*?)</code></pre>", RegexOptions.Singleline | RegexOptions.Compiled)]
     private static partial Regex PreCodeRegex();

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 264">
+    <rect x="6" y="14" width="270" height="58" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="38" cy="43" r="15" fill="#1f7a5e"/>
+    <path d="M31 43l5 5 9-10" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="66" y="49" class="m" style="font-size:18px">1. charge</text>
+    <text x="256" y="49" text-anchor="end" class="m" style="font-size:15px;fill:#1f7a5e">saved</text>
+    <rect x="6" y="94" width="270" height="58" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="38" cy="123" r="15" fill="#1f7a5e"/>
+    <path d="M31 123l5 5 9-10" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="66" y="129" class="m" style="font-size:18px">2. reserve</text>
+    <text x="256" y="129" text-anchor="end" class="m" style="font-size:15px;fill:#1f7a5e">saved</text>
+    <rect x="6" y="174" width="270" height="66" rx="12" fill="#cfeadd" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="38" cy="207" r="15" fill="#b93a2f"/>
+    <path d="M32 201l12 12M44 201l-12 12" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+    <text x="66" y="213" class="m" style="font-size:18px;font-weight:700">3. ship</text>
+    <text x="256" y="213" text-anchor="end" class="m" style="font-size:15px;fill:#b93a2f;font-weight:700">retry</text>
+    <path d="M286 190c26-10 42 4 42 18 0 18-16 28-40 18" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M294 218l-10 7 9 8" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

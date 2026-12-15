@@ -7,7 +7,7 @@
     <loc>https://useacta.net/start</loc>
   </url>
   <url>
-    <loc>https://useacta.net/capabilities</loc>
+    <loc>https://useacta.net/features</loc>
   </url>
   <url>
     <loc>https://useacta.net/hosting</loc>
@@ -17,6 +17,9 @@
   </url>
   <url>
     <loc>https://useacta.net/support</loc>
+  </url>
+  <url>
+    <loc>https://useacta.net/share</loc>
   </url>
   <url>
     <loc>https://useacta.net/learn</loc>
@@ -41,5 +44,8 @@
   </url>
   <url>
     <loc>https://useacta.net/learn/first-project</loc>
+  </url>
+  <url>
+    <loc>https://useacta.net/articles/what-you-can-do-with-acta</loc>
   </url>
 </urlset>

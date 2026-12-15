@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 344 248">
+    <rect x="4" y="16" width="336" height="216" rx="14" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="24" y="58" class="m" style="font-size:16.5px;fill:#3f3f3f">host.ForceTimerDueAsync(job);</text>
+    <rect x="20" y="84" width="304" height="66" rx="10" fill="#cfeadd" stroke="#141414" stroke-width="2.8" stroke-linejoin="round"/>
+    <circle cx="52" cy="117" r="14" fill="#1f7a5e"/>
+    <path d="M45 117l5 5 9-10" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="78" y="123" class="m" style="font-size:16.5px;font-weight:700">Wait_7_days</text>
+    <text x="308" y="123" text-anchor="end" class="m" style="font-size:18px;fill:#1f7a5e;font-weight:700">14 ms</text>
+    <path d="M24 176h296" fill="none" stroke="#141414" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 9"/>
+    <text x="24" y="210" class="m" style="font-size:16px;fill:#1f7a5e;font-weight:700">Passed: 1</text>
+    <text x="320" y="210" text-anchor="end" class="m" style="font-size:16px;fill:#6b6f76">Failed: 0</text>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 262">
+    <rect x="4" y="12" width="344" height="238" rx="14" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <text x="22" y="50" class="m" style="font-size:16px;fill:#1f7a5e;font-weight:700">$ jobs explain ord-4821</text>
+    <path d="M22 66h308" fill="none" stroke="#141414" stroke-width="2" stroke-dasharray="1 8"/>
+    <text x="22" y="96" class="m" style="font-size:16px;font-weight:700">Waiting for signal "approval".</text>
+    <text x="22" y="132" class="m" style="font-size:15.5px;fill:#3f3f3f">Durable work:</text>
+    <text x="22" y="158" class="m" style="font-size:15.5px;fill:#3f3f3f">- Step "charge" succeeded.</text>
+    <text x="22" y="194" class="m" style="font-size:15.5px;fill:#1f7a5e;font-weight:700">Next action:</text>
+    <text x="22" y="220" class="m" style="font-size:15.5px">- Raise signal "approval"</text>
+</svg>

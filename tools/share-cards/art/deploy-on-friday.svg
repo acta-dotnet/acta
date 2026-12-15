@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 276">
+    <rect x="18" y="22" width="228" height="238" rx="16" fill="#fff"/>
+    <path d="M18 76V38a16 16 0 0 1 16-16h196a16 16 0 0 1 16 16v38z" fill="#1f7a5e"/>
+    <rect x="18" y="22" width="228" height="238" rx="16" fill="none" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M18 76h228M76 8v28M188 8v28" fill="none" stroke="#141414" stroke-width="3.5" stroke-linecap="round"/>
+    <text x="132" y="57" text-anchor="middle" class="t b" style="font-size:21px;fill:#fff;letter-spacing:.08em">FRIDAY</text>
+    <text x="132" y="156" text-anchor="middle" class="t b" style="font-size:54px">16:55</text>
+    <rect x="58" y="186" width="148" height="46" rx="12" fill="#cfeadd" stroke="#141414" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M84 209l6 6 12-13" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="148" y="216" text-anchor="middle" class="t b g" style="font-size:20px">Deploy</text>
+</svg>
