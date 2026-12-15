@@ -491,6 +491,13 @@ internal static class ManifestDiagnostics
             job.Location
         );
 
+    public static DiagnosticRecord InvalidScheduleTimeZone(DiscoveredJob job, string scheduleName, string timeZoneId) =>
+        new(
+            InvalidSchedulePolicy,
+            $"`[Schedule(\"{scheduleName}\")]` on `[Job(\"{job.JobName}\")]` sets `TimeZoneId = \"{timeZoneId}\"`, which is not a valid IANA time-zone id. Use \"UTC\" or an IANA zone id such as \"Europe/Ljubljana\".",
+            job.Location
+        );
+
     /// <summary>
     /// ACTA0125: a Permanent definition's schedule asking for more than its one slot.
     /// </summary>

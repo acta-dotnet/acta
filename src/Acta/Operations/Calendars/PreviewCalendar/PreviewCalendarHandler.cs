@@ -13,7 +13,19 @@ internal sealed class PreviewCalendarHandler(
     public async Task<PreviewCalendarResponse?> HandleAsync(PreviewCalendarQuery query, CancellationToken ct)
     {
         var (jobNamespace, calendarName) = CalendarControl.Names(query.Calendar);
-        var zone = NextOccurrenceCalculator.ResolveTimeZone(query.TimeZoneId);
+        string? timeZoneId = null;
+        if (!string.IsNullOrWhiteSpace(query.TimeZoneId))
+        {
+            timeZoneId = query.TimeZoneId.Trim();
+            if (!TimeZoneSyntax.IsValidIanaOrUtc(timeZoneId))
+            {
+                throw new ArgumentException(
+                    $"TimeZoneId '{query.TimeZoneId}' is not a valid IANA time-zone id. Use \"UTC\" or an IANA zone id such as \"Europe/Ljubljana\".",
+                    nameof(query)
+                );
+            }
+        }
+        var zone = NextOccurrenceCalculator.ResolveTimeZone(timeZoneId);
         var publication = await family.HandleAsync(new GetCalendarPublicationQuery(jobNamespace, calendarName, query.Version), ct);
         if (publication.Candidate is not { } version)
         {
@@ -41,8 +53,8 @@ internal sealed class PreviewCalendarHandler(
             version.Role,
             version.Version,
             publication.Current?.Version,
-            ScheduleEvaluator.Preview(() => Occurrences(compiled.Calendar, calendarName, query.TimeZoneId, from, count)),
-            ScheduleEvaluator.Preview(() => Occurrences(compiledCurrent?.Calendar, calendarName, query.TimeZoneId, from, count)),
+            ScheduleEvaluator.Preview(() => Occurrences(compiled.Calendar, calendarName, timeZoneId, from, count)),
+            ScheduleEvaluator.Preview(() => Occurrences(compiledCurrent?.Calendar, calendarName, timeZoneId, from, count)),
             ScheduleEvaluator.Preview(() => Windows(compiled.Availability, from, zone, count)),
             ScheduleEvaluator.Preview(() => Windows(compiledCurrent?.Availability, from, zone, count)),
             [.. schedules.Take(ScheduleLimit)],

@@ -59,4 +59,17 @@ public sealed class PreviewCalendarSpec : ActaStorageTestBase<ConformanceFixture
 
         Assert.Contains("No open window within", ex.Message, StringComparison.Ordinal);
     }
+
+    [Theory(DisplayName = "Calendar preview refuses Windows zone ids and localtime")]
+    [InlineData("localtime")]
+    [InlineData("Central European Standard Time")]
+    public async Task Calendar_preview_refuses_non_iana_time_zones(string timeZoneId)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var calendar = new CalendarLookup(TestNamespace, Unique("iana-only"));
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => Calendars.PreviewAsync(calendar, 1, timeZoneId: timeZoneId, ct: ct));
+
+        Assert.Contains("IANA", ex.Message, StringComparison.Ordinal);
+    }
 }

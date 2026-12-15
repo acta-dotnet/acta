@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using static Acta.Generators.ActaManifestGenerator;
 using static Acta.Generators.JobPolicyValues;
@@ -164,6 +165,15 @@ internal static class ScheduleReader
         return e.Length > 0 && !e.Any(char.IsWhiteSpace) && (e[0] is 'P' or 'p' || char.IsDigit(e[0])) ? "Interval" : "Cron";
     }
 
+    private static readonly Regex IanaZoneId = new(
+        @"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+\z",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1)
+    );
+
+    /// <summary>Matches the runtime's IANA time-zone syntax rule (<c>"UTC"</c> or <c>^[A-Za-z]+(/[A-Za-z0-9_+-]+)+\z</c>).</summary>
+    internal static bool IsValidIanaOrUtc(string id) => id == "UTC" || IanaZoneId.IsMatch(id);
+
     /// <summary>
     /// ACTA0121 / ACTA0122 / ACTA0124 / ACTA0125 / ACTA0126 / ACTA0127 / ACTA0129: declaration, expression, policy,
     /// capacity, expiration, source, and bounds validity for every [Schedule].
@@ -186,7 +196,7 @@ internal static class ScheduleReader
         var duplicated = new HashSet<string>(StringComparer.Ordinal);
         foreach (var schedule in job.Schedules)
         {
-            if (!KebabName.IsValid(schedule.ScheduleName, maxLength: 128, allowSystemPrefix: isFrameworkAssembly))
+            if (!KebabName.IsValidDataName(schedule.ScheduleName, maxLength: 128, allowSystemPrefix: isFrameworkAssembly))
             {
                 ReportDiagnostic(spc, ManifestDiagnostics.InvalidScheduleName(job, schedule.ScheduleName));
                 ok = false;
@@ -249,6 +259,12 @@ internal static class ScheduleReader
                     spc,
                     ManifestDiagnostics.InvalidScheduleMisfireStrategy(job, schedule.ScheduleName, schedule.MisfireStrategyId)
                 );
+                ok = false;
+            }
+
+            if (schedule.TimeZoneId is { } tz && !IsValidIanaOrUtc(tz))
+            {
+                ReportDiagnostic(spc, ManifestDiagnostics.InvalidScheduleTimeZone(job, schedule.ScheduleName, tz));
                 ok = false;
             }
 

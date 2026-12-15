@@ -304,9 +304,12 @@ internal static class CalendarsEndpoints
         }
     }
 
-    /// <summary>The zone id as given; one the runtime does not know is caller input, the 400, where the facade would throw its lookup failure.</summary>
+    /// <summary>The zone id as given; a non-IANA id or one the runtime does not know is caller input (400).</summary>
     private static string? Zone(string? timeZoneId) =>
-        timeZoneId is null || TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out _)
+        timeZoneId is null
+        || (HttpBoundaryValidation.IsValidIanaOrUtc(timeZoneId) && TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out _))
             ? timeZoneId
-            : throw new InvalidQueryException($"timeZoneId '{timeZoneId}' is not a known time zone.");
+            : throw new InvalidQueryException(
+                $"timeZoneId '{timeZoneId}' is not a valid IANA time zone (use \"UTC\" or an IANA zone id such as \"Europe/Ljubljana\")."
+            );
 }

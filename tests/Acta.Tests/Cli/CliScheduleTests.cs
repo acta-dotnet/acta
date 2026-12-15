@@ -377,7 +377,7 @@ public sealed class CliScheduleTests
             Assert.DoesNotContain("job not found", missingErr, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("schedule '", missingErr, StringComparison.Ordinal);
 
-            // 6. Invalid --input JSON and invalid --after cursor exit 64 (usage error).
+            // 6. Invalid --input JSON, non-IANA --tz, and invalid --after cursor exit 64 (usage error).
             var (badJsonExit, _, badJsonErr) = await ExecAsync(
                 host.Jobs,
                 ["schedule", "upsert", $"{ns}/code-schedule-per-occurrence/bad-json", "--expression", "5m", "--input", "{not-json"],
@@ -385,6 +385,22 @@ public sealed class CliScheduleTests
             );
             Assert.Equal(CliCommandRunner.ExitUsage, badJsonExit);
             Assert.NotEmpty(badJsonErr);
+
+            var (badTzExit, _, badTzErr) = await ExecAsync(
+                host.Jobs,
+                [
+                    "schedule",
+                    "upsert",
+                    $"{ns}/code-schedule-per-occurrence/bad-tz",
+                    "--expression",
+                    "0 9 * * *",
+                    "--tz",
+                    "Central European Standard Time",
+                ],
+                ct
+            );
+            Assert.Equal(CliCommandRunner.ExitUsage, badTzExit);
+            Assert.Contains("IANA", badTzErr, StringComparison.Ordinal);
 
             var (badCursorExit, _, badCursorErr) = await ExecAsync(
                 host.Jobs,

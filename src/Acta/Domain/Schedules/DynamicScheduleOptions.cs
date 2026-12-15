@@ -9,7 +9,7 @@ public sealed class DynamicScheduleOptions
     /// <summary>Optional target namespace override when an input type is registered in more than one namespace.</summary>
     public string? JobNamespace { get; set; }
 
-    /// <summary>IANA or Windows time-zone id; null or blank defaults to UTC.</summary>
+    /// <summary>IANA time-zone id (e.g. "Europe/Ljubljana") or "UTC"; null or blank defaults to UTC.</summary>
     public string? TimeZoneId { get; set; }
 
     /// <summary>How missed occurrences are handled after downtime or capacity waits.</summary>

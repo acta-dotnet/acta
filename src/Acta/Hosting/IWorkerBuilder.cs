@@ -75,8 +75,9 @@ public interface IWorkerBuilder
 public sealed class ScheduleOptions
 {
     /// <summary>
-    /// IANA or Windows time-zone id for cron, calendar, and availability evaluation. Defaults to <c>"UTC"</c>; null or
-    /// blank also resolves to <c>"UTC"</c>.
+    /// IANA time-zone id (e.g. <c>"Europe/Ljubljana"</c>) or <c>"UTC"</c> for cron, calendar, and availability
+    /// evaluation; Windows ids and <c>"localtime"</c> are refused. Defaults to <c>"UTC"</c>; null or blank also
+    /// resolves to <c>"UTC"</c>.
     /// </summary>
     public string? TimeZoneId { get; set; } = "UTC";
 

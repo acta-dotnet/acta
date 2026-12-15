@@ -1793,6 +1793,62 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Single(Of(result, "ACTA0124"));
     }
 
+    [Theory]
+    [InlineData("\"Central European Standard Time\"")]
+    [InlineData("\"Eastern Standard Time\"")]
+    [InlineData("\"localtime\"")]
+    [InlineData("\"GMT\"")]
+    [InlineData("\"../etc/passwd\"")]
+    [InlineData("\" Europe/Ljubljana\"")]
+    public void A_non_iana_time_zone_id_errors_ACTA0124(string timeZoneId)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Acta;
+            namespace GenTests;
+
+            public static class Handler
+            {
+                [Job("bad-tz")]
+                [Schedule("tick", "0 * * * *", TimeZoneId = {{timeZoneId}})]
+                public static void Run() { }
+            }
+            """
+        );
+
+        var diagnostic = Assert.Single(Of(result, "ACTA0124"));
+        Assert.Contains("IANA", diagnostic.GetMessage());
+    }
+
+    [Theory]
+    [InlineData("null", "UTC")]
+    [InlineData("\"\"", "UTC")]
+    [InlineData("\"   \"", "UTC")]
+    [InlineData("\"UTC\"", "UTC")]
+    [InlineData("\"Europe/Ljubljana\"", "Europe/Ljubljana")]
+    [InlineData("\"America/New_York\"", "America/New_York")]
+    [InlineData("\"America/Argentina/Buenos_Aires\"", "America/Argentina/Buenos_Aires")]
+    [InlineData("\"Etc/GMT+5\"", "Etc/GMT+5")]
+    public void An_iana_utc_or_blank_time_zone_id_emits_cleanly(string literal, string expected)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Acta;
+            namespace GenTests;
+
+            public static class Handler
+            {
+                [Job("good-tz")]
+                [Schedule("tick", "0 * * * *", TimeZoneId = {{literal}})]
+                public static void Run() { }
+            }
+            """
+        );
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Contains($"TimeZoneId: \"{expected}\",", Assert.Single(result.GeneratedTrees).ToString());
+    }
+
     [Fact]
     public void Schedule_expiration_is_emitted_into_the_descriptor_and_defaults_to_none()
     {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Unicode;
 
 namespace Acta.AspNetCore;
@@ -20,6 +21,15 @@ internal static class HttpBoundaryValidation
 
     private const string SystemPrefix = "sys.";
     private const string ReservedSystemName = "sys";
+
+    private static readonly Regex IanaZoneId = new(
+        @"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+\z",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1)
+    );
+
+    /// <summary>True when <paramref name="id"/> is <c>"UTC"</c> or matches IANA <c>Area/Location</c> syntax.</summary>
+    public static bool IsValidIanaOrUtc(string id) => id == "UTC" || IanaZoneId.IsMatch(id);
 
     /// <summary>
     /// Validates and folds a strict dotted-kebab identifier to lowercase (`[a-z][a-z0-9-]*` segments).

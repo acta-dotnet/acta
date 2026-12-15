@@ -6,8 +6,8 @@ namespace Acta.Tests.Runtime;
 /// Timezone-aware cron math, no DB: a zoned schedule keeps its wall-clock meaning across DST
 /// transitions (pinned to the documented Europe/Ljubljana switches on 2026-03-29 and 2026-10-25),
 /// a fire inside the skipped hour shifts to the first valid instant, a fire inside the ambiguous
-/// hour happens once while a cron that steps through that hour fires in both of its passes, Windows
-/// ids resolve like IANA ids, and an unknown id throws.
+/// hour happens once while a cron that steps through that hour fires in both of its passes, IANA
+/// ids keep each zone's DST rules, and an unknown id throws.
 /// </summary>
 public sealed class NextOccurrenceCalculatorTimeZoneTests
 {
@@ -73,12 +73,11 @@ public sealed class NextOccurrenceCalculatorTimeZoneTests
     }
 
     [Fact]
-    public void Windows_id_resolves_like_the_matching_iana_id()
+    public void Another_iana_zone_keeps_its_own_wall_clock_across_its_dst_offsets()
     {
-        Assert.Equal(
-            NextCron(DailyAt8, Ljubljana, Utc(2026, 1, 15)),
-            NextCron(DailyAt8, "Central European Standard Time", Utc(2026, 1, 15))
-        );
+        // New York in winter (EST, UTC-5): 08:00 local is 13:00Z; in summer (EDT, UTC-4): 12:00Z.
+        Assert.Equal(Utc(2026, 1, 15, 13), NextCron(DailyAt8, "America/New_York", Utc(2026, 1, 15)));
+        Assert.Equal(Utc(2026, 7, 15, 12), NextCron(DailyAt8, "America/New_York", Utc(2026, 7, 15)));
     }
 
     [Fact]

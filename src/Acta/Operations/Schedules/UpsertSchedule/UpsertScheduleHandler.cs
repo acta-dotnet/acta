@@ -286,7 +286,7 @@ internal sealed class UpsertScheduleHandler(
             NameSyntax.ExtendedMaxLength,
             reserveSystem: true
         );
-        var scheduleName = NameSyntax.Canonicalize(
+        var scheduleName = NameSyntax.CanonicalizeDataName(
             schedule.ScheduleName,
             nameof(schedule.ScheduleName),
             NameSyntax.ExtendedMaxLength,
@@ -374,6 +374,13 @@ internal sealed class UpsertScheduleHandler(
                 nameof(request)
             );
         }
+        if (!TimeZoneSyntax.IsValidIanaOrUtc(timeZone))
+        {
+            throw new ArgumentException(
+                $"TimeZoneId '{timeZone}' is not a valid IANA time-zone id. Use \"UTC\" or an IANA zone id such as \"Europe/Ljubljana\".",
+                nameof(request)
+            );
+        }
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out _))
         {
             throw new ArgumentException($"TimeZoneId '{timeZone}' does not resolve on this host.", nameof(request));
@@ -431,7 +438,7 @@ internal sealed class UpsertScheduleHandler(
         string? tenantName = null;
         if (request.TenantName is not null)
         {
-            tenantName = NameSyntax.Canonicalize(
+            tenantName = NameSyntax.CanonicalizeDataName(
                 request.TenantName,
                 nameof(request.TenantName),
                 NameSyntax.ExtendedMaxLength,

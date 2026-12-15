@@ -154,9 +154,10 @@ Use a parameterless record for the input: `public sealed record NightlyClose;`.
 
 ## ACTA0124 <a id="acta0124"></a>
 
-**Invalid `[Schedule]` policy value.** `MaxOutstanding` below 1, or a `FullBehavior` or
-`MisfireStrategy` that is not one of the code's members. The strategies are `Skip`, `CatchUpOnce`,
-`CatchUpLatest`, and `CatchUpAll`; the behaviors `Wait` and `Skip`.
+**Invalid `[Schedule]` policy value.** `MaxOutstanding` below 1, an undefined `FullBehavior` or
+`MisfireStrategy`, or a `TimeZoneId` that is neither `"UTC"` nor a valid IANA zone id (such as
+`"Europe/Ljubljana"`; Windows ids and `"localtime"` are refused). The strategies are `Skip`,
+`CatchUpOnce`, `CatchUpLatest`, and `CatchUpAll`; the behaviors `Wait` and `Skip`.
 
 ## ACTA0125 <a id="acta0125"></a>
 

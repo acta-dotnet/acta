@@ -12,7 +12,7 @@ internal sealed class UpsertScheduleRequest : IControlRequest
     /// <summary>The name of a published occurrence calendar in this namespace or sys. Send this or expression, not both.</summary>
     public string? Calendar { get; init; }
 
-    /// <summary>IANA or Windows time-zone id; omitted or blank defaults to UTC.</summary>
+    /// <summary>IANA time-zone id (e.g. "Europe/Ljubljana") or "UTC"; omitted or blank defaults to UTC.</summary>
     public string? TimeZoneId { get; init; }
 
     /// <summary>How missed occurrences after downtime or a pause are handled; omitted defaults to skip.</summary>

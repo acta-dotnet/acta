@@ -2,16 +2,16 @@ namespace Acta;
 
 /// <summary>
 /// Declares a named recurring schedule on a <c>[Job]</c> handler. Several may decorate one handler; each becomes a
-/// <c>schedules</c> row with its own cursor. Under the default <see cref="ScheduledDelivery.Permanent"/> delivery
-/// the admission engine admits one firing of the definition's single permanent job at a time, and schedules due
-/// together contribute to the same firing, which the handler reads via <see cref="JobContext.TriggeringSchedules"/>;
-/// under <see cref="ScheduledDelivery.PerOccurrence"/> each admitted occurrence is a fresh root job instead.
+/// <c>schedules</c> row with its own cursor. Under the default <see cref="ScheduledDelivery.PerOccurrence"/> delivery
+/// each admitted occurrence is a fresh root job with its own retries and retention; under opt-in
+/// <see cref="ScheduledDelivery.Permanent"/> the engine admits one firing of the definition's single permanent job at a
+/// time, reading <see cref="JobContext.TriggeringSchedules"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class ScheduleAttribute : Attribute
 {
     /// <summary>Declares a schedule whose occurrences come from an expression.</summary>
-    /// <param name="name">Operator-stable kebab-case schedule name, unique within the definition.</param>
+    /// <param name="name">Operator-stable schedule name, unique within the definition.</param>
     /// <param name="expression">Cron (Cronos; 6 fields for seconds), an ISO 8601 duration of days or less ("PT5M", "P1D"), or a plain one ("5m", "1h").</param>
     public ScheduleAttribute(string name, string expression)
     {
@@ -20,14 +20,14 @@ public sealed class ScheduleAttribute : Attribute
     }
 
     /// <summary>Declares a schedule whose occurrences come from the calendar named by <see cref="Calendar"/>.</summary>
-    /// <param name="name">Operator-stable kebab-case schedule name, unique within the definition.</param>
+    /// <param name="name">Operator-stable schedule name, unique within the definition.</param>
     public ScheduleAttribute(string name)
     {
         Name = name;
     }
 
     /// <summary>
-    /// Operator-stable kebab-case schedule name, unique within the definition.
+    /// Operator-stable schedule name, unique within the definition.
     /// </summary>
     public string Name { get; }
 
@@ -75,9 +75,9 @@ public sealed class ScheduleAttribute : Attribute
     public string? Description { get; init; }
 
     /// <summary>
-    /// IANA or Windows time-zone id resolved via <c>TimeZoneInfo.FindSystemTimeZoneById</c>. Defaults
-    /// to UTC. Null or empty is also normalized to UTC. An interval on its own ignores it; one held to an
-    /// availability calendar reads the calendar's windows in it.
+    /// IANA time-zone id (e.g. <c>"Europe/Ljubljana"</c>) or <c>"UTC"</c>; Windows ids and <c>"localtime"</c> are
+    /// refused. Defaults to <c>"UTC"</c>; null or whitespace also normalizes to <c>"UTC"</c>. An interval on its own
+    /// ignores it; one held to an availability calendar reads the calendar's windows in it.
     /// </summary>
     public string? TimeZoneId { get; init; } = "UTC";
 
@@ -95,8 +95,8 @@ public sealed class ScheduleAttribute : Attribute
     public MisfireStrategy MisfireStrategy { get; init; } = MisfireStrategy.Skip;
 
     /// <summary>
-    /// How many admitted occurrences of this schedule may be unsettled at once; a Permanent definition's schedules
-    /// allow exactly 1, the permanent job.
+    /// How many admitted occurrences of this schedule may be unsettled at once; opt-in Permanent definitions allow
+    /// only 1, the permanent job.
     /// </summary>
     public int MaxOutstanding { get; init; } = 1;
 

@@ -193,8 +193,8 @@ public static class ShippingHandlers
   unless you want one.
 - A schedule's instants come from a cron, an interval, or a calendar bound by name (`Calendar = "pay-days"`),
   and any schedule fires only inside an availability calendar's windows when it names one
-  (`Availability = "office-hours"`). A name is a catalog family, defined as JSON (`https://useacta.net/schemas/calendar-definition-v1.json`)
-  with exact `Monday` to `Sunday` weekday names, `"schedule"`, `"UTC"`, or an IANA zone id (no Windows ids),
+  (`Availability = "office-hours"`). `TimeZoneId` on `[Schedule]`, `ScheduleOptions`, `UpsertSchedule`, and calendar definitions must be `"UTC"` (or `"schedule"` in calendars) or an IANA zone id such as `"Europe/Ljubljana"`; Windows ids and `"localtime"` are refused at build time (`ACTA0124`) and at runtime. A calendar name is a catalog family, defined as JSON (`https://useacta.net/schemas/calendar-definition-v1.json`)
+  with exact `Monday` to `Sunday` weekday names, `"schedule"`, `"UTC"`, or an IANA zone id,
   and at most 64 KB as sent and as stored, 16 JSON levels, and 5000 list items; publish it through
   `jobs.Calendars`, the HTTP API, or the dashboard's Calendars page, in the namespace or shared in `sys`,
   before the deploy of the jobs that name it (a deploy whose schedule names a calendar with no published

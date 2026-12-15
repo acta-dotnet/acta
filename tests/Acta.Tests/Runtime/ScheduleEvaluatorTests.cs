@@ -419,12 +419,6 @@ public class ScheduleEvaluatorTests
         );
         Assert.NotEqual(a, TimingFingerprint.Compute(new ScheduleTiming("0 9 * * *", ScheduleExpressionKind.Cron, "UTC", null)));
         var anchored = TimingFingerprint.Compute(new ScheduleTiming("PT5M", ScheduleExpressionKind.Interval, null, Utc(9, 0)));
-        Assert.NotEqual(
-            anchored,
-            TimingFingerprint.Compute(new ScheduleTiming("PT5M", ScheduleExpressionKind.Interval, null, Utc(9, 5)))
-        );
-        Assert.NotEqual(a, TimingFingerprint.Compute(new ScheduleTiming("0 9 * * *", ScheduleExpressionKind.Cron, "UTC", null)));
-        var anchored = TimingFingerprint.Compute(new ScheduleTiming("PT5M", ScheduleExpressionKind.Interval, null, Utc(9, 0)));
         Assert.NotEqual(anchored, TimingFingerprint.Compute(new ScheduleTiming("PT5M", ScheduleExpressionKind.Interval, null, Utc(9, 5))));
         Assert.Equal(64, a.Length);
 

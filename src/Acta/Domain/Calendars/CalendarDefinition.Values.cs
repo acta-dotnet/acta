@@ -1,14 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace Acta;
 
 internal static partial class CalendarDefinition
 {
-    [GeneratedRegex(@"^[A-Za-z]+(/[A-Za-z0-9_+-]+)+\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex IanaZoneId();
-
     // The values a definition is made of, read with their paths: a window, a weekday, a date, a time, an instant, a
     // zone, a list, and the check that an object holds only its own members. The kinds are in CalendarDefinition.cs.
     private sealed partial class DefinitionReader
@@ -210,7 +206,7 @@ internal static partial class CalendarDefinition
                 return null;
             }
 
-            if (id != "UTC" && !IanaZoneId().IsMatch(id))
+            if (!TimeZoneSyntax.IsValidIanaOrUtc(id))
             {
                 Problem($"{path}.timeZone", $"'{id}' is not a zone id: use \"schedule\", \"UTC\", or an IANA id such as Europe/Ljubljana.");
                 return null;

@@ -368,6 +368,23 @@ public sealed class CodeScheduleRegistrationTests
             BuildWorker(w => w.AddSchedule("code-schedule-dto", "tz-nul", "5m", o => o.TimeZoneId = "UTC\0"))
         );
         Assert.Throws<ArgumentException>(() =>
+            BuildWorker(w => w.AddSchedule("code-schedule-dto", "tz-path", "0 0 * * *", o => o.TimeZoneId = "../etc/passwd"))
+        );
+        Assert.Throws<ArgumentException>(() =>
+            BuildWorker(w =>
+                w.AddSchedule("code-schedule-dto", "tz-win", "0 0 * * *", o => o.TimeZoneId = "Central European Standard Time")
+            )
+        );
+        Assert.Throws<ArgumentException>(() =>
+            BuildWorker(w => w.AddSchedule("code-schedule-dto", "tz-win-est", "5m", o => o.TimeZoneId = "Eastern Standard Time"))
+        );
+        Assert.Throws<ArgumentException>(() =>
+            BuildWorker(w => w.AddSchedule("code-schedule-dto", "tz-local", "0 0 * * *", o => o.TimeZoneId = "localtime"))
+        );
+        Assert.Throws<ArgumentException>(() =>
+            BuildWorker(w => w.AddSchedule("code-schedule-dto", "tz-gmt", "0 0 * * *", o => o.TimeZoneId = "GMT"))
+        );
+        Assert.Throws<ArgumentException>(() =>
             BuildWorker(w => w.AddSchedule("code-schedule-dto", "misfire", "0 0 * * *", o => o.MisfireStrategy = (MisfireStrategy)250))
         );
         Assert.Throws<ArgumentOutOfRangeException>(() =>
@@ -460,12 +477,9 @@ public sealed class CodeScheduleRegistrationTests
         );
         Assert.Contains("nightly", dupCode.Message, StringComparison.Ordinal);
 
-        // Unresolvable and path-traversal timezones on Cron, Calendar, and Availability
+        // Unresolvable IANA timezones on Cron, Calendar, and Availability
         Assert.Throws<InvalidOperationException>(() =>
             Collect(w => w.AddSchedule<CodeScheduleDefaultDto>("bad-tz", "0 0 * * *", o => o.TimeZoneId = "Nowhere/Unknown"))
-        );
-        Assert.Throws<InvalidOperationException>(() =>
-            Collect(w => w.AddSchedule<CodeScheduleDefaultDto>("path-tz", "0 0 * * *", o => o.TimeZoneId = "../etc/passwd"))
         );
         Assert.Throws<InvalidOperationException>(() =>
             Collect(w => w.AddCalendarSchedule<CodeScheduleDefaultDto>("bad-cal-tz", "billing-days", o => o.TimeZoneId = "Nowhere/Unknown"))

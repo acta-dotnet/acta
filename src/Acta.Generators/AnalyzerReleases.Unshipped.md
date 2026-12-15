@@ -15,7 +15,7 @@ ACTA0108 | Acta | Warning | A schedule faster than once a minute on a job that s
 ACTA0121 | Acta | Error | Invalid [Schedule] declaration
 ACTA0122 | Acta | Error | Invalid schedule expression (cron, or a positive interval of days or less)
 ACTA0123 | Acta | Error | Scheduled input has no accessible parameterless constructor
-ACTA0124 | Acta | Error | Invalid [Schedule] policy value (MaxOutstanding below 1, undefined FullBehavior or MisfireStrategy)
+ACTA0124 | Acta | Error | Invalid [Schedule] policy value (MaxOutstanding below 1, undefined FullBehavior or MisfireStrategy, or non-IANA TimeZoneId)
 ACTA0125 | Acta | Error | MaxOutstanding other than 1 on a Permanent definition's schedule
 ACTA0126 | Acta | Error | Incomplete [Schedule] expiration (ExpireAfter without ExpireAction or the reverse, zero, undefined action)
 ACTA0127 | Acta | Error | Incomplete [Schedule] source (expression and Calendar, neither, blank or invalid calendar name)

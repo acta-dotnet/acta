@@ -138,7 +138,7 @@ internal static class SchedulesEndpoints
                     "jobName",
                     HttpBoundaryValidation.ExtendedNameMaxLength
                 ),
-                HttpBoundaryValidation.CanonicalizeName(
+                HttpBoundaryValidation.CanonicalizeDataName(
                     RouteKeys.Value(http, "scheduleName"),
                     "scheduleName",
                     HttpBoundaryValidation.ExtendedNameMaxLength

@@ -200,12 +200,23 @@ internal sealed class CatalogRegistrar(
             foreach (var schedule in descriptor.Schedules)
             {
                 // The column is ASCII, and a firing's envelope carries the id through SQL as ASCII text.
-                if (schedule.TimeZoneId is { } id && !Ascii.IsValid(id))
+                if (schedule.TimeZoneId is { } id)
                 {
-                    throw new InvalidOperationException(
-                        $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares TimeZoneId '{id}', "
-                            + "which holds a character outside ASCII. No time zone id does."
-                    );
+                    if (!Ascii.IsValid(id))
+                    {
+                        throw new InvalidOperationException(
+                            $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares TimeZoneId '{id}', "
+                                + "which holds a character outside ASCII. No time zone id does."
+                        );
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(id) && !TimeZoneSyntax.IsValidIanaOrUtc(id))
+                    {
+                        throw new InvalidOperationException(
+                            $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares TimeZoneId '{id}', "
+                                + "which is not a valid IANA time-zone id. Use \"UTC\" or an IANA zone id such as \"Europe/Ljubljana\"."
+                        );
+                    }
                 }
 
                 var readsZone =
@@ -220,8 +231,8 @@ internal sealed class CatalogRegistrar(
                 {
                     throw new InvalidOperationException(
                         $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares TimeZoneId "
-                            + $"'{schedule.TimeZoneId}', which does not resolve on this host. Use an IANA id "
-                            + "(e.g. \"Europe/Ljubljana\") or a Windows id known to the OS timezone database."
+                            + $"'{schedule.TimeZoneId}', which does not resolve on this host. Use \"UTC\" or an IANA id "
+                            + "such as \"Europe/Ljubljana\"."
                     );
                 }
             }

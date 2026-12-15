@@ -357,6 +357,8 @@ public sealed class CalendarEndpointTests
     [InlineData("?version=2&timeZoneId=Mars/Olympus_Mons")]
     [InlineData("?version=2&timeZoneId=America/Argentina")]
     [InlineData("?version=2&timeZoneId=../etc/passwd")]
+    [InlineData("?version=2&timeZoneId=localtime")]
+    [InlineData("?version=2&timeZoneId=Central%20European%20Standard%20Time")]
     [InlineData("?version=2&fromUtc=yesterday")]
     public async Task The_preview_answers_a_missing_version_or_malformed_input_with_400(string query)
     {

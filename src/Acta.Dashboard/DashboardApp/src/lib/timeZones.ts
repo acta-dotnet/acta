@@ -1,7 +1,6 @@
 // IANA zone ids for the time zone override suggestions. The browser already ships the full tzdb, so
-// the list costs no bundle bytes and never goes stale. Suggestions only, never a closed set: the
-// server resolves through TimeZoneInfo.FindSystemTimeZoneById, which on a Windows host also accepts
-// Windows ids ("Central European Standard Time"), and blank clears the override.
+// the list costs no bundle bytes and never goes stale. Suggestions list the canonical tzdb plus UTC,
+// the server accepts "UTC" or any IANA zone id, and blank clears the override.
 export function ianaTimeZones(): string[] {
   const supported = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
   if (typeof supported !== 'function') return [];
