@@ -6,6 +6,7 @@
 - A failing head keeps retrying in place and holds the lane. A paused head holds it until it is resumed.
 - A head whose worker died holds the lane until recovery reclaims it: three to about seven minutes at the default heartbeat.
 - A lane is order, not a condition: the next job runs after a failed or a cancelled head too.
+- A lane orders jobs, it does not stop code: after a cancel or a recovery the next attempt or job can start while the old handler is still finishing, so keep outside effects idempotent.
 - `[Job("sync-orders", Lane = "orders")]` on a definition puts every job of that definition in one lane.
 - A concurrency key keeps jobs from overlapping and promises no order: an older job can be overtaken while the key is busy. [Limit how many jobs run at once for one key](../209-concurrency-key/) shows it.
 - The name in `[Job("apply-command")]` and the namespace in `[assembly: JobNamespace("lane-per-customer")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.

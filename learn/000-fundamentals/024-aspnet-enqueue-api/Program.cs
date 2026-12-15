@@ -9,7 +9,7 @@ using Acta.Learn.AspNetEnqueueApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<AspnetEnqueueApiJobs>();
@@ -40,7 +40,7 @@ app.MapGet("/imports/{jobRef}", async (JobRef jobRef, IJobs jobs) =>
         return Results.NotFound();
     }
 
-    var result = job.Status == JobStatusCode.Succeeded ? (await jobs.TryGetResultAsync<ImportResult>(jobRef)).Value : null;
+    var result = job.Status == JobStatus.Succeeded ? (await jobs.TryGetResultAsync<ImportResult>(jobRef)).Value : null;
     return Results.Ok(new ImportStatus(job.Status.ToString(), result));
 });
 

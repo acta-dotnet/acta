@@ -2,7 +2,7 @@
 
 ## Remember
 
-- A host whose `UseActa` selects no provider, and whose `AddLedger` lines each give `UseApi` alone, is a hub: with `MapActa` it serves the dashboard and the HTTP API over the databases its lines name, and holds none of its own. A line with a provider, or an `AddWorker`, stops it at startup with a message that names the fix. It runs no worker, migration or deploy, and a `jobs` verb on it prints one line and exits 1.
+- A host whose `AddActa` selects no provider, and whose `AddLedger` lines each give `UseApi` alone, is a hub: with `MapActa` it serves the dashboard and the HTTP API over the databases its lines name, and holds none of its own. A line with a provider, or an `AddWorker`, stops it at startup with a message that names the fix. It runs no worker, migration or deploy, and a `jobs` verb on it prints one line and exits 1.
 - Every database a hub reaches is a ledger, Acta's word for a named database: its own application sets the name in `LedgerName`, and the hub's `AddLedger` line carries the same name. A ledger keeps the first name it is given, and a rename is not supported.
 - The hub connects to no database when it starts. The browser talks to the hub alone, so a database's API needs no CORS setting and no address the browser can reach. `GET /v1/ledgers` lists the hub's lines and takes no header. Every other route but `GET /v1/capabilities` needs `X-Acta-Ledger` with the name of a database, and answers `400` with `ledger-required` without it.
 - A database that does not answer is `502` with `ledger-unreachable` for the requests that name it, and the others answer as before. The dashboard reads it `Unreachable` on its own row.
@@ -21,6 +21,6 @@
 
 <details><summary>Answer</summary>
 
-Yes, each database's API checks the request again and needs `RequirePermissions` too. The hub sends the request on with the caller's `Authorization` header, and both ends check it. A database the hub reaches over loopback sees each request as a local one, so with no authorization of its own it rests on the hub's check alone. On another machine its API has to set `LocalOnly = false`, and then its startup throws without authorization unless `UnsafeAllowAnonymousRemoteAccess` is set.
+Yes, each database's API checks the request again and needs `RequirePermissions` too. The hub sends the request on with the caller's `Authorization` header, and both ends check it. A database the hub reaches over loopback sees each request as a local one, so with no authorization of its own it rests on the hub's check alone. On another machine its API has to set `LocalOnly = false`, and then its startup throws without authorization unless `Advanced.UnsafeAllowAnonymousRemoteAccess` is set.
 
 </details>

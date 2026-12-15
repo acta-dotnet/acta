@@ -13,7 +13,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.AddFilter("Acta", LogLevel.Error);
 builder.Services.AddSingleton<Invoices>();
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<JobVersionsJobs>();

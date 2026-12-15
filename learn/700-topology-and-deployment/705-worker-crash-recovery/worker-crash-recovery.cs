@@ -55,7 +55,7 @@ else
 
 var lab = new LearnLab(builder.Configuration, args);
 builder.Services.AddSingleton(new WorkerRole(mode, sessionId));
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration, applyMigrations: mode == "worker-a");
     if (mode is "worker-a" or "worker-b")
@@ -67,7 +67,7 @@ builder.Services.UseActa(j =>
             // One knob shortens the whole coordination triple in proportion: a 1s beat gives a 4s lease
             // and a 7s dead-worker window, which is what makes the kill below observable in seconds
             // instead of minutes.
-            o.HeartbeatInterval = TimeSpan.FromSeconds(1);
+            o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(1);
             // learn: end
             o.DeploymentVersion = $"{mode}:{sessionId[..8]}";
         });

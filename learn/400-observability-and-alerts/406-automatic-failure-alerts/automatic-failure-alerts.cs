@@ -11,7 +11,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<AutomaticFailureAlertsJobs>();
@@ -40,7 +40,7 @@ Console.WriteLine("Cancelling job to stay in the FirstFailure stage...");
 await jobs.CancelAsync(outcome, "demo cancelled after two failures");
 
 // Automatic alerts are NOT raised at failure time. The sys.alerts permanent job on a
-// Cron.EveryMinute sweep generates them, and a sweep reads only events older than two command
+// `* * * * *` (every-minute) sweep generates them, and a sweep reads only events older than two command
 // timeouts (60 s by default), so the row appears one to two minutes after the failure. A sweep
 // that falls between the two failures crossing that age raises the alert with one occurrence and
 // the next sweep adds the second, so the poll waits until the alert shows both.
@@ -104,7 +104,7 @@ namespace Acta.Learn.AutomaticFailureAlerts
         // `AlertProfile` decides it for one job. `None` raises nothing, for work whose failure nobody needs to hear
         // about; `OnFinalFailure` waits until the job has failed for good. `AlertChannelName` sends the job's alerts
         // to another channel, and `RunbookUrl` goes out with each of them.
-        [Job("refresh-cache", AlertProfile = AlertProfileCode.None, MaxAttempts = 2, Backoff = "0s")]
+        [Job("refresh-cache", AlertProfile = AlertProfile.None, MaxAttempts = 2, Backoff = "0s")]
         // learn: end
         public static void Handle(RefreshCache cache) => throw new InvalidOperationException($"Cache '{cache.Name}' is unreachable.");
     }

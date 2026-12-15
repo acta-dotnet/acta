@@ -58,7 +58,7 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
                     services.AddSingleton(_store);
                     services.AddSingleton<CrashSignal>(_crash);
                     // Only the lab's schedule is in the namespace, so an admission pass admits that one or nothing.
-                    services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
+                    services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
                 },
             },
             Ct
@@ -80,11 +80,11 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
     {
         await _shop.AppendAsync(50, Ct);
 
-        Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
         Assert.Equal(40, await WatermarkAsync()); // one batch of forty, then the firing returns
-        Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
         Assert.Equal(50, await WatermarkAsync());
-        Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
         Assert.Equal(50, await WatermarkAsync()); // up to date: nothing to apply, nothing moved
         Assert.Equal((40, 50), await _store.SummaryAsync(Ct));
     }
@@ -93,12 +93,12 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
     public async Task The_watermark_is_a_variable_on_the_job_and_outlives_the_firing_that_wrote_it()
     {
         await _shop.AppendAsync(20, Ct);
-        Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
 
         // Idle, no attempt running, and the watermark is still there: a row of the job's, not of the attempt's.
-        Assert.Equal(JobStatusCode.Idle, (await JobAsync()).Status);
+        Assert.Equal(JobStatus.Idle, (await JobAsync()).Status);
         var checkpoints = (await _host.Jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(_slot), Ct)).Items;
-        var watermark = Assert.Single(checkpoints, c => c.Kind == CheckpointKindCode.Variable);
+        var watermark = Assert.Single(checkpoints, c => c.Kind == CheckpointKind.Variable);
         Assert.Equal("watermark", watermark.Name);
         Assert.Equal(20, await _host.Jobs.GetVariableOrDefaultAsync<long>(_slot, "watermark", Ct));
     }
@@ -112,10 +112,10 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
 
         for (var firing = 1; firing <= 3; firing++)
         {
-            Assert.Equal(JobStatusCode.Idle, (await JobAsync()).Status);
-            Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+            Assert.Equal(JobStatus.Idle, (await JobAsync()).Status);
+            Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
             var job = await JobAsync();
-            Assert.Equal((before, JobStatusCode.Idle, firing), (job.JobRef, job.Status, job.ExecutionNumber));
+            Assert.Equal((before, JobStatus.Idle, firing), (job.JobRef, job.Status, job.ExecutionNumber));
             firings.Add(await FiringIdAsync());
         }
 
@@ -129,7 +129,7 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
     {
         // A firing with nothing to sync still moves Acta's cursor; the job's watermark stays.
         var forcedAt = DateTime.UtcNow;
-        Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
         var afterFiring = await NextOccurrenceAsync();
         Assert.True(afterFiring > forcedAt, "the cursor moved past the forced occurrence");
         Assert.Equal(0, await WatermarkAsync());
@@ -137,7 +137,7 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
         // A manual trigger syncs the backlog and moves the watermark; the cursor stays where the firing left it.
         await _shop.AppendAsync(10, Ct);
         Assert.Equal(ControlAction.Applied, (await _host.Jobs.Schedules.TriggerAsync(Schedule, ct: Ct)).Action);
-        Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(_slot, Ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(_slot, Ct));
         Assert.Equal(10, await WatermarkAsync());
         Assert.Equal(afterFiring, await NextOccurrenceAsync());
     }
@@ -159,7 +159,7 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
         // The lease lapses and recovery reclaims the firing: the job is Ready again, the attempt charged.
         await _host.ExpireExecutionLeaseAsync(_slot, Ct);
         Assert.Equal(1, (await _host.RunRecoveryOnceAsync(Namespace, Ct)).ReclaimedJobs);
-        Assert.Equal(JobStatusCode.Ready, (await JobAsync()).Status);
+        Assert.Equal(JobStatus.Ready, (await JobAsync()).Status);
         // learn: end
 
         // The dead attempt ends and its late outcome is fenced out. The next execution re-enters from the top, reads
@@ -167,12 +167,12 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
         // reclaimed row, or in a fresh one when that drive claimed nothing more.
         _crash.Release.TrySetResult();
         var outcome = await lost;
-        if (outcome != ActaRunStatus.Completed)
+        if (outcome != ActaRunStatus.Succeeded)
         {
-            Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(_slot, Ct));
+            Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(_slot, Ct));
         }
         var job = await JobAsync();
-        Assert.Equal((JobStatusCode.Idle, 2), (job.Status, job.ExecutionNumber));
+        Assert.Equal((JobStatus.Idle, 2), (job.Status, job.ExecutionNumber));
         Assert.Equal(60, await WatermarkAsync());
         Assert.Equal((40, 60), await _store.SummaryAsync(Ct));
 
@@ -189,14 +189,14 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
         _crash.CrashAfter = 40;
         _crash.Release.TrySetResult(); // the crash point throws at once: the attempt fails with budget left
 
-        Assert.Equal(ActaRunStatus.Rearmed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Retrying, await FireAsync());
         Assert.Equal(40, await WatermarkAsync());
 
         // The retry is the same firing, one execution later; it reads 40 and applies the twenty changes after it.
         await _host.ForceJobDueAsync(_slot, Ct);
-        Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(_slot, Ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(_slot, Ct));
         var job = await JobAsync();
-        Assert.Equal((JobStatusCode.Idle, 2), (job.Status, job.ExecutionNumber));
+        Assert.Equal((JobStatus.Idle, 2), (job.Status, job.ExecutionNumber));
         Assert.Equal(60, await WatermarkAsync());
         Assert.Equal((40, 60), await _store.SummaryAsync(Ct));
         Assert.Single(await EventsAsync(EventCode.ScheduleAdmitted));
@@ -206,7 +206,7 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
     public async Task A_replayed_batch_changes_nothing()
     {
         await _shop.AppendAsync(20, Ct);
-        Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
         var synced = await _store.SummaryAsync(Ct);
 
         await _store.ApplyAsync(await _shop.ChangesAfterAsync(0, 20, Ct), Ct);
@@ -220,7 +220,7 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
         await _shop.AppendAsync(5, Ct);
         await _shop.AppendAsync([new OrderChange(0, "ORD-1005", "paid", -1)], Ct);
 
-        Assert.Equal(ActaRunStatus.Rearmed, await FireAsync()); // the attempt failed with budget left
+        Assert.Equal(ActaRunStatus.Retrying, await FireAsync()); // the attempt failed with budget left
         Assert.Equal(0, await WatermarkAsync());
         Assert.Equal((0, 0), await _store.SummaryAsync(Ct));
     }
@@ -230,11 +230,11 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
     {
         await _shop.AppendAsync(100, Ct);
 
-        Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
         Assert.Equal(40, await WatermarkAsync());
-        Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
         Assert.Equal(80, await WatermarkAsync());
-        Assert.Equal(ActaRunStatus.Completed, await FireAsync());
+        Assert.Equal(ActaRunStatus.Succeeded, await FireAsync());
         Assert.Equal(100, await WatermarkAsync());
     }
 

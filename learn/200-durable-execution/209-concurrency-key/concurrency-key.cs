@@ -12,7 +12,7 @@ using Microsoft.Extensions.Hosting;
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<ConcurrencyKeyJobs>();
@@ -38,13 +38,13 @@ while (true)
 {
     var firstStatus = (await jobs.GetAsync(first, admissionTimeout.Token))?.Status;
     var secondStatus = (await jobs.GetAsync(second, admissionTimeout.Token))?.Status;
-    if (firstStatus == JobStatusCode.Executing && secondStatus == JobStatusCode.Ready)
+    if (firstStatus == JobStatus.Executing && secondStatus == JobStatus.Ready)
     {
         ownerJobId = first.JobId;
         competitorJobId = second.JobId;
         break;
     }
-    if (secondStatus == JobStatusCode.Executing && firstStatus == JobStatusCode.Ready)
+    if (secondStatus == JobStatus.Executing && firstStatus == JobStatus.Ready)
     {
         ownerJobId = second.JobId;
         competitorJobId = first.JobId;
@@ -113,8 +113,8 @@ await lab.ShowAsync(
     """
 );
 
-await first.WaitAsync();
-await second.WaitAsync();
+(await first.WaitAsync()).ThrowIfFailed();
+(await second.WaitAsync()).ThrowIfFailed();
 await lab.ShowAsync(
     "The event history explains the budget-neutral admission bounce",
     """
@@ -128,7 +128,7 @@ await lab.ShowAsync(
 
 foreach (var shard in shards)
 {
-    await shard.WaitAsync();
+    (await shard.WaitAsync()).ThrowIfFailed();
 }
 Console.WriteLine($"Most shards running at once: {ReindexShardJob.MostAtOnce}, under a limit of 2");
 await lab.ShowAsync(
@@ -152,7 +152,7 @@ Console.WriteLine("Enqueued twelve jobs against a definition limited to five a s
 
 foreach (var ping in pings)
 {
-    await ping.WaitAsync();
+    (await ping.WaitAsync()).ThrowIfFailed();
 }
 
 // The meter is two row shapes in `locks`, never a counter table: one meter row holding the next free
@@ -183,7 +183,7 @@ static async Task<int> ExecutingShardCountAsync(IJobs jobs, List<JobHandle> shar
     var executing = 0;
     foreach (var shard in shards)
     {
-        if ((await jobs.GetAsync(shard, ct))?.Status == JobStatusCode.Executing)
+        if ((await jobs.GetAsync(shard, ct))?.Status == JobStatus.Executing)
         {
             executing++;
         }

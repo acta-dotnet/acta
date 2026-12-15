@@ -221,7 +221,7 @@ coordinate too.
 - [The related Engineering Lab](https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md)
 - [`concurrency-key.cs`](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/209-concurrency-key/concurrency-key.cs)
 - [`ExecutionAdmission.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Engine/Worker/ExecutionAdmission.cs)
-- [`LockEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/LockEntity.cs)
+- [`LockEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta.SchemaModel/Entities/LockEntity.cs)
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/209-concurrency-key/concurrency-key.cs)
 

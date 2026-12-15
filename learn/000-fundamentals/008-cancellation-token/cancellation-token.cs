@@ -12,13 +12,13 @@ var builder = Host.CreateApplicationBuilder(args);
 
 var progress = new ImportProgress();
 builder.Services.AddSingleton(progress);
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
     // A worker passes a cancel on to a running handler at its next heartbeat, every 45 seconds unless set. One second
     // keeps this run short.
-    j.ConfigureOptions(o => o.HeartbeatInterval = TimeSpan.FromSeconds(1));
+    j.ConfigureOptions(o => o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(1));
     j.AddWorker<CancellationTokenJobs>();
 });
 

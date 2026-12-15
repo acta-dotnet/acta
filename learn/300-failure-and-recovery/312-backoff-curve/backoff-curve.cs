@@ -1,5 +1,5 @@
 // How to set how long a job waits between retries
-// `Backoff` on the job sets how the wait between retries grows: `1s..8s x2 exact` starts at one second, doubles with
+// `Backoff` on the job sets how the wait between retries grows: `1s..8s x2 ~0%` starts at one second, doubles with
 // each failure, and stops growing at eight.
 using Acta;
 using Acta.Learn.BackoffCurve;
@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<BackoffCurveJobs>();
@@ -50,7 +50,7 @@ while (true)
         lastFailureCount = snapshot.FailureCount;
     }
 
-    if (snapshot.Status is JobStatusCode.Failed or JobStatusCode.Succeeded or JobStatusCode.Cancelled)
+    if (snapshot.Status is JobStatus.Failed or JobStatus.Succeeded or JobStatus.Cancelled)
     {
         Console.WriteLine($"job ended: status={snapshot.Status} failureCount={snapshot.FailureCount}");
         break;
@@ -67,8 +67,8 @@ namespace Acta.Learn.BackoffCurve
     {
         // learn: Write the backoff on the job
         // Exponential backoff: delays double per failure (1s, 2s, 4s) up to MaxAttempts=4.
-        // exact makes the curve deterministic so NextRunAtUtc gaps are observable.
-        [Job("flaky-transfer", MaxAttempts = 4, Backoff = "1s..8s x2 exact")]
+        // ~0% disables jitter so NextRunAtUtc gaps are deterministic and observable.
+        [Job("flaky-transfer", MaxAttempts = 4, Backoff = "1s..8s x2 ~0%")]
         // learn: end
         public static Task Handle(FlakyTransfer input) =>
             throw new InvalidOperationException($"Transfer {input.Id} failed: upstream unavailable.");

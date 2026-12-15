@@ -9,7 +9,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<ReadResultJobs>();
@@ -29,7 +29,7 @@ Console.WriteLine($"right away:        {(early.Found ? early.Value!.Sum.ToString
 
 // learn: end
 
-await handle.WaitAsync();
+(await handle.WaitAsync()).ThrowIfFailed();
 
 // learn: 2. Read the result you expect
 // `GetResultAsync` returns the result, and throws when there is none.

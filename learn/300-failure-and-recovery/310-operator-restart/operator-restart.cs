@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<OperatorRestartJobs>();
@@ -32,7 +32,7 @@ Console.WriteLine("enqueueing flaky job (MaxAttempts=3, no backoff)...");
 FlakyReportJob.DataSourceFixed = false;
 var outcome = await jobs.EnqueueAsync(new FlakyReport("report-1"));
 
-await outcome.WaitAsync();
+_ = await outcome.WaitAsync();
 var snapshot = await jobs.GetAsync(outcome);
 Console.WriteLine($"terminal: status={snapshot!.Status} failureCount={snapshot.FailureCount} executionNumber={snapshot.ExecutionNumber}");
 await ShowRestartStateAsync(lab, "Before restart: one stable identity exhausted its failure budget", outcome.JobId);
@@ -50,7 +50,7 @@ Console.WriteLine($"restart result: {result.Action} status={result.Status}");
 snapshot = await jobs.GetAsync(outcome);
 Console.WriteLine($"immediately observed after restart: failureCount={snapshot!.FailureCount} status={snapshot.Status}");
 
-await outcome.WaitAsync();
+(await outcome.WaitAsync()).ThrowIfFailed();
 snapshot = await jobs.GetAsync(outcome);
 Console.WriteLine($"re-run complete: status={snapshot!.Status} executionNumber={snapshot.ExecutionNumber}");
 await ShowRestartStateAsync(lab, "After restart: same identity, reset budget, retained completed step", outcome.JobId);

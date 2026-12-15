@@ -11,7 +11,7 @@ var builder = Host.CreateApplicationBuilder(args);
 
 var books = new FakeBooks();
 builder.Services.AddSingleton(books);
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<RunScheduleNowJobs>();

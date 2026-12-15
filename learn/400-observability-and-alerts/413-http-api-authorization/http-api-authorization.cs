@@ -21,7 +21,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Suppress framework noise so the program's output stays readable.
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<HttpApiAuthorizationJobs>();

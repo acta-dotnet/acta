@@ -16,7 +16,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     // learn: 2. Hand the context to Acta
@@ -45,7 +45,7 @@ var request = JobRequestBuilder.Create("native-aot-json", "process-order").Paylo
 var enqueued = await jobs.EnqueueAsync(request, CancellationToken.None);
 Console.WriteLine($"Enqueued {enqueued.JobRef} ({enqueued.Action})");
 
-await jobs.WaitAsync(enqueued);
+(await jobs.WaitAsync(enqueued)).ThrowIfFailed();
 
 var snapshot = await jobs.GetAsync(enqueued);
 Console.WriteLine($"Status: {snapshot!.Status}");

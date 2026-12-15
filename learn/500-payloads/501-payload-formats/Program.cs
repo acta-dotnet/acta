@@ -10,7 +10,7 @@ using Acta.Learn.PayloadFormats;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton(new LearnLab(builder.Configuration, args));
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 

@@ -20,7 +20,7 @@ var scenario = new CheckoutLabScenario(
 builder.Services.AddSingleton(scenario);
 builder.Services.AddSingleton(new LearnLab(builder.Configuration, args));
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<CheckoutLabJobs>();

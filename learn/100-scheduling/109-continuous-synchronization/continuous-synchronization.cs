@@ -82,7 +82,7 @@ var lab = new LearnLab(builder.Configuration, args);
 builder.Services.AddSingleton(shop);
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton<CrashSignal>(new ProcessCrashSignal(crashMarker));
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     if (mode is "tour" or "worker")
@@ -90,7 +90,7 @@ builder.Services.UseActa(j =>
         j.AddWorker<ContinuousSyncJobs>();
         // One knob shortens the whole coordination triple in proportion: a 1 s beat gives a 4 s lease and a 7 s
         // dead-worker window, so a restarted worker recovers a lost firing in seconds instead of minutes.
-        j.ConfigureOptions(o => o.HeartbeatInterval = TimeSpan.FromSeconds(1));
+        j.ConfigureOptions(o => o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(1));
     }
 });
 

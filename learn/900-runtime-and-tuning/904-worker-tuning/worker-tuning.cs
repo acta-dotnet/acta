@@ -1,5 +1,5 @@
 // How to set how many jobs a worker runs at once
-// `MaxConcurrentExecutors` caps how many jobs one worker runs at once, and `SafetyPollInterval` bounds how long an
+// `MaxConcurrentExecutors` caps how many jobs one worker runs at once, and `Advanced.SafetyPollInterval` bounds how long an
 // idle worker sleeps between looks at the database.
 using Acta;
 using Acta.Learn.WorkerTuning;
@@ -12,7 +12,7 @@ const int Cap = 3;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
@@ -20,8 +20,9 @@ builder.Services.UseActa(j =>
     {
         // learn: 1. Cap how many jobs the worker runs at once
         // Cap simultaneous in-flight executions at Cap. Each claim takes only as many rows as there are
-        // free executors, so excess work stays Ready in the database until an executor frees. Fixed at startup;
-        // not autoscaled. The program sets `Cap` to 3.
+        // free executors, so excess work stays Ready in the database until an executor frees. Lowering the
+        // ceiling below the default starting pool clamps the start down to match; set MinConcurrentExecutors
+        // to the same value when raising a fixed pool above the default start. The program sets `Cap` to 3.
         o.MaxConcurrentExecutors = Cap;
         // learn: end
 
@@ -29,7 +30,7 @@ builder.Services.UseActa(j =>
         // Upper bound on idle claim-loop sleep. 1s is the default and the minimum (the validator rejects
         // lower values as a DB-traffic guard). An enqueue wakes the worker at once, so the interval only
         // matters for work nothing announced.
-        o.SafetyPollInterval = TimeSpan.FromSeconds(1);
+        o.Advanced.SafetyPollInterval = TimeSpan.FromSeconds(1);
         // learn: end
     });
 

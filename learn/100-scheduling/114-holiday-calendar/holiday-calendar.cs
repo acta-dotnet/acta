@@ -22,7 +22,7 @@ string Local(DateTime utc) =>
 long current;
 {
     var seed = Host.CreateApplicationBuilder(args);
-    seed.Services.UseActa(j => j.UseLocalDatabase(seed.Configuration));
+    seed.Services.AddActa(j => j.UseLocalDatabase(seed.Configuration));
     using var seedHost = seed.Build();
     await seedHost.StartAsync();
 
@@ -33,7 +33,7 @@ long current;
     // and `Local` writes each in Ljubljana time. This one starts on the Friday before a Monday holiday. When the list
     // changes, save the new definition and publish it again: every schedule that names the calendar follows the new
     // version.
-    var draft = await calendars.SaveDraftAsync(workingDays, CalendarRoleCode.Occurrence, Definitions.WorkingDays);
+    var draft = await calendars.SaveDraftAsync(workingDays, CalendarRole.Occurrence, Definitions.WorkingDays);
     var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);
     var preview = (await calendars.PreviewAsync(workingDays, draft.Version!.Value, friday, count: 3, timeZoneId: "Europe/Ljubljana"))!;
     foreach (var occurrence in preview.OccurrencesUtc)
@@ -51,7 +51,7 @@ long current;
 // Phase 2: the start deploys daily-report, whose schedule names working-days. The deploy checks that the family has
 // a published version.
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<ReportsJobs>();

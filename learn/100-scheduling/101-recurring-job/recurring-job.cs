@@ -1,5 +1,5 @@
 // How to run a job on a repeating schedule
-// `[Schedule]` with a cron makes one permanent job that fires on that cadence, with nothing to enqueue.
+// `[Schedule]` with a cron admits each due occurrence as a job on that cadence, with nothing to enqueue.
 using Acta;
 using Acta.Learn.Recurring;
 using Microsoft.Extensions.Hosting;
@@ -8,13 +8,13 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<RecurringJobJobs>();
 });
 
-// No enqueue: the deploy creates one permanent job for the [Schedule] below, and it fires on its cron cadence.
+// No enqueue: the deploy registers the [Schedule] below, and the engine runs each occurrence on its cron cadence.
 await builder.Build().RunAsync();
 
 namespace Acta.Learn.Recurring
@@ -22,13 +22,12 @@ namespace Acta.Learn.Recurring
     public sealed class PurgeStaleSessionsJob
     {
         // learn: Put a schedule on the job
-        // `[Schedule]` takes a name and a cron, here one of the `Cron` constants, read in UTC unless `TimeZoneId`
-        // says otherwise. One permanent job fires on the cadence, and the count each firing returns replaces the
-        // result the last one stored. `EventRecording = Failures` keeps a frequent schedule from writing an event
-        // for every firing that succeeds, and the build warns when a schedule faster than once a minute leaves it
-        // out. Nothing enqueues a scheduled job, so the handler takes no input.
-        [Job("purge-stale-sessions", EventRecording = EventRecordingCode.Failures)]
-        [Schedule("every-15-seconds", Cron.Every15Seconds)]
+        // `[Schedule]` takes a name and a cron (six fields when seconds are included, five otherwise), read in UTC unless `TimeZoneId`
+        // says otherwise. By default each firing is its own root job (`PerOccurrence`) with its own retries, result, and retention;
+        // `EventRecording = Failures` and `JobRetention = "1d"` bound what a schedule faster than once a minute keeps, or the build
+        // warns. Nothing enqueues a scheduled job, so the handler takes no input.
+        [Job("purge-stale-sessions", EventRecording = EventRecording.Failures, JobRetention = "1d")]
+        [Schedule("every-15-seconds", "*/15 * * * * *")]
         // learn: end
         public async Task<int> Handle(JobContext ctx, CancellationToken ct)
         {

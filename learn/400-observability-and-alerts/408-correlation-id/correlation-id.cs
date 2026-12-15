@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<CorrelationIdJobs>();
@@ -37,9 +37,9 @@ var correlationKey = $"trace-{Guid.NewGuid():N}";
 Console.WriteLine($"enqueueing parent with CorrelationKey={correlationKey}");
 
 // learn: 1. Set the correlation key when you enqueue
-// `CallAsync` is an enqueue and a wait in one call, and its options carry the enqueue's own, the correlation key
-// among them. A plain `EnqueueAsync` sets it with `o => o.CorrelationKey(correlationKey)`.
-var outcome = await jobs.CallAsync(new RunPipeline("demo"), new JobExecutionOptions { CorrelationKey = correlationKey });
+// `CallAsync` is an enqueue and a wait in one call, and its `configure` callback carries the enqueue options, the
+// correlation key among them. A plain `EnqueueAsync` sets it with `o => o.CorrelationKey(correlationKey)`.
+var outcome = await jobs.CallAsync(new RunPipeline("demo"), configure: o => o.CorrelationKey(correlationKey));
 
 // learn: end
 outcome.ThrowIfFailed();
@@ -82,7 +82,7 @@ namespace Acta.Learn.CorrelationKey
             // ActaCorrelationKey is one of the scope properties. Every log line below inherits it automatically.
             _log.LogInformation("parent handler: RunId={RunId}; look for ActaCorrelationKey in Scopes", input.RunId);
 
-            await ctx.CallChildAsync("step-1", new ProcessStep(input.RunId, 1));
+            (await ctx.CallChildAsync("step-1", new ProcessStep(input.RunId, 1))).ThrowIfFailed();
 
             _log.LogInformation("parent handler complete");
         }

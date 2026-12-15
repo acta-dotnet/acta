@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <RootNamespace>Acta.Learn.FiringFailurePolicy</RootNamespace>
+    <RootNamespace>Acta.Learn.FiringFailurePolicySample</RootNamespace>
   </PropertyGroup>
 </Project>

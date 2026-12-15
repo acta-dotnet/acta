@@ -12,7 +12,7 @@ using Microsoft.Extensions.Hosting;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton<UserStore>();
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<PendingSignupJobs>();
@@ -33,7 +33,7 @@ var ada = await jobs.EnqueueAsync(new RegisterUser("ada@example.com", "Ada", "c0
 var sam = await jobs.EnqueueAsync(new RegisterUser("sam@example.com", "Sam", "decade", TimeSpan.FromSeconds(2)));
 
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-while ((await jobs.GetAsync(ada, timeout.Token))?.Status != JobStatusCode.Suspended)
+while ((await jobs.GetAsync(ada, timeout.Token))?.Status != JobStatus.Suspended)
 {
     await Task.Delay(50, timeout.Token);
 }
@@ -50,8 +50,8 @@ if (pending.Code == "c0ffee")
 
 // learn: end
 
-await ada.WaitAsync();
-await sam.WaitAsync();
+(await ada.WaitAsync()).ThrowIfFailed();
+_ = await sam.WaitAsync();
 Console.WriteLine($"ada@example.com: {(await jobs.GetAsync(ada))!.Status}");
 Console.WriteLine($"sam@example.com: {(await jobs.GetAsync(sam))!.Status}");
 Console.WriteLine($"users: {string.Join(", ", users.Emails)}");

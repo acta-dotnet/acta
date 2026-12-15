@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<StepChainJobs>();
@@ -45,7 +45,7 @@ namespace Acta.Learn.StepChain
             // learn: 1. Return a value from a step
             // Typed durable steps: each result is recorded once, so on replay the chain rebuilds from recorded outputs
             // and no step re-runs. A body that returns null fails the job for good, since a retry would run the
-            // finished body again. A result over `MaxInlinePayloadBytes` is stored with a warning, up to 16 MiB.
+            // finished body again. A result over `Advanced.MaxInlinePayloadBytes` is stored with a warning, up to 16 MiB.
             var fetched = await ctx.RunStepAsync("fetch", async step =>
             {
                 await Task.Delay(50, ct);

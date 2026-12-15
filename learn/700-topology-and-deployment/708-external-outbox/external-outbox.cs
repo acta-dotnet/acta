@@ -32,14 +32,14 @@ var (kept, dropped) = ($"order-{run}-kept", $"order-{run}-dropped");
 
 // learn: Insert the order and stage its job in one transaction of the shop's database
 // `AddToActaOutboxAsync` writes the job's request as a row of the outbox table through the shop's own transaction, and
-// answers the ref the job will have once the relay has carried the row. The shop has no `UseActa` and never connects to
+// answers the ref the job will have once the relay has carried the row. The shop has no `AddActa` and never connects to
 // Acta's database.
 JobRef keptRef;
 await using (var transaction = shop.BeginTransaction())
 {
     await ExecuteAsync(transaction, "INSERT INTO orders (order_id) VALUES (@id)", kept);
     keptRef = await transaction.AddToActaOutboxAsync(
-        new EnqueueJobRequest("external-outbox", "fulfil-order", JobPayload.Json(new FulfilOrder(kept)))
+        new EnqueueJobRequest("external-outbox", "ship-order", JobPayload.Json(new ShipOrder(kept)))
     );
     await transaction.CommitAsync();
 }
@@ -54,7 +54,7 @@ await using (var transaction = shop.BeginTransaction())
 {
     await ExecuteAsync(transaction, "INSERT INTO orders (order_id) VALUES (@id)", dropped);
     droppedRef = await transaction.AddToActaOutboxAsync(
-        new EnqueueJobRequest("external-outbox", "fulfil-order", JobPayload.Json(new FulfilOrder(dropped)))
+        new EnqueueJobRequest("external-outbox", "ship-order", JobPayload.Json(new ShipOrder(dropped)))
     );
     await transaction.RollbackAsync();
 }
@@ -63,7 +63,7 @@ await using (var transaction = shop.BeginTransaction())
 Console.WriteLine($"[shop] staged {droppedRef} for {dropped}, rolled back");
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
@@ -86,7 +86,7 @@ while (await jobs.GetAsync(keptRef) is null)
     await Task.Delay(200);
 }
 
-await jobs.WaitAsync(keptRef);
+(await jobs.WaitAsync(keptRef)).ThrowIfFailed();
 Console.WriteLine($"committed:   job {await JobAsync(keptRef)}");
 Console.WriteLine($"rolled back: job {await JobAsync(droppedRef)}");
 
@@ -108,14 +108,14 @@ async Task ExecuteAsync(SqliteTransaction? transaction, string sql, string? orde
 
 namespace Acta.Learn.ExternalOutbox
 {
-    public sealed record FulfilOrder(string OrderId);
+    public sealed record ShipOrder(string OrderId);
 
-    public static class FulfilOrderJob
+    public static class ShipOrderJob
     {
-        [Job("fulfil-order")]
-        public static Task Handle(FulfilOrder order, JobContext ctx)
+        [Job("ship-order")]
+        public static Task Handle(ShipOrder order, JobContext ctx)
         {
-            Console.WriteLine($"[worker] fulfilled {order.OrderId} as {ctx.JobRef}");
+            Console.WriteLine($"[worker] shipped {order.OrderId} as {ctx.JobRef}");
             return Task.CompletedTask;
         }
     }

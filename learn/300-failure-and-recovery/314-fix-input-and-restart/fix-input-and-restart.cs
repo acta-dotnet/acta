@@ -13,7 +13,7 @@ var builder = Host.CreateApplicationBuilder(args);
 
 var renderer = new FakePdfRenderer();
 builder.Services.AddSingleton(renderer);
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<FixInputAndRestartJobs>();

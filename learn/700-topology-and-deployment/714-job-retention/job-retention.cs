@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     // learn: 1. Set how long the app keeps a finished job
@@ -29,8 +29,8 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 
 var newsletter = await jobs.EnqueueAsync(new SendNewsletter("december"));
 var charge = await jobs.EnqueueAsync(new ChargeCard("o-17", 49.90m));
-await newsletter.WaitAsync();
-await charge.WaitAsync();
+(await newsletter.WaitAsync()).ThrowIfFailed();
+(await charge.WaitAsync()).ThrowIfFailed();
 
 Console.WriteLine($"Kept when nothing is set: {new JobsOptions().Retention.TotalDays} days");
 Console.WriteLine($"send-newsletter is kept {await KeptDaysAsync(newsletter)} days, the app's setting");

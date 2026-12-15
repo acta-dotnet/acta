@@ -13,12 +13,12 @@ using Microsoft.Extensions.Logging;
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddSingleton<FakePartner>();
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
     // A worker reads overrides on its heartbeat, every 45 seconds unless set. One second keeps this run short.
-    j.ConfigureOptions(o => o.HeartbeatInterval = TimeSpan.FromSeconds(1));
+    j.ConfigureOptions(o => o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(1));
     j.AddWorker<OverrideJobPolicyJobs>();
 });
 
@@ -63,7 +63,7 @@ var beats = new HashSet<DateTime>();
 var beatsBefore = -1;
 while (beatsBefore < 0 || beats.Count < beatsBefore + 2)
 {
-    var workers = await jobs.Workers.ListAsync(new ListWorkersQuery("override-job-policy", WorkerStatusCode.Active));
+    var workers = await jobs.Workers.ListAsync(new ListWorkersQuery("override-job-policy", WorkerStatus.Active));
     beats.UnionWith(workers.Items.Select(worker => worker.LastSeenAtUtc));
     beatsBefore = beatsBefore < 0 ? beats.Count : beatsBefore;
     await Task.Delay(200);

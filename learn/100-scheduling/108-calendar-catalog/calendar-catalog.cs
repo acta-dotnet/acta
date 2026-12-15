@@ -16,7 +16,7 @@ var openingHours = new CalendarLookup("sys", "opening-hours");
 // the dashboard. An enqueue-only host (no AddWorker) still bootstraps the schema, and the operations need no worker.
 {
     var seed = Host.CreateApplicationBuilder(args);
-    seed.Services.UseActa(j => j.UseLocalDatabase(seed.Configuration));
+    seed.Services.AddActa(j => j.UseLocalDatabase(seed.Configuration));
     using var seedHost = seed.Build();
     await seedHost.StartAsync();
 
@@ -27,7 +27,7 @@ var openingHours = new CalendarLookup("sys", "opening-hours");
     // definition open all day, every day.
     // A deploy step names no versions, so it runs again as it is: a definition the latest version already holds saves
     // nothing and answers AlreadyInState with that version, and publishing the current version again changes nothing.
-    var draft = await calendars.SaveDraftAsync(openingHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
+    var draft = await calendars.SaveDraftAsync(openingHours, CalendarRole.Availability, Definitions.OpenAllDay);
     Console.WriteLine($"Draft saved: {draft.Action}, version {draft.Version}");
     var published = await calendars.PublishAsync(openingHours, draft.Version!.Value, reasonMessage: "Go live");
     // learn: end
@@ -39,7 +39,7 @@ var openingHours = new CalendarLookup("sys", "opening-hours");
 // Phase 2: the development start deploys tick, whose schedule names opening-hours. The deploy checks that the family
 // has a published version, and the name resolves to the shared family's current version afresh at every evaluation.
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<CalendarCatalogJobs>();
@@ -59,7 +59,7 @@ var today = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
 var read = (await jobs.Calendars.GetAsync(openingHours))!;
 var closed = await jobs.Calendars.SaveDraftAsync(
     openingHours,
-    CalendarRoleCode.Availability,
+    CalendarRole.Availability,
     Definitions.ClosedOn(today),
     expectedLatestVersion: read.LatestVersion,
     reasonMessage: $"Closed on {today}"
@@ -73,12 +73,12 @@ Console.WriteLine(
 // learn: 3. Publish a change and let it retime the schedule
 // The publication moves the cursor of every schedule bound to the calendar, in the same transaction. `closed` is the
 // draft saved just above, whose definition has no window today. A publication is refused while a bound schedule has
-// an occurrence that is due and not yet decided; `OverdueDecisionCode.Skip` passes over that occurrence instead, which
+// an occurrence that is due and not yet decided; `OverdueDecision.Skip` passes over that occurrence instead, which
 // is what closing today means.
 var result = await jobs.Calendars.PublishAsync(
     openingHours,
     closed.Version.Value,
-    overdue: OverdueDecisionCode.Skip,
+    overdue: OverdueDecision.Skip,
     reasonMessage: $"Closed on {today}"
 );
 Console.WriteLine($"Published: {result.Action}; retimed [{string.Join(", ", result.RetimedSchedules)}]");
@@ -112,7 +112,7 @@ namespace Acta.Learn.CalendarCatalog
 
     public sealed class TickJob
     {
-        [Job("tick", EventRecording = EventRecordingCode.Failures)]
+        [Job("tick", EventRecording = EventRecording.Failures, JobRetention = "1d")]
         // learn: 2. Bind the schedule to the calendar by name
         // `Availability` names the calendar. The schedule fires only inside the windows its current version opens.
         [Schedule("every-10s-in-hours", "PT10S", Availability = "opening-hours")]

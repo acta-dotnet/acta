@@ -25,7 +25,7 @@ var hostArgs = args.Where((_, index) => index != commandIndex && index != jobRef
 var builder = Host.CreateApplicationBuilder(hostArgs);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     if (command != "inspect")
@@ -62,7 +62,7 @@ var job = await jobs.EnqueueAsync(new SendFollowUp("sam@example.com", delaySecon
 var sleeping = await WaitForAsync(
     jobs,
     job.JobRef,
-    static snapshot => snapshot.ExecutionNumber >= 1 && snapshot.Status == JobStatusCode.Ready,
+    static snapshot => snapshot.ExecutionNumber >= 1 && snapshot.Status == JobStatus.Ready,
     "job to persist its durable timer"
 );
 await ShowTimerStateAsync(lab, sleeping.JobId);
@@ -117,7 +117,7 @@ static async Task<GetJobResponse> WaitForAsync(IJobs jobs, JobRef job, Func<GetJ
 
 static void EnsureDone(GetJobResponse snapshot)
 {
-    if (snapshot.Status != JobStatusCode.Succeeded)
+    if (snapshot.Status != JobStatus.Succeeded)
     {
         throw new InvalidOperationException($"Job {snapshot.JobRef} ended {snapshot.Status}; inspect its events for the reason.");
     }

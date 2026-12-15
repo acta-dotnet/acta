@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<PageOnCallJobs>();
@@ -22,11 +22,11 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 // The watch starts on a short backlog: nothing to page, and a page an interrupted earlier run left open is stood down.
-await jobs.CallAsync(new CheckBacklog(Waiting: 8));
+(await jobs.CallAsync(new CheckBacklog(Waiting: 8))).ThrowIfFailed();
 
 // Then it sees a long backlog twice. Both raise under the same key, so there is one page, counted twice.
-await jobs.CallAsync(new CheckBacklog(Waiting: 240));
-await jobs.CallAsync(new CheckBacklog(Waiting: 310));
+(await jobs.CallAsync(new CheckBacklog(Waiting: 240))).ThrowIfFailed();
+(await jobs.CallAsync(new CheckBacklog(Waiting: 310))).ThrowIfFailed();
 var open = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "page-on-call", UnresolvedOnly: true));
 var raised = open.Items.Single(alert => alert.Title == "Order backlog is growing");
 var page = raised.AlertRef;
@@ -41,7 +41,7 @@ var taken = await jobs.Alerts.GetAsync(page);
 Console.WriteLine($"Acknowledged: {taken!.AcknowledgedAtUtc is not null}, resolved: {taken.ResolvedAtUtc is not null}");
 
 // The backlog drains, and the next watch stands the page down.
-await jobs.CallAsync(new CheckBacklog(Waiting: 12));
+(await jobs.CallAsync(new CheckBacklog(Waiting: 12))).ThrowIfFailed();
 var closed = await jobs.Alerts.GetAsync(page);
 Console.WriteLine($"Backlog drained, resolved: {closed!.ResolvedAtUtc is not null}");
 
@@ -64,7 +64,7 @@ namespace Acta.Learn.PageOnCall
                 await ctx.AlertAsync(
                     "Order backlog is growing",
                     $"{backlog.Waiting} orders are waiting to be packed.",
-                    AlertSeverityCode.Critical,
+                    AlertSeverity.Critical,
                     deduplicationKey: "backlog:orders"
                 );
                 // learn: end

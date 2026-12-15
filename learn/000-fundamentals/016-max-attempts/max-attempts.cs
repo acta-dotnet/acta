@@ -9,7 +9,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<MaxAttemptsJobs>();
@@ -24,7 +24,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 // The handler always throws; Acta makes up to MaxAttempts attempts, then transitions the job to Failed. `WaitAsync`
 // waits through every attempt and returns once the job has ended.
 var handle = await jobs.EnqueueAsync(new FlakyWork("widget"));
-await handle.WaitAsync();
+_ = await handle.WaitAsync();
 var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"status={snapshot!.Status} failureCount={snapshot.FailureCount}");
 

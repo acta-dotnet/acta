@@ -24,7 +24,7 @@ var builder = WebApplication.CreateBuilder(args);
 // The post with no token below is refused on purpose: keep the developer exception page's trace out of the output.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Diagnostics", LogLevel.None);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<DashboardSignInJobs>();

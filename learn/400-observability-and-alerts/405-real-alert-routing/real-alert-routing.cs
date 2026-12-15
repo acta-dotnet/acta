@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
@@ -28,7 +28,7 @@ builder.Services.UseActa(j =>
             endpoint: webhookUrl ?? "ops-slack",
             o =>
             {
-                o.MinSeverity = AlertSeverityCode.Warning;
+                o.MinSeverity = AlertSeverity.Warning;
             }
         );
         // learn: end
@@ -43,8 +43,8 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 // The shared deduplicationKey collapses both reports onto a single alert row (OccurrenceCount = 2).
 var first = await jobs.EnqueueAsync(new QueueDepthCheck("orders", Depth: 12_000));
 var second = await jobs.EnqueueAsync(new QueueDepthCheck("orders", Depth: 13_500));
-await first.WaitAsync();
-await second.WaitAsync();
+(await first.WaitAsync()).ThrowIfFailed();
+(await second.WaitAsync()).ThrowIfFailed();
 
 var alerts = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "real-alert-routing", UnresolvedOnly: true));
 foreach (var alert in alerts.Items)
@@ -78,7 +78,7 @@ namespace Acta.Learn.RealAlertRouting
                 await ctx.AlertAsync(
                     title: $"Queue backlog: {input.Queue}",
                     message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
-                    severityCode: AlertSeverityCode.Error,
+                    severityCode: AlertSeverity.Error,
                     channelName: "ops-slack",
                     deduplicationKey: $"queue-depth:{input.Queue}"
                 );

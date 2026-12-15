@@ -5,7 +5,7 @@
 using System.Collections.Concurrent;
 using Acta;
 using Acta.Labs;
-using Acta.Learn.FiringFailurePolicy;
+using Acta.Learn.FiringFailurePolicySample;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -20,7 +20,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.AddFilter("Acta.WorkerRuntime", LogLevel.Error);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<FiringFailureJobs>();
@@ -36,7 +36,7 @@ while (true)
 {
     var listed = (await schedules.ListAsync(new ListSchedulesQuery(JobNamespace: jobNamespace), timeout.Token)).Items;
     var pausing = listed.SingleOrDefault(s => s.JobName == "sync-prices-pausing");
-    if (pausing?.Status == ScheduleStatusCode.Paused && PriceFeedJobs.SpentFirings("sync-prices-continuing") >= 2)
+    if (pausing?.Status == ScheduleStatus.Paused && PriceFeedJobs.SpentFirings("sync-prices-continuing") >= 2)
     {
         break;
     }
@@ -83,7 +83,7 @@ await lab.ShowAsync(
 await schedules.PauseAsync(new ScheduleLookup(jobNamespace, "sync-prices-continuing", "every-second"), reasonMessage: "how-to done");
 await host.StopAsync();
 
-namespace Acta.Learn.FiringFailurePolicy
+namespace Acta.Learn.FiringFailurePolicySample
 {
     public sealed class PriceFeedJobs
     {
@@ -98,16 +98,23 @@ namespace Acta.Learn.FiringFailurePolicy
         // throws, so each attempt fails and retries; it is not `ctx.FailAsync`.
         [Job(
             "sync-prices-pausing",
+            ScheduledDelivery = ScheduledDelivery.Permanent,
             MaxAttempts = 2,
             Backoff = "1s",
-            FiringFailurePolicy = FiringFailurePolicyCode.Pause,
-            EventRecording = EventRecordingCode.Audit
+            FiringFailurePolicy = FiringFailurePolicy.Pause,
+            EventRecording = EventRecording.Audit
         )]
         // learn: end
         [Schedule("every-second", "PT1S")]
         public Task Pausing(CancellationToken ct) => FailAsync("sync-prices-pausing");
 
-        [Job("sync-prices-continuing", MaxAttempts = 2, Backoff = "1s", EventRecording = EventRecordingCode.Audit)]
+        [Job(
+            "sync-prices-continuing",
+            ScheduledDelivery = ScheduledDelivery.Permanent,
+            MaxAttempts = 2,
+            Backoff = "1s",
+            EventRecording = EventRecording.Audit
+        )]
         [Schedule("every-second", "PT1S")]
         public Task Continuing(CancellationToken ct) => FailAsync("sync-prices-continuing");
 

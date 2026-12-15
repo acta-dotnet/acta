@@ -1,6 +1,6 @@
 // How to read why a job did what it did
-// The append-only event history answers why a job did what it did. `ListEventsAsync` with `LineageRoot` reads the
-// timeline of a job and of every child it started.
+// The append-only event history answers why a job did what it did. `ListEventsAsync` reads one job's timeline, and
+// `ListJobsQuery` with `Parent` finds the children whose timelines belong beside it.
 using Acta;
 using Acta.Learn.ReadEventTimeline;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<ReadEventTimelineJobs>();
@@ -34,11 +34,16 @@ Console.WriteLine($"parent finished with status: {finished.Status}");
 Console.WriteLine("event timeline for the lineage:");
 
 // learn: Read the timeline of the job and its children
-// Query the full lineage event timeline scoped to the lineage root (the parent job).
-// Events are returned newest-first; reverse to print in chronological order. The parent starts a `collect`
-// child that fails with "data origin unavailable", which is the reason the timeline shows.
-var eventsPage = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: parent, PageSize: 100));
-var events = eventsPage.Items.Reverse().ToList();
+// A timeline is one job's, so read the parent's and then each child's. The parent starts a `collect` child that
+// fails with "data origin unavailable", which is the reason the child's timeline shows.
+// Events are returned newest-first; reverse to print in chronological order.
+var children = await jobs.ListAsync(new ListJobsQuery(Parent: parent));
+var events = new List<ListEventsItem>();
+foreach (var job in children.Items.Select(child => child.JobRef).Prepend(parent.JobRef))
+{
+    var page = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: job, PageSize: 100));
+    events.AddRange(page.Items.Reverse());
+}
 
 // learn: end
 foreach (var e in events)

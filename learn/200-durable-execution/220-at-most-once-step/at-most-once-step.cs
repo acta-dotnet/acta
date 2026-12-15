@@ -24,7 +24,7 @@ var appArgs = firstRun ? args[2..] : args;
 var builder = Host.CreateApplicationBuilder(appArgs.Where(a => a is not "--brief" and not "--pause" and not "--all-columns").ToArray());
 var lab = new LearnLab(builder.Configuration, appArgs);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<AtMostOnceStepJobs>();
@@ -33,7 +33,7 @@ builder.Services.UseActa(j =>
         // Lab-only timing: production should keep the documented, generous heartbeat margin. The
         // heartbeat is the only knob, and the lease (4s) and dead-worker window (7s) follow from it,
         // so a demo cannot land on a combination that reclaims a live worker's own jobs.
-        o.HeartbeatInterval = TimeSpan.FromSeconds(1);
+        o.Advanced.HeartbeatInterval = TimeSpan.FromSeconds(1);
     });
 });
 

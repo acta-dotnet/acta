@@ -14,7 +14,7 @@ var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 var suspendActive = args.Contains("--suspend-active", StringComparer.OrdinalIgnoreCase);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<TenantScopeJobs>();
@@ -41,7 +41,7 @@ var parent = await jobs.EnqueueAsync(new ExportAccount("acme"), options => optio
 
 // learn: end
 var parentTerminal = await WaitForAsync(jobs, parent.JobRef, static snapshot => snapshot.Status.IsFinished, "tenant parent to finish");
-if (parentTerminal.Status != JobStatusCode.Succeeded)
+if (parentTerminal.Status != JobStatus.Succeeded)
 {
     throw new InvalidOperationException($"Tenant parent {parentTerminal.JobRef} ended {parentTerminal.Status}.");
 }
@@ -93,7 +93,7 @@ if (suspendActive)
             static snapshot => snapshot.Status.IsFinished,
             "work accepted before tenant suspension to finish"
         );
-        if (preExistingTerminal.Status != JobStatusCode.Succeeded)
+        if (preExistingTerminal.Status != JobStatus.Succeeded)
         {
             throw new InvalidOperationException($"Pre-existing tenant work ended {preExistingTerminal.Status}.");
         }
@@ -174,7 +174,7 @@ namespace Acta.Learn.TenantScope
         public static async Task Handle(ExportAccount input, JobContext ctx)
         {
             // No TenantName override: the child inherits the parent's resolved tenant_id.
-            await ctx.CallChildAsync("write-export", new WriteExport(input.TenantName));
+            (await ctx.CallChildAsync("write-export", new WriteExport(input.TenantName))).ThrowIfFailed();
         }
 
         [Job("write-export")]

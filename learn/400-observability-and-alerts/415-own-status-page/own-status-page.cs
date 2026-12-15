@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<OwnStatusPageJobs>();
@@ -27,14 +27,14 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 var order = await jobs.EnqueueAsync(new PrepareOrder("order-7"));
 
 // The page is read three times: between two attempts, while the job waits for the warehouse, and when it is done.
-await UntilAsync(job => job.Status == JobStatusCode.Ready && job.FailureCount > 0);
+await UntilAsync(job => job.Status == JobStatus.Ready && job.FailureCount > 0);
 await ShowAsync();
 
-await UntilAsync(job => job.Status == JobStatusCode.Suspended);
+await UntilAsync(job => job.Status == JobStatus.Suspended);
 await ShowAsync();
 
 await jobs.RaiseSignalAsync(order, "packed");
-await order.WaitAsync();
+(await order.WaitAsync()).ThrowIfFailed();
 await ShowAsync();
 
 await host.StopAsync();
@@ -54,10 +54,10 @@ async Task ShowAsync()
     // not that a process is alive: `LeaseLapsed` is true for a job whose worker stopped heartbeating.
     var shown = job.Status switch
     {
-        JobStatusCode.Suspended => "waiting",
-        JobStatusCode.Ready when job.FailureCount > 0 => "retrying",
-        JobStatusCode.Executing when job.LeaseLapsed => "interrupted",
-        JobStatusCode.Executing => "running",
+        JobStatus.Suspended => "waiting",
+        JobStatus.Ready when job.FailureCount > 0 => "retrying",
+        JobStatus.Executing when job.LeaseLapsed => "interrupted",
+        JobStatus.Executing => "running",
         _ => job.Status.Code,
     };
     // learn: end

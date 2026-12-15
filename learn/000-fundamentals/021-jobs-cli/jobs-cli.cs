@@ -12,10 +12,11 @@ using Microsoft.Extensions.Hosting;
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<JobsCliJobs>();
+    j.AddCli();
 });
 
 using var host = builder.Build();
@@ -30,7 +31,7 @@ using var suspensionTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(3
 while (true)
 {
     var snapshot = await jobs.GetAsync(enqueued, suspensionTimeout.Token);
-    if (snapshot?.Status == JobStatusCode.Suspended)
+    if (snapshot?.Status == JobStatus.Suspended)
     {
         break;
     }
@@ -42,8 +43,8 @@ while (true)
 }
 
 // learn: Run the app's own binary with a jobs verb
-// A first argument of `jobs` runs that verb against the app's database and exits; without it the process starts as
-// a normal worker. The program needs no line of its own for this.
+// With AddCli() registered, a first argument of `jobs` runs that verb against the app's database and exits; without it
+// the process starts as a normal worker.
 const string cli = "dotnet run --project learn/000-fundamentals/021-jobs-cli -- jobs";
 Console.WriteLine($"Enqueued signal-waiting job {enqueued.JobRef}. From another terminal, try:");
 Console.WriteLine($"  {cli} info {enqueued.JobRef}");
@@ -53,7 +54,6 @@ Console.WriteLine($"  {cli} pause {enqueued.JobRef} --reason \"hold for review\"
 Console.WriteLine($"  {cli} resume {enqueued.JobRef}");
 Console.WriteLine($"  {cli} restart {enqueued.JobRef}");
 Console.WriteLine($"  {cli} debug {enqueued.JobRef}");
-Console.WriteLine($"  {cli} info    (no target: a read takes the copied ref from the clipboard)");
 
 // learn: end
 await lab.ShowAllAsync(

@@ -2,7 +2,7 @@
 
 ## Remember
 
-- A child alerts on its own failure even when the parent handles it. When the parent reports the failure, declare the child `AlertProfile = AlertProfileCode.None`.
+- A child alerts on its own failure even when the parent handles it. When the parent reports the failure, declare the child `AlertProfile = AlertProfile.None`.
 - A failed child carries the message it failed with in `FailureMessage`.
 - `ThrowIfAnyFailed()` fails the parent at once, with no retry: a retry would find the same failed child. To recover, restart the child, then the parent.
 - `"process"`, `"alpha"` and `"beta"` are how each parent finds the children it already started. A renamed child is new work.

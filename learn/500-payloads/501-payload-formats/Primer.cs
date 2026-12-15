@@ -34,7 +34,7 @@ internal sealed class Primer(IJobs jobs, IJobPayloadSerializerRegistry serialize
             var done = await jobs.ListAsync(
                 new ListJobsQuery(
                     JobNamespace: Namespace,
-                    Status: JobStatusCode.Succeeded,
+                    Status: JobStatus.Succeeded,
                     CorrelationKey: runId,
                     PageSize: 1,
                     IncludeTotal: true

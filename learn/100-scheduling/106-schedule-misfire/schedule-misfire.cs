@@ -18,7 +18,7 @@ var lookups = jobNames.Select(name => new ScheduleLookup(jobNamespace, name, "ev
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<ScheduleMisfireJobs>();
@@ -164,16 +164,16 @@ namespace Acta.Learn.ScheduleMisfire
         // learn: 1. Choose the misfire strategy on the schedule
         // `MisfireStrategy` says what the next admission pass does with the occurrences that came due while the
         // schedule could not fire.
-        [Job("skip-report", EventRecording = EventRecordingCode.Audit)]
-        [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategyCode.Skip)]
+        [Job("skip-report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+        [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategy.Skip)]
         public Task Skip(JobContext ctx, CancellationToken ct) => Run(ctx, ct);
 
-        [Job("catch-up-once-report", EventRecording = EventRecordingCode.Audit)]
-        [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategyCode.CatchUpOnce)]
+        [Job("catch-up-once-report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+        [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategy.CatchUpOnce)]
         public Task CatchUpOnce(JobContext ctx, CancellationToken ct) => Run(ctx, ct);
 
-        [Job("catch-up-all-report", EventRecording = EventRecordingCode.Audit)]
-        [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategyCode.CatchUpAll)]
+        [Job("catch-up-all-report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+        [Schedule("every-second", "PT1S", MisfireStrategy = MisfireStrategy.CatchUpAll)]
         public Task CatchUpAll(JobContext ctx, CancellationToken ct) => Run(ctx, ct);
 
         // learn: end

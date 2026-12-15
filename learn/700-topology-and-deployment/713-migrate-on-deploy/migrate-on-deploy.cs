@@ -21,7 +21,7 @@ if (args.Length == 0)
     }
 }
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     // learn: 1. Leave MigrateOnStartup off
     // Without the option a start changes nothing in the database: it checks that Acta's tables and this build's jobs
@@ -30,6 +30,7 @@ builder.Services.UseActa(j =>
     j.UseSqlite($"Data Source={file}");
     // learn: end
     j.AddWorker<MigrateOnDeployJobs>();
+    j.AddCli();
 });
 
 using var host = builder.Build();

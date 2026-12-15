@@ -16,9 +16,9 @@ public sealed class OrderTests(ActaHostFixture acta) : ActaTestBase(acta)
 
         // learn: 1. Drive the job to its wait
         // The job under test, `process-order`, reserves stock in a step, waits for the signal `approval`, then charges.
-        // First tick: reserve runs, then the job suspends waiting for approval (re-armed, not done).
-        Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
-        Assert.Equal(JobStatusCode.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
+        // First tick: reserve runs, then the job suspends waiting for approval.
+        Assert.Equal(ActaRunStatus.Suspended, await Host.RunOnceAsync(enqueued, Ct));
+        Assert.Equal(JobStatus.Suspended, (await enqueued.GetStatusAsync(Ct))?.Status);
         // learn: end
 
         // learn: 2. Raise the signal from the test
@@ -29,8 +29,8 @@ public sealed class OrderTests(ActaHostFixture acta) : ActaTestBase(acta)
 
         // learn: 3. Drive it again, and assert that it finished
         // Second tick: the job replays (reserve is NOT re-run), the signal is Set, charge runs, Done.
-        Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(enqueued, Ct));
-        Assert.Equal(JobStatusCode.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
+        Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(enqueued, Ct));
+        Assert.Equal(JobStatus.Succeeded, (await enqueued.GetStatusAsync(Ct))?.Status);
         // learn: end
 
         var result = await enqueued.GetResultAsync<OrderResult>(Ct);
@@ -44,11 +44,11 @@ public sealed class OrderTests(ActaHostFixture acta) : ActaTestBase(acta)
     {
         var enqueued = await Jobs.EnqueueAsync(new PlaceOrder("o-2", 50m), ct: Ct);
 
-        Assert.Equal(ActaRunStatus.Rearmed, await Host.RunOnceAsync(enqueued, Ct));
+        Assert.Equal(ActaRunStatus.Suspended, await Host.RunOnceAsync(enqueued, Ct));
 
         await Jobs.RaiseSignalAsync(enqueued, "approval", new ApprovalDecision(false, "bob"), Ct);
 
-        Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(enqueued, Ct));
+        Assert.Equal(ActaRunStatus.Succeeded, await Host.RunOnceAsync(enqueued, Ct));
         var result = await enqueued.GetResultAsync<OrderResult>(Ct);
         Assert.False(result.Charged);
     }

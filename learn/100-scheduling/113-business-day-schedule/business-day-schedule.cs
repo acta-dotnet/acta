@@ -22,7 +22,7 @@ string Local(DateTime utc) =>
 long current;
 {
     var seed = Host.CreateApplicationBuilder(args);
-    seed.Services.UseActa(j => j.UseLocalDatabase(seed.Configuration));
+    seed.Services.AddActa(j => j.UseLocalDatabase(seed.Configuration));
     using var seedHost = seed.Build();
     await seedHost.StartAsync();
 
@@ -32,7 +32,7 @@ long current;
     // The preview answers the draft's next occurrences from any instant, in the zone you name. They come back in UTC,
     // and `Local` writes each in Ljubljana time. December 2027 ends on a Friday the definition lists as a holiday, so
     // that month settles a day earlier.
-    var draft = await calendars.SaveDraftAsync(settlementDays, CalendarRoleCode.Occurrence, Definitions.SettlementDays);
+    var draft = await calendars.SaveDraftAsync(settlementDays, CalendarRole.Occurrence, Definitions.SettlementDays);
     var october = new DateTimeOffset(2027, 10, 1, 0, 0, 0, TimeSpan.Zero);
     var preview = (await calendars.PreviewAsync(settlementDays, draft.Version!.Value, october, count: 3, timeZoneId: "Europe/Ljubljana"))!;
     foreach (var occurrence in preview.OccurrencesUtc)
@@ -50,7 +50,7 @@ long current;
 // Phase 2: the start deploys settle, whose schedule names settlement-days. The deploy checks that the family has a
 // published version.
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<SettlementJobs>();

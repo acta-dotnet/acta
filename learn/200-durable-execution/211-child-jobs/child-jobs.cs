@@ -14,7 +14,7 @@ var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 var failChild = args.Contains("--fail-child", StringComparer.OrdinalIgnoreCase);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<ChildJobsManifest>();
@@ -32,12 +32,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 
 // Children dedupe by name; WaitChildrenAsync resumes from durable latches on replay.
 var outcome = await jobs.EnqueueAsync(new BuildSnowman("Frosty", failChild ? "head" : null));
-await WaitForAsync(
-    jobs,
-    outcome.JobRef,
-    static snapshot => snapshot.Status == JobStatusCode.Suspended,
-    "parent to suspend on child latches"
-);
+await WaitForAsync(jobs, outcome.JobRef, static snapshot => snapshot.Status == JobStatus.Suspended, "parent to suspend on child latches");
 await lab.ShowAllAsync(
     "Explore every complete job record in the lineage",
     """
@@ -70,12 +65,12 @@ await lab.ShowAsync(
 );
 
 var terminal = await WaitForAsync(jobs, outcome.JobRef, static snapshot => snapshot.Status.IsFinished, "parent to reach a terminal state");
-if (terminal.Status == JobStatusCode.Succeeded)
+if (terminal.Status == JobStatus.Succeeded)
 {
     var result = await jobs.GetResultAsync<FinishedSnowman>(outcome);
     Console.WriteLine($"snowman finished: {result}");
 }
-else if (failChild && terminal.Status == JobStatusCode.Failed)
+else if (failChild && terminal.Status == JobStatus.Failed)
 {
     Console.WriteLine("Expected failure mode: the child failed independently and the parent recorded the failed latch outcome.");
 }

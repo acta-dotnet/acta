@@ -27,7 +27,7 @@ if (!LocalDatabase.IsSqlite(provider))
 }
 
 builder.Services.AddSingleton(new AppRun(firstRun));
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<SqliteRestartJobs>();
@@ -70,7 +70,7 @@ if (firstRun)
 // The job the first run enqueued is found by its key. It is one job with two executions: the one that was lost and
 // the one that finished.
 var export = JobLookup.ByIdempotencyKey("sqlite-restart", exportKey);
-await jobs.WaitAsync(export);
+(await jobs.WaitAsync(export)).ThrowIfFailed();
 var job = (await jobs.GetAsync(export))!;
 var why = (await jobs.ExplainAsync(export))!;
 Console.WriteLine($"final status: {job.Status.Code}, executions: {job.ExecutionNumber}");

@@ -17,7 +17,7 @@ var aiDatabase = $"Data Source={Path.Combine(Path.GetTempPath(), "acta-job-in-an
 // Each host logs warnings only, so the program's own lines stand out. A first run warns as each database is named.
 var aiBuilder = Host.CreateApplicationBuilder(args);
 aiBuilder.Logging.SetMinimumLevel(LogLevel.Warning);
-aiBuilder.Services.UseActa(j =>
+aiBuilder.Services.AddActa(j =>
 {
     // learn: 1. Run the other application on its own database
     // `ai` names its database `ai`, deploys its job there and runs the worker. A named Acta database is a ledger, and
@@ -35,7 +35,7 @@ await aiHost.StartAsync();
 
 var ordersBuilder = Host.CreateApplicationBuilder(args);
 ordersBuilder.Logging.SetMinimumLevel(LogLevel.Warning);
-ordersBuilder.Services.UseActa(j =>
+ordersBuilder.Services.AddActa(j =>
 {
     j.UseSqlite(ordersDatabase, o =>
     {
@@ -60,7 +60,7 @@ var publish = await jobs.CallAsync(OrdersJobs.PublishProduct(new PublishProduct(
 // The ref is addressed to `ai`, so `For("ai")` follows it, and `orders`' own database refuses it.
 var description = JobRef.Parse(publish.ValueOrThrow());
 Console.WriteLine($"orders started {description}");
-await jobs.For("ai").WaitAsync(description);
+(await jobs.For("ai").WaitAsync(description)).ThrowIfFailed();
 try
 {
     await jobs.GetAsync(description);

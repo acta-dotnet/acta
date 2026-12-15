@@ -33,7 +33,7 @@ if (!LocalDatabase.IsSqlite(provider))
 builder.Services.AddSingleton(new AppRun(firstRun));
 builder.Services.AddSingleton<PaymentProvider>();
 builder.Services.AddSingleton<Shop>();
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<StepIdempotencyKeyJobs>();
@@ -71,7 +71,7 @@ var shop = host.Services.GetRequiredService<Shop>();
 // run sent. `ListStepsAsync` reads each step's key back, the one to look the charge up by at the provider.
 // `payments` is the program's fake provider and `shop` its own payments table; both are read here to count.
 var order = JobLookup.ByIdempotencyKey(jobNamespace, orderId);
-await jobs.WaitAsync(order);
+(await jobs.WaitAsync(order)).ThrowIfFailed();
 var steps = (await jobs.ListStepsAsync(new ListJobStepsQuery(order))).Items;
 var chargeKey = steps.Single(s => s.Name == "charge-card").IdempotencyKey;
 var charges = payments.ChargesFor(orderId);
@@ -86,7 +86,7 @@ var feeKeys = new List<string>();
 for (var month = 1; month <= 2; month++)
 {
     var fired = (await jobs.Schedules.TriggerAsync(monthly, reasonMessage: $"month {month}")).JobRef!.Value;
-    await jobs.WaitAsync(fired);
+    (await jobs.WaitAsync(fired)).ThrowIfFailed();
     feeKeys.Add((await jobs.ListStepsAsync(new ListJobStepsQuery(fired))).Items.Single().IdempotencyKey);
 }
 var fees = feeKeys.Sum(key => payments.ChargesUnder(key));
@@ -123,10 +123,10 @@ namespace Acta.Learn.StepIdempotencyKey
         public async Task Handle(ChargeOrder order, JobContext ctx, CancellationToken ct)
         {
             // learn: 1. Send the step's key with the charge
-            // The body is handed the step. Its key is the same on every pass through this step's row, so the run after a
-            // crash sends the key the first run sent, and the provider answers with the charge it kept. Every parameter
-            // comes from the job's input, because a provider refuses other parameters under a key it holds. With Stripe
-            // the same call is:
+            // The body is handed the step. Its key is the same on every pass until the job resets its state, so the run
+            // after a crash sends the key the first run sent, and the provider answers with the charge it kept. Every
+            // parameter comes from the job's input, because a provider refuses other parameters under a key it holds.
+            // With Stripe the same call is:
             // `await new PaymentIntentService().CreateAsync(options, new RequestOptions { IdempotencyKey = step.IdempotencyKey }, ct)`.
             var charge = await ctx.RunStepAsync("charge-card", async step =>
             {
@@ -153,8 +153,8 @@ namespace Acta.Learn.StepIdempotencyKey
         // learn: 3. Charge each period in a job of its own
         // A per-occurrence schedule makes every firing a new job, and the step of a new job has a new key, so each month
         // is charged once, and a retry inside a month charges nothing more.
-        [Job("charge-monthly-fee", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
-        [Schedule("monthly", Cron.Monthly)]
+        [Job("charge-monthly-fee", ScheduledDelivery = ScheduledDelivery.PerOccurrence)]
+        [Schedule("monthly", "0 0 1 * *")]
         public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
             ctx.RunStepAsync("charge-fee", step =>
                 payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct)

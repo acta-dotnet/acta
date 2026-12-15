@@ -60,6 +60,7 @@
     "cron": "101",
     "pause a schedule": "105",
     "missed runs": "106",
+    "edit a calendar in the dashboard": "112",
     "holidays": [
       "114",
       "112"
@@ -78,8 +79,7 @@
     ],
     "charge a card once": [
       "225",
-      "220",
-      "224"
+      "220"
     ],
     "progress": "208",
     "sleep for three days": "205",
@@ -94,7 +94,6 @@
       "705"
     ],
     "orleans": "707",
-    "redis": "903",
     "native aot": "901",
     "ef core": "030",
     "transaction": "029",
@@ -211,7 +210,9 @@
     "block new jobs": "419",
     "job history": "404",
     "expire a schedule": "118",
-    "qa": "117"
+    "qa": "117",
+    "survive a crash": "triple-double",
+    "build an ai agent": "ai-agent"
   },
   "nothing": [
     "hangfire",

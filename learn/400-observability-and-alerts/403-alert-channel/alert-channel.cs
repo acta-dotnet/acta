@@ -18,7 +18,7 @@ builder.Services.AddSingleton<IAlertTransport, PagerTransport>();
 
 // learn: end
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<AlertChannelJobs>(w =>
@@ -78,7 +78,7 @@ namespace Acta.Learn.AlertChannel
                 await ctx.AlertAsync(
                     title: $"Low disk space on {input.Server}",
                     message: $"Only {input.FreePercent}% free on {input.Server}.",
-                    severityCode: AlertSeverityCode.Error,
+                    severityCode: AlertSeverity.Error,
                     channelName: "on-call"
                 );
                 // learn: end

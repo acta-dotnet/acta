@@ -21,7 +21,7 @@ static async Task<string> SchedulesInAsync(string environment)
     builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
     var file = Path.Combine(Path.GetTempPath(), $"acta-schedule-per-environment-{environment}.db");
-    builder.Services.UseActa(j =>
+    builder.Services.AddActa(j =>
     {
         j.UseSqlite($"Data Source={file}", db => db.MigrateOnStartup = true);
         // learn: 2. Tell Acta which environment this is

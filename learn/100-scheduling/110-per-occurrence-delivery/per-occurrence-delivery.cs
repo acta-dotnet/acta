@@ -15,7 +15,7 @@ const string jobNamespace = "per-occurrence";
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<PerOccurrenceJobs>();
@@ -122,11 +122,11 @@ namespace Acta.Learn.PerOccurrenceDelivery
         // many run at once; a job of your own does the occurrence's work there.
         [Job(
             "import-files",
-            ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence,
-            EventRecording = EventRecordingCode.Audit,
+            ScheduledDelivery = ScheduledDelivery.PerOccurrence,
+            EventRecording = EventRecording.Audit,
             JobRetention = "1d"
         )]
-        [Schedule("every-second", "PT1S", MaxOutstanding = 2, FullBehavior = ScheduleFullBehaviorCode.Skip)]
+        [Schedule("every-second", "PT1S", MaxOutstanding = 2, FullBehavior = ScheduleFullBehavior.Skip)]
         // learn: end
         public async Task Import(JobContext ctx, CancellationToken ct)
         {

@@ -12,7 +12,7 @@ var builder = Host.CreateApplicationBuilder(args);
 
 var ledger = new FakeLedger();
 builder.Services.AddSingleton(ledger);
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<BackfillPastPeriodsJobs>();
@@ -55,7 +55,7 @@ var first = await BackfillAsync($"{store}-monday");
 var second = await BackfillAsync($"{store}-tuesday");
 foreach (var job in first)
 {
-    await job.WaitAsync();
+    (await job.WaitAsync()).ThrowIfFailed();
 }
 
 Console.WriteLine($"First request made {first.Count(job => job.Action == EnqueueJobAction.Inserted)} jobs");

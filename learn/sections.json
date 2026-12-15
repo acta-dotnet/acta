@@ -1,4 +1,8 @@
 {
+  "tutorials": {
+    "triple-double": "demo crash kill worker power cord",
+    "ai-agent": "ai agent llm model chat tool call refund twice approval human microsoft extensions ichatclient"
+  },
   "sections": [
     {
       "key": "first-steps",
@@ -19,7 +23,7 @@
     {
       "key": "start",
       "title": "Start jobs",
-      "blurb": "Every way to start work and wait for its outcome: now, later, once only, in a transaction, by name, or many at a time.",
+      "blurb": "Every way to start work: now, later, only once, by name, many at a time, or in one transaction with your data, EF Core included. Then wait for the outcome.",
       "howTos": [
         "023-job-call",
         "020-raw-enqueue",
@@ -52,7 +56,7 @@
     {
       "key": "schedule",
       "title": "Run work on a schedule",
-      "blurb": "Recurring work as one permanent job: by cron, by interval, in a time zone, or from a calendar.",
+      "blurb": "Recurring work by cron, by interval or from a calendar, in your time zone. Decide what happens to missed runs, holidays and past periods.",
       "howTos": [
         "101-recurring-job",
         "104-timezone-schedule",
@@ -93,7 +97,6 @@
         "216-variable-lifecycle",
         "210-step-retry",
         "220-at-most-once-step",
-        "224-check-step",
         "225-step-idempotency-key",
         "201-durable-checkout",
         "208-progress"
@@ -145,7 +148,7 @@
     {
       "key": "limits",
       "title": "Control order and load",
-      "blurb": "Keep jobs that touch the same thing from running over each other.",
+      "blurb": "Run one job at a time, cap how many run at once and how often they start, stay under a partner's quota, or keep each customer's commands in order.",
       "howTos": [
         "207-run-with-lock",
         "209-concurrency-key",
@@ -157,7 +160,7 @@
     {
       "key": "operate",
       "title": "Watch and control running work",
-      "blurb": "Read what happened, find jobs, and cancel, pause, resume, or restart them.",
+      "blurb": "Read what happened in the dashboard, from the command line or over HTTP, and cancel, pause, resume, or restart a job. Sign-in, permissions and metrics are here too.",
       "howTos": [
         "021-jobs-cli",
         "022-dashboard",
@@ -209,7 +212,7 @@
     {
       "key": "deploy",
       "title": "Deploy and scale",
-      "blurb": "Split the API from the worker, add workers, and tune them.",
+      "blurb": "Set up PostgreSQL or SQL Server, create the tables from a deploy step, split the API from the worker, and add workers. Several databases, Orleans and Native AOT are here too.",
       "howTos": [
         "712-server-database",
         "713-migrate-on-deploy",
@@ -225,7 +228,6 @@
         "711-dashboard-without-database",
         "502-job-versions",
         "901-native-aot-json",
-        "903-redis-wakeup",
         "904-worker-tuning"
       ],
       "more": { "href": "/fleet", "text": "See workers share work and recover it in the interactive explainer" }
@@ -254,7 +256,6 @@
       "pick": [
         { "howTo": "202-durable-step", "when": "work that finished must not repeat on a retry" },
         { "howTo": "225-step-idempotency-key", "when": "a side effect sent to a provider that deduplicates by an idempotency key" },
-        { "howTo": "224-check-step", "when": "a side effect the provider can look up, so the run after a crash asks before repeating it" },
         { "howTo": "220-at-most-once-step", "when": "a side effect where a second attempt is worse than not knowing, such as capturing a payment" },
         { "howTo": "010-idempotency-key", "when": "a repeated request must not create a second job" }
       ]
@@ -270,7 +271,7 @@
     {
       "ask": "Work repeats on a schedule",
       "pick": [
-        { "howTo": "101-recurring-job", "when": "one job the schedule fires again and again" },
+        { "howTo": "101-recurring-job", "when": "a job that fires automatically on a cron cadence" },
         { "howTo": "104-timezone-schedule", "when": "the same local hour every day, in a time zone" },
         { "howTo": "110-per-occurrence-delivery", "when": "every occurrence a job of its own, with its own retries and result" },
         { "howTo": "109-continuous-synchronization", "when": "one job that keeps its place between firings" }
@@ -348,7 +349,6 @@
     "216-variable-lifecycle": "variable exists delete remove default fallback raw payload",
     "217-absolute-time-controls": "datetime at a time run at absolute instant date",
     "220-at-most-once-step": "exactly once at most once payment charge card twice double side effect duplicate",
-    "224-check-step": "check reconcile idempotent duplicate charge twice crash side effect lookup provider exactly once",
     "225-step-idempotency-key": "charge card once stripe payment idempotency key idempotent twice duplicate provider request options unique column",
     "301-fail-job": "permanent fail no retry reject poison invalid unrecoverable disable",
     "304-execution-timeout": "timeout too slow hang stuck time limit execution timeout",
@@ -380,7 +380,6 @@
     "802-testing-durable-jobs": "test signal approval deterministic waiting job",
     "805-tests-in-one-schema": "shared schema one database parallel test classes isolation namespace per test migrate once fixture",
     "901-native-aot-json": "aot native trimming source generated json",
-    "903-redis-wakeup": "redis pub sub wake latency",
     "904-worker-tuning": "concurrency threads executors poll interval tuning performance",
     "001-hello-acta": "hello world getting started begin setup first job quickstart",
     "003-job-result": "return value output answer await",
@@ -395,7 +394,7 @@
     "020-raw-enqueue": "raw name string namespace producer",
     "021-jobs-cli": "cli terminal command line explain events status debug",
     "022-dashboard": "dashboard ui screen browser mapacta",
-    "024-aspnet-enqueue-api": "http api endpoint post 202 poll rest web asp aspnet minimal",
+    "024-aspnet-enqueue-api": "http api endpoint post 202 poll rest web asp aspnet core minimal",
     "025-large-payload-reference": "blob file upload big payload s3 storage",
     "028-one-job-per-period": "once per hour per day bucket period hourly daily throttle",
     "029-enqueue-in-transaction": "transaction transactional atomic commit rollback same transaction order row record database consistent checkout",
@@ -454,6 +453,7 @@
   "redirects": {
     "009-typed-enqueue": "001-hello-acta",
     "028-deduplication-time-buckets": "028-one-job-per-period",
+    "224-check-step": "225-step-idempotency-key",
     "701-enqueue-only-reference": "701-enqueue-only"
   }
 }

@@ -11,7 +11,7 @@ using Microsoft.Extensions.Hosting;
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<MultipleSchedulesJobs>();
@@ -68,7 +68,7 @@ namespace Acta.Learn.MultipleSchedules
 {
     public sealed class ReportJob
     {
-        [Job("report", EventRecording = EventRecordingCode.Audit)]
+        [Job("report", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
         // learn: 1. Put several schedules on the one job
         // Several [Schedule]s share one permanent job; schedules due at the same instant coalesce
         // into ONE execution, and ctx.TriggeringSchedules reports which fired.

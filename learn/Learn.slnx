@@ -72,7 +72,6 @@
     <Project Path="200-durable-execution/221-pending-signup/221-pending-signup.csproj" />
     <Project Path="200-durable-execution/222-find-child-job/222-find-child-job.csproj" />
     <Project Path="200-durable-execution/223-lane-per-customer/223-lane-per-customer.csproj" />
-    <Project Path="200-durable-execution/224-check-step/224-check-step.csproj" />
     <Project Path="200-durable-execution/225-step-idempotency-key/225-step-idempotency-key.csproj" />
     <Project Path="200-durable-execution/226-partner-api-quota/226-partner-api-quota.csproj" />
   </Folder>
@@ -147,8 +146,11 @@
   </Folder>
   <Folder Name="/900-runtime-and-tuning/">
     <Project Path="900-runtime-and-tuning/901-native-aot-json/901-native-aot-json.csproj" />
-    <Project Path="900-runtime-and-tuning/903-redis-wakeup/903-redis-wakeup.csproj" />
     <Project Path="900-runtime-and-tuning/904-worker-tuning/904-worker-tuning.csproj" />
+  </Folder>
+  <Folder Name="/tutorials/">
+    <Project Path="tutorials/ai-agent/ai-agent.csproj" />
+    <Project Path="tutorials/triple-double/triple-double.csproj" />
   </Folder>
   <Folder Name="/support/">
     <Project Path="../support/Acta.LocalHost/Acta.LocalHost.csproj" />

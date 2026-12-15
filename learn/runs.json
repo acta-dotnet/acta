@@ -35,11 +35,11 @@
     "Next day: Inserted"
   ],
   "029-enqueue-in-transaction": [
-    "[kept] order fulfilled",
+    "[kept] order shipped",
     "committed:   order row yes, job succeeded",
     "rolled back: order row no, job none"
   ],
-  "030-enqueue-with-ef-core": ["saved order #", "fulfilled order #", "duplicate refused: its job written no", "the order's job: succeeded"],
+  "030-enqueue-with-ef-core": ["saved gelato batch #", "blast-froze gelato batch #", "duplicate lot refused: its job written no", "the batch's job: succeeded"],
   "031-start-work-at-startup": ["Imported the catalogue", "This start asked for the import: Deduplicated"],
   "101-recurring-job": ["[every-15-seconds] purged"],
   "102-interval-schedule": [" heartbeat"],
@@ -165,13 +165,6 @@
     "invoice 7: Failed. the customer's address bounced"
   ],
   "223-lane-per-customer": ["customer a applied: 1, 2, 3", "customer b applied: 1, 2, 3", "customers side by side: yes"],
-  "224-check-step": [
-    "[first run] CARD CHARGED. The process dies before Acta can record the step",
-    "charges at the bank before recovery: 1",
-    "the same job, taken back: the bank was asked 1 time and charged 0 times by this run",
-    "charges at the bank after recovery: 1",
-    "status=Succeeded"
-  ],
   "225-step-idempotency-key": [
     "[first run] the provider took the charge; the process dies before Acta records the step",
     "[provider] a repeat of key",
@@ -318,7 +311,7 @@
   "708-external-outbox": [
     "-kept, committed",
     "-dropped, rolled back",
-    "[worker] fulfilled order-",
+    "[worker] shipped order-",
     "committed:   job succeeded",
     "rolled back: job none"
   ],
@@ -346,8 +339,42 @@
   "713-migrate-on-deploy": ["applied ", "added    send-receipt", "jobs migrate exited with 0", "send-receipt is Succeeded."],
   "714-job-retention": ["Kept when nothing is set: 90 days","send-newsletter is kept 30 days, the app's setting","charge-card is kept 365 days, its own"],
   "901-native-aot-json": ["Processed order ORD-001 x3", "Status: Succeeded"],
-  "903-redis-wakeup": {
-    "skip": "Needs a Redis server and a second process that enqueues while this one waits; RedisWakeupTests and Verify's throughput-redis rate ladder prove the same behaviour."
-  },
-  "904-worker-tuning": ["Peak observed concurrency: 3 (cap=3).", "Concurrency cap respected: True"]
+  "904-worker-tuning": ["Peak observed concurrency: 3 (cap=3).", "Concurrency cap respected: True"],
+  "ai-agent": [
+    "Kill 1: the worker dies after the first model response is recorded",
+    "[worker 1] model call 1 -> asks for look_up_order",
+    "[worker 1] model-1 is recorded and no tool has run yet; pulling the power cord now...",
+    "[worker 1] gone. Starting worker 2 on the same database...",
+    "[worker 2] look_up_order -> Order 1042: one espresso machine, 189.00 EUR, parcel ZX-77.",
+    "[worker 2] model call 2 -> asks for ask_carrier",
+    "[worker 2] ask_carrier -> Parcel ZX-77: lost in transit, no delivery.",
+    "[worker 2] model call 3 -> asks for refund",
+    "Kill 2: the worker dies while the job waits for a person",
+    "[desk] Suspended, waiting for signal \"approve-3-1\".",
+    "[desk] worker 2 is killed. No worker is running, and the job still waits.",
+    "[desk] a person approves: signal approve-3-1 is Applied, and the job is Ready",
+    "Kill 3: the worker dies after the refund went out, before its step is recorded",
+    "[worker 3] refund -> 189.00 EUR goes back to the card for order 1042",
+    "[worker 3] the refund went out and its step is not recorded yet; pulling the power cord now...",
+    "[worker 3] gone. Starting worker 4 on the same database...",
+    "[worker 4] refund -> the provider has seen this key and moves no money",
+    "[worker 4] model call 4 -> writes the reply",
+    "reply: Your espresso machine was lost in transit. We have refunded 189.00 EUR to your card.",
+    "model calls paid for: 4; refunds: 1",
+    "database: acta-tutorial/ticket-"
+  ],
+  "triple-double": [
+    "Game 1: the worker dies after the push is recorded",
+    "[worker 1] cut-highlight -> rendered https://clips.example/game-",
+    "[worker 1] push-fans -> buzzed a million phones: \"#77 did it again\" (https://clips.example/game-",
+    "[worker 1] cut-highlight and push-fans are recorded; pulling the power cord now...",
+    "[worker 1] gone. Starting worker 2 on the same database...",
+    "[worker 2] update-record-book -> logged #77: 34p / 12r / 11a",
+    "job: Succeeded; pushes sent: 1",
+    "database: acta-tutorial/game-",
+    "Game 2: the worker dies after the push went out, before it is recorded",
+    "[worker 1] the push went out and its step is not recorded yet; pulling the power cord now...",
+    "[worker 2] push-fans -> the gateway has seen this key and sends nothing",
+    "The worker didn't make it. The party did."
+  ]
 }

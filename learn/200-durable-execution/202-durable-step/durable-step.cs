@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<DurableStepJobs>();
@@ -27,7 +27,7 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 var enqueued = await jobs.EnqueueAsync(new FreezeBox("box-1"));
 
-await enqueued.WaitAsync();
+(await enqueued.WaitAsync()).ThrowIfFailed();
 
 await lab.ShowAllAsync(
     "Explore the complete replayed job record",

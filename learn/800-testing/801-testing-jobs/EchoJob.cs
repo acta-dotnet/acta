@@ -4,7 +4,7 @@ public sealed record Echo(string Message);
 
 public sealed record EchoResult(string Message);
 
-// "boom" always throws: retry path is Rearmed, Rearmed, then Failed once MaxAttempts spends. 0s
+// "boom" always throws: retry path is Retrying, Retrying, then Failed once MaxAttempts spends. 0s
 // backoff keeps each retry due now, so one attempt == one RunOnceAsync tick.
 public static class EchoJob
 {

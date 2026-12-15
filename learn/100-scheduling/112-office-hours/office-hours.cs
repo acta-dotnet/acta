@@ -1,6 +1,6 @@
 // How to keep a schedule inside office hours
-// An availability calendar is the open time a schedule may fire in: windows by weekday, with a date closed or given
-// other hours. A schedule names it, and an occurrence outside every window is left out, never moved.
+// An availability calendar sets the hours when a schedule can run. You can edit weekday hours and holiday
+// closures in the dashboard without redeploying your app.
 using System.Globalization;
 using Acta;
 using Acta.Learn.OfficeHours;
@@ -20,17 +20,16 @@ string Local(DateTime utc, string format) =>
 long current;
 {
     var seed = Host.CreateApplicationBuilder(args);
-    seed.Services.UseActa(j => j.UseLocalDatabase(seed.Configuration));
+    seed.Services.AddActa(j => j.UseLocalDatabase(seed.Configuration));
     using var seedHost = seed.Build();
     await seedHost.StartAsync();
 
     var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
 
     // learn: 2. Preview the draft, then publish it
-    // The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read
-    // before a schedule follows them. This one starts on the Friday before a public holiday. The windows come back
-    // in UTC, and `Local` writes each instant in Ljubljana time, in the format given.
-    var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OfficeHours);
+    // This example publishes the first version in C#. The preview starts on the Friday before a public holiday.
+    // It returns the next open windows in UTC, and `Local` displays them in Ljubljana time.
+    var draft = await calendars.SaveDraftAsync(officeHours, CalendarRole.Availability, Definitions.OfficeHours);
     var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);
     var preview = (await calendars.PreviewAsync(officeHours, draft.Version!.Value, friday, count: 5, timeZoneId: "Europe/Ljubljana"))!;
     foreach (var window in preview.Windows)
@@ -48,7 +47,7 @@ long current;
 // Phase 2: the start deploys sync-crm, whose schedule names office-hours. The deploy checks that the family has a
 // published version.
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<CrmJobs>();
@@ -73,9 +72,10 @@ namespace Acta.Learn.OfficeHours
     public static class Definitions
     {
         // learn: 1. Write the hours as a calendar definition
-        // A `weekly-availability` definition opens windows by weekday. `dateOverrides` replaces one date's windows:
-        // the Friday before the holiday closes at noon, and `[]` closes the holiday itself. `"timeZone": "schedule"`
-        // reads the hours in the zone of the schedule that names the calendar.
+        // A `weekly-availability` calendar sets hours by weekday. With `"timeZone": "schedule"`, each schedule
+        // reads them in its own time zone. Here `dateOverrides` closes the Friday before the holiday at noon,
+        // and `[]` closes the holiday itself. [See the dashboard's Week editor](/assets/learn-office-hours.webp)
+        // with Friday's usual closing time changed to 16:00.
         public const string OfficeHours = """
             {
               "kind": "weekly-availability",
@@ -93,8 +93,9 @@ namespace Acta.Learn.OfficeHours
     {
         [Job("sync-crm")]
         // learn: 3. Name the calendar on the schedule
-        // `Availability` names the calendar, and `TimeZoneId` is the zone its hours are read in. A tick outside the
-        // windows is left out; the next one inside them fires.
+        // `Availability` names the calendar. Acta reads its hours in `TimeZoneId` and skips ticks outside them.
+        // Schedules keep using the current hours while you edit a draft. When you publish it, Acta recalculates
+        // the next firing for each schedule that uses the calendar.
         [Schedule("quarter-hourly", "*/15 * * * *", Availability = "office-hours", TimeZoneId = "Europe/Ljubljana")]
         // learn: end
         public Task Handle(CancellationToken ct)

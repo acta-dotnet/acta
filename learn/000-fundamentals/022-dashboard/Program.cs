@@ -10,7 +10,7 @@ using Acta.Learn.DashboardSample;
 var builder = WebApplication.CreateBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<DashboardSampleJobs>();
@@ -139,7 +139,7 @@ namespace Acta.Learn.DashboardSample
         [Job("build-preview")]
         public static async Task Handle(BuildPreview input, JobContext ctx)
         {
-            await ctx.CallChildAsync("thumbnail", new RenderThumbnail(input.CatalogId));
+            (await ctx.CallChildAsync("thumbnail", new RenderThumbnail(input.CatalogId))).ThrowIfFailed();
         }
 
         [Job("render-thumbnail")]
@@ -152,8 +152,8 @@ namespace Acta.Learn.DashboardSample
 
     public sealed class HeartbeatJob
     {
-        [Job("heartbeat", EventRecording = EventRecordingCode.Audit)]
-        [Schedule("every-15-seconds", Cron.Every15Seconds)]
+        [Job("heartbeat", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Audit)]
+        [Schedule("every-15-seconds", "*/15 * * * * *")]
         public Task Handle(HeartbeatTick input) => Task.Delay(50);
     }
 }

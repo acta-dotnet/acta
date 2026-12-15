@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<DeadlineStrictJobs>();
@@ -31,7 +31,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 var handle = await jobs.ScheduleAsync(new GenerateReport("q3"), TimeSpan.FromSeconds(4));
 Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss}] enqueued; 2s deadline, but the first execution is held 4s.");
 
-await handle.WaitAsync();
+_ = await handle.WaitAsync();
 var snapshot = await jobs.GetAsync(handle);
 
 // Cancelled (the finishing event reason is JobDeadlineExceeded). FailureCount stays 0: a deadline

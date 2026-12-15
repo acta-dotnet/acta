@@ -1,5 +1,5 @@
 // How to run Acta on PostgreSQL or SQL Server
-// One line of `UseActa` says which database holds the jobs. The handler, the enqueue and the worker are the same
+// One line of `AddActa` says which database holds the jobs. The handler, the enqueue and the worker are the same
 // lines on PostgreSQL, SQL Server and SQLite.
 using Acta;
 using Acta.Learn.ServerDatabase;
@@ -24,7 +24,7 @@ var database = (builder.Configuration["Database"] ?? "sqlite").ToLowerInvariant(
 var acta = builder.Configuration.GetConnectionString("acta");
 var file = Path.Combine(Path.GetTempPath(), "acta-server-database.db");
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     switch (database)
     {

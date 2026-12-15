@@ -236,10 +236,10 @@ versioned processes or cross-system orchestration is itself the product.
 - [The Engineering Labs](https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md)
 - [`Checkout.cs`](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/201-durable-checkout/Checkout.cs)
 - [`JobContext.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Handlers/JobContext.cs)
-- [`JobEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/JobEntity.cs)
-- [`JobStateEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/JobStateEntity.cs)
-- [`CheckpointEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/CheckpointEntity.cs)
-- [`StepEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/StepEntity.cs)
+- [`JobEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta.SchemaModel/Entities/JobEntity.cs)
+- [`JobStateEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta.SchemaModel/Entities/JobStateEntity.cs)
+- [`CheckpointEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta.SchemaModel/Entities/CheckpointEntity.cs)
+- [`StepEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta.SchemaModel/Entities/StepEntity.cs)
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/201-durable-checkout)
 

@@ -13,7 +13,7 @@ using Microsoft.Extensions.Hosting;
 
 // Worker host: owns the namespace - declares its jobs, runs the claim loop, executes them.
 var workerBuilder = Host.CreateApplicationBuilder(args);
-workerBuilder.Services.UseActa(j =>
+workerBuilder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(workerBuilder.Configuration);
     // learn: 3. Run the jobs in the worker process
@@ -30,7 +30,7 @@ Console.WriteLine("Worker host started: owns the namespace, runs the claim loop.
 // real frontend references only the shared manifest and contracts. Any process that can reach the same database can
 // enqueue.
 var frontendBuilder = Host.CreateApplicationBuilder(args);
-frontendBuilder.Services.UseActa(j =>
+frontendBuilder.Services.AddActa(j =>
 {
     // learn: 1. Register Acta, and no worker, in the process that only enqueues
     // Nothing about the jobs is registered: with no `AddWorker` the process starts no claim loop and never runs a
@@ -55,7 +55,7 @@ Console.WriteLine($"Frontend enqueued job {handle.JobRef} (action={handle.Action
 
 // WaitAsync returns as soon as the worker finishes the job; the frontend reads the same database.
 Console.WriteLine("Waiting for worker to drain...");
-await handle.WaitAsync();
+(await handle.WaitAsync()).ThrowIfFailed();
 
 var snapshot = await frontendJobs.GetAsync(handle);
 Console.WriteLine($"Job status after worker drain: {snapshot!.Status}");

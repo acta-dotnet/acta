@@ -1,5 +1,5 @@
 // How to save a record and start its job in one transaction
-// `EnqueueAsync` takes your open transaction, so the order row and the job that fulfils it commit together, or
+// `EnqueueAsync` takes your open transaction, so the order row and the job that ships it commit together, or
 // neither exists.
 using Acta;
 using Acta.Learn.EnqueueInTransaction;
@@ -18,7 +18,7 @@ if (!LocalDatabase.IsSqlite(provider))
     return;
 }
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<EnqueueInTransactionJobs>();
@@ -48,7 +48,7 @@ EnqueueJobResponse committed;
 await using (var transaction = connection.BeginTransaction())
 {
     await ExecuteAsync(transaction, "INSERT INTO shop_orders (order_id) VALUES (@id)", kept);
-    committed = await jobs.EnqueueAsync(transaction, new FulfilOrder(kept));
+    committed = await jobs.EnqueueAsync(transaction, new ShipOrder(kept));
     await transaction.CommitAsync();
 }
 
@@ -60,13 +60,13 @@ EnqueueJobResponse rolledBack;
 await using (var transaction = connection.BeginTransaction())
 {
     await ExecuteAsync(transaction, "INSERT INTO shop_orders (order_id) VALUES (@id)", dropped);
-    rolledBack = await jobs.EnqueueAsync(transaction, new FulfilOrder(dropped));
+    rolledBack = await jobs.EnqueueAsync(transaction, new ShipOrder(dropped));
     await transaction.RollbackAsync();
 }
 
 // learn: end
 
-await jobs.WaitAsync(committed.JobRef);
+(await jobs.WaitAsync(committed.JobRef)).ThrowIfFailed();
 Console.WriteLine($"committed:   order row {await OrderExistsAsync(kept)}, job {await JobAsync(committed.JobRef)}");
 Console.WriteLine($"rolled back: order row {await OrderExistsAsync(dropped)}, job {await JobAsync(rolledBack.JobRef)}");
 
@@ -96,11 +96,11 @@ async Task ExecuteAsync(SqliteTransaction? transaction, string sql, string? orde
 
 namespace Acta.Learn.EnqueueInTransaction
 {
-    public sealed record FulfilOrder(string OrderId);
+    public sealed record ShipOrder(string OrderId);
 
-    public static class FulfilOrderJob
+    public static class ShipOrderJob
     {
-        [Job("fulfil-order")]
-        public static void Handle(FulfilOrder order) => Console.WriteLine($"[{order.OrderId[^4..]}] order fulfilled");
+        [Job("ship-order")]
+        public static void Handle(ShipOrder order) => Console.WriteLine($"[{order.OrderId[^4..]}] order shipped");
     }
 }

@@ -1,6 +1,6 @@
 // How to run a dashboard with no database of its own
 // A host with no database of its own serves the dashboard and the HTTP API over databases other applications own: its
-// `UseActa` holds an `AddLedger` line with `UseApi` for each, and no provider. Acta calls such a host a hub. It runs no
+// `AddActa` holds an `AddLedger` line with `UseApi` for each, and no provider. Acta calls such a host a hub. It runs no
 // worker and deploys nothing, and every request names the database it is about.
 using System.Text.Json.Nodes;
 using Acta;
@@ -18,7 +18,7 @@ var shipping = await StartApplicationAsync("shipping");
 
 // Billing's own code enqueues a notification, and billing's worker sends it.
 var notification = await billing.Services.GetRequiredService<IJobs>().EnqueueAsync(new NotifyCustomer("INV-1001"));
-await notification.WaitAsync();
+(await notification.WaitAsync()).ThrowIfFailed();
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -30,7 +30,7 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 // service's own address, such as `https://billing.internal/acta/api`. With no `UseSqlite`, `UsePostgres` or
 // `UseSqlServer` the host has no database of its own: it connects to none when it starts, and runs no worker, migration
 // or deploy.
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.AddLedger("billing", l => l.UseApi($"{billing.Urls.First()}/acta/api"));
     j.AddLedger("shipping", l => l.UseApi($"{shipping.Urls.First()}/acta/api"));
@@ -87,7 +87,7 @@ async Task<WebApplication> StartApplicationAsync(string name)
     var appBuilder = WebApplication.CreateBuilder(args);
     appBuilder.WebHost.UseUrls("http://127.0.0.1:0");
     appBuilder.Logging.SetMinimumLevel(LogLevel.Warning);
-    appBuilder.Services.UseActa(j =>
+    appBuilder.Services.AddActa(j =>
     {
         // learn: 1. Give each application's database a name
         // The hub asks for a database by its name. Acta calls a named database a ledger, and `LedgerName` gives the name.

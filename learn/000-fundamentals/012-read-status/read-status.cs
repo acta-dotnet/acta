@@ -9,7 +9,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<ReadStatusJobs>();
@@ -21,7 +21,7 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 var handle = await jobs.EnqueueAsync(new SendWelcomeEmail("sam@example.com", "Sam"));
-await handle.WaitAsync();
+(await handle.WaitAsync()).ThrowIfFailed();
 
 // learn: Read the job with GetAsync
 // `GetAsync` returns a snapshot of the job's current state, or null when there is no such job. The handle that

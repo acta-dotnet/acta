@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<FindChildJobJobs>();
@@ -26,7 +26,7 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 var parent = await jobs.EnqueueAsync(new SendInvoices([5, 6, 7]));
-await parent.WaitAsync();
+(await parent.WaitAsync()).ThrowIfFailed();
 
 // learn: 2. List the parent's children
 // `Parent` restricts the job list to the children of one job. Each child shows the name it was started under.

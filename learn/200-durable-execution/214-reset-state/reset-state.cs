@@ -9,7 +9,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<ResetStateJobs>();
@@ -24,9 +24,9 @@ namespace Acta.Learn.ResetState
 
     public sealed class MetricsMonitor
     {
-        // Each fire re-runs the same durable job, so variables persist across fires unless the handler
+        // Each fire re-runs the same permanent durable job, so variables persist across fires unless the handler
         // clears its durable state as the final act of the cycle.
-        [Job("collect-metrics", EventRecording = EventRecordingCode.Failures)]
+        [Job("collect-metrics", ScheduledDelivery = ScheduledDelivery.Permanent, EventRecording = EventRecording.Failures)]
         [Schedule("every-5-seconds", "PT5S")]
         public async Task Handle(CollectMetrics input, JobContext ctx, CancellationToken ct)
         {

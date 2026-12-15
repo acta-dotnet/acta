@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<DeadlineAdvisoryJobs>();
@@ -44,7 +44,7 @@ namespace Acta.Learn.DeadlineAdvisory
         // overdue job. The handler reads ctx.IsOverdue (and ctx.TimeUntilDeadline) and degrades on its
         // own; here it emits a quick summary instead of the expensive full report when it is late. To show an
         // overdue job the program holds the first execution past the deadline, as 307 does.
-        [Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehaviorCode.Advisory)]
+        [Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehavior.Advisory)]
         // learn: end
         public static async Task Handle(GenerateReport input, JobContext ctx, CancellationToken ct)
         {

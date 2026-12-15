@@ -95,7 +95,7 @@ async Task<WebApplication> StartAsync(string ledger, Action<IActaBuilder>? confi
     // Suppress framework noise so the program's output stays readable.
     builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
-    builder.Services.UseActa(j =>
+    builder.Services.AddActa(j =>
     {
         // learn: 1. Give each host its own database, and name it
         // `LedgerName` names the database at the host's first start, which logs a warning that says so. The name is

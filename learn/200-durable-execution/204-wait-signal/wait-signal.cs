@@ -26,7 +26,7 @@ var hostArgs = args.Where((_, index) => index != commandIndex && index != jobRef
 var builder = Host.CreateApplicationBuilder(hostArgs);
 var lab = new LearnLab(builder.Configuration, args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     if (command != "inspect")
@@ -52,7 +52,7 @@ if (command == "raise")
 {
     var waiting = await RequireJobAsync(jobs, args[jobRefIndex]);
     await ShowSignalStateAsync(lab, waiting.JobId);
-    if (waiting.Status != JobStatusCode.Suspended)
+    if (waiting.Status != JobStatus.Suspended)
     {
         throw new InvalidOperationException($"Job {waiting.JobRef} is {waiting.Status}, not suspended on the approval signal.");
     }
@@ -70,7 +70,7 @@ var job = await jobs.EnqueueAsync(new ApproveExpense("exp-1", 4_200m));
 var suspended = await WaitForAsync(
     jobs,
     job.JobRef,
-    static snapshot => snapshot.Status == JobStatusCode.Suspended,
+    static snapshot => snapshot.Status == JobStatus.Suspended,
     "job to suspend on approval"
 );
 await ShowSignalStateAsync(lab, suspended.JobId);
@@ -143,7 +143,7 @@ static async Task<GetJobResponse> WaitForAsync(IJobs jobs, JobRef job, Func<GetJ
 
 static void EnsureDone(GetJobResponse snapshot)
 {
-    if (snapshot.Status != JobStatusCode.Succeeded)
+    if (snapshot.Status != JobStatus.Succeeded)
     {
         throw new InvalidOperationException($"Job {snapshot.JobRef} ended {snapshot.Status}; inspect its events for the reason.");
     }

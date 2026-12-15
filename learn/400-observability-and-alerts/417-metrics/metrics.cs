@@ -71,7 +71,7 @@ static string? Tag(ReadOnlySpan<KeyValuePair<string, object?>> tags, string name
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<MetricsJobs>();
@@ -88,7 +88,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 // Four images; the third fails on its first execution and succeeds on its second.
 foreach (var image in new[] { "a.png", "b.png", "broken-once.png", "d.png" })
 {
-    await jobs.CallAsync(new ResizeImage(image));
+    (await jobs.CallAsync(new ResizeImage(image))).ThrowIfFailed();
 }
 
 await host.StopAsync();

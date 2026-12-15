@@ -104,10 +104,10 @@ versioned processes or cross-system orchestration is itself the product.
 - [The Engineering Labs](../../../docs/engineering-labs.md)
 - [`Checkout.cs`](./Checkout.cs)
 - [`JobContext.cs`](../../../src/Acta/Handlers/JobContext.cs)
-- [`JobEntity.cs`](../../../src/Acta/Domain/Entities/JobEntity.cs)
-- [`JobStateEntity.cs`](../../../src/Acta/Domain/Entities/JobStateEntity.cs)
-- [`CheckpointEntity.cs`](../../../src/Acta/Domain/Entities/CheckpointEntity.cs)
-- [`StepEntity.cs`](../../../src/Acta/Domain/Entities/StepEntity.cs)
+- [`JobEntity.cs`](../../../src/Acta.SchemaModel/Entities/JobEntity.cs)
+- [`JobStateEntity.cs`](../../../src/Acta.SchemaModel/Entities/JobStateEntity.cs)
+- [`CheckpointEntity.cs`](../../../src/Acta.SchemaModel/Entities/CheckpointEntity.cs)
+- [`StepEntity.cs`](../../../src/Acta.SchemaModel/Entities/StepEntity.cs)
 
 ## Remember
 

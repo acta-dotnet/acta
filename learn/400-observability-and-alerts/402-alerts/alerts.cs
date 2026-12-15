@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<AlertsJobs>();
@@ -23,7 +23,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 
 // Handler raises an operator alert; read it back through the read-only operator query surface.
 var backup = await jobs.EnqueueAsync(new VerifyBackup("photos", Healthy: false));
-await backup.WaitAsync();
+(await backup.WaitAsync()).ThrowIfFailed();
 
 // learn: 2. Read the alerts back
 // An alert is a row: the list answers its severity, its channel, and whether it was delivered.
@@ -56,7 +56,7 @@ namespace Acta.Learn.Alerts
                 await ctx.AlertAsync(
                     title: $"Backup verification failed: {input.FolderName}",
                     message: $"The nightly backup of '{input.FolderName}' is missing or corrupt.",
-                    severityCode: AlertSeverityCode.Error,
+                    severityCode: AlertSeverity.Error,
                     deduplicationKey: $"backup-failed:{input.FolderName}"
                 );
                 // learn: end

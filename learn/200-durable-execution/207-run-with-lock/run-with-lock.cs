@@ -9,7 +9,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<RunWithLockJobs>();
@@ -23,8 +23,8 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 // Both jobs share a lock key, so they take turns.
 var first = await jobs.EnqueueAsync(new UpdateInventory("sku-A"));
 var second = await jobs.EnqueueAsync(new UpdateInventory("sku-B"));
-await first.WaitAsync();
-await second.WaitAsync();
+(await first.WaitAsync()).ThrowIfFailed();
+(await second.WaitAsync()).ThrowIfFailed();
 Console.WriteLine($"Both jobs finished. Most jobs inside the lock at once: {UpdateInventoryJob.MostInside}");
 
 await host.StopAsync();

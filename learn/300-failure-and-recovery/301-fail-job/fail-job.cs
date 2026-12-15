@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<FailJobJobs>();
@@ -25,7 +25,7 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 var handle = await jobs.EnqueueAsync(new ProcessUpload("photo.jpg", Corrupt: true));
-await handle.WaitAsync();
+_ = await handle.WaitAsync();
 
 var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"status={snapshot!.Status}, failureCount={snapshot.FailureCount}");

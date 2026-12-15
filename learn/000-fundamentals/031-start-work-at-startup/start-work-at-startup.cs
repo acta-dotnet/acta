@@ -17,14 +17,14 @@ async Task StartAndStopAsync()
 {
     var builder = Host.CreateApplicationBuilder(args);
 
-    builder.Services.UseActa(j =>
+    builder.Services.AddActa(j =>
     {
         j.UseLocalDatabase(builder.Configuration);
         j.AddWorker<StartWorkAtStartupJobs>();
     });
 
     // learn: 2. Register it after Acta
-    // Hosted services start in the order they were added. Acta's own come with `UseActa`, so by the time this one
+    // Hosted services start in the order they were added. Acta's own come with `AddActa`, so by the time this one
     // runs, the database has been checked and the job is known.
     builder.Services.AddHostedService<ImportAtStartup>();
     // learn: end
@@ -33,7 +33,7 @@ async Task StartAndStopAsync()
     await host.StartAsync();
 
     var today = JobLookup.ByIdempotencyKey("start-work-at-startup", IdempotencyKey.PerDay("import-catalogue", "startup"));
-    await host.Services.GetRequiredService<IJobs>().WaitAsync(today);
+    (await host.Services.GetRequiredService<IJobs>().WaitAsync(today)).ThrowIfFailed();
     await host.StopAsync();
 }
 

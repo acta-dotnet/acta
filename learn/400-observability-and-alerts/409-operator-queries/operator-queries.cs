@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<OperatorQueriesJobs>();
@@ -47,7 +47,7 @@ foreach (var item in page1.Items)
 
 // ListAsync with a status filter.
 Console.WriteLine("=== ListAsync (status=Cancelled filter) ===");
-var cancelled = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "operator-queries", Status: JobStatusCode.Cancelled));
+var cancelled = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "operator-queries", Status: JobStatus.Cancelled));
 Console.WriteLine($"Cancelled jobs: {cancelled.Items.Count}");
 foreach (var item in cancelled.Items)
     Console.WriteLine($"  {item.JobRef} [{item.JobName}] status={item.Status}");

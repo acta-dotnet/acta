@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<AbsoluteTimeControlsJobs>();
@@ -41,8 +41,8 @@ var poll = await jobs.EnqueueAsync(new PollExternal("batch-42", RescheduleUntil:
 
 // Wait for both to reach terminal Succeeded (poll completes ~2s out, report ~4s out after sleep)
 Console.WriteLine("Waiting for jobs to complete...");
-await report.WaitAsync();
-await poll.WaitAsync();
+(await report.WaitAsync()).ThrowIfFailed();
+(await poll.WaitAsync()).ThrowIfFailed();
 
 var reportSnap = await jobs.GetAsync(report);
 var pollSnap = await jobs.GetAsync(poll);

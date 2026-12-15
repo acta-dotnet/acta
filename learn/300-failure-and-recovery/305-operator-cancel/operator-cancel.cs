@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<OperatorCancelJobs>();
@@ -32,7 +32,7 @@ Console.WriteLine($"cancel result: {result.Action}");
 
 // learn: end
 
-await handle.WaitAsync();
+_ = await handle.WaitAsync();
 var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"final status: {snapshot!.Status}");
 

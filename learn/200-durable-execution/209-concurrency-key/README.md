@@ -111,7 +111,7 @@ coordinate too.
 - [The related Engineering Lab](../../../docs/engineering-labs.md)
 - [`concurrency-key.cs`](./concurrency-key.cs)
 - [`ExecutionAdmission.cs`](../../../src/Acta/Engine/Worker/ExecutionAdmission.cs)
-- [`LockEntity.cs`](../../../src/Acta/Domain/Entities/LockEntity.cs)
+- [`LockEntity.cs`](../../../src/Acta.SchemaModel/Entities/LockEntity.cs)
 
 ## Remember
 

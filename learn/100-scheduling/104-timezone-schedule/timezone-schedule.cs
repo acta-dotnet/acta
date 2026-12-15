@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<TimezoneScheduleJobs>();
@@ -33,12 +33,12 @@ namespace Acta.Learn.TimezoneSchedule
 {
     public sealed class DailyDigestJob
     {
-        [Job("daily-digest", EventRecording = EventRecordingCode.Failures)]
+        [Job("daily-digest", EventRecording = EventRecording.Failures, JobRetention = "1d")]
         // learn: Write the hour as a cron and pin it to your time zone
         // The cron has five fields: minute, hour, day of month, month, day of week. `0 8 * * *` is 08:00 every day, and
         // without a time zone that hour is read as UTC.
-        // TimeZoneId pins cron to wall-clock local time across DST switches (IANA or Windows ids; an
-        // unresolvable id fails the deploy, which a development start runs).
+        // TimeZoneId pins cron to wall-clock local time across DST switches (an IANA zone id or "UTC"; an
+        // invalid or unresolvable id fails the build or deploy).
         [Schedule("morning-berlin", "0 8 * * *", TimeZoneId = "Europe/Berlin")]
         // learn: end
         // The second schedule is here so the program prints while you watch. Intervals are absolute gaps and take no timezone.

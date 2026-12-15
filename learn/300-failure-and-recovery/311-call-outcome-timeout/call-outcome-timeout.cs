@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<CallOutcomeTimeoutJobs>();
@@ -24,10 +24,9 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 Console.WriteLine("--- (a) timeout ---");
 
 // learn: 1. Bound the wait and see whether it timed out
-// A slow handler with a short WaitTimeout: outcome.TimedOut is true.
+// A slow handler with a short timeout: outcome.TimedOut is true.
 // The job keeps running on the worker; the caller just stops waiting.
-var opts = new JobExecutionOptions { WaitTimeout = TimeSpan.FromMilliseconds(200), PollInterval = TimeSpan.FromMilliseconds(50) };
-var timedOut = await jobs.CallAsync(CallOutcomeTimeoutJobs.SlowReport(), opts);
+var timedOut = await jobs.CallAsync(CallOutcomeTimeoutJobs.SlowReport(), TimeSpan.FromMilliseconds(200));
 Console.WriteLine($"TimedOut: {timedOut.TimedOut}");
 
 // learn: end

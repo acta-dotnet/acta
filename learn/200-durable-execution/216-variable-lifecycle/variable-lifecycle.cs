@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<VariableLifecycleJobs>();
@@ -21,7 +21,7 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-await jobs.CallAsync(new InspectVariables());
+(await jobs.CallAsync(new InspectVariables())).ThrowIfFailed();
 
 await host.StopAsync();
 

@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<LanePerCustomerJobs>();
@@ -37,7 +37,7 @@ foreach (var number in new[] { 1, 2, 3 })
 
 foreach (var command in commands)
 {
-    await command.WaitAsync();
+    (await command.WaitAsync()).ThrowIfFailed();
 }
 
 foreach (var customer in customers)

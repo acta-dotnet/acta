@@ -14,7 +14,7 @@ builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();
 
 // learn: end
 
-builder.Services.UseActa(j =>
+builder.Services.AddActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
     j.AddWorker<DependencyInjectionJobs>();
