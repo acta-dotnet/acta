@@ -16323,7 +16323,7 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                   "title": "Invalid request.",
                   "status": 400,
-                  "detail": "Unknown query parameter 'notDeclared'."
+                  "detail": "Unknown query parameter 'notDeclared'. This route takes no query parameter."
                 }
               },
               "getJobByIdempotencyKey": {

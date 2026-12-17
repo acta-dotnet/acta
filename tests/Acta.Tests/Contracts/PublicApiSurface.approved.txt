@@ -1201,10 +1201,12 @@ interface Acta.IJobs
     System.Threading.Tasks.Task<Acta.RestartJobResponse> RestartAsync(Acta.JobLookup job, System.String? reasonMessage = null, System.Nullable<System.Int64> expectedVersion = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ResumeJobResponse> ResumeAsync(Acta.JobLookup job, System.String? reasonMessage = null, System.Nullable<System.Int64> expectedVersion = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.UpdateJobInputResponse> UpdateInputAsync(Acta.JobLookup job, Acta.JobPayload input, System.String? reasonMessage = null, System.Nullable<System.Int64> expectedVersion = null, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, T? Value>> TryGetSignalValueAsync<T>(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, T? Value>> TryGetVariableAsync<T>(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TInput? Value>> TryGetInputAsync<TInput>(Acta.JobLookup job, System.Threading.CancellationToken ct = default) where TInput : notnull
     System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetResultAsync<TResult>(Acta.JobLookup job, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetStepResultAsync<TResult>(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<T?> GetSignalValueOrDefaultAsync<T>(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<T?> GetVariableOrDefaultAsync<T>(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<TInput> GetInputAsync<TInput>(Acta.JobLookup job, System.Threading.CancellationToken ct = default) where TInput : notnull
     System.Threading.Tasks.Task<TResult> GetResultAsync<TResult>(Acta.JobLookup job, System.Threading.CancellationToken ct = default) where TResult : notnull

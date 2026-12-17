@@ -21,9 +21,7 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
     /// </summary>
     internal static bool TryRegister(IServiceCollection services, ActaBuilder builder, bool hub)
     {
-        var cliArgs = ActaServiceCollectionExtensions.CliArgsOverride.Value is { } over
-            ? over()
-            : CliCommandParser.DetectInvocation(Environment.GetCommandLineArgs());
+        var cliArgs = ActaServiceCollectionExtensions.CliInvocationArgs();
         if (cliArgs is null)
         {
             return false;

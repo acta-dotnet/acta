@@ -365,6 +365,12 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
     Task<(bool Found, T? Value)> IJobs.TryGetVariableAsync<T>(JobLookup job, string name, CancellationToken ct)
         where T : default => throw new NotSupportedException();
 
+    Task<T?> IJobs.GetSignalValueOrDefaultAsync<T>(JobLookup job, string name, CancellationToken ct)
+        where T : default => throw new NotSupportedException();
+
+    Task<(bool Found, T? Value)> IJobs.TryGetSignalValueAsync<T>(JobLookup job, string name, CancellationToken ct)
+        where T : default => throw new NotSupportedException();
+
     Task<TResult?> IJobs.GetStepResultOrDefaultAsync<TResult>(JobLookup job, string name, CancellationToken ct)
         where TResult : default => throw new NotSupportedException();
 

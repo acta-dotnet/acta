@@ -8,7 +8,8 @@ namespace Acta.Tests.Generators;
 
 /// <summary>
 /// ACTA0158 reports a step whose name is the same text on every pass of a loop, or of a lambda handed to an iteration,
-/// and leaves alone a name with a hole, a name built at run time, and a step that runs once.
+/// and leaves alone a name with a hole, a name built at run time, a step that runs once, and a step after which its
+/// loop never comes round again.
 /// </summary>
 public sealed class RepeatedStepNameAnalyzerTests
 {
@@ -41,6 +42,49 @@ public sealed class RepeatedStepNameAnalyzerTests
     [InlineData("foreach (var item in items) { await ctx.SetVariableAsync(\"last\", item); }")]
     [InlineData("foreach (var item in items) { async Task Once() => await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); n++; }")]
     public async Task A_name_per_pass_or_a_step_that_runs_once_is_quiet(string body) => Assert.Empty(await AnalyzeAsync(body));
+
+    // The step that ends a loop of waits runs once: every path on from it returns, throws or breaks out of the loop.
+    [Theory]
+    [InlineData(
+        "while (n-- > 0) { if (n == 3) { await Task.Yield(); continue; } await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); return; }"
+    )]
+    [InlineData(
+        "foreach (var item in items) { if (item == name) { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); await Task.Yield(); return; } }"
+    )]
+    [InlineData("while (true) { await ctx.RunStepAsync(\"fail\", step => Task.CompletedTask); throw new InvalidOperationException(); }")]
+    [InlineData(
+        "foreach (var item in items) { if (item == name) { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); break; } }"
+    )]
+    [InlineData("while (n-- > 0) if (n == 1) { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); return; }")]
+    [InlineData(
+        "while (true) { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); if (n > 0) { return; } else { throw new InvalidOperationException(); } }"
+    )]
+    [InlineData("while (true) { try { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); return; } finally { n++; } }")]
+    [InlineData(
+        "while (true) { switch (n) { case 1: await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); break; default: n++; continue; } return; }"
+    )]
+    [InlineData(
+        "while (true) { foreach (var item in items) { if (item == name) { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); break; } } return; }"
+    )]
+    public async Task A_step_after_which_its_loop_never_comes_round_is_quiet(string body) => Assert.Empty(await AnalyzeAsync(body));
+
+    // A path that reaches the end of the body, a continue, or a break that leaves only an inner loop or a switch, starts the
+    // pass that meets the step again; a lambda returns to its caller, not out of the loop.
+    [Theory]
+    [InlineData("while (n-- > 0) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); continue; }")]
+    [InlineData("while (n-- > 0) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); if (n == 2) { return; } }")]
+    [InlineData("while (n-- > 0) { foreach (var item in items) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); break; } }")]
+    [InlineData("while (n-- > 0) { switch (n) { case 1: await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); break; } }")]
+    [InlineData(
+        "while (n-- > 0) { switch (n) { case 1: { if (n > 0) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); if (name == items[0]) break; } return; } } }"
+    )]
+    [InlineData(
+        "while (n-- > 0) { Func<Task> once = async () => { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); return; }; await once(); }"
+    )]
+    [InlineData(
+        "await Task.WhenAll(items.Select(async item => { while (true) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); break; } }));"
+    )]
+    public async Task A_step_whose_loop_can_come_round_again_is_reported(string body) => Assert.Single(await AnalyzeAsync(body));
 
     [Fact]
     public async Task The_report_names_the_step_and_shows_a_name_per_pass()

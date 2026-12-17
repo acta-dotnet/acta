@@ -272,6 +272,16 @@ internal static class ManifestDiagnostics
         helpLinkUri: HelpBase + "acta0156"
     );
 
+    internal static readonly DiagnosticDescriptor ManifestNameInUse = new(
+        id: "ACTA0159",
+        title: "A type of the project must not have a generated manifest's name",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0159"
+    );
+
     internal static readonly DiagnosticDescriptor DiscardedWaitOutcome = new(
         id: "ACTA0157",
         title: "Wait, child, and map outcomes should not be discarded",
@@ -328,8 +338,18 @@ internal static class ManifestDiagnostics
     public static DiagnosticRecord UndeclaredJobNamespace(DiscoveredJob job) =>
         new(
             UndeclaredNamespace,
-            "This project has jobs and declares no namespace. Add [assembly: JobNamespace(\"...\")] with the name its jobs are stored under.",
+            "This project has jobs and declares no namespace. Add [assembly: JobNamespace(\"...\")] with the name its jobs are stored under. The name also names the class generated for the worker: \"shipping\" gives ShippingJobs, for AddWorker<ShippingJobs>().",
             job.Location
+        );
+
+    /// <summary>
+    /// ACTA0159: a type the project declares in its root namespace under the name of the manifest generated there.
+    /// </summary>
+    public static DiagnosticRecord ManifestNameTaken(OwnType own, string jobNamespace) =>
+        new(
+            ManifestNameInUse,
+            $"`{own.Name}` is the name of the class Acta generates for the namespace \"{jobNamespace}\", the one `AddWorker<{own.Name}>()` takes. Rename this type{(own.Name.EndsWith("Jobs", System.StringComparison.Ordinal) ? $", for example to `{own.Name.Substring(0, own.Name.Length - 4)}Handlers`" : "")}.",
+            own.Location.ToLocation()
         );
 
     /// <summary>

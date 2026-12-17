@@ -122,8 +122,8 @@ internal static class ApiFilters
     private static readonly ConditionalWeakTable<Endpoint, FrozenSet<string>> DeclaredQueryCache = new();
 
     /// <summary>
-    /// Refuses a query parameter the route does not declare, naming it: a mistyped filter must not answer as if no
-    /// filter had been sent. A name matches in any case, as a query string is read.
+    /// Refuses a query parameter the route does not declare, naming it and the ones the route takes: a mistyped filter
+    /// must not answer as if no filter had been sent. A name matches in any case, as a query string is read.
     /// </summary>
     public static async ValueTask<object?> DeclaredQuery(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -141,7 +141,11 @@ internal static class ApiFilters
             {
                 if (!declared.Contains(name))
                 {
-                    return RouteTable.BadRequest($"Unknown query parameter '{name}'.");
+                    return RouteTable.BadRequest(
+                        declared.Count == 0
+                            ? $"Unknown query parameter '{name}'. This route takes no query parameter."
+                            : $"Unknown query parameter '{name}'. This route takes: {string.Join(", ", declared.Order(StringComparer.Ordinal))}."
+                    );
                 }
             }
         }

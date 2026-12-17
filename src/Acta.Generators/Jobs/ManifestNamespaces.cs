@@ -19,14 +19,15 @@ internal static class ManifestNamespaces
 
     /// <summary>
     /// The manifests in namespace order, or none when the project has no job or a namespace error, each reported here: an
-    /// invalid name (ACTA0153), a job with no namespace (ACTA0154, ACTA0155), or two namespaces that give their manifests
-    /// one name (ACTA0156).
+    /// invalid name (ACTA0153), a job with no namespace (ACTA0154, ACTA0155), two namespaces that give their manifests
+    /// one name (ACTA0156), or a type of the project that has a manifest's name (ACTA0159).
     /// </summary>
     internal static Manifest[] Split(
         SourceProductionContext spc,
         ImmutableArray<DiscoveredJob> jobs,
         DeclaredNamespace? assemblyNamespace,
         ImmutableArray<DeclaredNamespace> classNamespaces,
+        ImmutableArray<OwnType> manifestNamed,
         string rootNamespace,
         bool isFrameworkAssembly
     )
@@ -112,6 +113,17 @@ internal static class ManifestNamespaces
                 );
             }
             failed = true;
+        }
+
+        // ACTA0159: the manifest is a type of the root namespace, so a type the project declares there under the same
+        // name is a second definition, which the compiler reports in the generated file and without the reason.
+        foreach (var manifest in manifests)
+        {
+            foreach (var own in manifestNamed.Where(t => t.Name == manifest.TypeName && t.Namespace == rootNamespace))
+            {
+                ReportDiagnostic(spc, ManifestDiagnostics.ManifestNameTaken(own, manifest.JobNamespace));
+                failed = true;
+            }
         }
 
         return failed ? [] : manifests;

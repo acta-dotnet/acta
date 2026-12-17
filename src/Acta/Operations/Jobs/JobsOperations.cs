@@ -239,6 +239,22 @@ internal sealed class JobsOperations(
             ? (true, routing.Decode<T>(payload))
             : (false, default);
 
+    public async Task<T?> GetSignalValueOrDefaultAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
+        (await TryGetSignalValueAsync<T>(job, name, ct)).Value;
+
+    public async Task<(bool Found, T? Value)> TryGetSignalValueAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
+        await getJobCheckpointValue.HandleAsync(
+            new GetJobCheckpointValueQuery(
+                job,
+                CheckpointKind.Signal,
+                NameSyntax.CanonicalizeDataName(name, nameof(name), NameSyntax.ExtendedMaxLength, reserveSystem: true)
+            ),
+            ct
+        )
+            is { Value: { IsNone: false, IsJsonNull: false } payload }
+            ? (true, routing.Decode<T>(payload))
+            : (false, default);
+
     public async Task<TResult?> GetStepResultOrDefaultAsync<TResult>(JobLookup job, string name, CancellationToken ct = default) =>
         (await TryGetStepResultAsync<TResult>(job, name, ct)).Value;
 

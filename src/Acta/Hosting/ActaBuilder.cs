@@ -80,7 +80,10 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     /// <summary>The ledgers declared via <c>AddLedger</c>, by name. Read by <see cref="ActaServiceCollectionExtensions.AddActa"/>.</summary>
     internal IReadOnlyDictionary<string, LedgerBuilder> Ledgers => _ledgers;
 
-    /// <summary>Set by <see cref="AddCli"/> so <c>AddActa</c> never references the CLI types when the host does not opt in.</summary>
+    /// <summary>
+    /// Set by <see cref="AddCli"/> so <c>AddActa</c> never references the CLI's host and verbs when the host does not opt
+    /// in.
+    /// </summary>
     internal Func<IServiceCollection, ActaBuilder, bool, bool>? TryRegisterCli { get; private set; }
 
     /// <summary>Current count of declared workers before a composable <c>AddActa</c> callback completes.</summary>

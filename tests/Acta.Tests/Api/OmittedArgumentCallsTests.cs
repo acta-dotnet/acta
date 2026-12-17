@@ -33,6 +33,7 @@ public sealed class OmittedArgumentCallsTests
         await jobs.WaitAsync<AddNumbersResult>(JobLookup.ById(1));
         await jobs.TryGetInputAsync<AddNumbers>(JobLookup.ById(1));
         await jobs.TryGetVariableAsync<int>(JobLookup.ById(1), "v");
+        await jobs.TryGetSignalValueAsync<int>(JobLookup.ById(1), "s");
         await jobs.TryGetStepResultAsync<int>(JobLookup.ById(1), "s");
         await jobs.ListAsync();
         await jobs.Schedules.ListAsync();

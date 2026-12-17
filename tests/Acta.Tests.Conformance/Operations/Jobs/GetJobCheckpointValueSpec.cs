@@ -48,6 +48,27 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
         }
     }
 
+    [Fact(
+        DisplayName = "A raised signal's value reads back as its type under any casing of its name, and default stands for a signal raised without a value, one not raised and no job"
+    )]
+    public async Task A_signal_value_reads_back_as_its_type()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fence = await ExecutingJobAsync(ct);
+        var job = JobLookup.ById(fence.JobId);
+        await RaiseAsync(fence.JobId, "s.ready", JobPayload.Json(new AddNumbers(2, 3)), ct);
+        await RaiseAsync(fence.JobId, "s.count", JobPayload.Json(0), ct);
+        await RaiseAsync(fence.JobId, "s.bare", JobPayload.None, ct);
+
+        Assert.Equal(new AddNumbers(2, 3), await Jobs.GetSignalValueOrDefaultAsync<AddNumbers>(job, "s.ready", ct));
+        Assert.Equal((true, new AddNumbers(2, 3)), await Jobs.TryGetSignalValueAsync<AddNumbers>(job, " S.Ready ", ct));
+        Assert.Equal((true, 0), await Jobs.TryGetSignalValueAsync<int>(job, "s.count", ct));
+        Assert.Equal((false, null), await Jobs.TryGetSignalValueAsync<AddNumbers>(job, "s.bare", ct));
+        Assert.Null(await Jobs.GetSignalValueOrDefaultAsync<AddNumbers>(job, "s.never", ct));
+        Assert.Equal((false, 0), await Jobs.TryGetSignalValueAsync<int>(JobRef.New(), "s.ready", ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => Jobs.TryGetSignalValueAsync<int>(job, "sys.child", ct));
+    }
+
     [Fact(DisplayName = "A value with a format and no bytes reads back empty, not as no value")]
     public async Task An_empty_value_reads_back_empty()
     {

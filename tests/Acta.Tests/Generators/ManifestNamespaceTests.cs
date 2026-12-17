@@ -46,10 +46,70 @@ public sealed class ManifestNamespaceTests
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(("ACTA0154", Microsoft.CodeAnalysis.DiagnosticSeverity.Error), (diagnostic.Id, diagnostic.Severity));
         Assert.Equal(
-            "This project has jobs and declares no namespace. Add [assembly: JobNamespace(\"...\")] with the name its jobs are stored under.",
+            "This project has jobs and declares no namespace. Add [assembly: JobNamespace(\"...\")] with the name its jobs are stored under. "
+                + "The name also names the class generated for the worker: \"shipping\" gives ShippingJobs, for AddWorker<ShippingJobs>().",
             diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)
         );
         Assert.Empty(result.GeneratedTrees);
+    }
+
+    // The manifest is a class of the root namespace, so a handler class named like it is a second definition. The compiler
+    // alone reports that as CS0101 in the generated file.
+    [Theory]
+    [InlineData("public static class ShippingJobs", "shipping", "ShippingJobs", ", for example to `ShippingHandlers`")]
+    [InlineData("public static partial class TestJobsManifest", "test-jobs", "TestJobsManifest", "")]
+    public void A_type_named_like_the_generated_manifest_errors_ACTA0159_at_the_type(
+        string declaration,
+        string jobNamespace,
+        string typeName,
+        string hint
+    )
+    {
+        var source = Handler.Replace("public static class Shipping", declaration);
+
+        var result = RunGenerator(source, "GenTests", jobNamespace: jobNamespace);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(("ACTA0159", Microsoft.CodeAnalysis.DiagnosticSeverity.Error), (diagnostic.Id, diagnostic.Severity));
+        Assert.Equal(
+            $"`{typeName}` is the name of the class Acta generates for the namespace \"{jobNamespace}\", the one "
+                + $"`AddWorker<{typeName}>()` takes. Rename this type{hint}.",
+            diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(typeName, source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+        Assert.Empty(result.GeneratedTrees);
+    }
+
+    // Any type of the root namespace takes the name, a record as much as a class.
+    [Fact]
+    public void A_record_named_like_the_generated_manifest_errors_ACTA0159()
+    {
+        var source = Handler.Replace(
+            "public sealed record ShipOrder(int OrderId);",
+            "public sealed record ShipOrder(int OrderId);\npublic sealed record ShippingJobs(int Count);"
+        );
+
+        var result = RunGenerator(source, "GenTests", jobNamespace: "shipping");
+
+        Assert.Equal("ACTA0159", Assert.Single(result.Diagnostics).Id);
+    }
+
+    // The same name in another C# namespace, or nested in a type, is another type: the manifest is generated beside it.
+    [Theory]
+    [InlineData("namespace GenTests.Handlers;", "public static class ShippingJobs")]
+    [InlineData(
+        "namespace GenTests;",
+        "public static class Outer { public sealed record ShippingJobs(int Count); } public static class Shipping"
+    )]
+    public void The_manifest_name_elsewhere_than_the_root_namespace_is_no_clash(string csharpNamespace, string declaration)
+    {
+        var source = Handler.Replace("namespace GenTests;", csharpNamespace).Replace("public static class Shipping", declaration);
+
+        var result = RunGenerator(source, "GenTests", out var compilation, jobNamespace: "shipping");
+
+        Assert.Empty(result.Diagnostics);
+        AssertCompilesCleanly(compilation);
+        Assert.EndsWith("ShippingJobs.g.cs", Assert.Single(result.GeneratedTrees).FilePath, StringComparison.Ordinal);
     }
 
     // One diagnostic for the project, on the [Job] declared first, whatever the jobs' names.

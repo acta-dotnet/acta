@@ -84,22 +84,40 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             .Where(static d => d is not null)
             .Select(static (d, _) => d!);
 
+        // The project's own types that a manifest could be named like: a manifest's name ends in Jobs or Manifest.
+        var manifestNamed = context
+            .SyntaxProvider.CreateSyntaxProvider(
+                predicate: static (node, _) =>
+                    node
+                        is BaseTypeDeclarationSyntax
+                        {
+                            Parent: BaseNamespaceDeclarationSyntax or CompilationUnitSyntax,
+                            Identifier.ValueText: var name
+                        }
+                    && (name.EndsWith("Jobs", StringComparison.Ordinal) || name.EndsWith("Manifest", StringComparison.Ordinal)),
+                transform: static (ctx, ct) => OwnType.Read(ctx, ct)
+            )
+            .Where(static t => t is not null)
+            .Select(static (t, _) => t!);
+
         var collected = discoveredJobs
             .Collect()
             .Combine(customFormats.Collect())
             .Combine(rootNamespace)
             .Combine(assembly)
-            .Combine(classNamespaces.Collect());
+            .Combine(classNamespaces.Collect())
+            .Combine(manifestNamed.Collect());
 
         context.RegisterSourceOutput(collected, static (spc, tuple) =>
             Emit(
                 spc,
-                tuple.Left.Left.Left.Left,
+                tuple.Left.Left.Left.Left.Left,
+                tuple.Left.Left.Left.Left.Right,
                 tuple.Left.Left.Left.Right,
-                tuple.Left.Left.Right,
-                tuple.Left.Right.Declared,
+                tuple.Left.Left.Right.Declared,
+                tuple.Left.Right,
                 tuple.Right,
-                tuple.Left.Right.IsFramework
+                tuple.Left.Left.Right.IsFramework
             )
         );
     }
@@ -345,6 +363,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         string rootNamespace,
         DeclaredNamespace? declaredNamespace,
         ImmutableArray<DeclaredNamespace> classNamespaces,
+        ImmutableArray<OwnType> manifestNamed,
         bool isFrameworkAssembly
     )
     {
@@ -356,7 +375,15 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             validFormatNames.Add(customName);
         }
 
-        var manifests = ManifestNamespaces.Split(spc, jobs, declaredNamespace, classNamespaces, rootNamespace, isFrameworkAssembly);
+        var manifests = ManifestNamespaces.Split(
+            spc,
+            jobs,
+            declaredNamespace,
+            classNamespaces,
+            manifestNamed,
+            rootNamespace,
+            isFrameworkAssembly
+        );
         if (manifests.Length == 0)
         {
             return;

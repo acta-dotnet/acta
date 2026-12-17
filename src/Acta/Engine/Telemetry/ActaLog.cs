@@ -102,6 +102,12 @@ internal static partial class ActaLog
     [LoggerMessage(Message = "Acta worker in namespace ({ActaNamespace}) changed its executors ({ActaDetail}).")]
     public static partial void WorkerExecutorsChanged(ILogger log, LogLevel level, string actaNamespace, string actaDetail);
 
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Acta: started with '{ActaDetail}', but the app does not call AddCli() in AddActa: the arguments are ignored and the workers start."
+    )]
+    public static partial void CliVerbIgnored(ILogger log, string actaDetail);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Acta: enqueue-only process; no workers registered.")]
     public static partial void EnqueueOnlyProcess(ILogger log);
 

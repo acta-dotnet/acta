@@ -720,6 +720,12 @@ public sealed class CliCommandRunnerTests
         public Task<(bool Found, T? Value)> TryGetVariableAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
+        public Task<T?> GetSignalValueOrDefaultAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<(bool Found, T? Value)> TryGetSignalValueAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public Task<TResult?> GetStepResultOrDefaultAsync<TResult>(JobLookup job, string name, CancellationToken ct = default) =>
             throw new NotSupportedException();
 

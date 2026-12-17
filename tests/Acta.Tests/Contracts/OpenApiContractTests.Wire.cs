@@ -386,11 +386,18 @@ public sealed partial class OpenApiContractTests
             // The events filter is jobRef: a mistyped job must not answer the whole timeline.
             using var mistyped = await client.GetAsync("/acta/api/v1/events?job=job_019f9b3509487d1b911f2020158384a3", ct);
             Assert.Equal(HttpStatusCode.BadRequest, mistyped.StatusCode);
-            Assert.Contains("Unknown query parameter 'job'", await mistyped.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+            var refusal = await mistyped.Content.ReadAsStringAsync(ct);
+            Assert.Contains("Unknown query parameter 'job'. This route takes: ", refusal, StringComparison.Ordinal);
+            Assert.Contains(", jobRef, ", refusal, StringComparison.Ordinal);
 
             // A route that takes no query parameter refuses one too, and a declared name binds in any case.
             using var none = await client.GetAsync("/acta/api/v1/capabilities?verbose=1", ct);
             Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+            Assert.Contains(
+                "Unknown query parameter 'verbose'. This route takes no query parameter.",
+                await none.Content.ReadAsStringAsync(ct),
+                StringComparison.Ordinal
+            );
             using var declared = await client.GetAsync("/acta/api/v1/events?PAGESIZE=1", ct);
             Assert.Equal(HttpStatusCode.OK, declared.StatusCode);
         });

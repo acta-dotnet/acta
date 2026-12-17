@@ -319,6 +319,23 @@ public interface IJobs
     Task<(bool Found, T? Value)> TryGetVariableAsync<T>(JobLookup job, string name, CancellationToken ct = default);
 
     /// <summary>
+    /// The value the job's signal <paramref name="name"/> was raised with, read as <typeparamref name="T"/> the way
+    /// <c>ctx.WaitSignalAsync&lt;T&gt;</c> reads it: <c>await jobs.GetSignalValueOrDefaultAsync&lt;Decision&gt;(jobRef, "approved", ct)</c>.
+    /// Answers <c>default</c> when the signal is not raised, was raised without a value, or no job matches, so read
+    /// <c>int?</c> to tell a raised 0 from none. The name is canonicalized as a raise's is, and a malformed name or one
+    /// under <c>sys.</c> throws <see cref="ArgumentException"/>. Non-blocking point-in-time read.
+    /// </summary>
+    Task<T?> GetSignalValueOrDefaultAsync<T>(JobLookup job, string name, CancellationToken ct = default);
+
+    /// <summary>
+    /// The value the job's signal <paramref name="name"/> was raised with, read as <typeparamref name="T"/>, and whether
+    /// it holds one: <c>Found</c> tells a raised zero or false from a signal that is not raised, one raised without a
+    /// value, and a missing job. Canonicalizes the name as a raise does; a malformed name or one under <c>sys.</c> throws
+    /// <see cref="ArgumentException"/>.
+    /// </summary>
+    Task<(bool Found, T? Value)> TryGetSignalValueAsync<T>(JobLookup job, string name, CancellationToken ct = default);
+
+    /// <summary>
     /// The result the job's step <paramref name="name"/> recorded, read as <typeparamref name="TResult"/> the way the step's replay
     /// reads it: <c>await jobs.GetStepResultOrDefaultAsync&lt;Receipt&gt;(jobRef, "charge-card", ct)</c>. Answers
     /// <c>default</c> until the step has succeeded with a result, and when no job matches, so read <c>int?</c> to tell a

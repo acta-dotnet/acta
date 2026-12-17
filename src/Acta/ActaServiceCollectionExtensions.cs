@@ -21,6 +21,10 @@ public static class ActaServiceCollectionExtensions
     /// </summary>
     internal static readonly AsyncLocal<Func<string[]?>?> CliArgsOverride = new();
 
+    /// <summary>The arguments after <c>jobs</c> when the process was started with a CLI verb, else null.</summary>
+    internal static string[]? CliInvocationArgs() =>
+        CliArgsOverride.Value is { } over ? over() : CliCommandParser.DetectInvocation(Environment.GetCommandLineArgs());
+
     /// <summary>
     /// Registers Acta core services and applies the builder callback. May be called multiple times on the same
     /// <see cref="IServiceCollection"/> in any order across modules; registrations accumulate on one shared builder. A

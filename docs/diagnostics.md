@@ -114,7 +114,9 @@ a year it fires, or a cron that can fire more than once a minute: `@every_second
 field is more than one plain number. The job is still in the manifest.
 
 State what Acta keeps on the `[Job]`: a permanent job states `EventRecording`, and a per-occurrence job,
-which makes a new job per firing, states `EventRecording` and `JobRetention`. Any value clears the warning.
+which makes a new job per firing, states `EventRecording` and `JobRetention`. Any value clears the warning:
+`EventRecording.Failures` keeps failed attempts and control actions, and `EventRecording.Audit`, the default, keeps
+every event.
 
 ```csharp
 [Job("sync-orders", EventRecording = EventRecording.Failures, JobRetention = "1d")]
@@ -281,7 +283,8 @@ manifest is generated until it is corrected.
 job of the project is stored under, and the generated manifest is named for it, so a project with a `[Job]`, no such
 line and no `[JobNamespace(...)]` on a class gets no manifest. The error is reported once, at the project's first `[Job]`. Add the line once in the
 project, with the name its jobs are stored under: a project that ran its worker with `Run<T>("payments")` declares
-`"payments"`, because its stored jobs are under that name.
+`"payments"`, because its stored jobs are under that name. The name also names the generated class the worker takes:
+`"payments"` gives `PaymentsJobs`, for `j.AddWorker<PaymentsJobs>()`.
 
 ```csharp
 [assembly: JobNamespace("payments")]       // the name the project's jobs are stored under
@@ -319,6 +322,25 @@ Rename all but one of the namespaces, so that each has a manifest of its own.
 [JobNamespace("orders.eu-archive")]        // not "orders-eu", which also makes OrdersEuJobs
 ```
 
+## ACTA0159 <a id="acta0159"></a>
+
+**A type of the project has a generated manifest's name.** The manifest of a namespace is a class in the project's
+root namespace, named for the namespace: `"shipping"` gives `ShippingJobs`. A class, record, struct, interface or
+enum the project declares there under that name is a second definition of it, which the compiler alone reports as
+`CS0101` in the generated file. The error is reported at the project's own type, and no manifest is generated.
+
+Rename the type. A class of handlers named for what it holds does not meet the manifest:
+
+```csharp
+[assembly: JobNamespace("shipping")]       // generates ShippingJobs
+
+public static class ShippingHandlers       // not ShippingJobs
+{
+    [Job("ship-order")]
+    public static Task Ship(ShipOrder order, JobContext ctx, CancellationToken ct) => Task.CompletedTask;
+}
+```
+
 ## ACTA0157 <a id="acta0157"></a>
 
 **A wait, child, or map outcome is discarded.** Bounded signal waits (`SignalWaitOutcome`,
@@ -348,6 +370,26 @@ run in turn replay the first pass's result without running their body. Passes th
 running: the second call throws `StepFailedException` before its body, and the job fails.
 
 Put what tells the passes apart into the name. A name built wholly at run time is not checked.
+
+A step after which its loop never comes round again is not reported: every path on from the step returns, throws or
+breaks out of the loop, as in a loop of waits that ends on the answer it was waiting for. A path that reaches the end
+of the loop's body, or a `continue`, is another pass, and so is a `break` that leaves only an inner loop or a `switch`.
+
+```csharp
+for (var round = 1; round <= 3; round++)
+{
+    var result = await ctx.WaitSignalAsync<LabResult>($"result-{round}", TimeSpan.FromHours(4));
+    if (result.TimedOut)
+    {
+        await ctx.RunStepAsync($"ask-again-{round}", () => lab.AskAgainAsync(order, round, ct));
+        continue;
+    }
+
+    // Not reported: the loop ends after this step on every path, so it runs once.
+    await ctx.RunStepAsync("file-report", () => clinic.FileReportAsync(order, result.ValueOrThrow(), ct));
+    return;
+}
+```
 
 ```csharp
 foreach (var line in order.Lines)

@@ -42,6 +42,13 @@ internal sealed class WorkerRuntimeHost(
     /// </summary>
     internal async Task StartStandaloneAsync(CancellationToken startupCt, CancellationToken lifetimeCt)
     {
+        // With AddCli() a verb's host runs in place of this one, so a verb seen here is one the app never took. Only the
+        // verb is logged: its arguments can carry a signal's value.
+        if (ActaServiceCollectionExtensions.CliInvocationArgs() is { } verb)
+        {
+            ActaLog.CliVerbIgnored(_log, verb.Length == 0 ? CliCommandParser.ReservedWord : $"{CliCommandParser.ReservedWord} {verb[0]}");
+        }
+
         await WorkerRuntimeStartup.RunAsync(
             _bootstraps,
             providerOptions.MigrateOnStartup ? deployer : null,

@@ -349,7 +349,7 @@ instead of enqueuing.
 
 ## Built-in control CLI
 
-Call `j.AddCli()` inside `AddActa(...)` so an Acta host doubles as a control CLI: `<app> jobs <verb>` runs the verb against the database and exits, starting no worker; only `migrate` changes the schema ([Migration ownership](#migration-ownership)), and `deploy` and `migrate` write the host's job definitions and schedules ([Deploying jobs](#deploying-jobs)). Without `AddCli()`, Acta never inspects process arguments. When enabled, `jobs` comes first, after any host switches such as `--environment Staging`.
+Call `j.AddCli()` inside `AddActa(...)` so an Acta host doubles as a control CLI: `<app> jobs <verb>` runs the verb against the database and exits, starting no worker; only `migrate` changes the schema ([Migration ownership](#migration-ownership)), and `deploy` and `migrate` write the host's job definitions and schedules ([Deploying jobs](#deploying-jobs)). Without `AddCli()` the same command line starts the workers, and the host logs a warning that names the verb it ignored. When enabled, `jobs` comes first, after any host switches such as `--environment Staging`.
 
 ```
 <app> jobs help

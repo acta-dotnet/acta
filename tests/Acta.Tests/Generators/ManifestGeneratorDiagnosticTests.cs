@@ -774,7 +774,8 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Equal(
             $"`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `{interval}`, {count} times a year, and every firing makes a new "
                 + "job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, "
-                + "for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`.",
+                + "for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`: `Failures` keeps failed attempts "
+                + "and control actions, `EventRecording.Audit` keeps every event.",
             warning.GetMessage()
         );
         AssertEmitted(result, "sync");
@@ -820,7 +821,8 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Equal(
             "`[Schedule(\"tick\")]` on `[Job(\"sync\")]` has the cron `*/5 * * * * *`, which can fire more than once a minute, and "
                 + "every firing makes a new job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. "
-                + "State both on the job, for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`.",
+                + "State both on the job, for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`: "
+                + "`Failures` keeps failed attempts and control actions, `EventRecording.Audit` keeps every event.",
             Assert.Single(Of(result, "ACTA0108")).GetMessage()
         );
         AssertEmitted(result, "sync");
@@ -835,8 +837,8 @@ public class ManifestGeneratorDiagnosticTests
 
         Assert.Equal(
             "`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `PT5S`, 6,307,200 times a year, and every firing writes "
-                + "events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which events to keep, "
-                + "for example `EventRecording = EventRecording.Failures`.",
+                + "events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which events to keep: "
+                + "`EventRecording.Failures` keeps failed attempts and control actions, `EventRecording.Audit` keeps every event.",
             Assert.Single(Of(result, "ACTA0108")).GetMessage()
         );
         AssertEmitted(result, "sync");
@@ -885,7 +887,8 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Equal(
             "`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `PT5S`, 6,307,200 times a year, and every firing makes a new "
                 + "job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, "
-                + "for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`.",
+                + "for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`: `Failures` keeps failed attempts "
+                + "and control actions, `EventRecording.Audit` keeps every event.",
             Assert.Single(Of(result, "ACTA0108")).GetMessage()
         );
         AssertEmitted(result, "sync");

@@ -1,9 +1,11 @@
 using Acta.Testing;
+using Acta.Tests.AspNetCore;
 using Acta.Tests.Runtime;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -117,6 +119,39 @@ public sealed class ActaHostTests
             cliServices.AddActa(j => j.UseSqliteEphemeral().AddCli());
             Assert.Contains(cliServices, d => d.ImplementationType == typeof(CliCommandHost));
             Assert.DoesNotContain(cliServices, d => d.ImplementationType == typeof(WorkerRuntimeHost));
+        }
+        finally
+        {
+            ActaServiceCollectionExtensions.CliArgsOverride.Value = previous;
+        }
+    }
+
+    // A host without AddCli() starts its workers whatever its arguments, so a verb it was started with would be lost
+    // without a word. The line names the verb and not its arguments, which can carry a signal's value.
+    [Fact]
+    public async Task A_host_without_AddCli_started_with_a_jobs_verb_warns_that_the_verb_is_ignored()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var previous = ActaServiceCollectionExtensions.CliArgsOverride.Value;
+        ActaServiceCollectionExtensions.CliArgsOverride.Value = static () => ["signal", "job_1", "approved", "--value", "42"];
+        try
+        {
+            var log = new RecordingLoggerProvider();
+            var services = new ServiceCollection();
+            services.AddLogging(logging => logging.AddProvider(log));
+            services.AddActa(j => j.UseSqliteEphemeral());
+            await using var provider = services.BuildServiceProvider();
+            var host = provider.GetServices<IHostedService>().OfType<WorkerRuntimeHost>().Single();
+
+            await host.StartAsync(ct);
+            await host.StopAsync(ct);
+
+            var warning = Assert.Single(log.Entries, entry => entry.Level == LogLevel.Warning);
+            Assert.Equal(
+                "Acta: started with 'jobs signal', but the app does not call AddCli() in AddActa: the arguments are ignored and "
+                    + "the workers start.",
+                warning.Message
+            );
         }
         finally
         {
