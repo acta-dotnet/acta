@@ -501,15 +501,20 @@ public sealed class WorkerClaimerTests
     {
         var ct = TestContext.Current.CancellationToken;
         using var cts = new CancellationTokenSource();
-        var calls = 0;
-        var store = new ClaimStore(_ =>
-            Interlocked.Increment(ref calls) switch
+        // Hands out no more rows than a claim asks for, as the database does: the loop may claim between the two
+        // permits coming back, and then asks for one.
+        var queued = new Queue<long>([1, 2, 3, 4]);
+        ClaimStore? store = null;
+        store = new ClaimStore(_ =>
+        {
+            var rows = new List<ClaimJobsRow>();
+            var limit = store!.Limits[^1];
+            while (rows.Count < limit && queued.TryDequeue(out var jobId))
             {
-                1 => [ClaimRow(1), ClaimRow(2)],
-                2 => [ClaimRow(3), ClaimRow(4)],
-                _ => [],
+                rows.Add(ClaimRow(jobId));
             }
-        );
+            return rows;
+        });
         var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10));
 
         var run = claimer.RunAsync(cts.Token, cts.Token);
