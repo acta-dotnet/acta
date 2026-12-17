@@ -1,12 +1,12 @@
-/* Recover expired Claimed leases to Pending (immediately eligible), then claim the next due batch and
-   stamp one token + lease from the database clock. Both statements run in one source transaction so the
-   claim sees the just-recovered rows. FOR UPDATE SKIP LOCKED lets replicas claim disjoint batches. */
+/* Recover expired Claimed leases to Pending, then claim the next due batch and stamp one token + lease from the
+   database clock. Both statements run in one source transaction, so the claim sees the recovered rows. */
+/* FOR UPDATE SKIP LOCKED lets replicas claim disjoint batches. */
 UPDATE {{table_ref}}
 SET outbox_status_code = 10 /* OutboxStatus.Pending */, claim_token = NULL, claim_until_utc = NULL
 WHERE outbox_status_code = 20 /* OutboxStatus.Claimed */ AND claim_until_utc <= now();
 
-/* A laned row waits while an older row of its lane is Pending or Claimed (OutboxOperations.Source.ClaimAsync).
-   SKIP LOCKED applies only to the rows FOR UPDATE returns, so an older row another relay holds still counts. */
+/* A laned row waits while an older row of its lane is Pending or Claimed (OutboxOperations.Source.ClaimAsync). */
+/* SKIP LOCKED applies only to the rows FOR UPDATE returns, so an older row another relay holds still counts. */
 WITH due AS (
     SELECT c.id
     FROM {{table_ref}} c

@@ -1,16 +1,21 @@
--- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job the next
--- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
--- refuses keeps its turn row, moved to the instant the start state next allows.
+-- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job
+-- the next free turn, and the start state allows a start once now reaches it less the lookback. A due job the
+-- start state refuses keeps its turn row, moved to the instant the start state next allows.
 
--- The batch runs inside the session's immediate write transaction, SQLite's single writer, so every
--- statement here sees one serialized meter without a row hint or a separate create-or-lock step: the
--- sweep (its own whole-batch transaction) cannot interleave, so what a call books is always persisted first.
+/* The calls on one meter are serialized to the commit, and what a call books is always persisted before it
+   admits anything. */
+/* SQLite runs the batch inside the session's immediate write transaction, its single writer, so every statement
+   here sees one serialized meter without a row hint or a separate create-or-lock step, and the sweep (its own
+   whole-batch transaction) cannot interleave. */
 DROP TABLE IF EXISTS temp._rate_now;
 DROP TABLE IF EXISTS temp._rate_step;
 
--- One clock reading for the whole call: every comparison and every instant written below uses it. The lookback is how
--- far behind now an idle meter is allowed to be, which is what hands out the burst: one interval short of a whole
--- period, so the burst-th request lands on now and the next one waits.
+/* The clock is read once the meter is locked, never when the call began: judged against a stale instant, every
+   call a convoy on this meter delayed would be admitted together the moment the lock freed. */
+/* SQLite holds the write transaction from the call's first statement, so one reading up front serves every
+   comparison and every instant written below. */
+/* The lookback is how far behind now an idle meter is allowed to be, which is what hands out the burst: one
+   interval short of a whole period, so the burst-th request lands on now and the next one waits. */
 CREATE TEMP TABLE _rate_now AS
 SELECT
     {{now}} AS now_ms,
@@ -47,9 +52,10 @@ WHERE NOT EXISTS (
         AND b.lock_key = @p_lock_key
         AND b.slot = 0);
 
--- One decision for the whole batch. A job with a turn row keeps that turn; a new one takes the next free turn from
--- the booking state, which moves one interval on. A due turn starts when the start state allows now, and is moved to
--- the instant the start state next allows when it does not, the booking state staying where it is.
+/* SQLite makes one decision for the whole batch, under its one writer. A job with a turn row keeps that turn. */
+/* A new job takes the next free turn from the booking state, which moves one interval on. */
+/* Refused at the start: the turn moves to the instant the start state next allows, and the booking state stays
+   where it is. */
 CREATE TEMP TABLE _rate_step AS
 SELECT
     d.now_ms,
@@ -96,7 +102,8 @@ FROM (
     ) m
 ) d;
 
--- The meter moves when a new job took a turn or a start was taken, and stays put for an early job and for a refusal.
+-- The meter moves when a new job took a turn or a start was taken, and stays put for an early job and for a
+-- refusal.
 UPDATE {{schema}}.locks
 SET
     job_id = @p_job_id,
@@ -122,8 +129,9 @@ WHERE
     AND slot = @p_job_id
     AND (SELECT s.started FROM temp._rate_step s);
 
--- A job that waits holds its turn, a grace past it so the sweep leaves it be: a new job's, or a due one moved by a
--- refusal. An early job's row is already right.
+-- A job that waits holds its turn: a new job's, or a due one moved by a refusal. An early job's row is already
+-- right. The row expires a grace after its turn rather than on it, so the sweep never takes a turn a live job is
+-- still coming back for.
 INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
 SELECT
     @p_namespace_id,
@@ -143,8 +151,8 @@ SET
     expires_at_utc = excluded.expires_at_utc,
     hold_token = excluded.hold_token;
 
--- An admitted job answers the instant of its start; a waiting one its turn, with the wait measured on this clock so
--- the caller never subtracts a host reading from it.
+/* An admitted job answers the instant of its start, a waiting one its turn. */
+/* The wait is measured on this clock so the caller never subtracts a host reading from a database one. */
 SELECT
     CASE WHEN s.started THEN s.now_ms ELSE s.resume_at END AS resume_at_utc,
     CASE WHEN s.started THEN 1 ELSE 0 END AS admitted,

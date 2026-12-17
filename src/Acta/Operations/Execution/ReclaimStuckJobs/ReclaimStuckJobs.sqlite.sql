@@ -3,8 +3,10 @@ DROP TABLE IF EXISTS temp._repair_window;
 DROP TABLE IF EXISTS temp._repair_lanes;
 
 /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
-   repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position
-   is Blocked. The immediate transaction is the lanes' mutex on SQLite. */
+   repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
+   Blocked. Every lane is visited eventually. */
+/* On SQLite the immediate transaction is the lanes' mutex, and stands for the schedule lock and the row locks
+   the servers take. */
 CREATE TEMP TABLE _repair_start AS
 SELECT b.lo + ABS(RANDOM()) % (b.hi - b.lo + 1) AS start_id
 FROM (
@@ -14,7 +16,8 @@ FROM (
         (SELECT MAX(lane_id) FROM {{schema}}.lanes) AS hi
 ) b;
 
--- Both windows read ix_lanes_namespace forward, this namespace's lanes alone in id order: from the scalar start, then up to it.
+-- Both windows read ix_lanes_namespace forward, this namespace's lanes alone in id order: from the scalar start,
+-- then up to it.
 CREATE TEMP TABLE _repair_window AS
 SELECT l.lane_id
 FROM {{schema}}.lanes l
@@ -117,9 +120,9 @@ SELECT
     s.released,
     s.wait_resolved,
     s.new_failure_count,
-    /* Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no cost, so
-       the job goes back to Suspended on the same past deadline, unclaimed and uncharged, and the replay
-       lands whatever outcome the waiting overload chooses. */
+    -- Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no cost, so the job
+    -- goes back to Suspended on the same past deadline, unclaimed and uncharged, and the replay lands whatever
+    -- outcome the waiting overload chooses.
     CASE
         WHEN s.wait_resolved = 1 THEN 20 /* JobStatus.Suspended */
         WHEN s.new_failure_count >= s.max_attempts THEN CASE WHEN s.is_slot = 1 THEN 40 /* JobStatus.Idle */ ELSE 200 /* JobStatus.Failed */ END
@@ -132,12 +135,13 @@ FROM (
         r.leased_by_worker_id AS worker_id,
         -- A worker the starting host released because its process had ended; a pass of the heartbeat names none.
         CASE WHEN r.leased_by_worker_id IN (SELECT g.value FROM json_each(@p_worker_ids) g) THEN 1 ELSE 0 END AS released,
-        -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts there.
+        -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts
+        -- there.
         CASE WHEN r.failure_count >= 32767 THEN 32767 ELSE r.failure_count + 1 END AS new_failure_count,
         jd.max_attempts_effective AS max_attempts,
-        /* The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc, so
-           the equality names the wait this attempt woke for, and an unbounded wait (NULL due) matches
-           nothing. Expired by this attempt: a later one replays past it and is charged. */
+        -- The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc, so the equality names
+        -- the wait this attempt woke for, and an unbounded wait (NULL due) matches nothing. Expired by this attempt: a
+        -- later one replays past it and is charged.
         CASE WHEN EXISTS (
             SELECT 1
             FROM {{schema}}.checkpoints c
@@ -160,14 +164,15 @@ FROM (
         AND r.lease_expires_at_utc < {{now}}
         AND r.namespace_id = @p_namespace_id
         AND (r.leased_by_worker_id, r.job_id) > (@p_after_worker_id, @p_after_job_id)
-    -- At most @p_batch_size stuck rows a call, in the index's order after the cursor (ReclaimStuckJobsCommand.BatchSize).
+    -- At most one batch of stuck rows a call, in the in-flight index's order after the cursor
+    -- (ReclaimStuckJobsCommand.BatchSize).
     ORDER BY r.leased_by_worker_id, r.job_id
     LIMIT @p_batch_size
 ) s;
 
-/* An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its wait.
-   Every recording level records it in this transaction, so the projector meets every lease-loss transition it alerts
-   on. */
+-- An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
+-- wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
+-- it alerts on.
 INSERT INTO {{schema}}.events (
     event_code,
     namespace_id,
@@ -221,7 +226,9 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 INNER JOIN temp._reclaim_jobs rj ON rj.job_id = j.job_id;
 
--- Each worker a reclaimed row names is stamped after its Orphaned event, so the purge keeps it while that event lasts.
+/* Each worker a stuck row names is stamped as its Orphaned event is written, so the purge keeps it while that
+   event lasts. */
+/* SQLite stamps it after the event. */
 UPDATE {{schema}}.workers
 SET
     modified_at_utc = {{now}},
@@ -251,9 +258,9 @@ JOIN temp._reclaim_jobs rj ON rj.job_id = j.job_id
 WHERE
     j.job_id = {{schema}}_jobs_state.job_id;
 
--- A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on the slot,
--- or a charged root's, which releases its schedule's capacity. The one writer makes the Pending envelopes read here
--- the rows the update below moves.
+/* A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on
+   the slot, or a charged root's, which releases its schedule's capacity. */
+/* SQLite's one writer makes the Pending envelopes read here the rows the update below moves. */
 DROP TABLE IF EXISTS temp._reclaim_settled;
 
 CREATE TEMP TABLE _reclaim_settled AS
@@ -313,8 +320,10 @@ WHERE
         WHERE rj.to_status = 40 /* JobStatus.Idle */
     );
 
--- A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy applies
--- as it does on a completion, each schedule paused once per sweep, the event attributed to the first.
+/* A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
+   applies as it does on a completion, pausing only the owning schedule for a per-occurrence root and the slot's
+   schedules for a permanent slot. */
+/* On SQLite each schedule is paused once per sweep, the event attributed to the first. */
 DROP TABLE IF EXISTS temp._reclaim_policy_paused;
 
 CREATE TEMP TABLE _reclaim_policy_paused AS

@@ -39,9 +39,11 @@ SELECT
     json_extract(a.value, '$.check_only') AS check_only
 FROM json_each(@p_rows) a;
 
--- A group applies whole or not at all. A slot group needs the slot at the version it read, Idle when it admits; a
--- per-occurrence group needs its schedule's state version, which every settlement bumps. Every schedule a group read
--- needs its state version and its declaration's, so the capacity and policies the plan applied still hold.
+/* A group applies whole or not at all: a slot, a member, or a per-occurrence schedule's own state another writer
+   moved since the plan read it replans; the state version is what every settlement bumps, and the declaration's
+   is what a capacity or policy change bumps, so what the plan applied still holds. */
+/* An admitting slot group needs the slot Idle at the version it read; a cursor-only group needs only the
+   version. */
 CREATE TEMP TABLE _adm_valid AS
 SELECT g.ordinal
 FROM temp._adm_groups g
@@ -67,7 +69,8 @@ WHERE
                 OR s.version <> a.expected_schedule_version
             )
     )
-    -- A suspended namespace admits nothing: the one writer orders this read after any suspension that committed.
+    /* A suspended namespace admits nothing. */
+    /* The one writer orders this read after any suspension that committed. */
     AND EXISTS (
         SELECT 1 FROM {{schema}}.namespaces n
         WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
@@ -83,8 +86,8 @@ WHERE
         )
     );
 
--- An occurrence whose root already exists is not admitted again: its group still moves the cursor past it, and writes
--- no root, state row, envelope, charge, or admission event.
+-- An occurrence whose root already exists is not admitted again: its group still moves the cursor past it, and
+-- writes no root, state row, envelope, charge, or admission event.
 UPDATE temp._adm_groups
 SET admit = 0
 WHERE
@@ -114,8 +117,9 @@ WHERE job_id IN (
     SELECT g.job_id FROM temp._adm_groups g JOIN temp._adm_valid v ON v.ordinal = g.ordinal WHERE g.admit = 1 AND g.job_id IS NOT NULL
 );
 
--- A per-occurrence firing is a fresh root: the schedule's input override (or the definition's stored default input),
--- priority, audit level, and optional tenant, keyed so the same occurrence is never admitted twice. Ready at once.
+-- A per-occurrence firing is a fresh root: the schedule's input override (or the definition's stored default
+-- input), priority, audit level, and optional tenant, keyed so the same occurrence is never admitted twice.
+-- Ready at once.
 INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id, tenant_id,
     input_format_id, input, event_recording_code)
@@ -142,8 +146,8 @@ JOIN {{schema}}.jobs j ON j.job_ref = g.job_ref
 JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
 WHERE g.admit = 1 AND g.job_id IS NULL;
 
--- The envelope: on a slot it replaces the settled one of the previous firing, since a Pending one never exists on an
--- Idle slot; on a root it is the first.
+-- The envelope: on a slot it replaces the settled one of the previous firing, since a Pending one never exists
+-- on an Idle slot; on a root it is the first.
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
     value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
@@ -215,9 +219,10 @@ FROM temp._adm_rows a
 JOIN temp._adm_valid v ON v.ordinal = a.group_ordinal
 WHERE js.schedule_id = a.schedule_id AND a.expire_paused = 1 AND js.schedule_status_code = 10 /* ScheduleStatus.Active */;
 
--- Decision evidence: an expired or skipped range and an admission at Audit, and from ordinal 4 on, at every level, a
--- pause that ends, an expiry pause, a manual trigger, a failing evaluation. A slot's decisions hang on the slot, a
--- per-occurrence admission or trigger on its root, the rest on the definition. A schedule name is dotted kebab ASCII.
+/* Decision evidence: an expired or skipped range and an admission at Audit, and from ordinal 4 on, at every
+   level, a pause that ends, an expiry pause, a manual trigger, a failing evaluation. A slot's decisions hang on
+   the slot, a per-occurrence admission or trigger on its root, the rest on the definition. */
+/* A schedule name is dotted kebab ASCII. */
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     entity_code, entity_id,

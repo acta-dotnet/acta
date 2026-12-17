@@ -12,9 +12,9 @@ BEGIN TRY
     DECLARE @ns INT, @def INT, @lineage BIGINT, @en BIGINT, @job_ref UNIQUEIDENTIFIER;
     DECLARE @lock_result INT, @lock_resource NVARCHAR(255);
 
-    /* The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"), then the
-       slot's jobs_state row before its schedules row, the order an admission takes them in: a manual firing is an
-       admission with no contributors. */
+    -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"), then the
+    -- slot's jobs_state row, then its schedules row, the order an admission takes them in: a manual firing is an
+    -- admission with no contributors.
     SELECT
         @lock_resource = N'{{schema}}.schedules.' + CAST(j.namespace_id AS NVARCHAR(12)),
         @ns = j.namespace_id,
@@ -35,8 +35,7 @@ BEGIN TRY
     FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
     WHERE r.job_id = @p_job_id;
 
-    -- The firing is read in a statement after the slot's lock, so read-committed snapshot reads it as the row's holder
-    -- committed it.
+    -- The firing is read in a statement after the slot's lock, so it reads as the row's holder committed it.
     SELECT @firing_status = cp.checkpoint_status_code
     FROM {{schema}}.checkpoints cp
     WHERE cp.job_id = @p_job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */ AND cp.checkpoint_name = 'sys.firing';
@@ -55,9 +54,10 @@ BEGIN TRY
         AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
         AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */;
 
-    -- Only an Idle slot takes a manual firing: a busy one is Rejected rather than queued behind, and a held, cancelled,
-    -- or finished one needs its operator verb first. A paused schedule is Rejected too, and so is a suspended
-    -- namespace, read here after the lock a suspension holds exclusive.
+    /* Only an Idle slot takes a manual firing: a busy one is Rejected rather than queued behind, and a held,
+       cancelled, or finished one needs its operator verb first. A paused schedule is Rejected too, and so is a
+       suspended namespace. */
+    /* The namespace is read here after the lock a suspension holds exclusive. */
     SET @action = CASE
         WHEN @found = 0 THEN 2 /* ControlAction.NotFound */
         WHEN @status = 30 /* ScheduleStatus.Paused */ THEN 3 /* ControlAction.Rejected */

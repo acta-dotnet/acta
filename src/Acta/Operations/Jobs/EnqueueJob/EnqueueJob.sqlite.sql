@@ -5,6 +5,7 @@ FROM (
             WHEN ns.namespace_id IS NULL OR jd.definition_id IS NULL
                 THEN 'ACTA:ENQ_ROUTE_UNKNOWN:Enqueue rejected: one or more rows reference an unknown'
                     || ' namespace or job. Have the jobs been deployed there (jobs deploy)?'
+            -- A suspended namespace refuses new roots only: a child is the work of a parent already admitted.
             WHEN ns.namespace_status_code <> 10 /* NamespaceStatus.Active */ AND @p_parent_job_id IS NULL
                 THEN 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.'
             WHEN jd.definition_status_code <> 10 /* DefinitionStatus.Active */
@@ -32,6 +33,8 @@ WHERE
     );
 -- end child-only
 
+-- Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+-- than masked by a later tenant suspension.
 SELECT ACTA_ERROR(err)
 FROM (
     SELECT
@@ -56,6 +59,7 @@ FROM (
                 @p_tenant_name IS NOT NULL
                 AND jd.tenant_requirement_code = 30 /* TenantRequirement.Forbidden */
                 THEN 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.'
+            -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
             WHEN
                 @p_idempotency_key IS NOT NULL
                 AND @p_parent_job_id IS NULL
@@ -121,9 +125,10 @@ WHERE
     );
 -- end child-only
 
--- The immediate transaction is the lane's mutex on SQLite: it serializes this enqueue against every
--- settle and enqueue, so Ready versus Blocked below is decided on a stable member set. The upsert takes
--- the job's position, which the state insert reads back from the lane row.
+/* The lane has one mutex, held to the commit against every settle and enqueue in it, so Ready versus Blocked
+   below is decided on a stable member set. */
+/* On SQLite the immediate transaction is that mutex. The upsert takes the job's position, which the state insert
+   reads back from the lane row. */
 INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position)
 SELECT ns.namespace_id, COALESCE(@p_lane_name, jd.lane_name), 1
 FROM {{schema}}.namespaces ns
@@ -249,8 +254,8 @@ AND @p_parent_job_id IS NOT NULL
 AND exc.parent_job_id = @p_parent_job_id
 AND exc.idempotency_key = @p_idempotency_key;
 
--- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as
--- Blocked, keeping its due instant for when the settle ahead of it promotes it.
+-- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as Blocked, keeping
+-- its due instant for when the settle ahead of it promotes it.
 INSERT INTO {{schema}}.jobs_state (
     job_id,
     namespace_id,

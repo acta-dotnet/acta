@@ -24,8 +24,8 @@ BEGIN
         RAISE EXCEPTION 'Variable payload must use a non-zero format id and non-NULL value.';
     END IF;
 
-    -- A write lands only while this attempt holds the job's row, which stays share-locked to commit
-    -- (docs/sql-internals.md, "Execution fence"). Reads take no lock.
+    /* A write lands only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+    /* PostgreSQL share-locks that row to the commit. Reads take no lock. */
     IF p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */, 50 /* AccessJobCheckpointAction.Delete */) THEN
         SELECT 1 INTO v_executing
         FROM {{schema}}.jobs_state r

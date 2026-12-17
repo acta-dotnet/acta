@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the
--- job's rows (docs/sql-internals.md, "Lane lock order"); lane_id never changes, so the
--- unlocked read that finds it is safe. The lane is written back as locked (same doc, "A read after a lock").
+/* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+   so the unlocked read that finds it is safe. */
+/* One batch, one transaction; only the final SELECT selects a column. The lane is written back as locked (same
+   doc, "A read after a lock"). */
 WITH pause_job_lock AS (
     SELECT l.lane_id
     FROM {{schema}}.lanes l
@@ -42,8 +43,9 @@ SET
 FROM json_to_recordset(current_setting('acta.pause_job_decision')::json) AS s (applied BOOLEAN)
 WHERE r.job_id = @p_job_id AND s.applied;
 
--- A paused running member leaves its lane with no runner, so the lane hands on as a settle would: to the
--- oldest unfinished member when it is Blocked and nothing in the lane runs.
+-- A paused running member leaves its lane with no runner, so the lane hands on as a settle would: to its first
+-- unfinished member by position if that member is Blocked and no member runs. Such a member is an older one a
+-- restart left waiting.
 WITH promoted AS (
     UPDATE {{schema}}.jobs_state pr
     SET

@@ -6,8 +6,9 @@ BEGIN TRY
     IF @entry_trancount = 0
         BEGIN TRANSACTION;
 
-    -- The job row first, then its alert rows (docs/sql-internals.md, "Alert lock order"). The candidates are every alert
-    -- id ix_alerts_job holds for the job, read from the index alone, and each is then locked by primary key and checked.
+    /* The job row first, then its alert rows (docs/sql-internals.md, "Alert lock order"). */
+    /* The candidates are every alert id ix_alerts_job holds for the job, read from the index alone, and each is then
+       locked by primary key and checked. */
     DECLARE @job_locked BIGINT;
     SELECT @job_locked = j.job_id
     FROM {{schema}}.jobs j WITH (UPDLOCK, ROWLOCK)

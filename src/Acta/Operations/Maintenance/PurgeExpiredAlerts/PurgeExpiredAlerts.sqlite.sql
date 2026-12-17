@@ -1,9 +1,9 @@
 -- SQLite owns one immediate transaction for the file.
 DROP TABLE IF EXISTS temp._purge_alerts;
 
--- Past the window an alert goes whether its delivery settled or not, so a stuck row is not immortal, and an open
--- incident goes too: ux_alerts_deduplication_key covers unresolved rows only, so the delete frees the identity and
--- the next failure opens a fresh incident.
+/* Past the window an alert goes whether its delivery settled or not, so a stuck row is not immortal, and an open
+   incident goes too, which frees its identity for the next failure. */
+/* ux_alerts_deduplication_key covers unresolved rows only, which is why the delete frees the identity. */
 CREATE TEMP TABLE _purge_alerts AS
 SELECT alert_id, delivery_status_code
 FROM {{schema}}.alerts

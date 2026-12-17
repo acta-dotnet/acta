@@ -1,5 +1,5 @@
--- A CROSS JOIN keeps the refs the outer loop, which SQLite never reorders, so each ref seeks ux_jobs_ref; a ref no job
--- holds is absent.
+/* Joined from the refs, so each one seeks ux_jobs_ref; a ref no job holds is absent. */
+/* A CROSS JOIN keeps the refs the outer loop, which SQLite never reorders. */
 SELECT j.job_ref, ns.namespace_name AS job_namespace, jd.definition_name AS job_name
 FROM json_each(@p_job_refs) r
 CROSS JOIN {{schema}}.jobs j

@@ -1,8 +1,10 @@
--- Single-pass batch guard: scans jsonb_each once and raises the highest-priority rejection across all rows.
+-- SQLite guards the batch in a single pass: it scans jsonb_each once and raises the highest-priority rejection
+-- across all rows.
 WITH checked AS (
     SELECT
         CASE
             WHEN ns.namespace_id IS NULL OR jd.definition_id IS NULL THEN 1
+            -- A suspended namespace refuses new roots only: a child is the work of a parent already admitted.
             WHEN ns.namespace_status_code <> 10 /* NamespaceStatus.Active */ AND json_extract(r.value, '$.parent_job_id') IS NULL THEN 2
             WHEN jd.definition_status_code <> 10 /* DefinitionStatus.Active */ THEN 3
             WHEN @p_parent_execution_number IS NOT NULL AND json_extract(r.value, '$.parent_job_id') IS NULL THEN 4
@@ -79,6 +81,9 @@ SELECT
                 THEN 'Enqueue rejected: a fenced enqueue_jobs batch must carry one non-null parent_job_id across all rows.'
             WHEN 5 THEN 'ACTA:EXECUTION_FENCED:enqueue_jobs: the parent job is no longer executing this attempt.'
             WHEN 6 THEN 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
+            /* Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+               than masked by a later tenant suspension. */
+            /* SQLite ranks them after the fence, and the lowest rank is the one raised. */
             WHEN 7 THEN 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.'
             WHEN 8 THEN 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.'
             WHEN 9
@@ -88,6 +93,8 @@ SELECT
             WHEN 11
                 THEN 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more child rows name a TenantName'
                     || ' that differs from the parent tenant without an explicit override.'
+            -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is
+            -- taken.
             WHEN 12
                 THEN 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more rows name an idempotency key'
                     || ' another tenant''s job holds.'
@@ -107,7 +114,9 @@ WHERE
         OR (SELECT COUNT(DISTINCT json_extract(r.value, '$.parent_job_id')) FROM jsonb_each(@p_rows) r) <> 1
     );
 
--- Checked before lanes are inserted so a rejected batch leaves no rows behind even in a caller transaction.
+/* A child may not wait behind an unfinished ancestor in its own lane: the ancestor waits for it. */
+/* SQLite checks it before lanes are inserted so a rejected batch leaves no rows behind even in a caller
+   transaction. */
 SELECT
     ACTA_ERROR(
         'ACTA:ENQ_ANCESTOR_LANE:Enqueue rejected: one or more child rows name the lane of an unfinished'
@@ -141,9 +150,10 @@ WHERE EXISTS (
 );
 -- end child-only
 
--- The immediate transaction is the lanes' mutex on SQLite: it serializes this batch against every
--- settle and enqueue, so Ready versus Blocked below is decided on a stable member set. The upsert hands
--- the batch one range of positions per lane, one for every row naming it.
+/* On SQLite the immediate transaction is the lanes' mutex: it serializes this batch against every settle and
+   enqueue, so Ready versus Blocked below is decided on a stable member set, and no lane row is locked. */
+/* Each lane hands the batch one range of positions. */
+/* The upsert moves the counter one position for every row naming it. */
 INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position)
 SELECT ns.namespace_id, COALESCE(json_extract(r.value, '$.lane_name'), jd.lane_name), COUNT(*)
 FROM jsonb_each(@p_rows) r
@@ -153,8 +163,9 @@ WHERE COALESCE(json_extract(r.value, '$.lane_name'), jd.lane_name) IS NOT NULL
 GROUP BY ns.namespace_id, COALESCE(json_extract(r.value, '$.lane_name'), jd.lane_name)
 ON CONFLICT (namespace_id, lane_name) DO UPDATE SET last_position = last_position + excluded.last_position;
 
--- One ordered insert for roots and children alike, so job-id order equals the caller's batch order.
--- The untargeted DO NOTHING skips a row that repeats a idempotency key under either unique index.
+/* Job-id order equals the batch's ordinal order. */
+/* SQLite gets it from one ordered insert for roots and children alike. The untargeted DO NOTHING skips a row
+   that repeats an idempotency key under either unique index. */
 INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, lineage_root_job_id, parent_job_id, idempotency_key, correlation_key,
     namespace_id, definition_id, tenant_id,
@@ -251,9 +262,11 @@ LEFT JOIN {{schema}}.jobs exc
         AND exc.idempotency_key = json_extract(r.value, '$.idempotency_key')
 ORDER BY json_extract(r.value, '$.ordinal');
 
--- A lane's inserted rows take the top of the range the upsert moved its counter past, in ordinal order, and only
--- the first enters Ready, when no unfinished member is already there. The existence probe reads the table before
--- this statement's own rows land, so the batch's rows are ranked by the window instead.
+/* A lane's rows take the top of the range its counter moved past, in ordinal order. */
+/* A laned row enters Ready only as the first inserted row of its lane with no unfinished member already there;
+   every later one waits as Blocked. */
+/* SQLite's existence probe reads the table before this statement's own rows land, so the batch's rows are ranked
+   by the window instead. */
 INSERT INTO {{schema}}.jobs_state (
     job_id,
     namespace_id,

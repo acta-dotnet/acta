@@ -1,6 +1,7 @@
--- Explain read: the header, the newest steps, and every checkpoint of one Job in one statement, so the diagnostic reads one
--- snapshot. row_kind tells them apart (1 the header, 2 a step, 3 a checkpoint); the columns of the other kinds are
--- null, typed in the header branch, which the later branches follow. No now(); the caller supplies the DB clock.
+/* Explain read: the header, the newest steps, and every checkpoint of one Job in one statement, so the
+   diagnostic reads one snapshot. row_kind tells them apart (1 the header, 2 a step, 3 a checkpoint); the columns
+   of the other kinds are null. No now(); the caller supplies the DB clock. */
+/* The nulls are typed in the header branch, which the later branches follow. */
 SELECT
     x.row_kind, x.job_id, x.job_ref, x.job_namespace, x.job_name, x.kind, x.status, x.failure_count,
     x.max_attempts_effective, x.next_run_at_utc, x.leased_by_worker_id, x.lease_expires_at_utc,
@@ -10,9 +11,10 @@ SELECT
     x.checkpoint_kind, x.checkpoint_name, x.checkpoint_status, x.due_at_utc, x.child_job_ref, x.child_name, x.failed_executions,
     x.orphaned_executions
 FROM (
-    -- The header: job + jobs_state snapshot, the leasing worker's liveness (LEFT JOIN on the lease owner), the newest
-    -- reason on the timeline (a failed, orphaned, or terminally failed attempt, or a Cancelled job's cancel), and the
-    -- worker of the newest event that names one. Each walks the job's timeline index newest first and stops at its first match.
+    /* The header: job + jobs_state snapshot, the leasing worker's liveness (LEFT JOIN on the lease owner), the
+       newest reason on the timeline (a failed, orphaned, or terminally failed attempt, or a Cancelled job's cancel),
+       and the worker of the newest event that names one. */
+    /* Each walks the job's timeline index newest first and stops at its first match. */
     SELECT
         1 AS row_kind,
         NULL::TIMESTAMPTZ AS sort_at,
@@ -56,8 +58,8 @@ FROM (
     INNER JOIN {{schema}}.namespaces ns ON ns.namespace_id = j.namespace_id
     INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
     LEFT JOIN {{schema}}.workers w ON w.worker_id = r.leased_by_worker_id
-    -- A restart ends what an earlier cancel explains: a cancel after it that recorded nothing has no reason.
-    -- The sentinel is filtered in the projection above so the LIMIT 1 subquery sees it before discarding it.
+    /* A restart ends what an earlier cancel explains: a cancel after it that recorded nothing has no reason. */
+    /* The sentinel is filtered in the projection above so the LIMIT 1 subquery sees it before discarding it. */
     LEFT JOIN LATERAL (
         SELECT e.event_code, e.event_message, e.actor, e.details_format_id, e.details
         FROM {{schema}}.events e
@@ -85,8 +87,8 @@ FROM (
         LIMIT 1
     ) lx ON true
     LEFT JOIN {{schema}}.workers lxw ON lxw.worker_id = lx.worker_id
-    -- The attempts this run lost since its last restart: failed ones and ones crash recovery reclaimed. Only a Succeeded
-    -- headline reads them, so any other status skips both reads and answers null.
+    -- The attempts this run lost since its last restart: failed ones and ones crash recovery reclaimed. Only a
+    -- Succeeded headline reads them, so any other status skips both reads and answers null.
     LEFT JOIN LATERAL (
         SELECT
             count(*) FILTER (WHERE e.event_code = 9 /* EventCode.JobExecutionFailed */)::INT4 AS failed_executions,

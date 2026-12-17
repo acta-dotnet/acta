@@ -1,6 +1,7 @@
--- Past the window an alert goes whether its delivery settled or not, so a stuck row is not immortal, and an open
--- incident goes too, which frees its identity for the next failure. A row a raise holds is passed. Materialized, so
--- the locking read runs once: run again per row, it would lock other rows and delete past the batch.
+/* Past the window an alert goes whether its delivery settled or not, so a stuck row is not immortal, and an open
+   incident goes too, which frees its identity for the next failure. */
+/* A row a raise holds is passed. Materialized, so the locking read runs once: run again per row, it would lock
+   other rows and delete past the batch. */
 WITH alert_del AS MATERIALIZED (
     SELECT a.alert_id
     FROM {{schema}}.alerts a

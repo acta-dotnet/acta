@@ -12,13 +12,13 @@ IF @p_namespace_name IS NOT NULL
         WHERE namespace_name = @p_namespace_name;
     END;
 
-/* The two backlog counters below admit what claim_jobs claims. Ready keeps its gauge meaning and
-   counts whether or not it is due; a Suspended row counts only once its wait has actually expired, or
-   a queue of long approval waits would read as backlog that no worker is behind on. */
-/* Not shared text - claim_jobs is an installed routine and this is an inline command - so the two
-   are must-stay-in-sync twins; change one, change the other. */
--- Every count reads dirty: an operator's overview takes no lock and never waits on an open enqueue, deploy, or another
--- namespace's writes, and it may count a row another transaction has not committed yet.
+/* The two backlog counters below admit what ClaimJobs claims. Ready keeps its gauge meaning and counts whether
+   or not it is due; a Suspended row counts only once its wait has actually expired, or a queue of long approval
+   waits would read as backlog that no worker is behind on. */
+/* Not shared text with the claim, so the two are must-stay-in-sync twins; change one, change the other. */
+/* The claim is an installed routine and this an inline command. */
+/* Every count reads dirty: an operator's overview takes no lock and never waits on an open enqueue, deploy, or
+   another namespace's writes, and it may count a row another transaction has not committed yet. */
 SELECT
     (
         SELECT COUNT_BIG(*)

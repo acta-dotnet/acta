@@ -1,6 +1,6 @@
--- Staged first, materialized, so the locking read runs once: a SKIP LOCKED read run again per row would lock a
--- different row each probe and delete past the batch size. A meter goes only once its start state is behind the
--- cutoff too; the start state is set on a meter alone.
+/* A meter goes only once its start state is behind the cutoff too; the start state is set on a meter alone. */
+/* Materialized, so the locking read runs once: run again per row, it would lock other rows and delete past the
+   batch. */
 WITH lock_del AS MATERIALIZED (
     SELECT namespace_id, lock_kind_code, lock_key, slot
     FROM {{schema}}.locks

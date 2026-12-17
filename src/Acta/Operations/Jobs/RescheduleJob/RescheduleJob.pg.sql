@@ -1,6 +1,6 @@
--- One batch, one transaction; only the final SELECT selects a column. Lock order: a slot's schedule lock, the
--- lane, then the job's rows (docs/sql-internals.md, "Schedule lock" and "Lane lock order"); kind, namespace and
--- lane_id never change, so the unlocked reads that find them are safe.
+/* Lock order: a slot's schedule lock, the lane, then the job's rows (docs/sql-internals.md, "Schedule lock" and
+   "Lane lock order"). Kind, namespace and lane_id never change, so the unlocked reads that find them are safe. */
+/* One batch, one transaction; only the final SELECT selects a column. */
 
 -- A slot's manual firing is an admission, so it holds the namespace's schedule lock, shared, as a trigger does.
 SELECT
@@ -41,8 +41,9 @@ FROM set_config('acta.reschedule_job_decision', COALESCE((
         SELECT
             f.from_status, f.from_version, f.namespace_id, f.lineage_root_job_id, f.definition_id, f.tenant_id,
             f.execution_number, f.to_status, f.fires,
-            -- A suspended namespace takes no manual firing, read here after the lock a suspension holds exclusive; a
-            -- slot mid-firing still moves its instant.
+            /* A slot's manual firing is an admission, so a suspended namespace takes none; a slot mid-firing still moves its
+               instant. */
+            /* The namespace is read here after the lock a suspension holds exclusive. */
             f.applies AND NOT (
                 f.fires
                 AND NOT EXISTS (
@@ -55,8 +56,9 @@ FROM set_config('acta.reschedule_job_decision', COALESCE((
             SELECT
                 r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
                 j.definition_id, j.tenant_id, r.execution_number,
-                -- A laned job is rescheduled Blocked while another member runs, or when it was not running and an older
-                -- member is unfinished.
+                -- A laned job is rescheduled Blocked while another member runs, or when it was not running and an older member
+                -- is unfinished (docs/sql-internals.md, "Lane lock order"). A Blocked job's new instant applies once it is
+                -- promoted.
                 CASE
                     WHEN r.lane_id IS NOT NULL AND EXISTS (
                         SELECT 1
@@ -82,8 +84,9 @@ FROM set_config('acta.reschedule_job_decision', COALESCE((
                     ) THEN 15 /* JobStatus.Blocked */
                     ELSE 10 /* JobStatus.Ready */
                 END AS to_status,
-                -- An Idle or Paused permanent slot with no firing outstanding takes a manual firing at the instant; a
-                -- slot mid-firing moves its instant like any waiting job. Idle applies to a slot alone.
+                /* An Idle or Paused permanent slot with no firing outstanding takes a manual firing at the instant; a slot
+                   mid-firing moves its instant like any waiting job. */
+                /* Idle applies to a permanent slot alone. */
                 j.job_kind_code = 20 /* JobKind.Permanent */
                     AND r.job_status_code IN (40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */)
                     AND NOT EXISTS (

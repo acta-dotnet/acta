@@ -1,14 +1,17 @@
-/* Lock-first arbiter for one durable wait: Set wins even past the due, an overdue Pending flips to
-   Expired, Expired replays TimedOut forever. */
-/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an instant: a
-   group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without one; a stored due
-   is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
-/* The read below needs no re-read after a lost insert the way pg's does: the checkpoint's own lock, taken
-   first (docs/sql-internals.md, "Step, checkpoint and rate locks"), makes a concurrent first arrival wait
-   here and then read the winner's row, arriving at the same resolution instead of racing the insert. */
-/* A wait this call armed with a length suspends once: the length is positive and the arm is the last
-   act of its branch. A checkpoint this call arms at or past an instant is armed Expired, so a child landing
-   after it cannot revive the wait, and the wait times out now. Pg states the same rules. */
+/* Arbiter for one durable wait: Set wins even past the due, an overdue Pending flips to Expired, Expired replays
+   TimedOut forever. */
+/* SQL Server arbitrates holding the checkpoint's own lock, taken first. */
+/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an
+   instant: a group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without
+   one; a stored due is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
+/* Two first arrivals of one wait resolve against one row. */
+/* SQL Server needs no re-read after a lost insert: the checkpoint's own lock (docs/sql-internals.md, "Step,
+   checkpoint and rate locks") makes a concurrent first arrival wait and then read the winner's row, arriving at
+   the same resolution instead of racing the insert. */
+/* A checkpoint this call arms at or past its due is armed Expired, so a child landing after it cannot revive the
+   wait, and the wait times out now. Only an instant can be due already: a length is positive, so a wait armed
+   with one suspends once before it can expire. */
+/* On SQL Server the arm is the last act of its branch, which is what suspends such a wait once. */
 CREATE OR ALTER PROCEDURE {{schema}}.wait_job_signal
     @p_job_id BIGINT,
     @p_execution_number BIGINT,
@@ -41,13 +44,14 @@ BEGIN
 
         DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'{{schema}}.checkpoint:', @p_job_id, N':', @p_checkpoint_kind_code, N':', @p_checkpoint_name);
         DECLARE @checkpoint_lock_result INT;
-        -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
+        -- sp_getapplock's arguments are positional: resource, mode, owner, timeout (-1 waits like any lock).
         EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
         IF @checkpoint_lock_result < 0
             THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
 
-        -- The wait changes the checkpoint only while this attempt holds the job's row, update-locked to commit after the
-        -- checkpoint lock (docs/sql-internals.md, "Execution fence").
+        /* The wait changes the checkpoint only while this attempt holds the job's row (docs/sql-internals.md, "Execution
+           fence"). */
+        /* SQL Server update-locks that row to the commit, after the checkpoint lock. */
         IF NOT EXISTS (
             SELECT 1
             FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
@@ -162,9 +166,9 @@ BEGIN
                     '{"kind":"'
                     + CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */ THEN 'child' ELSE 'signal' END
                     + '","name":"'
-                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes: the cast names a UTF-8 collation, or
-                    -- a key outside the database's code page is lost. It also writes a slash as \/, which the other
-                    -- providers do not, and a map child's name holds one.
+                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes: the cast names a UTF-8 collation, or a key
+                    -- outside the database's code page is lost. It also writes a slash as \/, which the other providers do not, and
+                    -- a map child's name holds one.
                     + CAST(
                         REPLACE(
                             STRING_ESCAPE(COALESCE(ch.idempotency_key COLLATE DATABASE_DEFAULT, @p_checkpoint_name), 'json'),
@@ -182,7 +186,8 @@ BEGIN
                 ON
                     @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
                     AND ch.parent_job_id = j.job_id
-                    -- A seek on the child's ref, the latch name's tail, so no sibling row is read or waited on.
+                    /* A seek on the child's ref, the latch name's tail, so no sibling row is read. */
+                    /* On SQL Server no sibling row's lock is waited on either. */
                     AND ch.job_ref = TRY_CAST(
                         SUBSTRING(@p_checkpoint_name, 11, 8) + '-' + SUBSTRING(@p_checkpoint_name, 19, 4) + '-'
                         + SUBSTRING(@p_checkpoint_name, 23, 4) + '-' + SUBSTRING(@p_checkpoint_name, 27, 4) + '-'

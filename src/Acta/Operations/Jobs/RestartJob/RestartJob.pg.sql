@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the job's rows, then
--- its parent's latch (docs/sql-internals.md, "Lane lock order"), the order a landing child takes; lane_id never changes,
--- so the unlocked read that finds it is safe. The lane is written back as locked (same doc, "A read after a lock").
+/* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+   so the unlocked read that finds it is safe. */
+/* One batch, one transaction; only the final SELECT selects a column. The parent's latch comes after the job's
+   rows, the order a landing child takes. The lane is written back as locked (same doc, "A read after a lock"). */
 WITH restart_job_lock AS (
     SELECT l.lane_id
     FROM {{schema}}.lanes l
@@ -77,8 +78,8 @@ found AS (
                 WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
                     AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
             ) THEN 3 /* ControlAction.Rejected */
-            -- A finished laned job is not reactivated while an unfinished ancestor or descendant sits in its lane, the
-            -- state the enqueue ancestor guard refuses.
+            -- A finished laned job is not reactivated while an unfinished ancestor or descendant sits in its lane, the state
+            -- the enqueue ancestor guard refuses (docs/sql-internals.md, "Lane lock order").
             WHEN r.lane_id IS NOT NULL
                 AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                 AND EXISTS (
@@ -97,7 +98,7 @@ found AS (
         END AS action,
         CASE
             -- A laned job restarts Blocked while another member runs, or when it was not running and an older member is
-            -- unfinished.
+            -- unfinished (docs/sql-internals.md, "Lane lock order").
             WHEN r.lane_id IS NOT NULL AND EXISTS (
                 SELECT 1
                 FROM {{schema}}.jobs_state o
@@ -128,8 +129,9 @@ found AS (
     JOIN {{schema}}.definitions d ON d.definition_id = j.definition_id
     WHERE r.job_id = ANY (current_setting('acta.restart_job_target')::BIGINT[])
 ),
--- A charged root is re-charged only while its schedule is live and below MaxOutstanding, checked under the state row's
--- lock; otherwise the restart is Rejected.
+/* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart
+   is Rejected. */
+/* Checked under the state row's lock. */
 restart_job_lock AS (
     SELECT st.schedule_id
     FROM {{schema}}.schedules_state st

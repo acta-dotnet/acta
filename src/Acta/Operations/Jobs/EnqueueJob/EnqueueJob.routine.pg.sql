@@ -1,6 +1,6 @@
--- Only p_namespace_name and p_job_name are required; other params default (p_job_ref is server-generated
--- when omitted; p_input_format_id defaults json/none by input presence). Parameter ORDER is fixed:
--- the provider store invokes this function positionally.
+/* Only the namespace name and the job name are required; the other parameters default (the job ref is
+   server-generated when omitted; the input format defaults json/none by input presence). */
+/* Parameter ORDER is fixed: the provider store invokes this function positionally. */
 CREATE OR REPLACE FUNCTION {{schema}}.enqueue_job(
     p_job_ref UUID DEFAULT GEN_RANDOM_UUID(),
     p_namespace_name VARCHAR DEFAULT NULL,
@@ -54,8 +54,8 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot.
-    -- Spaces are trimmed because SQL Server compares strings padded, so both servers refuse the same keys.
+    /* A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot. */
+    /* PostgreSQL trims spaces because SQL Server compares strings padded, so both servers refuse the same keys. */
     IF btrim(p_idempotency_key, ' ') = '' OR btrim(p_correlation_key, ' ') = '' OR btrim(p_concurrency_key, ' ') = '' THEN
         RAISE EXCEPTION 'Enqueue rejected: a key is blank. Pass NULL for no key.'
             USING ERRCODE = 'P0001';
@@ -91,9 +91,10 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- The lane row is the lane's mutex: the update that takes the job's position holds it to commit against every
-    -- settle and enqueue in the lane, so Ready versus Blocked below is decided on a stable member set. A lane that
-    -- retention deletes before the lock finds no row here, and the loop inserts it again.
+    /* The lane has one mutex, held to the commit against every settle and enqueue in it, so Ready versus Blocked
+       below is decided on a stable member set. */
+    /* On PostgreSQL the lane row is that mutex: the update that takes the job's position holds it. A lane that
+       retention deletes before the lock finds no row here, and the loop inserts it again. */
     IF v_lane IS NOT NULL THEN
         -- Ready versus Blocked is read after the lane lock, which only a per-statement snapshot sees.
         IF current_setting('transaction_isolation') <> 'read committed' THEN
@@ -115,8 +116,9 @@ BEGIN
     END IF;
 
     IF p_parent_job_id IS NOT NULL THEN
-        -- A child its parent's handler starts lands only while that attempt holds the parent's row, share-locked before
-        -- the parent's jobs row (docs/sql-internals.md, "Job lock order" and "Execution fence").
+        /* A child its parent's handler starts lands only while that attempt holds the parent's row
+           (docs/sql-internals.md, "Job lock order" and "Execution fence"). */
+        /* PostgreSQL share-locks that row before the parent's jobs row. */
         IF p_parent_execution_number IS NOT NULL THEN
             SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
@@ -144,8 +146,10 @@ BEGIN
         FOR UPDATE OF pj;
 
         IF p_parent_execution_number IS NULL AND v_lineage IS NOT NULL THEN
-            -- The read above answered from a snapshot older than a cancel it waited for, so the status is read again
-            -- now that the parent's row is held (docs/sql-internals.md, "A read after a lock"). The fence is that read.
+            /* The parent's status is read in a statement after the one that locks its jobs row, so a child enqueued behind
+               its parent's cancel is refused (docs/sql-internals.md, "A read after a lock"). */
+            /* On PostgreSQL the locking read above answered from a snapshot older than a cancel it waited for. A fenced
+               child needs no second read: the fence is that read. */
             SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
             WHERE pr.job_id = p_parent_job_id AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
@@ -161,8 +165,8 @@ BEGIN
         END IF;
     END IF;
 
-    -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as
-    -- fenced rather than masked by a later tenant suspension.
+    -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+    -- than masked by a later tenant suspension.
     IF p_tenant_name IS NOT NULL THEN
         SELECT t.tenant_id, t.tenant_status_code INTO v_tenant_id, v_tenant_status
         FROM {{schema}}.tenants t
@@ -302,8 +306,8 @@ BEGIN
     END IF;
 
     IF v_job_id IS NOT NULL THEN
-        -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as
-        -- Blocked, keeping its due instant for when the settle ahead of it promotes it.
+        -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as Blocked, keeping
+        -- its due instant for when the settle ahead of it promotes it.
         INSERT INTO {{schema}}.jobs_state (
             job_id,
             namespace_id,
@@ -377,7 +381,8 @@ BEGIN
                 AND j.idempotency_key IS NOT NULL;
         END IF;
 
-        -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
+        -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key
+        -- free.
         IF v_held_id IS NULL THEN
             RAISE EXCEPTION 'enqueue_job: the job holding the idempotency key is gone.'
                 USING ERRCODE = '40001';

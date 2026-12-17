@@ -1,5 +1,6 @@
--- The permanent jobs whose input this deploy changes, read before the upsert below overwrites it. An input write
--- moves the job's version, as an input update does, so one checked against the version it read never lands unseen.
+-- The permanent jobs whose input this deploy changes, read before the write below overwrites it. An input write
+-- moves the job's version, as an input update does, so one checked against the version it read never lands
+-- unseen.
 DROP TABLE IF EXISTS temp._reg_input_changed;
 CREATE TEMP TABLE _reg_input_changed AS
 SELECT j.job_id
@@ -133,9 +134,10 @@ FROM json_each(@p_schedules) s
 -- A PerOccurrence definition's schedules have no slot, so their job_id is NULL.
 LEFT JOIN temp._reg_slots sl ON sl.definition_id = json_extract(s.value, '$.definition_id');
 
--- A schedule whose timing changed, or that a deploy brings back from orphaning, is retimed: undecided occurrences of the
--- old stream are discarded and the plan's cursor is the first of the new. Written at every recording level, and before
--- the declaration, which overwrites the fingerprint and status the retime is decided by.
+/* A schedule whose timing changed, or that a deploy brings back from orphaning, is retimed: undecided
+   occurrences of the old stream are discarded and the plan's cursor is the first of the new. */
+/* Written at every recording level, and before the declaration, which overwrites the fingerprint and status the
+   retime is decided by. */
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id, entity_code, entity_id,
     definition_id, tenant_id, lineage_root_job_id, execution_number, details_format_id, details)

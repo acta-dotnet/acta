@@ -1,7 +1,7 @@
--- SQLite owns one immediate transaction for the file. A meter goes only once its start state is behind the cutoff
--- too; the start state is set on a meter alone.
+-- SQLite owns one immediate transaction for the file.
 DROP TABLE IF EXISTS temp._purge_locks;
 
+-- A meter goes only once its start state is behind the cutoff too; the start state is set on a meter alone.
 CREATE TEMP TABLE _purge_locks AS
 SELECT namespace_id, lock_kind_code, lock_key, slot
 FROM {{schema}}.locks

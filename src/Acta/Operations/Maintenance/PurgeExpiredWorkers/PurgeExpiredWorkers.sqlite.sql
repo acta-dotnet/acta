@@ -1,8 +1,8 @@
 -- SQLite owns one immediate transaction for the file.
 DROP TABLE IF EXISTS temp._purge_workers;
 
--- Events about a terminal worker land after its last heartbeat, and each one stamps modified_at_utc, so the row goes
--- once both are past the window and no Executing job it leases is left for recovery to reclaim in its name.
+-- Events about a terminal worker land after its last heartbeat, and each one stamps modified_at_utc, so the row
+-- goes once both are past the window and no Executing job it leases is left for recovery to reclaim.
 CREATE TEMP TABLE _purge_workers AS
 SELECT w.worker_id
 FROM {{schema}}.workers w
@@ -16,7 +16,7 @@ WHERE
         FROM {{schema}}.jobs_state r
         WHERE
             r.leased_by_worker_id = w.worker_id
-            -- ix_jobs_state_worker_inflight's filter restated: a partial index serves only a query that states it.
+            -- ix_jobs_state_worker_inflight's filter restated: the index serves only a query that states it.
             AND r.leased_by_worker_id IS NOT NULL
             AND r.job_status_code = 50 /* JobStatus.Executing */
     )

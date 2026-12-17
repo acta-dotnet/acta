@@ -55,9 +55,11 @@ DECLARE
     v_pause_jobs BIGINT[] := '{}';
     v_locked_schedules INT4[];
 BEGIN
-    -- A plain batch (the binder marks one with no shape, lane, or parent) lands, stores, audits, and answers in one
-    -- statement, so it pays for one plan and one executor start rather than one per step. Its event takes the job's
-    -- definition, tenant and recording from the claim, so it reads no jobs row; a plain job is a root, its own lineage root.
+    /* A plain batch (the binder marks one with no shape, lane, or parent) takes a short path. */
+    /* PostgreSQL lands, stores, audits, and answers it in one statement, so it pays for one plan and one executor
+       start rather than one per step. */
+    /* A plain landing's event takes the job's definition, tenant and recording from the claim, so it reads no jobs
+       row; a plain job is a root, its own lineage root. */
     IF p_plain THEN
         RETURN QUERY
         WITH completions AS (
@@ -74,8 +76,8 @@ BEGIN
         ),
         eligible AS (
             SELECT r.job_id, r.execution_number, r.failure_count AS prior_failure_count
-            -- One pk_jobs_state probe per completion, in the job id order the finalizer sends (docs/sql-internals.md,
-            -- "Locks on several rows").
+            -- One pk_jobs_state probe per completion, in the job id order the finalizer sends (docs/sql-internals.md, "Locks
+            -- on several rows").
             FROM completions c
             CROSS JOIN LATERAL (
                 SELECT r.job_id, r.execution_number, r.failure_count
@@ -137,8 +139,11 @@ BEGIN
                 OR (d.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1 AND d.alerts_enabled)
             RETURNING 1
         )
-        -- The answer lists only the completions that did not land, which CompleteExecutionsHandler completes with the
-        -- landed ones; jobs_state reads as it stood before the update, which left these rows as they were.
+        /* A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes with the
+           landed ones. */
+        /* PostgreSQL reads jobs_state here under the statement's snapshot: a row the update left alone reads as it stood
+           before the update, and so does a row whose lock the update waited for, which reads as it stood before the
+           other transaction committed. */
         SELECT
             c.job_id,
             c.execution_number,
@@ -169,8 +174,8 @@ BEGIN
         RETURN;
     END IF;
 
-    -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock (docs/sql-internals.md,
-    -- "Schedule lock").
+    -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock
+    -- (docs/sql-internals.md, "Schedule lock").
     IF cardinality(array_remove(p_final_job_status_codes, NULL)) > 0 OR true = ANY (p_has_schedule) THEN
         SELECT count(locked_rows.locked) INTO v_locked_count
         FROM (
@@ -190,12 +195,13 @@ BEGIN
         ) locked_rows;
     END IF;
 
-    /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
-       own and parent jobs_state rows in one pass, the checkpoints own rows await, parent latches, and then
-       schedules_state and schedules, each but the latches in key order (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
-    -- Each read of jobs, jobs_state and checkpoints below is a key probe (same policy, "Locking reads seek").
-    -- CockroachDB keeps one routine snapshot unless the holder writes the row it locked; PostgreSQL and YugabyteDB
-    -- read each statement afresh, so a plain FOR UPDATE holds the lane without leaving a dead tuple.
+    /* Every completion takes the same steps, each skipped when no row needs it. */
+    /* Locks are then taken lanes first, then own and parent jobs_state rows in one pass, the checkpoints own rows
+       await, parent latches, and then schedules_state and schedules, each but the latches in key order
+       (docs/sql-internals.md, "Lane lock order"). lane_id and parent_job_id never change. */
+    /* Each read of jobs, jobs_state and checkpoints below is a key probe ("Locking reads seek"). CockroachDB keeps
+       one routine snapshot unless the holder writes the row it locked; PostgreSQL and YugabyteDB read each statement
+       afresh, so a plain FOR UPDATE holds the lane without leaving a dead tuple. */
     IF current_setting('crdb_version', true) IS NOT NULL THEN
         WITH locked_rows AS (
             SELECT l.lane_id
@@ -237,8 +243,7 @@ BEGIN
         ) locked_rows;
     END IF;
 
-    -- One read without a lock gives each row's parent. A row that waits or re-arms cannot land terminal, so its
-    -- parent stays out of the locks.
+    -- One read without a lock gives each row's parent.
     SELECT
         array_agg(j.parent_job_id ORDER BY c.ord),
         array_agg(j.parent_job_id) FILTER (
@@ -256,7 +261,8 @@ BEGIN
     ) j ON true;
 
     -- A batch with a child that can land takes its rows and those parents in one job id order: in two ordered
-    -- passes, two batches that each hold a row the other needs as a parent deadlock.
+    -- passes, two batches that each hold a row the other needs as a parent deadlock. A row that waits or re-arms
+    -- cannot land terminal, so its parent stays out of the locks.
     IF v_parent_locks IS NOT NULL THEN
         SELECT count(*) INTO v_locked_count
         FROM unnest(ARRAY(
@@ -284,7 +290,8 @@ BEGIN
             handler_job_status_code, final_job_status_code, job_next_run_at_utc, parent_job_id
         )
     ),
-    -- One pk_jobs_state probe per completion, in job id order, as in the plain path.
+    /* Each completion's jobs_state row is locked by its key, in job id order. */
+    /* One pk_jobs_state probe per completion, as in the plain path. */
     eligible AS (
         SELECT
             r.job_id,
@@ -306,8 +313,9 @@ BEGIN
                 AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
             FOR UPDATE OF r
         ) r
-        -- The awaited checkpoint is the only place a wait's deadline lives; the lock lets a raise that won the race land
-        -- the job Ready.
+        /* The awaited checkpoint is the only place a wait's deadline lives, and a raise that won the race lands the job
+           Ready. */
+        /* PostgreSQL locks its row, which is what settles that race. */
         LEFT JOIN LATERAL (
             SELECT s.checkpoint_status_code, s.due_at_utc
             FROM {{schema}}.checkpoints s
@@ -377,9 +385,10 @@ BEGIN
     INTO v_done, v_children, v_laned, v_recovered
     FROM done d;
 
-    /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a one-shot's
-       success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-       fire keeps the recovery rule, or every idle tick would write. Details are fixed words and names, so the JSON needs no escaping. */
+    /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a
+       one-shot's success past attempt 1, since a restart zeroes the count yet the success must resolve what the
+       failure opened; a recurring fire keeps the recovery rule, or every idle tick would write. */
+    /* Details are fixed words and names, so the JSON needs no escaping. */
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,
         entity_code, entity_id,
@@ -456,7 +465,7 @@ BEGIN
             )
         );
 
-    /* At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler. */
+    -- At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler.
     IF
         cardinality(array_remove(p_reschedule_event_codes, NULL)) > 0
         OR cardinality(array_remove(p_handler_job_status_codes, NULL)) > 0
@@ -526,8 +535,8 @@ BEGIN
         ORDER BY r.job_id, k.ord;
     END IF;
 
-    -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only a
-    -- latch that was Pending releases, so another child landing costs the parent no execution.
+    -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only
+    -- a latch that was Pending releases, so another child landing costs the parent no execution.
     IF v_children IS NOT NULL THEN
         -- The latches need no order: the parents' rows, locked above, keep out every statement that takes more than one.
         SELECT count(*) INTO v_locked_count
@@ -548,9 +557,10 @@ BEGIN
             FOR UPDATE OF s
         ) locked_rows;
 
-        /* No revival: an Expired latch already resolved the parent's wait TimedOut under this same checkpoint lock, so a
-           child landing afterwards writes no latch and releases no parent. The audit event still records that it
-           happened. A parent already finished takes the latch too, for a restart to read, and is not woken. */
+        /* No revival: an Expired latch already resolved the parent's wait TimedOut, so a child landing afterwards writes
+           no latch and releases no parent. The audit event still records that it happened. A parent already finished
+           takes the latch too, for a restart to read, and is not woken. */
+        /* The wait resolved under this same checkpoint lock. */
         WITH settled AS (
             SELECT
                 j.parent_job_id,
@@ -629,7 +639,8 @@ BEGIN
                 'sys.child.' || replace(s.child_ref::text, '-', ''),
                 110 /* CheckpointStatus.Set */,
                 1 /* JobPayloadFormat.Json */,
-                -- A failed landing carries its message, so the parent's outcome can say why without reading the child's timeline.
+                -- A failed landing carries its message, so the parent's outcome can say why without reading the child's
+                -- timeline.
                 convert_to(
                     CASE
                         WHEN s.child_status = 200 /* JobStatus.Failed */ AND s.event_message IS NOT NULL
@@ -655,7 +666,8 @@ BEGIN
                 version = {{schema}}.checkpoints.version + 1
             RETURNING 1
         ),
-        -- The child's reason and message ride the parent's event, the message capped because it can already sit at the column width.
+        -- The child's reason and message ride the parent's event, the message capped because it can already sit at the
+        -- column width.
         raised AS (
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,
@@ -736,8 +748,8 @@ BEGIN
 
     IF cardinality(array_remove(p_final_job_status_codes, NULL)) > 0 OR true = ANY (p_has_schedule) THEN
         /* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the
-           root lands terminal. Each step joins the landed execution, so a stale execution settles, wakes, releases, and
-           pauses nothing. */
+           root lands terminal. */
+        /* Each step joins the landed execution, so a stale execution settles, wakes, releases, and pauses nothing. */
         WITH landed AS (
             SELECT
                 c.job_id,
@@ -816,7 +828,8 @@ BEGIN
         FROM landed l;
 
         IF cardinality(v_wake_slots) > 0 OR cardinality(v_settled_schedules) > 0 OR cardinality(v_pause_jobs) > 0 THEN
-            -- Lock every affected schedules_state row in id order before pausing or updating schedules (docs/sql-internals.md, "Schedule lock").
+            -- Lock every affected schedules_state row in id order before any write to one (docs/sql-internals.md, "Schedule
+            -- lock").
             v_locked_schedules := ARRAY(
                 SELECT st.schedule_id
                 FROM unnest(ARRAY(
@@ -848,9 +861,10 @@ BEGIN
                 ) st
             );
 
-            /* Firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other
-               tenants) and the slot's schedules on Permanent. One write per schedules_state row folds wakes,
-               capacity release, and the policy's park (which wins over a wake). */
+            /* The firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other tenants)
+               and the slot's active schedules on Permanent. */
+            /* One write per schedules_state row folds wakes, capacity release, and the policy's park (which wins over a
+               wake). */
             WITH policy_paused AS (
                 UPDATE {{schema}}.schedules js
                 SET
@@ -955,7 +969,8 @@ BEGIN
 
     /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
        member by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
-       the lane. The lane lock taken above makes the read and the write one step. */
+       the lane. */
+    /* The lane lock taken above makes the read and the write one step. */
     IF v_laned IS NOT NULL THEN
         WITH promoted AS (
             UPDATE {{schema}}.jobs_state m

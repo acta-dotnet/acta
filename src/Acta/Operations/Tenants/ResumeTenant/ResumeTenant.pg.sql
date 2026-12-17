@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. Every namespace holding a schedule for this
--- tenant is locked exclusive in id order before the tenant row and schedules_state rows (docs/sql-internals.md,
--- "Schedule lock"), so concurrent admissions cannot deadlock and parked schedules re-enter ix_schedules_state_due.
+/* The schedule lock of every namespace holding a schedule for this tenant, exclusive, in id order, before the
+   tenant row and the schedules_state rows (docs/sql-internals.md, "Schedule lock"), so concurrent admissions
+   cannot deadlock. */
+/* One batch, one transaction; only the final SELECT selects a column. */
 SELECT FROM set_config('acta.resume_tenant_ns_ids', ARRAY(
     SELECT DISTINCT s.namespace_id
     FROM {{schema}}.tenants t
@@ -13,7 +14,10 @@ SELECT
 FROM unnest(current_setting('acta.resume_tenant_ns_ids')::INT4[]) AS x (namespace_id),
     pg_advisory_xact_lock({{schedules_lock_key}}, x.namespace_id) AS resume_tenant_lock;
 
--- The tenant's row is locked, then resumed, audited (in sys namespace id 1), and its parked schedules unparked.
+/* The tenant's row is resumed and audited, and its parked schedules unparked into ix_schedules_state_due, only
+   when it is not active yet. */
+/* One statement: the row is locked first. */
+/* The audit row belongs to the sys namespace the baseline seeds (id 1) and names the tenant. */
 WITH target AS (
     SELECT t.tenant_id, t.tenant_status_code, t.version
     FROM {{schema}}.tenants t

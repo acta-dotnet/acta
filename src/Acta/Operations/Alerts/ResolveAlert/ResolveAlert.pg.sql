@@ -30,8 +30,8 @@ BEGIN
 END
 $$;
 
--- One batch, one transaction; only the final SELECT selects a column. The alert row is locked; a second
--- resolve keeps the first instant and audits nothing.
+/* A second resolve keeps the first instant and audits nothing. */
+/* One batch, one transaction; only the final SELECT selects a column. The alert row is locked first. */
 SELECT FROM (SELECT a.alert_id FROM {{schema}}.alerts a WHERE a.alert_ref = @p_alert_ref FOR UPDATE) resolve_alert_lock;
 
 -- The audit reads the locked row before the update below writes it.

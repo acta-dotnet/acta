@@ -1,6 +1,6 @@
--- One batch, one transaction; only the final SELECT selects a column. The namespace's schedule lock, exclusive,
--- comes first (docs/sql-internals.md, "Schedule lock"), so no registration binds the family between the count and the
--- archive.
+/* The namespace's schedule lock, exclusive, comes first (docs/sql-internals.md, "Schedule lock"), so no
+   registration binds the family between the count and the archive. */
+/* One batch, one transaction; only the final SELECT selects a column. */
 SELECT FROM set_config('acta.archive_calendar_namespace_id', ARRAY(
     SELECT n.namespace_id
     FROM {{schema}}.namespaces n

@@ -1,5 +1,5 @@
-/* Each skip names its job, so the event is sought through ix_events_entity_timeline. A success of a later attempt of
-   the same job supersedes the skipped event: the incident it would open has closed. */
+-- Each skip names its job, so the event is sought through ix_events_entity_timeline. A success of a later
+-- attempt of the same job supersedes the skipped event: the incident it would open has closed.
 SELECT
     e.event_id,
     e.created_at_utc,

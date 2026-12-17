@@ -1,5 +1,5 @@
--- Park admission for the sys.outbox operator inbox: insert when the slot is free, supersede when the
--- pending command has outlived the worker-dead window and is still the unplanned one the park read, reject otherwise.
+-- Park admission for the sys.outbox operator inbox: insert when the slot is free, supersede when the pending
+-- command has outlived the worker-dead window and is still the unplanned one the park read, reject otherwise.
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value, execution_number, modified_at_utc,
     version
@@ -24,8 +24,8 @@ ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     version = {{schema}}_checkpoints.version + 1
 WHERE {{schema}}_checkpoints.modified_at_utc <= @p_stale_before_utc AND {{schema}}_checkpoints.value = @p_replaceable_value;
 
--- The minted command id inside @p_value makes the payload unique, so value equality is the
--- "my write landed" test; a losing park reads the incumbent's park instant as the rejection age.
+-- The minted command id inside @p_value makes the payload unique, so value equality is the "my write landed"
+-- test; a losing park reads the incumbent's park instant as the rejection age.
 SELECT
     CASE WHEN c.value = @p_value THEN 1 /* ControlAction.Applied */ ELSE 3 /* ControlAction.Rejected */ END AS action,
     c.modified_at_utc AS pending_since_utc

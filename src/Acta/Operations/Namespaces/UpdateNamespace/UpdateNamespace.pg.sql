@@ -1,4 +1,5 @@
--- One statement: the name's row is locked, then updated and audited only at the expected version.
+/* The name's row is updated and audited only at the expected version. */
+/* One statement: the row is locked first. */
 WITH target AS (
     SELECT n.namespace_id, n.version
     FROM {{schema}}.namespaces n

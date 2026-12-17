@@ -13,8 +13,9 @@ BEGIN TRY
         @version BIGINT, @parent_job_id BIGINT, @schedule_id INT, @recharged INT;
     DECLARE @lane_id BIGINT, @lane_position BIGINT, @to_status TINYINT = 10 /* JobStatus.Ready */;
 
-    /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock
-       order"). lane_id and lane_position never change, so the unlocked read is safe. */
+    /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+       so the unlocked read that finds it is safe. */
+    /* Nor does lane_position, read with it. */
     SELECT @lane_id = r.lane_id, @lane_position = r.lane_position
     FROM {{schema}}.jobs_state r
     WHERE r.job_id = @p_job_id;
@@ -132,9 +133,9 @@ BEGIN TRY
     IF @slot = 1
         SET @to_status = 40 /* JobStatus.Idle */;
 
-    /* A finished laned job is not reactivated while an unfinished ancestor or descendant sits in its
-       lane, the state the enqueue ancestor guard refuses (docs/sql-internals.md, "Lane
-       lock order"). Both walks run under the lane lock, which every enqueue into the lane takes too. */
+    /* A finished laned job is not reactivated while an unfinished ancestor or descendant sits in its lane, the state
+       the enqueue ancestor guard refuses (docs/sql-internals.md, "Lane lock order"). */
+    /* Both walks run under the lane lock, which every enqueue into the lane takes too. */
     IF
         @lane_id IS NOT NULL
         AND @from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
@@ -197,8 +198,8 @@ BEGIN TRY
                 END;
         END;
 
-    /* A laned job restarts Ready unless another member runs, or it was not running and an older
-       member is unfinished (docs/sql-internals.md, "Lane lock order"). */
+    -- A laned job restarts Blocked while another member runs, or when it was not running and an older member is
+    -- unfinished (docs/sql-internals.md, "Lane lock order").
     IF
         @lane_id IS NOT NULL
         AND EXISTS (
@@ -227,9 +228,10 @@ BEGIN TRY
         )
         SET @to_status = 15 /* JobStatus.Blocked */;
 
-    -- A finished charged root runs again as a new firing of its schedule, charged to it again, only while the schedule
-    -- is live and below MaxOutstanding, checked under the state row's lock; otherwise the restart is Rejected. Its
-    -- settled envelope is then outstanding again, and the charge counts the envelope that moved.
+    /* A finished charged root runs again as a new firing of its schedule, charged to it again. */
+    /* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart
+       is Rejected. */
+    /* Checked under the state row's lock. */
     IF @schedule_id IS NOT NULL AND @from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         BEGIN
             IF NOT EXISTS (
@@ -251,6 +253,8 @@ BEGIN TRY
                     GOTO Finish;
                 END;
 
+            /* A re-charged root's settled envelope is outstanding again, and takes its schedule's capacity once. */
+            /* The charge counts the envelope that moved. */
             UPDATE cp
             SET
                 checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
@@ -355,8 +359,8 @@ BEGIN TRY
             js.job_id = @p_job_id
             AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
-    -- A failed at-most-once step, whose body threw, runs again on the operator's say-so; an interrupted one
-    -- stays, since only someone who reconciled its outcome can say it may run again.
+    -- A failed at-most-once step, whose body threw, runs again on the operator's say-so; an interrupted one stays,
+    -- since only someone who reconciled its outcome can say it may run again.
     DELETE FROM {{schema}}.steps
     WHERE
         job_id = @p_job_id

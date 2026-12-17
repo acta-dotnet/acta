@@ -8,6 +8,7 @@ BEGIN TRY
 
     DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
 
+    -- An unknown namespace or job, or a superseded execution fence, is refused before anything is written.
     DECLARE @v_ns INT = (
         SELECT namespace_id FROM {{schema}}.namespaces
         WHERE namespace_name = @p_namespace_name
@@ -15,8 +16,9 @@ BEGIN TRY
     IF @v_ns IS NULL
         THROW 50000, 'raise_alert: unknown namespace', 1;
 
-    -- Optional execution fence: lock jobs_state before jobs and alerts (unified lock order
-    -- jobs_state -> jobs -> alerts; docs/sql-internals.md, "Job lock order" and "Alert lock order").
+    -- A fenced raise locks its jobs_state row first: the lock order is jobs_state, jobs, alerts
+    -- (docs/sql-internals.md, "Job lock order" and "Alert lock order"), so a handler's raise cannot invert against a
+    -- cancel, a pause, a purge or an input update.
     IF @p_execution_number IS NOT NULL
         AND NOT EXISTS (
             SELECT 1
@@ -29,9 +31,9 @@ BEGIN TRY
         )
         THROW 50012, 'ACTA:EXECUTION_FENCED:raise_alert: the job is no longer executing this attempt.', 1;
 
-    -- The job row is locked after jobs_state and before any of its alert rows, as retention's job sweep
-    -- and resolve_alerts lock it (docs/sql-internals.md, "Alert lock order"), so a raise waits out a
-    -- delete of its job rather than deadlocking with it or landing an alert on the deleted job.
+    -- The job row is locked after jobs_state and before any of its alert rows, as retention's job sweep and
+    -- resolve_alerts lock it (docs/sql-internals.md, "Alert lock order"), so a raise waits out a delete of its job
+    -- rather than deadlocking with it or landing an alert on the deleted job.
     DECLARE @v_job_ref UNIQUEIDENTIFIER;
     SELECT @v_job_ref = job_ref
     FROM {{schema}}.jobs WITH (UPDLOCK, ROWLOCK)
@@ -95,6 +97,8 @@ BEGIN TRY
             OR ja.last_projected_execution_number IS NULL
             OR @p_source_execution_number > ja.last_projected_execution_number
         )
+        -- Ghost guard: a failure replayed after its incident closed must not open one behind the events this identity
+        -- has already absorbed, which is why it compares against every row of the identity, not just an open one.
         AND NOT EXISTS (
             SELECT 1
             FROM {{schema}}.alerts AS g WITH (FORCESEEK (ix_alerts_deduplication_key_identity (namespace_id, deduplication_key)))
@@ -137,9 +141,11 @@ BEGIN TRY
 
             IF NOT EXISTS (SELECT 1 FROM @updated)
                 BEGIN
-                    -- Nothing written: a replay-held update or a ghost-blocked insert. The open row, else the newest by
-                    -- stamp and then by mark, which only grows, has already absorbed this event or a newer one, so its
-                    -- count and mark re-assert only this event's own escalation, never a neighbour's.
+                    /* Nothing written: a replay-held update or a ghost-blocked insert, so the row read here has already absorbed
+                       this event or a newer one. */
+                    /* The identity's open row, else its newest by stamp and then by mark, which only grows, is the incident the
+                       raise wrote or the one a guard held the write back on, so its count and mark let the caller re-assert only the
+                       escalation this event earned. */
                     INSERT INTO @updated (occurrence_count, last_projected_execution_number, alert_ref)
                     SELECT TOP (1) ja.occurrence_count, ja.last_projected_execution_number, ja.alert_ref
                     FROM {{schema}}.alerts AS ja WITH (FORCESEEK (ix_alerts_deduplication_key_identity (namespace_id, deduplication_key)))

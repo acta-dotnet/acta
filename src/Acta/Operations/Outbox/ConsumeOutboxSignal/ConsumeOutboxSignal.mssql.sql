@@ -1,6 +1,7 @@
--- Deletes the command the tick read, matched by its stored value, which carries the command id minted at park, and
--- only when it did writes the evidence event, so one command leaves one event. Any other command under the name, a
--- superseding one or one parked at the same version after another pass consumed it, survives for the next tick.
+/* The command the tick read is deleted, matched by its stored value, which carries the command id minted at
+   park, and the evidence event is written only with it, so one command leaves one event. */
+/* Any other command under the name, a superseding one or one parked at the same version after another pass
+   consumed it, survives for the next tick. */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 

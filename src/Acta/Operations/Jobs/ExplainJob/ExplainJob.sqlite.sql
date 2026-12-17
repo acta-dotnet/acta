@@ -1,6 +1,6 @@
--- Explain read: the header, the newest steps, and every checkpoint of one Job in one statement, so the diagnostic reads one
--- snapshot. row_kind tells them apart (1 the header, 2 a step, 3 a checkpoint); the columns of the other kinds are
--- null. No now(); the caller supplies the DB clock.
+-- Explain read: the header, the newest steps, and every checkpoint of one Job in one statement, so the
+-- diagnostic reads one snapshot. row_kind tells them apart (1 the header, 2 a step, 3 a checkpoint); the columns
+-- of the other kinds are null. No now(); the caller supplies the DB clock.
 SELECT
     x.row_kind, x.job_id, x.job_ref, x.job_namespace, x.job_name, x.kind, x.status, x.failure_count,
     x.max_attempts_effective, x.next_run_at_utc, x.leased_by_worker_id, x.lease_expires_at_utc,
@@ -10,9 +10,11 @@ SELECT
     x.checkpoint_kind, x.checkpoint_name, x.checkpoint_status, x.due_at_utc, x.child_job_ref, x.child_name, x.failed_executions,
     x.orphaned_executions
 FROM (
-    -- The header: job + jobs_state snapshot, the leasing worker's liveness (LEFT JOIN on the lease owner), the newest
-    -- reason on the timeline (a failed, orphaned, or terminally failed attempt, or a Cancelled job's cancel), and the
-    -- worker of the newest event that names one. Each walks the job's timeline index newest first to its first match, read by rowid.
+    /* The header: job + jobs_state snapshot, the leasing worker's liveness (LEFT JOIN on the lease owner), the
+       newest reason on the timeline (a failed, orphaned, or terminally failed attempt, or a Cancelled job's cancel),
+       and the worker of the newest event that names one. */
+    /* Each walks the job's timeline index newest first and stops at its first match. */
+    /* SQLite reads the match by rowid. */
     SELECT
         1 AS row_kind,
         NULL AS sort_at,
@@ -89,9 +91,10 @@ FROM (
                 LIMIT 1
             )
     LEFT JOIN {{schema}}.workers lxw ON lxw.worker_id = lx.worker_id
-    -- The attempts this run lost since its last restart: failed ones and ones crash recovery reclaimed. Only a Succeeded
-    -- headline reads them, so any other status skips both reads and answers null. A CROSS JOIN keeps the job's state row
-    -- in SQLite's outer loop, so a status that fails the gate never reaches the events.
+    /* The attempts this run lost since its last restart: failed ones and ones crash recovery reclaimed. Only a
+       Succeeded headline reads them, so any other status skips both reads and answers null. */
+    /* A CROSS JOIN keeps the job's state row in SQLite's outer loop, so a status that fails the gate never reaches
+       the events. */
     LEFT JOIN (
         SELECT
             e.entity_id AS job_id,
@@ -147,7 +150,8 @@ FROM (
         ON
             c.checkpoint_kind_code = 50 /* CheckpointKind.Child */
             AND ch.parent_job_id = c.job_id
-            -- A seek on the child's ref, the latch name's tail in the dashed form job_ref stores, so no sibling row is read.
+            /* A seek on the child's ref, the latch name's tail, so no sibling row is read. */
+            /* The ref is compared in the dashed form job_ref stores. */
             AND ch.job_ref = substr(c.checkpoint_name, 11, 8) || '-' || substr(c.checkpoint_name, 19, 4) || '-'
             || substr(c.checkpoint_name, 23, 4) || '-' || substr(c.checkpoint_name, 27, 4) || '-' || substr(c.checkpoint_name, 31)
     WHERE c.job_id = @p_job_id

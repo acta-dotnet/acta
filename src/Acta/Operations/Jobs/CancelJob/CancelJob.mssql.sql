@@ -12,8 +12,8 @@ BEGIN TRY
         @lineage_root_job_id BIGINT, @definition_id INT, @tenant_id INT, @execution_number BIGINT, @worker_id INT, @event_recording TINYINT,
         @parent_job_id BIGINT, @job_ref UNIQUEIDENTIFIER, @retention_seconds INT, @version BIGINT, @lane_id BIGINT, @settled INT;
 
-    /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock
-       order"). lane_id never changes, so the unlocked read is safe. */
+    -- Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+    -- so the unlocked read that finds it is safe.
     SELECT @lane_id = r.lane_id
     FROM {{schema}}.jobs_state r
     WHERE r.job_id = @p_job_id;
@@ -23,8 +23,8 @@ BEGIN TRY
         FROM {{schema}}.lanes l WITH (UPDLOCK, ROWLOCK)
         WHERE l.lane_id = @lane_id;
 
-    -- Both of the job's rows: an enqueue of a child from outside a handler holds the jobs row, so the cancel waits for
-    -- that transaction and its walk finds the child (docs/sql-internals.md, "A read after a lock").
+    -- Both of the job's rows: an enqueue of a child from outside a handler holds the jobs row, so the cancel waits
+    -- for that transaction and its walk finds the child (docs/sql-internals.md, "A read after a lock").
     SELECT
         @from_status = r.job_status_code,
         @namespace_id = j.namespace_id,
@@ -42,9 +42,9 @@ BEGIN TRY
     WHERE r.job_id = @p_job_id
     OPTION (FORCE ORDER, LOOP JOIN);
 
-    -- A cancel an ancestor's expired child wait makes lands only while that attempt holds the ancestor's row, read
-    -- unlocked once this job's rows are locked (docs/sql-internals.md, "Execution fence"). An operator's or the
-    -- engine's cancel carries no fence.
+    /* A cancel an ancestor's expired child wait makes lands only while that attempt holds the ancestor's row
+       (docs/sql-internals.md, "Execution fence"). An operator's or the engine's cancel carries no fence. */
+    /* The ancestor's row and the root's are read unlocked, once this job's rows are locked. */
     IF
         @p_fence_job_id IS NOT NULL
         AND NOT EXISTS (
@@ -58,9 +58,8 @@ BEGIN TRY
         )
         THROW 50012, 'ACTA:EXECUTION_FENCED:cancel_job: the awaiting job is no longer executing this attempt.', 1;
 
-    -- A descendant walk cancels only while its root is still Cancelled, read once this job's rows are locked and not held: a
-    -- child the root enqueued after a restart commits after that restart, so a walk that finds the child finds the root
-    -- moved too.
+    -- A descendant walk cancels only while its root is still Cancelled: a child the root enqueued after a restart
+    -- commits after that restart, so a walk that finds the child finds the root moved too.
     IF
         @p_walk_root_job_id IS NOT NULL
         AND NOT EXISTS (
@@ -184,9 +183,9 @@ BEGIN TRY
         j.job_id = @p_job_id
         AND @settled > 0;
 
-    /* A cancelled head hands its lane to the next member; a cancelled Blocked follower leaves the
-       head where it is, which the promotion reads for itself. Promotion runs under the lane lock and
-       re-reads rather than trusting an update that matched nothing. */
+    /* A cancelled head hands its lane to the next member; a cancelled Blocked follower leaves the head where it is,
+       which the promotion reads for itself. */
+    /* Promotion runs under the lane lock and re-reads rather than trusting an update that matched nothing. */
     DECLARE @head_id BIGINT, @head_status TINYINT, @promoted INT = 0;
     WHILE @lane_id IS NOT NULL AND @promoted = 0
         BEGIN
@@ -209,8 +208,8 @@ BEGIN TRY
             IF @head_status IS NULL OR @head_status <> 15 /* JobStatus.Blocked */
                 BREAK;
 
-            -- A restarted member can wait Blocked below a running one, so promote only while no member runs
-            -- (docs/sql-internals.md, "Lane lock order").
+            -- A restarted member can wait Blocked below a running one, so the first unfinished member is promoted only while
+            -- no member runs (docs/sql-internals.md, "Lane lock order").
             IF EXISTS (
                 SELECT 1
                 FROM {{schema}}.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
@@ -237,9 +236,10 @@ BEGIN TRY
             SET @promoted = @@ROWCOUNT;
         END;
 
-    -- The attempt's event carries no sentence: the cancel's is on the job's event alone. Its details lead with its
-    -- outcome, then the cancel's own: the writer's payload is a compact JSON object, so its members follow the
-    -- outcome once its opening brace is dropped. Pure ASCII, so VARCHAR -> VARBINARY is UTF-8.
+    /* An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's
+       event alone. The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a
+       compact JSON object, so its members follow the outcome once its opening brace is dropped. */
+    /* Pure ASCII, so VARCHAR -> VARBINARY is UTF-8. */
     IF @event_recording = 20 /* EventRecording.Audit */ AND @from_status = 50 /* JobStatus.Executing */
         BEGIN
             INSERT INTO {{schema}}.events (

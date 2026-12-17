@@ -13,8 +13,8 @@ BEGIN TRY
         @version BIGINT;
     DECLARE @lane_id BIGINT;
 
-    /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock
-       order"). lane_id never changes, so the unlocked read is safe. */
+    -- Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+    -- so the unlocked read that finds it is safe.
     SELECT @lane_id = r.lane_id
     FROM {{schema}}.jobs_state r
     WHERE r.job_id = @p_job_id;

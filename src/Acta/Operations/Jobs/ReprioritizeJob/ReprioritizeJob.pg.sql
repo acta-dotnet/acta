@@ -1,6 +1,6 @@
--- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the
--- job's rows (docs/sql-internals.md, "Lane lock order"); lane_id never changes, so the
--- unlocked read that finds it is safe.
+/* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+   so the unlocked read that finds it is safe. */
+/* One batch, one transaction; only the final SELECT selects a column. */
 SELECT
 FROM (
     SELECT l.lane_id

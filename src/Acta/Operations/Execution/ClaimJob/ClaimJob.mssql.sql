@@ -36,8 +36,8 @@ BEGIN TRY
         );
 
     WITH candidates AS (
-        /* claim_jobs' due test: a Ready row always carries its due instant (ck_jobs_state_ready_due), and a
-           Suspended row with a NULL instant is an unbounded wait that never comes due. */
+        -- ClaimJobs' due test: a Ready row always carries its due instant (ck_jobs_state_ready_due), and a Suspended row
+        -- with a NULL instant is an unbounded wait that never comes due.
         SELECT r.job_id
         FROM {{schema}}.jobs_state r WITH (READPAST, UPDLOCK, ROWLOCK, READCOMMITTEDLOCK)
         WHERE

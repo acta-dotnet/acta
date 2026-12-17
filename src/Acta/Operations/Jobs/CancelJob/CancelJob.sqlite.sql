@@ -1,5 +1,5 @@
 -- A cancel an ancestor's expired child wait makes lands only while that attempt holds the ancestor's row
--- (docs/sql-internals.md, "Execution fence"); an operator's or the engine's cancel carries no fence.
+-- (docs/sql-internals.md, "Execution fence"). An operator's or the engine's cancel carries no fence.
 SELECT ACTA_ERROR('ACTA:EXECUTION_FENCED:cancel_job: the awaiting job is no longer executing this attempt.')
 WHERE
     @p_fence_job_id IS NOT NULL
@@ -13,7 +13,8 @@ WHERE
             AND fr.leased_by_worker_id = @p_fence_worker_id
     );
 
--- A descendant walk cancels only while its root is still Cancelled: a restart since took the walk's reason away.
+-- A descendant walk cancels only while its root is still Cancelled: a child the root enqueued after a restart
+-- commits after that restart, so a walk that finds the child finds the root moved too.
 SELECT ACTA_ERROR('ACTA:CANCEL_WALK_ENDED:cancel_job: the walk''s root is no longer cancelled.')
 WHERE
     @p_walk_root_job_id IS NOT NULL
@@ -31,9 +32,9 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
 
--- An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's event
--- alone. The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a compact JSON
--- object, so its members follow the outcome once its opening brace is dropped.
+-- An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's
+-- event alone. The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a
+-- compact JSON object, so its members follow the outcome once its opening brace is dropped.
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -129,8 +130,8 @@ WHERE
     AND (@p_expected_version IS NULL OR version = @p_expected_version)
     AND job_status_code IN (40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 50 /* JobStatus.Executing */);
 
--- A cancelled job's outstanding firing settles with it; a running attempt's completion then finds the row moved and
--- settles nothing twice.
+-- A cancelled job's outstanding firing settles with it; a running attempt's completion then finds the row moved
+-- and settles nothing twice.
 UPDATE {{schema}}.checkpoints
 SET
     checkpoint_status_code = 220 /* CheckpointStatus.Cancelled */,
@@ -150,8 +151,9 @@ WHERE
             AND s.from_status IN (40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 50 /* JobStatus.Executing */)
     );
 
--- A charged root releases its schedule's capacity for the envelope the update above settled, which changes() counts,
--- and wakes the schedule when it waited for it.
+/* A charged root releases its schedule's capacity for the envelope settled above, and wakes the schedule when it
+   waited for it. */
+/* changes() counts the envelope the update above settled. */
 UPDATE {{schema}}.schedules_state
 SET
     outstanding_count = outstanding_count - changes(),
@@ -169,9 +171,11 @@ WHERE
     schedule_id = (SELECT j.schedule_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id)
     AND changes() > 0;
 
--- A cancelled head hands its lane to the next member; a cancelled Blocked follower leaves the head where it is, which the
--- promotion reads for itself; a cancel that did not apply hands nothing on. A restarted member can wait Blocked below a
--- running one, so it promotes only while no member runs. The immediate transaction is the lane's mutex on SQLite.
+/* A cancelled head hands its lane to the next member; a cancelled Blocked follower leaves the head where it is,
+   which the promotion reads for itself. */
+/* A restarted member can wait Blocked below a running one, so the first unfinished member is promoted only while
+   no member runs (docs/sql-internals.md, "Lane lock order"). */
+/* A cancel that did not apply hands nothing on. The immediate transaction is the lane's mutex on SQLite. */
 UPDATE {{schema}}.jobs_state
 SET
     job_status_code = 10 /* JobStatus.Ready */,

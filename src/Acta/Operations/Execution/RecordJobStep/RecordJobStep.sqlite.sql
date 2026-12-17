@@ -10,9 +10,12 @@ WHERE NOT EXISTS (
         AND r.leased_by_worker_id = @p_leased_by_worker_id
 );
 
--- One statement stores the outcome, so CHANGES() below counts it, only while the job's reset count is the one the body
--- began under. A step with no start has no version: its success is inserted while no row holds the name. A started
--- step's row is updated at the version its start answered; only an at-most-once body records a failure.
+/* SQLite stores either outcome in one statement, so CHANGES() below counts it, and updates a started step's row
+   at the version its start answered. */
+/* An ordinary step has no start row, and this one write stores its success: only while no row holds the name,
+   and while the job's reset count is the one the body began under. */
+/* Only an at-most-once body records a failure, and the failure ends the step Failed. The reset count is checked
+   here too: a reset removes the row, and a later start of the name makes another at the same version. */
 INSERT INTO {{schema}}.steps (
     job_id, step_name, step_status_code,
     result_format_id, result, failure_message, started_execution_number, recorded_execution_number

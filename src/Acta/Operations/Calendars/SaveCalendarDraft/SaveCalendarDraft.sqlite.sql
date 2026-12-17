@@ -1,7 +1,8 @@
--- SQLite runs one writer at a time, so the latest version read here is still the family's latest when the draft lands.
--- A namespace no worker has run in yet is created here, so a calendar can be drafted before the first deploy.
+-- SQLite runs one writer at a time, so the latest version read below is still the family's latest when the draft
+-- lands.
 DROP TABLE IF EXISTS temp._save_calendar_draft;
 
+-- A namespace no worker has run in yet is created here, so a calendar can be drafted before the first deploy.
 INSERT INTO {{schema}}.namespaces (namespace_name, namespace_status_code, created_at_utc, modified_at_utc, version)
 SELECT @p_namespace_name, 10 /* NamespaceStatus.Active */, {{now}}, {{now}}, 0
 WHERE NOT EXISTS (SELECT 1 FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name);
@@ -27,7 +28,8 @@ FROM (
         -- A family keeps its first role, so its latest version's role is the family's.
         l.calendar_role_code AS family_role,
         l.content_hash AS latest_content_hash,
-        -- A definition the latest version holds, unless that version is Archived, saves nothing and answers that version.
+        -- A definition the latest version holds, unless that version is Archived, saves nothing and answers that
+        -- version.
         COALESCE(
             l.content_hash = @p_content_hash
             AND l.calendar_role_code = @p_calendar_role_code

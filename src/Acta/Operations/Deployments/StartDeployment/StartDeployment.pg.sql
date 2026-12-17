@@ -1,6 +1,7 @@
--- One batch in the caller's transaction; only the final SELECT selects a column.
--- A name is inserted only when it is absent: an upsert would burn a namespaces.namespace_id on every deploy. Two deploys
--- that add one name meet on its unique index, and the second waits for the first and adds nothing.
+/* A name is inserted only when it is absent, so a deploy of an existing namespace takes no id. */
+/* One batch in the caller's transaction; only the final SELECT selects a column. An upsert would burn a
+   namespaces.namespace_id on every deploy. Two deploys that add one name meet on its unique index, and the
+   second waits for the first and adds nothing. */
 INSERT INTO {{schema}}.namespaces (namespace_name, namespace_status_code, created_at_utc, modified_at_utc, version)
 SELECT d.namespace_name, @p_namespace_status_code, now(), now(), 0
 FROM json_array_elements_text(@p_namespace_names::json) AS d (namespace_name)

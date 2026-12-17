@@ -1,4 +1,5 @@
--- The latch's name carries its child's ref, which finds the child through ux_jobs_ref in the dashed form job_ref stores.
+/* The latch's name carries its child's ref, which finds the child through ux_jobs_ref. */
+/* The ref is compared in the dashed form job_ref stores. */
 SELECT
     js.job_id AS parent_job_id,
     js.child_job_ref,

@@ -17,19 +17,18 @@ BEGIN TRY
     -- Rounded as the stored instants are, up as often as down, so a row stamped due now is due to the next claim.
     DECLARE @due_now DATETIME2(3) = SYSUTCDATETIME();
 
-    /* Recover expired Claimed leases to Pending, then claim the next due batch and stamp one token + lease
-       from the database clock. Both statements run in one source transaction so the claim sees the recovered
-       rows. READPAST passes over a row a producer has not committed yet. */
-    -- Every read seeks and locks rows only (docs/sql-internals.md, "Locking reads seek"), with no index named:
-    -- the producer owns this table's DDL and may rename its indexes.
+    /* Recover expired Claimed leases to Pending, then claim the next due batch and stamp one token + lease from the
+       database clock. Both statements run in one source transaction, so the claim sees the recovered rows. */
+    /* READPAST passes over a row a producer has not committed yet. Every read seeks and locks rows only
+       (docs/sql-internals.md, "Locking reads seek"), with no index named: the producer owns this table's DDL and may
+       rename its indexes. */
     UPDATE o
     SET outbox_status_code = 10 /* OutboxStatus.Pending */, claim_token = NULL, claim_until_utc = NULL
     FROM {{table_ref}} AS o WITH (FORCESEEK, ROWLOCK)
     WHERE o.outbox_status_code = 20 /* OutboxStatus.Claimed */ AND o.claim_until_utc <= @due_now;
 
-    /* A laned row waits while an older row of its lane is Pending or Claimed (OutboxOperations.Source.ClaimAsync).
-       The check skips a row a producer has not committed, which counts as absent, as under read-committed
-       snapshot. */
+    /* A laned row waits while an older row of its lane is Pending or Claimed (OutboxOperations.Source.ClaimAsync). */
+    /* The check skips a row a producer has not committed, which counts as absent, as under read-committed snapshot. */
     WITH due AS (
         SELECT TOP (@p_batch_size) c.id
         FROM {{table_ref}} AS c WITH (UPDLOCK, READPAST, ROWLOCK, FORCESEEK)

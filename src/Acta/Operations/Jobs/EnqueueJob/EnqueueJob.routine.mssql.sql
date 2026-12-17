@@ -1,6 +1,6 @@
--- Only @p_namespace_name and @p_job_name are required; other scalars default (@p_job_ref is
--- server-generated when omitted; @p_input_format_id defaults json/none by input presence). The tag TVP
--- has no default (SQL Server TVPs cannot); pass an empty table variable for a tag-free enqueue.
+/* Only the namespace name and the job name are required; the other parameters default (the job ref is
+   server-generated when omitted; the input format defaults json/none by input presence). */
+/* The tag TVP has no default (SQL Server TVPs cannot); pass an empty table variable for a tag-free enqueue. */
 CREATE OR ALTER PROCEDURE {{schema}}.enqueue_job
     @p_job_ref UNIQUEIDENTIFIER = NULL,
     @p_namespace_name VARCHAR(128) = NULL,
@@ -38,9 +38,9 @@ BEGIN
         DECLARE @existing_id BIGINT, @existing_ref UNIQUEIDENTIFIER, @existing_tenant INT, @job_id BIGINT;
         DECLARE @lane VARCHAR(128), @lane_id BIGINT, @lane_position BIGINT, @ancestor_lane_hits INT;
 
-        -- Own a local transaction only when invoked outside one. Inside a caller's transaction (direct
-        -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it;
-        -- on error rethrow and let the caller roll back the whole transaction.
+        -- SQL Server owns a local transaction only when invoked outside one. Inside a caller's transaction (direct
+        -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it; on error
+        -- rethrow and let the caller roll back the whole transaction.
 
         -- Server-generate the job ref when the caller omits it (a proc default cannot be NEWID()).
         SET @p_job_ref = COALESCE(@p_job_ref, NEWID());
@@ -49,8 +49,9 @@ BEGIN
         IF @p_job_priority_code_override NOT IN (10 /* JobPriority.Bulk */, 50 /* JobPriority.Normal */, 70 /* JobPriority.High */, 90 /* JobPriority.Critical */, 100 /* JobPriority.Realtime */)
             THROW 50014, 'Enqueue rejected: the job priority is not a priority band (10, 50, 70, 90, 100).', 1;
 
-        -- A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot.
-        -- Strings compare padded here, so a key of spaces is refused with the empty one, as PostgreSQL's trim does.
+        /* A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot. */
+        /* SQL Server compares strings padded, so a key of spaces is refused with the empty one, as PostgreSQL's trim
+           does. */
         IF @p_idempotency_key = '' OR @p_correlation_key = '' OR @p_concurrency_key = ''
             THROW 50015, 'Enqueue rejected: a key is blank. Pass NULL for no key.', 1;
 
@@ -92,9 +93,12 @@ BEGIN
                 THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
             END;
 
-        -- The lane row is the lane's mutex, held to commit (docs/sql-internals.md, "Lane lock order"). The name only
-        -- resolves the id; the update that takes the job's position locks the row by id, on the clustered key. Ready
-        -- versus Blocked is read after the lane lock, which a SNAPSHOT transaction (level 5) never sees.
+        /* The lane has one mutex, held to the commit against every settle and enqueue in it, so Ready versus Blocked
+           below is decided on a stable member set. */
+        /* On SQL Server the lane row is that mutex (docs/sql-internals.md, "Lane lock order"). The name only resolves
+           the id; the update that takes the job's position locks the row by id, on the clustered key. */
+        /* Ready versus Blocked is read after the lane lock, which only a per-statement snapshot sees. */
+        /* On SQL Server a SNAPSHOT transaction (level 5) never sees it. */
         IF @lane IS NOT NULL
             AND (SELECT s.transaction_isolation_level FROM sys.dm_exec_sessions s WHERE s.session_id = @@SPID) = 5
             THROW 50011, 'ACTA:ENQ_LANE_ISOLATION:Enqueue rejected: a laned enqueue cannot run in a SNAPSHOT caller transaction.', 1;
@@ -166,8 +170,9 @@ BEGIN
 
         IF @p_parent_job_id IS NOT NULL
             BEGIN
-                -- A child its parent's handler starts lands only while that attempt holds the parent's row, update-locked
-                -- before the parent's jobs row (docs/sql-internals.md, "Job lock order" and "Execution fence").
+                /* A child its parent's handler starts lands only while that attempt holds the parent's row
+                   (docs/sql-internals.md, "Job lock order" and "Execution fence"). */
+                /* SQL Server update-locks that row before the parent's jobs row. */
                 IF @p_parent_execution_number IS NOT NULL
                     BEGIN
                         IF NOT EXISTS (
@@ -182,9 +187,9 @@ BEGIN
                             THROW 50012, 'ACTA:EXECUTION_FENCED:enqueue_job: the parent job is no longer executing this attempt.', 1;
                     END;
 
-                -- The parent's jobs row is locked alone, and the statement after it reads the parent's status: a child
-                -- enqueued behind its parent's cancel is refused, and no engine pass waits for the enqueue's transaction
-                -- (docs/sql-internals.md, "A read after a lock").
+                /* The parent's status is read in a statement after the one that locks its jobs row, so a child enqueued behind
+                   its parent's cancel is refused (docs/sql-internals.md, "A read after a lock"). */
+                /* SQL Server locks the parent's jobs row alone, so no engine pass waits for the enqueue's transaction. */
                 SELECT
                     @lineage = COALESCE(pj.lineage_root_job_id, pj.job_id),
                     @parent_corr = pj.correlation_key,
@@ -206,8 +211,8 @@ BEGIN
                     END;
             END;
 
-        -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as
-        -- fenced rather than masked by a later tenant suspension.
+        -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+        -- than masked by a later tenant suspension.
         IF @p_tenant_name IS NOT NULL
             BEGIN
                 SELECT
@@ -283,7 +288,8 @@ BEGIN
 
         IF @existing_id IS NULL
             BEGIN
-                -- Drawn as the column's default draws it (docs/sql-internals.md, "Job and event ids"): SCOPE_IDENTITY sees no sequence.
+                -- Drawn as the column's default draws it (docs/sql-internals.md, "Job and event ids"): SCOPE_IDENTITY sees no
+                -- sequence.
                 SET @job_id = (@@SPID & 63) * CAST(100000000000000 AS BIGINT) + NEXT VALUE FOR {{schema}}.jobs_job_id_seq;
                 INSERT INTO {{schema}}.jobs (
                     job_id, job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
@@ -313,8 +319,8 @@ BEGIN
 
         IF @job_id IS NOT NULL
             BEGIN
-                -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits
-                -- as Blocked, keeping its due instant for when the settle ahead of it promotes it.
+                -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as Blocked, keeping
+                -- its due instant for when the settle ahead of it promotes it.
                 DECLARE @status TINYINT = 10 /* JobStatus.Ready */;
                 IF
                     @lane_id IS NOT NULL

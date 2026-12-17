@@ -1,6 +1,7 @@
-/* Token-CAS set-based reschedule of a recoverable claimed group: each row returns to Pending with its own
-   bumped failure count, per-row backoff added to the source clock (strftime 'now'), and bounded error. The
-   subquery columns are r_-prefixed so unqualified target columns resolve to the outbox table under UPDATE FROM. */
+/* Token-CAS set-based reschedule of a recoverable claimed group: each row returns to Pending with its own bumped
+   failure count, per-row backoff added to the source clock, and bounded error; the claim pair clears. A row
+   whose token no longer matches changes nothing. */
+/* Subquery columns are r_-prefixed so unqualified target columns resolve to the outbox table under UPDATE FROM. */
 UPDATE {{table_ref}}
 SET
     outbox_status_code = 10 /* OutboxStatus.Pending */,

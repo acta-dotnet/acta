@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261217134847_init has no upgrade path: provision a new one.
+-- init migration other than M20261217214633_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261217134847_init')
+    WHERE name NOT IN ('M20261217214633_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261217134847_init =====
+-- ===== BEGIN M20261217214633_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -792,9 +792,9 @@ BEGIN
             AND (@p_value_format_id = 0 /* JobPayloadFormat.None */ OR @p_value IS NULL)
             THROW 50002, 'Variable payload must use a non-zero format id and non-NULL value.', 1;
 
-        -- A write lands only while this attempt holds the job's row, update-locked to commit (docs/sql-internals.md,
-        -- "Execution fence"), which also serializes the writers of one checkpoint ("Step, checkpoint and rate locks").
-        -- Reads take no lock.
+        /* A write lands only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+        /* SQL Server update-locks that row to the commit, which also serializes the writers of one checkpoint ("Step,
+           checkpoint and rate locks"). Reads take no lock. */
         IF @p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */, 50 /* AccessJobCheckpointAction.Delete */)
             BEGIN
                 IF NOT EXISTS (
@@ -976,8 +976,8 @@ BEGIN
         DECLARE @existing_due DATETIME2(3);
         DECLARE @lock_id BIGINT;
 
-        -- The job's row is the timer's job-level mutex, and the execution fence: the timer changes only while this
-        -- attempt holds it (docs/sql-internals.md, "Execution fence").
+        /* The timer changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+        /* The locked row is also the timer's job-level mutex. */
         SELECT @lock_id = job_id
         FROM acta.jobs_state WITH (UPDLOCK, ROWLOCK)
         WHERE
@@ -1015,8 +1015,8 @@ BEGIN
                     version = version + 1
                 WHERE job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND checkpoint_name = @p_checkpoint_name;
 
-                /* Only the worker still executing may clear the instant. A reclaimed row is Ready again
-                   on an instant the reclaim owns, and ck_jobs_state_ready_due requires Ready to keep one. */
+                -- Only the worker still executing may clear the instant. A reclaimed row is Ready again on an instant the
+                -- reclaim owns, and ck_jobs_state_ready_due requires a Ready row to keep one.
                 UPDATE acta.jobs_state
                 SET
                     next_run_at_utc = NULL,
@@ -1096,19 +1096,20 @@ BEGIN
 
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
         DECLARE @lease_expires DATETIME2(3) = DATEADD(SECOND, @p_lease_ttl_seconds, @now);
-        /* Dueness compares at the column's DATETIME2(3) precision: enqueue rounds next_run_at_utc up to
-           0.5 ms into the future, so a full-precision @now can transiently see a just-enqueued row as
-           not yet due. Rounding is monotonic, so the same-precision comparison never can. */
+        -- SQL Server compares dueness at the column's DATETIME2(3) precision: enqueue rounds next_run_at_utc up to 0.5
+        -- ms into the future, so a full-precision @now can transiently see a just-enqueued row as not yet due. Rounding
+        -- is monotonic, so the same-precision comparison never can.
         DECLARE @due_now DATETIME2(3) = @now;
         DECLARE @claim_from DATETIME2(3) = ISNULL(@p_claim_from_utc, CAST('0001-01-01' AS DATETIME2(3)));
-        /* The watermark's band: the claim before this one never reached a band below it (docs/sql-internals.md,
-           "Claim watermark"); NULL seeks every band. Each branch tests it against variables alone, a startup filter,
-           so a band below it never seeks. */
+        /* The watermark's band ends the scan: the claim before this one never reached a band below it
+           (docs/sql-internals.md, "Claim watermark"). NULL seeks every band. */
+        /* On SQL Server each branch tests it against variables alone, a startup filter, so a band below it never seeks. */
         DECLARE @lowest_band TINYINT = ISNULL(@p_claim_from_priority, 0);
 
-        /* Rolling-deploy exclusion: the definitions this worker already bounced for want of a handler,
-           passed as JSON array text. Expanded once here so neither the claim nor the horizon pays for
-           OPENJSON per row, and counted via @@ROWCOUNT so the healthy fleet's empty set short-circuits. */
+        /* Rolling-deploy exclusion: the definitions this worker already bounced for want of a handler. A healthy fleet
+           has none, and a healthy claim never reaches the jobs lookup. */
+        /* SQL Server takes them as JSON array text, expanded once here so neither the claim nor the horizon pays for
+           OPENJSON per row, and counted via @@ROWCOUNT so the empty set short-circuits. */
         DECLARE @excluded TABLE (definition_id INT NOT NULL PRIMARY KEY);
         DECLARE @excluded_count INT = 0;
         IF @p_excluded_definition_ids IS NOT NULL
@@ -1126,9 +1127,11 @@ BEGIN
             @band_normal TINYINT = 50 /* JobPriority.Normal */,
             @band_bulk TINYINT = 10 /* JobPriority.Bulk */;
 
-        /* Five per-band TOP seeks joined by UNION ALL in descending priority order: under MAXDOP 1,
-           Concatenation + outer TOP pulls bands lazily and stops as soon as @p_claim_limit rows are
-           locked, never reading past a band's first not-yet-due row. */
+        /* Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission
+           is executor-owned (lock store) after the start CAS, and the one jobs lookup is the exclusion below. */
+        /* The scan seeks each band, leaves it at its first row not yet due, and returns priority order without a sort. */
+        /* SQL Server seeks each band in a TOP of its own, joined by UNION ALL in descending priority order: under MAXDOP
+           1, Concatenation + outer TOP pulls bands lazily and stops as soon as @p_claim_limit rows are locked. */
         INSERT INTO @candidates (job_id)
         SELECT TOP (@p_claim_limit) c.job_id
         FROM (
@@ -1140,9 +1143,14 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_realtime
                     AND @band_realtime >= @lowest_band
+                    /* ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
+                       AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
+                    /* On SQL Server each band's branch restates it. */
                     AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
+                    -- The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
+                    -- (docs/sql-internals.md, "Claim watermark"); NULL scans from the head.
                     AND r.next_run_at_utc >= @claim_from
                     AND (
                         @excluded_count = 0
@@ -1251,7 +1259,8 @@ BEGIN
 
         DECLARE @candidate_count INT = @@ROWCOUNT;
 
-        -- Hold only the updated scalar state columns in tempdb; stream jobs.input directly from jobs below.
+        -- SQL Server holds only the updated scalar state columns in tempdb and streams jobs.input directly from jobs
+        -- below.
         DECLARE @updated TABLE (
             job_id BIGINT NOT NULL PRIMARY KEY,
             lane_id BIGINT NULL,
@@ -1282,8 +1291,8 @@ BEGIN
                     INSERTED.execution_number,
                     INSERTED.failure_count
                 INTO @updated (job_id, lane_id, job_priority_code, next_run_at_utc, execution_number, failure_count)
-                -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state.
-                -- READPAST skips any candidate a concurrent verb holds instead of inverting lock order.
+                -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state. READPAST skips any
+                -- candidate a concurrent verb holds instead of inverting lock order.
                 FROM @candidates c
                 INNER JOIN acta.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, UPDLOCK, ROWLOCK, READPAST) ON r.job_id = c.job_id
                 OPTION (FORCE ORDER, LOOP JOIN);
@@ -1311,7 +1320,7 @@ BEGIN
                     u.execution_number,
                     u.failure_count,
                     j.created_at_utc,
-                    /* The claim instant, where the wait the execution records ends. */
+                    -- The claim instant, where the wait the execution records ends.
                     @now AS db_now,
                     CAST(NULL AS DATETIME2(3)) AS next_ready_at_utc
                 FROM @updated u
@@ -1340,8 +1349,9 @@ BEGIN
                     CAST(NULL AS INT) AS failure_count,
                     CAST(NULL AS DATETIME2(3)) AS created_at_utc,
                     @now AS db_now,
-                    /* The earliest head across the bands: each band's first index row is its earliest instant. A row
-                       another transaction holds is skipped, so an application's open enqueue never holds up an idle claim. */
+                    /* The earliest head across the bands: each band's first index row is its earliest instant. */
+                    /* On SQL Server a row another transaction holds is skipped, so an application's open enqueue never holds up an
+                       idle claim. */
                     (
                         SELECT MIN(head.next_run_at_utc)
                         FROM (
@@ -1360,6 +1370,8 @@ BEGIN
                                 AND r.job_priority_code = b.job_priority_code
                                 AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                                 AND r.next_run_at_utc IS NOT NULL
+                                -- Excluded rows are invisible to this worker's horizon too: a horizon at or before now is what tells the caller
+                                -- to retry at the anti-spin floor, so counting rows this worker will never claim would spin it.
                                 AND (
                                     @excluded_count = 0
                                     OR NOT EXISTS (
@@ -1406,7 +1418,8 @@ BEGIN
             lane_id BIGINT NULL,
             parent_job_id BIGINT NULL,
             job_ref UNIQUEIDENTIFIER NULL,
-            -- The parent's latch on a child, lowercase as every writer of it builds it: the lock below compares names byte for byte.
+            -- The parent's latch on a child, lowercase as every writer of it builds it: the lock below compares names byte
+            -- for byte.
             latch_name AS ('sys.child.' + LOWER(REPLACE(CONVERT(CHAR(36), job_ref), '-', '')) COLLATE Latin1_General_100_BIN2_UTF8),
             schedule_id INT NULL,
             sig_state TINYINT NULL,
@@ -1426,10 +1439,12 @@ BEGIN
             prior_failure_count INT NOT NULL
         );
 
-        /* Each step is skipped when no row needs it, and a plain batch (the binder marks one with no shape, lane, or parent)
-           skips @rows completely and updates jobs_state directly from @p_batch. Locks: a fire's schedule lock, lanes,
-           checkpoint locks and rows, own and parent jobs_state rows, then schedules_state and schedules, in key order. */
-        -- Every join from the batch into jobs or jobs_state seeks (same policy, "Locking reads seek").
+        /* A plain batch (the binder marks one with no shape, lane, or parent) takes a short path. */
+        /* SQL Server skips @rows completely and updates jobs_state directly from @p_batch. */
+        /* Every completion takes the same steps, each skipped when no row needs it. */
+        /* Locks: a fire's schedule lock, lanes, checkpoint locks and rows, own and parent jobs_state rows, then
+           schedules_state and schedules, in key order. Every join from the batch into jobs or jobs_state seeks
+           (docs/sql-internals.md, "Locking reads seek"). */
         IF @p_plain = 1
             BEGIN
                 UPDATE r
@@ -1459,9 +1474,10 @@ BEGIN
                 OPTION (FORCE ORDER, LOOP JOIN);
                 SET @landed = @@ROWCOUNT;
 
-                /* The attempt's own event, gated as the full path's below, takes the job's definition, tenant and recording from
-                   the claim, so it reads no jobs row; a plain job is a root, its own lineage root. A batch of first attempts that
-                   succeeded under the failures recording, none after counted failures, has none due and skips it. */
+                /* A plain landing's event takes the job's definition, tenant and recording from the claim, so it reads no jobs
+                   row; a plain job is a root, its own lineage root. */
+                /* The event is gated as the full path's below. A batch of first attempts that succeeded under the failures
+                   recording, none after counted failures, has none due and skips it. */
                 IF EXISTS (
                     SELECT 1
                     FROM @done d
@@ -1526,8 +1542,8 @@ BEGIN
                 IF EXISTS (SELECT 1 FROM @rows WHERE schedule_id IS NOT NULL)
                     SET @recurring = 1;
 
-                -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock (same policy,
-                -- "Schedule lock").
+                -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock
+                -- (docs/sql-internals.md, "Schedule lock").
                 IF @recurring = 1
                     BEGIN
                         DECLARE @schedule_ns INT = (
@@ -1566,9 +1582,11 @@ BEGIN
                         OPTION (FORCE ORDER, LOOP JOIN);
                     END
 
-                /* Each checkpoint this batch may read or write takes its own lock, as wait_job_signal and raise_job_signal name it, in
-                   name order and before any checkpoint or jobs_state row (docs/sql-internals.md, "Step, checkpoint and rate locks"):
-                   each awaited checkpoint under both wait kinds, and each parent's latch for a child here, terminal or not. */
+                /* Each checkpoint this batch may read or write takes its own lock, as wait_job_signal and raise_job_signal name
+                   it, in name order and before any checkpoint or jobs_state row (docs/sql-internals.md, "Step, checkpoint and
+                   rate locks"). */
+                /* That is each awaited checkpoint under both wait kinds, and each parent's latch for a child here, terminal or
+                   not. */
                 IF @waits = 1 OR @children = 1
                     BEGIN
                         DECLARE @checkpoint_locks TABLE (name NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY);
@@ -1584,7 +1602,7 @@ BEGIN
                         DECLARE @checkpoint_lock NVARCHAR(255) = (SELECT MIN(name) FROM @checkpoint_locks), @checkpoint_lock_result INT;
                         WHILE @checkpoint_lock IS NOT NULL
                             BEGIN
-                                -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
+                                -- sp_getapplock's arguments are positional: resource, mode, owner, timeout (-1 waits like any lock).
                                 EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
                                 IF @checkpoint_lock_result < 0
                                     THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
@@ -1592,9 +1610,11 @@ BEGIN
                             END;
                     END
 
-                -- The awaited checkpoint is the only place a wait's deadline lives; its lock lets a raise that won the race land the
-                -- job Ready. Cast the NVARCHAR TVP value to UTF-8 VARCHAR on the TVP side so s.checkpoint_name seeks with zero CONVERT_IMPLICIT
-                -- while SqlDataRecord keeps non-ASCII UTF-8 signal names lossless on the TDS wire.
+                /* The awaited checkpoint is the only place a wait's deadline lives, and a raise that won the race lands the job
+                   Ready. */
+                /* SQL Server holds its lock, which is what settles that race. Cast the NVARCHAR TVP value to UTF-8 VARCHAR on
+                   the TVP side so s.checkpoint_name seeks with zero CONVERT_IMPLICIT while SqlDataRecord keeps non-ASCII UTF-8
+                   signal names lossless on the TDS wire. */
                 IF @waits = 1
                     UPDATE x
                     SET sig_state = COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatus.Set */), sig_due = s.due_at_utc
@@ -1607,9 +1627,9 @@ BEGIN
                             AND s.checkpoint_name = c.wait_signal_name
                     OPTION (FORCE ORDER, LOOP JOIN);
 
-                /* A batch with a child takes its rows and the parents of those that can land in one job id order: in two ordered
-                   passes, two batches that each hold a row the other needs as a parent deadlock. A row that waits or re-arms
-                   cannot land terminal, so its parent stays out of the locks. */
+                -- A batch with a child that can land takes its rows and those parents in one job id order: in two ordered
+                -- passes, two batches that each hold a row the other needs as a parent deadlock. A row that waits or re-arms
+                -- cannot land terminal, so its parent stays out of the locks.
                 IF @children = 1
                     BEGIN
                         DECLARE @state_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
@@ -1628,9 +1648,10 @@ BEGIN
                         OPTION (FORCE ORDER, LOOP JOIN);
                     END
 
-                /* Locks each row by its clustered key in job_id order. A row that re-arms, waits, is held, or fires stays Executing and
-                   leased here and takes its status, and a fire its result (ck_jobs_state_result_idle), with its next run below: it enters
-                   ix_jobs_state_claim_ready once, and a consumed timer never meets ck_jobs_state_ready_due. A terminal landing clears its next run here. */
+                /* Each completion's jobs_state row is locked by its key, in job id order. */
+                /* A row that re-arms, waits, is held, or fires stays Executing and leased here and takes its status, and a fire
+                   its result (ck_jobs_state_result_idle), with its next run below: it enters ix_jobs_state_claim_ready once, and
+                   a consumed timer never meets ck_jobs_state_ready_due. A terminal landing clears its next run here. */
                 UPDATE r
                 SET
                     job_status_code = CASE WHEN s.shaped = 1 THEN r.job_status_code ELSE s.to_status END,
@@ -1706,8 +1727,8 @@ BEGIN
             BEGIN
             IF @recurring = 1
                 BEGIN
-                    /* A slot's final landing: the status the finalizer said, the lease goes, the next run is what it said (none
-                       for Idle), and a success keeps its result. */
+                    -- A slot's final landing: the status the finalizer said, the lease goes, the next run is what it said (none for
+                    -- Idle), and a success keeps its result.
                     UPDATE r
                     SET
                         job_status_code = d.job_status_code,
@@ -1722,9 +1743,10 @@ BEGIN
                     WHERE c.final_job_status_code IS NOT NULL;
                 END
 
-            /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a one-shot's
-               success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-               fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
+            /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a
+               one-shot's success past attempt 1, since a restart zeroes the count yet the success must resolve what the
+               failure opened; a recurring fire keeps the recovery rule, or every idle tick would write. */
+            /* Details are fixed words and names, so the JSON needs no escaping. */
             INSERT INTO acta.events (
                 event_code, created_at_utc, namespace_id,
                 entity_code, entity_id,
@@ -1782,7 +1804,7 @@ BEGIN
                     AND c.final_job_status_code IS NULL
                 );
 
-            /* At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler. */
+            -- At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler.
             IF @shapes = 1
                 INSERT INTO acta.events (
                     event_code, created_at_utc, namespace_id,
@@ -1832,8 +1854,8 @@ BEGIN
                 WHERE j.event_recording_code = 20 /* EventRecording.Audit */ AND k.event_code IS NOT NULL
                 ORDER BY d.job_id, k.ord;
 
-            -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only a
-            -- latch that was Pending releases, so another child landing costs the parent no execution.
+            -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only
+            -- a latch that was Pending releases, so another child landing costs the parent no execution.
             IF @children = 1
                 BEGIN
                     CREATE TABLE #parents (
@@ -1865,7 +1887,8 @@ BEGIN
                                 (
                                     N'{"status":' + CAST(d.job_status_code AS NVARCHAR(3))
                                     + N',"executionNumber":' + CAST(d.execution_number AS NVARCHAR(20))
-                                    -- A failed landing carries its message, so the parent's outcome can say why.
+                                    -- A failed landing carries its message, so the parent's outcome can say why without reading the child's
+                                    -- timeline.
                                     + CASE
                                         WHEN d.job_status_code = 200 /* JobStatus.Failed */ AND c.event_message IS NOT NULL
                                             THEN N',"failureMessage":"' + STRING_ESCAPE(c.event_message, 'json') + N'"'
@@ -1877,8 +1900,8 @@ BEGIN
                             ) AS VARBINARY(MAX)
                         ),
                         c.reason,
-                        -- The landing names the child as its parent named it, how it ended, and the child's own message; the cast
-                        -- caps it in UTF-16 units, which LEFT does not count under a supplementary-character collation.
+                        /* The landing names the child as its parent named it, how it ended, and the child's own message. */
+                        /* The cast caps it in UTF-16 units, which LEFT does not count under a supplementary-character collation. */
                         CAST(LEFT(
                             N'Child '
                             + COALESCE(
@@ -1914,9 +1937,10 @@ BEGIN
                     INNER JOIN acta.jobs_state pr WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pr.job_id = p.parent_job_id
                     OPTION (FORCE ORDER, LOOP JOIN);
 
-                    /* No revival: an Expired latch already timed the parent's wait out under this same checkpoint lock, so a later
-                       child writes no latch and wakes no one, though the audit event records it. A finished parent takes
-                       the latch too, for a restart to read, and is not woken; a parent that is gone has no status. */
+                    /* No revival: an Expired latch already resolved the parent's wait TimedOut, so a child landing afterwards writes
+                       no latch and releases no parent. The audit event still records that it happened. A parent already finished
+                       takes the latch too, for a restart to read, and is not woken. */
+                    /* The wait resolved under this same checkpoint lock. A parent that is gone has no status. */
                     UPDATE s
                     SET
                         checkpoint_status_code = 110 /* CheckpointStatus.Set */,
@@ -1942,7 +1966,8 @@ BEGIN
                     WHERE p.latch_state IS NULL AND p.parent_status IS NOT NULL
                     OPTION (LOOP JOIN);
 
-                    -- The child's reason and message ride the parent's event, the message capped because it can already sit at the column width.
+                    -- The child's reason and message ride the parent's event, the message capped because it can already sit at the
+                    -- column width.
                     INSERT INTO acta.events (
                         event_code, created_at_utc, namespace_id,
                         entity_code, entity_id,
@@ -2047,8 +2072,8 @@ BEGIN
                         job_id BIGINT NOT NULL
                     );
 
-                    /* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's
-                       when the root lands terminal. */
+                    -- The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the
+                    -- root lands terminal.
                     UPDATE cp
                     SET
                         checkpoint_status_code = CASE
@@ -2082,9 +2107,10 @@ BEGIN
                         d.job_status_code IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                         AND j.job_kind_code = 20 /* JobKind.Permanent */;
 
-                    /* The firing failure policy pauses only the failing firing's schedule on PerOccurrence
-                       (js.schedule_id = j.schedule_id, isolating other tenants) and every active schedule on the
-                       slot for Permanent (js.job_id = j.job_id). Handler-failed slots are not failed firings. */
+                    /* The firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other tenants)
+                       and the slot's active schedules on Permanent. */
+                    /* PerOccurrence joins on js.schedule_id = j.schedule_id, Permanent on js.job_id = j.job_id. Handler-failed slots
+                       are not failed firings. */
                     INSERT INTO @policy_schedules (schedule_id, job_id)
                     SELECT js.schedule_id, j.job_id
                     FROM @done d
@@ -2117,7 +2143,9 @@ BEGIN
                     INNER JOIN acta.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
                     WHERE f.rn = 1;
 
-                    -- Lock every affected schedules_state row one id at a time in ascending order before any schedule write (docs/sql-internals.md, "Schedule lock").
+                    /* Lock every affected schedules_state row in id order before any write to one (docs/sql-internals.md, "Schedule
+                       lock"). */
+                    /* SQL Server locks them one id at a time. */
                     INSERT INTO @schedule_locks (schedule_id)
                     SELECT w.schedule_id FROM @wake_schedules w
                     UNION
@@ -2138,8 +2166,8 @@ BEGIN
                                 END;
                         END
 
-                    /* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule
-                       parked on the slot evaluates again; completion never moves a cursor. */
+                    -- A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
+                    -- the slot evaluates again; completion never moves a cursor.
                     UPDATE st
                     SET
                         next_evaluation_at_utc = @now,
@@ -2150,8 +2178,8 @@ BEGIN
                     INNER JOIN acta.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
                     WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
-                    /* A charged root releases its schedule's capacity for the envelope it settled above, and wakes the
-                       schedule when it waited for that capacity. */
+                    -- A charged root releases its schedule's capacity for the envelope it settled above, and wakes the schedule when
+                    -- it waited for that capacity.
                     UPDATE st
                     SET
                         outstanding_count = st.outstanding_count - s.settled,
@@ -2208,7 +2236,8 @@ BEGIN
 
             /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
                member by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
-               the lane. The lane lock taken above makes the read and the write one step. */
+               the lane. */
+            /* The lane lock taken above makes the read and the write one step. */
             IF @lanes = 1
                 BEGIN
                     CREATE TABLE #promoted (lane_id BIGINT NOT NULL PRIMARY KEY);
@@ -2252,8 +2281,9 @@ BEGIN
                 END
             END
 
-        -- A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes: no result
-        -- set when every one landed.
+        /* A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes with the
+           landed ones. */
+        /* No result set when every one landed. */
         IF @p_plain = 0 OR @landed < (SELECT COUNT(*) FROM @p_batch)
             SELECT
                 c.job_id,
@@ -2291,9 +2321,9 @@ BEGIN
 END;
 GO
 
--- Only @p_namespace_name and @p_job_name are required; other scalars default (@p_job_ref is
--- server-generated when omitted; @p_input_format_id defaults json/none by input presence). The tag TVP
--- has no default (SQL Server TVPs cannot); pass an empty table variable for a tag-free enqueue.
+/* Only the namespace name and the job name are required; the other parameters default (the job ref is
+   server-generated when omitted; the input format defaults json/none by input presence). */
+/* The tag TVP has no default (SQL Server TVPs cannot); pass an empty table variable for a tag-free enqueue. */
 CREATE OR ALTER PROCEDURE acta.enqueue_job
     @p_job_ref UNIQUEIDENTIFIER = NULL,
     @p_namespace_name VARCHAR(128) = NULL,
@@ -2331,9 +2361,9 @@ BEGIN
         DECLARE @existing_id BIGINT, @existing_ref UNIQUEIDENTIFIER, @existing_tenant INT, @job_id BIGINT;
         DECLARE @lane VARCHAR(128), @lane_id BIGINT, @lane_position BIGINT, @ancestor_lane_hits INT;
 
-        -- Own a local transaction only when invoked outside one. Inside a caller's transaction (direct
-        -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it;
-        -- on error rethrow and let the caller roll back the whole transaction.
+        -- SQL Server owns a local transaction only when invoked outside one. Inside a caller's transaction (direct
+        -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it; on error
+        -- rethrow and let the caller roll back the whole transaction.
 
         -- Server-generate the job ref when the caller omits it (a proc default cannot be NEWID()).
         SET @p_job_ref = COALESCE(@p_job_ref, NEWID());
@@ -2342,8 +2372,9 @@ BEGIN
         IF @p_job_priority_code_override NOT IN (10 /* JobPriority.Bulk */, 50 /* JobPriority.Normal */, 70 /* JobPriority.High */, 90 /* JobPriority.Critical */, 100 /* JobPriority.Realtime */)
             THROW 50014, 'Enqueue rejected: the job priority is not a priority band (10, 50, 70, 90, 100).', 1;
 
-        -- A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot.
-        -- Strings compare padded here, so a key of spaces is refused with the empty one, as PostgreSQL's trim does.
+        /* A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot. */
+        /* SQL Server compares strings padded, so a key of spaces is refused with the empty one, as PostgreSQL's trim
+           does. */
         IF @p_idempotency_key = '' OR @p_correlation_key = '' OR @p_concurrency_key = ''
             THROW 50015, 'Enqueue rejected: a key is blank. Pass NULL for no key.', 1;
 
@@ -2385,9 +2416,12 @@ BEGIN
                 THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
             END;
 
-        -- The lane row is the lane's mutex, held to commit (docs/sql-internals.md, "Lane lock order"). The name only
-        -- resolves the id; the update that takes the job's position locks the row by id, on the clustered key. Ready
-        -- versus Blocked is read after the lane lock, which a SNAPSHOT transaction (level 5) never sees.
+        /* The lane has one mutex, held to the commit against every settle and enqueue in it, so Ready versus Blocked
+           below is decided on a stable member set. */
+        /* On SQL Server the lane row is that mutex (docs/sql-internals.md, "Lane lock order"). The name only resolves
+           the id; the update that takes the job's position locks the row by id, on the clustered key. */
+        /* Ready versus Blocked is read after the lane lock, which only a per-statement snapshot sees. */
+        /* On SQL Server a SNAPSHOT transaction (level 5) never sees it. */
         IF @lane IS NOT NULL
             AND (SELECT s.transaction_isolation_level FROM sys.dm_exec_sessions s WHERE s.session_id = @@SPID) = 5
             THROW 50011, 'ACTA:ENQ_LANE_ISOLATION:Enqueue rejected: a laned enqueue cannot run in a SNAPSHOT caller transaction.', 1;
@@ -2459,8 +2493,9 @@ BEGIN
 
         IF @p_parent_job_id IS NOT NULL
             BEGIN
-                -- A child its parent's handler starts lands only while that attempt holds the parent's row, update-locked
-                -- before the parent's jobs row (docs/sql-internals.md, "Job lock order" and "Execution fence").
+                /* A child its parent's handler starts lands only while that attempt holds the parent's row
+                   (docs/sql-internals.md, "Job lock order" and "Execution fence"). */
+                /* SQL Server update-locks that row before the parent's jobs row. */
                 IF @p_parent_execution_number IS NOT NULL
                     BEGIN
                         IF NOT EXISTS (
@@ -2475,9 +2510,9 @@ BEGIN
                             THROW 50012, 'ACTA:EXECUTION_FENCED:enqueue_job: the parent job is no longer executing this attempt.', 1;
                     END;
 
-                -- The parent's jobs row is locked alone, and the statement after it reads the parent's status: a child
-                -- enqueued behind its parent's cancel is refused, and no engine pass waits for the enqueue's transaction
-                -- (docs/sql-internals.md, "A read after a lock").
+                /* The parent's status is read in a statement after the one that locks its jobs row, so a child enqueued behind
+                   its parent's cancel is refused (docs/sql-internals.md, "A read after a lock"). */
+                /* SQL Server locks the parent's jobs row alone, so no engine pass waits for the enqueue's transaction. */
                 SELECT
                     @lineage = COALESCE(pj.lineage_root_job_id, pj.job_id),
                     @parent_corr = pj.correlation_key,
@@ -2499,8 +2534,8 @@ BEGIN
                     END;
             END;
 
-        -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as
-        -- fenced rather than masked by a later tenant suspension.
+        -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+        -- than masked by a later tenant suspension.
         IF @p_tenant_name IS NOT NULL
             BEGIN
                 SELECT
@@ -2576,7 +2611,8 @@ BEGIN
 
         IF @existing_id IS NULL
             BEGIN
-                -- Drawn as the column's default draws it (docs/sql-internals.md, "Job and event ids"): SCOPE_IDENTITY sees no sequence.
+                -- Drawn as the column's default draws it (docs/sql-internals.md, "Job and event ids"): SCOPE_IDENTITY sees no
+                -- sequence.
                 SET @job_id = (@@SPID & 63) * CAST(100000000000000 AS BIGINT) + NEXT VALUE FOR acta.jobs_job_id_seq;
                 INSERT INTO acta.jobs (
                     job_id, job_kind_code, job_ref, lineage_root_job_id, parent_job_id,
@@ -2606,8 +2642,8 @@ BEGIN
 
         IF @job_id IS NOT NULL
             BEGIN
-                -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits
-                -- as Blocked, keeping its due instant for when the settle ahead of it promotes it.
+                -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as Blocked, keeping
+                -- its due instant for when the settle ahead of it promotes it.
                 DECLARE @status TINYINT = 10 /* JobStatus.Ready */;
                 IF
                     @lane_id IS NOT NULL
@@ -2676,8 +2712,8 @@ BEGIN
 END;
 GO
 
--- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs rows in
--- id order (docs/sql-internals.md, "Lane lock order", "Job lock order" and "Execution fence").
+-- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs
+-- rows in id order (docs/sql-internals.md, "Lane lock order", "Job lock order" and "Execution fence").
 CREATE OR ALTER PROCEDURE acta.enqueue_jobs
     @p_batch acta.enqueue_jobs READONLY,
     @p_tags acta.enqueue_tags READONLY,
@@ -2696,9 +2732,9 @@ BEGIN
 
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
 
-        -- Own a local transaction only when invoked outside one. Inside a caller's transaction (direct
-        -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it;
-        -- on error rethrow and let the caller roll back the whole transaction.
+        -- SQL Server owns a local transaction only when invoked outside one. Inside a caller's transaction (direct
+        -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it; on error
+        -- rethrow and let the caller roll back the whole transaction.
 
         -- Resolve each distinct (namespace, job) pair once instead of seeking namespaces and definitions per row.
         DECLARE @routes TABLE (
@@ -2757,7 +2793,9 @@ BEGIN
                 THROW 50001, @route_msg, 1;
             END;
 
-        -- Plain batch: no parents, no tenants, no row or definition lanes, and no parent execution fence.
+        /* A plain batch skips the lane, parent and tenant work below. */
+        /* SQL Server finds one itself: no parents, no tenants, no row or definition lanes, and no parent execution
+           fence. */
         DECLARE @plain BIT = CASE
             WHEN @p_parent_execution_number IS NULL
                 AND NOT EXISTS (
@@ -2786,7 +2824,7 @@ BEGIN
 
         IF @plain = 1
             BEGIN
-                -- Plain batch: no parents, no tenants, no lanes. Skip @resolved, @lanes, @parents, and tenant lookups.
+                -- The plain path skips @resolved, @lanes, @parents, and tenant lookups.
                 IF EXISTS (SELECT 1 FROM @routes WHERE ns_status <> 10 /* NamespaceStatus.Active */)
                     THROW 50005, 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.', 1;
 
@@ -2842,8 +2880,8 @@ BEGIN
                     END
                 ELSE
                     BEGIN
-                        -- Keyed plain batch: an UPDLOCK seek finds the stored keys (no range locks), then O(N)
-                        -- MERGE ... OUTPUT inserts the rest, as enqueue_job does for one key.
+                        -- Keyed plain batch: an UPDLOCK seek finds the stored keys (no range locks), then O(N) MERGE ... OUTPUT inserts
+                        -- the rest, as enqueue_job does for one key.
                         INSERT INTO @existing (ordinal, job_id, job_ref)
                         SELECT b.ordinal, j.job_id, j.job_ref
                         FROM @p_batch b
@@ -3005,7 +3043,9 @@ BEGIN
                         THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
                     END;
 
-                -- Missing lanes are inserted in namespace and name order without a range lock, then locked in id order.
+                /* Missing lanes are inserted in namespace and name order, then the whole set is locked in id order
+                   (docs/sql-internals.md, "Lane lock order"). An unlaned batch skips all of it. */
+                /* SQL Server inserts them without a range lock. */
                 DECLARE @lanes TABLE (
                     ns_id INT NOT NULL,
                     lane_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
@@ -3022,7 +3062,8 @@ BEGIN
                 DECLARE @lanes_pending BIT = @laned;
                 DECLARE @lane_cursor BIGINT, @lane_next BIGINT, @lane_locked BIGINT;
 
-                -- Ready versus Blocked is read after the lane locks, which a SNAPSHOT transaction (level 5) never sees.
+                /* Ready versus Blocked is read after the lane locks, which only a per-statement snapshot sees. */
+                /* On SQL Server a SNAPSHOT transaction (level 5) never sees it. */
                 IF @lanes_pending = 1
                     AND (SELECT s.transaction_isolation_level FROM sys.dm_exec_sessions s WHERE s.session_id = @@SPID) = 5
                     THROW 50011, 'ACTA:ENQ_LANE_ISOLATION:Enqueue rejected: a laned enqueue cannot run in a SNAPSHOT caller transaction.', 1;
@@ -3121,9 +3162,9 @@ BEGIN
 
                 IF @p_parent_execution_number IS NOT NULL
                     BEGIN
-                        -- A child batch its parent's handler starts lands only while that attempt holds the parent's row,
-                        -- update-locked after lanes and before the parent's jobs row (docs/sql-internals.md,
-                        -- "Job lock order" and "Execution fence").
+                        /* A child batch its parent's handler starts lands only while that attempt holds the parent's row
+                           (docs/sql-internals.md, "Job lock order" and "Execution fence"). */
+                        /* SQL Server update-locks that row after lanes and before the parent's jobs row. */
                         DECLARE
                             @fence_parent_id BIGINT = NULL,
                             @fence_null_parents INT = 0,
@@ -3160,9 +3201,9 @@ BEGIN
 
                 IF EXISTS (SELECT 1 FROM @p_batch WHERE parent_job_id IS NOT NULL)
                     BEGIN
-                        -- An unfenced batch can name several parents: one pass in id order locks each one's jobs row
-                        -- alone, so two batches naming the same parents never deadlock and no engine pass waits for the
-                        -- batch. The statement after it reads their status (docs/sql-internals.md, "A read after a lock").
+                        -- An unfenced batch can name several parents: one pass in id order locks each one's jobs row alone, so two
+                        -- batches naming the same parents never deadlock and no engine pass waits for the batch. The statement after it
+                        -- reads their status (docs/sql-internals.md, "A read after a lock").
                         IF @p_parent_execution_number IS NULL
                             BEGIN
                                 DECLARE @parent_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
@@ -3202,8 +3243,8 @@ BEGIN
                             END;
                     END;
 
-                -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as
-                -- fenced rather than masked by a later tenant suspension.
+                -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+                -- than masked by a later tenant suspension.
                 IF
                     EXISTS (
                         SELECT 1 FROM @p_batch
@@ -3238,6 +3279,8 @@ BEGIN
                             END;
                     END;
 
+                -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is
+                -- taken.
                 IF
                     @has_keys = 1
                     AND EXISTS (
@@ -3416,7 +3459,8 @@ BEGIN
                     OPTION (FORCE ORDER, LOOP JOIN);
                 ELSE
                     BEGIN
-                        -- Each locked lane hands the batch one range of positions, one for every row the dedup probe kept.
+                        /* Each lane hands the batch one range of positions. */
+                        /* One position for every row the dedup probe kept. */
                         DECLARE @lane_ranges TABLE (lane_id BIGINT PRIMARY KEY, last_position BIGINT NOT NULL);
                         UPDATE l
                         SET last_position = l.last_position + w.row_count
@@ -3430,6 +3474,7 @@ BEGIN
                             GROUP BY h.lane_id
                         ) w ON w.lane_id = l.lane_id;
 
+                        -- A lane's rows take the top of the range its counter moved past, in ordinal order.
                         UPDATE r
                         SET lane_position = n.taken_position
                         FROM @resolved r
@@ -3442,7 +3487,8 @@ BEGIN
                             INNER JOIN @inserted i ON i.ordinal = h.ordinal
                         ) n ON n.ordinal = r.ordinal;
 
-                        -- A lane's head is its first inserted row by position when no unfinished member is already there.
+                        -- A laned row enters Ready only as the first inserted row of its lane with no unfinished member already there;
+                        -- every later one waits as Blocked.
                         UPDATE r
                         SET lane_head = 1
                         FROM @resolved r
@@ -3560,15 +3606,16 @@ BEGIN
         DECLARE @new_expiry DATETIME2(7) = DATEADD(SECOND, @p_lease_ttl_seconds, @now);
         DECLARE @namespace_id INT = (SELECT w.namespace_id FROM acta.workers w WHERE w.worker_id = @p_leased_by_worker_id);
 
-        -- The status the heartbeat replaces comes from the update itself, so a mark-dead that landed first is seen.
+        /* The status the heartbeat replaces is read so that a mark-dead that landed first is seen. */
+        /* SQL Server takes it from the update itself. */
         DECLARE @replaced TABLE (worker_status_code TINYINT NOT NULL);
 
         UPDATE acta.workers
         SET
             last_seen_at_utc = @now,
             expires_at_utc = @new_expiry,
-            -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
-            -- moment it heartbeats; Stopped stays Stopped.
+            -- A worker marked Dead through a database outage longer than its dead-after window is alive again the moment it
+            -- heartbeats; Stopped stays Stopped.
             worker_status_code = CASE
                 WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
                     THEN 80 /* WorkerStatus.Draining */
@@ -3588,8 +3635,8 @@ BEGIN
                 7 /* EntityKind.Worker */, @p_leased_by_worker_id
             );
 
-        /* The held executions and lock holds arrive as JSON array text, expanded once into keyed tables. A process
-           can hold two executions of one job, or two holds on one lock, while a stale attempt unwinds. */
+        -- SQL Server expands the held executions and lock holds, which arrive as JSON array text, once into keyed
+        -- tables. A process can hold two executions of one job, or two holds on one lock, while a stale attempt unwinds.
         DECLARE @held TABLE (job_id BIGINT NOT NULL, execution_number BIGINT NOT NULL, PRIMARY KEY (job_id, execution_number));
         INSERT INTO @held (job_id, execution_number)
         SELECT job_id, execution_number
@@ -3611,9 +3658,9 @@ BEGIN
             hold_token UNIQUEIDENTIFIER '$.hold_token'
         );
 
-        -- Lock holds renew first; AcquireLock fences jobs_state -> locks and jobs_state below uses READPAST, so they
-        -- never deadlock. A renewed hold is answered by its token so a worker tells stale and current holds apart; a
-        -- hold whose token moved is not answered, and the attempt that relied on it stops.
+        /* Lock holds renew first. A renewed hold is answered by its token so a worker tells stale and current holds
+           apart; a hold whose token moved is not answered, and the attempt that relied on it stops. */
+        /* AcquireLock fences jobs_state -> locks and jobs_state below uses READPAST, so the two never deadlock. */
         DECLARE @lock_renewed TABLE (hold_token UNIQUEIDENTIFIER NOT NULL PRIMARY KEY);
         UPDATE k
         SET expires_at_utc = @new_expiry
@@ -3627,12 +3674,13 @@ BEGIN
                 AND h.slot = k.slot
                 AND h.hold_token = k.hold_token;
 
-        /* Push the held executions' leases forward. Only a row this worker still leases at the execution the
-           process holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no
-           version bump: a lease refresh is not a claim-generation change. */
-        -- Read the held rows first so the update locks base rows only, never an index key; complete_executions locks in
-        -- the other order. A row another transaction holds is skipped and answered unrenewed, so the read never waits;
-        -- only a row read that no longer matches goes unanswered, which stops its attempt (docs/sql-internals.md).
+        /* Push the held executions' leases forward. Only a row this worker still leases at the execution the process
+           holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no version bump: a
+           lease refresh is not a claim-generation change. */
+        /* SQL Server reads the held rows first so the update locks base rows only, never an index key;
+           complete_executions locks in the other order. */
+        /* A row another transaction holds is skipped and answered unrenewed, so the read never waits; only a row read
+           that no longer matches goes unanswered, which stops its attempt (docs/sql-internals.md). */
         DECLARE @seen TABLE (
             job_id BIGINT NOT NULL,
             execution_number BIGINT NOT NULL,
@@ -3665,8 +3713,8 @@ BEGIN
             r.leased_by_worker_id = @p_leased_by_worker_id
             AND r.job_status_code = 50 /* JobStatus.Executing */;
 
-        -- Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it.
-        -- A namespace row another transaction holds is skipped, so the heartbeat never waits on it.
+        /* Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it. */
+        /* A namespace row another transaction holds is skipped, so the heartbeat never waits on it. */
         DECLARE @recovery_claimed BIT = 0;
         IF @p_recovery_interval_seconds IS NOT NULL
             BEGIN
@@ -3698,8 +3746,9 @@ BEGIN
         LEFT JOIN @renewed n ON n.job_id = h.job_id AND n.execution_number = h.execution_number
         WHERE s.job_id IS NULL OR s.matched = 1
         UNION ALL
-        -- The namespace's newest definition change: the worker re-reads its catalog only when it moves. A definition
-        -- another transaction holds is skipped, which at worst delays that re-read by one beat.
+        /* The namespace's newest definition change: the worker re-reads its catalog only when it moves. */
+        /* On SQL Server a definition another transaction holds is skipped, which at worst delays that re-read by one
+           beat. */
         SELECT
             CAST(NULL AS BIGINT) AS job_id,
             CAST(NULL AS BIGINT) AS execution_number,
@@ -3755,15 +3804,17 @@ BEGIN
             @from_status TINYINT, @namespace_id INT, @lineage_root_job_id BIGINT,
             @definition_id INT, @tenant_id INT, @execution_number BIGINT, @event_recording TINYINT;
 
-        -- The checkpoint's own lock, as wait_job_signal names it (docs/sql-internals.md, "Step, checkpoint and rate locks").
+        -- SQL Server takes the checkpoint's own lock first, as wait_job_signal names it (docs/sql-internals.md, "Step,
+        -- checkpoint and rate locks").
         DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'acta.checkpoint:', @p_job_id, N':', @p_checkpoint_kind_code, N':', @p_checkpoint_name);
         DECLARE @checkpoint_lock_result INT;
-        -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
+        -- sp_getapplock's arguments are positional: resource, mode, owner, timeout (-1 waits like any lock).
         EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
         IF @checkpoint_lock_result < 0
             THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
 
-        -- The job's row before the checkpoint's, as a restart and the retention purge take them.
+        -- The job's row comes before its checkpoint's in every path, a restart and the retention purge included
+        -- (docs/sql-internals.md, "Step, checkpoint and rate locks").
         SELECT
             @from_status = r.job_status_code,
             @namespace_id = j.namespace_id,
@@ -3790,8 +3841,8 @@ BEGIN
                 GOTO Finish;
             END;
 
-        -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it comes.
-        -- It still takes a child's latch, which a restart of it reads, and is not woken.
+        -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it
+        -- comes. It still takes a child's latch, which a restart of it reads, and is not woken.
         IF
             @from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
             AND @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
@@ -3829,9 +3880,11 @@ BEGIN
                 GOTO Finish;
             END;
 
-        -- First raise wins: a repeat writes nothing, already in state with the same value (lengths compared, so trailing
-        -- zero bytes never match) and rejected with another, or past the wait's deadline, settled Expired or still
-        -- Pending: the deadline is the cutoff, not the job's next entry. A child's latch is exempt and keeps rewriting.
+        /* First raise wins: a signal never changes once raised, so a repeat writes nothing. The same value again is
+           already in state; another value, or a raise past the wait's deadline, settled Expired or still Pending, is
+           rejected: the deadline is the cutoff, not the job's next entry. */
+        /* A child's latch is exempt, since a restarted child lands again. */
+        /* SQL Server compares the lengths too, so trailing zero bytes never match. */
         IF
             @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
             AND (
@@ -3857,11 +3910,12 @@ BEGIN
                 GOTO Finish;
             END;
 
-        /* No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no
-           value and releases no job. The landing still happened, so it is still recorded: the event below
-           carries a message saying why it changed nothing, and the verb reports the unchanged status. */
+        -- No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no value and
+        -- releases no job. The landing still happened, so it is still recorded: the event below carries a message saying
+        -- why it changed nothing, and the verb reports the job's unchanged status.
         SET @expired = CASE WHEN @existing = 150 /* CheckpointStatus.Expired */ THEN 1 ELSE 0 END;
-        -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
+        -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by
+        -- its ref.
         DECLARE @child_ref VARCHAR(36) = 'job_' + LOWER(REPLACE(CONVERT(CHAR(36), @p_child_job_ref), '-', ''));
         SET @landing = COALESCE(
             @p_event_message,
@@ -4032,9 +4086,11 @@ BEGIN
                 schedule_id INT NULL
             );
 
-        /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap and repairs at
-           most 100 stranded ones in visiting order (docs/sql-internals.md, "Lane lock order").
-           Each head is sought through ix_jobs_state_lane, named because a small jobs_state table tempts a scan. */
+        /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
+           repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
+           Blocked. Every lane is visited eventually. */
+        /* SQL Server seeks each head through ix_jobs_state_lane, named because a small jobs_state table tempts a scan
+           (docs/sql-internals.md, "Lane lock order"). */
         DECLARE @window TABLE (ord INT IDENTITY (1, 1) PRIMARY KEY, lane_id BIGINT NOT NULL);
         DECLARE @stranded TABLE (lane_id BIGINT NOT NULL PRIMARY KEY);
         DECLARE @repaired TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
@@ -4088,16 +4144,18 @@ BEGIN
                 ORDER BY w.ord;
             END;
 
-        -- At most @p_batch_size stuck rows a call, in the index's order after the cursor (ReclaimStuckJobsCommand.BatchSize).
-        /* Stuck candidates are read through the filtered ix_jobs_state_worker_inflight without holding locks,
-           and only those rows are locked below, by primary key: the index is shared by every namespace, so
-           holding its keys would make another namespace's sweep skip its own rows under READPAST. */
+        /* At most one batch of stuck rows a call, in the in-flight index's order after the cursor
+           (ReclaimStuckJobsCommand.BatchSize). */
+        /* They are read through the filtered ix_jobs_state_worker_inflight without holding locks, and only those rows
+           are locked below, by primary key: the index is shared by every namespace, so holding its keys would make
+           another namespace's sweep skip its own rows under READPAST. */
         DECLARE @stuck TABLE (job_id BIGINT NOT NULL PRIMARY KEY, lane_id BIGINT NULL, worker_id INT NOT NULL);
         INSERT INTO @stuck (job_id, lane_id, worker_id)
         SELECT TOP (@p_batch_size) r.job_id, r.lane_id, r.leased_by_worker_id
         FROM acta.jobs_state r WITH (READPAST, FORCESEEK (ix_jobs_state_worker_inflight (leased_by_worker_id)))
         WHERE
             r.job_status_code = 50 /* JobStatus.Executing */
+            -- ix_jobs_state_worker_inflight's filter restated: a partial index serves only a query that states it.
             AND r.leased_by_worker_id IS NOT NULL
             AND r.lease_expires_at_utc < @now
             AND r.namespace_id = @p_namespace_id
@@ -4106,8 +4164,10 @@ BEGIN
             AND (r.leased_by_worker_id > @p_after_worker_id OR r.job_id > @p_after_job_id)
         ORDER BY r.leased_by_worker_id, r.job_id;
 
-        /* Lanes are locked one UPDLOCK seek at a time in id order, skipping a lane another transaction holds,
-           whose stuck rows and repair wait for a later pass. */
+        /* Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
+           (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows
+           and repair wait for a later pass. */
+        /* SQL Server locks them one UPDLOCK seek at a time. */
         DECLARE @candidates TABLE (lane_id BIGINT NOT NULL PRIMARY KEY);
         INSERT INTO @candidates (lane_id)
         SELECT k.lane_id
@@ -4141,8 +4201,9 @@ BEGIN
                 SET @lane_cursor = @lane_next;
             END;
 
-        /* Each worker a stuck row names is stamped at the instant of the Orphaned event below, so the purge keeps it
-           while that event lasts. Workers lock before any jobs_state row, the order the heartbeat takes them. */
+        /* Each worker a stuck row names is stamped as its Orphaned event is written, so the purge keeps it while that
+           event lasts. */
+        /* The stamp is that event's instant. Workers lock before any jobs_state row, the order the heartbeat takes them. */
         UPDATE w
         SET
             modified_at_utc = @now,
@@ -4156,8 +4217,8 @@ BEGIN
                 OR k.lane_id IN (SELECT e.lane_id FROM @lanes e)
         ) s ON s.worker_id = w.worker_id;
 
-        /* The walk read without locks, so each stranded lane's head is re-read under its lock and promoted
-           only while it is still Blocked and no member runs. */
+        -- The walk read without locks, so each stranded lane is re-read under its lock and repaired only when its first
+        -- unfinished member by position is still Blocked and no member runs.
         UPDATE r
         SET
             job_status_code = 10 /* JobStatus.Ready */,
@@ -4229,13 +4290,14 @@ BEGIN
         WITH stuck AS (
             SELECT
                 r.job_id,
-                -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts there.
+                -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts
+                -- there.
                 CASE WHEN r.failure_count >= 32767 THEN 32767 ELSE r.failure_count + 1 END AS new_failure_count,
                 jd.max_attempts_effective AS max_attempts,
                 jd.retention_seconds_effective AS retention_seconds,
-                /* The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc, so
-                   the equality names the wait this attempt woke for, and an unbounded wait (NULL due) matches
-                   nothing. Expired by this attempt: a later one replays past it and is charged. */
+                -- The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc, so the equality names
+                -- the wait this attempt woke for, and an unbounded wait (NULL due) matches nothing. Expired by this attempt: a
+                -- later one replays past it and is charged.
                 CASE WHEN EXISTS (
                     SELECT 1
                     FROM acta.checkpoints c WITH (FORCESEEK)
@@ -4260,9 +4322,9 @@ BEGIN
                 AND (r.lane_id IS NULL OR r.lane_id IN (SELECT e.lane_id FROM @lanes e))
         )
 
-        /* Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no
-           cost, so the job goes back to Suspended on the same past deadline, unclaimed and uncharged,
-           and the replay lands whatever outcome the waiting overload chooses. */
+        -- Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no cost, so the job
+        -- goes back to Suspended on the same past deadline, unclaimed and uncharged, and the replay lands whatever
+        -- outcome the waiting overload chooses.
         UPDATE r
         SET
             job_status_code = CASE
@@ -4304,15 +4366,15 @@ BEGIN
                 definition_id, tenant_id, worker_id, to_status_code, event_recording_code, parent_job_id,
                 job_ref, schedule_id
             )
-        -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state;
-        -- see docs/sql-internals.md.
+        -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state; see
+        -- docs/sql-internals.md.
         FROM acta.jobs_state r WITH (FORCESEEK)
         INNER JOIN stuck s ON s.job_id = r.job_id
         INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = r.job_id;
 
-        /* An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
-           wait. Every recording level records it in this transaction, so the projector meets every lease-loss
-           transition it alerts on. */
+        -- An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
+        -- wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
+        -- it alerts on.
         INSERT INTO acta.events (
             event_code,
             created_at_utc,
@@ -4339,8 +4401,8 @@ BEGIN
             lineage_root_job_id,
             worker_id,
             execution_number,
-            /* Suspended is reachable only through the resolved-wait arm above, so the landed status is
-               what tells the two messages apart. */
+            -- Suspended is reachable only through the resolved-wait arm above, so the landed status is what tells the two
+            -- messages apart.
             CASE WHEN to_status_code = 20 /* JobStatus.Suspended */
                 THEN N'Worker lease expired while an expired wait was resolving; re-armed on the same deadline with no attempt charged.'
                 ELSE N'Worker lease expired; reclaimed by crash recovery.'
@@ -4394,8 +4456,9 @@ BEGIN
         INNER JOIN acta.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
         WHERE r.to_status_code = 40 /* JobStatus.Idle */;
 
-        /* A lost attempt that spent the budget is a firing that failed for good: pause only the owning schedule for a
-           per-occurrence root, and the slot's schedules for a permanent slot. */
+        -- A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
+        -- applies as it does on a completion, pausing only the owning schedule for a per-occurrence root and the slot's
+        -- schedules for a permanent slot.
         INSERT INTO @policy_schedules (schedule_id, job_id)
         SELECT js.schedule_id, r.job_id
         FROM @reclaimed r
@@ -4424,7 +4487,8 @@ BEGIN
         INNER JOIN acta.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
         WHERE f.rn = 1;
 
-        -- Lock every affected schedules_state row in id order before any schedule write (docs/sql-internals.md, "Schedule lock").
+        -- Lock every affected schedules_state row in id order before any write to one (docs/sql-internals.md, "Schedule
+        -- lock").
         INSERT INTO @schedule_locks (schedule_id)
         SELECT w.schedule_id FROM @wake_schedules w
         UNION
@@ -4507,8 +4571,9 @@ BEGIN
                 INNER JOIN @reclaimed r ON r.job_id = p.job_id;
             END
 
-        /* A head reclaimed to Failed hands its lane on; a head re-armed Ready keeps it. Promotion runs
-           under the lane locks and re-reads each head rather than trusting the walk. */
+        /* A head reclaimed to Failed hands its lane to the first unfinished member by position when that member is
+           Blocked and no member runs; a head re-armed Ready keeps its lane. */
+        /* Promotion runs under the lane locks and re-reads each head rather than trusting the walk. */
         UPDATE r
         SET
             job_status_code = 10 /* JobStatus.Ready */,
@@ -4608,8 +4673,8 @@ BEGIN
         DECLARE @now DATETIME2(3) = SYSUTCDATETIME();
         DECLARE @outcome SMALLINT;
 
-        -- The step changes only while this attempt holds the job's row, update-locked to commit before the step row
-        -- (docs/sql-internals.md, "Execution fence").
+        /* The step changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+        /* SQL Server update-locks that row to the commit, before the step row. */
         IF NOT EXISTS (
             SELECT 1
             FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
@@ -4625,9 +4690,10 @@ BEGIN
 
         IF @p_version IS NULL
             BEGIN
-                -- An ordinary step has no start row, and this one write stores its success: only while no row holds
-                -- the name, and while the job's reset count is the one the body began under. The lock above is held by
-                -- one fenced write of the job at a time, a reset included, so both reads stand to commit.
+                /* An ordinary step has no start row, and this one write stores its success: only while no row holds the name,
+                   and while the job's reset count is the one the body began under. */
+                /* One fenced write of the job holds the lock above at a time, a reset included, so both reads stand to the
+                   commit. */
                 INSERT INTO acta.steps (
                     job_id, step_name, step_status_code,
                     result_format_id, result, started_execution_number, recorded_execution_number,
@@ -4656,8 +4722,8 @@ BEGIN
             END
         ELSE
             BEGIN
-                -- Only an at-most-once body records a failure, and the failure ends the step Failed. The reset count is
-                -- checked here too: a reset removes the row, and a later start of the name makes another at the same version.
+                -- Only an at-most-once body records a failure, and the failure ends the step Failed. The reset count is checked
+                -- here too: a reset removes the row, and a later start of the name makes another at the same version.
                 UPDATE acta.steps
                 SET
                     step_status_code = CASE WHEN @p_succeeded = 1 THEN 100 /* StepStatus.Succeeded */ ELSE 200 /* StepStatus.Failed */ END,
@@ -4703,20 +4769,18 @@ BEGIN
 END;
 GO
 
--- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job the next
--- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
--- refuses keeps its turn row, moved to the instant the start state next allows.
+-- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job
+-- the next free turn, and the start state allows a start once now reaches it less the lookback. A due job the
+-- start state refuses keeps its turn row, moved to the instant the start state next allows.
 
--- The meter's own lock serializes the calls on one meter to commit (docs/sql-internals.md,
--- "Step, checkpoint and rate locks"); a range lock on a meter not yet stored would hold the gap the neighbouring
--- meters fall in.
+/* The calls on one meter are serialized to the commit, and what a call books is always persisted before it
+   admits anything. */
+/* SQL Server takes the meter's own lock (docs/sql-internals.md, "Step, checkpoint and rate locks"); a range lock
+   on a meter not yet stored would hold the gap the neighbouring meters fall in. */
+/* The meter row and the job's turn row stay locked to the commit once read or inserted, so the sweep's READPAST
+   delete skips them rather than races them. */
 
--- The meter row and the job's turn row stay locked to commit once read or inserted, so the sweep's READPAST delete
--- skips them rather than races them, and what this call books is always persisted before it admits anything.
 
--- The clock is read once the meter row is locked, not when the call began: judged against a stale
--- instant, every call a convoy on this meter delayed would be admitted together the moment the lock
--- freed, four times the contract in one second under a flood of metered claims.
 CREATE OR ALTER PROCEDURE acta.reserve_rate
     @p_namespace_id INT,
     @p_lock_key NVARCHAR(128),
@@ -4735,12 +4799,12 @@ BEGIN
         IF @entry_trancount = 0
             BEGIN TRANSACTION;
 
-        -- Everything is judged at the column's precision: a 7-digit reading rounds when it is stored,
-        -- so a meter read back can sit half a millisecond ahead of an unrounded now and refuse a
-        -- burst's last job. PostgreSQL and SQLite keep one precision in both places by construction.
+        -- SQL Server judges everything at the column's precision: a 7-digit reading rounds when it is stored, so a meter
+        -- read back can sit half a millisecond ahead of an unrounded now and refuse a burst's last job. PostgreSQL and
+        -- SQLite keep one precision in both places by construction.
         DECLARE @now DATETIME2(3);
-        -- How far behind now an idle meter is allowed to be, which is what hands out the burst: one
-        -- interval short of a whole period, so the burst-th request lands on now and the next waits.
+        -- The lookback is how far behind now an idle meter is allowed to be, which is what hands out the burst: one
+        -- interval short of a whole period, so the burst-th request lands on now and the next one waits.
         DECLARE @lookback_ms INT = (@p_rate_burst - 1) * @p_rate_interval_ms;
         DECLARE @booked DATETIME2(3);
         DECLARE @next_start DATETIME2(3);
@@ -4750,11 +4814,11 @@ BEGIN
         DECLARE @moved BIT = 0;
         DECLARE @started BIT = 0;
 
-        -- Held for the rest of the call, so every decision is made against one serialized meter and no
-        -- instant is ever handed to two jobs. Schema, namespace id and a 128-character name fit the resource whole.
+        -- The meter's lock is held for the rest of the call, so every decision is made against one serialized meter and
+        -- no instant is ever handed to two jobs. Schema, namespace id and a 128-character name fit the resource whole.
         DECLARE @meter_lock NVARCHAR(255) = CONCAT(N'acta.rate:', @p_namespace_id, N':', @p_lock_key);
         DECLARE @meter_lock_result INT;
-        -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
+        -- sp_getapplock's arguments are positional: resource, mode, owner, timeout (-1 waits like any lock).
         EXEC @meter_lock_result = sp_getapplock @meter_lock, 'Exclusive', 'Transaction', -1;
         IF @meter_lock_result < 0
             THROW 51205, 'ACTA:RATE_LOCK:The rate meter lock was not granted (deadlock victim or cancelled).', 1;
@@ -4767,6 +4831,8 @@ BEGIN
             AND b.lock_key = @p_lock_key
             AND b.slot = 0;
 
+        -- The clock is read once the meter is locked, never when the call began: judged against a stale instant, every
+        -- call a convoy on this meter delayed would be admitted together the moment the lock freed.
         SET @now = SYSUTCDATETIME();
 
         -- The booking state stores the next free turn plus the lookback, so the row's expiry is when an idle meter's
@@ -4797,7 +4863,7 @@ BEGIN
                 );
             END;
 
-        -- The job's turn, read under the row's update lock, so a sweep holding it is waited out and then seen.
+        -- The job's turn is read under its row's lock, so a sweep holding it is waited out and then seen.
         SELECT @turn = DATEADD(SECOND, -@p_grace_seconds, t.expires_at_utc), @has_turn = 1
         FROM acta.locks AS t WITH (UPDLOCK)
         WHERE
@@ -4829,13 +4895,15 @@ BEGIN
                     END
                 ELSE
                     BEGIN
-                        -- Refused at the start: the turn moves to the instant the start state next allows, and the
-                        -- booking state stays where it is.
+                        -- Refused at the start: the turn moves to the instant the start state next allows, and the booking state stays
+                        -- where it is.
                         SET @turn = DATEADD(MILLISECOND, -@lookback_ms, @next_start);
                         SET @write_turn = 1;
                     END;
             END;
 
+        -- The meter moves when a new job took a turn or a start was taken, and stays put for an early job and for a
+        -- refusal.
         IF @moved = 1
             UPDATE acta.locks
             SET
@@ -4851,6 +4919,7 @@ BEGIN
 
         IF @started = 1
             BEGIN
+                -- A started job's turn is spent.
                 IF @has_turn = 1
                     DELETE FROM acta.locks
                     WHERE
@@ -4863,6 +4932,9 @@ BEGIN
             END
         ELSE
             BEGIN
+                -- A job that waits holds its turn: a new job's, or a due one moved by a refusal. An early job's row is already
+                -- right. The row expires a grace after its turn rather than on it, so the sweep never takes a turn a live job is
+                -- still coming back for.
                 IF @write_turn = 1
                     BEGIN
                         UPDATE acta.locks
@@ -4897,7 +4969,7 @@ BEGIN
                             );
                     END;
 
-                -- Measured on this clock so the caller never subtracts a host reading from a database one.
+                -- The wait is measured on this clock so the caller never subtracts a host reading from a database one.
                 SELECT @turn AS resume_at_utc, CAST(0 AS INT) AS admitted, DATEDIFF_BIG(MILLISECOND, @now, @turn) AS wait_ms;
             END;
 
@@ -4938,8 +5010,9 @@ BEGIN
         DECLARE @state TINYINT;
         DECLARE @started BIGINT;
 
-        -- The step changes only while this attempt holds the job's row, update-locked to commit (docs/sql-internals.md,
-        -- "Execution fence"), which also serializes the starts of one step ("Step, checkpoint and rate locks").
+        /* The step changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+        /* SQL Server update-locks that row to the commit, which also serializes the starts of one step ("Step,
+           checkpoint and rate locks"). */
         IF NOT EXISTS (
             SELECT 1
             FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
@@ -4994,7 +5067,7 @@ BEGIN
             END
         ELSE IF @state = 230 /* StepStatus.Interrupted */
             BEGIN
-            -- Terminal at-most-once ambiguity from an earlier replay; re-throw consistently, no mutation.
+                -- Terminal at-most-once ambiguity from an earlier replay; re-throw consistently, no mutation.
                 SET @outcome = 5 /* StartJobStepOutcomeCode.Interrupted */;
                 SET @rfid = 0 /* JobPayloadFormat.None */;
                 SET @result = NULL;
@@ -5002,9 +5075,9 @@ BEGIN
             END
         ELSE IF @p_at_most_once = 1
             BEGIN
-            -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
-            -- the pending row but before record_job_step. Do not re-invoke; terminalize the row Interrupted
-            -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
+                -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded the pending
+                -- row but before record_job_step. Do not re-invoke; terminalize the row Interrupted (one transition, one version
+                -- bump) and let the orchestration throw StepInterruptedException.
                 UPDATE acta.steps
                 SET
                     step_status_code = 230 /* StepStatus.Interrupted */,
@@ -5048,17 +5121,20 @@ BEGIN
 END;
 GO
 
-/* Lock-first arbiter for one durable wait: Set wins even past the due, an overdue Pending flips to
-   Expired, Expired replays TimedOut forever. */
-/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an instant: a
-   group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without one; a stored due
-   is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
-/* The read below needs no re-read after a lost insert the way pg's does: the checkpoint's own lock, taken
-   first (docs/sql-internals.md, "Step, checkpoint and rate locks"), makes a concurrent first arrival wait
-   here and then read the winner's row, arriving at the same resolution instead of racing the insert. */
-/* A wait this call armed with a length suspends once: the length is positive and the arm is the last
-   act of its branch. A checkpoint this call arms at or past an instant is armed Expired, so a child landing
-   after it cannot revive the wait, and the wait times out now. Pg states the same rules. */
+/* Arbiter for one durable wait: Set wins even past the due, an overdue Pending flips to Expired, Expired replays
+   TimedOut forever. */
+/* SQL Server arbitrates holding the checkpoint's own lock, taken first. */
+/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an
+   instant: a group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without
+   one; a stored due is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
+/* Two first arrivals of one wait resolve against one row. */
+/* SQL Server needs no re-read after a lost insert: the checkpoint's own lock (docs/sql-internals.md, "Step,
+   checkpoint and rate locks") makes a concurrent first arrival wait and then read the winner's row, arriving at
+   the same resolution instead of racing the insert. */
+/* A checkpoint this call arms at or past its due is armed Expired, so a child landing after it cannot revive the
+   wait, and the wait times out now. Only an instant can be due already: a length is positive, so a wait armed
+   with one suspends once before it can expire. */
+/* On SQL Server the arm is the last act of its branch, which is what suspends such a wait once. */
 CREATE OR ALTER PROCEDURE acta.wait_job_signal
     @p_job_id BIGINT,
     @p_execution_number BIGINT,
@@ -5091,13 +5167,14 @@ BEGIN
 
         DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'acta.checkpoint:', @p_job_id, N':', @p_checkpoint_kind_code, N':', @p_checkpoint_name);
         DECLARE @checkpoint_lock_result INT;
-        -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
+        -- sp_getapplock's arguments are positional: resource, mode, owner, timeout (-1 waits like any lock).
         EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
         IF @checkpoint_lock_result < 0
             THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
 
-        -- The wait changes the checkpoint only while this attempt holds the job's row, update-locked to commit after the
-        -- checkpoint lock (docs/sql-internals.md, "Execution fence").
+        /* The wait changes the checkpoint only while this attempt holds the job's row (docs/sql-internals.md, "Execution
+           fence"). */
+        /* SQL Server update-locks that row to the commit, after the checkpoint lock. */
         IF NOT EXISTS (
             SELECT 1
             FROM acta.jobs_state r WITH (UPDLOCK, ROWLOCK)
@@ -5212,9 +5289,9 @@ BEGIN
                     '{"kind":"'
                     + CASE WHEN @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */ THEN 'child' ELSE 'signal' END
                     + '","name":"'
-                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes: the cast names a UTF-8 collation, or
-                    -- a key outside the database's code page is lost. It also writes a slash as \/, which the other
-                    -- providers do not, and a map child's name holds one.
+                    -- STRING_ESCAPE answers NVARCHAR, and the details are UTF-8 bytes: the cast names a UTF-8 collation, or a key
+                    -- outside the database's code page is lost. It also writes a slash as \/, which the other providers do not, and
+                    -- a map child's name holds one.
                     + CAST(
                         REPLACE(
                             STRING_ESCAPE(COALESCE(ch.idempotency_key COLLATE DATABASE_DEFAULT, @p_checkpoint_name), 'json'),
@@ -5232,7 +5309,8 @@ BEGIN
                 ON
                     @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
                     AND ch.parent_job_id = j.job_id
-                    -- A seek on the child's ref, the latch name's tail, so no sibling row is read or waited on.
+                    /* A seek on the child's ref, the latch name's tail, so no sibling row is read. */
+                    /* On SQL Server no sibling row's lock is waited on either. */
                     AND ch.job_ref = TRY_CAST(
                         SUBSTRING(@p_checkpoint_name, 11, 8) + '-' + SUBSTRING(@p_checkpoint_name, 19, 4) + '-'
                         + SUBSTRING(@p_checkpoint_name, 23, 4) + '-' + SUBSTRING(@p_checkpoint_name, 27, 4) + '-'
@@ -5686,11 +5764,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261217134847_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261217214633_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261217134847_init', NULL);
+VALUES ('M20261217214633_init', NULL);
 GO
--- ===== END M20261217134847_init =====
+-- ===== END M20261217214633_init =====
 GO
 COMMIT TRANSACTION;
 GO

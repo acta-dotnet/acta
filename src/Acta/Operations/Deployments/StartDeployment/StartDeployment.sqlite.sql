@@ -1,5 +1,6 @@
-/* A name is inserted only when it is absent: an upsert would advance sqlite_sequence on every deploy. The caller's
-   transaction holds the database's one write lock, so two deploys serialize without a lock of their own. */
+/* A name is inserted only when it is absent, so a deploy of an existing namespace takes no id. */
+/* An upsert would advance sqlite_sequence on every deploy. The caller's transaction holds the database's one
+   write lock, so two deploys serialize without a lock of their own. */
 INSERT INTO {{schema}}.namespaces (namespace_name, namespace_status_code)
 SELECT d.value, @p_namespace_status_code
 FROM json_each(@p_namespace_names) d

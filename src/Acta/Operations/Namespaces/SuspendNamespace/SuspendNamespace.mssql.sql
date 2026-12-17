@@ -10,9 +10,11 @@ BEGIN TRY
     IF @entry_trancount = 0
         BEGIN TRANSACTION;
 
-    -- The namespace's schedule lock, exclusive, before the row lock (docs/sql-internals.md, "Schedule lock"), so an
-    -- admission or a manual firing that read the namespace Active lands before the suspension or, after it, admits
-    -- nothing. The row locked after it is the one the lock names; a name it found no row for is NotFound.
+    /* The namespace's schedule lock, exclusive, before the row lock (docs/sql-internals.md, "Schedule lock"), so an
+       admission or a manual firing that read the namespace Active lands before the suspension or, after it, admits
+       nothing. */
+    /* The row locked after it is the one the lock names; a name the lookup found no row for is NotFound, even when a
+       worker has created it since. */
     SELECT @namespace_id = n.namespace_id
     FROM {{schema}}.namespaces n
     WHERE n.namespace_name = @p_namespace_name;
@@ -29,6 +31,7 @@ BEGIN TRY
             WHERE n.namespace_id = @namespace_id;
         END
 
+    -- The name's row is suspended and audited only when it is not suspended yet.
     IF @namespace_id IS NOT NULL AND @status <> 20 /* NamespaceStatus.Suspended */
     BEGIN
         UPDATE {{schema}}.namespaces

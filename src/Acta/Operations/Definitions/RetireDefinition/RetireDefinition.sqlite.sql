@@ -1,5 +1,5 @@
--- The retire's first transaction: the definition, its permanent job and its schedules. Its parked jobs are cancelled
--- after it, in passes (CancelDefinitionJobs).
+-- The retire's first transaction: the definition, its permanent job and its schedules. Its parked jobs are
+-- cancelled after it, in passes (CancelDefinitionJobs).
 DROP TABLE IF EXISTS temp._retire_definition;
 
 CREATE TEMP TABLE _retire_definition AS
@@ -8,8 +8,8 @@ FROM {{schema}}.definitions jd
 WHERE jd.definition_id = @p_definition_id;
 
 -- A permanent slot is left inert, not cancelled, so a build that registers the definition again finds it ready
--- to fire: a queued firing settles below and the slot returns to Idle, a paused one keeps its hold, and one an attempt
--- still runs lands as it would.
+-- to fire: a queued firing settles below and the slot returns to Idle, a paused one keeps its hold, and one an
+-- attempt still runs lands as it would.
 DROP TABLE IF EXISTS temp._retire_slots;
 
 CREATE TEMP TABLE _retire_slots AS
@@ -30,7 +30,7 @@ WHERE
 UPDATE {{schema}}.definitions
 SET
     definition_status_code = 240 /* DefinitionStatus.Retired */,
-    -- Past the namespace's newest stamp (docs/sql-internals.md, "Schedule lock").
+    -- The definitions stamp, past the namespace's newest (docs/sql-internals.md, "Schedule lock").
     modified_at_utc = MAX({{now}}, COALESCE((SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = (SELECT x.namespace_id FROM {{schema}}.definitions x WHERE x.definition_id = @p_definition_id)), 0) + 1),
     version = version + 1
 WHERE

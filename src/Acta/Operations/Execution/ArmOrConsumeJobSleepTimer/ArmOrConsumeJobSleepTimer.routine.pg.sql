@@ -19,8 +19,8 @@ DECLARE
     v_state SMALLINT;
     v_existing_due TIMESTAMPTZ;
 BEGIN
-    -- The job's row is the timer's job-level mutex, and the execution fence: the timer changes only while this attempt
-    -- holds it (docs/sql-internals.md, "Execution fence").
+    /* The timer changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+    /* The locked row is also the timer's job-level mutex. */
     SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r0
     WHERE
@@ -57,8 +57,8 @@ BEGIN
             jt.job_id = p_job_id
             AND jt.checkpoint_kind_code = 30 /* CheckpointKind.Timer */
             AND jt.checkpoint_name = p_checkpoint_name;
-        /* Only the worker still executing may clear the instant. A reclaimed row is Ready again on an
-           instant the reclaim owns, and ck_jobs_state_ready_due requires a Ready row to keep one. */
+        -- Only the worker still executing may clear the instant. A reclaimed row is Ready again on an instant the
+        -- reclaim owns, and ck_jobs_state_ready_due requires a Ready row to keep one.
         UPDATE {{schema}}.jobs_state r2
         SET
             next_run_at_utc = NULL,

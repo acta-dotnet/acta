@@ -13,6 +13,7 @@ BEGIN TRY
     FROM {{schema}}.namespaces n WITH (UPDLOCK, ROWLOCK)
     WHERE n.namespace_name = @p_namespace_name;
 
+    -- The name's row is updated and audited only at the expected version.
     IF @namespace_id IS NOT NULL AND @version = @p_expected_version
     BEGIN
         UPDATE {{schema}}.namespaces

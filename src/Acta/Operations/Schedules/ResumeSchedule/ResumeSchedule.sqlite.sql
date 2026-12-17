@@ -1,6 +1,6 @@
 DROP TABLE IF EXISTS temp._rs_target;
 
--- A resume of a schedule that is not paused writes nothing.
+-- A resume of a schedule that is not paused changes nothing and records nothing.
 CREATE TEMP TABLE _rs_target AS
 SELECT
     js.schedule_id,

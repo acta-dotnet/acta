@@ -1,6 +1,7 @@
--- Reads the namespace's schedules on the config table: a paused or exhausted schedule can carry a NULL cursor, which
--- the filtered cursor index leaves out. The read starts from the namespace's definitions and seeks each one's
--- schedules, since schedules has no index on the namespace and a read by namespace alone reads the table whole.
+/* Reads the namespace's schedules on the config table: a paused or exhausted schedule can carry a NULL cursor,
+   which the filtered cursor index leaves out. */
+/* The read starts from the namespace's definitions and seeks each one's schedules, since schedules has no index
+   on the namespace and a read by namespace alone reads the table whole. */
 SELECT
     t.definition_id,
     t.schedule_name,

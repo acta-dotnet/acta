@@ -24,7 +24,8 @@ BEGIN TRY
 
     IF @ns_id IS NOT NULL
         BEGIN
-            -- Acquires the namespace's schedule lock exclusive before any row lock (docs/sql-internals.md, "Schedule lock").
+            -- The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock"), so
+            -- removal never races with admission, settlement, pause/resume, or deploy.
             SET @lock_resource = N'{{schema}}.schedules.' + CAST(@ns_id AS NVARCHAR(12));
             EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Exclusive', 'Transaction', -1;
             IF @lock_result < 0

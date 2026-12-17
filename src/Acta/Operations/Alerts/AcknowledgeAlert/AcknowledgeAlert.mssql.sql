@@ -35,6 +35,7 @@ BEGIN TRY
             GOTO Finish;
         END;
 
+    -- A second acknowledge keeps the first instant and audits nothing.
     IF @ack IS NOT NULL
         BEGIN
 

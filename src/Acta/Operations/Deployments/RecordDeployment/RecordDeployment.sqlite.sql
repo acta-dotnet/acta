@@ -1,4 +1,4 @@
-/* With no version (a start under MigrateOnStartup) only the namespace's owner and description are written. */
+-- With no version (a start under MigrateOnStartup) only the namespace's owner and description are written.
 INSERT INTO {{schema}}.deployments (namespace_id, deployment_version)
 SELECT @p_namespace_id, @p_deployment_version
 WHERE
@@ -8,8 +8,8 @@ WHERE
         WHERE namespace_id = @p_namespace_id AND deployment_version = @p_deployment_version
     );
 
--- An unchanged namespace writes nothing, so a repeated deploy leaves its version and modified_at_utc.
--- A value the build declares is the build's, and every deploy rewrites it; one it does not declare is the operator's.
+-- An unchanged namespace writes nothing, so a repeated deploy leaves its version and modified_at_utc. A value
+-- the build declares is the build's, and every deploy rewrites it; one it does not declare is the operator's.
 UPDATE {{schema}}.namespaces SET
     deployment_version = COALESCE(@p_deployment_version, deployment_version),
     owner_team = COALESCE(@p_owner_team, owner_team),

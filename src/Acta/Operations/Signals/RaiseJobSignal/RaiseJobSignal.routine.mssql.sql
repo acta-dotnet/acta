@@ -32,15 +32,17 @@ BEGIN
             @from_status TINYINT, @namespace_id INT, @lineage_root_job_id BIGINT,
             @definition_id INT, @tenant_id INT, @execution_number BIGINT, @event_recording TINYINT;
 
-        -- The checkpoint's own lock, as wait_job_signal names it (docs/sql-internals.md, "Step, checkpoint and rate locks").
+        -- SQL Server takes the checkpoint's own lock first, as wait_job_signal names it (docs/sql-internals.md, "Step,
+        -- checkpoint and rate locks").
         DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'{{schema}}.checkpoint:', @p_job_id, N':', @p_checkpoint_kind_code, N':', @p_checkpoint_name);
         DECLARE @checkpoint_lock_result INT;
-        -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
+        -- sp_getapplock's arguments are positional: resource, mode, owner, timeout (-1 waits like any lock).
         EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
         IF @checkpoint_lock_result < 0
             THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
 
-        -- The job's row before the checkpoint's, as a restart and the retention purge take them.
+        -- The job's row comes before its checkpoint's in every path, a restart and the retention purge included
+        -- (docs/sql-internals.md, "Step, checkpoint and rate locks").
         SELECT
             @from_status = r.job_status_code,
             @namespace_id = j.namespace_id,
@@ -67,8 +69,8 @@ BEGIN
                 GOTO Finish;
             END;
 
-        -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it comes.
-        -- It still takes a child's latch, which a restart of it reads, and is not woken.
+        -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it
+        -- comes. It still takes a child's latch, which a restart of it reads, and is not woken.
         IF
             @from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
             AND @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
@@ -106,9 +108,11 @@ BEGIN
                 GOTO Finish;
             END;
 
-        -- First raise wins: a repeat writes nothing, already in state with the same value (lengths compared, so trailing
-        -- zero bytes never match) and rejected with another, or past the wait's deadline, settled Expired or still
-        -- Pending: the deadline is the cutoff, not the job's next entry. A child's latch is exempt and keeps rewriting.
+        /* First raise wins: a signal never changes once raised, so a repeat writes nothing. The same value again is
+           already in state; another value, or a raise past the wait's deadline, settled Expired or still Pending, is
+           rejected: the deadline is the cutoff, not the job's next entry. */
+        /* A child's latch is exempt, since a restarted child lands again. */
+        /* SQL Server compares the lengths too, so trailing zero bytes never match. */
         IF
             @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
             AND (
@@ -134,11 +138,12 @@ BEGIN
                 GOTO Finish;
             END;
 
-        /* No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no
-           value and releases no job. The landing still happened, so it is still recorded: the event below
-           carries a message saying why it changed nothing, and the verb reports the unchanged status. */
+        -- No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no value and
+        -- releases no job. The landing still happened, so it is still recorded: the event below carries a message saying
+        -- why it changed nothing, and the verb reports the job's unchanged status.
         SET @expired = CASE WHEN @existing = 150 /* CheckpointStatus.Expired */ THEN 1 ELSE 0 END;
-        -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
+        -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by
+        -- its ref.
         DECLARE @child_ref VARCHAR(36) = 'job_' + LOWER(REPLACE(CONVERT(CHAR(36), @p_child_job_ref), '-', ''));
         SET @landing = COALESCE(
             @p_event_message,

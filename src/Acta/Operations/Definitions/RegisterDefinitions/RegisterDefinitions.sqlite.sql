@@ -110,7 +110,7 @@ ON CONFLICT (namespace_id, definition_name) DO UPDATE SET
     definition_hash = excluded.definition_hash,
     manifest = excluded.manifest,
     input_template_json = excluded.input_template_json,
-    -- Past the namespace's newest stamp (docs/sql-internals.md, "Schedule lock").
+    -- The definitions stamp, past the namespace's newest (docs/sql-internals.md, "Schedule lock").
     modified_at_utc = MAX({{now}}, COALESCE((SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = @p_namespace_id), 0) + 1),
     version = {{schema}}.definitions.version + 1
 -- An unchanged Active row is left as it is: version and modified_at_utc stay, so no operator CAS fails and no worker

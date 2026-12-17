@@ -20,7 +20,8 @@ BEGIN
             lane_id BIGINT NULL,
             parent_job_id BIGINT NULL,
             job_ref UNIQUEIDENTIFIER NULL,
-            -- The parent's latch on a child, lowercase as every writer of it builds it: the lock below compares names byte for byte.
+            -- The parent's latch on a child, lowercase as every writer of it builds it: the lock below compares names byte
+            -- for byte.
             latch_name AS ('sys.child.' + LOWER(REPLACE(CONVERT(CHAR(36), job_ref), '-', '')) COLLATE Latin1_General_100_BIN2_UTF8),
             schedule_id INT NULL,
             sig_state TINYINT NULL,
@@ -40,10 +41,12 @@ BEGIN
             prior_failure_count INT NOT NULL
         );
 
-        /* Each step is skipped when no row needs it, and a plain batch (the binder marks one with no shape, lane, or parent)
-           skips @rows completely and updates jobs_state directly from @p_batch. Locks: a fire's schedule lock, lanes,
-           checkpoint locks and rows, own and parent jobs_state rows, then schedules_state and schedules, in key order. */
-        -- Every join from the batch into jobs or jobs_state seeks (same policy, "Locking reads seek").
+        /* A plain batch (the binder marks one with no shape, lane, or parent) takes a short path. */
+        /* SQL Server skips @rows completely and updates jobs_state directly from @p_batch. */
+        /* Every completion takes the same steps, each skipped when no row needs it. */
+        /* Locks: a fire's schedule lock, lanes, checkpoint locks and rows, own and parent jobs_state rows, then
+           schedules_state and schedules, in key order. Every join from the batch into jobs or jobs_state seeks
+           (docs/sql-internals.md, "Locking reads seek"). */
         IF @p_plain = 1
             BEGIN
                 UPDATE r
@@ -73,9 +76,10 @@ BEGIN
                 OPTION (FORCE ORDER, LOOP JOIN);
                 SET @landed = @@ROWCOUNT;
 
-                /* The attempt's own event, gated as the full path's below, takes the job's definition, tenant and recording from
-                   the claim, so it reads no jobs row; a plain job is a root, its own lineage root. A batch of first attempts that
-                   succeeded under the failures recording, none after counted failures, has none due and skips it. */
+                /* A plain landing's event takes the job's definition, tenant and recording from the claim, so it reads no jobs
+                   row; a plain job is a root, its own lineage root. */
+                /* The event is gated as the full path's below. A batch of first attempts that succeeded under the failures
+                   recording, none after counted failures, has none due and skips it. */
                 IF EXISTS (
                     SELECT 1
                     FROM @done d
@@ -140,8 +144,8 @@ BEGIN
                 IF EXISTS (SELECT 1 FROM @rows WHERE schedule_id IS NOT NULL)
                     SET @recurring = 1;
 
-                -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock (same policy,
-                -- "Schedule lock").
+                -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock
+                -- (docs/sql-internals.md, "Schedule lock").
                 IF @recurring = 1
                     BEGIN
                         DECLARE @schedule_ns INT = (
@@ -180,9 +184,11 @@ BEGIN
                         OPTION (FORCE ORDER, LOOP JOIN);
                     END
 
-                /* Each checkpoint this batch may read or write takes its own lock, as wait_job_signal and raise_job_signal name it, in
-                   name order and before any checkpoint or jobs_state row (docs/sql-internals.md, "Step, checkpoint and rate locks"):
-                   each awaited checkpoint under both wait kinds, and each parent's latch for a child here, terminal or not. */
+                /* Each checkpoint this batch may read or write takes its own lock, as wait_job_signal and raise_job_signal name
+                   it, in name order and before any checkpoint or jobs_state row (docs/sql-internals.md, "Step, checkpoint and
+                   rate locks"). */
+                /* That is each awaited checkpoint under both wait kinds, and each parent's latch for a child here, terminal or
+                   not. */
                 IF @waits = 1 OR @children = 1
                     BEGIN
                         DECLARE @checkpoint_locks TABLE (name NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY);
@@ -198,7 +204,7 @@ BEGIN
                         DECLARE @checkpoint_lock NVARCHAR(255) = (SELECT MIN(name) FROM @checkpoint_locks), @checkpoint_lock_result INT;
                         WHILE @checkpoint_lock IS NOT NULL
                             BEGIN
-                                -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
+                                -- sp_getapplock's arguments are positional: resource, mode, owner, timeout (-1 waits like any lock).
                                 EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
                                 IF @checkpoint_lock_result < 0
                                     THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
@@ -206,9 +212,11 @@ BEGIN
                             END;
                     END
 
-                -- The awaited checkpoint is the only place a wait's deadline lives; its lock lets a raise that won the race land the
-                -- job Ready. Cast the NVARCHAR TVP value to UTF-8 VARCHAR on the TVP side so s.checkpoint_name seeks with zero CONVERT_IMPLICIT
-                -- while SqlDataRecord keeps non-ASCII UTF-8 signal names lossless on the TDS wire.
+                /* The awaited checkpoint is the only place a wait's deadline lives, and a raise that won the race lands the job
+                   Ready. */
+                /* SQL Server holds its lock, which is what settles that race. Cast the NVARCHAR TVP value to UTF-8 VARCHAR on
+                   the TVP side so s.checkpoint_name seeks with zero CONVERT_IMPLICIT while SqlDataRecord keeps non-ASCII UTF-8
+                   signal names lossless on the TDS wire. */
                 IF @waits = 1
                     UPDATE x
                     SET sig_state = COALESCE(s.checkpoint_status_code, 110 /* CheckpointStatus.Set */), sig_due = s.due_at_utc
@@ -221,9 +229,9 @@ BEGIN
                             AND s.checkpoint_name = c.wait_signal_name
                     OPTION (FORCE ORDER, LOOP JOIN);
 
-                /* A batch with a child takes its rows and the parents of those that can land in one job id order: in two ordered
-                   passes, two batches that each hold a row the other needs as a parent deadlock. A row that waits or re-arms
-                   cannot land terminal, so its parent stays out of the locks. */
+                -- A batch with a child that can land takes its rows and those parents in one job id order: in two ordered
+                -- passes, two batches that each hold a row the other needs as a parent deadlock. A row that waits or re-arms
+                -- cannot land terminal, so its parent stays out of the locks.
                 IF @children = 1
                     BEGIN
                         DECLARE @state_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
@@ -242,9 +250,10 @@ BEGIN
                         OPTION (FORCE ORDER, LOOP JOIN);
                     END
 
-                /* Locks each row by its clustered key in job_id order. A row that re-arms, waits, is held, or fires stays Executing and
-                   leased here and takes its status, and a fire its result (ck_jobs_state_result_idle), with its next run below: it enters
-                   ix_jobs_state_claim_ready once, and a consumed timer never meets ck_jobs_state_ready_due. A terminal landing clears its next run here. */
+                /* Each completion's jobs_state row is locked by its key, in job id order. */
+                /* A row that re-arms, waits, is held, or fires stays Executing and leased here and takes its status, and a fire
+                   its result (ck_jobs_state_result_idle), with its next run below: it enters ix_jobs_state_claim_ready once, and
+                   a consumed timer never meets ck_jobs_state_ready_due. A terminal landing clears its next run here. */
                 UPDATE r
                 SET
                     job_status_code = CASE WHEN s.shaped = 1 THEN r.job_status_code ELSE s.to_status END,
@@ -320,8 +329,8 @@ BEGIN
             BEGIN
             IF @recurring = 1
                 BEGIN
-                    /* A slot's final landing: the status the finalizer said, the lease goes, the next run is what it said (none
-                       for Idle), and a success keeps its result. */
+                    -- A slot's final landing: the status the finalizer said, the lease goes, the next run is what it said (none for
+                    -- Idle), and a success keeps its result.
                     UPDATE r
                     SET
                         job_status_code = d.job_status_code,
@@ -336,9 +345,10 @@ BEGIN
                     WHERE c.final_job_status_code IS NOT NULL;
                 END
 
-            /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a one-shot's
-               success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-               fire keeps the recovery rule, or every idle tick would write. Details are fixed kebab words, so the JSON needs no escaping. */
+            /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a
+               one-shot's success past attempt 1, since a restart zeroes the count yet the success must resolve what the
+               failure opened; a recurring fire keeps the recovery rule, or every idle tick would write. */
+            /* Details are fixed words and names, so the JSON needs no escaping. */
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,
                 entity_code, entity_id,
@@ -396,7 +406,7 @@ BEGIN
                     AND c.final_job_status_code IS NULL
                 );
 
-            /* At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler. */
+            -- At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler.
             IF @shapes = 1
                 INSERT INTO {{schema}}.events (
                     event_code, created_at_utc, namespace_id,
@@ -446,8 +456,8 @@ BEGIN
                 WHERE j.event_recording_code = 20 /* EventRecording.Audit */ AND k.event_code IS NOT NULL
                 ORDER BY d.job_id, k.ord;
 
-            -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only a
-            -- latch that was Pending releases, so another child landing costs the parent no execution.
+            -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only
+            -- a latch that was Pending releases, so another child landing costs the parent no execution.
             IF @children = 1
                 BEGIN
                     CREATE TABLE #parents (
@@ -479,7 +489,8 @@ BEGIN
                                 (
                                     N'{"status":' + CAST(d.job_status_code AS NVARCHAR(3))
                                     + N',"executionNumber":' + CAST(d.execution_number AS NVARCHAR(20))
-                                    -- A failed landing carries its message, so the parent's outcome can say why.
+                                    -- A failed landing carries its message, so the parent's outcome can say why without reading the child's
+                                    -- timeline.
                                     + CASE
                                         WHEN d.job_status_code = 200 /* JobStatus.Failed */ AND c.event_message IS NOT NULL
                                             THEN N',"failureMessage":"' + STRING_ESCAPE(c.event_message, 'json') + N'"'
@@ -491,8 +502,8 @@ BEGIN
                             ) AS VARBINARY(MAX)
                         ),
                         c.reason,
-                        -- The landing names the child as its parent named it, how it ended, and the child's own message; the cast
-                        -- caps it in UTF-16 units, which LEFT does not count under a supplementary-character collation.
+                        /* The landing names the child as its parent named it, how it ended, and the child's own message. */
+                        /* The cast caps it in UTF-16 units, which LEFT does not count under a supplementary-character collation. */
                         CAST(LEFT(
                             N'Child '
                             + COALESCE(
@@ -528,9 +539,10 @@ BEGIN
                     INNER JOIN {{schema}}.jobs_state pr WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pr.job_id = p.parent_job_id
                     OPTION (FORCE ORDER, LOOP JOIN);
 
-                    /* No revival: an Expired latch already timed the parent's wait out under this same checkpoint lock, so a later
-                       child writes no latch and wakes no one, though the audit event records it. A finished parent takes
-                       the latch too, for a restart to read, and is not woken; a parent that is gone has no status. */
+                    /* No revival: an Expired latch already resolved the parent's wait TimedOut, so a child landing afterwards writes
+                       no latch and releases no parent. The audit event still records that it happened. A parent already finished
+                       takes the latch too, for a restart to read, and is not woken. */
+                    /* The wait resolved under this same checkpoint lock. A parent that is gone has no status. */
                     UPDATE s
                     SET
                         checkpoint_status_code = 110 /* CheckpointStatus.Set */,
@@ -556,7 +568,8 @@ BEGIN
                     WHERE p.latch_state IS NULL AND p.parent_status IS NOT NULL
                     OPTION (LOOP JOIN);
 
-                    -- The child's reason and message ride the parent's event, the message capped because it can already sit at the column width.
+                    -- The child's reason and message ride the parent's event, the message capped because it can already sit at the
+                    -- column width.
                     INSERT INTO {{schema}}.events (
                         event_code, created_at_utc, namespace_id,
                         entity_code, entity_id,
@@ -661,8 +674,8 @@ BEGIN
                         job_id BIGINT NOT NULL
                     );
 
-                    /* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's
-                       when the root lands terminal. */
+                    -- The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the
+                    -- root lands terminal.
                     UPDATE cp
                     SET
                         checkpoint_status_code = CASE
@@ -696,9 +709,10 @@ BEGIN
                         d.job_status_code IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
                         AND j.job_kind_code = 20 /* JobKind.Permanent */;
 
-                    /* The firing failure policy pauses only the failing firing's schedule on PerOccurrence
-                       (js.schedule_id = j.schedule_id, isolating other tenants) and every active schedule on the
-                       slot for Permanent (js.job_id = j.job_id). Handler-failed slots are not failed firings. */
+                    /* The firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other tenants)
+                       and the slot's active schedules on Permanent. */
+                    /* PerOccurrence joins on js.schedule_id = j.schedule_id, Permanent on js.job_id = j.job_id. Handler-failed slots
+                       are not failed firings. */
                     INSERT INTO @policy_schedules (schedule_id, job_id)
                     SELECT js.schedule_id, j.job_id
                     FROM @done d
@@ -731,7 +745,9 @@ BEGIN
                     INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
                     WHERE f.rn = 1;
 
-                    -- Lock every affected schedules_state row one id at a time in ascending order before any schedule write (docs/sql-internals.md, "Schedule lock").
+                    /* Lock every affected schedules_state row in id order before any write to one (docs/sql-internals.md, "Schedule
+                       lock"). */
+                    /* SQL Server locks them one id at a time. */
                     INSERT INTO @schedule_locks (schedule_id)
                     SELECT w.schedule_id FROM @wake_schedules w
                     UNION
@@ -752,8 +768,8 @@ BEGIN
                                 END;
                         END
 
-                    /* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule
-                       parked on the slot evaluates again; completion never moves a cursor. */
+                    -- A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
+                    -- the slot evaluates again; completion never moves a cursor.
                     UPDATE st
                     SET
                         next_evaluation_at_utc = @now,
@@ -764,8 +780,8 @@ BEGIN
                     INNER JOIN {{schema}}.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
                     WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
-                    /* A charged root releases its schedule's capacity for the envelope it settled above, and wakes the
-                       schedule when it waited for that capacity. */
+                    -- A charged root releases its schedule's capacity for the envelope it settled above, and wakes the schedule when
+                    -- it waited for that capacity.
                     UPDATE st
                     SET
                         outstanding_count = st.outstanding_count - s.settled,
@@ -822,7 +838,8 @@ BEGIN
 
             /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
                member by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
-               the lane. The lane lock taken above makes the read and the write one step. */
+               the lane. */
+            /* The lane lock taken above makes the read and the write one step. */
             IF @lanes = 1
                 BEGIN
                     CREATE TABLE #promoted (lane_id BIGINT NOT NULL PRIMARY KEY);
@@ -866,8 +883,9 @@ BEGIN
                 END
             END
 
-        -- A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes: no result
-        -- set when every one landed.
+        /* A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes with the
+           landed ones. */
+        /* No result set when every one landed. */
         IF @p_plain = 0 OR @landed < (SELECT COUNT(*) FROM @p_batch)
             SELECT
                 c.job_id,

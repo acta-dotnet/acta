@@ -1,11 +1,12 @@
 DROP TABLE IF EXISTS temp._update_tenant;
 
+-- The tenant's row is updated and audited only at the expected version.
 CREATE TEMP TABLE _update_tenant AS
 SELECT t.tenant_id, t.version AS from_version
 FROM {{schema}}.tenants t
 WHERE t.tenant_name = @p_tenant_name;
 
--- namespace_id 1 is the sys namespace the baseline seeds.
+-- The audit row belongs to the sys namespace the baseline seeds (id 1) and names the tenant.
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,

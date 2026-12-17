@@ -19,15 +19,16 @@ BEGIN
         DECLARE @new_expiry DATETIME2(7) = DATEADD(SECOND, @p_lease_ttl_seconds, @now);
         DECLARE @namespace_id INT = (SELECT w.namespace_id FROM {{schema}}.workers w WHERE w.worker_id = @p_leased_by_worker_id);
 
-        -- The status the heartbeat replaces comes from the update itself, so a mark-dead that landed first is seen.
+        /* The status the heartbeat replaces is read so that a mark-dead that landed first is seen. */
+        /* SQL Server takes it from the update itself. */
         DECLARE @replaced TABLE (worker_status_code TINYINT NOT NULL);
 
         UPDATE {{schema}}.workers
         SET
             last_seen_at_utc = @now,
             expires_at_utc = @new_expiry,
-            -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
-            -- moment it heartbeats; Stopped stays Stopped.
+            -- A worker marked Dead through a database outage longer than its dead-after window is alive again the moment it
+            -- heartbeats; Stopped stays Stopped.
             worker_status_code = CASE
                 WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
                     THEN 80 /* WorkerStatus.Draining */
@@ -47,8 +48,8 @@ BEGIN
                 7 /* EntityKind.Worker */, @p_leased_by_worker_id
             );
 
-        /* The held executions and lock holds arrive as JSON array text, expanded once into keyed tables. A process
-           can hold two executions of one job, or two holds on one lock, while a stale attempt unwinds. */
+        -- SQL Server expands the held executions and lock holds, which arrive as JSON array text, once into keyed
+        -- tables. A process can hold two executions of one job, or two holds on one lock, while a stale attempt unwinds.
         DECLARE @held TABLE (job_id BIGINT NOT NULL, execution_number BIGINT NOT NULL, PRIMARY KEY (job_id, execution_number));
         INSERT INTO @held (job_id, execution_number)
         SELECT job_id, execution_number
@@ -70,9 +71,9 @@ BEGIN
             hold_token UNIQUEIDENTIFIER '$.hold_token'
         );
 
-        -- Lock holds renew first; AcquireLock fences jobs_state -> locks and jobs_state below uses READPAST, so they
-        -- never deadlock. A renewed hold is answered by its token so a worker tells stale and current holds apart; a
-        -- hold whose token moved is not answered, and the attempt that relied on it stops.
+        /* Lock holds renew first. A renewed hold is answered by its token so a worker tells stale and current holds
+           apart; a hold whose token moved is not answered, and the attempt that relied on it stops. */
+        /* AcquireLock fences jobs_state -> locks and jobs_state below uses READPAST, so the two never deadlock. */
         DECLARE @lock_renewed TABLE (hold_token UNIQUEIDENTIFIER NOT NULL PRIMARY KEY);
         UPDATE k
         SET expires_at_utc = @new_expiry
@@ -86,12 +87,13 @@ BEGIN
                 AND h.slot = k.slot
                 AND h.hold_token = k.hold_token;
 
-        /* Push the held executions' leases forward. Only a row this worker still leases at the execution the
-           process holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no
-           version bump: a lease refresh is not a claim-generation change. */
-        -- Read the held rows first so the update locks base rows only, never an index key; complete_executions locks in
-        -- the other order. A row another transaction holds is skipped and answered unrenewed, so the read never waits;
-        -- only a row read that no longer matches goes unanswered, which stops its attempt (docs/sql-internals.md).
+        /* Push the held executions' leases forward. Only a row this worker still leases at the execution the process
+           holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no version bump: a
+           lease refresh is not a claim-generation change. */
+        /* SQL Server reads the held rows first so the update locks base rows only, never an index key;
+           complete_executions locks in the other order. */
+        /* A row another transaction holds is skipped and answered unrenewed, so the read never waits; only a row read
+           that no longer matches goes unanswered, which stops its attempt (docs/sql-internals.md). */
         DECLARE @seen TABLE (
             job_id BIGINT NOT NULL,
             execution_number BIGINT NOT NULL,
@@ -124,8 +126,8 @@ BEGIN
             r.leased_by_worker_id = @p_leased_by_worker_id
             AND r.job_status_code = 50 /* JobStatus.Executing */;
 
-        -- Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it.
-        -- A namespace row another transaction holds is skipped, so the heartbeat never waits on it.
+        /* Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it. */
+        /* A namespace row another transaction holds is skipped, so the heartbeat never waits on it. */
         DECLARE @recovery_claimed BIT = 0;
         IF @p_recovery_interval_seconds IS NOT NULL
             BEGIN
@@ -157,8 +159,9 @@ BEGIN
         LEFT JOIN @renewed n ON n.job_id = h.job_id AND n.execution_number = h.execution_number
         WHERE s.job_id IS NULL OR s.matched = 1
         UNION ALL
-        -- The namespace's newest definition change: the worker re-reads its catalog only when it moves. A definition
-        -- another transaction holds is skipped, which at worst delays that re-read by one beat.
+        /* The namespace's newest definition change: the worker re-reads its catalog only when it moves. */
+        /* On SQL Server a definition another transaction holds is skipped, which at worst delays that re-read by one
+           beat. */
         SELECT
             CAST(NULL AS BIGINT) AS job_id,
             CAST(NULL AS BIGINT) AS execution_number,

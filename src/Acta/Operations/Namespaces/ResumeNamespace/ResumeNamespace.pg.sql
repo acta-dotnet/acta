@@ -1,4 +1,5 @@
--- One statement: the name's row is locked, then resumed and audited only when it is not active yet.
+/* The name's row is resumed and audited only when it is not active yet. */
+/* One statement: the row is locked first. */
 WITH target AS (
     SELECT n.namespace_id, n.namespace_status_code, n.version
     FROM {{schema}}.namespaces n

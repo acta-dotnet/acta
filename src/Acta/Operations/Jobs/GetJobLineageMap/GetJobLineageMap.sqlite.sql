@@ -1,6 +1,6 @@
--- Lineage map: five result sets for one focused Job, each its own statement and so its own snapshot
--- (docs/sql-internals.md, Transaction and retry ownership).
--- Postgres and SQLite share this file (WITH RECURSIVE + LIMIT); SQL Server uses the .mssql variant.
+/* Lineage map: five result sets for one focused Job, each its own statement (docs/sql-internals.md, Transaction
+   and retry ownership). */
+/* Each statement reads its own snapshot. */
 
 -- 1) Focus job.
 SELECT
@@ -89,7 +89,8 @@ LEFT JOIN {{schema}}.jobs ch
     ON
         c.checkpoint_kind_code = 50 /* CheckpointKind.Child */
         AND ch.parent_job_id = c.job_id
-        -- A seek on the child's ref, the latch name's tail in the dashed form job_ref stores, so no sibling row is read.
+        /* A seek on the child's ref, the latch name's tail, so no sibling row is read. */
+        /* The ref is compared in the dashed form job_ref stores. */
         AND ch.job_ref = substr(c.checkpoint_name, 11, 8) || '-' || substr(c.checkpoint_name, 19, 4) || '-'
         || substr(c.checkpoint_name, 23, 4) || '-' || substr(c.checkpoint_name, 27, 4) || '-' || substr(c.checkpoint_name, 31)
 WHERE c.job_id = @p_job_id

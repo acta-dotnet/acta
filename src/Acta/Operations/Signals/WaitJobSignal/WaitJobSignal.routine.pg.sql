@@ -1,11 +1,16 @@
-/* Row-locked arbiter for one durable wait: Set wins even past the due, an overdue Pending flips to
-   Expired, Expired replays TimedOut forever. */
-/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an instant: a
-   group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without one; a stored due
-   is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
-/* One resolution block, reached holding the row lock. An absent checkpoint is armed first, because FOR
-   UPDATE locks no key that does not exist yet and the arming insert can lose to a concurrent first
-   arrival; the loser re-reads the winner's row and resolves against that. */
+/* Arbiter for one durable wait: Set wins even past the due, an overdue Pending flips to Expired, Expired replays
+   TimedOut forever. */
+/* PostgreSQL arbitrates holding the checkpoint's row lock. */
+/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an
+   instant: a group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without
+   one; a stored due is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
+/* Two first arrivals of one wait resolve against one row. */
+/* PostgreSQL arms an absent checkpoint first, because FOR UPDATE locks no key that does not exist yet and the
+   arming insert can lose to a concurrent first arrival; the loser re-reads the winner's row and resolves against
+   that, in the one resolution block reached holding the row lock. */
+/* A checkpoint this call arms at or past its due is armed Expired, so a child landing after it cannot revive the
+   wait, and the wait times out now. Only an instant can be due already: a length is positive, so a wait armed
+   with one suspends once before it can expire. */
 CREATE OR REPLACE FUNCTION {{schema}}.wait_job_signal(
     p_job_id BIGINT,
     p_execution_number BIGINT,
@@ -35,14 +40,12 @@ DECLARE
     v_outcome SMALLINT := 1 /* WaitJobSignalOutcomeCode.SuspendPending */;
     v_expired_due TIMESTAMPTZ;
 BEGIN
-    /* A checkpoint this call arms at or past its due is armed Expired, so a child landing after it cannot
-       revive the wait, and the wait times out now. Only an instant can be due already: a length is
-       positive, so a wait armed with one suspends once before it can expire. */
     v_arm_state := CASE WHEN v_arm_due <= v_now THEN 150 /* CheckpointStatus.Expired */ ELSE 10 /* CheckpointStatus.Pending */ END;
 
-    /* The wait changes the checkpoint only while this attempt holds the job's row, share-locked to commit before the
-       checkpoint's row, the order raise_job_signal and a child's landing take them in (docs/sql-internals.md,
-       "Execution fence"). */
+    /* The wait changes the checkpoint only while this attempt holds the job's row (docs/sql-internals.md, "Execution
+       fence"). */
+    /* PostgreSQL share-locks that row to the commit before the checkpoint's row, the order raise_job_signal and a
+       child's landing take them in. */
     SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
@@ -91,9 +94,9 @@ BEGIN
         ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING
         RETURNING 1 INTO v_armed;
 
-        /* Lost the race, so DO NOTHING waited the winner out and its row is committed. The re-read
-           sees it because this runs at READ COMMITTED - the repo sets no isolation level - where each
-           statement takes a fresh snapshot; under Serializable it would abort, which is also correct. */
+        -- Lost the race, so DO NOTHING waited the winner out and its row is committed. The re-read sees it because this
+        -- runs at READ COMMITTED - the repo sets no isolation level - where each statement takes a fresh snapshot; under
+        -- Serializable it would abort, which is also correct.
         IF v_armed IS NULL THEN
             SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
             INTO v_state, v_fmt, v_val, v_due
@@ -103,8 +106,7 @@ BEGIN
         END IF;
     END IF;
 
-    /* A wait this call armed is not resolved further, which keeps one armed with a length suspending once on all
-       three providers; mssql and sqlite reach that by construction. */
+    -- PostgreSQL resolves a wait this call armed no further, which is what suspends one armed with a length once.
     IF v_armed = 1 THEN
         IF v_arm_state = 150 /* CheckpointStatus.Expired */ THEN
             v_outcome := 3 /* WaitJobSignalOutcomeCode.TimedOut */;

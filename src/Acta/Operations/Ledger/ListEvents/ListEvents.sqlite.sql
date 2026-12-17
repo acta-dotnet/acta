@@ -1,4 +1,5 @@
--- A tenant event's subject is its tenant, so the tenant join and filters read the subject when the dimension is NULL.
+-- A tenant event's subject is its tenant, so the tenant join and filters read the subject when the dimension is
+-- NULL.
 SELECT
     e.event_id,
     e.event_code,

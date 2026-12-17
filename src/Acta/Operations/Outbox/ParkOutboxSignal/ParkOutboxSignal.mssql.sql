@@ -1,5 +1,5 @@
--- Park admission for the sys.outbox operator inbox: insert when the checkpoint is free, supersede when the
--- pending command has outlived the worker-dead window and is still the unplanned one the park read, reject otherwise.
+-- Park admission for the sys.outbox operator inbox: insert when the slot is free, supersede when the pending
+-- command has outlived the worker-dead window and is still the unplanned one the park read, reject otherwise.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
@@ -43,8 +43,8 @@ BEGIN TRY
             version = version + 1
         WHERE job_id = @p_job_id AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */ AND checkpoint_name = @p_checkpoint_name;
 
-    /* The minted command id inside @p_value makes the payload unique, so value equality is the
-       "my write landed" test; a losing park reads the incumbent's park instant as the rejection age. */
+    -- The minted command id inside @p_value makes the payload unique, so value equality is the "my write landed"
+    -- test; a losing park reads the incumbent's park instant as the rejection age.
     SELECT
         CAST(CASE WHEN c.value = @p_value THEN 1 /* ControlAction.Applied */ ELSE 3 /* ControlAction.Rejected */ END AS SMALLINT)
             AS action,

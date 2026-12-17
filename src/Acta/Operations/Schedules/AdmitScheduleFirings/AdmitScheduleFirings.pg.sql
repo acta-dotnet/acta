@@ -1,6 +1,8 @@
--- One batch, one owned transaction; only the final SELECT selects a column. The schedule lock, shared, comes before any
--- row lock (docs/sql-internals.md, "Schedule lock"), then the slots' jobs_state rows in id order, written back ("A read
--- after a lock"), then the schedules' state rows in id order, then the roots and envelopes, as a settlement takes them.
+/* The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"), then the
+   slots' jobs_state rows in id order, then the schedules' state rows in id order, then the roots and envelopes,
+   as a settlement takes them. */
+/* One batch, one owned transaction; only the final SELECT selects a column. The slot rows are written back as
+   locked (same doc, "A read after a lock"). */
 SELECT FROM pg_advisory_xact_lock_shared({{schedules_lock_key}}, @p_namespace_id) AS admit_schedule_firings_lock;
 
 WITH admit_schedule_firings_lock AS (
@@ -23,7 +25,8 @@ SET failure_count = r.failure_count
 FROM admit_schedule_firings_lock k
 WHERE r.job_id = k.job_id;
 
--- Every schedule state the plan touches whose declaration exists, a member's or a per-occurrence group's own, in id order.
+-- Every schedule state the plan touches whose declaration exists, a member's or a per-occurrence group's own, in
+-- id order.
 SELECT
 FROM set_config('acta.admit_schedule_firings_locked', ARRAY(
     SELECT st.schedule_id
@@ -46,10 +49,11 @@ FROM set_config('acta.admit_schedule_firings_locked', ARRAY(
 )::TEXT, true) AS admit_schedule_firings_lock;
 
 -- A group applies whole or not at all: a slot, a member, or a per-occurrence schedule's own state another writer
--- moved since the plan read it replans; the state version is what every settlement bumps, and the declaration's is
--- what a capacity or policy change bumps, so what the plan applied still holds.
+-- moved since the plan read it replans; the state version is what every settlement bumps, and the declaration's
+-- is what a capacity or policy change bumps, so what the plan applied still holds.
 WITH slots AS (
-    -- An admitting slot group needs the slot Idle at the version it read; a cursor-only group needs only the version.
+    -- An admitting slot group needs the slot Idle at the version it read; a cursor-only group needs only the
+    -- version.
     SELECT g.job_id, r.version = g.expected_job_version AND (NOT g.admit OR r.job_status_code = 40 /* JobStatus.Idle */) AS valid
     FROM json_to_recordset(@p_groups::json) AS g (job_id BIGINT, expected_job_version BIGINT, admit BOOLEAN)
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = g.job_id
@@ -83,8 +87,9 @@ FROM set_config('acta.admit_schedule_firings_valid', ARRAY(
                 a.group_ordinal = g.ordinal
                 AND (x.schedule_id IS NULL OR x.version <> a.expected_version OR x.schedule_version <> a.expected_schedule_version)
         )
-        -- A suspended namespace admits nothing: a suspension holds the lock exclusive, so it committed before this
-        -- statement read the status, or waits for this transaction.
+        /* A suspended namespace admits nothing. */
+        /* A suspension holds the lock exclusive, so it committed before this statement read the status, or waits for
+           this transaction. */
         AND EXISTS (
             SELECT 1 FROM {{schema}}.namespaces n
             WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
@@ -101,9 +106,10 @@ FROM set_config('acta.admit_schedule_firings_valid', ARRAY(
         )
 )::TEXT, true);
 
--- An occurrence whose root already exists is not admitted again: its group still moves the cursor past it, and writes
--- no root, state row, envelope, charge, or admission event. Every admission of the schedule holds its state row, so
--- no other root under that key can land before this transaction ends.
+/* An occurrence whose root already exists is not admitted again: its group still moves the cursor past it, and
+   writes no root, state row, envelope, charge, or admission event. */
+/* Every admission of the schedule holds its state row, so no other root under that key can land before this
+   transaction ends. */
 SELECT
 FROM set_config('acta.admit_schedule_firings_rooted', ARRAY(
     SELECT g.ordinal
@@ -132,8 +138,9 @@ FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, admit
 INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
 WHERE r.job_id = g.job_id AND g.admit;
 
--- A per-occurrence firing is a fresh root: the schedule's input override (or the definition's stored default input),
--- priority, audit level, and optional tenant, keyed so the same occurrence is never admitted twice. Ready at once.
+-- A per-occurrence firing is a fresh root: the schedule's input override (or the definition's stored default
+-- input), priority, audit level, and optional tenant, keyed so the same occurrence is never admitted twice.
+-- Ready at once.
 INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id, tenant_id,
     input_format_id, input, event_recording_code, created_at_utc)
@@ -168,8 +175,8 @@ WHERE
     AND g.job_id IS NULL
     AND g.ordinal <> ALL (current_setting('acta.admit_schedule_firings_rooted')::INT4[]);
 
--- The envelope: on a slot it replaces the settled one of the previous firing, since a Pending one never exists on an
--- Idle slot; on a root it is the first.
+-- The envelope: on a slot it replaces the settled one of the previous firing, since a Pending one never exists
+-- on an Idle slot; on a root it is the first.
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
     value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
@@ -251,9 +258,10 @@ FROM json_to_recordset(@p_rows::json) AS a (group_ordinal INT4, schedule_id INT4
 INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = a.group_ordinal
 WHERE js.schedule_id = a.schedule_id AND a.expire_paused AND js.schedule_status_code = 10 /* ScheduleStatus.Active */;
 
--- Decision evidence: an expired or skipped range and an admission at Audit, and from ordinal 4 on, at every level, a
--- pause that ends, an expiry pause, a manual trigger, a failing evaluation. A slot's decisions hang on the slot, a
--- per-occurrence admission or trigger on its root, the rest on the definition. A schedule name is dotted kebab ASCII.
+/* Decision evidence: an expired or skipped range and an admission at Audit, and from ordinal 4 on, at every
+   level, a pause that ends, an expiry pause, a manual trigger, a failing evaluation. A slot's decisions hang on
+   the slot, a per-occurrence admission or trigger on its root, the rest on the definition. */
+/* A schedule name is dotted kebab ASCII. */
 WITH plan_rows AS (
     SELECT *
     FROM json_to_recordset(@p_rows::json) AS a (

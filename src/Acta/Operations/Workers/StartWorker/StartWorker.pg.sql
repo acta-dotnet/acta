@@ -1,6 +1,7 @@
-/* One statement: the namespace is read, and the worker row and its event are written only when this version may run
-   there. A namespace no deploy has recorded takes any version; a recorded one takes the versions in deployments. No
-   row comes back for a name that is absent, and worker_id is NULL for a version that may not run. */
+/* The worker row and its event are written only when this version may run in the namespace: one no deploy has
+   recorded takes any version, a recorded one takes the versions in deployments. No row comes back for a name
+   that is absent, and worker_id is NULL for a version that may not run. */
+/* One statement: the namespace is read first. */
 WITH ns AS (
     SELECT n.namespace_id, n.deployment_version
     FROM {{schema}}.namespaces n

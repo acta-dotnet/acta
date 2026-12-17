@@ -1,4 +1,4 @@
-/* Reuses session-scoped temp tables without DROP TABLE so sqlite_temp_master stays stable. */
+-- SQLite reuses session-scoped temp tables without DROP TABLE so sqlite_temp_master stays stable.
 CREATE TEMP TABLE IF NOT EXISTS _ces_done (
     job_id INTEGER,
     execution_number INTEGER,
@@ -101,8 +101,9 @@ WHERE
     AND r.leased_by_worker_id = @p_leased_by_worker_id;
 
 -- begin waits
--- The awaited checkpoint is the only place a wait's deadline lives, and a raise that won the race lands the job Ready.
--- A wait with no checkpoint has nothing to wait on and lands Ready too.
+/* The awaited checkpoint is the only place a wait's deadline lives, and a raise that won the race lands the job
+   Ready. */
+/* A wait with no checkpoint has nothing to wait on, so it lands Ready as one whose raise won the race does. */
 UPDATE temp._ces_done
 SET
     sig_state = COALESCE(
@@ -130,8 +131,8 @@ WHERE wait_signal_name IS NOT NULL AND sig_state = 110 /* CheckpointStatus.Set *
 -- end waits
 
 -- begin shapes
--- The next run goes first, while the row is still Executing: a timer consumed this attempt left it NULL, and
--- ck_jobs_state_ready_due holds a Ready row to one.
+/* On SQLite the next run goes first, while the row is still Executing: a timer consumed this attempt left it
+   NULL, and ck_jobs_state_ready_due holds a Ready row to one. */
 UPDATE {{schema}}.jobs_state AS r
 SET next_run_at_utc = CASE
     WHEN d.wait_signal_name IS NOT NULL AND d.sig_state = 110 /* CheckpointStatus.Set */ THEN (SELECT now_utc FROM temp._ces_done LIMIT 1)
@@ -170,8 +171,8 @@ FROM temp._ces_done d
 WHERE r.job_id = d.job_id;
 
 -- begin recurring
-/* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on the slot
-   evaluates again; completion never moves a cursor. */
+/* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
+   the slot evaluates again; completion never moves a cursor. */
 UPDATE {{schema}}.schedules_state AS st
 SET
     next_evaluation_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
@@ -187,8 +188,9 @@ WHERE
     AND j.job_kind_code = 20 /* JobKind.Permanent */
     AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
 
-/* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the root
-   lands terminal. The one writer makes the Pending envelopes read here the rows the update below moves. */
+/* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the
+   root lands terminal. */
+/* SQLite's one writer makes the Pending envelopes read here the rows the update below moves. */
 CREATE TEMP TABLE IF NOT EXISTS _ces_settled (
     job_id INTEGER,
     execution_number INTEGER,
@@ -231,8 +233,8 @@ WHERE
     AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
     AND cp.checkpoint_name = 'sys.firing';
 
-/* A charged root releases its schedule's capacity for the envelope it settled above, and wakes the schedule when it
-   waited for that capacity. */
+-- A charged root releases its schedule's capacity for the envelope it settled above, and wakes the schedule when
+-- it waited for that capacity.
 UPDATE {{schema}}.schedules_state AS st
 SET
     outstanding_count = st.outstanding_count - c.settled,
@@ -254,9 +256,10 @@ FROM (
 ) c
 WHERE st.schedule_id = c.schedule_id;
 
-/* Firing failure policy: a failed firing (spent budget back to Idle; charged root Failed) pauses only the failing
-   schedule on PerOccurrence (isolating tenants) and every active schedule on the slot for Permanent until resumed.
-   A held or stopped slot is not a failed firing; two in a batch pause each once. */
+/* The firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other tenants)
+   and the slot's active schedules on Permanent. */
+/* A failed firing is a spent budget back to Idle, or a charged root Failed; a held or stopped slot is not one.
+   Two in a batch pause each once. */
 CREATE TEMP TABLE IF NOT EXISTS _ces_policy_paused (
     schedule_id INTEGER,
     schedule_name TEXT,
@@ -324,9 +327,10 @@ DELETE FROM temp._ces_policy_paused WHERE 1 = 1;
 DELETE FROM temp._ces_settled WHERE 1 = 1;
 -- end recurring
 
-/* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a one-shot's
-   success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-   fire keeps the recovery rule, or every idle tick would write. Details are fixed words and names, so the JSON needs no escaping. */
+/* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a
+   one-shot's success past attempt 1, since a restart zeroes the count yet the success must resolve what the
+   failure opened; a recurring fire keeps the recovery rule, or every idle tick would write. */
+/* Details are fixed words and names, so the JSON needs no escaping. */
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id, entity_code, entity_id,
     definition_id, tenant_id, lineage_root_job_id, worker_id, execution_number, duration_ms, wait_ms,
@@ -431,9 +435,12 @@ ORDER BY k.job_id, k.ord;
 -- end shapes
 
 -- begin children
-/* A terminal child sets its latch on the parent and wakes a Suspended parent whose latch was Pending: it waits on that
-   child. An Expired latch already timed the wait out, so a later child writes no latch, though the event records it. A
-   finished parent takes the latch for a restart to read; parent_status is set only when the parent still exists. */
+/* A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only
+   a latch that was Pending releases, so another child landing costs the parent no execution. */
+/* No revival: an Expired latch already resolved the parent's wait TimedOut, so a child landing afterwards writes
+   no latch and releases no parent. The audit event still records that it happened. A parent already finished
+   takes the latch too, for a restart to read, and is not woken. */
+/* On SQLite parent_status is set only when the parent still exists. */
 UPDATE temp._ces_done
 SET
     parent_status = (SELECT pr.job_status_code FROM {{schema}}.jobs_state pr WHERE pr.job_id = temp._ces_done.parent_job_id),
@@ -458,7 +465,8 @@ SELECT
     d.latch_name,
     110 /* CheckpointStatus.Set */,
     1 /* JobPayloadFormat.Json */,
-    -- A failed landing carries its message, so the parent's outcome can say why without reading the child's timeline.
+    -- A failed landing carries its message, so the parent's outcome can say why without reading the child's
+    -- timeline.
     CAST(
         CASE
             WHEN d.to_status = 200 /* JobStatus.Failed */ AND d.event_message IS NOT NULL
@@ -481,8 +489,9 @@ ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
     version = {{schema}}.checkpoints.version + 1;
 
-/* The resumed event goes once per parent; the raised event once per child, carrying the child's reason and message,
-   the message capped at the column width. */
+/* The resumed event goes once per parent, the raised event once per child. */
+/* The child's reason and message ride the parent's event, the message capped because it can already sit at the
+   column width. */
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id, entity_code, entity_id,
     definition_id, tenant_id, lineage_root_job_id, execution_number,
@@ -502,7 +511,8 @@ SELECT
         1,
         512
     ),
-    -- The details name the child by its ref and how it ended, beside the reason it ended with; json_patch drops a null.
+    /* The details name the child by its ref and how it ended, beside the reason it ended with. */
+    /* SQLite's json_patch drops a null. */
     1 /* JobPayloadFormat.Json */,
     CAST(
         json_patch(
@@ -556,8 +566,9 @@ WHERE
 -- end children
 
 -- begin lanes
-/* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished member
-   by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps the lane. */
+/* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
+   member by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
+   the lane. */
 UPDATE temp._ces_done
 SET head_id = (
     SELECT CASE WHEN h.job_status_code = 15 /* JobStatus.Blocked */ THEN h.job_id END

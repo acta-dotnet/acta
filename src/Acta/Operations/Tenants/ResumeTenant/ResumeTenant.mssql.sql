@@ -17,9 +17,10 @@ BEGIN TRY
     DECLARE @locks TABLE (namespace_id INT NOT NULL PRIMARY KEY);
     IF @tenant_id IS NOT NULL
         BEGIN
-            -- Lock every namespace holding a schedule for this tenant exclusive in id order before the tenant and
-            -- schedules_state rows (docs/sql-internals.md, "Schedule lock"), preventing admission deadlocks.
-            -- namespaces.namespace_id is immutable; NOLOCK avoids waiting on another namespace's row lock.
+            /* The schedule lock of every namespace holding a schedule for this tenant, exclusive, in id order, before the
+               tenant row and the schedules_state rows (docs/sql-internals.md, "Schedule lock"), so concurrent admissions
+               cannot deadlock. */
+            /* namespaces.namespace_id is immutable; NOLOCK avoids waiting on another namespace's row lock. */
             INSERT INTO @locks (namespace_id)
             SELECT DISTINCT s.namespace_id
             FROM {{schema}}.namespaces n WITH (NOLOCK)
@@ -41,6 +42,8 @@ BEGIN TRY
             WHERE t.tenant_id = @tenant_id;
         END;
 
+    -- The tenant's row is resumed and audited, and its parked schedules unparked into ix_schedules_state_due, only
+    -- when it is not active yet.
     IF @tenant_id IS NOT NULL AND @status <> 10 /* TenantStatus.Active */
         BEGIN
             UPDATE {{schema}}.tenants
@@ -48,7 +51,7 @@ BEGIN TRY
             WHERE tenant_id = @tenant_id;
             SET @version = @version + 1;
 
-            -- namespace_id 1 is the sys namespace the baseline seeds.
+            -- The audit row belongs to the sys namespace the baseline seeds (id 1) and names the tenant.
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,
                 entity_code, entity_id,

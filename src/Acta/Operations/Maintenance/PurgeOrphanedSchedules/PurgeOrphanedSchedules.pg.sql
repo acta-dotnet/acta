@@ -1,5 +1,6 @@
--- One batch, one transaction; only the final SELECT selects a column. Holds the namespace schedule lock exclusive
--- before deleting the state and config pair together, so no deploy, admission, or completion settlement can race.
+/* The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock"): the
+   state and config rows go together, and no deploy, admission, or completion settlement can race. */
+/* One batch, one transaction; only the final SELECT selects a column. */
 SELECT FROM pg_advisory_xact_lock({{schedules_lock_key}}, @p_namespace_id) AS purge_orphaned_schedules_lock;
 
 SELECT FROM set_config('acta.purge_orphaned_schedules_ids', ARRAY(

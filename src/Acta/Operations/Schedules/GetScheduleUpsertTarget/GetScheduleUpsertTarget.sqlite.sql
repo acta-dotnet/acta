@@ -1,4 +1,5 @@
--- Runs in the caller's owned write transaction; SQLite's single writer serializes with every other schedule write.
+/* Runs in the caller's transaction. */
+/* SQLite's single writer serializes it with every other schedule write. */
 SELECT
     n.namespace_id,
     n.namespace_status_code AS namespace_status,

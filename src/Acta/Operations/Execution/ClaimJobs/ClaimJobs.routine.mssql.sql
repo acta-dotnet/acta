@@ -18,19 +18,20 @@ BEGIN
 
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
         DECLARE @lease_expires DATETIME2(3) = DATEADD(SECOND, @p_lease_ttl_seconds, @now);
-        /* Dueness compares at the column's DATETIME2(3) precision: enqueue rounds next_run_at_utc up to
-           0.5 ms into the future, so a full-precision @now can transiently see a just-enqueued row as
-           not yet due. Rounding is monotonic, so the same-precision comparison never can. */
+        -- SQL Server compares dueness at the column's DATETIME2(3) precision: enqueue rounds next_run_at_utc up to 0.5
+        -- ms into the future, so a full-precision @now can transiently see a just-enqueued row as not yet due. Rounding
+        -- is monotonic, so the same-precision comparison never can.
         DECLARE @due_now DATETIME2(3) = @now;
         DECLARE @claim_from DATETIME2(3) = ISNULL(@p_claim_from_utc, CAST('0001-01-01' AS DATETIME2(3)));
-        /* The watermark's band: the claim before this one never reached a band below it (docs/sql-internals.md,
-           "Claim watermark"); NULL seeks every band. Each branch tests it against variables alone, a startup filter,
-           so a band below it never seeks. */
+        /* The watermark's band ends the scan: the claim before this one never reached a band below it
+           (docs/sql-internals.md, "Claim watermark"). NULL seeks every band. */
+        /* On SQL Server each branch tests it against variables alone, a startup filter, so a band below it never seeks. */
         DECLARE @lowest_band TINYINT = ISNULL(@p_claim_from_priority, 0);
 
-        /* Rolling-deploy exclusion: the definitions this worker already bounced for want of a handler,
-           passed as JSON array text. Expanded once here so neither the claim nor the horizon pays for
-           OPENJSON per row, and counted via @@ROWCOUNT so the healthy fleet's empty set short-circuits. */
+        /* Rolling-deploy exclusion: the definitions this worker already bounced for want of a handler. A healthy fleet
+           has none, and a healthy claim never reaches the jobs lookup. */
+        /* SQL Server takes them as JSON array text, expanded once here so neither the claim nor the horizon pays for
+           OPENJSON per row, and counted via @@ROWCOUNT so the empty set short-circuits. */
         DECLARE @excluded TABLE (definition_id INT NOT NULL PRIMARY KEY);
         DECLARE @excluded_count INT = 0;
         IF @p_excluded_definition_ids IS NOT NULL
@@ -48,9 +49,11 @@ BEGIN
             @band_normal TINYINT = 50 /* JobPriority.Normal */,
             @band_bulk TINYINT = 10 /* JobPriority.Bulk */;
 
-        /* Five per-band TOP seeks joined by UNION ALL in descending priority order: under MAXDOP 1,
-           Concatenation + outer TOP pulls bands lazily and stops as soon as @p_claim_limit rows are
-           locked, never reading past a band's first not-yet-due row. */
+        /* Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission
+           is executor-owned (lock store) after the start CAS, and the one jobs lookup is the exclusion below. */
+        /* The scan seeks each band, leaves it at its first row not yet due, and returns priority order without a sort. */
+        /* SQL Server seeks each band in a TOP of its own, joined by UNION ALL in descending priority order: under MAXDOP
+           1, Concatenation + outer TOP pulls bands lazily and stops as soon as @p_claim_limit rows are locked. */
         INSERT INTO @candidates (job_id)
         SELECT TOP (@p_claim_limit) c.job_id
         FROM (
@@ -62,9 +65,14 @@ BEGIN
                     r.namespace_id = @p_namespace_id
                     AND r.job_priority_code = @band_realtime
                     AND @band_realtime >= @lowest_band
+                    /* ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
+                       AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
+                    /* On SQL Server each band's branch restates it. */
                     AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
                     AND r.next_run_at_utc <= @due_now
+                    -- The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
+                    -- (docs/sql-internals.md, "Claim watermark"); NULL scans from the head.
                     AND r.next_run_at_utc >= @claim_from
                     AND (
                         @excluded_count = 0
@@ -173,7 +181,8 @@ BEGIN
 
         DECLARE @candidate_count INT = @@ROWCOUNT;
 
-        -- Hold only the updated scalar state columns in tempdb; stream jobs.input directly from jobs below.
+        -- SQL Server holds only the updated scalar state columns in tempdb and streams jobs.input directly from jobs
+        -- below.
         DECLARE @updated TABLE (
             job_id BIGINT NOT NULL PRIMARY KEY,
             lane_id BIGINT NULL,
@@ -204,8 +213,8 @@ BEGIN
                     INSERTED.execution_number,
                     INSERTED.failure_count
                 INTO @updated (job_id, lane_id, job_priority_code, next_run_at_utc, execution_number, failure_count)
-                -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state.
-                -- READPAST skips any candidate a concurrent verb holds instead of inverting lock order.
+                -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state. READPAST skips any
+                -- candidate a concurrent verb holds instead of inverting lock order.
                 FROM @candidates c
                 INNER JOIN {{schema}}.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, UPDLOCK, ROWLOCK, READPAST) ON r.job_id = c.job_id
                 OPTION (FORCE ORDER, LOOP JOIN);
@@ -233,7 +242,7 @@ BEGIN
                     u.execution_number,
                     u.failure_count,
                     j.created_at_utc,
-                    /* The claim instant, where the wait the execution records ends. */
+                    -- The claim instant, where the wait the execution records ends.
                     @now AS db_now,
                     CAST(NULL AS DATETIME2(3)) AS next_ready_at_utc
                 FROM @updated u
@@ -262,8 +271,9 @@ BEGIN
                     CAST(NULL AS INT) AS failure_count,
                     CAST(NULL AS DATETIME2(3)) AS created_at_utc,
                     @now AS db_now,
-                    /* The earliest head across the bands: each band's first index row is its earliest instant. A row
-                       another transaction holds is skipped, so an application's open enqueue never holds up an idle claim. */
+                    /* The earliest head across the bands: each band's first index row is its earliest instant. */
+                    /* On SQL Server a row another transaction holds is skipped, so an application's open enqueue never holds up an
+                       idle claim. */
                     (
                         SELECT MIN(head.next_run_at_utc)
                         FROM (
@@ -282,6 +292,8 @@ BEGIN
                                 AND r.job_priority_code = b.job_priority_code
                                 AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                                 AND r.next_run_at_utc IS NOT NULL
+                                -- Excluded rows are invisible to this worker's horizon too: a horizon at or before now is what tells the caller
+                                -- to retry at the anti-spin floor, so counting rows this worker will never claim would spin it.
                                 AND (
                                     @excluded_count = 0
                                     OR NOT EXISTS (

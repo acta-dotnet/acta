@@ -521,6 +521,9 @@ An operation's SQL is one piece of behavior written three times: `X.pg.sql`, `X.
 - The three files carry the same comments in the same order, word for word where the step is the same. A step that
   only one dialect has carries a comment that gives that dialect's reason. A reader who compares two of the files then
   sees the differences between the dialects and nothing else.
+- A comment block spans at most three lines (`SqlCommentPolicyTests`, in each provider's conformance project). Where a
+  step carries both, the shared sentences are one block and the dialect's own reason is the next, so the shared block
+  reads the same in every file.
 
 `DialectParityTests` holds the columns an operation returns to the same names and order in every dialect.
 

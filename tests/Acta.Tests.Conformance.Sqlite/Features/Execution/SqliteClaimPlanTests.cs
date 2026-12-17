@@ -76,9 +76,11 @@ public sealed class SqliteClaimPlanTests : ClaimSkewTestBase
     private static string StripLeadingComments(string statement)
     {
         var text = statement.TrimStart();
-        while (text.StartsWith("/*", StringComparison.Ordinal))
+        while (text.StartsWith("/*", StringComparison.Ordinal) || text.StartsWith("--", StringComparison.Ordinal))
         {
-            text = text[(text.IndexOf("*/", StringComparison.Ordinal) + 2)..].TrimStart();
+            text = text.StartsWith("--", StringComparison.Ordinal)
+                ? text[(text.IndexOf('\n') + 1)..].TrimStart()
+                : text[(text.IndexOf("*/", StringComparison.Ordinal) + 2)..].TrimStart();
         }
         return text;
     }

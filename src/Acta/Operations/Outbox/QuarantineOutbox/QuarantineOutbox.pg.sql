@@ -1,6 +1,6 @@
-/* Token-CAS set-based quarantine of a claimed group in one round trip: exclude each row from normal claims
-   (status 90), clear the claim pair, and record its own consumed failure count and bounded error, so a
-   coalesced group can partially quarantine. A row whose token no longer matches changes nothing. */
+-- Token-CAS set-based quarantine of a claimed group in one round trip: exclude each row from normal claims
+-- (status 90), clear the claim pair, and record its own consumed failure count and bounded error, so a coalesced
+-- group can partially quarantine. A row whose token no longer matches changes nothing.
 UPDATE {{table_ref}} AS o
 SET
     outbox_status_code = 90 /* OutboxStatus.Quarantined */,

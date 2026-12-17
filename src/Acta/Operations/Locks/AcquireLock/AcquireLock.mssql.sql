@@ -59,8 +59,9 @@ BEGIN TRY
             );
         END;
 
-    -- The fencing token is read once the row is held: an acquire that waited on jobs_state would answer with @now an
-    -- instant before a holder that came and went meanwhile.
+    /* The fencing token is read once the row is held: an acquire that waited on jobs_state would otherwise answer an
+       instant before a holder that came and went meanwhile. */
+    /* @now was read before the wait. */
     SELECT hold_token, SYSUTCDATETIME() AS taken_at_utc FROM @out;
 
     IF @entry_trancount = 0

@@ -1,6 +1,6 @@
 DROP TABLE IF EXISTS temp._ps_target;
 
--- A pause that changes nothing, of a schedule already paused until the same instant, writes nothing.
+-- A pause of a schedule already paused until the same instant changes nothing and records nothing.
 CREATE TEMP TABLE _ps_target AS
 SELECT
     js.schedule_id,

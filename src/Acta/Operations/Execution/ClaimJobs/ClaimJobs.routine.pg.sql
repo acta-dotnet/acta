@@ -31,14 +31,15 @@ RETURNS TABLE (
 LANGUAGE sql
 AS $$
     WITH candidates AS (
-        /* Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission is executor-owned
-           (lock store) after the start CAS, and the one jobs lookup is the exclusion below. */
+        -- Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission
+        -- is executor-owned (lock store) after the start CAS, and the one jobs lookup is the exclusion below.
         SELECT r.job_id
         FROM {{schema}}.jobs_state r
         WHERE
             r.namespace_id = p_namespace_id
-            /* One constant array key per band: the scan seeks each band without an InitPlan, leaves it at its first
-               row not yet due, and still returns index order, so the ORDER BY needs no sort. */
+            /* The scan seeks each band, leaves it at its first row not yet due, and returns priority order without a sort. */
+            /* PostgreSQL takes one constant array key per band, so no InitPlan runs and the index order stands for the ORDER
+               BY. */
             AND r.job_priority_code = ANY (ARRAY[
                 100 /* JobPriority.Realtime */,
                 90 /* JobPriority.Critical */,
@@ -46,20 +47,20 @@ AS $$
                 50 /* JobPriority.Normal */,
                 10 /* JobPriority.Bulk */
             ]::SMALLINT[])
-            /* The watermark's band ends the scan: the claim before this one never reached a band below it
-               (docs/sql-internals.md, "Claim watermark"). NULL seeks every band. */
+            -- The watermark's band ends the scan: the claim before this one never reached a band below it
+            -- (docs/sql-internals.md, "Claim watermark"). NULL seeks every band.
             AND r.job_priority_code >= COALESCE(p_claim_from_priority, 0)
-            /* ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
-               AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
+            -- ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
+            -- AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due.
             AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
             AND r.next_run_at_utc IS NOT NULL
             AND r.next_run_at_utc <= now()
-            /* The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
-               (docs/sql-internals.md, "Claim watermark"); NULL scans from the head. */
+            -- The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
+            -- (docs/sql-internals.md, "Claim watermark"); NULL scans from the head.
             AND r.next_run_at_utc >= COALESCE(p_claim_from_utc, '-infinity'::TIMESTAMPTZ)
-            /* Rolling-deploy exclusion: definitions this worker already bounced for want of a handler.
-               Empty on a healthy fleet, and the cardinality test is evaluated first, so a healthy claim
-               never reaches the jobs lookup. */
+            /* Rolling-deploy exclusion: the definitions this worker already bounced for want of a handler. A healthy fleet
+               has none, and a healthy claim never reaches the jobs lookup. */
+            /* PostgreSQL evaluates the cardinality test first. */
             AND (
                 cardinality(p_excluded_definition_ids) = 0
                 OR NOT EXISTS (
@@ -129,7 +130,7 @@ AS $$
         u.execution_number,
         u.failure_count,
         u.created_at_utc,
-        /* The claim instant, where the wait the execution records ends. */
+        -- The claim instant, where the wait the execution records ends.
         now() AS db_now,
         NULL::TIMESTAMPTZ AS next_ready_at_utc
     FROM updated u
@@ -153,7 +154,7 @@ AS $$
         NULL::SMALLINT,
         NULL::TIMESTAMPTZ,
         c.db_now,
-        /* The earliest head across the bands: each band's first index row is its earliest instant. */
+        -- The earliest head across the bands: each band's first index row is its earliest instant.
         (SELECT MIN(head.next_run_at_utc)
             FROM unnest(ARRAY[100, 90, 70, 50, 10]::SMALLINT[]) AS band (job_priority_code)
             CROSS JOIN LATERAL (
@@ -164,9 +165,8 @@ AS $$
                     AND r.job_priority_code = band.job_priority_code
                     AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
-                    /* Excluded rows are invisible to this worker's horizon too: a horizon at or before now
-                       is what tells the caller to retry at the anti-spin floor, so counting rows this
-                       worker will never claim would spin it. */
+                    -- Excluded rows are invisible to this worker's horizon too: a horizon at or before now is what tells the caller
+                    -- to retry at the anti-spin floor, so counting rows this worker will never claim would spin it.
                     AND (
                         cardinality(p_excluded_definition_ids) = 0
                         OR NOT EXISTS (

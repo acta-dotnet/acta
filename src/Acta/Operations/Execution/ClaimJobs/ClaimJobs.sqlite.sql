@@ -1,5 +1,5 @@
-/* Every priority band, listed once: the claim seeks each band and the horizon reads each band's head.
-   Reuses session-scoped temp tables without DROP TABLE so sqlite_temp_master stays stable across claims. */
+-- SQLite lists every priority band once: the claim seeks each band and the horizon reads each band's head. It
+-- reuses session-scoped temp tables without DROP TABLE so sqlite_temp_master stays stable across claims.
 CREATE TEMP TABLE IF NOT EXISTS _claim_bands (job_priority_code INTEGER PRIMARY KEY);
 
 DELETE FROM temp._claim_bands WHERE 1 = 1;
@@ -16,30 +16,34 @@ CREATE TEMP TABLE IF NOT EXISTS _claimed (job_id INTEGER PRIMARY KEY);
 
 DELETE FROM temp._claimed WHERE 1 = 1;
 
-/* Pure claim-index scan; concurrency-key admission is executor-owned (lock store) after the start CAS,
-   and the one jobs lookup is the exclusion below, which an empty set short-circuits. */
+-- Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission
+-- is executor-owned (lock store) after the start CAS, and the one jobs lookup is the exclusion below.
 INSERT INTO temp._claimed (job_id)
 SELECT r.job_id
 FROM {{schema}}.jobs_state r
 WHERE
     r.namespace_id = @p_namespace_id
-    /* One IN key per band: SQLite seeks the bands in ORDER BY order, leaves each at its first row not yet
-       due, and never sorts. The watermark's band ends the list: the claim before this one never reached a
-       band below it (docs/sql-internals.md, "Claim watermark"). NULL lists every band. */
+    /* The scan seeks each band, leaves it at its first row not yet due, and returns priority order without a sort. */
+    /* SQLite takes one IN key per band and seeks the bands in ORDER BY order. */
+    /* The watermark's band ends the scan: the claim before this one never reached a band below it
+       (docs/sql-internals.md, "Claim watermark"). NULL seeks every band. */
     AND r.job_priority_code IN (
         SELECT b.job_priority_code FROM temp._claim_bands b WHERE b.job_priority_code >= COALESCE(@p_claim_from_priority, 0)
     )
-    /* ix_jobs_state_claim_ready's filter restated whole: SQLite matches a partial index only against top-level
-       AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
+    -- ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
+    -- AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due.
     AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
     AND r.next_run_at_utc IS NOT NULL
     AND r.next_run_at_utc <= {{now}}
-    /* The worker's watermark, as on the server providers (docs/sql-internals.md, "Claim
-       watermark"); SQLite frees a deleted index entry at once, so it only keeps the claim alike here.
-       Without one the scan starts at DateTime.MinValue in epoch milliseconds, so a row due before 1970 is reached. */
+    /* The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
+       (docs/sql-internals.md, "Claim watermark"); NULL scans from the head. */
+    /* SQLite frees a deleted index entry at once, so the watermark only keeps the claim alike here. Without one the
+       scan starts at DateTime.MinValue in epoch milliseconds, so a row due before 1970 is reached. */
     AND r.next_run_at_utc >= COALESCE(@p_claim_from_utc, -62135596800000)
-    /* The definitions this worker already bounced for want of a handler, as JSON array text. NULL on a
-       healthy fleet, and the NULL test settles the term before the jobs lookup. */
+    /* Rolling-deploy exclusion: the definitions this worker already bounced for want of a handler. A healthy fleet
+       has none, and a healthy claim never reaches the jobs lookup. */
+    /* SQLite takes them as JSON array text, NULL on a healthy fleet, and the NULL test settles the term before the
+       jobs lookup. */
     AND (
         @p_excluded_definition_ids IS NULL
         OR NOT EXISTS (
@@ -86,7 +90,7 @@ SELECT
     r.execution_number,
     r.failure_count,
     j.created_at_utc,
-    /* The claim instant, where the wait the execution records ends. */
+    -- The claim instant, where the wait the execution records ends.
     {{now}} AS db_now,
     NULL AS next_ready_at_utc
 FROM {{schema}}.jobs j
@@ -112,7 +116,7 @@ SELECT
     NULL AS failure_count,
     NULL AS created_at_utc,
     {{now}} AS db_now,
-    /* The earliest head across the bands: each band's first index row is its earliest instant. */
+    -- The earliest head across the bands: each band's first index row is its earliest instant.
     (
         SELECT
             MIN((
@@ -123,9 +127,8 @@ SELECT
                     AND r.job_priority_code = b.job_priority_code
                     AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
-                    /* Excluded rows are invisible to this worker's horizon too: a horizon at or before now is
-                       what tells the caller to retry at the anti-spin floor, so counting rows this worker will
-                       never claim would spin it. */
+                    -- Excluded rows are invisible to this worker's horizon too: a horizon at or before now is what tells the caller
+                    -- to retry at the anti-spin floor, so counting rows this worker will never claim would spin it.
                     AND (
                         @p_excluded_definition_ids IS NULL
                         OR NOT EXISTS (

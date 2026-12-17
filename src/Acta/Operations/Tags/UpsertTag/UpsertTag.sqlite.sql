@@ -18,6 +18,7 @@ SELECT j.job_id
 FROM {{schema}}.jobs j
 WHERE @p_entity_code = 4 /* EntityKind.Job */ AND j.job_id = @p_lookup_id;
 
+-- A new name past the cap is refused before anything is written.
 SELECT acta_error('A target may carry at most 32 tags.')
 WHERE
     EXISTS (SELECT 1 FROM temp._tag_target)

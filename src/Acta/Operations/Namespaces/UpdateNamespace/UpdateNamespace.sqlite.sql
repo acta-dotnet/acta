@@ -1,5 +1,6 @@
 DROP TABLE IF EXISTS temp._update_namespace;
 
+-- The name's row is updated and audited only at the expected version.
 CREATE TEMP TABLE _update_namespace AS
 SELECT n.namespace_id, n.version AS from_version
 FROM {{schema}}.namespaces n

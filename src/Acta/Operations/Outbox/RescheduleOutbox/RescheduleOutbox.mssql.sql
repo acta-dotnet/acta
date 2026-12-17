@@ -14,10 +14,10 @@ BEGIN TRY
     IF @lock_result < 0
         THROW 51205, 'ACTA:OUTBOX_LOCK:The outbox table lock was not granted (deadlock victim or cancelled).', 1;
 
-    /* Token-CAS set-based reschedule of a recoverable claimed group: each row returns to Pending with its own
-       bumped failure count, per-row backoff added to the source clock (SYSUTCDATETIME), and bounded error; the
-       claim pair clears. A row whose token no longer matches changes nothing. */
-    -- Seeks by key, so a producer's uncommitted rows never hold it up (docs/sql-internals.md, "Locking reads seek").
+    /* Token-CAS set-based reschedule of a recoverable claimed group: each row returns to Pending with its own bumped
+       failure count, per-row backoff added to the source clock, and bounded error; the claim pair clears. A row
+       whose token no longer matches changes nothing. */
+    /* Seeks by key, so a producer's uncommitted rows never hold it up (docs/sql-internals.md, "Locking reads seek"). */
     UPDATE o
     SET
         outbox_status_code = 10 /* OutboxStatus.Pending */,

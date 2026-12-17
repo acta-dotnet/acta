@@ -1,5 +1,6 @@
--- Appends one application-authored job.note-recorded event, written by ctx.NoteAsync, only while the attempt holds the
--- job's row, share-locked to commit (docs/sql-internals.md, "Execution fence").
+/* Appends one application-authored job.note-recorded event, written by ctx.NoteAsync, only while the attempt
+   holds the job's row (docs/sql-internals.md, "Execution fence"). */
+/* PostgreSQL share-locks that row to the commit. */
 
 WITH owner AS (
     SELECT r.job_id

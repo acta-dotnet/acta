@@ -13,8 +13,9 @@ BEGIN TRY
         @version BIGINT;
     DECLARE @lane_id BIGINT, @lane_position BIGINT, @to_status TINYINT = 10 /* JobStatus.Ready */;
 
-    /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock
-       order"). lane_id and lane_position never change, so the unlocked read is safe. */
+    /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+       so the unlocked read that finds it is safe. */
+    /* Nor does lane_position, read with it. */
     SELECT @lane_id = r.lane_id, @lane_position = r.lane_position
     FROM {{schema}}.jobs_state r
     WHERE r.job_id = @p_job_id;
@@ -67,7 +68,8 @@ BEGIN TRY
             GOTO Finish;
         END;
 
-    -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to run it.
+    -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to
+    -- run it.
     IF EXISTS (SELECT 1 FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKind.Permanent */)
         AND NOT EXISTS (
             SELECT 1
@@ -77,8 +79,8 @@ BEGIN TRY
         )
         SET @to_status = 40 /* JobStatus.Idle */;
 
-    /* A laned job resumes Ready unless another member runs or an older member is unfinished
-       (docs/sql-internals.md, "Lane lock order"). */
+    -- A laned job resumes Blocked while another member runs or an older member is unfinished (docs/sql-internals.md,
+    -- "Lane lock order").
     IF
         @lane_id IS NOT NULL
         AND EXISTS (

@@ -1,6 +1,6 @@
 DROP TABLE IF EXISTS temp._restart_job;
 
--- A laned job restarts Ready unless another member runs, or it was not running and an older member is
+-- A laned job restarts Blocked while another member runs, or when it was not running and an older member is
 -- unfinished (docs/sql-internals.md, "Lane lock order").
 CREATE TEMP TABLE _restart_job AS
 SELECT
@@ -69,7 +69,8 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
 
--- A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart is Rejected.
+-- A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart
+-- is Rejected.
 UPDATE temp._restart_job
 SET rejected = 1
 WHERE
@@ -87,8 +88,8 @@ WHERE
             AND st.outstanding_count < js.max_outstanding
     );
 
--- A finished laned job is not reactivated while an unfinished ancestor or descendant sits in its lane, the
--- state the enqueue ancestor guard refuses (docs/sql-internals.md, "Lane lock order").
+-- A finished laned job is not reactivated while an unfinished ancestor or descendant sits in its lane, the state
+-- the enqueue ancestor guard refuses (docs/sql-internals.md, "Lane lock order").
 UPDATE temp._restart_job
 SET rejected = 1
 WHERE
@@ -193,8 +194,8 @@ WHERE
         LIMIT 1
     );
 
--- A failed at-most-once step, whose body threw, runs again on the operator's say-so; an interrupted one
--- stays, since only someone who reconciled its outcome can say it may run again.
+-- A failed at-most-once step, whose body threw, runs again on the operator's say-so; an interrupted one stays,
+-- since only someone who reconciled its outcome can say it may run again.
 DELETE FROM {{schema}}.steps
 WHERE
     job_id = @p_job_id
@@ -244,8 +245,8 @@ WHERE
         WHERE s.rejected = 0 AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
     );
 
--- A re-charged root's settled envelope is outstanding again, and takes its schedule's capacity once: the charge is
--- the envelope rows the update moved, which changes() counts.
+/* A re-charged root's settled envelope is outstanding again, and takes its schedule's capacity once. */
+/* The charge is the envelope rows the update moved, which changes() counts. */
 UPDATE {{schema}}.checkpoints
 SET
     checkpoint_status_code = 10 /* CheckpointStatus.Pending */,

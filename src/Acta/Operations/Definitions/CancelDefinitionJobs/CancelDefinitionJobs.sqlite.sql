@@ -1,6 +1,6 @@
--- One pass of a retire: the retired definition's parked jobs with the lowest ids after @p_after_job_id, at most
--- @p_pass_size of them. SQLite admits one writer at a time, so nothing joins or leaves the slice before the UPDATE
--- below. A short slice ends the drain.
+/* One pass of a retire: the retired definition's parked jobs with the lowest ids after @p_after_job_id, at most
+   @p_pass_size of them. A short slice ends the drain. */
+/* SQLite admits one writer at a time, so nothing joins or leaves the slice before the UPDATE below. */
 DROP TABLE IF EXISTS temp._cancel_definition_jobs_slice;
 
 CREATE TEMP TABLE _cancel_definition_jobs_slice AS
@@ -71,8 +71,8 @@ WHERE
     AND checkpoint_name = 'sys.firing'
     AND job_id IN (SELECT s.job_id FROM temp._cancel_definition_jobs_settled s);
 
--- Each envelope settled above releases its schedule's capacity. The retire exhausted the schedule, so no admission
--- waits for the release.
+-- Each envelope settled above releases its schedule's capacity. The retire exhausted the schedule, so no
+-- admission waits for the release.
 UPDATE {{schema}}.schedules_state AS st
 SET
     outstanding_count = st.outstanding_count - c.settled,
@@ -118,9 +118,10 @@ SELECT
 FROM temp._cancel_definition_jobs_slice p
 WHERE p.event_recording_code = 20 /* EventRecording.Audit */;
 
--- Once the slice is cancelled, each of its lanes hands on to its first unfinished member by position if that member
--- is Blocked and no member runs; a later pass cancels a member of the retired definition handed on here. This is the
--- last write, so the final SELECT's changes() counts its promotions.
+/* Once the slice's parked jobs are cancelled, each of its lanes hands on to its first unfinished member by
+   position if that member is Blocked and no member runs. A member of the retired definition handed on here is
+   cancelled by a later pass, or by a claim once its worker has heard of the retire. */
+/* This is the last write, so the final SELECT's changes() counts its promotions. */
 UPDATE {{schema}}.jobs_state
 SET
     job_status_code = 10 /* JobStatus.Ready */,

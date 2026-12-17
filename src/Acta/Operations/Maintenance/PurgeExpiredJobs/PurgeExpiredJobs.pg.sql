@@ -2,9 +2,10 @@
 -- their own, so every delete after it reads what committed before the lock, an alert a raise landed included
 -- (docs/sql-internals.md, "A read after a lock").
 
-/* A batch of this namespace's expired jobs from ix_jobs_state_retention, in its order after the cursor, read without
-   locks. A full batch answers its last candidate, so the next call reads on past it; a shorter one reached the end of
-   the expired range and answers no cursor. */
+/* A batch of this namespace's expired jobs from ix_jobs_state_retention, in its order after the cursor. A full
+   batch answers its last candidate, so the next call reads on past it; a shorter one reached the end of the
+   expired range and answers no cursor. */
+/* Read without locks. */
 SELECT FROM set_config('acta.purge_expired_jobs_candidates', COALESCE((SELECT json_agg(k)::TEXT FROM (
     SELECT r.job_id, r.retention_until_utc
     FROM {{schema}}.jobs_state r
@@ -17,8 +18,9 @@ SELECT FROM set_config('acta.purge_expired_jobs_candidates', COALESCE((SELECT js
     LIMIT @p_batch_size
 ) k), '[]'), true);
 
--- A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root included,
--- even across a missing middle row) have finished and are due. Filtered before locking so kept leaves take no lock.
+/* A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root
+   included, even across a missing middle row) have finished and are due. */
+/* Filtered before locking, so kept leaves take no lock. */
 SELECT FROM set_config('acta.purge_expired_jobs_eligible', ARRAY(
     WITH RECURSIVE ancestors (candidate_job_id, ancestor_job_id, parent_job_id, job_kind_code, is_direct) AS (
         SELECT j.job_id, a.job_id, a.parent_job_id, a.job_kind_code, TRUE
@@ -36,6 +38,7 @@ SELECT FROM set_config('acta.purge_expired_jobs_eligible', ARRAY(
     FROM json_to_recordset(current_setting('acta.purge_expired_jobs_candidates')::json) AS k (job_id BIGINT)
     INNER JOIN {{schema}}.jobs j ON j.job_id = k.job_id
     WHERE
+        -- A job with an undispositioned alert skip stays until the projector replays or supersedes it.
         (
             @p_protected_job_ids IS NULL
             OR NOT EXISTS (
@@ -76,8 +79,9 @@ SELECT FROM set_config('acta.purge_expired_jobs_eligible', ARRAY(
         )
 )::TEXT, true);
 
--- Each candidate is locked through its state row, where the status and the deadline are read again, and then its own
--- row, skipping a row another transaction holds. The batch is one array, so both rows are sought by job id.
+/* Each candidate is locked through its state row, where the status and the deadline are read again, and then its
+   own row. */
+/* A row another transaction holds is skipped. The batch is one array, so both rows are sought by job id. */
 SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(SELECT purge_expired_jobs_lock.job_id FROM (
     SELECT j.job_id
     FROM {{schema}}.jobs_state r
@@ -87,13 +91,11 @@ SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(SELECT purge_expired
         AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         AND r.retention_until_utc IS NOT NULL
         AND r.retention_until_utc < @p_cutoff_utc
-        -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still
-        -- exist would orphan their lineage. Only leaves delete; a fully-expired subtree drains
-        -- bottom-up across iterations.
+        -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still exist would orphan their
+        -- lineage. Only leaves delete; a fully-expired subtree drains bottom-up across successive batches.
         AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs c WHERE c.parent_job_id = j.job_id)
-        -- A stopped recurring job stays while its definition is live: the next deploy would register
-        -- its declaration as a new job and undo the cancel or failure. Retiring the definition lets
-        -- it drain.
+        -- A stopped recurring job stays while its definition is live: the next deploy would register its declaration as
+        -- a new job and undo the cancel or failure. Retiring the definition lets it drain.
         AND NOT EXISTS (
             SELECT 1 FROM {{schema}}.schedules s
             JOIN {{schema}}.definitions d ON d.definition_id = j.definition_id
@@ -106,13 +108,15 @@ SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(SELECT purge_expired
     FOR UPDATE OF r, j SKIP LOCKED
 ) purge_expired_jobs_lock)::TEXT, true);
 
--- Each delete takes the batch as one array and seeks its rows by job id.
+/* Each delete below seeks its rows by job id. */
+/* It takes the batch as one array. */
 DELETE FROM {{schema}}.tags
 WHERE
     entity_code = 4 /* EntityKind.Job */
     AND entity_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
--- The job's settled alerts go with it, so no alert outlives its job (docs/sql-internals.md, "Alert lock order").
--- Each alert row is locked before it goes, in id order, as every writer of an alert locks it.
+/* The jobs' settled alerts go with them, so no alert outlives its job. */
+/* Each alert row is locked before it goes, in id order, as every writer of an alert locks it
+   (docs/sql-internals.md, "Alert lock order"). */
 WITH purge_expired_jobs_alert_lock AS (
     SELECT a.alert_id
     FROM unnest(ARRAY(

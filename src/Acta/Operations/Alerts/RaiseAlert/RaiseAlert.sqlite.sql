@@ -44,9 +44,9 @@ FROM {{schema}}.namespaces ns
 LEFT JOIN {{schema}}.jobs jr ON jr.job_id = @p_job_id
 WHERE
     ns.namespace_name = @p_namespace_name
-    -- Ghost guard: a failure replayed after its incident closed must not open one behind the events
-    -- this identity has already absorbed - which is why it compares against every row of the identity,
-    -- not just an open one. NULL, hence never blocking, for a raise carrying no event.
+    /* Ghost guard: a failure replayed after its incident closed must not open one behind the events this identity
+       has already absorbed, which is why it compares against every row of the identity, not just an open one. */
+    /* NULL, hence never blocking, for a raise carrying no event or no key. */
     AND NOT EXISTS (
         SELECT 1
         FROM {{schema}}.alerts g
@@ -55,9 +55,9 @@ WHERE
             AND g.deduplication_key = @p_deduplication_key
             AND g.last_projected_execution_number >= @p_source_execution_number
     )
--- One OPEN row per (namespace_id, deduplication_key) - the incident. The conflict target is the filtered
--- unique index, so a resolved row is invisible to it and the next failure opens a fresh incident
--- instead of re-opening the closed one.
+-- One OPEN row per (namespace_id, deduplication_key) - the incident. The conflict target is the filtered unique
+-- index, so a resolved row is invisible to it and the next failure opens a fresh incident instead of re-opening
+-- the closed one. A keyless raise never conflicts.
 ON CONFLICT (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL
 DO UPDATE SET
     job_id = excluded.job_id,
@@ -93,9 +93,11 @@ WHERE
     (@p_deduplication_key IS NULL AND a.alert_ref = @p_alert_ref) -- keyless: the row just minted
     OR (
         @p_deduplication_key IS NOT NULL
-        -- The identity's open row, else its newest by stamp and then by mark, which only grows: the incident the raise
-        -- wrote or the one a guard held the write back on. The order sits inside the subquery, which seeks one identity's
-        -- few rows, because a top-level OR is served by a multi-index union that cannot also satisfy an ORDER BY.
+        /* The identity's open row, else its newest by stamp and then by mark, which only grows, is the incident the
+           raise wrote or the one a guard held the write back on, so its count and mark let the caller re-assert only the
+           escalation this event earned. */
+        /* The order sits inside the subquery, which seeks one identity's few rows, because a top-level OR is served by a
+           multi-index union that cannot also satisfy an ORDER BY. */
         AND a.alert_id = (
             SELECT b.alert_id
             FROM {{schema}}.alerts b

@@ -1,6 +1,8 @@
--- One statement in a raise's lock order (docs/sql-internals.md, "Step, checkpoint and rate locks"): target locks the
--- job's row, so the status the delete reads holds to commit, and the delete then takes the signal's checkpoint row.
--- A finished job, or a permanent job between firings, forgets the signal.
+/* A raise's lock order (docs/sql-internals.md, "Step, checkpoint and rate locks"), so a clear and a raise of one
+   signal queue instead of deadlocking. */
+/* One statement: target locks the job's row, so the status the delete reads holds to commit, and the delete then
+   takes the signal's checkpoint row. */
+/* A finished job, or a permanent job between firings, forgets the signal, so its next wait for it waits again. */
 WITH target AS (
     SELECT r.job_id, r.job_status_code, r.execution_number, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, j.definition_id, j.tenant_id
     FROM {{schema}}.jobs_state r

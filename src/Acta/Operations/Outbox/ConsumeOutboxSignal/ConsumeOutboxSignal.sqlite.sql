@@ -1,6 +1,9 @@
--- Writes the evidence event and deletes the command the tick read, both matched by its stored value, which carries the
--- command id minted at park, so one command leaves one event and any other command under the name survives. SQLite
--- runs one writer at a time, so the event's guard and the delete read the same row.
+/* The command the tick read is deleted, matched by its stored value, which carries the command id minted at
+   park, and the evidence event is written only with it, so one command leaves one event. */
+/* Any other command under the name, a superseding one or one parked at the same version after another pass
+   consumed it, survives for the next tick. */
+/* SQLite writes the event first, under the same match: it runs one writer at a time, so the event's guard and
+   the delete read the same row. */
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,

@@ -21,7 +21,8 @@ WITH failures AS (
         AND jd.alert_profile_code_effective <> 10 /* AlertProfile.None */
         /* Cursored by (created_at_utc, execution_number, event_id), never by id alone: the stamp is set inside the
            writing transaction and the id at insert, so a slow writer commits a low stamp under a high id and an id
-           cursor would step over its neighbour for good. Every alertable row is visible once its stamp is behind the horizon. */
+           cursor would step over its neighbour for good. */
+        /* Every alertable row is visible once its stamp is behind the horizon. */
         AND e.created_at_utc <= @p_horizon_utc
         AND e.created_at_utc >= @p_cursor_utc
         AND (
@@ -58,6 +59,9 @@ successes AS (
             OR e.execution_number > @p_cursor_execution_number
             OR (e.execution_number = @p_cursor_execution_number AND e.event_id > @p_cursor_event_id)
         )
+        -- A success resolves only its own job's failures, and a first attempt follows none, so only a retry's success is
+        -- indexed as alertable or read here; at Audit every first-attempt success stays out of the index and the
+        -- projector's path.
         AND e.entity_code = 4 /* EntityKind.Job */
         AND e.event_code = 11 /* EventCode.JobExecutionSucceeded */
         AND e.execution_number > 1

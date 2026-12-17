@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. The target row is locked first, so tag writes
--- on one target run one at a time. The lock hands the target's id on rather than a later statement reading it again,
--- since a tenant or namespace the lock did not find may be created in between.
+/* The target row is locked first, so tag writes on one target run one at a time. The lock hands the target's id
+   on rather than a later statement reading it again, since a tenant or namespace the lock did not find may be
+   created in between. */
+/* One batch, one transaction; only the final SELECT selects a column. */
 SELECT FROM set_config(
     'acta.upsert_tag_target',
     (
@@ -32,7 +33,8 @@ SELECT FROM set_config(
     true
 );
 
--- A new name past the cap is refused before anything is written; the anonymous block only raises.
+/* A new name past the cap is refused before anything is written. */
+/* The anonymous block only raises. */
 SELECT FROM set_config(
     'acta.upsert_tag_over_cap',
     EXISTS (

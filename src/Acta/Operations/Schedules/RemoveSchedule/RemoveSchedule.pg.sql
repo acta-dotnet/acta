@@ -1,6 +1,6 @@
--- One batch, one transaction; only the final SELECT selects a column.
--- Acquires the namespace's schedule lock exclusive before any row lock (docs/sql-internals.md, "Schedule lock"),
--- so removal never races with admission, settlement, pause/resume, or deploy.
+/* The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock"), so
+   removal never races with admission, settlement, pause/resume, or deploy. */
+/* One batch, one transaction; only the final SELECT selects a column. */
 SELECT
 FROM {{schema}}.namespaces n, pg_advisory_xact_lock({{schedules_lock_key}}, n.namespace_id) AS remove_schedule_lock
 WHERE n.namespace_name = @p_namespace_name;

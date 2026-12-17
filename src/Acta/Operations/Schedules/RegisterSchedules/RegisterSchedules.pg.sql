@@ -1,9 +1,10 @@
--- One batch, one transaction; only the final SELECT selects a column.
--- The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock").
+/* The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock"). */
+/* One batch, one transaction; only the final SELECT selects a column. */
 SELECT FROM pg_advisory_xact_lock({{schedules_lock_key}}, @p_namespace_id) AS register_schedules_lock;
 
--- The existing slots' state rows, in id order, before the upsert below writes their jobs rows (docs/sql-internals.md,
--- "Job lock order"): a deploy never holds a slot's jobs row while it waits for a handler that holds the state row.
+-- The existing slots' state rows, in id order, before any statement below writes their jobs rows
+-- (docs/sql-internals.md, "Job lock order"): a deploy never holds a slot's jobs row while it waits for a state
+-- row.
 SELECT
 FROM unnest(ARRAY(
     SELECT j.job_id
@@ -18,8 +19,9 @@ CROSS JOIN LATERAL (
     FOR UPDATE OF r
 ) register_schedules_lock;
 
--- The permanent jobs whose input this deploy changes, read before the upsert below overwrites it. An input write
--- moves the job's version, as an input update does, so one checked against the version it read never lands unseen.
+-- The permanent jobs whose input this deploy changes, read before the write below overwrites it. An input write
+-- moves the job's version, as an input update does, so one checked against the version it read never lands
+-- unseen.
 SELECT FROM set_config('acta.register_schedules_input_changed', ARRAY(
     SELECT j.job_id
     FROM unnest(@p_d_definition_id, @p_d_input_format_id, @p_d_input) AS d(definition_id, input_format_id, input)
@@ -58,8 +60,9 @@ upserted AS (
         d.input_format_id,
         d.input,
         NULL,
-        -- The slot's event recording is the definition row's effective recording, read under the lock, so an
-        -- override committed after this worker read its catalog stands.
+        /* The slot's event recording is the definition row's effective recording, so an override committed after this
+           worker read its catalog stands. */
+        /* It is read under the schedule lock. */
         jd.event_recording_code_effective,
         now()
     FROM defs AS d
@@ -74,6 +77,7 @@ upserted AS (
         event_recording_code = EXCLUDED.event_recording_code
     RETURNING {{schema}}.jobs.definition_id, {{schema}}.jobs.job_id AS slot_id
 )
+-- The definition's slot, inserted by this call or found by its kind.
 SELECT FROM set_config('acta.register_schedules_slots', COALESCE((SELECT json_agg(u)::text FROM upserted u), '[]'), true);
 
 INSERT INTO {{schema}}.jobs_state (
@@ -120,9 +124,10 @@ SET
     version = r.version + 1
 WHERE r.job_id = ANY(current_setting('acta.register_schedules_input_changed')::BIGINT[]);
 
--- A schedule whose timing changed, or that a deploy brings back from orphaning, is retimed: undecided occurrences of the
--- old stream are discarded and the plan's cursor is the first of the new. Written at every recording level, and before
--- the declaration, which overwrites the fingerprint and status the retime is decided by.
+/* A schedule whose timing changed, or that a deploy brings back from orphaning, is retimed: undecided
+   occurrences of the old stream are discarded and the plan's cursor is the first of the new. */
+/* Written at every recording level, and before the declaration, which overwrites the fingerprint and status the
+   retime is decided by. */
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     entity_code, entity_id,

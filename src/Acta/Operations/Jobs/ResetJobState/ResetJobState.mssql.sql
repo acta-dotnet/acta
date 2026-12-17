@@ -30,17 +30,18 @@ BEGIN TRY
         AND r.leased_by_worker_id = @p_leased_by_worker_id
     OPTION (FORCE ORDER, LOOP JOIN);
 
-    -- The reset clears nothing unless the attempt still holds the row, update-locked to commit (docs/sql-internals.md,
-    -- "Execution fence"); it then answers no row.
+    /* The reset clears nothing unless the attempt still holds the job's row (docs/sql-internals.md, "Execution
+       fence"). */
+    /* SQL Server update-locks that row to the commit, and answers no row when the attempt lost it. */
     IF @status IS NULL
         BEGIN
 
             GOTO Finish;
         END;
 
-    -- The scheduler's firing envelope and the reset count are not the handler's state and stay. A checkpoint another
-    -- transaction holds is passed (docs/sql-internals.md, "Step, checkpoint and rate locks"): its write lands after
-    -- the reset.
+    /* The scheduler's firing envelope and the reset count are not the handler's state and stay. */
+    /* A checkpoint another transaction holds is passed (docs/sql-internals.md, "Step, checkpoint and rate locks"):
+       its write lands after the reset. */
     DELETE FROM {{schema}}.checkpoints WITH (UPDLOCK, ROWLOCK, READPAST)
     WHERE
         job_id = @p_job_id
@@ -48,7 +49,8 @@ BEGIN TRY
     DELETE FROM {{schema}}.steps
     WHERE job_id = @p_job_id;
 
-    -- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made from.
+    -- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made
+    -- from.
     UPDATE {{schema}}.checkpoints
     SET
         execution_number = @execution_number,

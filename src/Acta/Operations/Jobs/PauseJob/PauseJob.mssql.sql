@@ -13,8 +13,8 @@ BEGIN TRY
         @version BIGINT;
     DECLARE @lane_id BIGINT;
 
-    /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock
-       order"). lane_id never changes, so the unlocked read is safe. */
+    -- Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+    -- so the unlocked read that finds it is safe.
     SELECT @lane_id = r.lane_id
     FROM {{schema}}.jobs_state r
     WHERE r.job_id = @p_job_id;
@@ -98,9 +98,10 @@ BEGIN TRY
     WHERE job_id = @p_job_id;
     SET @version = @version + 1;
 
-    /* A paused running member leaves its lane with no runner, so the lane hands on as a settle would:
-       to an older Blocked member, the one a restart left waiting (docs/sql-internals.md,
-       "Lane lock order"). */
+    /* A paused running member leaves its lane with no runner, so the lane hands on as a settle would: to its first
+       unfinished member by position if that member is Blocked and no member runs. Such a member is an older one a
+       restart left waiting. */
+    /* The order of its locks: docs/sql-internals.md, "Lane lock order". */
     DECLARE @head_id BIGINT, @head_status TINYINT, @promoted INT = 0;
     WHILE @lane_id IS NOT NULL AND @from_status IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */) AND @promoted = 0
         BEGIN

@@ -1,4 +1,5 @@
--- The reset clears nothing unless the attempt still holds the job's row (docs/sql-internals.md, "Execution fence").
+-- The reset clears nothing unless the attempt still holds the job's row (docs/sql-internals.md, "Execution
+-- fence").
 SELECT ACTA_ERROR('ACTA:EXECUTION_FENCED:reset_job_state: the job is no longer executing this attempt.')
 WHERE NOT EXISTS (
     SELECT 1
@@ -43,7 +44,8 @@ WHERE
 DELETE FROM {{schema}}.steps
 WHERE job_id = @p_job_id;
 
--- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made from.
+-- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made
+-- from.
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name,
     value_format_id, execution_number, version

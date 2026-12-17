@@ -1,7 +1,8 @@
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
--- Runs in the caller's transaction, which owns the application locks below and ends them.
+/* Runs in the caller's transaction. */
+/* The transaction owns the application locks below and ends them. */
 DECLARE @ns_id INT;
 DECLARE @lock_result INT;
 DECLARE @lock_resource NVARCHAR(255);
@@ -12,8 +13,8 @@ WHERE n.namespace_name = @p_namespace_name;
 
 IF @ns_id IS NOT NULL
     BEGIN
-        -- The sys schedule lock shared, then the namespace's exclusive (docs/sql-internals.md, "Schedule lock"),
-        -- before any row read or write so calendar resolution, validation, and the upsert execute atomically.
+        -- The sys schedule lock shared, then the namespace's exclusive (docs/sql-internals.md, "Schedule lock"), before
+        -- any row read or write, so calendar resolution, validation, and the upsert execute atomically.
         SET @lock_resource = N'{{schema}}.schedules.1';
         EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Shared', 'Transaction', -1;
         IF @lock_result < 0

@@ -2,9 +2,9 @@
 DROP TABLE IF EXISTS temp._purge_candidates;
 DROP TABLE IF EXISTS temp._purge_jobs;
 
--- A batch of this namespace's expired jobs from ix_jobs_state_retention, in its order after the cursor. A full batch
--- answers its last candidate, so the next call reads on past it; a shorter one reached the end of the expired range and
--- answers no cursor.
+-- A batch of this namespace's expired jobs from ix_jobs_state_retention, in its order after the cursor. A full
+-- batch answers its last candidate, so the next call reads on past it; a shorter one reached the end of the
+-- expired range and answers no cursor.
 CREATE TEMP TABLE _purge_candidates AS
 SELECT r.job_id, r.retention_until_utc
 FROM {{schema}}.jobs_state r
@@ -27,12 +27,11 @@ WHERE
     r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
     AND r.retention_until_utc IS NOT NULL
     AND r.retention_until_utc < @p_cutoff_utc
-    -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still exist would
-    -- orphan their lineage. Only leaves delete in this pass; a fully-expired subtree drains bottom-up
-    -- across successive batches.
+    -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still exist would orphan their
+    -- lineage. Only leaves delete; a fully-expired subtree drains bottom-up across successive batches.
     AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs c WHERE c.parent_job_id = r.job_id)
-    -- A stopped recurring job stays while its definition is live: the next deploy would register its
-    -- declaration as a new job and undo the cancel or failure. Retiring the definition lets it drain.
+    -- A stopped recurring job stays while its definition is live: the next deploy would register its declaration as
+    -- a new job and undo the cancel or failure. Retiring the definition lets it drain.
     AND NOT EXISTS (
         SELECT 1 FROM {{schema}}.schedules s
         JOIN {{schema}}.definitions d ON d.definition_id = j.definition_id
@@ -49,8 +48,8 @@ WHERE
         )
     );
 
--- A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root included,
--- even across a missing middle row) have finished and are due.
+-- A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root
+-- included, even across a missing middle row) have finished and are due.
 WITH RECURSIVE ancestors (candidate_job_id, ancestor_job_id, parent_job_id, job_kind_code, is_direct) AS (
     SELECT p.job_id, a.job_id, a.parent_job_id, a.job_kind_code, 1
     FROM temp._purge_jobs p
@@ -98,7 +97,7 @@ WHERE
 
 DELETE FROM {{schema}}.tags WHERE entity_code = 4 /* EntityKind.Job */ AND entity_id IN (SELECT p.job_id FROM temp._purge_jobs p);
 
--- The job's settled alerts go with it, so no alert outlives its job.
+-- The jobs' settled alerts go with them, so no alert outlives its job.
 DELETE FROM {{schema}}.alerts WHERE job_id IN (SELECT p.job_id FROM temp._purge_jobs p);
 DELETE FROM {{schema}}.checkpoints WHERE job_id IN (SELECT p.job_id FROM temp._purge_jobs p);
 DELETE FROM {{schema}}.steps WHERE job_id IN (SELECT p.job_id FROM temp._purge_jobs p);

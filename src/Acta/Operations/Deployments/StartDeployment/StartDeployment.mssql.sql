@@ -22,7 +22,7 @@ BEGIN
     SET @name = (SELECT MIN(d.namespace_name) FROM @names d WHERE d.namespace_name > @name);
 END
 
--- Inserted only when the name is absent, so a deploy of an existing namespace takes no identity value.
+-- A name is inserted only when it is absent, so a deploy of an existing namespace takes no id.
 INSERT INTO {{schema}}.namespaces
 (namespace_name, namespace_status_code, created_at_utc, modified_at_utc, version)
 SELECT d.namespace_name, @p_namespace_status_code, @now, @now, 0

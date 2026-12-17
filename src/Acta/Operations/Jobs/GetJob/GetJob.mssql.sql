@@ -46,9 +46,10 @@ LEFT JOIN {{schema}}.jobs lroot ON lroot.job_id = j.lineage_root_job_id
 LEFT JOIN {{schema}}.tenants t ON t.tenant_id = j.tenant_id
 LEFT JOIN {{schema}}.workers lw ON lw.worker_id = r.leased_by_worker_id
 LEFT JOIN {{schema}}.lanes lane WITH (NOLOCK) ON lane.lane_id = r.lane_id
--- A Blocked job waits behind its lane's running member, else behind its first older unfinished member by
--- position. The head is applied as a value and then joined, so every read seeks: a join on the expression
--- itself scans jobs (docs/sql-internals.md for the lane hint).
+/* A Blocked job waits behind its lane's running member, else behind its first older unfinished member by
+   position. */
+/* The head is applied as a value and then joined, so every read seeks: a join on the expression itself scans
+   jobs (docs/sql-internals.md for the lane hint). */
 OUTER APPLY (
     SELECT COALESCE(
         (

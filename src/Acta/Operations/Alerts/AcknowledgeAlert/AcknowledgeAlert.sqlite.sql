@@ -1,5 +1,6 @@
 DROP TABLE IF EXISTS temp._acknowledge_alert;
 
+-- A second acknowledge keeps the first instant and audits nothing.
 CREATE TEMP TABLE _acknowledge_alert AS
 SELECT
     a.alert_id,

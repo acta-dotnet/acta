@@ -18,9 +18,11 @@ BEGIN TRY
     -- Every read of a permanent table seeks its own keys, slots through ux_jobs_slot, so a registration never touches
     -- another namespace's rows (docs/sql-internals.md, "Locking reads seek").
 
-    -- The existing slots' state rows and then their jobs rows, in id order, before any statement below writes either
-    -- (docs/sql-internals.md, "Job lock order"): a deploy never holds a slot's jobs row while it waits for a state row,
-    -- and never a state row it wrote while it waits for a jobs row that an enqueue of a child holds.
+    /* The existing slots' state rows, in id order, before any statement below writes their jobs rows
+       (docs/sql-internals.md, "Job lock order"): a deploy never holds a slot's jobs row while it waits for a state
+       row. */
+    /* Their jobs rows are locked next, so it never holds a state row it wrote while it waits for a jobs row that an
+       enqueue of a child holds. */
     DECLARE @slot_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
     DECLARE @slots_locked INT;
     INSERT INTO @slot_locks (job_id)
@@ -35,8 +37,9 @@ BEGIN TRY
     INNER JOIN {{schema}}.jobs AS sj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON sj.job_id = r.job_id
     OPTION (FORCE ORDER, LOOP JOIN);
 
-    -- The permanent jobs whose input this deploy changes, read before the update below overwrites it. An input write
-    -- moves the job's version, as an input update does, so one checked against the version it read never lands unseen.
+    -- The permanent jobs whose input this deploy changes, read before the write below overwrites it. An input write
+    -- moves the job's version, as an input update does, so one checked against the version it read never lands
+    -- unseen.
     DECLARE @input_changed TABLE (job_id BIGINT PRIMARY KEY);
     INSERT INTO @input_changed (job_id)
     SELECT j.job_id
@@ -74,9 +77,10 @@ BEGIN TRY
     FROM {{schema}}.jobs_state AS r WITH (FORCESEEK)
     INNER JOIN @input_changed AS c ON c.job_id = r.job_id;
 
-    -- The slot's event recording is the definition row's effective recording, read under the lock, so an override
-    -- committed after this worker read its catalog stands.
-    -- It is written after the slot's state row (docs/sql-internals.md, "Job lock order").
+    /* The slot's event recording is the definition row's effective recording, so an override committed after this
+       worker read its catalog stands. */
+    /* It is read under the schedule lock. */
+    /* It is written after the slot's state row (docs/sql-internals.md, "Job lock order"). */
     UPDATE j
     SET
         input_format_id = d.input_format_id,
@@ -158,10 +162,12 @@ BEGIN TRY
             j.definition_id = d.definition_id
             AND j.job_kind_code = 20 /* JobKind.Permanent */;
 
-    -- The schedule writes seek by key (docs/sql-internals.md, "Locking reads seek").
-    /* A schedule whose timing changed, or that a deploy brings back from orphaning, is retimed: undecided occurrences of
-       the old stream are discarded and the plan's cursor is the first of the new. Written at every recording level, before
-       the declaration, which overwrites the fingerprint and status it is decided by. A schedule name is dotted kebab ASCII. */
+    /* A schedule whose timing changed, or that a deploy brings back from orphaning, is retimed: undecided
+       occurrences of the old stream are discarded and the plan's cursor is the first of the new. */
+    /* Written at every recording level, and before the declaration, which overwrites the fingerprint and status the
+       retime is decided by. */
+    /* A schedule name is dotted kebab ASCII. The schedule writes seek by key (docs/sql-internals.md, "Locking reads
+       seek"). */
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,
         entity_code, entity_id,

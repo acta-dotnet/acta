@@ -2,7 +2,7 @@ DROP TABLE IF EXISTS temp._update_definition_overrides;
 
 CREATE TEMP TABLE _update_definition_overrides AS
 SELECT jd.definition_id, jd.namespace_id, jd.version, LOWER(COALESCE(jd.rate_name, jd.definition_name)) AS meter,
-    -- On its meter when it has a rate, declared or overridden, before this update or after it.
+    -- The definition is on its meter when it has a rate, declared or overridden, before this update or after it.
     (jd.rate_limit IS NOT NULL OR jd.rate_limit_override IS NOT NULL OR @p_rate_limit_override IS NOT NULL) AS metered
 FROM {{schema}}.definitions jd
 WHERE jd.definition_id = @p_definition_id;
@@ -49,14 +49,15 @@ SET
     runbook_url_override = @p_runbook_url_override,
     display_name_override = @p_display_name_override,
     description_override = @p_description_override,
-    -- Past the namespace's newest stamp (docs/sql-internals.md, "Schedule lock").
+    -- The definitions stamp, past the namespace's newest (docs/sql-internals.md, "Schedule lock").
     modified_at_utc = MAX({{now}}, COALESCE((SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = (SELECT x.namespace_id FROM {{schema}}.definitions x WHERE x.definition_id = @p_definition_id)), 0) + 1),
     version = version + 1
 WHERE definition_id = @p_definition_id AND version = @p_version;
 
--- A definition on a meter carries every sibling that already has a rate (declared or overridden) on the same key
--- with it, so the meter never carries two rates; one with no rate only shares the key's name and carries none.
--- This batch has no early return, so the version is re-checked against the pre-write snapshot.
+/* A definition on a meter carries every sibling that already has a rate (declared or overridden) on the same
+   effective key with it, so the meter never carries two rates and the last write wins for every participant. One
+   with no rate only shares the key's name, and its update leaves the meter's override alone. */
+/* This batch has no early return, so the version is re-checked against the pre-write snapshot. */
 UPDATE {{schema}}.definitions
 SET
     rate_limit_override = @p_rate_limit_override,
@@ -70,8 +71,8 @@ WHERE
         SELECT s.meter FROM temp._update_definition_overrides s WHERE s.version = @p_version AND s.metered
     );
 
--- The slot's priority follows between firings: an Idle slot takes the new effective priority here, and one an attempt
--- or an operator holds keeps its own until a deploy finds it Idle.
+-- The slot's priority follows between firings: an Idle slot takes the new effective priority here, and one an
+-- attempt or an operator holds keeps its own until a deploy finds it Idle.
 UPDATE {{schema}}.jobs_state
 SET
     job_priority_code = (

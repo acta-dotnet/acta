@@ -40,9 +40,11 @@ BEGIN
                 schedule_id INT NULL
             );
 
-        /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap and repairs at
-           most 100 stranded ones in visiting order (docs/sql-internals.md, "Lane lock order").
-           Each head is sought through ix_jobs_state_lane, named because a small jobs_state table tempts a scan. */
+        /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
+           repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
+           Blocked. Every lane is visited eventually. */
+        /* SQL Server seeks each head through ix_jobs_state_lane, named because a small jobs_state table tempts a scan
+           (docs/sql-internals.md, "Lane lock order"). */
         DECLARE @window TABLE (ord INT IDENTITY (1, 1) PRIMARY KEY, lane_id BIGINT NOT NULL);
         DECLARE @stranded TABLE (lane_id BIGINT NOT NULL PRIMARY KEY);
         DECLARE @repaired TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
@@ -96,16 +98,18 @@ BEGIN
                 ORDER BY w.ord;
             END;
 
-        -- At most @p_batch_size stuck rows a call, in the index's order after the cursor (ReclaimStuckJobsCommand.BatchSize).
-        /* Stuck candidates are read through the filtered ix_jobs_state_worker_inflight without holding locks,
-           and only those rows are locked below, by primary key: the index is shared by every namespace, so
-           holding its keys would make another namespace's sweep skip its own rows under READPAST. */
+        /* At most one batch of stuck rows a call, in the in-flight index's order after the cursor
+           (ReclaimStuckJobsCommand.BatchSize). */
+        /* They are read through the filtered ix_jobs_state_worker_inflight without holding locks, and only those rows
+           are locked below, by primary key: the index is shared by every namespace, so holding its keys would make
+           another namespace's sweep skip its own rows under READPAST. */
         DECLARE @stuck TABLE (job_id BIGINT NOT NULL PRIMARY KEY, lane_id BIGINT NULL, worker_id INT NOT NULL);
         INSERT INTO @stuck (job_id, lane_id, worker_id)
         SELECT TOP (@p_batch_size) r.job_id, r.lane_id, r.leased_by_worker_id
         FROM {{schema}}.jobs_state r WITH (READPAST, FORCESEEK (ix_jobs_state_worker_inflight (leased_by_worker_id)))
         WHERE
             r.job_status_code = 50 /* JobStatus.Executing */
+            -- ix_jobs_state_worker_inflight's filter restated: a partial index serves only a query that states it.
             AND r.leased_by_worker_id IS NOT NULL
             AND r.lease_expires_at_utc < @now
             AND r.namespace_id = @p_namespace_id
@@ -114,8 +118,10 @@ BEGIN
             AND (r.leased_by_worker_id > @p_after_worker_id OR r.job_id > @p_after_job_id)
         ORDER BY r.leased_by_worker_id, r.job_id;
 
-        /* Lanes are locked one UPDLOCK seek at a time in id order, skipping a lane another transaction holds,
-           whose stuck rows and repair wait for a later pass. */
+        /* Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
+           (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows
+           and repair wait for a later pass. */
+        /* SQL Server locks them one UPDLOCK seek at a time. */
         DECLARE @candidates TABLE (lane_id BIGINT NOT NULL PRIMARY KEY);
         INSERT INTO @candidates (lane_id)
         SELECT k.lane_id
@@ -149,8 +155,9 @@ BEGIN
                 SET @lane_cursor = @lane_next;
             END;
 
-        /* Each worker a stuck row names is stamped at the instant of the Orphaned event below, so the purge keeps it
-           while that event lasts. Workers lock before any jobs_state row, the order the heartbeat takes them. */
+        /* Each worker a stuck row names is stamped as its Orphaned event is written, so the purge keeps it while that
+           event lasts. */
+        /* The stamp is that event's instant. Workers lock before any jobs_state row, the order the heartbeat takes them. */
         UPDATE w
         SET
             modified_at_utc = @now,
@@ -164,8 +171,8 @@ BEGIN
                 OR k.lane_id IN (SELECT e.lane_id FROM @lanes e)
         ) s ON s.worker_id = w.worker_id;
 
-        /* The walk read without locks, so each stranded lane's head is re-read under its lock and promoted
-           only while it is still Blocked and no member runs. */
+        -- The walk read without locks, so each stranded lane is re-read under its lock and repaired only when its first
+        -- unfinished member by position is still Blocked and no member runs.
         UPDATE r
         SET
             job_status_code = 10 /* JobStatus.Ready */,
@@ -237,13 +244,14 @@ BEGIN
         WITH stuck AS (
             SELECT
                 r.job_id,
-                -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts there.
+                -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts
+                -- there.
                 CASE WHEN r.failure_count >= 32767 THEN 32767 ELSE r.failure_count + 1 END AS new_failure_count,
                 jd.max_attempts_effective AS max_attempts,
                 jd.retention_seconds_effective AS retention_seconds,
-                /* The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc, so
-                   the equality names the wait this attempt woke for, and an unbounded wait (NULL due) matches
-                   nothing. Expired by this attempt: a later one replays past it and is charged. */
+                -- The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc, so the equality names
+                -- the wait this attempt woke for, and an unbounded wait (NULL due) matches nothing. Expired by this attempt: a
+                -- later one replays past it and is charged.
                 CASE WHEN EXISTS (
                     SELECT 1
                     FROM {{schema}}.checkpoints c WITH (FORCESEEK)
@@ -268,9 +276,9 @@ BEGIN
                 AND (r.lane_id IS NULL OR r.lane_id IN (SELECT e.lane_id FROM @lanes e))
         )
 
-        /* Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no
-           cost, so the job goes back to Suspended on the same past deadline, unclaimed and uncharged,
-           and the replay lands whatever outcome the waiting overload chooses. */
+        -- Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no cost, so the job
+        -- goes back to Suspended on the same past deadline, unclaimed and uncharged, and the replay lands whatever
+        -- outcome the waiting overload chooses.
         UPDATE r
         SET
             job_status_code = CASE
@@ -312,15 +320,15 @@ BEGIN
                 definition_id, tenant_id, worker_id, to_status_code, event_recording_code, parent_job_id,
                 job_ref, schedule_id
             )
-        -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state;
-        -- see docs/sql-internals.md.
+        -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state; see
+        -- docs/sql-internals.md.
         FROM {{schema}}.jobs_state r WITH (FORCESEEK)
         INNER JOIN stuck s ON s.job_id = r.job_id
         INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = r.job_id;
 
-        /* An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
-           wait. Every recording level records it in this transaction, so the projector meets every lease-loss
-           transition it alerts on. */
+        -- An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
+        -- wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
+        -- it alerts on.
         INSERT INTO {{schema}}.events (
             event_code,
             created_at_utc,
@@ -347,8 +355,8 @@ BEGIN
             lineage_root_job_id,
             worker_id,
             execution_number,
-            /* Suspended is reachable only through the resolved-wait arm above, so the landed status is
-               what tells the two messages apart. */
+            -- Suspended is reachable only through the resolved-wait arm above, so the landed status is what tells the two
+            -- messages apart.
             CASE WHEN to_status_code = 20 /* JobStatus.Suspended */
                 THEN N'Worker lease expired while an expired wait was resolving; re-armed on the same deadline with no attempt charged.'
                 ELSE N'Worker lease expired; reclaimed by crash recovery.'
@@ -402,8 +410,9 @@ BEGIN
         INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
         WHERE r.to_status_code = 40 /* JobStatus.Idle */;
 
-        /* A lost attempt that spent the budget is a firing that failed for good: pause only the owning schedule for a
-           per-occurrence root, and the slot's schedules for a permanent slot. */
+        -- A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
+        -- applies as it does on a completion, pausing only the owning schedule for a per-occurrence root and the slot's
+        -- schedules for a permanent slot.
         INSERT INTO @policy_schedules (schedule_id, job_id)
         SELECT js.schedule_id, r.job_id
         FROM @reclaimed r
@@ -432,7 +441,8 @@ BEGIN
         INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = f.schedule_id
         WHERE f.rn = 1;
 
-        -- Lock every affected schedules_state row in id order before any schedule write (docs/sql-internals.md, "Schedule lock").
+        -- Lock every affected schedules_state row in id order before any write to one (docs/sql-internals.md, "Schedule
+        -- lock").
         INSERT INTO @schedule_locks (schedule_id)
         SELECT w.schedule_id FROM @wake_schedules w
         UNION
@@ -515,8 +525,9 @@ BEGIN
                 INNER JOIN @reclaimed r ON r.job_id = p.job_id;
             END
 
-        /* A head reclaimed to Failed hands its lane on; a head re-armed Ready keeps it. Promotion runs
-           under the lane locks and re-reads each head rather than trusting the walk. */
+        /* A head reclaimed to Failed hands its lane to the first unfinished member by position when that member is
+           Blocked and no member runs; a head re-armed Ready keeps its lane. */
+        /* Promotion runs under the lane locks and re-reads each head rather than trusting the walk. */
         UPDATE r
         SET
             job_status_code = 10 /* JobStatus.Ready */,

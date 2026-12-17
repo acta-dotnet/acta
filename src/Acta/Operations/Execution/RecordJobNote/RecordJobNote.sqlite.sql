@@ -1,5 +1,5 @@
--- Appends one application-authored job.note-recorded event, written by ctx.NoteAsync, only while the attempt holds the
--- job's row (docs/sql-internals.md, "Execution fence").
+-- Appends one application-authored job.note-recorded event, written by ctx.NoteAsync, only while the attempt
+-- holds the job's row (docs/sql-internals.md, "Execution fence").
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,

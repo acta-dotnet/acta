@@ -36,9 +36,9 @@ DECLARE
     v_locked_count BIGINT;
 BEGIN
 
-    -- A child's latch is raised under the child's row and its parent's, in job id order as a landing child takes them
-    -- (docs/sql-internals.md, "Locks on several rows"): a restart of the child waits for this raise and takes its outcome
-    -- back, or commits first and is read in the next statement. A purged child has no row.
+    -- PostgreSQL raises a child's latch under the child's row and its parent's, in job id order as a landing child
+    -- takes them (docs/sql-internals.md, "Locks on several rows"): a restart of the child waits for this raise and
+    -- takes its outcome back, or commits first and is read in the next statement. A purged child has no row.
     IF p_child_job_ref IS NOT NULL THEN
         SELECT count(*) INTO v_locked_count
         FROM unnest(ARRAY(
@@ -63,7 +63,8 @@ BEGIN
         WHERE cj.job_ref = p_child_job_ref;
     END IF;
 
-    -- The job's row comes before its checkpoint in every path (docs/sql-internals.md, "Step, checkpoint and rate locks").
+    -- The job's row comes before its checkpoint's in every path, a restart and the retention purge included
+    -- (docs/sql-internals.md, "Step, checkpoint and rate locks").
     SELECT
         r.job_status_code,
         j.namespace_id,
@@ -83,8 +84,8 @@ BEGIN
         RETURN;
     END IF;
 
-    -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it comes.
-    -- It still takes a child's latch, which a restart of it reads, and is not woken.
+    -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it
+    -- comes. It still takes a child's latch, which a restart of it reads, and is not woken.
     IF
         v_from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         AND p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
@@ -118,15 +119,16 @@ BEGIN
     FOR UPDATE;
 
     -- A child latch for an outcome the child no longer holds writes nothing: the child was restarted since, and its
-    -- next landing raises the latch itself. A purged child read no status, and its latch is raised.
+    -- next landing raises the latch itself. A purged child has no row, and its latch is raised.
     IF v_child_status <> p_child_status THEN
         RETURN QUERY SELECT 3 /* ControlAction.Rejected */::SMALLINT, v_from_status;
         RETURN;
     END IF;
 
-    -- First raise wins: a signal never changes once raised, so a repeat writes nothing. The same value again is already
-    -- in state; another value, or a raise past the wait's deadline, settled Expired or still Pending, is rejected: the
-    -- deadline is the cutoff, not the job's next entry. A child's latch is exempt, since a restarted child lands again.
+    /* First raise wins: a signal never changes once raised, so a repeat writes nothing. The same value again is
+       already in state; another value, or a raise past the wait's deadline, settled Expired or still Pending, is
+       rejected: the deadline is the cutoff, not the job's next entry. */
+    /* A child's latch is exempt, since a restarted child lands again. */
     IF
         p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
         AND (
@@ -144,13 +146,14 @@ BEGIN
         RETURN;
     END IF;
 
-    /* No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no value
-       and releases no job. The landing still happened, so it is still recorded: the event below carries
-       a message saying why it changed nothing, and the verb reports the job's unchanged status. */
-    -- COALESCE, not a bare comparison: a first raise has no checkpoint at all, and NULL = 30 is unknown, which
-    -- would skip the upsert below rather than take it.
+    /* No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no value and
+       releases no job. The landing still happened, so it is still recorded: the event below carries a message saying
+       why it changed nothing, and the verb reports the job's unchanged status. */
+    /* COALESCE, not a bare comparison: a first raise has no checkpoint at all, and NULL = 150 is unknown, which
+       would skip the upsert below rather than take it. */
     v_expired := COALESCE(v_existing = 150 /* CheckpointStatus.Expired */, FALSE);
-    -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
+    -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by
+    -- its ref.
     v_child_ref := 'job_' || replace(p_child_job_ref::text, '-', '');
     v_landing := COALESCE(
         p_event_message,

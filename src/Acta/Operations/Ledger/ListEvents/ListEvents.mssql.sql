@@ -1,6 +1,8 @@
--- The job filter has an arm for the job alone and one for the job with its direct children. The bound flag leaves one
--- of them under OPTION (RECOMPILE), so one job's timeline keeps its seek in time order.
--- A tenant event's subject is its tenant, so the tenant join and filters read the subject when the dimension is NULL.
+/* The job filter has an arm for the job alone and one for the job with its direct children. The bound flag
+   leaves one of them when the statement is planned, so one job's timeline keeps its seek in time order. */
+/* OPTION (RECOMPILE) plans every call. */
+/* A tenant event's subject is its tenant, so the tenant join and filters read the subject when the dimension is
+   NULL. */
 SELECT TOP (@p_take)
     e.event_id,
     e.event_code,

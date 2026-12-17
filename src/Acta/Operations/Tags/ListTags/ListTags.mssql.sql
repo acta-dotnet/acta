@@ -1,5 +1,6 @@
--- One keyset page of the target's tags by name. The name is ordered and compared under a binary collation, so the pages
--- run in ordinal order whatever the database's collation; the key still seeks the target, whose few tags sort after.
+/* One keyset page of the target's tags by name, in ordinal order. */
+/* The name is ordered and compared under a binary collation, so the pages run in ordinal order whatever the
+   database's collation; the key still seeks the target, whose few tags sort after. */
 WITH target (entity_id) AS (
     SELECT CONVERT(BIGINT, t.tenant_id)
     FROM {{schema}}.tenants t

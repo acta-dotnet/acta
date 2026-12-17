@@ -6,8 +6,9 @@ BEGIN TRY
     IF @entry_trancount = 0
         BEGIN TRANSACTION;
 
-    -- A raise's lock order: the signal's checkpoint lock, then the job's row (docs/sql-internals.md, "Step, checkpoint
-    -- and rate locks"), so a clear and a raise of one signal queue instead of deadlocking.
+    /* A raise's lock order (docs/sql-internals.md, "Step, checkpoint and rate locks"), so a clear and a raise of one
+       signal queue instead of deadlocking. */
+    /* The signal's checkpoint lock, then the job's row. */
     DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'{{schema}}.checkpoint:', @p_job_id, N':20:', @p_checkpoint_name);
     DECLARE @checkpoint_lock_result INT;
     -- Positional: resource, mode, owner, timeout (-1 waits like any lock).

@@ -37,9 +37,10 @@ BEGIN
     SELECT count(locked_rows.locked) INTO v_locked_count
     FROM (SELECT pg_advisory_xact_lock_shared(p_schedule_lock_key, p_namespace_id) AS locked) locked_rows;
 
-    -- A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head
-    -- through ix_jobs_state_lane, and repairs at most 100 stranded ones in visiting order; a stranded lane's
-    -- first unfinished member by position is Blocked. Every lane is visited eventually.
+    /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
+       repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
+       Blocked. Every lane is visited eventually. */
+    /* PostgreSQL seeks each head through ix_jobs_state_lane. */
     SELECT min(l.lane_id), max(l.lane_id) INTO v_min_lane, v_max_lane FROM {{schema}}.lanes l;
     IF v_max_lane IS NOT NULL THEN
         v_start_lane := v_min_lane + floor(random() * (v_max_lane - v_min_lane + 1)::FLOAT8)::BIGINT;
@@ -91,8 +92,9 @@ BEGIN
         );
     END IF;
 
-    -- At most p_batch_size stuck rows a call, in the in-flight index's order after the cursor
-    -- (ReclaimStuckJobsCommand.BatchSize). They are read here without locks and judged again under their locks below.
+    /* At most one batch of stuck rows a call, in the in-flight index's order after the cursor
+       (ReclaimStuckJobsCommand.BatchSize). */
+    /* They are read here without locks and judged again under their locks below. */
     SELECT
         COALESCE(array_agg(k.job_id ORDER BY k.worker_id, k.job_id), ARRAY[]::BIGINT []) AS batch_job_ids,
         max(k.worker_id) AS last_worker_id
@@ -111,9 +113,10 @@ BEGIN
         LIMIT p_batch_size
     ) k;
 
-    -- Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
-    -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows and
-    -- repair wait for a later pass. On CockroachDB each lane is written back as it is locked ("A read after a lock").
+    /* Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
+       (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows
+       and repair wait for a later pass. */
+    /* On CockroachDB each lane is written back as it is locked ("A read after a lock"). */
     v_candidates := v_stranded || array_remove(ARRAY(
         SELECT r.lane_id
         FROM {{schema}}.jobs_state r
@@ -148,8 +151,10 @@ BEGIN
     END IF;
     v_stranded := ARRAY(SELECT s.lane_id FROM unnest(v_stranded) AS s (lane_id) WHERE s.lane_id = ANY (v_lanes));
 
-    -- Each worker a stuck row names is stamped at the instant of the Orphaned event below, so the purge keeps it while
-    -- that event lasts. Workers lock in id order before any jobs_state row, the order the heartbeat takes them.
+    /* Each worker a stuck row names is stamped as its Orphaned event is written, so the purge keeps it while that
+       event lasts. */
+    /* The stamp is that event's instant. Workers lock in id order before any jobs_state row, the order the heartbeat
+       takes them. */
     UPDATE {{schema}}.workers w
     SET
         modified_at_utc = now(),
@@ -175,8 +180,8 @@ BEGIN
     ) k
     WHERE w.worker_id = k.worker_id;
 
-    -- The walk read without locks, so each stranded lane is re-read under its lock and repaired only
-    -- when its first unfinished member by position is still Blocked and no member runs.
+    -- The walk read without locks, so each stranded lane is re-read under its lock and repaired only when its first
+    -- unfinished member by position is still Blocked and no member runs.
     FOR v_i IN 1 .. cardinality(v_stranded)
     LOOP
         v_lane_id := v_stranded[v_i];
@@ -266,13 +271,14 @@ BEGIN
             j.tenant_id,
             j.event_recording_code,
             r.leased_by_worker_id AS worker_id,
-            -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts there.
+            -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts
+            -- there.
             CASE WHEN r.failure_count >= 32767 THEN 32767 ELSE r.failure_count + 1 END AS new_failure_count,
             jd.max_attempts_effective AS max_attempts,
             jd.retention_seconds_effective AS retention_seconds,
-            /* The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc,
-               so the equality names the wait this attempt woke for, and an unbounded wait (NULL due)
-               matches nothing. Expired by this attempt: a later one replays past it and is charged. */
+            -- The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc, so the equality names
+            -- the wait this attempt woke for, and an unbounded wait (NULL due) matches nothing. Expired by this attempt: a
+            -- later one replays past it and is charged.
             EXISTS (
                 SELECT 1
                 FROM {{schema}}.checkpoints c
@@ -298,9 +304,9 @@ BEGIN
         FOR UPDATE OF r SKIP LOCKED
     ),
     reclaimed AS (
-        /* Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no
-           cost, so the job goes back to Suspended on the same past deadline, unclaimed and uncharged,
-           and the replay lands whatever outcome the waiting overload chooses. */
+        -- Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no cost, so the job
+        -- goes back to Suspended on the same past deadline, unclaimed and uncharged, and the replay lands whatever
+        -- outcome the waiting overload chooses.
         UPDATE {{schema}}.jobs_state r
         SET
             job_status_code = CASE
@@ -330,9 +336,9 @@ BEGIN
             j.definition_id, j.tenant_id, s.worker_id, r.job_status_code AS new_status, s.event_recording_code,
             j.parent_job_id, j.job_ref, j.schedule_id, s.pause_on_fail
     ),
-    /* An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
-       wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
-       it alerts on. */
+    -- An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
+    -- wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
+    -- it alerts on.
     event_insert AS (
         INSERT INTO {{schema}}.events (
             event_code,
@@ -359,8 +365,8 @@ BEGIN
             r.lineage_root_job_id,
             r.worker_id,
             r.execution_number,
-            /* Suspended is reachable only through the resolved-wait arm above, so the landed status is
-               what tells the two messages apart. */
+            -- Suspended is reachable only through the resolved-wait arm above, so the landed status is what tells the two
+            -- messages apart.
             CASE WHEN r.new_status = 20 /* JobStatus.Suspended */
                 THEN 'Worker lease expired while an expired wait was resolving; re-armed on the same deadline with no attempt charged.'
                 ELSE 'Worker lease expired; reclaimed by crash recovery.' END,
@@ -377,8 +383,8 @@ BEGIN
         FROM reclaimed r
         RETURNING 1
     ),
-    -- A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on the
-    -- slot, or a charged root's, which releases its schedule's capacity.
+    -- A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on
+    -- the slot, or a charged root's, which releases its schedule's capacity.
     settled AS (
         UPDATE {{schema}}.checkpoints cp
         SET
@@ -415,7 +421,8 @@ BEGIN
     FROM reclaimed r;
 
     IF cardinality(v_idle_slots) > 0 OR cardinality(v_settled_schedules) > 0 OR cardinality(v_pause_jobs) > 0 THEN
-        -- Lock every affected schedules_state row in id order before pausing schedules (docs/sql-internals.md, "Schedule lock").
+        -- Lock every affected schedules_state row in id order before any write to one (docs/sql-internals.md, "Schedule
+        -- lock").
         v_locked_schedules := ARRAY(
             SELECT st.schedule_id
             FROM unnest(ARRAY(
@@ -474,9 +481,9 @@ BEGIN
                 js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
                 f.lineage_root_job_id, f.execution_number
         ),
-        -- One write per schedule state, since a row updated twice in one statement keeps only one of the updates: the wake
-        -- of a slot's parked members or of a schedule waiting for a root's capacity, the capacity each envelope settled
-        -- above releases, and the policy's park, which wins over a wake.
+        -- One write per schedule state, since a row updated twice in one statement keeps only one of the updates: the
+        -- wake of a slot's parked members or of a schedule waiting for a root's capacity, the capacity each envelope
+        -- settled above releases, and the policy's park, which wins over a wake.
         state_written AS (
             UPDATE {{schema}}.schedules_state st
             SET
@@ -547,8 +554,9 @@ BEGIN
         WHERE r.job_id = ANY (v_reclaimed_jobs);
     END IF;
 
-    -- A head reclaimed to Failed hands its lane on; a head re-armed Ready keeps it. Promotion runs under
-    -- the lane lock and re-reads rather than trusting an update that matched nothing.
+    /* A head reclaimed to Failed hands its lane to the first unfinished member by position when that member is
+       Blocked and no member runs; a head re-armed Ready keeps its lane. */
+    /* Promotion runs under the lane lock and re-reads rather than trusting an update that matched nothing. */
     FOR v_i IN 1 .. cardinality(v_lanes)
     LOOP
         v_lane_id := v_lanes[v_i];

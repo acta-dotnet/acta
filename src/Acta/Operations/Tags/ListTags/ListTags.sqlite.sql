@@ -1,4 +1,5 @@
--- One keyset page of the target's tags by name. SQLite compares text bytewise, so the name orders ordinally as it stands.
+/* One keyset page of the target's tags by name, in ordinal order. */
+/* SQLite compares text bytewise, so the name orders ordinally as it stands. */
 WITH target (entity_id) AS (
     SELECT t.tenant_id
     FROM {{schema}}.tenants t

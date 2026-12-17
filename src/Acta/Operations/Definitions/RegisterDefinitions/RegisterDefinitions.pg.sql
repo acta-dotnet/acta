@@ -136,7 +136,8 @@ upserted AS (
         definition_hash = EXCLUDED.definition_hash,
         manifest = EXCLUDED.manifest,
         input_template_json = EXCLUDED.input_template_json,
-        -- Taken after the deploy's lock (docs/sql-internals.md, "Schedule lock").
+        -- The definitions stamp, taken under the schedule lock and past the namespace's newest (docs/sql-internals.md,
+        -- "Schedule lock").
         modified_at_utc = GREATEST(statement_timestamp(), (SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = @p_namespace_id) + interval '1 microsecond'),
         version = {{schema}}.definitions.version + 1
     -- An unchanged Active row is left as it is: version and modified_at_utc stay, so no operator CAS fails and no

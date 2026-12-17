@@ -1,15 +1,19 @@
-/* Arbiter for one durable wait, ordered so the final SELECT reads a settled row: flip an overdue
-   Pending to Expired first, then arm. */
-/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an instant: a
-   group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without one; a stored due
-   is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
-/* Nothing here reads a captured pre-state, so a first arrival that loses the insert needs no re-read
-   the way pg's routine does: the arming update below applies to whatever row now stands, and the
-   final SELECT reports it settled. */
-/* A wait this call armed with a length suspends once: the length is positive and the flip runs before
-   the arm. A checkpoint this call arms at or past an instant is armed Expired, so a child landing after it
-   cannot revive the wait, and the wait times out now. Pg and mssql state the same rules. */
--- The wait changes the checkpoint only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence").
+/* Arbiter for one durable wait: Set wins even past the due, an overdue Pending flips to Expired, Expired replays
+   TimedOut forever. */
+/* SQLite orders its statements so the final SELECT reads a settled row: an overdue Pending flips to Expired
+   first, then the wait arms. */
+/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an
+   instant: a group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without
+   one; a stored due is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
+/* Two first arrivals of one wait resolve against one row. */
+/* SQLite resolves nothing from a captured pre-state, so a first arrival that loses the insert needs no re-read:
+   the arming update below applies to whatever row now stands, and the final SELECT reports it settled. */
+/* A checkpoint this call arms at or past its due is armed Expired, so a child landing after it cannot revive the
+   wait, and the wait times out now. Only an instant can be due already: a length is positive, so a wait armed
+   with one suspends once before it can expire. */
+/* On SQLite the flip runs before the arm, which is what suspends such a wait once. */
+/* The wait changes the checkpoint only while this attempt holds the job's row (docs/sql-internals.md, "Execution
+   fence"). */
 SELECT ACTA_ERROR('ACTA:EXECUTION_FENCED:wait_job_signal: the job is no longer executing this attempt.')
 WHERE NOT EXISTS (
     SELECT 1
@@ -21,7 +25,7 @@ WHERE NOT EXISTS (
         AND r.leased_by_worker_id = @p_leased_by_worker_id
 );
 
--- The state before this call changes anything, so an expiry it makes is told from one it replays.
+-- SQLite keeps the state before this call changes anything, so an expiry it makes is told from one it replays.
 DROP TABLE IF EXISTS temp._wait_before;
 CREATE TEMP TABLE _wait_before AS
 SELECT c.checkpoint_status_code AS status
@@ -96,7 +100,8 @@ SELECT
     END || ' expired.',
     1 /* JobPayloadFormat.Json */,
     CAST(
-        -- A patch drops a null member, so only a child wait whose child is still stored carries its ref.
+        /* Only a child wait whose child is still stored carries its ref. */
+        /* SQLite's json_patch drops a null member. */
         json_patch(
             '{}',
             json_object(
@@ -113,7 +118,8 @@ LEFT JOIN {{schema}}.jobs ch
     ON
         @p_checkpoint_kind_code = 50 /* CheckpointKind.Child */
         AND ch.parent_job_id = j.job_id
-        -- A seek on the child's ref, the latch name's tail in the dashed form job_ref stores, so no sibling row is read.
+        /* A seek on the child's ref, the latch name's tail, so no sibling row is read. */
+        /* SQLite stores job_ref in the dashed form, so the tail is cut into it. */
         AND ch.job_ref = substr(@p_checkpoint_name, 11, 8) || '-' || substr(@p_checkpoint_name, 19, 4) || '-'
         || substr(@p_checkpoint_name, 23, 4) || '-' || substr(@p_checkpoint_name, 27, 4) || '-' || substr(@p_checkpoint_name, 31)
 WHERE

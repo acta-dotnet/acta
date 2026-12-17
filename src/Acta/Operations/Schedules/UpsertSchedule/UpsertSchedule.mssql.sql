@@ -1,7 +1,8 @@
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
--- Runs in the caller's transaction (GetScheduleUpsertTarget already holds the namespace schedule lock exclusive).
+/* Runs in the caller's transaction. */
+/* GetScheduleUpsertTarget already holds the namespace's schedule lock exclusive. */
 DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
 DECLARE @tenant_id INT = NULL;
 DECLARE @slot_id BIGINT = NULL;
@@ -71,6 +72,8 @@ IF @schedule_id IS NOT NULL
 
 IF @action = 1 /* ControlAction.Applied */
     BEGIN
+        -- Permanent delivery ensures the definition's permanent slot job exists (Idle) without altering an existing
+        -- slot.
         IF @p_scheduled_delivery_code = 10 /* ScheduledDelivery.Permanent */
             BEGIN
                 SELECT @slot_id = j.job_id
@@ -111,6 +114,7 @@ IF @action = 1 /* ControlAction.Applied */
                     END;
             END;
 
+        -- Insert path: create a new Dynamic schedule row and its initial schedules_state cursor.
         IF @schedule_id IS NULL
             BEGIN
                 INSERT INTO {{schema}}.schedules (
@@ -150,6 +154,8 @@ IF @action = 1 /* ControlAction.Applied */
             END
         ELSE
             BEGIN
+                -- Update path: retime schedules_state (and record schedule.retimed) when timing changed, or wake parked state
+                -- when capacity/expiry changed, preserving Paused/paused_until_utc/pause_message on the config row.
                 IF @p_retime = 1
                     BEGIN
                         INSERT INTO {{schema}}.events (

@@ -13,6 +13,7 @@ WHERE
 
 DROP TABLE IF EXISTS temp._resolve_alert;
 
+-- A second resolve keeps the first instant and audits nothing.
 CREATE TEMP TABLE _resolve_alert AS
 SELECT
     a.alert_id,
@@ -59,9 +60,8 @@ WHERE t.already_resolved = 0;
 UPDATE {{schema}}.alerts
 SET
     resolved_at_utc = (SELECT now_utc FROM temp._resolve_alert),
-    /* Same settlement as the automatic resolve: a queued notification for a condition an operator has
-       declared cleared is cancelled, and an already-settled status stands as the record of what the
-       send actually did. */
+    -- Same settlement as the automatic resolve: a queued notification for a condition an operator declared cleared
+    -- is cancelled, and an already-settled status stands as the record of what the send did.
     delivery_status_code = CASE
         WHEN delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
             THEN 150 /* AlertDeliveryStatus.Suppressed */

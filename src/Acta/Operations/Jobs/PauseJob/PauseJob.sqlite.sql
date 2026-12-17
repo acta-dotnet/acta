@@ -53,8 +53,10 @@ WHERE
     AND (@p_expected_version IS NULL OR version = @p_expected_version)
     AND job_status_code IN (40 /* JobStatus.Idle */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */);
 
--- A paused running member leaves its lane with no runner, so the lane hands on as a settle would: to an
--- older Blocked member, the one a restart left waiting. This is the last write, so changes() counts it.
+/* A paused running member leaves its lane with no runner, so the lane hands on as a settle would: to its first
+   unfinished member by position if that member is Blocked and no member runs. Such a member is an older one a
+   restart left waiting. */
+/* This is the last write, so changes() counts it. */
 UPDATE {{schema}}.jobs_state
 SET
     job_status_code = 10 /* JobStatus.Ready */,

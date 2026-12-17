@@ -23,8 +23,9 @@ BEGIN
         DECLARE @state TINYINT;
         DECLARE @started BIGINT;
 
-        -- The step changes only while this attempt holds the job's row, update-locked to commit (docs/sql-internals.md,
-        -- "Execution fence"), which also serializes the starts of one step ("Step, checkpoint and rate locks").
+        /* The step changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+        /* SQL Server update-locks that row to the commit, which also serializes the starts of one step ("Step,
+           checkpoint and rate locks"). */
         IF NOT EXISTS (
             SELECT 1
             FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
@@ -79,7 +80,7 @@ BEGIN
             END
         ELSE IF @state = 230 /* StepStatus.Interrupted */
             BEGIN
-            -- Terminal at-most-once ambiguity from an earlier replay; re-throw consistently, no mutation.
+                -- Terminal at-most-once ambiguity from an earlier replay; re-throw consistently, no mutation.
                 SET @outcome = 5 /* StartJobStepOutcomeCode.Interrupted */;
                 SET @rfid = 0 /* JobPayloadFormat.None */;
                 SET @result = NULL;
@@ -87,9 +88,9 @@ BEGIN
             END
         ELSE IF @p_at_most_once = 1
             BEGIN
-            -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
-            -- the pending row but before record_job_step. Do not re-invoke; terminalize the row Interrupted
-            -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
+                -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded the pending
+                -- row but before record_job_step. Do not re-invoke; terminalize the row Interrupted (one transition, one version
+                -- bump) and let the orchestration throw StepInterruptedException.
                 UPDATE {{schema}}.steps
                 SET
                     step_status_code = 230 /* StepStatus.Interrupted */,

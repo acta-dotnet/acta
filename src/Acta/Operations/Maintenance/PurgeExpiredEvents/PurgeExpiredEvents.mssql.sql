@@ -22,9 +22,10 @@ BEGIN TRY
         SELECT DISTINCT p.job_id
         FROM OPENJSON(@p_protected_job_ids) WITH (job_id BIGINT '$.job_id') p;
 
-    -- A batch reads on from the position its pass gives through ix_events_namespace_created, so no batch reads
-    -- entries an earlier one deleted, and collects by (worker_id, created_at_utc, event_id) within @p_namespace_id so
-    -- each delete seeks pk_events (worker_id, namespace_id, created_at_utc, event_id) directly in clustered key order.
+    /* A batch reads on from the position its pass gives, so no batch reads the index entries an earlier one deleted. */
+    /* It reads through ix_events_namespace_created and collects (worker_id, created_at_utc, event_id) within
+       @p_namespace_id, so each delete seeks pk_events (worker_id, namespace_id, created_at_utc, event_id) directly
+       in clustered key order. */
     INSERT INTO @event_del (worker_id, created_at_utc, event_id)
     SELECT TOP (@p_batch_size) e.worker_id, e.created_at_utc, e.event_id
     FROM {{schema}}.events e WITH (ROWLOCK, UPDLOCK, READPAST, FORCESEEK (ix_events_namespace_created (namespace_id, created_at_utc)))

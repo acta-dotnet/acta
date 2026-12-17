@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. The namespace's schedule lock, exclusive,
--- comes before its row in a statement of its own (docs/sql-internals.md, "Schedule lock"), so an admission or a manual
--- firing that read the namespace Active lands before the suspension or, after it, admits nothing.
+/* The namespace's schedule lock, exclusive, before the row lock (docs/sql-internals.md, "Schedule lock"), so an
+   admission or a manual firing that read the namespace Active lands before the suspension or, after it, admits
+   nothing. */
+/* One batch, one transaction; only the final SELECT selects a column. The lock is a statement of its own. */
 SELECT FROM set_config('acta.suspend_namespace_id', ARRAY(
     SELECT n.namespace_id
     FROM {{schema}}.namespaces n
@@ -11,8 +12,9 @@ SELECT
 FROM unnest(current_setting('acta.suspend_namespace_id')::INT4[]) AS x (namespace_id),
     pg_advisory_xact_lock({{schedules_lock_key}}, x.namespace_id) AS suspend_namespace_lock;
 
--- The row the lock names is locked, then suspended and audited only when it is not suspended yet; a name with no row
--- at the lookup is NotFound, even when a worker has created it since.
+/* The row locked after it is the one the lock names; a name the lookup found no row for is NotFound, even when a
+   worker has created it since. */
+/* The name's row is suspended and audited only when it is not suspended yet. */
 WITH target AS (
     SELECT n.namespace_id, n.namespace_status_code, n.version
     FROM {{schema}}.namespaces n

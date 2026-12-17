@@ -1,6 +1,7 @@
--- One keyset page of the schedules naming the family, by path then binding: a schedule naming it both as its calendar
--- and as its availability filter is two rows, and a shared family in sys binds the name in every namespace. No index
--- finds them, so for display each scan skips a row another transaction holds, a deploy's included.
+/* One keyset page of the schedules naming the family, by path then binding: a schedule naming it both as its
+   calendar and as its availability filter is two rows, and a shared family in sys binds the name in every
+   namespace. */
+/* No index finds them, so for display each scan skips a row another transaction holds, a deploy's included. */
 SELECT TOP (@p_take)
     x.job_namespace,
     x.job_name,

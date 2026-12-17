@@ -1,6 +1,7 @@
--- One owned transaction, SQLite's one writer, so no lock is taken; only the final SELECT returns rows. The plan was made
--- from a snapshot; every version it read is fenced here, and a moved one, or a schedule naming the family that the plan
--- never read, rejects the whole publication. A row with no retime details is one the plan only checks.
+/* The plan was made from a snapshot: every version it read is fenced here, and a moved one, or a schedule naming
+   the family that the plan never read, rejects the whole publication. A row with no retime details is one the
+   plan only checks. */
+/* One owned transaction, SQLite's one writer, so no lock is taken; only the final SELECT returns rows. */
 DROP TABLE IF EXISTS temp._pub_rows;
 DROP TABLE IF EXISTS temp._pub_target;
 DROP TABLE IF EXISTS temp._pub_valid;
@@ -15,7 +16,8 @@ SELECT
     json_extract(r.value, '$.skipped_details') AS skipped_details
 FROM json_each(@p_rows) r;
 
--- The candidate must still be the draft the plan saw, and the family's current version the one the caller expects.
+-- The candidate must still be the draft the plan saw, and the family's current version the one the caller
+-- expects.
 CREATE TEMP TABLE _pub_target AS
 SELECT
     (SELECT c.calendar_id FROM {{schema}}.calendars c
@@ -60,8 +62,8 @@ UPDATE {{schema}}.calendars
 SET calendar_status_code = 20 /* CalendarStatus.Published */, published_at_utc = {{now}}, modified_at_utc = {{now}}
 WHERE calendar_id = (SELECT t.candidate_id FROM _pub_target t) AND EXISTS (SELECT 1 FROM _pub_valid);
 
--- The retime events are written before the cursor moves, as registration does: the skipped range first, then
--- the retime, each from the details the plan carries.
+/* The retime events are written before the cursor moves, as registration does, from the rows the plan carries. */
+/* The skipped range first, then the retime, a statement each. */
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     entity_code, entity_id,

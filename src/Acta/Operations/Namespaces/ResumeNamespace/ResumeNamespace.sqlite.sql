@@ -1,5 +1,6 @@
 DROP TABLE IF EXISTS temp._resume_namespace;
 
+-- The name's row is resumed and audited only when it is not active yet.
 CREATE TEMP TABLE _resume_namespace AS
 SELECT n.namespace_id, n.namespace_status_code AS from_status, n.version AS from_version
 FROM {{schema}}.namespaces n

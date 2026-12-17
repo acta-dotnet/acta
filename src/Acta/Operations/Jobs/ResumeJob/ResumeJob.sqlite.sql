@@ -5,9 +5,11 @@ SELECT
     j.job_id,
     r.job_status_code AS from_status,
     r.version AS from_version,
-    -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to
-    -- run it. A laned job resumes Ready unless another member runs or an older member is unfinished
-    -- (docs/sql-internals.md, "Lane lock order"). The immediate transaction is the lane's mutex on SQLite.
+    /* A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to
+       run it. */
+    /* A laned job resumes Blocked while another member runs or an older member is unfinished (docs/sql-internals.md,
+       "Lane lock order"). */
+    /* The immediate transaction is the lane's mutex on SQLite. */
     CASE
         WHEN j.job_kind_code = 20 /* JobKind.Permanent */ AND NOT EXISTS (
             SELECT 1

@@ -1,6 +1,8 @@
--- One batch, one transaction; only the last statement answers a row, and none when the attempt lost the job. The
--- jobs_state row is locked first, only while the attempt holds it (docs/sql-internals.md, "Execution fence"), and
--- written back ("A read after a lock"), so the statements after it read what an earlier holder of the row committed.
+/* The reset clears nothing unless the attempt still holds the job's row (docs/sql-internals.md, "Execution
+   fence"). */
+/* One batch, one transaction; only the last statement answers a row, and none when the attempt lost the job. The
+   row is locked first and written back ("A read after a lock"), so the statements after it read what an earlier
+   holder of the row committed. */
 WITH reset_job_state_lock AS (
     SELECT r.job_id
     FROM {{schema}}.jobs_state r
@@ -16,8 +18,7 @@ SET failure_count = r.failure_count
 FROM reset_job_state_lock k
 WHERE r.job_id = k.job_id;
 
--- Every delete reads the locked target, and an audited definition records the reset. The job's own handler asked for
--- the reset, so the job's ref is the actor.
+-- Every delete reads the locked target, and an audited definition records the reset.
 WITH target AS (
     SELECT
         r.job_id, r.execution_number, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, j.definition_id, j.tenant_id,
@@ -31,9 +32,9 @@ WITH target AS (
         AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
 ),
 cleared_checkpoints AS (
-    -- The scheduler's firing envelope and the reset count are not the handler's state and stay. A checkpoint another
-    -- transaction holds is passed (docs/sql-internals.md, "Step, checkpoint and rate locks"): its write lands after
-    -- the reset.
+    /* The scheduler's firing envelope and the reset count are not the handler's state and stay. */
+    /* A checkpoint another transaction holds is passed (docs/sql-internals.md, "Step, checkpoint and rate locks"):
+       its write lands after the reset. */
     DELETE FROM {{schema}}.checkpoints c
     USING (
         SELECT k.job_id, k.checkpoint_kind_code, k.checkpoint_name
@@ -53,6 +54,7 @@ cleared_steps AS (
     DELETE FROM {{schema}}.steps WHERE job_id IN (SELECT t.job_id FROM target t)
     RETURNING 1
 ),
+-- The job's own handler asked for the reset, so the job's ref is the actor.
 recorded AS (
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,
@@ -73,8 +75,9 @@ recorded AS (
 )
 SELECT FROM target;
 
--- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made from.
--- A statement of its own: CockroachDB writes a table once per statement, and the delete above wrote checkpoints.
+/* The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made
+   from. */
+/* A statement of its own: CockroachDB writes a table once per statement, and the delete above wrote checkpoints. */
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name,
     value_format_id, execution_number,

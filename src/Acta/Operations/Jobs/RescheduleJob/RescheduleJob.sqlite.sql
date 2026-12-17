@@ -5,8 +5,9 @@ SELECT
     j.job_id,
     r.job_status_code AS from_status,
     r.version AS from_version,
-    -- An Idle or Paused permanent slot with no firing outstanding takes a manual firing at the instant; a slot
-    -- mid-firing moves its instant like any waiting job. Idle applies to a slot alone.
+    /* An Idle or Paused permanent slot with no firing outstanding takes a manual firing at the instant; a slot
+       mid-firing moves its instant like any waiting job. */
+    /* Idle applies to a permanent slot alone. */
     CASE
         WHEN
             j.job_kind_code = 20 /* JobKind.Permanent */
@@ -33,9 +34,10 @@ SELECT
         WHEN r.job_status_code = 40 /* JobStatus.Idle */ AND j.job_kind_code = 20 /* JobKind.Permanent */ THEN 1
         ELSE 0
     END AS applies,
-    -- A laned job is rescheduled Ready unless another member runs, or it was not running and an older
-    -- member is unfinished; a Blocked job's new instant applies once it is promoted. The immediate
-    -- transaction is the lane's mutex on SQLite.
+    /* A laned job is rescheduled Blocked while another member runs, or when it was not running and an older member
+       is unfinished (docs/sql-internals.md, "Lane lock order"). A Blocked job's new instant applies once it is
+       promoted. */
+    /* The immediate transaction is the lane's mutex on SQLite. */
     CASE
         WHEN
             r.lane_id IS NOT NULL
@@ -70,8 +72,9 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
 
--- A slot's manual firing is an admission, so a suspended namespace takes none; a slot mid-firing still moves its
--- instant. The immediate transaction orders it against a suspension.
+/* A slot's manual firing is an admission, so a suspended namespace takes none; a slot mid-firing still moves its
+   instant. */
+/* The immediate transaction orders it against a suspension. */
 UPDATE temp._reschedule_job
 SET applies = 0
 WHERE

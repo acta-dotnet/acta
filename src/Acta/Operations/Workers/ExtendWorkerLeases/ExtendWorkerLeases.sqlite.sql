@@ -1,5 +1,5 @@
--- A worker marked Dead that heartbeats is alive again, and says so as its registration did. The event is written
--- before the update replaces the status it reads.
+/* A worker marked Dead that heartbeats is alive again, and says so as its registration did. */
+/* SQLite writes the event first, before the update replaces the status it reads. */
 INSERT INTO {{schema}}.events (event_code, created_at_utc, namespace_id, worker_id, entity_code, entity_id)
 SELECT 48 /* EventCode.WorkerStarted */, {{now}}, w.namespace_id, w.worker_id, 7 /* EntityKind.Worker */, w.worker_id
 FROM {{schema}}.workers w
@@ -9,8 +9,8 @@ UPDATE {{schema}}.workers
 SET
     last_seen_at_utc = {{now}},
     expires_at_utc = {{now}} + (@p_lease_ttl_seconds) * 1000,
-    -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
-    -- moment it heartbeats; Stopped stays Stopped.
+    -- A worker marked Dead through a database outage longer than its dead-after window is alive again the moment it
+    -- heartbeats; Stopped stays Stopped.
     worker_status_code = CASE
         WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
             THEN 80 /* WorkerStatus.Draining */
@@ -21,7 +21,9 @@ SET
     version = version + 1
 WHERE worker_id = @p_leased_by_worker_id;
 
--- Renew held locks directly via UPDATE ... FROM json_each + RETURNING.
+/* Lock holds renew first. A renewed hold is answered by its token so a worker tells stale and current holds
+   apart; a hold whose token moved is not answered, and the attempt that relied on it stops. */
+/* SQLite renews them straight from json_each in one UPDATE with RETURNING. */
 UPDATE {{schema}}.locks AS k
 SET expires_at_utc = {{now}} + (@p_lease_ttl_seconds) * 1000
 FROM json_each(@p_locks) h
@@ -39,7 +41,11 @@ RETURNING
     NULL AS definitions_modified_at_utc,
     0 AS recovery_claimed;
 
--- Push held executions' leases forward by driving directly from json_each into pk_jobs_state (no version bump).
+/* Push the held executions' leases forward. Only a row this worker still leases at the execution the process
+   holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no version bump: a
+   lease refresh is not a claim-generation change. */
+/* SQLite drives the update straight from json_each into pk_jobs_state. It runs one writer, so no row is held by
+   another transaction and none is skipped. */
 UPDATE {{schema}}.jobs_state AS r
 SET lease_expires_at_utc = {{now}} + (@p_lease_ttl_seconds) * 1000
 FROM json_each(@p_executions) h
@@ -56,7 +62,8 @@ RETURNING
     NULL AS definitions_modified_at_utc,
     0 AS recovery_claimed;
 
--- Takes the namespace's recovery pass when it is due, moving the next one an interval out; changes() reports it.
+/* Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it. */
+/* On SQLite changes() reports it to the answer below. */
 UPDATE {{schema}}.namespaces
 SET recovery_due_at_utc = {{now}} + @p_recovery_interval_seconds * 1000
 WHERE

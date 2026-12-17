@@ -1,5 +1,7 @@
 DROP TABLE IF EXISTS temp._resume_tenant;
 
+-- The tenant's row is resumed and audited, and its parked schedules unparked into ix_schedules_state_due, only
+-- when it is not active yet.
 CREATE TEMP TABLE _resume_tenant AS
 SELECT t.tenant_id, t.tenant_status_code AS from_status, t.version AS from_version
 FROM {{schema}}.tenants t
@@ -15,7 +17,7 @@ INSERT INTO {{schema}}.events (
     actor,
     details_format_id,
     details)
--- namespace_id 1 is the sys namespace the baseline seeds.
+-- The audit row belongs to the sys namespace the baseline seeds (id 1) and names the tenant.
 SELECT
     44 /* EventCode.TenantResumed */,
     {{now}},

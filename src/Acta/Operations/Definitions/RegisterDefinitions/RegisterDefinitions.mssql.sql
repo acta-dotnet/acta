@@ -17,7 +17,8 @@ BEGIN TRY
     IF @lock_result < 0
         THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
 
-    -- The definitions stamp, taken after the lock (docs/sql-internals.md, "Schedule lock").
+    -- The definitions stamp, taken under the schedule lock and past the namespace's newest (docs/sql-internals.md,
+    -- "Schedule lock").
     SELECT @stamp = CASE WHEN MAX(d.modified_at_utc) >= DATEADD(millisecond, -1, SYSUTCDATETIME()) THEN DATEADD(millisecond, 1, MAX(d.modified_at_utc)) ELSE SYSUTCDATETIME() END
     FROM {{schema}}.definitions d WITH (FORCESEEK (ux_definitions_namespace_name (namespace_id)))
     WHERE d.namespace_id = @p_namespace_id;

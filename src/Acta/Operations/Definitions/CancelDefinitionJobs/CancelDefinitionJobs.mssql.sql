@@ -1,8 +1,9 @@
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
--- One pass of a retire: the retired definition's parked jobs with the lowest ids after @p_after_job_id, at most
--- @p_pass_size of them, which every table below is bounded by.
+/* One pass of a retire: the retired definition's parked jobs with the lowest ids after @p_after_job_id, at most
+   @p_pass_size of them. A short slice ends the drain. */
+/* The pass size bounds every table below. */
 DECLARE @entry_trancount INT = @@TRANCOUNT;
 DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
 DECLARE @retention_seconds INT;
@@ -44,8 +45,8 @@ BEGIN TRY
                 THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
         END
 
-    -- Read under the schedule lock, which every write of a definition takes: a pass cancels nothing once a registration
-    -- has made the definition Active again.
+    -- Read under the schedule lock, which every write of a definition takes, so a pass cancels nothing once a
+    -- registration has made the definition Active again.
     SET @retention_seconds = (
         SELECT jd.retention_seconds_effective
         FROM {{schema}}.definitions jd
@@ -56,8 +57,8 @@ BEGIN TRY
     );
 
     -- The slice, read without holding a lock. It skips a row another transaction holds, so a pass never waits on an
-    -- application's open enqueue; such a job is left as it is. The seek on pk_jobs starts every pass at its cursor, where
-    -- a plan compiled for the first pass would read the table from its start. A short slice ends the drain.
+    -- application's open enqueue; such a job is left as it is. The seek on pk_jobs starts every pass at its cursor,
+    -- where a plan compiled for the first pass would read the table from its start.
     INSERT INTO @slice (
         job_id,
         parent_job_id,
@@ -91,8 +92,8 @@ BEGIN TRY
         AND @retention_seconds IS NOT NULL
     ORDER BY j.job_id;
 
-    -- The slice's lanes, locked one row at a time in id order before any job row (docs/sql-internals.md, "Lane lock
-    -- order").
+    /* The slice's lanes, locked in id order before any job row (docs/sql-internals.md, "Lane lock order"). */
+    /* One row at a time. */
     INSERT INTO @lanes (lane_id)
     SELECT DISTINCT s.lane_id
     FROM @slice s
@@ -155,8 +156,8 @@ BEGIN TRY
         AND cp.checkpoint_name = 'sys.firing'
         AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */;
 
-    -- Each envelope settled above releases its schedule's capacity. The retire exhausted the schedule, so no admission
-    -- waits for the release.
+    -- Each envelope settled above releases its schedule's capacity. The retire exhausted the schedule, so no
+    -- admission waits for the release.
     UPDATE st
     SET
         outstanding_count = st.outstanding_count - c.settled,
@@ -203,9 +204,9 @@ BEGIN TRY
     INNER JOIN @slice p ON p.job_id = c.job_id
     WHERE p.event_recording_code = 20 /* EventRecording.Audit */;
 
-    -- Once the slice's parked jobs are cancelled, each locked lane hands on to its first unfinished member by position
-    -- if that member is Blocked and no member runs. A member of the retired definition handed on here is cancelled by a
-    -- later pass, or by a claim once its worker has heard of the retire.
+    -- Once the slice's parked jobs are cancelled, each of its lanes hands on to its first unfinished member by
+    -- position if that member is Blocked and no member runs. A member of the retired definition handed on here is
+    -- cancelled by a later pass, or by a claim once its worker has heard of the retire.
     INSERT INTO @heads (job_id)
     SELECT h.job_id
     FROM @lanes l

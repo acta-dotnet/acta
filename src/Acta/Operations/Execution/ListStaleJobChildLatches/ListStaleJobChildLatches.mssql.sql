@@ -1,6 +1,7 @@
--- A latch, parent state, or child state another transaction holds is skipped and waits for the next pass. The child's
--- jobs row is never skipped: a skipped child would read as gone, and its latch would be released as Failed. The latch's
--- name carries its child's ref, which finds the child through ux_jobs_ref.
+/* The latch's name carries its child's ref, which finds the child through ux_jobs_ref. */
+/* A latch, parent state, or child state another transaction holds is skipped and waits for the next pass. The
+   child's jobs row is never skipped: a skipped child would read as gone, and its latch would be released as
+   Failed. */
 SELECT
     js.job_id AS parent_job_id,
     l.child_job_ref,

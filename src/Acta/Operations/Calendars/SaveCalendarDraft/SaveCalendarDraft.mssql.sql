@@ -11,9 +11,9 @@ BEGIN TRY
     IF @entry_trancount = 0
         BEGIN TRANSACTION;
 
-    /* A namespace no worker has run in yet is created here, so a calendar can be drafted before the first deploy. The
-       name's lock, which a deploy takes too, comes first: without it two first saves, or a first save and a first deploy,
-       each find no row, and the second insert fails on the unique name. */
+    /* A namespace no worker has run in yet is created here, so a calendar can be drafted before the first deploy. */
+    /* The name's lock, which a deploy takes too, comes first: without it two first saves, or a first save and a
+       first deploy, each find no row, and the second insert fails on the unique name. */
     SET @lock_resource = N'{{schema}}.namespaces.' + @p_namespace_name;
     EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Exclusive', 'Transaction', -1;
     IF @lock_result < 0
@@ -27,15 +27,17 @@ BEGIN TRY
     FROM {{schema}}.namespaces n
     WHERE n.namespace_name = @p_namespace_name;
 
-    /* The namespace's schedule lock, exclusive, serializes every catalog write in the namespace (docs/sql-internals.md,
-       "Schedule lock"), so the latest version read below is still the family's latest when the draft lands. */
+    -- The namespace's schedule lock, exclusive, serializes every catalog write in the namespace
+    -- (docs/sql-internals.md, "Schedule lock"), so the latest version read below is still the family's latest when
+    -- the draft lands.
     SET @lock_resource = N'{{schema}}.schedules.' + CAST(@namespace_id AS NVARCHAR(12));
     EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Exclusive', 'Transaction', -1;
     IF @lock_result < 0
         THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
 
-    /* A family keeps its first role, so its latest version's role is the family's. A definition the latest version
-       holds, unless that version is Archived, saves nothing and answers that version. */
+    /* A family keeps its first role, so its latest version's role is the family's. */
+    /* A definition the latest version holds, unless that version is Archived, saves nothing and answers that
+       version. */
     SELECT TOP (1)
         @latest_version = c.version,
         @family_role = c.calendar_role_code,

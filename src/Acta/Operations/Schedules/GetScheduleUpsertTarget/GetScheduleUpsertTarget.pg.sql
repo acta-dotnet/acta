@@ -1,6 +1,7 @@
--- One batch in the caller's transaction; only the final SELECT selects a column.
--- The sys schedule lock shared, then the namespace's exclusive (docs/sql-internals.md, "Schedule lock"),
--- before any row read or write so calendar resolution, validation, and the upsert execute atomically.
+/* Runs in the caller's transaction. */
+/* One batch; only the final SELECT selects a column. */
+/* The sys schedule lock shared, then the namespace's exclusive (docs/sql-internals.md, "Schedule lock"), before
+   any row read or write, so calendar resolution, validation, and the upsert execute atomically. */
 SELECT FROM pg_advisory_xact_lock_shared({{schedules_lock_key}}, 1 /* NameSyntax.SystemNamespaceId */) AS prepare_upsert_schedule_lock;
 
 SELECT

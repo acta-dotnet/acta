@@ -19,9 +19,10 @@ BEGIN TRY
     DECLARE @alert_del TABLE (alert_id BIGINT NOT NULL PRIMARY KEY, deduplication_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL);
     DECLARE @alert_seen TABLE (alert_id BIGINT NOT NULL PRIMARY KEY);
 
-    /* This namespace's expired jobs from ix_jobs_state_retention after the cursor, read without update locks and skipping
-       a key another transaction holds. A full batch answers its last candidate, so the next call reads on past it; a
-       shorter one reached the end of the expired range and answers no cursor. */
+    /* A batch of this namespace's expired jobs from ix_jobs_state_retention, in its order after the cursor. A full
+       batch answers its last candidate, so the next call reads on past it; a shorter one reached the end of the
+       expired range and answers no cursor. */
+    /* Read without update locks, skipping a key another transaction holds. */
     INSERT INTO @candidates (job_id, retention_until_utc)
     SELECT TOP (@p_batch_size) k.job_id, k.retention_until_utc
     FROM {{schema}}.jobs_state k WITH (READCOMMITTEDLOCK, READPAST, FORCESEEK (ix_jobs_state_retention (namespace_id, retention_until_utc)))
@@ -45,7 +46,7 @@ BEGIN TRY
     FROM @candidates k
     INNER JOIN {{schema}}.jobs j WITH (READCOMMITTEDLOCK, READPAST, FORCESEEK) ON j.job_id = k.job_id;
 
-    -- Jobs with undispositioned alert skips stay until the projector replays or supersedes them.
+    -- A job with an undispositioned alert skip stays until the projector replays or supersedes it.
     IF @p_protected_job_ids IS NOT NULL
         DELETE l
         FROM @candidate_links l
@@ -55,9 +56,10 @@ BEGIN TRY
             WHERE p.job_id = l.job_id
         );
 
-    -- A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root
-    -- included, even across a missing middle row) have finished and are due. Ancestors are staged from jobs alone
-    -- before reading jobs_state, so RCSI-off never holds S on jobs while waiting on jobs_state or UPDLOCK on a leaf.
+    /* A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root
+       included, even across a missing middle row) have finished and are due. */
+    /* Ancestors are staged from jobs alone before reading jobs_state, so RCSI-off never holds S on jobs while
+       waiting on jobs_state or UPDLOCK on a leaf. */
     IF EXISTS (SELECT 1 FROM @candidate_links WHERE parent_job_id IS NOT NULL OR lineage_root_job_id IS NOT NULL)
         BEGIN
             DECLARE @ancestors TABLE (
@@ -124,9 +126,10 @@ BEGIN TRY
             );
         END;
 
-    /* A locking read seeks (docs/sql-internals.md, "Locking reads seek"). The candidates were read without update locks,
-       so the index holds none; a job is locked through its state row, where the status and the deadline are read
-       again, and then its own row. */
+    /* Each candidate is locked through its state row, where the status and the deadline are read again, and then its
+       own row. */
+    /* A locking read seeks (docs/sql-internals.md, "Locking reads seek"). The candidates were read without update
+       locks, so the index holds none. */
     INSERT INTO @job_del (job_id)
     SELECT j.job_id
     FROM @candidate_links k
@@ -136,16 +139,14 @@ BEGIN TRY
         r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         AND r.retention_until_utc IS NOT NULL
         AND r.retention_until_utc < @cutoff_utc
-        -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still
-        -- exist would orphan their lineage. Only leaves delete; a fully-expired subtree drains
-        -- bottom-up across iterations.
+        -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still exist would orphan their
+        -- lineage. Only leaves delete; a fully-expired subtree drains bottom-up across successive batches.
         AND NOT EXISTS (
             SELECT 1 FROM {{schema}}.jobs c WITH (FORCESEEK (ix_jobs_parent (parent_job_id)))
             WHERE c.parent_job_id = j.job_id AND c.parent_job_id IS NOT NULL
         )
-        -- A stopped recurring job stays while its definition is live: the next deploy would register
-        -- its declaration as a new job and undo the cancel or failure. Retiring the definition lets
-        -- it drain.
+        -- A stopped recurring job stays while its definition is live: the next deploy would register its declaration as
+        -- a new job and undo the cancel or failure. Retiring the definition lets it drain.
         AND NOT EXISTS (
             SELECT 1 FROM {{schema}}.schedules s WITH (FORCESEEK (ix_schedules_job (job_id)))
             INNER JOIN {{schema}}.definitions d WITH (FORCESEEK) ON d.definition_id = j.definition_id
@@ -156,9 +157,9 @@ BEGIN TRY
         )
     OPTION (FORCE ORDER, LOOP JOIN);
 
-    /* A job stays while an alert of it is undelivered: the failure it reports has reached nobody yet. The batch has given
-       the walk its place, so a job kept here is passed. The batch's alert ids come from ix_alerts_job alone and their
-       rows by primary key (docs/sql-internals.md, "Alert lock order"). */
+    /* A job stays while an alert of it is undelivered: the failure it reports has reached nobody yet. */
+    /* The batch has given the walk its place, so a job kept here is passed. The batch's alert ids come from
+       ix_alerts_job alone and their rows by primary key (docs/sql-internals.md, "Alert lock order"). */
     INSERT INTO @alert_seen (alert_id)
     SELECT k.alert_id
     FROM @job_del d
@@ -172,15 +173,16 @@ BEGIN TRY
         WHERE a.delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
     );
 
-    -- Each delete below seeks its rows by job id: an unhinted plan can scan
-    -- the whole child table under update locks
-    -- (docs/sql-internals.md, "Foreign keys in set-based writes").
+    /* Each delete below seeks its rows by job id. */
+    /* An unhinted plan can scan the whole child table under update locks (docs/sql-internals.md, "Foreign keys in
+       set-based writes"). */
     DELETE t FROM {{schema}}.tags t WITH (FORCESEEK (pk_tags (entity_code, entity_id)))
     INNER JOIN @job_del d ON t.entity_code = 4 /* EntityKind.Job */ AND t.entity_id = d.job_id;
 
-    /* The jobs' settled alerts go with them, so no alert outlives its job: the held job rows let none join since the ids
-       were read. Each identity row is locked before its row (docs/sql-internals.md, "Alert lock order"), and the delete
-       rechecks the job, since a deduplicated raise moves an open alert. */
+    /* The jobs' settled alerts go with them, so no alert outlives its job. */
+    /* The held job rows let none join since the ids were read. Each identity row is locked before its row
+       (docs/sql-internals.md, "Alert lock order"), and the delete rechecks the job, since a deduplicated raise moves
+       an open alert. */
     INSERT INTO @alert_del (alert_id, deduplication_key)
     SELECT a.alert_id, a.deduplication_key
     FROM @alert_seen s

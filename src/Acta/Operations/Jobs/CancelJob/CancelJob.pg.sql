@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the
--- job's rows (docs/sql-internals.md, "Lane lock order"); lane_id never changes, so the
--- unlocked read that finds it is safe. The lane and the jobs row are written back as locked (same doc, "A read after a lock").
+/* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+   so the unlocked read that finds it is safe. */
+/* One batch, one transaction; only the final SELECT selects a column. The lane and the jobs row are written back
+   as locked (same doc, "A read after a lock"). */
 WITH cancel_job_lock AS (
     SELECT l.lane_id
     FROM {{schema}}.lanes l
@@ -12,8 +13,11 @@ SET last_position = l.last_position
 FROM cancel_job_lock k
 WHERE l.lane_id = k.lane_id;
 
--- The state row as the lock found it, for the statements after this batch writes it. Read in the locking statement: a
--- job its lock did not find stays NotFound, even when its enqueue commits before the next statement.
+/* Both of the job's rows: an enqueue of a child from outside a handler holds the jobs row, so the cancel waits
+   for that transaction and its walk finds the child (docs/sql-internals.md, "A read after a lock"). */
+/* The state row is read as the lock found it, for the statements after this batch writes it, and in the locking
+   statement: a job its lock did not find stays NotFound, even when its enqueue commits before the next
+   statement. */
 WITH cancel_job_lock AS (
     SELECT
         j.job_id, r.job_status_code AS from_status, r.version AS from_version, r.lane_id, r.execution_number,
@@ -38,9 +42,11 @@ written AS (
 SELECT
 FROM set_config('acta.cancel_job_decision', COALESCE((SELECT json_agg(k)::text FROM cancel_job_lock k), '[]'), true);
 
--- An expired child wait's cancel lands only while that attempt holds the ancestor's row (docs/sql-internals.md,
--- "Execution fence"), a walk's only while its root is still Cancelled: a child the root enqueued after a restart
--- commits after it, so a walk that finds the child finds the root moved too. Both are read unlocked after the lock.
+/* A cancel an ancestor's expired child wait makes lands only while that attempt holds the ancestor's row
+   (docs/sql-internals.md, "Execution fence"). An operator's or the engine's cancel carries no fence. */
+/* A descendant walk cancels only while its root is still Cancelled: a child the root enqueued after a restart
+   commits after that restart, so a walk that finds the child finds the root moved too. */
+/* The ancestor's row and the root's are read unlocked, once this job's rows are locked. */
 SELECT
 FROM set_config('acta.cancel_job_refusal', CASE
     WHEN @p_fence_job_id IS NOT NULL AND NOT EXISTS (
@@ -85,9 +91,8 @@ JOIN {{schema}}.jobs j ON j.job_id = @p_job_id
 JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
 WHERE r.job_id = @p_job_id AND s.applied;
 
--- A cancelled job's outstanding firing settles with it; a running attempt's completion then finds the row moved and
--- settles nothing twice. A charged root releases its schedule's capacity for the envelope settled here, and wakes the
--- schedule when it waited for it.
+-- A cancelled job's outstanding firing settles with it; a running attempt's completion then finds the row moved
+-- and settles nothing twice.
 WITH settled AS (
     UPDATE {{schema}}.checkpoints cp
     SET
@@ -104,6 +109,8 @@ WITH settled AS (
         AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     RETURNING cp.job_id
 )
+-- A charged root releases its schedule's capacity for the envelope settled above, and wakes the schedule when it
+-- waited for it.
 UPDATE {{schema}}.schedules_state st
 SET
     outstanding_count = st.outstanding_count - 1,
@@ -121,9 +128,10 @@ FROM settled x
 INNER JOIN {{schema}}.jobs j ON j.job_id = x.job_id
 WHERE st.schedule_id = j.schedule_id;
 
--- A cancelled head hands its lane on; a cancelled Blocked follower leaves the head where it is. A restarted
--- member can wait Blocked below a running one, so the oldest unfinished member is promoted only while no
--- member runs.
+/* A cancelled head hands its lane to the next member; a cancelled Blocked follower leaves the head where it is,
+   which the promotion reads for itself. */
+/* A restarted member can wait Blocked below a running one, so the first unfinished member is promoted only while
+   no member runs (docs/sql-internals.md, "Lane lock order"). */
 WITH promoted AS (
     UPDATE {{schema}}.jobs_state pr
     SET
@@ -165,9 +173,9 @@ WITH promoted AS (
 SELECT
 FROM set_config('acta.cancel_job_promoted', (EXISTS (SELECT 1 FROM promoted))::text, true);
 
--- An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's event
--- alone. The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a compact JSON
--- object, so its members follow the outcome once its opening brace is dropped.
+-- An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's
+-- event alone. The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a
+-- compact JSON object, so its members follow the outcome once its opening brace is dropped.
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     worker_id,
@@ -219,7 +227,7 @@ SELECT
     CASE
         WHEN s.from_status IS NULL THEN 2 /* ControlAction.NotFound */
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN 5 /* ControlAction.VersionConflict */
-        -- A cancel of a job already cancelled changes nothing, as a repeat raise does not.
+        -- A cancel of a job already cancelled writes nothing, as a repeat raise does not.
         WHEN s.from_status = 220 /* JobStatus.Cancelled */ THEN 6 /* ControlAction.AlreadyInState */
         WHEN NOT s.applied THEN 3 /* ControlAction.Rejected */
         ELSE 1 /* ControlAction.Applied */

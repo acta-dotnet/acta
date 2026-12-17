@@ -13,6 +13,7 @@ BEGIN TRY
     FROM {{schema}}.tenants t WITH (UPDLOCK, ROWLOCK)
     WHERE t.tenant_name = @p_tenant_name;
 
+    -- The tenant's row is updated and audited only at the expected version.
     IF @tenant_id IS NOT NULL AND @version = @p_expected_version
     BEGIN
         UPDATE {{schema}}.tenants
@@ -21,7 +22,7 @@ BEGIN TRY
         SET @version = @version + 1;
         SET @applied = 1;
 
-        -- namespace_id 1 is the sys namespace the baseline seeds.
+        -- The audit row belongs to the sys namespace the baseline seeds (id 1) and names the tenant.
         INSERT INTO {{schema}}.events (
             event_code, created_at_utc, namespace_id,
             entity_code, entity_id,

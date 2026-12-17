@@ -1,5 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. One pass of a retire: the retired definition's
--- parked jobs with the lowest ids after @p_after_job_id, at most @p_pass_size of them, which bounds every value it carries.
+/* One pass of a retire: the retired definition's parked jobs with the lowest ids after @p_after_job_id, at most
+   @p_pass_size of them. A short slice ends the drain. */
+/* One batch, one transaction; only the final SELECT selects a column. The pass size bounds every value the batch
+   carries. */
 
 -- The namespace's schedule lock, exclusive, as the retire takes it, before any row lock (docs/sql-internals.md,
 -- "Schedule lock"): a pass releases schedule capacity, which a completion releases under the lock held shared.
@@ -9,9 +11,10 @@ WHERE
     jd.definition_id = @p_definition_id
     AND jd.namespace_id = @p_namespace_id;
 
--- The slice, read under the schedule lock, which every write of a definition takes, so a pass reads nothing once a
--- registration has made the definition Active again. A short slice ends the drain. The namespace filter lets the
--- planner seek ix_jobs_namespace_created for small namespaces while the cursor bounds both primary keys for large ones.
+/* Read under the schedule lock, which every write of a definition takes, so a pass cancels nothing once a
+   registration has made the definition Active again. */
+/* The namespace filter lets the planner seek ix_jobs_namespace_created for small namespaces while the cursor
+   bounds both primary keys for large ones. */
 SELECT
 FROM set_config('acta.cancel_definition_jobs_slice', ARRAY(
     SELECT j.job_id
@@ -38,8 +41,9 @@ FROM set_config('acta.cancel_definition_jobs_slice', ARRAY(
     LIMIT @p_pass_size
 )::text, true);
 
--- The slice's lanes, locked in id order before any job row (docs/sql-internals.md, "Lane lock order"), and written back
--- as locked (same doc, "A read after a lock"); lane_id never changes, so the unlocked read that finds them is safe.
+/* The slice's lanes, locked in id order before any job row (docs/sql-internals.md, "Lane lock order"). */
+/* They are written back as locked (same doc, "A read after a lock"). lane_id never changes, so the unlocked read
+   that finds them is safe. */
 WITH cancel_definition_jobs_lock AS (
     SELECT l.lane_id
     FROM unnest(ARRAY(
@@ -60,8 +64,8 @@ SET last_position = l.last_position
 FROM cancel_definition_jobs_lock k
 WHERE l.lane_id = k.lane_id;
 
--- The slice's jobs still parked; Blocked is parked too, and an in-flight attempt is left to finish. The cancelled jobs
--- travel to the answer.
+/* The slice's jobs still parked; Blocked is parked too, and an in-flight attempt is left to finish. */
+/* The cancelled jobs travel to the answer. */
 WITH parked AS (
     SELECT
         j.job_id,
@@ -128,8 +132,9 @@ settled AS (
         AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     RETURNING cp.job_id
 ),
--- Each envelope settled above releases its schedule's capacity, one write per state row. The retire exhausted the
--- schedule, so no admission waits for the release.
+/* Each envelope settled above releases its schedule's capacity. The retire exhausted the schedule, so no
+   admission waits for the release. */
+/* One write per state row. */
 released AS (
     UPDATE {{schema}}.schedules_state st
     SET
@@ -190,9 +195,9 @@ FROM set_config('acta.cancel_definition_jobs_cancelled', COALESCE((
     ) c
 ), '[]'), true);
 
--- Once the slice's parked jobs are cancelled, each locked lane hands on to its first unfinished member by position if
--- that member is Blocked and no member runs. A member of the retired definition handed on here is cancelled by a later
--- pass, or by a claim once its worker has heard of the retire.
+-- Once the slice's parked jobs are cancelled, each of its lanes hands on to its first unfinished member by
+-- position if that member is Blocked and no member runs. A member of the retired definition handed on here is
+-- cancelled by a later pass, or by a claim once its worker has heard of the retire.
 WITH promoted AS (
     UPDATE {{schema}}.jobs_state pr
     SET

@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. The namespace's schedule lock, shared, comes
--- before any row lock (docs/sql-internals.md, "Schedule lock"), then the slot's jobs_state row, then its schedules row,
--- the order an admission takes them in: a manual firing is an admission with no contributors.
+/* The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"), then the
+   slot's jobs_state row, then its schedules row, the order an admission takes them in: a manual firing is an
+   admission with no contributors. */
+/* One batch, one transaction; only the final SELECT selects a column. */
 SELECT
 FROM {{schema}}.jobs j, pg_advisory_xact_lock_shared({{schedules_lock_key}}, j.namespace_id) AS trigger_schedule_lock
 WHERE j.job_id = @p_job_id;
@@ -25,9 +26,11 @@ FROM (
     FOR UPDATE OF js
 ) trigger_schedule_lock;
 
--- Decided after the locks, so a firing the slot row's holder settled reads settled. Only an Idle slot takes a manual firing: a busy
--- one is Rejected rather than queued behind, and a held, cancelled, or finished one needs its operator verb first. A paused schedule
--- is Rejected too, and so is a suspended namespace, read here after the lock a suspension holds exclusive.
+/* The firing is read in a statement after the slot's lock, so it reads as the row's holder committed it. */
+/* Only an Idle slot takes a manual firing: a busy one is Rejected rather than queued behind, and a held,
+   cancelled, or finished one needs its operator verb first. A paused schedule is Rejected too, and so is a
+   suspended namespace. */
+/* The namespace is read here after the lock a suspension holds exclusive. */
 SELECT
 FROM set_config('acta.trigger_schedule_decision', (
     SELECT json_agg(x)::text

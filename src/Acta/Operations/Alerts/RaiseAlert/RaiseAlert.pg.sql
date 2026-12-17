@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. Unified lock order is jobs_state -> jobs ->
--- alerts (docs/sql-internals.md): when fenced, lock jobs_state FOR SHARE before jobs FOR SHARE so a handler raise
--- cannot invert against Cancel/Pause/Purge/UpdateInput, and lock jobs FOR SHARE before any alert rows.
+/* A fenced raise locks its jobs_state row first: the lock order is jobs_state, jobs, alerts
+   (docs/sql-internals.md, "Job lock order" and "Alert lock order"), so a handler's raise cannot invert against a
+   cancel, a pause, a purge or an input update. */
+/* One batch, one transaction; only the final SELECT selects a column. */
 SELECT FROM set_config(
     'acta.raise_alert_fenced',
     CASE
@@ -24,6 +25,9 @@ SELECT FROM set_config(
     true
 );
 
+-- The job row is locked after jobs_state and before any of its alert rows, as retention's job sweep and
+-- resolve_alerts lock it (docs/sql-internals.md, "Alert lock order"), so a raise waits out a delete of its job
+-- rather than deadlocking with it or landing an alert on the deleted job.
 SELECT FROM (
     SELECT j.job_id
     FROM {{schema}}.jobs j
@@ -107,9 +111,9 @@ SELECT
 FROM {{schema}}.namespaces ns
 WHERE
     ns.namespace_name = @p_namespace_name
-    -- Ghost guard: a failure replayed after its incident closed must not open one behind the events
-    -- this identity has already absorbed - which is why it compares against every row of the identity,
-    -- not just an open one. NULL, hence never blocking, for a raise carrying no event or no key.
+    /* Ghost guard: a failure replayed after its incident closed must not open one behind the events this identity
+       has already absorbed, which is why it compares against every row of the identity, not just an open one. */
+    /* NULL, hence never blocking, for a raise carrying no event or no key. */
     AND NOT EXISTS (
         SELECT 1
         FROM {{schema}}.alerts g
@@ -120,7 +124,7 @@ WHERE
     )
 -- One OPEN row per (namespace_id, deduplication_key) - the incident. The conflict target is the filtered unique
 -- index, so a resolved row is invisible to it and the next failure opens a fresh incident instead of re-opening
--- the closed one; a keyless raise never conflicts.
+-- the closed one. A keyless raise never conflicts.
 ON CONFLICT (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL
 DO UPDATE SET
     job_id = EXCLUDED.job_id,
@@ -147,9 +151,10 @@ WHERE
     OR {{schema}}.alerts.last_projected_execution_number IS NULL
     OR @p_source_execution_number > {{schema}}.alerts.last_projected_execution_number;
 
--- Read back rather than RETURNed: the identity's open row, else its newest by stamp and then by mark, which only grows,
--- is the incident the raise wrote or the one a guard held the write back on, so its count and mark let the caller
--- re-assert only the escalation this event earned. A keyless raise reads the row it just minted.
+/* The identity's open row, else its newest by stamp and then by mark, which only grows, is the incident the
+   raise wrote or the one a guard held the write back on, so its count and mark let the caller re-assert only the
+   escalation this event earned. */
+/* Read back rather than RETURNed. A keyless raise reads the row it just minted. */
 SELECT a.occurrence_count, a.last_projected_execution_number, a.alert_ref
 FROM {{schema}}.alerts a
 WHERE

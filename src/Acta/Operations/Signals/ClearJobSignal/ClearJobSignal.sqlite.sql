@@ -1,5 +1,5 @@
--- A finished job, or a permanent job between firings, forgets the signal, so its next wait for it waits again. The
--- event goes first, since it reads the checkpoint the delete removes.
+/* A finished job, or a permanent job between firings, forgets the signal, so its next wait for it waits again. */
+/* The event goes first, since it reads the checkpoint the delete removes. */
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,

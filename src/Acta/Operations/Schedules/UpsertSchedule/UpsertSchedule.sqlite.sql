@@ -1,5 +1,6 @@
--- Runs in the caller's owned write transaction; SQLite's single writer serializes every write.
--- Resolve an existing Active tenant when named; unknown or suspended tenants are rejected without creating rows.
+/* Runs in the caller's transaction. */
+/* SQLite's single writer serializes every write. */
+/* Resolve an existing Active tenant when named; unknown or suspended tenants are rejected without creating rows. */
 DROP TABLE IF EXISTS temp._us_ctx;
 CREATE TEMP TABLE _us_ctx AS
 SELECT
@@ -48,6 +49,8 @@ FROM (
     ) AS tenant_id
 ) resolved;
 
+-- Permanent delivery ensures the definition's permanent slot job exists (Idle) without altering an existing
+-- slot.
 INSERT INTO {{schema}}.jobs (
     job_kind_code,
     job_ref,
@@ -119,6 +122,7 @@ FROM temp._us_slot sl
 JOIN {{schema}}.definitions jd ON jd.definition_id = @p_definition_id
 ON CONFLICT (job_id) DO NOTHING;
 
+-- Insert path: create a new Dynamic schedule row and its initial schedules_state cursor.
 INSERT INTO {{schema}}.schedules (
     namespace_id,
     job_id,
@@ -206,6 +210,8 @@ FROM temp._us_id u
 CROSS JOIN temp._us_ctx ctx
 WHERE ctx.changed = 1 AND @p_existing_schedule_id IS NULL;
 
+-- Update path: retime schedules_state (and record schedule.retimed) when timing changed, or wake parked state
+-- when capacity/expiry changed, preserving Paused/paused_until_utc/pause_message on the config row.
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     entity_code, entity_id,

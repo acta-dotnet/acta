@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. The retire's first transaction: the definition,
--- its permanent job and its schedules. Its parked jobs are cancelled after it, in passes (CancelDefinitionJobs).
--- The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock").
+/* The retire's first transaction: the definition, its permanent job and its schedules. Its parked jobs are
+   cancelled after it, in passes (CancelDefinitionJobs). */
+/* One batch, one transaction; only the final SELECT selects a column. */
+/* The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock"). */
 SELECT
 FROM {{schema}}.definitions jd, pg_advisory_xact_lock({{schedules_lock_key}}, jd.namespace_id) AS retire_definition_lock
 WHERE jd.definition_id = @p_definition_id;
@@ -15,7 +16,8 @@ retired AS (
     UPDATE {{schema}}.definitions jd
     SET
         definition_status_code = 240 /* DefinitionStatus.Retired */,
-        -- Taken after the lock (docs/sql-internals.md, "Schedule lock").
+        -- The definitions stamp, taken under the schedule lock and past the namespace's newest (docs/sql-internals.md,
+        -- "Schedule lock").
         modified_at_utc = GREATEST(statement_timestamp(), (SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = t.namespace_id) + interval '1 microsecond'),
         version = jd.version + 1
     FROM target t
@@ -26,8 +28,8 @@ retired AS (
     RETURNING jd.definition_id, jd.namespace_id, jd.version
 ),
 -- A permanent slot is left inert, not cancelled, so a build that registers the definition again finds it ready
--- to fire: a queued firing settles below and the slot returns to Idle, a paused one keeps its hold, and one an attempt
--- still runs lands as it would.
+-- to fire: a queued firing settles below and the slot returns to Idle, a paused one keeps its hold, and one an
+-- attempt still runs lands as it would.
 slots AS (
     SELECT r.job_id, r.job_status_code
     FROM {{schema}}.jobs j

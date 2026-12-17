@@ -1,6 +1,6 @@
--- Two forms, one switched off by @p_live_only: the live list seeks upcoming occurrences in due order, and the full
--- list, every schedule with a NULL cursor included, pages by the schedule's key. The page is one result set, so the
--- forms meet in a UNION ALL.
+/* Two forms, chosen by @p_live_only: the live list seeks upcoming occurrences in due order, and the full list,
+   every schedule with a NULL cursor included, pages by the schedule's key. */
+/* The page is one result set, so the forms meet in a UNION ALL with one switched off. */
 SELECT page.*
 FROM (
     (

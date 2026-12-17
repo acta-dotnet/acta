@@ -1,8 +1,9 @@
 DROP TABLE IF EXISTS temp._ts_target;
 
--- Only an Idle slot takes a manual firing: a busy one is Rejected rather than queued behind, and a held, cancelled, or
--- finished one needs its operator verb first. A paused schedule is Rejected too. A manual firing is an admission with
--- no contributors.
+/* Only an Idle slot takes a manual firing: a busy one is Rejected rather than queued behind, and a held,
+   cancelled, or finished one needs its operator verb first. A paused schedule is Rejected too, and so is a
+   suspended namespace. */
+/* A manual firing is an admission with no contributors. */
 CREATE TEMP TABLE _ts_target AS
 SELECT
     js.schedule_id,

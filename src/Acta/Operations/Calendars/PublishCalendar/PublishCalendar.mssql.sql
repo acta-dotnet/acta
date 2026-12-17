@@ -27,9 +27,11 @@ BEGIN TRY
         expected_state_version BIGINT '$.expected_state_version', next_occurrence_at_utc DATETIME2(7) '$.next_occurrence_at_utc',
         retimed_details NVARCHAR(MAX) '$.retimed_details', skipped_details NVARCHAR(MAX) '$.skipped_details') r;
 
-    /* The schedule lock of every namespace the plan touches, exclusive, in namespace id order, before any row lock, as
-       docs/sql-internals.md "Schedule lock" says: a shared calendar's schedules span namespaces. A row with no retime
-       details is one the plan only checks. */
+    /* The plan was made from a snapshot: every version it read is fenced here, and a moved one, or a schedule naming
+       the family that the plan never read, rejects the whole publication. A row with no retime details is one the
+       plan only checks. */
+    /* The schedule lock of every namespace the plan touches, exclusive, in namespace id order, before any row lock,
+       as docs/sql-internals.md "Schedule lock" says: a shared calendar's schedules span namespaces. */
     DECLARE @locks TABLE (namespace_id INT NOT NULL PRIMARY KEY);
     INSERT INTO @locks (namespace_id)
     SELECT @p_namespace_id
@@ -45,7 +47,8 @@ BEGIN TRY
         SET @ns = (SELECT MIN(l.namespace_id) FROM @locks l WHERE l.namespace_id > @ns);
     END
 
-    -- The candidate must still be the draft the plan saw, and the family's current version the one the caller expects.
+    -- The candidate must still be the draft the plan saw, and the family's current version the one the caller
+    -- expects.
     DECLARE @candidate_id INT = (
         SELECT c.calendar_id FROM {{schema}}.calendars c WITH (UPDLOCK, HOLDLOCK)
         WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name AND c.version = @p_candidate_version
@@ -105,8 +108,8 @@ BEGIN TRY
         SET calendar_status_code = 20 /* CalendarStatus.Published */, published_at_utc = @now, modified_at_utc = @now
         WHERE calendar_id = @candidate_id;
 
-        -- The retime events are written before the cursor moves, as registration does, from the rows the plan carries.
-        -- Every join from here on seeks the plan's rows by key (docs/sql-internals.md, "Locking reads seek").
+        /* The retime events are written before the cursor moves, as registration does, from the rows the plan carries. */
+        /* Every join from here on seeks the plan's rows by key (docs/sql-internals.md, "Locking reads seek"). */
         INSERT INTO {{schema}}.events (
             event_code, created_at_utc, namespace_id,
             entity_code, entity_id,

@@ -1,5 +1,6 @@
--- One statement: the tenant's row is locked, then updated and audited only at the expected version. The audit
--- row belongs to the sys namespace the baseline seeds (id 1) and names the tenant.
+/* The tenant's row is updated and audited only at the expected version. */
+/* One statement: the row is locked first. */
+/* The audit row belongs to the sys namespace the baseline seeds (id 1) and names the tenant. */
 WITH target AS (
     SELECT t.tenant_id, t.version
     FROM {{schema}}.tenants t

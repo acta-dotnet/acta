@@ -1,5 +1,5 @@
--- A released worker still Active or Draining turns Dead, as the dead-worker sweep would turn it. The event is written
--- before the update replaces the status it reads.
+/* A released worker still Active or Draining turns Dead, as the dead-worker sweep would turn it. */
+/* The event is written before the update replaces the status it reads. */
 INSERT INTO {{schema}}.events (
     event_code,
     namespace_id,

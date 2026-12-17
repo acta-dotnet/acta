@@ -1,7 +1,7 @@
 DROP TABLE IF EXISTS temp._claimed_by_id;
 
-/* ClaimJobs' due test: a Ready row always carries its due instant (ck_jobs_state_ready_due), and a
-   Suspended row with a NULL instant is an unbounded wait that never comes due. */
+-- ClaimJobs' due test: a Ready row always carries its due instant (ck_jobs_state_ready_due), and a Suspended row
+-- with a NULL instant is an unbounded wait that never comes due.
 CREATE TEMP TABLE _claimed_by_id AS
 SELECT r.job_id
 FROM {{schema}}.jobs_state r

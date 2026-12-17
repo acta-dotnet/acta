@@ -17,6 +17,9 @@ BEGIN TRY
     IF @entry_trancount = 0
         BEGIN TRANSACTION;
 
+    -- The target row is locked first, so tag writes on one target run one at a time. The lock hands the target's id
+    -- on rather than a later statement reading it again, since a tenant or namespace the lock did not find may be
+    -- created in between.
     IF @p_entity_code = 6 /* EntityKind.Tenant */
         SELECT @entity_id = CONVERT(BIGINT, t.tenant_id)
         FROM {{schema}}.tenants t WITH (UPDLOCK, ROWLOCK)

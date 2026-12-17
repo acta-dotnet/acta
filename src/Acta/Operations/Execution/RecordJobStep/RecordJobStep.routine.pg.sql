@@ -20,8 +20,8 @@ DECLARE
     v_executing INT4;
     v_updated INT4;
 BEGIN
-    -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
-    -- (docs/sql-internals.md, "Execution fence").
+    /* The step changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+    /* PostgreSQL share-locks that row to the commit, before the step row. */
     SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
@@ -37,9 +37,9 @@ BEGIN
     END IF;
 
     IF p_version IS NULL THEN
-        -- An ordinary step has no start row, and this one write stores its success: only while no row holds the name,
-        -- and while the job's reset count is the one the body began under. A reset waits for the lock above, so the
-        -- count read here stands to commit.
+        /* An ordinary step has no start row, and this one write stores its success: only while no row holds the name,
+           and while the job's reset count is the one the body began under. */
+        /* A reset waits for the lock above, so the count read here stands to the commit. */
         INSERT INTO {{schema}}.steps (
             job_id,
             step_name,

@@ -1,6 +1,6 @@
-/* The worker row and its event are written only when this version may run in the namespace: one no deploy has
-   recorded takes any version, a recorded one takes the versions in deployments. No row comes back for a name that is
-   absent, and worker_id is NULL for a version that may not run. */
+-- The worker row and its event are written only when this version may run in the namespace: one no deploy has
+-- recorded takes any version, a recorded one takes the versions in deployments. No row comes back for a name
+-- that is absent, and worker_id is NULL for a version that may not run.
 INSERT INTO {{schema}}.workers
 (namespace_id, worker_ref, worker_status_code, deployment_version, host_name, engine_version, dotnet_version, process_id, max_concurrent_executors, last_seen_at_utc, expires_at_utc)
 SELECT

@@ -1,3 +1,5 @@
+-- Two forms, chosen by @p_live_only: the live list seeks upcoming occurrences in due order, and the full list,
+-- every schedule with a NULL cursor included, pages by the schedule's key.
 IF @p_live_only IS NOT NULL
     BEGIN
         SELECT TOP (@p_take)
@@ -75,7 +77,6 @@ IF @p_live_only IS NOT NULL
     END
 ELSE
     BEGIN
-        -- Every schedule, a NULL cursor included, so the full list pages by its key.
         SELECT TOP (@p_take)
             s.schedule_id,
             s.job_id,

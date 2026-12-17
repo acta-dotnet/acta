@@ -1,6 +1,6 @@
--- One batch, one transaction; only the final SELECT selects a column. The definition row is locked and
--- updated only at the expected version; its meter key comes from base columns the update leaves alone.
--- It is on that meter when it has a rate, declared or overridden, before this update or after it.
+/* One batch, one transaction; only the final SELECT selects a column. The definition row is locked and updated
+   only at the expected version, and its meter key comes from base columns the update leaves alone. */
+/* The definition is on its meter when it has a rate, declared or overridden, before this update or after it. */
 
 -- The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock"): the
 -- definition row and then its slot lock below, and registration writes the slot before its schedules check the row.
@@ -16,7 +16,9 @@ FROM (
     FOR UPDATE
 ) update_definition_overrides_lock;
 
--- The locked row before the update, and the definitions stamp, taken after the lock (docs/sql-internals.md, "Schedule lock").
+/* The locked row as it stood before the update. */
+/* The definitions stamp, taken under the schedule lock and past the namespace's newest (docs/sql-internals.md,
+   "Schedule lock"). */
 SELECT FROM set_config('acta.update_definition_overrides_target', COALESCE((
     SELECT json_agg(t)::text
     FROM (
@@ -52,8 +54,8 @@ SET
 WHERE definition_id = @p_definition_id AND version = @p_version;
 
 -- A definition on a meter carries every sibling that already has a rate (declared or overridden) on the same
--- effective key with it, so the meter never carries two rates and the last write wins for every participant.
--- One with no rate only shares the key's name, and its update leaves the meter's override alone.
+-- effective key with it, so the meter never carries two rates and the last write wins for every participant. One
+-- with no rate only shares the key's name, and its update leaves the meter's override alone.
 UPDATE {{schema}}.definitions sib
 SET
     rate_limit_override = @p_rate_limit_override,
@@ -69,8 +71,8 @@ WHERE
     AND (sib.rate_limit IS NOT NULL OR sib.rate_limit_override IS NOT NULL)
     AND lower(COALESCE(sib.rate_name, sib.definition_name)) = t.meter;
 
--- The slot's priority follows between firings: an Idle slot takes the new effective priority here, and one an attempt
--- or an operator holds keeps its own until a deploy finds it Idle.
+-- The slot's priority follows between firings: an Idle slot takes the new effective priority here, and one an
+-- attempt or an operator holds keeps its own until a deploy finds it Idle.
 UPDATE {{schema}}.jobs_state js
 SET
     job_priority_code = jd.job_priority_code_effective,

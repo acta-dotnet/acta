@@ -50,7 +50,8 @@ BEGIN TRY
             GOTO Finish;
         END;
 
-    -- A job in flight, or one with no input to replace, takes none.
+    -- A job that is not in flight and has an input takes the new one, compare-and-set when an expected version is
+    -- given.
     IF @from_status = 50 /* JobStatus.Executing */ OR @old_format_id = 0 /* JobPayloadFormat.None */
         BEGIN
 
@@ -74,9 +75,10 @@ BEGIN TRY
         version = version + 1
     WHERE job_id = @p_job_id;
 
-    -- The details are the operator's, plus bounded JSON metadata about the previous payload (format name
-    -- and byte count), never the payload itself. The writer's details are a compact JSON object, so the
-    -- metadata joins it as more members before its closing brace. Pure ASCII, so VARCHAR -> VARBINARY is UTF-8.
+    /* The details are the operator's, plus bounded JSON metadata about the previous payload (format name and byte
+       count), never the payload itself. The writer's details are a compact JSON object, so the metadata joins it as
+       more members before its closing brace. */
+    /* Pure ASCII, so VARCHAR -> VARBINARY is UTF-8. */
     IF @old_format_id <> 0 /* JobPayloadFormat.None */
         BEGIN
             SET @old_members =

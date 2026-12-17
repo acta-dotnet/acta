@@ -1,5 +1,6 @@
--- One statement; its writes see the job's rows as its lock found them. A job that is not in flight and has an input
--- takes the new one, compare-and-set when an expected version is given.
+/* A job that is not in flight and has an input takes the new one, compare-and-set when an expected version is
+   given. */
+/* One statement; its writes see the job's rows as its lock found them. */
 WITH s AS (
     SELECT
         r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, j.definition_id,

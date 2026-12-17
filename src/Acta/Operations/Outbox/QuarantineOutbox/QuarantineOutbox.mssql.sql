@@ -15,9 +15,9 @@ BEGIN TRY
         THROW 51205, 'ACTA:OUTBOX_LOCK:The outbox table lock was not granted (deadlock victim or cancelled).', 1;
 
     /* Token-CAS set-based quarantine of a claimed group in one round trip: exclude each row from normal claims
-       (status 90), clear the claim pair, and record its own consumed failure count and bounded error, so a
-       coalesced group can partially quarantine. A row whose token no longer matches changes nothing. */
-    -- Seeks by key, so a producer's uncommitted rows never hold it up (docs/sql-internals.md, "Locking reads seek").
+       (status 90), clear the claim pair, and record its own consumed failure count and bounded error, so a coalesced
+       group can partially quarantine. A row whose token no longer matches changes nothing. */
+    /* Seeks by key, so a producer's uncommitted rows never hold it up (docs/sql-internals.md, "Locking reads seek"). */
     UPDATE o
     SET
         outbox_status_code = 90 /* OutboxStatus.Quarantined */,

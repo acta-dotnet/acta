@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. Unreferenced lanes, locked in id order
--- skipping a lane an enqueue or settle holds, then re-checked under the lock by a statement of its own, which reads
--- what committed before the lock (docs/sql-internals.md, "Lane lock order" and "A read after a lock").
+/* Unreferenced lanes, locked in id order skipping a lane an enqueue or settle holds, then re-checked under the
+   lock (docs/sql-internals.md, "Lane lock order"). */
+/* One batch, one transaction; only the final SELECT selects a column. The re-check is a statement of its own,
+   which reads what committed before the lock (same doc, "A read after a lock"). */
 SELECT FROM set_config('acta.purge_unused_lanes_ids', ARRAY(SELECT purge_unused_lanes_lock.lane_id FROM (
     SELECT l.lane_id
     FROM {{schema}}.lanes l

@@ -15,12 +15,13 @@ BEGIN TRY
     DECLARE @lock_result INT, @lock_resource NVARCHAR(255);
 
     /* Lock order: a slot's schedule lock, the lane, then the job's rows (docs/sql-internals.md, "Schedule lock" and
-       "Lane lock order"): a slot's manual firing is an admission. Kind, namespace, lane_id and lane_position never
-       change, so the unlocked reads that find them are safe. */
+       "Lane lock order"). Kind, namespace and lane_id never change, so the unlocked reads that find them are safe. */
+    /* Nor does lane_position, read with them. */
     SELECT @lock_resource = N'{{schema}}.schedules.' + CAST(j.namespace_id AS NVARCHAR(12))
     FROM {{schema}}.jobs j
     WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKind.Permanent */;
 
+    -- A slot's manual firing is an admission, so it holds the namespace's schedule lock, shared, as a trigger does.
     IF @lock_resource IS NOT NULL
         BEGIN
             EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Shared', 'Transaction', -1;
@@ -118,8 +119,9 @@ BEGIN TRY
         )
         SET @fires = 1;
 
-    -- A suspended namespace takes no manual firing, read here after the lock a suspension holds exclusive; a slot
-    -- mid-firing still moves its instant.
+    /* A slot's manual firing is an admission, so a suspended namespace takes none; a slot mid-firing still moves its
+       instant. */
+    /* The namespace is read here after the lock a suspension holds exclusive. */
     IF
         @fires = 1
         AND NOT EXISTS (
@@ -136,8 +138,9 @@ BEGIN TRY
             GOTO Finish;
         END;
 
-    /* A laned job is rescheduled Ready unless another member runs, or it was not running and an older
-       member is unfinished (docs/sql-internals.md, "Lane lock order"). */
+    -- A laned job is rescheduled Blocked while another member runs, or when it was not running and an older member
+    -- is unfinished (docs/sql-internals.md, "Lane lock order"). A Blocked job's new instant applies once it is
+    -- promoted.
     IF
         @lane_id IS NOT NULL
         AND EXISTS (
@@ -177,8 +180,8 @@ BEGIN TRY
     WHERE job_id = @p_job_id;
     SET @version = @version + 1;
 
-    -- The manual envelope replaces the settled one of the slot's previous firing. The JSON is ASCII by construction,
-    -- so the VARCHAR cast is its UTF-8.
+    /* The manual envelope replaces the settled one of the slot's previous firing. */
+    /* The JSON is ASCII by construction, so the VARCHAR cast is its UTF-8. */
     IF @fires = 1
         BEGIN
             UPDATE cp

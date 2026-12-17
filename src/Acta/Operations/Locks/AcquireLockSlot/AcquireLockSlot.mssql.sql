@@ -10,9 +10,10 @@ BEGIN TRY
     DECLARE @out TABLE (slot BIGINT);
     DECLARE @slot BIGINT;
 
-    -- Lowest-numbered free slot: no row, or a row whose hold expired. MAXRECURSION 0 because the
-    -- limit reaches 1024, well past the default recursion ceiling of 100. Each slot is a seek of its own key: a
-    -- scan would wait on every namespace's held rows (docs/sql-internals.md, "Locking reads seek").
+    /* The lowest-numbered free slot: one with no row, or one whose hold expired. */
+    /* MAXRECURSION 0 because the limit reaches 1024, well past the default recursion ceiling of 100. Each slot is a
+       seek of its own key: a scan would wait on every namespace's held rows (docs/sql-internals.md, "Locking reads
+       seek"). */
     WITH slots (i) AS (
         SELECT 0
         UNION ALL

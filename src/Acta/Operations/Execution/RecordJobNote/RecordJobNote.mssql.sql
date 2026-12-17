@@ -1,5 +1,6 @@
--- Appends one application-authored job.note-recorded event, written by ctx.NoteAsync, only while the attempt holds the
--- job's row, update-locked to commit (docs/sql-internals.md, "Execution fence").
+/* Appends one application-authored job.note-recorded event, written by ctx.NoteAsync, only while the attempt
+   holds the job's row (docs/sql-internals.md, "Execution fence"). */
+/* SQL Server update-locks that row to the commit. */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 

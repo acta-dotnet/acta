@@ -74,14 +74,16 @@ BEGIN TRY
         expired_details NVARCHAR(MAX) '$.expired_details', evaluation_error NVARCHAR(512) '$.evaluation_error',
         expire_paused BIT '$.expire_paused', check_only BIT '$.check_only');
 
-    -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock").
+    -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"), then the
+    -- slots' jobs_state rows in id order, then the schedules' state rows in id order, then the roots and envelopes,
+    -- as a settlement takes them.
     EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Shared', 'Transaction', -1;
     IF @lock_result < 0
         THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
 
-    -- Slot rows, then each schedule state the plan touches (a member's or a per-occurrence group's own), in id order,
-    -- each a key seek under an update lock with its declaration's version, settled since its writers lock exclusive.
-    -- An admitting slot group needs the slot Idle at the version it read; a cursor-only group needs only the version.
+    /* An admitting slot group needs the slot Idle at the version it read; a cursor-only group needs only the
+       version. */
+    /* Slot rows and schedule states are each a key seek under an update lock. */
     INSERT INTO @slots (job_id, valid)
     SELECT
         g.job_id,
@@ -90,6 +92,8 @@ BEGIN TRY
     INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = g.job_id
     WHERE g.job_id IS NOT NULL;
 
+    -- Every schedule state the plan touches whose declaration exists, a member's or a per-occurrence group's own, in
+    -- id order.
     INSERT INTO @state_keys (schedule_id)
     SELECT a.schedule_id FROM @rows a
     UNION
@@ -107,6 +111,7 @@ BEGIN TRY
             SET @lock_schedule_id = (SELECT MIN(k.schedule_id) FROM @state_keys k WHERE k.schedule_id > @lock_schedule_id);
         END;
 
+    -- Every writer of a declaration holds the schedule lock exclusive, so its version reads settled.
     UPDATE t
     SET schedule_version = s.version
     FROM @states t
@@ -116,8 +121,8 @@ BEGIN TRY
     DELETE FROM @states WHERE schedule_version IS NULL;
 
     -- A group applies whole or not at all: a slot, a member, or a per-occurrence schedule's own state another writer
-    -- moved since the plan read it replans; the state version is what every settlement bumps, and the declaration's is
-    -- what a capacity or policy change bumps, so what the plan applied still holds.
+    -- moved since the plan read it replans; the state version is what every settlement bumps, and the declaration's
+    -- is what a capacity or policy change bumps, so what the plan applied still holds.
     INSERT INTO @valid (ordinal)
     SELECT g.ordinal
     FROM @groups g
@@ -136,8 +141,9 @@ BEGIN TRY
                 a.group_ordinal = g.ordinal
                 AND (x.schedule_id IS NULL OR x.version <> a.expected_version OR x.schedule_version <> a.expected_schedule_version)
         )
-        -- A suspended namespace admits nothing: a suspension holds the lock exclusive, so it committed before this
-        -- statement read the status, or waits for this transaction.
+        /* A suspended namespace admits nothing. */
+        /* A suspension holds the lock exclusive, so it committed before this statement read the status, or waits for
+           this transaction. */
         AND EXISTS (
             SELECT 1 FROM {{schema}}.namespaces n
             WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
@@ -153,9 +159,10 @@ BEGIN TRY
             )
         );
 
-    -- An occurrence whose root already exists is not admitted again: its group still moves the cursor past it, and
-    -- writes no root, state row, envelope, charge, or admission event. Every admission of the schedule holds its state
-    -- row, so no other root under that key can land before this transaction ends.
+    /* An occurrence whose root already exists is not admitted again: its group still moves the cursor past it, and
+       writes no root, state row, envelope, charge, or admission event. */
+    /* Every admission of the schedule holds its state row, so no other root under that key can land before this
+       transaction ends. */
     UPDATE g
     SET admit = 0
     FROM @groups g
@@ -190,9 +197,10 @@ BEGIN TRY
     INNER JOIN @valid v ON v.ordinal = g.ordinal
     WHERE g.admit = 1;
 
-    -- A per-occurrence firing is a fresh root: the schedule's input override (or the definition's stored default input),
-    -- priority, audit level, and optional tenant, keyed so the same occurrence is never admitted twice. Ready at once.
-    -- The firings draw their ids in the plan's order, in one range.
+    /* A per-occurrence firing is a fresh root: the schedule's input override (or the definition's stored default
+       input), priority, audit level, and optional tenant, keyed so the same occurrence is never admitted twice.
+       Ready at once. */
+    /* The firings draw their ids in the plan's order, in one range. */
     INSERT INTO {{schema}}.jobs (
         job_kind_code, job_ref, idempotency_key, namespace_id, definition_id, schedule_id, tenant_id,
         input_format_id, input, event_recording_code, created_at_utc)
@@ -221,8 +229,9 @@ BEGIN TRY
     WHERE g.admit = 1 AND g.job_id IS NULL
     OPTION (LOOP JOIN);
 
-    -- The envelope: on a slot it replaces the settled one of the previous firing, since a Pending one never exists on
-    -- an Idle slot; on a root it is the first. The JSON is ASCII by construction, so the VARCHAR cast is its UTF-8.
+    /* The envelope: on a slot it replaces the settled one of the previous firing, since a Pending one never exists
+       on an Idle slot; on a root it is the first. */
+    /* The JSON is ASCII by construction, so the VARCHAR cast is its UTF-8. */
     UPDATE cp
     SET
         checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
@@ -314,9 +323,10 @@ BEGIN TRY
     INNER JOIN @valid v ON v.ordinal = a.group_ordinal
     WHERE a.expire_paused = 1 AND js.schedule_status_code = 10 /* ScheduleStatus.Active */;
 
-    -- Decision evidence: an expired or skipped range and an admission at Audit, and from ordinal 4 on, at every level, a
-    -- pause that ends, an expiry pause, a manual trigger, a failing evaluation. A slot's decisions hang on the slot, a
-    -- per-occurrence admission or trigger on its root, the rest on the definition. The cast stores the details as UTF-8.
+    /* Decision evidence: an expired or skipped range and an admission at Audit, and from ordinal 4 on, at every
+       level, a pause that ends, an expiry pause, a manual trigger, a failing evaluation. A slot's decisions hang on
+       the slot, a per-occurrence admission or trigger on its root, the rest on the definition. */
+    /* The cast stores the details as UTF-8. */
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,
         entity_code, entity_id,

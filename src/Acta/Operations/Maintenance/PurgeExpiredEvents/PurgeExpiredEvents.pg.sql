@@ -1,6 +1,7 @@
--- A batch reads on from the position its pass gives in pk_events order (namespace_id, created_at_utc, event_id), so
--- no batch reads entries an earlier one deleted and each delete seeks pk_events directly. Materialized, so the locking
--- read runs once: run again per row, it would lock other rows and delete past the batch.
+/* A batch reads on from the position its pass gives, so no batch reads the index entries an earlier one deleted. */
+/* The position is in pk_events order (namespace_id, created_at_utc, event_id), so each delete seeks pk_events
+   directly. Materialized, so the locking read runs once: run again per row, it would lock other rows and delete
+   past the batch. */
 WITH event_del AS MATERIALIZED (
     SELECT e.namespace_id, e.created_at_utc, e.event_id
     FROM {{schema}}.events e

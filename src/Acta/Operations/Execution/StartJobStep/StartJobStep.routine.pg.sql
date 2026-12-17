@@ -25,8 +25,8 @@ DECLARE
     v_rmsg VARCHAR;
     v_started BIGINT;
 BEGIN
-    -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
-    -- (docs/sql-internals.md, "Execution fence").
+    /* The step changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+    /* PostgreSQL share-locks that row to the commit, before the step row. */
     SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
@@ -86,7 +86,8 @@ BEGIN
             RETURN;
         END IF;
 
-        -- A concurrent first start inserted the step first: read it as a replay would.
+        -- A share lock on the job's row lets two starts of one step run at once, so another start can have inserted the
+        -- step first: read it as a replay would.
         SELECT
             a.step_status_code,
             a.version AS step_version,
@@ -115,9 +116,9 @@ BEGIN
         RETURN QUERY SELECT 5 /* StartJobStepOutcomeCode.Interrupted */::SMALLINT, v_version,
             0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     ELSIF p_at_most_once THEN
-        -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
-        -- the pending row but before record_job_step. Do not re-invoke; terminalize the row Interrupted
-        -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
+        -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded the pending
+        -- row but before record_job_step. Do not re-invoke; terminalize the row Interrupted (one transition, one version
+        -- bump) and let the orchestration throw StepInterruptedException.
         UPDATE {{schema}}.steps a
         SET
             step_status_code = 230 /* StepStatus.Interrupted */,

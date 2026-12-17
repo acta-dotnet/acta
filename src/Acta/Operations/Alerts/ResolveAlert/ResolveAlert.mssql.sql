@@ -48,6 +48,7 @@ BEGIN TRY
             GOTO Finish;
         END;
 
+    -- A second resolve keeps the first instant and audits nothing.
     IF @resolved IS NOT NULL
         BEGIN
 
@@ -70,9 +71,8 @@ BEGIN TRY
     UPDATE {{schema}}.alerts
     SET
         resolved_at_utc = @resolved,
-        /* Same settlement as the automatic resolve: a queued notification for a condition an operator
-           has declared cleared is cancelled, and an already-settled status stands as the record of
-           what the send actually did. */
+        -- Same settlement as the automatic resolve: a queued notification for a condition an operator declared cleared
+        -- is cancelled, and an already-settled status stands as the record of what the send did.
         delivery_status_code = CASE
             WHEN delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
                 THEN 150 /* AlertDeliveryStatus.Suppressed */

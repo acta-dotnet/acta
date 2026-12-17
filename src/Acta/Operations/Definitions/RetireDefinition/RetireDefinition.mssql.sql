@@ -1,8 +1,8 @@
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
--- The retire's first transaction: the definition, its permanent job and its schedules. Its parked jobs are cancelled
--- after it, in passes (CancelDefinitionJobs).
+-- The retire's first transaction: the definition, its permanent job and its schedules. Its parked jobs are
+-- cancelled after it, in passes (CancelDefinitionJobs).
 DECLARE @entry_trancount INT = @@TRANCOUNT;
 DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
 DECLARE @ns INT, @version BIGINT, @existing_status TINYINT, @action TINYINT;
@@ -43,7 +43,8 @@ BEGIN TRY
 
     IF @action = 1 /* DefinitionOverrideAction.Applied */ AND @existing_status <> 240 /* DefinitionStatus.Retired */
     BEGIN
-        -- The definitions stamp, taken after the lock (docs/sql-internals.md, "Schedule lock").
+        -- The definitions stamp, taken under the schedule lock and past the namespace's newest (docs/sql-internals.md,
+        -- "Schedule lock").
         SELECT @stamp = CASE WHEN MAX(d.modified_at_utc) >= DATEADD(millisecond, -1, SYSUTCDATETIME()) THEN DATEADD(millisecond, 1, MAX(d.modified_at_utc)) ELSE SYSUTCDATETIME() END
         FROM {{schema}}.definitions d WITH (FORCESEEK (ux_definitions_namespace_name (namespace_id)))
         WHERE d.namespace_id = @ns;
@@ -55,9 +56,9 @@ BEGIN TRY
         WHERE definition_id = @p_definition_id;
         SET @version = @version + 1;
 
-        /* A permanent slot is left inert, not cancelled, so a build that registers the definition again finds it
-           ready to fire: a queued firing settles below and the slot returns to Idle, a paused one keeps its hold, and one
-           an attempt still runs lands as it would. */
+        -- A permanent slot is left inert, not cancelled, so a build that registers the definition again finds it ready
+        -- to fire: a queued firing settles below and the slot returns to Idle, a paused one keeps its hold, and one an
+        -- attempt still runs lands as it would.
         INSERT INTO @slots (job_id, job_status_code)
         SELECT r.job_id, r.job_status_code
         FROM {{schema}}.jobs j WITH (INDEX (ux_jobs_slot), FORCESEEK)
@@ -107,8 +108,8 @@ BEGIN TRY
         INNER JOIN {{schema}}.schedules_state st WITH (FORCESEEK) ON st.schedule_id = s.schedule_id
         WHERE s.definition_id = @p_definition_id;
 
-        -- The schedules lose their timing fingerprint, so a build that registers the definition again retimes them
-        -- from now, as it would a changed declaration.
+        -- The schedules lose their timing fingerprint, so a build that registers the definition again retimes them from
+        -- now, as it would a changed declaration.
         UPDATE s
         SET
             timing_fingerprint = 'retired',

@@ -1,6 +1,7 @@
--- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the
--- job's rows (docs/sql-internals.md, "Lane lock order"); lane_id never changes, so the
--- unlocked read that finds it is safe. The lane is written back as locked (same doc, "A read after a lock").
+/* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
+   so the unlocked read that finds it is safe. */
+/* One batch, one transaction; only the final SELECT selects a column. The lane is written back as locked (same
+   doc, "A read after a lock"). */
 WITH resume_job_lock AS (
     SELECT l.lane_id
     FROM {{schema}}.lanes l
@@ -35,7 +36,8 @@ FROM set_config('acta.resume_job_decision', COALESCE((
             r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
             j.definition_id, j.tenant_id, r.execution_number,
             CASE
-                -- A laned job resumes Blocked while another member runs or an older member is unfinished.
+                -- A laned job resumes Blocked while another member runs or an older member is unfinished (docs/sql-internals.md,
+                -- "Lane lock order").
                 WHEN r.lane_id IS NOT NULL AND EXISTS (
                     SELECT 1
                     FROM {{schema}}.jobs_state o
@@ -55,8 +57,8 @@ FROM set_config('acta.resume_job_decision', COALESCE((
                             OR o.lane_position < r.lane_position
                         )
                 ) THEN 15 /* JobStatus.Blocked */
-                -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes
-                -- Ready to run it.
+                -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to
+                -- run it.
                 WHEN j.job_kind_code = 20 /* JobKind.Permanent */ AND NOT EXISTS (
                     SELECT 1
                     FROM {{schema}}.checkpoints cp

@@ -1,6 +1,9 @@
--- One batch, one owned transaction; only the final SELECT selects a column. Locks as docs/sql-internals.md "Schedule lock"
--- says. Every version the plan read is fenced, and a moved one, or a schedule naming the family that the plan never
--- read, rejects it whole. A row with no retime details is one the plan only checks.
+/* The plan was made from a snapshot: every version it read is fenced here, and a moved one, or a schedule naming
+   the family that the plan never read, rejects the whole publication. A row with no retime details is one the
+   plan only checks. */
+/* The schedule lock of every namespace the plan touches, exclusive, in namespace id order, before any row lock,
+   as docs/sql-internals.md "Schedule lock" says: a shared calendar's schedules span namespaces. */
+/* One batch, one owned transaction; only the final SELECT selects a column. */
 SELECT
 FROM unnest(ARRAY(
     SELECT @p_namespace_id
@@ -22,8 +25,9 @@ CROSS JOIN LATERAL (
     FOR UPDATE OF st
 ) publish_calendar_lock;
 
--- The candidate must still be the draft the plan saw, and the family's current version the one the caller expects. The
--- calendar rows are read here, before the batch writes them.
+/* The candidate must still be the draft the plan saw, and the family's current version the one the caller
+   expects. */
+/* The calendar rows are read here, before the batch writes them. */
 SELECT
 FROM set_config('acta.publish_calendar_target', (
     SELECT

@@ -1,5 +1,7 @@
 DROP TABLE IF EXISTS temp._suspend_tenant;
 
+-- The tenant's row is suspended and audited, and its schedules parked out of ix_schedules_state_due, only when
+-- it is not suspended yet.
 CREATE TEMP TABLE _suspend_tenant AS
 SELECT t.tenant_id, t.tenant_status_code AS from_status, t.version AS from_version
 FROM {{schema}}.tenants t
@@ -15,7 +17,7 @@ INSERT INTO {{schema}}.events (
     actor,
     details_format_id,
     details)
--- namespace_id 1 is the sys namespace the baseline seeds.
+-- The audit row belongs to the sys namespace the baseline seeds (id 1) and names the tenant.
 SELECT
     45 /* EventCode.TenantSuspended */,
     {{now}},

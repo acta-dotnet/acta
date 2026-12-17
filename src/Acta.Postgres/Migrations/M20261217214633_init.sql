@@ -529,8 +529,8 @@ BEGIN
         RAISE EXCEPTION 'Variable payload must use a non-zero format id and non-NULL value.';
     END IF;
 
-    -- A write lands only while this attempt holds the job's row, which stays share-locked to commit
-    -- (docs/sql-internals.md, "Execution fence"). Reads take no lock.
+    /* A write lands only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+    /* PostgreSQL share-locks that row to the commit. Reads take no lock. */
     IF p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */, 50 /* AccessJobCheckpointAction.Delete */) THEN
         SELECT 1 INTO v_executing
         FROM {{schema}}.jobs_state r
@@ -672,8 +672,8 @@ DECLARE
     v_state SMALLINT;
     v_existing_due TIMESTAMPTZ;
 BEGIN
-    -- The job's row is the timer's job-level mutex, and the execution fence: the timer changes only while this attempt
-    -- holds it (docs/sql-internals.md, "Execution fence").
+    /* The timer changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+    /* The locked row is also the timer's job-level mutex. */
     SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r0
     WHERE
@@ -710,8 +710,8 @@ BEGIN
             jt.job_id = p_job_id
             AND jt.checkpoint_kind_code = 30 /* CheckpointKind.Timer */
             AND jt.checkpoint_name = p_checkpoint_name;
-        /* Only the worker still executing may clear the instant. A reclaimed row is Ready again on an
-           instant the reclaim owns, and ck_jobs_state_ready_due requires a Ready row to keep one. */
+        -- Only the worker still executing may clear the instant. A reclaimed row is Ready again on an instant the
+        -- reclaim owns, and ck_jobs_state_ready_due requires a Ready row to keep one.
         UPDATE {{schema}}.jobs_state r2
         SET
             next_run_at_utc = NULL,
@@ -795,14 +795,15 @@ RETURNS TABLE (
 LANGUAGE sql
 AS $$
     WITH candidates AS (
-        /* Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission is executor-owned
-           (lock store) after the start CAS, and the one jobs lookup is the exclusion below. */
+        -- Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission
+        -- is executor-owned (lock store) after the start CAS, and the one jobs lookup is the exclusion below.
         SELECT r.job_id
         FROM {{schema}}.jobs_state r
         WHERE
             r.namespace_id = p_namespace_id
-            /* One constant array key per band: the scan seeks each band without an InitPlan, leaves it at its first
-               row not yet due, and still returns index order, so the ORDER BY needs no sort. */
+            /* The scan seeks each band, leaves it at its first row not yet due, and returns priority order without a sort. */
+            /* PostgreSQL takes one constant array key per band, so no InitPlan runs and the index order stands for the ORDER
+               BY. */
             AND r.job_priority_code = ANY (ARRAY[
                 100 /* JobPriority.Realtime */,
                 90 /* JobPriority.Critical */,
@@ -810,20 +811,20 @@ AS $$
                 50 /* JobPriority.Normal */,
                 10 /* JobPriority.Bulk */
             ]::SMALLINT[])
-            /* The watermark's band ends the scan: the claim before this one never reached a band below it
-               (docs/sql-internals.md, "Claim watermark"). NULL seeks every band. */
+            -- The watermark's band ends the scan: the claim before this one never reached a band below it
+            -- (docs/sql-internals.md, "Claim watermark"). NULL seeks every band.
             AND r.job_priority_code >= COALESCE(p_claim_from_priority, 0)
-            /* ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
-               AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due. */
+            -- ix_jobs_state_claim_ready's filter restated whole: a partial index is matched only against top-level
+            -- AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due.
             AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
             AND r.next_run_at_utc IS NOT NULL
             AND r.next_run_at_utc <= now()
-            /* The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
-               (docs/sql-internals.md, "Claim watermark"); NULL scans from the head. */
+            -- The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
+            -- (docs/sql-internals.md, "Claim watermark"); NULL scans from the head.
             AND r.next_run_at_utc >= COALESCE(p_claim_from_utc, '-infinity'::TIMESTAMPTZ)
-            /* Rolling-deploy exclusion: definitions this worker already bounced for want of a handler.
-               Empty on a healthy fleet, and the cardinality test is evaluated first, so a healthy claim
-               never reaches the jobs lookup. */
+            /* Rolling-deploy exclusion: the definitions this worker already bounced for want of a handler. A healthy fleet
+               has none, and a healthy claim never reaches the jobs lookup. */
+            /* PostgreSQL evaluates the cardinality test first. */
             AND (
                 cardinality(p_excluded_definition_ids) = 0
                 OR NOT EXISTS (
@@ -893,7 +894,7 @@ AS $$
         u.execution_number,
         u.failure_count,
         u.created_at_utc,
-        /* The claim instant, where the wait the execution records ends. */
+        -- The claim instant, where the wait the execution records ends.
         now() AS db_now,
         NULL::TIMESTAMPTZ AS next_ready_at_utc
     FROM updated u
@@ -917,7 +918,7 @@ AS $$
         NULL::SMALLINT,
         NULL::TIMESTAMPTZ,
         c.db_now,
-        /* The earliest head across the bands: each band's first index row is its earliest instant. */
+        -- The earliest head across the bands: each band's first index row is its earliest instant.
         (SELECT MIN(head.next_run_at_utc)
             FROM unnest(ARRAY[100, 90, 70, 50, 10]::SMALLINT[]) AS band (job_priority_code)
             CROSS JOIN LATERAL (
@@ -928,9 +929,8 @@ AS $$
                     AND r.job_priority_code = band.job_priority_code
                     AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
                     AND r.next_run_at_utc IS NOT NULL
-                    /* Excluded rows are invisible to this worker's horizon too: a horizon at or before now
-                       is what tells the caller to retry at the anti-spin floor, so counting rows this
-                       worker will never claim would spin it. */
+                    -- Excluded rows are invisible to this worker's horizon too: a horizon at or before now is what tells the caller
+                    -- to retry at the anti-spin floor, so counting rows this worker will never claim would spin it.
                     AND (
                         cardinality(p_excluded_definition_ids) = 0
                         OR NOT EXISTS (
@@ -1003,9 +1003,11 @@ DECLARE
     v_pause_jobs BIGINT[] := '{}';
     v_locked_schedules INT4[];
 BEGIN
-    -- A plain batch (the binder marks one with no shape, lane, or parent) lands, stores, audits, and answers in one
-    -- statement, so it pays for one plan and one executor start rather than one per step. Its event takes the job's
-    -- definition, tenant and recording from the claim, so it reads no jobs row; a plain job is a root, its own lineage root.
+    /* A plain batch (the binder marks one with no shape, lane, or parent) takes a short path. */
+    /* PostgreSQL lands, stores, audits, and answers it in one statement, so it pays for one plan and one executor
+       start rather than one per step. */
+    /* A plain landing's event takes the job's definition, tenant and recording from the claim, so it reads no jobs
+       row; a plain job is a root, its own lineage root. */
     IF p_plain THEN
         RETURN QUERY
         WITH completions AS (
@@ -1022,8 +1024,8 @@ BEGIN
         ),
         eligible AS (
             SELECT r.job_id, r.execution_number, r.failure_count AS prior_failure_count
-            -- One pk_jobs_state probe per completion, in the job id order the finalizer sends (docs/sql-internals.md,
-            -- "Locks on several rows").
+            -- One pk_jobs_state probe per completion, in the job id order the finalizer sends (docs/sql-internals.md, "Locks
+            -- on several rows").
             FROM completions c
             CROSS JOIN LATERAL (
                 SELECT r.job_id, r.execution_number, r.failure_count
@@ -1085,8 +1087,11 @@ BEGIN
                 OR (d.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1 AND d.alerts_enabled)
             RETURNING 1
         )
-        -- The answer lists only the completions that did not land, which CompleteExecutionsHandler completes with the
-        -- landed ones; jobs_state reads as it stood before the update, which left these rows as they were.
+        /* A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes with the
+           landed ones. */
+        /* PostgreSQL reads jobs_state here under the statement's snapshot: a row the update left alone reads as it stood
+           before the update, and so does a row whose lock the update waited for, which reads as it stood before the
+           other transaction committed. */
         SELECT
             c.job_id,
             c.execution_number,
@@ -1117,8 +1122,8 @@ BEGIN
         RETURN;
     END IF;
 
-    -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock (docs/sql-internals.md,
-    -- "Schedule lock").
+    -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock
+    -- (docs/sql-internals.md, "Schedule lock").
     IF cardinality(array_remove(p_final_job_status_codes, NULL)) > 0 OR true = ANY (p_has_schedule) THEN
         SELECT count(locked_rows.locked) INTO v_locked_count
         FROM (
@@ -1138,12 +1143,13 @@ BEGIN
         ) locked_rows;
     END IF;
 
-    /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
-       own and parent jobs_state rows in one pass, the checkpoints own rows await, parent latches, and then
-       schedules_state and schedules, each but the latches in key order (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
-    -- Each read of jobs, jobs_state and checkpoints below is a key probe (same policy, "Locking reads seek").
-    -- CockroachDB keeps one routine snapshot unless the holder writes the row it locked; PostgreSQL and YugabyteDB
-    -- read each statement afresh, so a plain FOR UPDATE holds the lane without leaving a dead tuple.
+    /* Every completion takes the same steps, each skipped when no row needs it. */
+    /* Locks are then taken lanes first, then own and parent jobs_state rows in one pass, the checkpoints own rows
+       await, parent latches, and then schedules_state and schedules, each but the latches in key order
+       (docs/sql-internals.md, "Lane lock order"). lane_id and parent_job_id never change. */
+    /* Each read of jobs, jobs_state and checkpoints below is a key probe ("Locking reads seek"). CockroachDB keeps
+       one routine snapshot unless the holder writes the row it locked; PostgreSQL and YugabyteDB read each statement
+       afresh, so a plain FOR UPDATE holds the lane without leaving a dead tuple. */
     IF current_setting('crdb_version', true) IS NOT NULL THEN
         WITH locked_rows AS (
             SELECT l.lane_id
@@ -1185,8 +1191,7 @@ BEGIN
         ) locked_rows;
     END IF;
 
-    -- One read without a lock gives each row's parent. A row that waits or re-arms cannot land terminal, so its
-    -- parent stays out of the locks.
+    -- One read without a lock gives each row's parent.
     SELECT
         array_agg(j.parent_job_id ORDER BY c.ord),
         array_agg(j.parent_job_id) FILTER (
@@ -1204,7 +1209,8 @@ BEGIN
     ) j ON true;
 
     -- A batch with a child that can land takes its rows and those parents in one job id order: in two ordered
-    -- passes, two batches that each hold a row the other needs as a parent deadlock.
+    -- passes, two batches that each hold a row the other needs as a parent deadlock. A row that waits or re-arms
+    -- cannot land terminal, so its parent stays out of the locks.
     IF v_parent_locks IS NOT NULL THEN
         SELECT count(*) INTO v_locked_count
         FROM unnest(ARRAY(
@@ -1232,7 +1238,8 @@ BEGIN
             handler_job_status_code, final_job_status_code, job_next_run_at_utc, parent_job_id
         )
     ),
-    -- One pk_jobs_state probe per completion, in job id order, as in the plain path.
+    /* Each completion's jobs_state row is locked by its key, in job id order. */
+    /* One pk_jobs_state probe per completion, as in the plain path. */
     eligible AS (
         SELECT
             r.job_id,
@@ -1254,8 +1261,9 @@ BEGIN
                 AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
             FOR UPDATE OF r
         ) r
-        -- The awaited checkpoint is the only place a wait's deadline lives; the lock lets a raise that won the race land
-        -- the job Ready.
+        /* The awaited checkpoint is the only place a wait's deadline lives, and a raise that won the race lands the job
+           Ready. */
+        /* PostgreSQL locks its row, which is what settles that race. */
         LEFT JOIN LATERAL (
             SELECT s.checkpoint_status_code, s.due_at_utc
             FROM {{schema}}.checkpoints s
@@ -1325,9 +1333,10 @@ BEGIN
     INTO v_done, v_children, v_laned, v_recovered
     FROM done d;
 
-    /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a one-shot's
-       success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
-       fire keeps the recovery rule, or every idle tick would write. Details are fixed words and names, so the JSON needs no escaping. */
+    /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a
+       one-shot's success past attempt 1, since a restart zeroes the count yet the success must resolve what the
+       failure opened; a recurring fire keeps the recovery rule, or every idle tick would write. */
+    /* Details are fixed words and names, so the JSON needs no escaping. */
     INSERT INTO {{schema}}.events (
         event_code, created_at_utc, namespace_id,
         entity_code, entity_id,
@@ -1404,7 +1413,7 @@ BEGIN
             )
         );
 
-    /* At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler. */
+    -- At Audit each shape also says what it did: held or cancelled a slot, re-armed, or held by its handler.
     IF
         cardinality(array_remove(p_reschedule_event_codes, NULL)) > 0
         OR cardinality(array_remove(p_handler_job_status_codes, NULL)) > 0
@@ -1474,8 +1483,8 @@ BEGIN
         ORDER BY r.job_id, k.ord;
     END IF;
 
-    -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only a
-    -- latch that was Pending releases, so another child landing costs the parent no execution.
+    -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only
+    -- a latch that was Pending releases, so another child landing costs the parent no execution.
     IF v_children IS NOT NULL THEN
         -- The latches need no order: the parents' rows, locked above, keep out every statement that takes more than one.
         SELECT count(*) INTO v_locked_count
@@ -1496,9 +1505,10 @@ BEGIN
             FOR UPDATE OF s
         ) locked_rows;
 
-        /* No revival: an Expired latch already resolved the parent's wait TimedOut under this same checkpoint lock, so a
-           child landing afterwards writes no latch and releases no parent. The audit event still records that it
-           happened. A parent already finished takes the latch too, for a restart to read, and is not woken. */
+        /* No revival: an Expired latch already resolved the parent's wait TimedOut, so a child landing afterwards writes
+           no latch and releases no parent. The audit event still records that it happened. A parent already finished
+           takes the latch too, for a restart to read, and is not woken. */
+        /* The wait resolved under this same checkpoint lock. */
         WITH settled AS (
             SELECT
                 j.parent_job_id,
@@ -1577,7 +1587,8 @@ BEGIN
                 'sys.child.' || replace(s.child_ref::text, '-', ''),
                 110 /* CheckpointStatus.Set */,
                 1 /* JobPayloadFormat.Json */,
-                -- A failed landing carries its message, so the parent's outcome can say why without reading the child's timeline.
+                -- A failed landing carries its message, so the parent's outcome can say why without reading the child's
+                -- timeline.
                 convert_to(
                     CASE
                         WHEN s.child_status = 200 /* JobStatus.Failed */ AND s.event_message IS NOT NULL
@@ -1603,7 +1614,8 @@ BEGIN
                 version = {{schema}}.checkpoints.version + 1
             RETURNING 1
         ),
-        -- The child's reason and message ride the parent's event, the message capped because it can already sit at the column width.
+        -- The child's reason and message ride the parent's event, the message capped because it can already sit at the
+        -- column width.
         raised AS (
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,
@@ -1684,8 +1696,8 @@ BEGIN
 
     IF cardinality(array_remove(p_final_job_status_codes, NULL)) > 0 OR true = ANY (p_has_schedule) THEN
         /* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the
-           root lands terminal. Each step joins the landed execution, so a stale execution settles, wakes, releases, and
-           pauses nothing. */
+           root lands terminal. */
+        /* Each step joins the landed execution, so a stale execution settles, wakes, releases, and pauses nothing. */
         WITH landed AS (
             SELECT
                 c.job_id,
@@ -1764,7 +1776,8 @@ BEGIN
         FROM landed l;
 
         IF cardinality(v_wake_slots) > 0 OR cardinality(v_settled_schedules) > 0 OR cardinality(v_pause_jobs) > 0 THEN
-            -- Lock every affected schedules_state row in id order before pausing or updating schedules (docs/sql-internals.md, "Schedule lock").
+            -- Lock every affected schedules_state row in id order before any write to one (docs/sql-internals.md, "Schedule
+            -- lock").
             v_locked_schedules := ARRAY(
                 SELECT st.schedule_id
                 FROM unnest(ARRAY(
@@ -1796,9 +1809,10 @@ BEGIN
                 ) st
             );
 
-            /* Firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other
-               tenants) and the slot's schedules on Permanent. One write per schedules_state row folds wakes,
-               capacity release, and the policy's park (which wins over a wake). */
+            /* The firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other tenants)
+               and the slot's active schedules on Permanent. */
+            /* One write per schedules_state row folds wakes, capacity release, and the policy's park (which wins over a
+               wake). */
             WITH policy_paused AS (
                 UPDATE {{schema}}.schedules js
                 SET
@@ -1903,7 +1917,8 @@ BEGIN
 
     /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
        member by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
-       the lane. The lane lock taken above makes the read and the write one step. */
+       the lane. */
+    /* The lane lock taken above makes the read and the write one step. */
     IF v_laned IS NOT NULL THEN
         WITH promoted AS (
             UPDATE {{schema}}.jobs_state m
@@ -1974,9 +1989,9 @@ BEGIN
 END;
 $$;
 
--- Only p_namespace_name and p_job_name are required; other params default (p_job_ref is server-generated
--- when omitted; p_input_format_id defaults json/none by input presence). Parameter ORDER is fixed:
--- the provider store invokes this function positionally.
+/* Only the namespace name and the job name are required; the other parameters default (the job ref is
+   server-generated when omitted; the input format defaults json/none by input presence). */
+/* Parameter ORDER is fixed: the provider store invokes this function positionally. */
 CREATE OR REPLACE FUNCTION {{schema}}.enqueue_job(
     p_job_ref UUID DEFAULT GEN_RANDOM_UUID(),
     p_namespace_name VARCHAR DEFAULT NULL,
@@ -2030,8 +2045,8 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot.
-    -- Spaces are trimmed because SQL Server compares strings padded, so both servers refuse the same keys.
+    /* A blank key is a key: every later enqueue with it would deduplicate onto the first job, or share its slot. */
+    /* PostgreSQL trims spaces because SQL Server compares strings padded, so both servers refuse the same keys. */
     IF btrim(p_idempotency_key, ' ') = '' OR btrim(p_correlation_key, ' ') = '' OR btrim(p_concurrency_key, ' ') = '' THEN
         RAISE EXCEPTION 'Enqueue rejected: a key is blank. Pass NULL for no key.'
             USING ERRCODE = 'P0001';
@@ -2067,9 +2082,10 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- The lane row is the lane's mutex: the update that takes the job's position holds it to commit against every
-    -- settle and enqueue in the lane, so Ready versus Blocked below is decided on a stable member set. A lane that
-    -- retention deletes before the lock finds no row here, and the loop inserts it again.
+    /* The lane has one mutex, held to the commit against every settle and enqueue in it, so Ready versus Blocked
+       below is decided on a stable member set. */
+    /* On PostgreSQL the lane row is that mutex: the update that takes the job's position holds it. A lane that
+       retention deletes before the lock finds no row here, and the loop inserts it again. */
     IF v_lane IS NOT NULL THEN
         -- Ready versus Blocked is read after the lane lock, which only a per-statement snapshot sees.
         IF current_setting('transaction_isolation') <> 'read committed' THEN
@@ -2091,8 +2107,9 @@ BEGIN
     END IF;
 
     IF p_parent_job_id IS NOT NULL THEN
-        -- A child its parent's handler starts lands only while that attempt holds the parent's row, share-locked before
-        -- the parent's jobs row (docs/sql-internals.md, "Job lock order" and "Execution fence").
+        /* A child its parent's handler starts lands only while that attempt holds the parent's row
+           (docs/sql-internals.md, "Job lock order" and "Execution fence"). */
+        /* PostgreSQL share-locks that row before the parent's jobs row. */
         IF p_parent_execution_number IS NOT NULL THEN
             SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
@@ -2120,8 +2137,10 @@ BEGIN
         FOR UPDATE OF pj;
 
         IF p_parent_execution_number IS NULL AND v_lineage IS NOT NULL THEN
-            -- The read above answered from a snapshot older than a cancel it waited for, so the status is read again
-            -- now that the parent's row is held (docs/sql-internals.md, "A read after a lock"). The fence is that read.
+            /* The parent's status is read in a statement after the one that locks its jobs row, so a child enqueued behind
+               its parent's cancel is refused (docs/sql-internals.md, "A read after a lock"). */
+            /* On PostgreSQL the locking read above answered from a snapshot older than a cancel it waited for. A fenced
+               child needs no second read: the fence is that read. */
             SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
             WHERE pr.job_id = p_parent_job_id AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
@@ -2137,8 +2156,8 @@ BEGIN
         END IF;
     END IF;
 
-    -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as
-    -- fenced rather than masked by a later tenant suspension.
+    -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+    -- than masked by a later tenant suspension.
     IF p_tenant_name IS NOT NULL THEN
         SELECT t.tenant_id, t.tenant_status_code INTO v_tenant_id, v_tenant_status
         FROM {{schema}}.tenants t
@@ -2278,8 +2297,8 @@ BEGIN
     END IF;
 
     IF v_job_id IS NOT NULL THEN
-        -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as
-        -- Blocked, keeping its due instant for when the settle ahead of it promotes it.
+        -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as Blocked, keeping
+        -- its due instant for when the settle ahead of it promotes it.
         INSERT INTO {{schema}}.jobs_state (
             job_id,
             namespace_id,
@@ -2353,7 +2372,8 @@ BEGIN
                 AND j.idempotency_key IS NOT NULL;
         END IF;
 
-        -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
+        -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key
+        -- free.
         IF v_held_id IS NULL THEN
             RAISE EXCEPTION 'enqueue_job: the job holding the idempotency key is gone.'
                 USING ERRCODE = '40001';
@@ -2370,9 +2390,9 @@ BEGIN
 END;
 $$;
 
--- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs rows
--- (docs/sql-internals.md, "Lane lock order" and "Execution fence").
--- The arrays are the binder's, one element per row of the batch, and are not validated.
+/* Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs
+   rows in id order (docs/sql-internals.md, "Lane lock order", "Job lock order" and "Execution fence"). */
+/* The arrays are the binder's, one element per row of the batch, and are not validated. */
 CREATE OR REPLACE FUNCTION {{schema}}.enqueue_jobs(
     p_b_ordinal INT4 [],
     p_b_job_ref UUID [],
@@ -2463,8 +2483,10 @@ DECLARE
 BEGIN
     batch_count := COALESCE(array_length(p_b_ordinal, 1), 0);
 
-    -- A plain batch (the binder marks one with only unkeyed, untagged, unlaned, tenantless root rows) resolves its
-    -- distinct routes once and inserts jobs and jobs_state in one statement when no definition supplies a default lane.
+    /* A plain batch skips the lane, parent and tenant work below. */
+    /* On PostgreSQL the binder marks one, with only unkeyed, untagged, unlaned, tenantless root rows; it resolves
+       its distinct routes once and inserts jobs and jobs_state in one statement when no definition supplies a
+       default lane. */
     IF p_plain AND p_parent_execution_number IS NULL THEN
         SELECT
             COUNT(*),
@@ -2622,9 +2644,9 @@ BEGIN
         END IF;
     END IF;
 
-    -- Each row's effective lane is its own, else its definition's, read once: a definition registered
-    -- mid-batch cannot move a row out of the lane locked for it. The same read counts what the batch holds,
-    -- so a statement below that only a child or a named tenant can fail runs for a batch that has one.
+    -- Each row's effective lane is its own, else its definition's, read once: a definition registered mid-batch
+    -- cannot move a row out of the lane locked for it. The same read counts what the batch holds, so a statement
+    -- below that only a child or a named tenant can fail runs for a batch that has one.
     SELECT
         COUNT(*),
         COUNT(*) FILTER (WHERE COALESCE(b.lane, jd.lane_name) IS NOT NULL),
@@ -2732,7 +2754,8 @@ BEGIN
         INTO v_locked_busy
         FROM unnest(v_locked_id) AS e(lane_id);
 
-        -- Each locked lane hands the batch one range of positions, one for every row naming it.
+        /* Each lane hands the batch one range of positions. */
+        /* One position for every row naming it. */
         WITH moved AS (
             UPDATE {{schema}}.lanes l
             SET last_position = l.last_position + w.row_count
@@ -2752,9 +2775,9 @@ BEGIN
     END IF;
 
     IF p_parent_execution_number IS NOT NULL THEN
-        -- A child batch its parent's handler starts lands only while that attempt holds the parent's row,
-        -- share-locked after lanes and before the parent's jobs row (docs/sql-internals.md, "Job lock order"
-        -- and "Execution fence").
+        /* A child batch its parent's handler starts lands only while that attempt holds the parent's row
+           (docs/sql-internals.md, "Job lock order" and "Execution fence"). */
+        /* PostgreSQL share-locks that row after lanes and before the parent's jobs row. */
         SELECT MIN(b.parent_job_id), COUNT(DISTINCT b.parent_job_id)
         INTO v_fence_parent_id, v_distinct_parents
         FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
@@ -2793,6 +2816,9 @@ BEGIN
                     USING ERRCODE = 'P0001';
             END IF;
         ELSE
+            -- An unfenced batch can name several parents: one pass in id order locks each one's jobs row alone, so two
+            -- batches naming the same parents never deadlock and no engine pass waits for the batch. The statement after it
+            -- reads their status (docs/sql-internals.md, "A read after a lock").
             SELECT COUNT(*) INTO parent_locked
             FROM unnest(ARRAY(
                 SELECT DISTINCT b.parent_job_id
@@ -2830,6 +2856,8 @@ BEGIN
         END IF;
     END IF;
 
+    -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+    -- than masked by a later tenant suspension.
     IF tenant_count > 0 THEN
         IF EXISTS (
             SELECT 1 FROM unnest(p_b_tenant_name) AS b(tenant_name)
@@ -2907,8 +2935,9 @@ BEGIN
         END IF;
     END IF;
 
-    -- Ids are drawn first and handed out by rank, so job-id order equals ordinal order however the
-    -- sequence calls interleave. The sequence is named as a regclass: CockroachDB resolves a text name on every row.
+    /* Job-id order equals the batch's ordinal order. */
+    /* PostgreSQL draws the ids first and hands them out by rank, so the order holds however the sequence calls
+       interleave. The sequence is named as a regclass: CockroachDB resolves a text name on every row. */
     WITH drawn AS (
         SELECT nextval('{{schema}}.jobs_job_id_seq'::REGCLASS) AS job_id
         FROM generate_series(1, batch_count)
@@ -3155,9 +3184,10 @@ BEGIN
         UNION ALL
         SELECT c.job_id FROM inserted_child c
     ),
-    -- A laned row enters Ready only as the first inserted row of its lane with no unfinished member
-    -- already there; every later one waits as Blocked. The window ranks inserted rows only, because a
-    -- deduplicated row is decided in this call and lands no jobs_state row.
+    /* A laned row enters Ready only as the first inserted row of its lane with no unfinished member already there;
+       every later one waits as Blocked. */
+    /* The window ranks inserted rows only, because a deduplicated row is decided in this call and lands no
+       jobs_state row. */
     state_insert AS (
         INSERT INTO {{schema}}.jobs_state (
             job_id,
@@ -3223,7 +3253,8 @@ BEGIN
     END IF;
 
     -- One read both checks and answers each held job, so a purge and a new holder between two reads cannot swap it.
-    -- Both lookups use LATERAL ... LIMIT 1 so a cached generic plan always seeks the unique index instead of Seq Scan.
+    -- Both lookups use LATERAL ... LIMIT 1 so a cached generic plan always seeks the unique index instead of Seq
+    -- Scan.
     SELECT
         array_agg(COALESCE(hr.job_id, hc.job_id) ORDER BY e.job_id),
         array_agg(COALESCE(hr.job_ref, hc.job_ref) ORDER BY e.job_id),
@@ -3255,13 +3286,15 @@ BEGIN
         LIMIT 1
     ) hc ON hc.idempotency_key = e.idempotency_key;
 
-    -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
+    -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key
+    -- free.
     IF EXISTS (SELECT 1 FROM unnest(s_inserted, s_held_id) AS e(inserted, held_id) WHERE NOT e.inserted AND e.held_id IS NULL) THEN
         RAISE EXCEPTION 'enqueue_jobs: a job holding an idempotency key is gone.'
             USING ERRCODE = '40001';
     END IF;
 
-    -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is taken.
+    -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is
+    -- taken.
     IF held_by_other_tenant THEN
         RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more rows name an idempotency key another tenant''s job holds.'
             USING ERRCODE = 'P0001';
@@ -3281,8 +3314,9 @@ BEGIN
 END;
 $$;
 
--- nextval above checks the caller's privilege on the sequence, which the identity default an INSERT takes never does.
--- PUBLIC may draw ids and read the last one drawn, nothing more, so a runtime login needs table privileges only.
+-- nextval above checks the caller's privilege on the sequence, which the identity default an INSERT takes never
+-- does. PUBLIC may draw ids and read the last one drawn, nothing more, so a runtime login needs table privileges
+-- only.
 GRANT USAGE ON SEQUENCE {{schema}}.jobs_job_id_seq TO PUBLIC;
 
 CREATE OR REPLACE FUNCTION {{schema}}.extend_worker_leases(
@@ -3313,7 +3347,8 @@ DECLARE
     v_was_dead BOOLEAN;
     v_recovery_claimed BOOLEAN;
 BEGIN
-    -- The status the heartbeat replaces, read under the row's lock so a mark-dead that landed first is seen.
+    /* The status the heartbeat replaces is read so that a mark-dead that landed first is seen. */
+    /* PostgreSQL reads it under the row's lock. */
     SELECT w.namespace_id, w.worker_status_code = 200 /* WorkerStatus.Dead */
     INTO v_namespace_id, v_was_dead
     FROM {{schema}}.workers w
@@ -3324,8 +3359,8 @@ BEGIN
     SET
         last_seen_at_utc = now(),
         expires_at_utc = v_new_expiry,
-        -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
-        -- moment it heartbeats; Stopped stays Stopped.
+        -- A worker marked Dead through a database outage longer than its dead-after window is alive again the moment it
+        -- heartbeats; Stopped stays Stopped.
         worker_status_code = CASE
             WHEN p_draining AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
                 THEN 80 /* WorkerStatus.Draining */
@@ -3345,9 +3380,9 @@ BEGIN
         );
     END IF;
 
-    -- Lock holds renew first; AcquireLock fences jobs_state -> locks and jobs_state below uses SKIP LOCKED, so they
-    -- never deadlock. A renewed hold is answered by its token so a worker tells stale and current holds apart; a hold
-    -- whose token moved is not answered, and the attempt that relied on it stops.
+    /* Lock holds renew first. A renewed hold is answered by its token so a worker tells stale and current holds
+       apart; a hold whose token moved is not answered, and the attempt that relied on it stops. */
+    /* AcquireLock fences jobs_state -> locks and jobs_state below uses SKIP LOCKED, so the two never deadlock. */
     RETURN QUERY
     UPDATE {{schema}}.locks k
     SET expires_at_utc = v_new_expiry
@@ -3360,18 +3395,19 @@ BEGIN
         AND k.hold_token = h.hold_token
     RETURNING NULL::BIGINT, NULL::BIGINT, k.hold_token, TRUE, NULL::TIMESTAMPTZ, FALSE;
 
-    /* Push the held executions' leases forward. Only a row this worker still leases at the execution the
-       process holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no
-       version bump: a lease refresh is not a claim-generation change. */
-    -- A row another transaction holds is skipped and reported unrenewed, so the renewal never waits
-    -- (docs/sql-internals.md, "Explicit exceptions and maintenance").
+    /* Push the held executions' leases forward. Only a row this worker still leases at the execution the process
+       holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no version bump: a
+       lease refresh is not a claim-generation change. */
+    /* A row another transaction holds is skipped and reported unrenewed, so the renewal never waits
+       (docs/sql-internals.md, "Explicit exceptions and maintenance"). */
     RETURN QUERY
     WITH held AS (
         SELECT h.job_id, h.execution_number
         FROM unnest(p_job_ids, p_execution_numbers) AS h (job_id, execution_number)
     ),
-    -- Both reads find the held rows by pk_jobs_state probes: "=" in the worker test would imply ix_jobs_state_worker_inflight's
-    -- filter and let a generic plan walk the worker's range of it (docs/sql-internals.md, "Locking reads seek").
+    -- Both reads find the held rows by pk_jobs_state probes: "=" in the worker test would imply
+    -- ix_jobs_state_worker_inflight's filter and let a generic plan walk the worker's range of it
+    -- (docs/sql-internals.md, "Locking reads seek").
     matched AS (
         SELECT r0.job_id, r0.execution_number
         FROM {{schema}}.jobs_state r0
@@ -3400,8 +3436,8 @@ BEGIN
     FROM matched m
     LEFT JOIN extended e ON e.job_id = m.job_id;
 
-    -- Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it.
-    -- A namespace row another transaction holds is skipped, so the heartbeat never waits on it.
+    /* Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it. */
+    /* A namespace row another transaction holds is skipped, so the heartbeat never waits on it. */
     IF p_recovery_interval_seconds IS NOT NULL THEN
         UPDATE {{schema}}.namespaces n
         SET recovery_due_at_utc = now() + (p_recovery_interval_seconds * INTERVAL '1 second')
@@ -3460,9 +3496,9 @@ DECLARE
     v_locked_count BIGINT;
 BEGIN
 
-    -- A child's latch is raised under the child's row and its parent's, in job id order as a landing child takes them
-    -- (docs/sql-internals.md, "Locks on several rows"): a restart of the child waits for this raise and takes its outcome
-    -- back, or commits first and is read in the next statement. A purged child has no row.
+    -- PostgreSQL raises a child's latch under the child's row and its parent's, in job id order as a landing child
+    -- takes them (docs/sql-internals.md, "Locks on several rows"): a restart of the child waits for this raise and
+    -- takes its outcome back, or commits first and is read in the next statement. A purged child has no row.
     IF p_child_job_ref IS NOT NULL THEN
         SELECT count(*) INTO v_locked_count
         FROM unnest(ARRAY(
@@ -3487,7 +3523,8 @@ BEGIN
         WHERE cj.job_ref = p_child_job_ref;
     END IF;
 
-    -- The job's row comes before its checkpoint in every path (docs/sql-internals.md, "Step, checkpoint and rate locks").
+    -- The job's row comes before its checkpoint's in every path, a restart and the retention purge included
+    -- (docs/sql-internals.md, "Step, checkpoint and rate locks").
     SELECT
         r.job_status_code,
         j.namespace_id,
@@ -3507,8 +3544,8 @@ BEGIN
         RETURN;
     END IF;
 
-    -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it comes.
-    -- It still takes a child's latch, which a restart of it reads, and is not woken.
+    -- A finished job takes no signal, but a raise repeating the value it holds is already in state, whenever it
+    -- comes. It still takes a child's latch, which a restart of it reads, and is not woken.
     IF
         v_from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         AND p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
@@ -3542,15 +3579,16 @@ BEGIN
     FOR UPDATE;
 
     -- A child latch for an outcome the child no longer holds writes nothing: the child was restarted since, and its
-    -- next landing raises the latch itself. A purged child read no status, and its latch is raised.
+    -- next landing raises the latch itself. A purged child has no row, and its latch is raised.
     IF v_child_status <> p_child_status THEN
         RETURN QUERY SELECT 3 /* ControlAction.Rejected */::SMALLINT, v_from_status;
         RETURN;
     END IF;
 
-    -- First raise wins: a signal never changes once raised, so a repeat writes nothing. The same value again is already
-    -- in state; another value, or a raise past the wait's deadline, settled Expired or still Pending, is rejected: the
-    -- deadline is the cutoff, not the job's next entry. A child's latch is exempt, since a restarted child lands again.
+    /* First raise wins: a signal never changes once raised, so a repeat writes nothing. The same value again is
+       already in state; another value, or a raise past the wait's deadline, settled Expired or still Pending, is
+       rejected: the deadline is the cutoff, not the job's next entry. */
+    /* A child's latch is exempt, since a restarted child lands again. */
     IF
         p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
         AND (
@@ -3568,13 +3606,14 @@ BEGIN
         RETURN;
     END IF;
 
-    /* No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no value
-       and releases no job. The landing still happened, so it is still recorded: the event below carries
-       a message saying why it changed nothing, and the verb reports the job's unchanged status. */
-    -- COALESCE, not a bare comparison: a first raise has no checkpoint at all, and NULL = 30 is unknown, which
-    -- would skip the upsert below rather than take it.
+    /* No revival: an Expired latch already resolved the wait TimedOut, so a late child latch writes no value and
+       releases no job. The landing still happened, so it is still recorded: the event below carries a message saying
+       why it changed nothing, and the verb reports the job's unchanged status. */
+    /* COALESCE, not a bare comparison: a first raise has no checkpoint at all, and NULL = 150 is unknown, which
+       would skip the upsert below rather than take it. */
     v_expired := COALESCE(v_existing = 150 /* CheckpointStatus.Expired */, FALSE);
-    -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
+    -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by
+    -- its ref.
     v_child_ref := 'job_' || replace(p_child_job_ref::text, '-', '');
     v_landing := COALESCE(
         p_event_message,
@@ -3759,9 +3798,10 @@ BEGIN
     SELECT count(locked_rows.locked) INTO v_locked_count
     FROM (SELECT pg_advisory_xact_lock_shared(p_schedule_lock_key, p_namespace_id) AS locked) locked_rows;
 
-    -- A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head
-    -- through ix_jobs_state_lane, and repairs at most 100 stranded ones in visiting order; a stranded lane's
-    -- first unfinished member by position is Blocked. Every lane is visited eventually.
+    /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
+       repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
+       Blocked. Every lane is visited eventually. */
+    /* PostgreSQL seeks each head through ix_jobs_state_lane. */
     SELECT min(l.lane_id), max(l.lane_id) INTO v_min_lane, v_max_lane FROM {{schema}}.lanes l;
     IF v_max_lane IS NOT NULL THEN
         v_start_lane := v_min_lane + floor(random() * (v_max_lane - v_min_lane + 1)::FLOAT8)::BIGINT;
@@ -3813,8 +3853,9 @@ BEGIN
         );
     END IF;
 
-    -- At most p_batch_size stuck rows a call, in the in-flight index's order after the cursor
-    -- (ReclaimStuckJobsCommand.BatchSize). They are read here without locks and judged again under their locks below.
+    /* At most one batch of stuck rows a call, in the in-flight index's order after the cursor
+       (ReclaimStuckJobsCommand.BatchSize). */
+    /* They are read here without locks and judged again under their locks below. */
     SELECT
         COALESCE(array_agg(k.job_id ORDER BY k.worker_id, k.job_id), ARRAY[]::BIGINT []) AS batch_job_ids,
         max(k.worker_id) AS last_worker_id
@@ -3833,9 +3874,10 @@ BEGIN
         LIMIT p_batch_size
     ) k;
 
-    -- Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
-    -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows and
-    -- repair wait for a later pass. On CockroachDB each lane is written back as it is locked ("A read after a lock").
+    /* Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
+       (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows
+       and repair wait for a later pass. */
+    /* On CockroachDB each lane is written back as it is locked ("A read after a lock"). */
     v_candidates := v_stranded || array_remove(ARRAY(
         SELECT r.lane_id
         FROM {{schema}}.jobs_state r
@@ -3870,8 +3912,10 @@ BEGIN
     END IF;
     v_stranded := ARRAY(SELECT s.lane_id FROM unnest(v_stranded) AS s (lane_id) WHERE s.lane_id = ANY (v_lanes));
 
-    -- Each worker a stuck row names is stamped at the instant of the Orphaned event below, so the purge keeps it while
-    -- that event lasts. Workers lock in id order before any jobs_state row, the order the heartbeat takes them.
+    /* Each worker a stuck row names is stamped as its Orphaned event is written, so the purge keeps it while that
+       event lasts. */
+    /* The stamp is that event's instant. Workers lock in id order before any jobs_state row, the order the heartbeat
+       takes them. */
     UPDATE {{schema}}.workers w
     SET
         modified_at_utc = now(),
@@ -3897,8 +3941,8 @@ BEGIN
     ) k
     WHERE w.worker_id = k.worker_id;
 
-    -- The walk read without locks, so each stranded lane is re-read under its lock and repaired only
-    -- when its first unfinished member by position is still Blocked and no member runs.
+    -- The walk read without locks, so each stranded lane is re-read under its lock and repaired only when its first
+    -- unfinished member by position is still Blocked and no member runs.
     FOR v_i IN 1 .. cardinality(v_stranded)
     LOOP
         v_lane_id := v_stranded[v_i];
@@ -3988,13 +4032,14 @@ BEGIN
             j.tenant_id,
             j.event_recording_code,
             r.leased_by_worker_id AS worker_id,
-            -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts there.
+            -- Saturates at 32767, the ceiling WorkerFinalizer.FailureCountCeiling names; registration caps MaxAttempts
+            -- there.
             CASE WHEN r.failure_count >= 32767 THEN 32767 ELSE r.failure_count + 1 END AS new_failure_count,
             jd.max_attempts_effective AS max_attempts,
             jd.retention_seconds_effective AS retention_seconds,
-            /* The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc,
-               so the equality names the wait this attempt woke for, and an unbounded wait (NULL due)
-               matches nothing. Expired by this attempt: a later one replays past it and is charged. */
+            -- The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc, so the equality names
+            -- the wait this attempt woke for, and an unbounded wait (NULL due) matches nothing. Expired by this attempt: a
+            -- later one replays past it and is charged.
             EXISTS (
                 SELECT 1
                 FROM {{schema}}.checkpoints c
@@ -4020,9 +4065,9 @@ BEGIN
         FOR UPDATE OF r SKIP LOCKED
     ),
     reclaimed AS (
-        /* Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no
-           cost, so the job goes back to Suspended on the same past deadline, unclaimed and uncharged,
-           and the replay lands whatever outcome the waiting overload chooses. */
+        -- Budget-neutral for a resolved wait: the surviving path would have ended this attempt at no cost, so the job
+        -- goes back to Suspended on the same past deadline, unclaimed and uncharged, and the replay lands whatever
+        -- outcome the waiting overload chooses.
         UPDATE {{schema}}.jobs_state r
         SET
             job_status_code = CASE
@@ -4052,9 +4097,9 @@ BEGIN
             j.definition_id, j.tenant_id, s.worker_id, r.job_status_code AS new_status, s.event_recording_code,
             j.parent_job_id, j.job_ref, j.schedule_id, s.pause_on_fail
     ),
-    /* An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
-       wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
-       it alerts on. */
+    -- An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
+    -- wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
+    -- it alerts on.
     event_insert AS (
         INSERT INTO {{schema}}.events (
             event_code,
@@ -4081,8 +4126,8 @@ BEGIN
             r.lineage_root_job_id,
             r.worker_id,
             r.execution_number,
-            /* Suspended is reachable only through the resolved-wait arm above, so the landed status is
-               what tells the two messages apart. */
+            -- Suspended is reachable only through the resolved-wait arm above, so the landed status is what tells the two
+            -- messages apart.
             CASE WHEN r.new_status = 20 /* JobStatus.Suspended */
                 THEN 'Worker lease expired while an expired wait was resolving; re-armed on the same deadline with no attempt charged.'
                 ELSE 'Worker lease expired; reclaimed by crash recovery.' END,
@@ -4099,8 +4144,8 @@ BEGIN
         FROM reclaimed r
         RETURNING 1
     ),
-    -- A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on the
-    -- slot, or a charged root's, which releases its schedule's capacity.
+    -- A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on
+    -- the slot, or a charged root's, which releases its schedule's capacity.
     settled AS (
         UPDATE {{schema}}.checkpoints cp
         SET
@@ -4137,7 +4182,8 @@ BEGIN
     FROM reclaimed r;
 
     IF cardinality(v_idle_slots) > 0 OR cardinality(v_settled_schedules) > 0 OR cardinality(v_pause_jobs) > 0 THEN
-        -- Lock every affected schedules_state row in id order before pausing schedules (docs/sql-internals.md, "Schedule lock").
+        -- Lock every affected schedules_state row in id order before any write to one (docs/sql-internals.md, "Schedule
+        -- lock").
         v_locked_schedules := ARRAY(
             SELECT st.schedule_id
             FROM unnest(ARRAY(
@@ -4196,9 +4242,9 @@ BEGIN
                 js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
                 f.lineage_root_job_id, f.execution_number
         ),
-        -- One write per schedule state, since a row updated twice in one statement keeps only one of the updates: the wake
-        -- of a slot's parked members or of a schedule waiting for a root's capacity, the capacity each envelope settled
-        -- above releases, and the policy's park, which wins over a wake.
+        -- One write per schedule state, since a row updated twice in one statement keeps only one of the updates: the
+        -- wake of a slot's parked members or of a schedule waiting for a root's capacity, the capacity each envelope
+        -- settled above releases, and the policy's park, which wins over a wake.
         state_written AS (
             UPDATE {{schema}}.schedules_state st
             SET
@@ -4269,8 +4315,9 @@ BEGIN
         WHERE r.job_id = ANY (v_reclaimed_jobs);
     END IF;
 
-    -- A head reclaimed to Failed hands its lane on; a head re-armed Ready keeps it. Promotion runs under
-    -- the lane lock and re-reads rather than trusting an update that matched nothing.
+    /* A head reclaimed to Failed hands its lane to the first unfinished member by position when that member is
+       Blocked and no member runs; a head re-armed Ready keeps its lane. */
+    /* Promotion runs under the lane lock and re-reads rather than trusting an update that matched nothing. */
     FOR v_i IN 1 .. cardinality(v_lanes)
     LOOP
         v_lane_id := v_lanes[v_i];
@@ -4352,8 +4399,8 @@ DECLARE
     v_executing INT4;
     v_updated INT4;
 BEGIN
-    -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
-    -- (docs/sql-internals.md, "Execution fence").
+    /* The step changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+    /* PostgreSQL share-locks that row to the commit, before the step row. */
     SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
@@ -4369,9 +4416,9 @@ BEGIN
     END IF;
 
     IF p_version IS NULL THEN
-        -- An ordinary step has no start row, and this one write stores its success: only while no row holds the name,
-        -- and while the job's reset count is the one the body began under. A reset waits for the lock above, so the
-        -- count read here stands to commit.
+        /* An ordinary step has no start row, and this one write stores its success: only while no row holds the name,
+           and while the job's reset count is the one the body began under. */
+        /* A reset waits for the lock above, so the count read here stands to the commit. */
         INSERT INTO {{schema}}.steps (
             job_id,
             step_name,
@@ -4439,13 +4486,15 @@ BEGIN
 END;
 $$;
 
--- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job the next
--- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
--- refuses keeps its turn row, moved to the instant the start state next allows.
+-- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job
+-- the next free turn, and the start state allows a start once now reaches it less the lookback. A due job the
+-- start state refuses keeps its turn row, moved to the instant the start state next allows.
 
--- On PostgreSQL and YugabyteDB, an existing meter row is locked via FOR UPDATE (avoiding a no-op dead tuple per
--- request) and falls back to create-or-lock only when absent; CockroachDB uses the single-statement create-or-lock
--- so its snapshot refreshes across the lock wait and the expiry sweep can never delete the meter mid-booking.
+/* The calls on one meter are serialized to the commit, and what a call books is always persisted before it
+   admits anything. */
+/* On PostgreSQL and YugabyteDB an existing meter row is locked via FOR UPDATE (avoiding a no-op dead tuple per
+   request), with create-or-lock only when it is absent; CockroachDB uses the single-statement create-or-lock so
+   its snapshot refreshes across the lock wait and the expiry sweep can never delete the meter mid-booking. */
 
 CREATE OR REPLACE FUNCTION {{schema}}.reserve_rate(
     p_namespace_id INT4,
@@ -4462,11 +4511,9 @@ AS $$
 DECLARE
     v_now TIMESTAMPTZ;
     v_interval INTERVAL := p_rate_interval_ms * INTERVAL '1 millisecond';
-    -- How far behind now an idle meter is allowed to be, which is what hands out the burst: one
+    -- The lookback is how far behind now an idle meter is allowed to be, which is what hands out the burst: one
     -- interval short of a whole period, so the burst-th request lands on now and the next one waits.
     v_lookback INTERVAL := (p_rate_burst - 1) * (p_rate_interval_ms * INTERVAL '1 millisecond');
-    -- A turn row expires a grace after its turn rather than on it, so the sweep never takes a
-    -- turn a live job is still coming back for.
     v_grace INTERVAL := p_grace_seconds * INTERVAL '1 second';
     v_booked TIMESTAMPTZ;
     v_next_start TIMESTAMPTZ;
@@ -4480,8 +4527,8 @@ BEGIN
     -- The booking state stores the next free turn plus the lookback, so the row's expiry is when an idle meter's
     -- bookings stop saying anything a missing one's would not. A missing meter starts both states at now.
 
-    -- On PostgreSQL and YugabyteDB, lock an existing meter via FOR UPDATE first to avoid a no-op dead tuple per call;
-    -- fall back to create-or-lock only when absent. CockroachDB uses the single-statement upsert to refresh its snapshot.
+    -- PostgreSQL and YugabyteDB lock an existing meter via FOR UPDATE first and create-or-lock only when it is
+    -- absent; CockroachDB takes the single-statement upsert, which refreshes its snapshot.
     IF current_setting('crdb_version', true) IS NULL THEN
         SELECT l.expires_at_utc, l.next_start_at_utc
         INTO v_booked, v_next_start
@@ -4520,13 +4567,15 @@ BEGIN
         INTO v_booked, v_next_start;
     END IF;
 
-    -- The wall clock, read once the row is locked, never the transaction's start: judged against a stale instant,
-    -- every call a convoy on this meter delayed would be admitted together the moment the lock freed. A meter this
-    -- call created holds the epoch in both instants, which every step below reads as long past.
+    /* The clock is read once the meter is locked, never when the call began: judged against a stale instant, every
+       call a convoy on this meter delayed would be admitted together the moment the lock freed. */
+    /* PostgreSQL reads the wall clock, since now() answers the transaction's start. A meter this call created holds
+       the epoch in both instants, which every step below reads as long past. */
     v_now := clock_timestamp();
 
-    -- The job's turn, locked before reading: CockroachDB needs a locking write to see commits after the function
-    -- snapshot began; PostgreSQL and YugabyteDB read each statement afresh with FOR UPDATE and zero dead tuples.
+    /* The job's turn is read under its row's lock, so a sweep holding it is waited out and then seen. */
+    /* CockroachDB needs a locking write to see commits after the function's snapshot began; PostgreSQL and
+       YugabyteDB read each statement afresh with FOR UPDATE and no dead tuple. */
     IF current_setting('crdb_version', true) IS NOT NULL THEN
         UPDATE {{schema}}.locks t
         SET job_id = t.job_id
@@ -4564,13 +4613,15 @@ BEGIN
             v_started := TRUE;
             v_moved := TRUE;
         ELSE
-            -- Refused at the start: the turn moves to the instant the start state next allows, and the
-            -- booking state stays where it is.
+            -- Refused at the start: the turn moves to the instant the start state next allows, and the booking state stays
+            -- where it is.
             v_turn := v_next_start - v_lookback;
             v_write_turn := TRUE;
         END IF;
     END IF;
 
+    -- The meter moves when a new job took a turn or a start was taken, and stays put for an early job and for a
+    -- refusal.
     IF v_moved THEN
         UPDATE {{schema}}.locks
         SET
@@ -4585,14 +4636,15 @@ BEGIN
             AND slot = 0
         RETURNING 1 INTO v_charged;
 
-        -- The row lock has been held since the FOR UPDATE or create-or-lock above, so this can never miss;
-        -- if it ever did, admitting without a persisted charge would be worse than failing the call.
+        -- The row lock has been held since the FOR UPDATE or create-or-lock above, so this can never miss; if it ever
+        -- did, admitting without a persisted charge would be worse than failing the call.
         IF v_charged IS NULL THEN
             RAISE EXCEPTION 'reserve_rate: meter % vanished while its row lock was held', p_lock_key;
         END IF;
     END IF;
 
     IF v_started THEN
+        -- A started job's turn is spent.
         IF v_has_turn THEN
             DELETE FROM {{schema}}.locks
             WHERE
@@ -4606,6 +4658,9 @@ BEGIN
         RETURN;
     END IF;
 
+    -- A job that waits holds its turn: a new job's, or a due one moved by a refusal. An early job's row is already
+    -- right. The row expires a grace after its turn rather than on it, so the sweep never takes a turn a live job is
+    -- still coming back for.
     IF v_write_turn THEN
         INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
         VALUES (p_namespace_id, 40 /* LockKind.Turn */, p_lock_key, p_job_id, p_job_id, v_turn + v_grace, p_hold_token)
@@ -4615,7 +4670,7 @@ BEGIN
             hold_token = EXCLUDED.hold_token;
     END IF;
 
-    -- Measured on this clock so the caller never subtracts a host reading from a database one.
+    -- The wait is measured on this clock so the caller never subtracts a host reading from a database one.
     RETURN QUERY SELECT v_turn, FALSE, CEIL(EXTRACT(EPOCH FROM (v_turn - v_now)) * 1000)::BIGINT;
 END;
 $$;
@@ -4647,8 +4702,8 @@ DECLARE
     v_rmsg VARCHAR;
     v_started BIGINT;
 BEGIN
-    -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
-    -- (docs/sql-internals.md, "Execution fence").
+    /* The step changes only while this attempt holds the job's row (docs/sql-internals.md, "Execution fence"). */
+    /* PostgreSQL share-locks that row to the commit, before the step row. */
     SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
@@ -4708,7 +4763,8 @@ BEGIN
             RETURN;
         END IF;
 
-        -- A concurrent first start inserted the step first: read it as a replay would.
+        -- A share lock on the job's row lets two starts of one step run at once, so another start can have inserted the
+        -- step first: read it as a replay would.
         SELECT
             a.step_status_code,
             a.version AS step_version,
@@ -4737,9 +4793,9 @@ BEGIN
         RETURN QUERY SELECT 5 /* StartJobStepOutcomeCode.Interrupted */::SMALLINT, v_version,
             0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     ELSIF p_at_most_once THEN
-        -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
-        -- the pending row but before record_job_step. Do not re-invoke; terminalize the row Interrupted
-        -- (one transition, one version bump) and let the orchestration throw StepInterruptedException.
+        -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded the pending
+        -- row but before record_job_step. Do not re-invoke; terminalize the row Interrupted (one transition, one version
+        -- bump) and let the orchestration throw StepInterruptedException.
         UPDATE {{schema}}.steps a
         SET
             step_status_code = 230 /* StepStatus.Interrupted */,
@@ -4762,14 +4818,19 @@ BEGIN
 END;
 $$;
 
-/* Row-locked arbiter for one durable wait: Set wins even past the due, an overdue Pending flips to
-   Expired, Expired replays TimedOut forever. */
-/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an instant: a
-   group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without one; a stored due
-   is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
-/* One resolution block, reached holding the row lock. An absent checkpoint is armed first, because FOR
-   UPDATE locks no key that does not exist yet and the arming insert can lose to a concurrent first
-   arrival; the loser re-reads the winner's row and resolves against that. */
+/* Arbiter for one durable wait: Set wins even past the due, an overdue Pending flips to Expired, Expired replays
+   TimedOut forever. */
+/* PostgreSQL arbitrates holding the checkpoint's row lock. */
+/* Arming is one-directional. A NULL due_at_utc is armed when the caller carries a bound (a length, or an
+   instant: a group's stored deadline), so code redeployed with a bound can un-strand a wait suspended without
+   one; a stored due is never overwritten, never extended, and never cleared by a subsequent unbounded call. */
+/* Two first arrivals of one wait resolve against one row. */
+/* PostgreSQL arms an absent checkpoint first, because FOR UPDATE locks no key that does not exist yet and the
+   arming insert can lose to a concurrent first arrival; the loser re-reads the winner's row and resolves against
+   that, in the one resolution block reached holding the row lock. */
+/* A checkpoint this call arms at or past its due is armed Expired, so a child landing after it cannot revive the
+   wait, and the wait times out now. Only an instant can be due already: a length is positive, so a wait armed
+   with one suspends once before it can expire. */
 CREATE OR REPLACE FUNCTION {{schema}}.wait_job_signal(
     p_job_id BIGINT,
     p_execution_number BIGINT,
@@ -4799,14 +4860,12 @@ DECLARE
     v_outcome SMALLINT := 1 /* WaitJobSignalOutcomeCode.SuspendPending */;
     v_expired_due TIMESTAMPTZ;
 BEGIN
-    /* A checkpoint this call arms at or past its due is armed Expired, so a child landing after it cannot
-       revive the wait, and the wait times out now. Only an instant can be due already: a length is
-       positive, so a wait armed with one suspends once before it can expire. */
     v_arm_state := CASE WHEN v_arm_due <= v_now THEN 150 /* CheckpointStatus.Expired */ ELSE 10 /* CheckpointStatus.Pending */ END;
 
-    /* The wait changes the checkpoint only while this attempt holds the job's row, share-locked to commit before the
-       checkpoint's row, the order raise_job_signal and a child's landing take them in (docs/sql-internals.md,
-       "Execution fence"). */
+    /* The wait changes the checkpoint only while this attempt holds the job's row (docs/sql-internals.md, "Execution
+       fence"). */
+    /* PostgreSQL share-locks that row to the commit before the checkpoint's row, the order raise_job_signal and a
+       child's landing take them in. */
     SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
@@ -4855,9 +4914,9 @@ BEGIN
         ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING
         RETURNING 1 INTO v_armed;
 
-        /* Lost the race, so DO NOTHING waited the winner out and its row is committed. The re-read
-           sees it because this runs at READ COMMITTED - the repo sets no isolation level - where each
-           statement takes a fresh snapshot; under Serializable it would abort, which is also correct. */
+        -- Lost the race, so DO NOTHING waited the winner out and its row is committed. The re-read sees it because this
+        -- runs at READ COMMITTED - the repo sets no isolation level - where each statement takes a fresh snapshot; under
+        -- Serializable it would abort, which is also correct.
         IF v_armed IS NULL THEN
             SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
             INTO v_state, v_fmt, v_val, v_due
@@ -4867,8 +4926,7 @@ BEGIN
         END IF;
     END IF;
 
-    /* A wait this call armed is not resolved further, which keeps one armed with a length suspending once on all
-       three providers; mssql and sqlite reach that by construction. */
+    -- PostgreSQL resolves a wait this call armed no further, which is what suspends one armed with a length once.
     IF v_armed = 1 THEN
         IF v_arm_state = 150 /* CheckpointStatus.Expired */ THEN
             v_outcome := 3 /* WaitJobSignalOutcomeCode.TimedOut */;
@@ -5355,5 +5413,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261217134847_init', {{content_hash}})
+VALUES ('M20261217214633_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

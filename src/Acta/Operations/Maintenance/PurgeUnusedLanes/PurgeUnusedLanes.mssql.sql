@@ -9,8 +9,9 @@ BEGIN TRY
     DECLARE @lane_del TABLE (lane_id BIGINT NOT NULL);
     DECLARE @rows INT;
 
-    -- Unreferenced lanes, locked by id on the clustered key skipping a lane an enqueue or settle
-    -- holds, then re-checked under the lock (docs/sql-internals.md, "Lane lock order").
+    /* Unreferenced lanes, locked in id order skipping a lane an enqueue or settle holds, then re-checked under the
+       lock (docs/sql-internals.md, "Lane lock order"). */
+    /* SQL Server takes them by id on the clustered key. */
     INSERT INTO @lane_del (lane_id)
     SELECT l.lane_id
     FROM {{schema}}.lanes l WITH (UPDLOCK, READPAST, ROWLOCK, INDEX (pk_lanes))

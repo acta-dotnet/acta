@@ -1,11 +1,12 @@
-/* Recover expired Claimed leases to Pending, then claim the next due batch and stamp one token + lease,
-   under one BEGIN IMMEDIATE write lock. Instants are the canonical outbox SQLite ISO text, so the clock and
-   lease use strftime, not the ledger's epoch-milliseconds encoding. */
+/* Recover expired Claimed leases to Pending, then claim the next due batch and stamp one token + lease from the
+   database clock. Both statements run in one source transaction, so the claim sees the recovered rows. */
+/* The transaction is one BEGIN IMMEDIATE write lock. Instants are the canonical outbox SQLite ISO text, so the
+   clock and lease use strftime, not the ledger's epoch-milliseconds encoding. */
 UPDATE {{table_ref}}
 SET outbox_status_code = 10 /* OutboxStatus.Pending */, claim_token = NULL, claim_until_utc = NULL
 WHERE outbox_status_code = 20 /* OutboxStatus.Claimed */ AND claim_until_utc <= STRFTIME('%Y-%m-%d %H:%M:%f', 'now');
 
-/* A laned row waits while an older row of its lane is Pending or Claimed (OutboxOperations.Source.ClaimAsync). */
+-- A laned row waits while an older row of its lane is Pending or Claimed (OutboxOperations.Source.ClaimAsync).
 UPDATE {{table_ref}}
 SET
     outbox_status_code = 20 /* OutboxStatus.Claimed */,

@@ -1,6 +1,9 @@
--- Reads the namespace's schedules on the config table: a paused or exhausted schedule can carry a NULL cursor, which
--- the filtered cursor index leaves out. A deploy runs this inside its transaction, so every table is sought from the
--- namespace's definitions and the read touches no other namespace's rows (docs/sql-internals.md, "Locking reads seek").
+/* Reads the namespace's schedules on the config table: a paused or exhausted schedule can carry a NULL cursor,
+   which the filtered cursor index leaves out. */
+/* The read starts from the namespace's definitions and seeks each one's schedules, since schedules has no index
+   on the namespace and a read by namespace alone reads the table whole. */
+/* A deploy runs this inside its transaction, so every table is sought by key and the read touches no other
+   namespace's rows (docs/sql-internals.md, "Locking reads seek"). */
 SELECT
     t.definition_id,
     t.schedule_name,

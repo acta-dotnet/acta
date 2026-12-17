@@ -1,6 +1,7 @@
 DROP TABLE IF EXISTS temp._update_job_input;
 
--- A job that is not in flight and has an input takes the new one, compare-and-set when an expected version is given.
+-- A job that is not in flight and has an input takes the new one, compare-and-set when an expected version is
+-- given.
 CREATE TEMP TABLE _update_job_input AS
 SELECT
     j.job_id,
@@ -13,9 +14,11 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
 
--- The details are the operator's, plus bounded JSON metadata about the previous payload (format name and byte
--- count), never the payload itself, joined as more members before the writer's closing brace. Emitted BEFORE the
--- update so j.input_format_id / j.input still hold the old value, and gated on the same guard.
+/* The details are the operator's, plus bounded JSON metadata about the previous payload (format name and byte
+   count), never the payload itself. The writer's details are a compact JSON object, so the metadata joins it as
+   more members before its closing brace. */
+/* Emitted before the update, so j.input_format_id and j.input still hold the old value, and gated on the same
+   guard. */
 WITH old_input (members) AS (
     SELECT
         CASE WHEN j.input_format_id <> 0 /* JobPayloadFormat.None */ THEN

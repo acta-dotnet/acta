@@ -1,6 +1,6 @@
--- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs rows
--- (docs/sql-internals.md, "Lane lock order" and "Execution fence").
--- The arrays are the binder's, one element per row of the batch, and are not validated.
+/* Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs
+   rows in id order (docs/sql-internals.md, "Lane lock order", "Job lock order" and "Execution fence"). */
+/* The arrays are the binder's, one element per row of the batch, and are not validated. */
 CREATE OR REPLACE FUNCTION {{schema}}.enqueue_jobs(
     p_b_ordinal INT4 [],
     p_b_job_ref UUID [],
@@ -91,8 +91,10 @@ DECLARE
 BEGIN
     batch_count := COALESCE(array_length(p_b_ordinal, 1), 0);
 
-    -- A plain batch (the binder marks one with only unkeyed, untagged, unlaned, tenantless root rows) resolves its
-    -- distinct routes once and inserts jobs and jobs_state in one statement when no definition supplies a default lane.
+    /* A plain batch skips the lane, parent and tenant work below. */
+    /* On PostgreSQL the binder marks one, with only unkeyed, untagged, unlaned, tenantless root rows; it resolves
+       its distinct routes once and inserts jobs and jobs_state in one statement when no definition supplies a
+       default lane. */
     IF p_plain AND p_parent_execution_number IS NULL THEN
         SELECT
             COUNT(*),
@@ -250,9 +252,9 @@ BEGIN
         END IF;
     END IF;
 
-    -- Each row's effective lane is its own, else its definition's, read once: a definition registered
-    -- mid-batch cannot move a row out of the lane locked for it. The same read counts what the batch holds,
-    -- so a statement below that only a child or a named tenant can fail runs for a batch that has one.
+    -- Each row's effective lane is its own, else its definition's, read once: a definition registered mid-batch
+    -- cannot move a row out of the lane locked for it. The same read counts what the batch holds, so a statement
+    -- below that only a child or a named tenant can fail runs for a batch that has one.
     SELECT
         COUNT(*),
         COUNT(*) FILTER (WHERE COALESCE(b.lane, jd.lane_name) IS NOT NULL),
@@ -360,7 +362,8 @@ BEGIN
         INTO v_locked_busy
         FROM unnest(v_locked_id) AS e(lane_id);
 
-        -- Each locked lane hands the batch one range of positions, one for every row naming it.
+        /* Each lane hands the batch one range of positions. */
+        /* One position for every row naming it. */
         WITH moved AS (
             UPDATE {{schema}}.lanes l
             SET last_position = l.last_position + w.row_count
@@ -380,9 +383,9 @@ BEGIN
     END IF;
 
     IF p_parent_execution_number IS NOT NULL THEN
-        -- A child batch its parent's handler starts lands only while that attempt holds the parent's row,
-        -- share-locked after lanes and before the parent's jobs row (docs/sql-internals.md, "Job lock order"
-        -- and "Execution fence").
+        /* A child batch its parent's handler starts lands only while that attempt holds the parent's row
+           (docs/sql-internals.md, "Job lock order" and "Execution fence"). */
+        /* PostgreSQL share-locks that row after lanes and before the parent's jobs row. */
         SELECT MIN(b.parent_job_id), COUNT(DISTINCT b.parent_job_id)
         INTO v_fence_parent_id, v_distinct_parents
         FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
@@ -421,6 +424,9 @@ BEGIN
                     USING ERRCODE = 'P0001';
             END IF;
         ELSE
+            -- An unfenced batch can name several parents: one pass in id order locks each one's jobs row alone, so two
+            -- batches naming the same parents never deadlock and no engine pass waits for the batch. The statement after it
+            -- reads their status (docs/sql-internals.md, "A read after a lock").
             SELECT COUNT(*) INTO parent_locked
             FROM unnest(ARRAY(
                 SELECT DISTINCT b.parent_job_id
@@ -458,6 +464,8 @@ BEGIN
         END IF;
     END IF;
 
+    -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+    -- than masked by a later tenant suspension.
     IF tenant_count > 0 THEN
         IF EXISTS (
             SELECT 1 FROM unnest(p_b_tenant_name) AS b(tenant_name)
@@ -535,8 +543,9 @@ BEGIN
         END IF;
     END IF;
 
-    -- Ids are drawn first and handed out by rank, so job-id order equals ordinal order however the
-    -- sequence calls interleave. The sequence is named as a regclass: CockroachDB resolves a text name on every row.
+    /* Job-id order equals the batch's ordinal order. */
+    /* PostgreSQL draws the ids first and hands them out by rank, so the order holds however the sequence calls
+       interleave. The sequence is named as a regclass: CockroachDB resolves a text name on every row. */
     WITH drawn AS (
         SELECT nextval('{{schema}}.jobs_job_id_seq'::REGCLASS) AS job_id
         FROM generate_series(1, batch_count)
@@ -783,9 +792,10 @@ BEGIN
         UNION ALL
         SELECT c.job_id FROM inserted_child c
     ),
-    -- A laned row enters Ready only as the first inserted row of its lane with no unfinished member
-    -- already there; every later one waits as Blocked. The window ranks inserted rows only, because a
-    -- deduplicated row is decided in this call and lands no jobs_state row.
+    /* A laned row enters Ready only as the first inserted row of its lane with no unfinished member already there;
+       every later one waits as Blocked. */
+    /* The window ranks inserted rows only, because a deduplicated row is decided in this call and lands no
+       jobs_state row. */
     state_insert AS (
         INSERT INTO {{schema}}.jobs_state (
             job_id,
@@ -851,7 +861,8 @@ BEGIN
     END IF;
 
     -- One read both checks and answers each held job, so a purge and a new holder between two reads cannot swap it.
-    -- Both lookups use LATERAL ... LIMIT 1 so a cached generic plan always seeks the unique index instead of Seq Scan.
+    -- Both lookups use LATERAL ... LIMIT 1 so a cached generic plan always seeks the unique index instead of Seq
+    -- Scan.
     SELECT
         array_agg(COALESCE(hr.job_id, hc.job_id) ORDER BY e.job_id),
         array_agg(COALESCE(hr.job_ref, hc.job_ref) ORDER BY e.job_id),
@@ -883,13 +894,15 @@ BEGIN
         LIMIT 1
     ) hc ON hc.idempotency_key = e.idempotency_key;
 
-    -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
+    -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key
+    -- free.
     IF EXISTS (SELECT 1 FROM unnest(s_inserted, s_held_id) AS e(inserted, held_id) WHERE NOT e.inserted AND e.held_id IS NULL) THEN
         RAISE EXCEPTION 'enqueue_jobs: a job holding an idempotency key is gone.'
             USING ERRCODE = '40001';
     END IF;
 
-    -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is taken.
+    -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is
+    -- taken.
     IF held_by_other_tenant THEN
         RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more rows name an idempotency key another tenant''s job holds.'
             USING ERRCODE = 'P0001';
@@ -909,6 +922,7 @@ BEGIN
 END;
 $$;
 
--- nextval above checks the caller's privilege on the sequence, which the identity default an INSERT takes never does.
--- PUBLIC may draw ids and read the last one drawn, nothing more, so a runtime login needs table privileges only.
+-- nextval above checks the caller's privilege on the sequence, which the identity default an INSERT takes never
+-- does. PUBLIC may draw ids and read the last one drawn, nothing more, so a runtime login needs table privileges
+-- only.
 GRANT USAGE ON SEQUENCE {{schema}}.jobs_job_id_seq TO PUBLIC;

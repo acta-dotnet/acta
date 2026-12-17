@@ -1,5 +1,6 @@
--- One batch in the caller's transaction (GetScheduleUpsertTarget already holds the namespace schedule lock exclusive).
--- Only the final SELECT selects a column.
+/* Runs in the caller's transaction. */
+/* One batch; only the final SELECT selects a column. */
+/* GetScheduleUpsertTarget already holds the namespace's schedule lock exclusive. */
 
 -- Resolve an existing Active tenant when named; unknown or suspended tenants are rejected without creating rows.
 SELECT FROM set_config(
@@ -65,7 +66,8 @@ SELECT FROM set_config(
     true
 );
 
--- Permanent delivery ensures the definition's permanent slot job exists (Idle) without altering an existing slot.
+-- Permanent delivery ensures the definition's permanent slot job exists (Idle) without altering an existing
+-- slot.
 INSERT INTO {{schema}}.jobs (
     job_kind_code,
     job_ref,
@@ -240,8 +242,8 @@ WHERE
     current_setting('acta.upsert_schedule_changed') = '1'
     AND @p_existing_schedule_id IS NULL;
 
--- Update path: retime schedules_state (and record schedule.retimed) when timing changed, or wake parked state when
--- capacity/expiry changed, preserving Paused/paused_until_utc/pause_message on the config row.
+-- Update path: retime schedules_state (and record schedule.retimed) when timing changed, or wake parked state
+-- when capacity/expiry changed, preserving Paused/paused_until_utc/pause_message on the config row.
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     entity_code, entity_id,

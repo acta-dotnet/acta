@@ -1,6 +1,6 @@
--- The slot is the namespace's root sys.alerts job; its cursor and skip records are variables keyed under it. The
--- definition is read by name and the slot through ux_jobs_slot, so the read never touches a job an application is
--- still enqueuing (docs/sql-internals.md, "Locking reads seek").
+/* The slot is the namespace's root sys.alerts job; its cursor and skip records are variables keyed under it. */
+/* The definition is read by name and the slot through ux_jobs_slot, so the read never touches a job an
+   application is still enqueuing (docs/sql-internals.md, "Locking reads seek"). */
 SELECT
     c.checkpoint_name,
     c.value

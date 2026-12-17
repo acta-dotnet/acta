@@ -30,8 +30,9 @@ BEGIN
 END
 $$;
 
--- The fencing token is read once the row is held: now() is the transaction's start, so an acquire that waited on
--- jobs_state would answer an instant before a holder that came and went meanwhile.
+/* The fencing token is read once the row is held: an acquire that waited on jobs_state would otherwise answer an
+   instant before a holder that came and went meanwhile. */
+/* now() is the transaction's start. */
 INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
 VALUES (
     @p_namespace_id,

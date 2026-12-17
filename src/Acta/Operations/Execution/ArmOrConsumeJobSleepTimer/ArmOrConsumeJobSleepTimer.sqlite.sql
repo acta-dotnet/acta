@@ -20,8 +20,8 @@ WHERE
     AND jt.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     AND jt.due_at_utc <= {{now}};
 
-/* Only the worker still executing may clear the instant. A reclaimed row is Ready again on an instant
-   the reclaim owns, and ck_jobs_state_ready_due requires a Ready row to keep one. */
+-- Only the worker still executing may clear the instant. A reclaimed row is Ready again on an instant the
+-- reclaim owns, and ck_jobs_state_ready_due requires a Ready row to keep one.
 UPDATE {{schema}}.jobs_state
 SET
     next_run_at_utc = NULL,

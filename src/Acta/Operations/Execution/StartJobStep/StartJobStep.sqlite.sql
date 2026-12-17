@@ -10,8 +10,10 @@ WHERE NOT EXISTS (
         AND r.leased_by_worker_id = @p_leased_by_worker_id
 );
 
--- A pending step re-entered on replay under AtMostOnce terminalizes Interrupted (one transition, one version bump)
--- rather than re-invoking; an ordinary one runs again, its row unchanged.
+/* Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded the pending
+   row but before record_job_step. Do not re-invoke; terminalize the row Interrupted (one transition, one version
+   bump) and let the orchestration throw StepInterruptedException. */
+/* An ordinary step with no success recorded runs again, its row unchanged. */
 UPDATE {{schema}}.steps
 SET
     step_status_code = 230 /* StepStatus.Interrupted */,
@@ -44,7 +46,8 @@ WHERE NOT EXISTS (
     WHERE a.job_id = @p_job_id AND a.step_name = @p_step_name
 );
 
--- changes() counts the rows of the INSERT just above, the last write statement: 1 when this call opened the step.
+-- changes() counts the rows of the INSERT just above, the last write statement: 1 when this call opened the
+-- step.
 SELECT
     CASE
         WHEN a.step_status_code = 100 /* StepStatus.Succeeded */ THEN 3 /* StartJobStepOutcomeCode.ReplaySuccess */

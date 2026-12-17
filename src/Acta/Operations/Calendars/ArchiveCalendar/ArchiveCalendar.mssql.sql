@@ -16,8 +16,8 @@ BEGIN TRY
 
     IF @namespace_id IS NOT NULL
         BEGIN
-            /* The namespace's schedule lock, exclusive, comes first (docs/sql-internals.md, "Schedule lock"), so no
-               registration binds the family between the count and the archive. */
+            -- The namespace's schedule lock, exclusive, comes first (docs/sql-internals.md, "Schedule lock"), so no
+            -- registration binds the family between the count and the archive.
             SET @lock_resource = N'{{schema}}.schedules.' + CAST(@namespace_id AS NVARCHAR(12));
             EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Exclusive', 'Transaction', -1;
             IF @lock_result < 0

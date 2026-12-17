@@ -13,6 +13,7 @@ BEGIN TRY
     FROM {{schema}}.namespaces n WITH (UPDLOCK, ROWLOCK)
     WHERE n.namespace_name = @p_namespace_name;
 
+    -- The name's row is resumed and audited only when it is not active yet.
     IF @namespace_id IS NOT NULL AND @status <> 10 /* NamespaceStatus.Active */
     BEGIN
         UPDATE {{schema}}.namespaces

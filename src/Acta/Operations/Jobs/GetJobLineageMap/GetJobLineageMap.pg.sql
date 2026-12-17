@@ -1,6 +1,6 @@
--- Lineage map: five result sets for one focused Job, each its own statement and so its own snapshot
--- (docs/sql-internals.md, Transaction and retry ownership).
--- Postgres and SQLite share this file (WITH RECURSIVE + LIMIT); SQL Server uses the .mssql variant.
+/* Lineage map: five result sets for one focused Job, each its own statement (docs/sql-internals.md, Transaction
+   and retry ownership). */
+/* Each statement reads its own snapshot. */
 
 -- 1) Focus job.
 SELECT

@@ -26,7 +26,8 @@ DECLARE
     v_was_dead BOOLEAN;
     v_recovery_claimed BOOLEAN;
 BEGIN
-    -- The status the heartbeat replaces, read under the row's lock so a mark-dead that landed first is seen.
+    /* The status the heartbeat replaces is read so that a mark-dead that landed first is seen. */
+    /* PostgreSQL reads it under the row's lock. */
     SELECT w.namespace_id, w.worker_status_code = 200 /* WorkerStatus.Dead */
     INTO v_namespace_id, v_was_dead
     FROM {{schema}}.workers w
@@ -37,8 +38,8 @@ BEGIN
     SET
         last_seen_at_utc = now(),
         expires_at_utc = v_new_expiry,
-        -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
-        -- moment it heartbeats; Stopped stays Stopped.
+        -- A worker marked Dead through a database outage longer than its dead-after window is alive again the moment it
+        -- heartbeats; Stopped stays Stopped.
         worker_status_code = CASE
             WHEN p_draining AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
                 THEN 80 /* WorkerStatus.Draining */
@@ -58,9 +59,9 @@ BEGIN
         );
     END IF;
 
-    -- Lock holds renew first; AcquireLock fences jobs_state -> locks and jobs_state below uses SKIP LOCKED, so they
-    -- never deadlock. A renewed hold is answered by its token so a worker tells stale and current holds apart; a hold
-    -- whose token moved is not answered, and the attempt that relied on it stops.
+    /* Lock holds renew first. A renewed hold is answered by its token so a worker tells stale and current holds
+       apart; a hold whose token moved is not answered, and the attempt that relied on it stops. */
+    /* AcquireLock fences jobs_state -> locks and jobs_state below uses SKIP LOCKED, so the two never deadlock. */
     RETURN QUERY
     UPDATE {{schema}}.locks k
     SET expires_at_utc = v_new_expiry
@@ -73,18 +74,19 @@ BEGIN
         AND k.hold_token = h.hold_token
     RETURNING NULL::BIGINT, NULL::BIGINT, k.hold_token, TRUE, NULL::TIMESTAMPTZ, FALSE;
 
-    /* Push the held executions' leases forward. Only a row this worker still leases at the execution the
-       process holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no
-       version bump: a lease refresh is not a claim-generation change. */
-    -- A row another transaction holds is skipped and reported unrenewed, so the renewal never waits
-    -- (docs/sql-internals.md, "Explicit exceptions and maintenance").
+    /* Push the held executions' leases forward. Only a row this worker still leases at the execution the process
+       holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no version bump: a
+       lease refresh is not a claim-generation change. */
+    /* A row another transaction holds is skipped and reported unrenewed, so the renewal never waits
+       (docs/sql-internals.md, "Explicit exceptions and maintenance"). */
     RETURN QUERY
     WITH held AS (
         SELECT h.job_id, h.execution_number
         FROM unnest(p_job_ids, p_execution_numbers) AS h (job_id, execution_number)
     ),
-    -- Both reads find the held rows by pk_jobs_state probes: "=" in the worker test would imply ix_jobs_state_worker_inflight's
-    -- filter and let a generic plan walk the worker's range of it (docs/sql-internals.md, "Locking reads seek").
+    -- Both reads find the held rows by pk_jobs_state probes: "=" in the worker test would imply
+    -- ix_jobs_state_worker_inflight's filter and let a generic plan walk the worker's range of it
+    -- (docs/sql-internals.md, "Locking reads seek").
     matched AS (
         SELECT r0.job_id, r0.execution_number
         FROM {{schema}}.jobs_state r0
@@ -113,8 +115,8 @@ BEGIN
     FROM matched m
     LEFT JOIN extended e ON e.job_id = m.job_id;
 
-    -- Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it.
-    -- A namespace row another transaction holds is skipped, so the heartbeat never waits on it.
+    /* Takes the namespace's recovery pass when it is due, moving the next one an interval out; this worker runs it. */
+    /* A namespace row another transaction holds is skipped, so the heartbeat never waits on it. */
     IF p_recovery_interval_seconds IS NOT NULL THEN
         UPDATE {{schema}}.namespaces n
         SET recovery_due_at_utc = now() + (p_recovery_interval_seconds * INTERVAL '1 second')

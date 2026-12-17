@@ -1,6 +1,7 @@
--- A slot is free when it has no row or its hold expired; the insert steals an expired row in place.
--- The primary key arbitrates two racers on one slot, and the loser's ON CONFLICT guard fails to no row,
--- so the free slot comes back null.
+/* The lowest-numbered free slot: one with no row, or one whose hold expired. */
+/* The insert steals an expired row in place. */
+/* The primary key arbitrates two racers on one slot, and the loser's ON CONFLICT guard fails to no row, so the
+   free slot comes back null. */
 WITH free AS (
     SELECT s.i
     FROM generate_series(0, @p_slot_count - 1) AS s(i)

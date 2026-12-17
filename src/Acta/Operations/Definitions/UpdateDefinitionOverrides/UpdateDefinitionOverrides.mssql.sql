@@ -29,7 +29,7 @@ BEGIN TRY
         @existing_version = jd.version,
         @rate_name = jd.rate_name,
         @name = jd.definition_name,
-        -- On its meter when it has a rate, declared or overridden, before this update or after it.
+        -- The definition is on its meter when it has a rate, declared or overridden, before this update or after it.
         @metered = CASE WHEN jd.rate_limit IS NOT NULL OR jd.rate_limit_override IS NOT NULL OR @p_rate_limit_override IS NOT NULL THEN 1 ELSE 0 END
     FROM {{schema}}.definitions jd WITH (UPDLOCK, ROWLOCK)
     WHERE jd.definition_id = @p_definition_id;
@@ -48,7 +48,8 @@ BEGIN TRY
 
     SET @meter = LOWER(COALESCE(@rate_name, @name));
 
-    -- The definitions stamp, taken after the lock (docs/sql-internals.md, "Schedule lock").
+    -- The definitions stamp, taken under the schedule lock and past the namespace's newest (docs/sql-internals.md,
+    -- "Schedule lock").
     SELECT @stamp = CASE WHEN MAX(d.modified_at_utc) >= DATEADD(millisecond, -1, SYSUTCDATETIME()) THEN DATEADD(millisecond, 1, MAX(d.modified_at_utc)) ELSE SYSUTCDATETIME() END
     FROM {{schema}}.definitions d WITH (FORCESEEK (ux_definitions_namespace_name (namespace_id)))
     WHERE d.namespace_id = @ns;
@@ -75,8 +76,8 @@ BEGIN TRY
     WHERE jd.definition_id = @p_definition_id AND jd.version = @p_version;
 
     -- A definition on a meter carries every sibling that already has a rate (declared or overridden) on the same
-    -- effective key along with it here, so the meter never carries two rates and the last write wins for every
-    -- participant. One with no rate only shares the key's name, and its update leaves the meter's override alone.
+    -- effective key with it, so the meter never carries two rates and the last write wins for every participant. One
+    -- with no rate only shares the key's name, and its update leaves the meter's override alone.
     UPDATE d
     SET
         rate_limit_override = @p_rate_limit_override,
@@ -105,9 +106,10 @@ BEGIN TRY
     INNER JOIN {{schema}}.jobs sj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON sj.job_id = r.job_id
     OPTION (FORCE ORDER, LOOP JOIN);
 
-    -- An Idle slot takes the new effective priority here; one an attempt or an operator holds keeps its own until a
-    -- deploy finds it Idle. The state row is sought by key, so the update locks the slot alone and cannot meet a
-    -- completion that locks a child's row and then its slot parent's (docs/sql-internals.md, "Locking reads seek").
+    /* The slot's priority follows between firings: an Idle slot takes the new effective priority here, and one an
+       attempt or an operator holds keeps its own until a deploy finds it Idle. */
+    /* The state row is sought by key, so the update locks the slot alone and cannot meet a completion that locks a
+       child's row and then its slot parent's (docs/sql-internals.md, "Locking reads seek"). */
     UPDATE js
     SET
         job_priority_code = jd.job_priority_code_effective,

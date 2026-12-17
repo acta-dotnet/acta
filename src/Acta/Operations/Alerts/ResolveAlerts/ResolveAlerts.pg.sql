@@ -1,6 +1,6 @@
--- One batch, one transaction. The job row first, then its alerts
--- (docs/sql-internals.md, "Alert lock order"): retention's job sweep holds the row FOR UPDATE while
--- it deletes the job's alerts. FOR SHARE, not FOR KEY SHARE: see that section.
+/* The job row first, then its alert rows (docs/sql-internals.md, "Alert lock order"). */
+/* One batch, one transaction. Retention's job sweep holds the job row FOR UPDATE while it deletes the job's
+   alerts. FOR SHARE, not FOR KEY SHARE: see that section. */
 SELECT FROM (SELECT j.job_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id FOR SHARE) resolve_alerts_lock;
 
 -- Its open alerts in id order, each row locked before the write (same section): CockroachDB sends an update's row and its

@@ -1,6 +1,6 @@
--- Lineage map: five result sets for one focused Job, each its own statement (docs/sql-internals.md, Transaction and
--- retry ownership). A display read, so every table reads dirty: it never waits, and can show an uncommitted child.
--- SQL Server variant: recursive CTE without the RECURSIVE keyword, and TOP for the step and child caps.
+/* Lineage map: five result sets for one focused Job, each its own statement (docs/sql-internals.md, Transaction
+   and retry ownership). */
+/* A display read, so every table reads dirty: it never waits, and can show an uncommitted child. */
 
 -- 1) Focus job.
 SELECT
@@ -88,7 +88,8 @@ LEFT JOIN {{schema}}.jobs ch WITH (NOLOCK)
     ON
         c.checkpoint_kind_code = 50 /* CheckpointKind.Child */
         AND ch.parent_job_id = c.job_id
-        -- A seek on the child's ref, the latch name's tail, so no sibling row is read or waited on.
+        /* A seek on the child's ref, the latch name's tail, so no sibling row is read. */
+        /* Nor is one waited on. */
         AND ch.job_ref = TRY_CAST(
             SUBSTRING(c.checkpoint_name, 11, 8) + '-' + SUBSTRING(c.checkpoint_name, 19, 4) + '-' + SUBSTRING(c.checkpoint_name, 23, 4)
             + '-' + SUBSTRING(c.checkpoint_name, 27, 4) + '-' + SUBSTRING(c.checkpoint_name, 31, 12) AS UNIQUEIDENTIFIER

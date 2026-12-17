@@ -1,5 +1,5 @@
--- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs rows in
--- id order (docs/sql-internals.md, "Lane lock order", "Job lock order" and "Execution fence").
+-- Lock order: the batch's lanes in id order, the parent's jobs_state row (when fenced), then the parent jobs
+-- rows in id order (docs/sql-internals.md, "Lane lock order", "Job lock order" and "Execution fence").
 CREATE OR ALTER PROCEDURE {{schema}}.enqueue_jobs
     @p_batch {{schema}}.enqueue_jobs READONLY,
     @p_tags {{schema}}.enqueue_tags READONLY,
@@ -18,9 +18,9 @@ BEGIN
 
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
 
-        -- Own a local transaction only when invoked outside one. Inside a caller's transaction (direct
-        -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it;
-        -- on error rethrow and let the caller roll back the whole transaction.
+        -- SQL Server owns a local transaction only when invoked outside one. Inside a caller's transaction (direct
+        -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it; on error
+        -- rethrow and let the caller roll back the whole transaction.
 
         -- Resolve each distinct (namespace, job) pair once instead of seeking namespaces and definitions per row.
         DECLARE @routes TABLE (
@@ -79,7 +79,9 @@ BEGIN
                 THROW 50001, @route_msg, 1;
             END;
 
-        -- Plain batch: no parents, no tenants, no row or definition lanes, and no parent execution fence.
+        /* A plain batch skips the lane, parent and tenant work below. */
+        /* SQL Server finds one itself: no parents, no tenants, no row or definition lanes, and no parent execution
+           fence. */
         DECLARE @plain BIT = CASE
             WHEN @p_parent_execution_number IS NULL
                 AND NOT EXISTS (
@@ -108,7 +110,7 @@ BEGIN
 
         IF @plain = 1
             BEGIN
-                -- Plain batch: no parents, no tenants, no lanes. Skip @resolved, @lanes, @parents, and tenant lookups.
+                -- The plain path skips @resolved, @lanes, @parents, and tenant lookups.
                 IF EXISTS (SELECT 1 FROM @routes WHERE ns_status <> 10 /* NamespaceStatus.Active */)
                     THROW 50005, 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.', 1;
 
@@ -164,8 +166,8 @@ BEGIN
                     END
                 ELSE
                     BEGIN
-                        -- Keyed plain batch: an UPDLOCK seek finds the stored keys (no range locks), then O(N)
-                        -- MERGE ... OUTPUT inserts the rest, as enqueue_job does for one key.
+                        -- Keyed plain batch: an UPDLOCK seek finds the stored keys (no range locks), then O(N) MERGE ... OUTPUT inserts
+                        -- the rest, as enqueue_job does for one key.
                         INSERT INTO @existing (ordinal, job_id, job_ref)
                         SELECT b.ordinal, j.job_id, j.job_ref
                         FROM @p_batch b
@@ -327,7 +329,9 @@ BEGIN
                         THROW 50003, 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.', 1;
                     END;
 
-                -- Missing lanes are inserted in namespace and name order without a range lock, then locked in id order.
+                /* Missing lanes are inserted in namespace and name order, then the whole set is locked in id order
+                   (docs/sql-internals.md, "Lane lock order"). An unlaned batch skips all of it. */
+                /* SQL Server inserts them without a range lock. */
                 DECLARE @lanes TABLE (
                     ns_id INT NOT NULL,
                     lane_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
@@ -344,7 +348,8 @@ BEGIN
                 DECLARE @lanes_pending BIT = @laned;
                 DECLARE @lane_cursor BIGINT, @lane_next BIGINT, @lane_locked BIGINT;
 
-                -- Ready versus Blocked is read after the lane locks, which a SNAPSHOT transaction (level 5) never sees.
+                /* Ready versus Blocked is read after the lane locks, which only a per-statement snapshot sees. */
+                /* On SQL Server a SNAPSHOT transaction (level 5) never sees it. */
                 IF @lanes_pending = 1
                     AND (SELECT s.transaction_isolation_level FROM sys.dm_exec_sessions s WHERE s.session_id = @@SPID) = 5
                     THROW 50011, 'ACTA:ENQ_LANE_ISOLATION:Enqueue rejected: a laned enqueue cannot run in a SNAPSHOT caller transaction.', 1;
@@ -443,9 +448,9 @@ BEGIN
 
                 IF @p_parent_execution_number IS NOT NULL
                     BEGIN
-                        -- A child batch its parent's handler starts lands only while that attempt holds the parent's row,
-                        -- update-locked after lanes and before the parent's jobs row (docs/sql-internals.md,
-                        -- "Job lock order" and "Execution fence").
+                        /* A child batch its parent's handler starts lands only while that attempt holds the parent's row
+                           (docs/sql-internals.md, "Job lock order" and "Execution fence"). */
+                        /* SQL Server update-locks that row after lanes and before the parent's jobs row. */
                         DECLARE
                             @fence_parent_id BIGINT = NULL,
                             @fence_null_parents INT = 0,
@@ -482,9 +487,9 @@ BEGIN
 
                 IF EXISTS (SELECT 1 FROM @p_batch WHERE parent_job_id IS NOT NULL)
                     BEGIN
-                        -- An unfenced batch can name several parents: one pass in id order locks each one's jobs row
-                        -- alone, so two batches naming the same parents never deadlock and no engine pass waits for the
-                        -- batch. The statement after it reads their status (docs/sql-internals.md, "A read after a lock").
+                        -- An unfenced batch can name several parents: one pass in id order locks each one's jobs row alone, so two
+                        -- batches naming the same parents never deadlock and no engine pass waits for the batch. The statement after it
+                        -- reads their status (docs/sql-internals.md, "A read after a lock").
                         IF @p_parent_execution_number IS NULL
                             BEGIN
                                 DECLARE @parent_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
@@ -524,8 +529,8 @@ BEGIN
                             END;
                     END;
 
-                -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as
-                -- fenced rather than masked by a later tenant suspension.
+                -- Tenant checks run after the parent execution fence so a superseded attempt is always refused as fenced rather
+                -- than masked by a later tenant suspension.
                 IF
                     EXISTS (
                         SELECT 1 FROM @p_batch
@@ -560,6 +565,8 @@ BEGIN
                             END;
                     END;
 
+                -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is
+                -- taken.
                 IF
                     @has_keys = 1
                     AND EXISTS (
@@ -738,7 +745,8 @@ BEGIN
                     OPTION (FORCE ORDER, LOOP JOIN);
                 ELSE
                     BEGIN
-                        -- Each locked lane hands the batch one range of positions, one for every row the dedup probe kept.
+                        /* Each lane hands the batch one range of positions. */
+                        /* One position for every row the dedup probe kept. */
                         DECLARE @lane_ranges TABLE (lane_id BIGINT PRIMARY KEY, last_position BIGINT NOT NULL);
                         UPDATE l
                         SET last_position = l.last_position + w.row_count
@@ -752,6 +760,7 @@ BEGIN
                             GROUP BY h.lane_id
                         ) w ON w.lane_id = l.lane_id;
 
+                        -- A lane's rows take the top of the range its counter moved past, in ordinal order.
                         UPDATE r
                         SET lane_position = n.taken_position
                         FROM @resolved r
@@ -764,7 +773,8 @@ BEGIN
                             INNER JOIN @inserted i ON i.ordinal = h.ordinal
                         ) n ON n.ordinal = r.ordinal;
 
-                        -- A lane's head is its first inserted row by position when no unfinished member is already there.
+                        -- A laned row enters Ready only as the first inserted row of its lane with no unfinished member already there;
+                        -- every later one waits as Blocked.
                         UPDATE r
                         SET lane_head = 1
                         FROM @resolved r

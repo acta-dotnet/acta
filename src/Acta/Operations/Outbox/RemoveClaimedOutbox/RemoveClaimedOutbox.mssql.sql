@@ -1,6 +1,6 @@
-/* Token-CAS set-based delete of a safely-ingested claimed group in one round trip. A stale token
-   matches nothing and deletes nothing. */
--- Seeks by key, so a producer's uncommitted rows never hold it up (docs/sql-internals.md, "Locking reads seek").
+/* Token-CAS set-based delete of a safely-ingested claimed group in one round trip. A stale token matches nothing
+   and deletes nothing. */
+/* Seeks by key, so a producer's uncommitted rows never hold it up (docs/sql-internals.md, "Locking reads seek"). */
 DELETE o
 FROM {{table_ref}} AS o WITH (FORCESEEK)
 WHERE

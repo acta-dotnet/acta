@@ -14,9 +14,10 @@ BEGIN TRY
     );
     DECLARE @rows INT;
 
-    -- The batch is staged without holding locks, then the delete seeks each row by clustered key, first as every lock
-    -- writer does, skipping a row a writer holds and re-checking its instants, a meter's start state among them. Taking
-    -- the expiry index key first deadlocks against reserve_rate moving a meter's expiry.
+    /* A meter goes only once its start state is behind the cutoff too; the start state is set on a meter alone. */
+    /* The batch is staged without holding locks, then the delete seeks each row by clustered key, first as every
+       lock writer does, skipping a row a writer holds and re-checking its instants. Taking the expiry index key
+       first deadlocks against reserve_rate moving a meter's expiry. */
     INSERT INTO @lock_del (namespace_id, lock_kind_code, lock_key, slot)
     SELECT TOP (@p_batch_size) namespace_id, lock_kind_code, lock_key, slot
     FROM {{schema}}.locks WITH (READPAST)
