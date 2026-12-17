@@ -44,7 +44,7 @@ separate calls one transaction.
 | Ordinary read | No additional write transaction. |
 
 A handler's durable calls are each one owned mutation: a step is one, the write that records its success; an
-at-most-once step is two, its start and its record; a variable or progress write is one. A later execution reads the
+at-most-once step, or one asked to store its start, is two, its start and its record; a variable or progress write is one. A later execution reads the
 job's steps once, before its first step (`GetJobStepState`), and answers a recorded step from that read with no write;
 a result the read left out for size is answered by a start that finds the record. On SQLite each mutation is a write
 transaction on the process's one write lock.

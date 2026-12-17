@@ -16,8 +16,8 @@ internal sealed partial class RuntimeJobContext
 
     /// <summary>
     /// Names with a row that <see cref="_replayedSteps"/> holds no answer for, so <c>start_job_step</c> answers them: an
-    /// at-most-once step's unfinished or failed row, a result the preload left out for size, and a step this execution
-    /// recorded. An ordinary step named in neither has no row, and its success is its one write.
+    /// unfinished or failed row, a result the preload left out for size, and a step this execution recorded. An ordinary
+    /// step named in neither has no row, and its success is its one write unless its call asks for a stored start.
     /// </summary>
     private HashSet<string>? _storedSteps;
 
@@ -188,7 +188,13 @@ internal sealed partial class RuntimeJobContext
         }
     }
 
-    private protected override Task RunStepCoreAsync(string name, Func<StepContext, Task> body, bool atMostOnce, CancellationToken ct) =>
+    private protected override Task RunStepCoreAsync(
+        string name,
+        Func<StepContext, Task> body,
+        bool atMostOnce,
+        bool recordStart,
+        CancellationToken ct
+    ) =>
         RunStepImplAsync<bool>(
             name,
             [DebuggerDisableUserUnhandledExceptions]
@@ -199,6 +205,7 @@ internal sealed partial class RuntimeJobContext
             },
             storeResult: false,
             atMostOnce,
+            recordStart,
             ct
         );
 
@@ -206,13 +213,14 @@ internal sealed partial class RuntimeJobContext
         string name,
         Func<StepContext, Task<TResult>> body,
         bool atMostOnce,
+        bool recordStart,
         CancellationToken ct
-    ) => RunStepImplAsync(name, body, storeResult: true, atMostOnce, ct);
+    ) => RunStepImplAsync(name, body, storeResult: true, atMostOnce, recordStart, ct);
 
     /// <summary>
     /// Durable step orchestration: answer a recorded step, refuse a name already running, else run the body and record
     /// the success. An ordinary step no row holds has no start, and the record is its one write; an at-most-once step,
-    /// and any step with a row, asks
+    /// a step asked to store its start, and any step with a row ask
     /// <c>start_job_step</c> first (invoke, replay, failed, or interrupted). An ordinary body's failure propagates and
     /// fails the attempt, so the job's retry runs it again; an at-most-once body's failure is recorded terminal first,
     /// unless its outcome is unknown. A debugger stops on the failure once, where the attempt ends.
@@ -223,6 +231,7 @@ internal sealed partial class RuntimeJobContext
         Func<StepContext, Task<TResult>> body,
         bool storeResult,
         bool atMostOnce,
+        bool recordStart,
         CancellationToken ct
     )
     {
@@ -262,7 +271,7 @@ internal sealed partial class RuntimeJobContext
         try
         {
             StartJobStepResponse? start = null;
-            if (atMostOnce || stored)
+            if (atMostOnce || recordStart || stored)
             {
                 start = await FencedAsync(() => executionStore.StartJobStepAsync(Fence, name, atMostOnce, ct));
                 RememberStored(name, resetCount);
@@ -330,8 +339,8 @@ internal sealed partial class RuntimeJobContext
         CancellationToken ct
     )
     {
-        // The stored started number, so an at-most-once step an earlier execution began keeps the key it was begun
-        // under. A step with no start has none, and its key holds across executions by the reset count alone.
+        // The stored started number, so a step an earlier execution began keeps the key it was begun under. A step
+        // with no start has none, and its key holds across executions by the reset count alone.
         var step = new StepContext(name, JobRef, resetCount, start?.StartedExecutionNumber ?? 0);
         TResult value;
         try

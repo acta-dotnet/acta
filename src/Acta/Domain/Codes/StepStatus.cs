@@ -3,8 +3,9 @@ using System.Text.Json.Serialization;
 namespace Acta;
 
 /// <summary>
-/// Where a step stands. An ordinary step is stored once, succeeded. An at-most-once step is pending from its start until
-/// it succeeds, and ends failed when its body threw, or interrupted when it was re-entered before it completed.
+/// Where a step stands. An ordinary step is stored once, succeeded, unless its call stores its start. A step with a stored
+/// start is pending from it until it succeeds; an at-most-once one ends failed when its body threw, or interrupted when it
+/// was re-entered before it completed.
 /// </summary>
 [JsonConverter(typeof(StepStatusJsonConverter))]
 [CodeKind("step-status")]
@@ -13,9 +14,12 @@ public enum StepStatus : byte
     [Code("unspecified", "Step status not recognized by this build; the row was written by a newer Acta.")]
     Unspecified = 0,
 
-    /// <summary>An at-most-once step that started, with no outcome recorded. <c>Result</c> is NULL. An ordinary step
-    /// has no row until it succeeds.</summary>
-    [Code("pending", "An at-most-once step started, with no outcome recorded; an attempt lost here leaves it interrupted.")]
+    /// <summary>A step whose start is stored (at-most-once, or <c>recordStart</c>), with no outcome recorded.
+    /// <c>Result</c> is NULL. Any other step has no row until it succeeds.</summary>
+    [Code(
+        "pending",
+        "A step whose start is stored has started, with no outcome recorded. An attempt lost here leaves an at-most-once step interrupted; any other runs again."
+    )]
     Pending = 10,
 
     /// <summary>Terminal success. <c>Result</c> carries the encoded payload (or <c>ResultFormatId = 0</c>

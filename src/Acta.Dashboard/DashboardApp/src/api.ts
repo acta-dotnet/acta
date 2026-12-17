@@ -842,9 +842,10 @@ export interface JobCheckpoint {
 
 // One row of GET /jobs/{jobRef}/steps, which pages a job's steps newest first; status is the kebab StepStatus. An
 // ordinary step is written once, when it succeeds: recordedExecutionNumber is that execution and startedExecutionNumber
-// is null. An at-most-once step is written when it starts: startedExecutionNumber is that execution and never changes,
-// and recordedExecutionNumber, the one that recorded its outcome, is null while it is pending. idempotencyKey is the
-// dashed UUID the step's body is handed for its outside effect.
+// is null. A step whose start is stored (at-most-once, or recordStart) is written when it starts:
+// startedExecutionNumber is that execution and never changes, and recordedExecutionNumber, the one that recorded its
+// outcome, is null while it is pending. idempotencyKey is the dashed UUID the step's body is handed for its outside
+// effect.
 export interface JobStepItem {
   name: string;
   status: string;

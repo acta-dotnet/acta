@@ -19,7 +19,7 @@ public readonly record struct StepContext
 
     /// <summary>
     /// <paramref name="resetCount"/> is the job's count of state resets, and <paramref name="startedExecutionNumber"/>
-    /// the execution that started an at-most-once step's row, 0 for an ordinary step, which has no start.
+    /// the execution that started the step's row, 0 for a step with no stored start.
     /// </summary>
     internal StepContext(string name, JobRef job, long resetCount, long startedExecutionNumber)
     {
@@ -35,9 +35,9 @@ public readonly record struct StepContext
     /// <summary>
     /// The key to send with the step's effect, such as Stripe's <c>RequestOptions.IdempotencyKey</c>, or to keep in a
     /// unique column of the step's own write: a UUID (version 8) in its dashed lowercase form, 36 characters, from the
-    /// job's UUID, the step's name, the job's count of state resets, and, for an at-most-once step, the execution that
-    /// started it. A key from the business operation is the stronger choice where one exists, since two jobs for one
-    /// order have two step keys.
+    /// job's UUID, the step's name, the job's count of state resets, and, for a step with a stored start (at-most-once,
+    /// or <c>recordStart</c>), the execution that started it. A key from the business operation is the stronger choice
+    /// where one exists, since two jobs for one order have two step keys.
     /// </summary>
     public string IdempotencyKey => Key(discriminator: null);
 

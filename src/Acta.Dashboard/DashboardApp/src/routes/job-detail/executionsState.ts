@@ -124,8 +124,8 @@ export function withRunningExecution(
 }
 
 // Places each step under an execution by the numbers its row keeps, never by its times, since two workers' clocks need
-// not agree: an ordinary step under the execution that recorded it, an at-most-once step under the one that started
-// it, which a later one can record. A line runs by the row's first write, then name.
+// not agree: an ordinary step under the execution that recorded it, a step whose start is stored under the one that
+// started it, which a later one can record. A line runs by the row's first write, then name.
 export function placeSteps(
   steps: Pick<JobStepItem, 'name' | 'status' | 'createdAtUtc' | 'startedExecutionNumber' | 'recordedExecutionNumber' | 'idempotencyKey'>[]
 ): Map<number, ExecutionStep[]> {

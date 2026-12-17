@@ -180,7 +180,13 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
         return Task.FromResult(SeededChildResult is TResult typed ? (true, typed) : (false, default(TResult)));
     }
 
-    private protected override async Task RunStepCoreAsync(string name, Func<StepContext, Task> body, bool atMostOnce, CancellationToken ct)
+    private protected override async Task RunStepCoreAsync(
+        string name,
+        Func<StepContext, Task> body,
+        bool atMostOnce,
+        bool recordStart,
+        CancellationToken ct
+    )
     {
         Steps.Add((name, atMostOnce));
         await body(Step(name, atMostOnce));
@@ -190,6 +196,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
         string name,
         Func<StepContext, Task<TResult>> body,
         bool atMostOnce,
+        bool recordStart,
         CancellationToken ct
     )
     {

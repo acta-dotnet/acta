@@ -8,8 +8,8 @@ namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
 /// Conformance for the execution numbers a step row keeps. An ordinary step has no start: its row is written once, by
-/// the execution that recorded its success, with no <c>started_execution_number</c>. An at-most-once step's row is
-/// inserted by its start: <c>started_execution_number</c> names that execution and never changes, and
+/// the execution that recorded its success, with no <c>started_execution_number</c>. The row of an at-most-once step,
+/// and of a step whose call stores its start, is inserted by its start: <c>started_execution_number</c> names that execution and never changes, and
 /// <c>recorded_execution_number</c> names the execution whose statement moved the row out of Pending, null while it is
 /// Pending. The runtime facts compare against the job's execution number as the database holds it.
 /// </summary>
@@ -79,6 +79,54 @@ public sealed class StepExecutionNumbersSpec : ActaRuntimeTestBase<ConformanceFi
         var step = Assert.Single((await Jobs.ListStepsAsync(new ListJobStepsQuery(enqueued), ct)).Items);
         Assert.Equal(StepStatus.Succeeded, step.Status);
         Assert.Equal(((long?)null, (long?)recorded), (step.StartedExecutionNumber, step.RecordedExecutionNumber));
+    }
+
+    [Fact(DisplayName = "A step that stores its start lists pending while its body runs, and succeeded once it is recorded")]
+    public async Task Stored_start_lists_pending_while_the_body_runs()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await EnqueueChargeAsync(new StepKeyPlan(RecordStart: true), ct);
+        var (entered, release) = JobStepKeyProbes.HoldNextBody(enqueued.JobId);
+
+        var run = Runtime.RunOnceAsync(enqueued, ct);
+        await entered.WaitAsync(SpecWaits.Gate, ct);
+
+        var execution = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
+        var running = Assert.Single((await Jobs.ListStepsAsync(new ListJobStepsQuery(enqueued), ct)).Items);
+        Assert.Equal(StepStatus.Pending, running.Status);
+        Assert.Equal(((long?)execution, (long?)null), (running.StartedExecutionNumber, running.RecordedExecutionNumber));
+        Assert.Equal(Assert.Single(JobStepKeyProbes.BodyKeys[enqueued.JobId]), running.IdempotencyKey);
+
+        release();
+        Assert.Equal(RunOnceStatus.Succeeded, await run);
+
+        var done = Assert.Single((await Jobs.ListStepsAsync(new ListJobStepsQuery(enqueued), ct)).Items);
+        Assert.Equal(StepStatus.Succeeded, done.Status);
+        Assert.Equal(((long?)execution, (long?)execution), (done.StartedExecutionNumber, done.RecordedExecutionNumber));
+        Assert.Equal((running.CreatedAtUtc, running.IdempotencyKey), (done.CreatedAtUtc, done.IdempotencyKey));
+    }
+
+    [Fact(DisplayName = "A step that stores its start and whose body threw stays pending, and the retry runs it again under the same key")]
+    public async Task Stored_start_runs_again_on_the_retry()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await EnqueueChargeAsync(new StepKeyPlan(ThrowOnce: true, RecordStart: true), ct);
+
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(enqueued, ct));
+        var started = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
+        var left = Assert.Single((await Jobs.ListStepsAsync(new ListJobStepsQuery(enqueued), ct)).Items);
+        Assert.Equal(StepStatus.Pending, left.Status);
+        Assert.Equal(((long?)started, (long?)null), (left.StartedExecutionNumber, left.RecordedExecutionNumber));
+
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
+
+        var recorded = (await ReadJobAsync(enqueued.JobId, ct)).ExecutionNumber;
+        Assert.True(recorded > started, "the retry ran under a later execution");
+        var step = Assert.Single((await Jobs.ListStepsAsync(new ListJobStepsQuery(enqueued), ct)).Items);
+        Assert.Equal(StepStatus.Succeeded, step.Status);
+        Assert.Equal(((long?)started, (long?)recorded), (step.StartedExecutionNumber, step.RecordedExecutionNumber));
+        var keys = JobStepKeyProbes.BodyKeys[enqueued.JobId].ToArray();
+        Assert.Equal([step.IdempotencyKey, step.IdempotencyKey], keys);
     }
 
     [Fact(DisplayName = "An at-most-once step whose body fails is recorded Failed by the execution that started it")]

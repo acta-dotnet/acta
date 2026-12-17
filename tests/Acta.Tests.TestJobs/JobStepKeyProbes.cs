@@ -6,9 +6,16 @@ namespace TestJobs;
 /// <summary>
 /// What the step-key charge does besides recording its key: its first body throws after its effect, for a retry
 /// (<c>ThrowOnce</c>) or for good (<c>FailForGood</c>); the handler resets its state before the step; or the handler
-/// resets after the step and runs it again in the same execution (<c>ResetThenAgain</c>).
+/// resets after the step and runs it again in the same execution (<c>ResetThenAgain</c>); or the step stores its start
+/// (<c>RecordStart</c>).
 /// </summary>
-public sealed record StepKeyPlan(bool ThrowOnce = false, bool FailForGood = false, bool ResetFirst = false, bool ResetThenAgain = false);
+public sealed record StepKeyPlan(
+    bool ThrowOnce = false,
+    bool FailForGood = false,
+    bool ResetFirst = false,
+    bool ResetThenAgain = false,
+    bool RecordStart = false
+);
 
 /// <summary>
 /// Step-key probe handlers. Every body records the <see cref="StepContext.IdempotencyKey"/> it was handed, in
@@ -72,18 +79,23 @@ public static class JobStepKeyProbes
         }
     }
 
-    private static Task ChargeAsync(StepKeyPlan plan, JobContext ctx, CancellationToken ct) => ctx.RunStepAsync("charge", async step =>
-        {
-            var n = await RecordBodyAsync(ctx, step, ct);
-            if (n == 1 && plan.ThrowOnce)
+    private static Task ChargeAsync(StepKeyPlan plan, JobContext ctx, CancellationToken ct) =>
+        ctx.RunStepAsync(
+            "charge",
+            async step =>
             {
-                throw new TimeoutException("The reply was lost after the charge applied.");
-            }
-            if (n == 1 && plan.FailForGood)
-            {
-                throw new NotSupportedException("The provider refused the charge's reply.");
-            }
-        });
+                var n = await RecordBodyAsync(ctx, step, ct);
+                if (n == 1 && plan.ThrowOnce)
+                {
+                    throw new TimeoutException("The reply was lost after the charge applied.");
+                }
+                if (n == 1 && plan.FailForGood)
+                {
+                    throw new NotSupportedException("The provider refused the charge's reply.");
+                }
+            },
+            recordStart: plan.RecordStart
+        );
 
     // An at-most-once charge whose body always fails, which fails the step and the job for good.
     [Job("job-step-key-at-most-once")]

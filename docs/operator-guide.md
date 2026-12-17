@@ -1678,15 +1678,15 @@ SELECT job_id, job_ref, namespace_name, definition_name, step_name, step_status,
 ```
 
 An ordinary step is one row, written when it succeeds: `recorded_execution_number` is the execution that recorded it,
-and `started_execution_number` is null. An at-most-once step's row is written when the step starts:
-`started_execution_number` is that execution, and never changes, and `recorded_execution_number` is null while the
-step is `pending`.
+and `started_execution_number` is null. The row of an at-most-once step, and of a step whose call says
+`recordStart: true`, is written when the step starts: `started_execution_number` is that execution, and never
+changes, and `recorded_execution_number` is null while the step is `pending`.
 A step's idempotency key is not a column: `IJobs.ListStepsAsync`, `GET /jobs/{jobRef}/steps` and the dashboard
 report it.
 
 A succeeded step replays from stored result. A step whose body throws fails the job's attempt and
-leaves no row, so the job's retry, under its own budget, runs it again; only an at-most-once step
-is `pending` while it runs and ends `failed` or `interrupted`, with the failure on its row.
+leaves no row, or a `pending` one when the step stores its start, so the job's retry, under its own budget,
+runs it again; only an at-most-once step ends `failed` or `interrupted`, with the failure on its row.
 
 ### Recurring Schedules
 

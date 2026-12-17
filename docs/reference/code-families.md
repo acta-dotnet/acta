@@ -415,7 +415,7 @@ Treat the arrangement as a reading aid. Only `JobPriority`, `AlertSeverity` and 
 | Member | Id | Code | Description | Lifecycle |
 |---|---:|---|---|---|
 | `Unspecified` | 0 | `unspecified` | Step status not recognized by this build; the row was written by a newer Acta. | Active |
-| `Pending` | 10 | `pending` | An at-most-once step started, with no outcome recorded; an attempt lost here leaves it interrupted. | Active |
+| `Pending` | 10 | `pending` | A step whose start is stored has started, with no outcome recorded. An attempt lost here leaves an at-most-once step interrupted; any other runs again. | Active |
 | `Succeeded` | 100 | `succeeded` | Completed; its result, when it has one, is stored. | Active |
 | `Failed` | 200 | `failed` | An at-most-once step's body threw, so it does not run again; the job's handler receives the failure. | Active |
 | `Interrupted` | 230 | `interrupted` | A step that runs at most once was re-entered before it completed, so whether it ran is unknown; the job's handler receives the interruption. | Active |

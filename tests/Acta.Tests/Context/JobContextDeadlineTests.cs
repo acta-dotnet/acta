@@ -79,6 +79,7 @@ public class JobContextDeadlineTests
             string name,
             Func<StepContext, Task> body,
             bool atMostOnce,
+            bool recordStart,
             CancellationToken ct
         ) => throw new NotSupportedException();
 
@@ -86,6 +87,7 @@ public class JobContextDeadlineTests
             string name,
             Func<StepContext, Task<TResult>> body,
             bool atMostOnce,
+            bool recordStart,
             CancellationToken ct
         ) => throw new NotSupportedException();
 

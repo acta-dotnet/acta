@@ -3306,6 +3306,8 @@
   - An ordinary step an attempt lost is recorded by the later execution, and a replay reads no started one
   - A step that succeeds is one row its execution recorded, and the step list reads no started execution
   - A step whose body threw leaves no row, and the retry that runs it again records it
+  - A step that stores its start lists pending while its body runs, and succeeded once it is recorded
+  - A step that stores its start and whose body threw stays pending, and the retry runs it again under the same key
   - An at-most-once step whose body fails is recorded Failed by the execution that started it
   - An at-most-once step re-entered is interrupted by the later execution, which reads the started one back
   - A step whose result cannot be recorded leaves no row
