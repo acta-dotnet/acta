@@ -378,7 +378,7 @@ j.<span class="f">AddLedger</span>(<span class="s">"ai"</span>, l =&gt; l.<span 
 <span class="c">// In the handler</span>
 <span class="k">var</span> job = <span class="k">await</span> jobs.<span class="f">For</span>(<span class="s">"ai"</span>).<span class="f">EnqueueAsync</span>(
     <span class="t">AiJobs</span>.<span class="f">WriteDescription</span>(<span class="k">new</span> <span class="t">WriteDescription</span>(product.Sku)),
-    o =&gt; o.<span class="f">IdempotencyKey</span>(<span class="s">$"describe-</span>{ctx.JobRef.Bare}<span class="s">"</span>));</code></pre>
+    o =&gt; o.<span class="f">IdempotencyKey</span>(<span class="s">$"describe-</span>{ctx.JobRef}<span class="s">"</span>));</code></pre>
 </div>
 
 <p>The <a href="/learn/709-job-in-another-database">two-database example</a> uses two local files. The AI service owns its <code>ai</code> ledger and workers, sharing a small contract assembly for <code>AiJobs</code>. The key ties the request to the shop job so retries find it, and the shop can follow the returned reference.</p>
