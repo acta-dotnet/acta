@@ -223,6 +223,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
                 NamespaceId = namespaceId ?? TestNamespaceId,
                 EntityCode = entity,
                 EntityId = entity == EntityKind.Job ? jobId ?? JobIdValue : DefId,
+                LineageRootJobId = entity == EntityKind.Job ? jobId ?? JobIdValue : null,
                 DefinitionId = definitionId ?? DefId,
                 ExecutionNumber = executionNumber,
                 EventMessage = "staged",

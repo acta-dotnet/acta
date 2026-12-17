@@ -67,7 +67,7 @@ public static class SqlServerMigrations
                 input_format_id tinyint NOT NULL,
                 input varbinary(max) NULL,
                 idempotency_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-                correlation_key nvarchar(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+                correlation_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 concurrency_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 lane_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 job_priority_code tinyint NULL,

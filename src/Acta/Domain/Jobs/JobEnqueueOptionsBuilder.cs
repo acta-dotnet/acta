@@ -60,11 +60,11 @@ public sealed class JobEnqueueOptionsBuilder
 
     /// <summary>
     /// Correlation id for cross-system tracing: a W3C trace id or a caller's own custom value, a key of
-    /// at most 64 chars.
+    /// at most 128 chars.
     /// </summary>
     public JobEnqueueOptionsBuilder CorrelationKey(string correlationKey)
     {
-        _correlationKey = KeySyntax.Canonicalize(correlationKey, nameof(correlationKey), NameSyntax.DefaultMaxLength);
+        _correlationKey = KeySyntax.Canonicalize(correlationKey, nameof(correlationKey));
         return this;
     }
 

@@ -583,7 +583,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261217131851_init to schema acta
+applied M20261217133308_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1557,7 +1557,7 @@ With the default json format, `p_input` must be exactly one strict JSON value. T
 malformed row stores, fails its handler's deserialization, and reads back over HTTP as `application/octet-stream` with `X-Acta-Payload-Format: 1` (all payload reads stream raw bytes as `application/octet-stream` with `X-Acta-Payload-Format`).
 Postgres takes tags as the three arrays `p_tag_name`, `p_tag_value`, and `p_tag_value_search`.
 
-The routine stores what it is given, where the API canonicalizes first. Pass every name (namespace, job, tenant, lane, tag) as it is stored, which is lowercase, and every key as the API would take it: trimmed of surrounding whitespace, with no NUL character or unpaired surrogate, within the API's limit of 128 UTF-16 units (64 for a correlation key), since SQL Server cuts a longer value to its column's width without an error, and for an idempotency key not starting with `sys.`, which the engine's own keys use. On SQL Server pass a key as `nvarchar` (an `N'...'` literal): a `varchar` value takes the database's code page, which turns every character outside it into `?`. A key the API would refuse is stored, deduplicates, runs, and reads back as stored, but the API cannot look it up or filter by it. A key that is empty or only spaces is refused: pass `NULL` for no key. A priority must be one of the bands 10, 50, 70, 90, and 100; any other is refused, since a job between two bands would never be claimed. `p_tag_value_search` is the tag's value trimmed and upper-cased, which is what the API's tag filters compare. On PostgreSQL the two small integers need a cast, as in `p_job_priority_code_override => 70::smallint`.
+The routine stores what it is given, where the API canonicalizes first. Pass every name (namespace, job, tenant, lane, tag) as it is stored, which is lowercase, and every key as the API would take it: trimmed of surrounding whitespace, with no NUL character or unpaired surrogate, within the API's limit of 128 UTF-16 units, since SQL Server cuts a longer value to its column's width without an error, and for an idempotency key not starting with `sys.`, which the engine's own keys use. On SQL Server pass a key as `nvarchar` (an `N'...'` literal): a `varchar` value takes the database's code page, which turns every character outside it into `?`. A key the API would refuse is stored, deduplicates, runs, and reads back as stored, but the API cannot look it up or filter by it. A key that is empty or only spaces is refused: pass `NULL` for no key. A priority must be one of the bands 10, 50, 70, 90, and 100; any other is refused, since a job between two bands would never be claimed. `p_tag_value_search` is the tag's value trimmed and upper-cased, which is what the API's tag filters compare. On PostgreSQL the two small integers need a cast, as in `p_job_priority_code_override => 70::smallint`.
 
 SQLite has no callable enqueue routine; enqueue through the application (`IJobs.EnqueueAsync`).
 

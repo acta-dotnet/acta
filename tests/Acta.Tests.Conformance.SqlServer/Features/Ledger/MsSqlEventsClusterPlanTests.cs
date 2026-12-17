@@ -48,7 +48,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
                 )
                 INSERT INTO {schema}.events (
                     namespace_id, worker_id, created_at_utc, entity_code, entity_id,
-                    event_code, definition_id, execution_number, duration_ms, wait_ms
+                    event_code, definition_id, lineage_root_job_id, execution_number, duration_ms, wait_ms
                 )
                 SELECT
                     CASE WHEN n % 50 = 0 THEN @ns ELSE 1 END,
@@ -58,6 +58,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
                     @job,
                     11,
                     @def,
+                    @job,
                     1,
                     5,
                     1

@@ -86,7 +86,7 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Set the correlation key when you enqueue</h2>
 <p><code>CallAsync</code> is an enqueue and a wait in one call, and its <code>configure</code> callback carries the enqueue options, the correlation key among them. A plain <code>EnqueueAsync</code> sets it with <code>o =&gt; o.CorrelationKey(correlationKey)</code>.</p>
-<figure class="listing"><figcaption><span class="file">correlation-id.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy correlation-id.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// The caller supplies a correlation id - a W3C trace id or any opaque string up to 64 chars.</span>
+<figure class="listing"><figcaption><span class="file">correlation-id.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy correlation-id.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// The caller supplies a correlation id - a W3C trace id or any opaque string up to 128 chars.</span>
 <span class="c">// A child started with no explicit correlation id inherits the parent's automatically.</span>
 <span class="k">var</span> correlationKey = <span class="s">$&quot;</span><span class="s">trace-</span>{<span class="t">Guid</span>.<span class="f">NewGuid</span>():<span class="s">N</span>}<span class="s">&quot;</span>;
 <span class="t">Console</span>.<span class="f">WriteLine</span>(<span class="s">$&quot;</span><span class="s">enqueueing parent with CorrelationKey=</span>{correlationKey}<span class="s">&quot;</span>);

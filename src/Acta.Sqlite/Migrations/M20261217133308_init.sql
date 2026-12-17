@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS {{schema}}.alerts (
     version integer DEFAULT 0 NOT NULL
     , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
     , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
+    , CONSTRAINT ck_alerts_alert_severity_code_byte CHECK (alert_severity_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_alerts_alert_kind_code_byte CHECK (alert_kind_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_alerts_delivery_status_code_byte CHECK (delivery_status_code BETWEEN 0 AND 255)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_alerts_deduplication_key_identity ON {{schema}}_alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_alerts_delivery_due ON {{schema}}_alerts (namespace_id, delivery_status_code, retry_after_utc, alert_id);
@@ -50,6 +53,8 @@ CREATE TABLE IF NOT EXISTS {{schema}}.checkpoints (
     , CONSTRAINT pk_checkpoints PRIMARY KEY (job_id, checkpoint_kind_code, checkpoint_name)
     , CONSTRAINT ck_checkpoints_value_pair CHECK ((value_format_id = 0 AND value IS NULL) OR (value_format_id <> 0 AND value IS NOT NULL))
     , CONSTRAINT ck_checkpoints_kind_shape CHECK ((checkpoint_kind_code NOT IN (10, 40, 70) OR (checkpoint_status_code IS NULL AND due_at_utc IS NULL)) AND (checkpoint_kind_code NOT IN (20, 30, 50, 60) OR checkpoint_status_code IS NOT NULL) AND (checkpoint_kind_code <> 30 OR due_at_utc IS NOT NULL))
+    , CONSTRAINT ck_checkpoints_checkpoint_kind_code_byte CHECK (checkpoint_kind_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_checkpoints_checkpoint_status_code_byte CHECK (checkpoint_status_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_checkpoints_value_format_id_byte CHECK (value_format_id BETWEEN 0 AND 255)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_checkpoints_pending_latches ON {{schema}}_checkpoints (job_id, checkpoint_name) WHERE checkpoint_kind_code = 50 AND checkpoint_status_code = 10;
@@ -133,8 +138,24 @@ CREATE TABLE IF NOT EXISTS {{schema}}.definitions (
     , CONSTRAINT ck_definitions_deadline_override CHECK (deadline_seconds_override IS NULL OR deadline_seconds_override >= 0)
     , CONSTRAINT ck_definitions_retention CHECK (retention_seconds >= 0)
     , CONSTRAINT ck_definitions_retention_override CHECK (retention_seconds_override IS NULL OR retention_seconds_override >= 0)
+    , CONSTRAINT ck_definitions_definition_status_code_byte CHECK (definition_status_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_definitions_input_format_id_byte CHECK (input_format_id BETWEEN 0 AND 255)
     , CONSTRAINT ck_definitions_result_format_id_byte CHECK (result_format_id BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_tenant_requirement_code_byte CHECK (tenant_requirement_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_job_priority_code_byte CHECK (job_priority_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_job_priority_code_override_byte CHECK (job_priority_code_override BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_job_priority_code_effective_byte CHECK (job_priority_code_effective BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_deadline_behavior_code_byte CHECK (deadline_behavior_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_deadline_behavior_code_override_byte CHECK (deadline_behavior_code_override BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_deadline_behavior_code_effective_byte CHECK (deadline_behavior_code_effective BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_event_recording_code_byte CHECK (event_recording_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_event_recording_code_override_byte CHECK (event_recording_code_override BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_event_recording_code_effective_byte CHECK (event_recording_code_effective BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_alert_profile_code_byte CHECK (alert_profile_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_alert_profile_code_override_byte CHECK (alert_profile_code_override BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_alert_profile_code_effective_byte CHECK (alert_profile_code_effective BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_firing_failure_policy_code_byte CHECK (firing_failure_policy_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_definitions_scheduled_delivery_code_byte CHECK (scheduled_delivery_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_definitions_default_input_format_id_byte CHECK (default_input_format_id BETWEEN 0 AND 255)
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_definitions_namespace_name ON {{schema}}_definitions (namespace_id, definition_name);
@@ -167,6 +188,9 @@ CREATE TABLE IF NOT EXISTS {{schema}}.events (
     details_format_id integer DEFAULT 0 NOT NULL,
     details blob NULL
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
+    , CONSTRAINT ck_events_job_lineage CHECK (entity_code <> 4 OR lineage_root_job_id IS NOT NULL)
+    , CONSTRAINT ck_events_entity_code_byte CHECK (entity_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_events_event_code_byte CHECK (event_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_events_details_format_id_byte CHECK (details_format_id BETWEEN 0 AND 255)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_alertable ON {{schema}}_events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1));
@@ -195,7 +219,9 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs (
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
     , CONSTRAINT ck_jobs_input_pair CHECK ((input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL))
     , CONSTRAINT ck_jobs_occurrence_schedule CHECK ((job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL))
+    , CONSTRAINT ck_jobs_job_kind_code_byte CHECK (job_kind_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_jobs_input_format_id_byte CHECK (input_format_id BETWEEN 0 AND 255)
+    , CONSTRAINT ck_jobs_event_recording_code_byte CHECK (event_recording_code BETWEEN 0 AND 255)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_parent ON {{schema}}_jobs (parent_job_id) WHERE parent_job_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_namespace_created ON {{schema}}_jobs (namespace_id, created_at_utc DESC, job_id DESC);
@@ -246,6 +272,8 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs_state (
     , CONSTRAINT ck_jobs_state_idle CHECK (job_status_code <> 40 OR next_run_at_utc IS NULL)
     , CONSTRAINT ck_jobs_state_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_jobs_state_result_idle CHECK (result_format_id = 0 OR job_status_code <> 50)
+    , CONSTRAINT ck_jobs_state_job_status_code_byte CHECK (job_status_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_jobs_state_job_priority_code_byte CHECK (job_priority_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_jobs_state_result_format_id_byte CHECK (result_format_id BETWEEN 0 AND 255)
     , CONSTRAINT fk_jobs_state_lanes FOREIGN KEY (lane_id) REFERENCES {{schema}}_lanes (lane_id)
 ) STRICT;
@@ -280,6 +308,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.locks (
     , CONSTRAINT pk_locks PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot)
     , CONSTRAINT ck_locks_slot CHECK (slot >= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0))
     , CONSTRAINT ck_locks_next_start CHECK ((lock_kind_code <> 30 OR next_start_at_utc IS NOT NULL) AND (lock_kind_code NOT IN (10, 20, 40) OR next_start_at_utc IS NULL))
+    , CONSTRAINT ck_locks_lock_kind_code_byte CHECK (lock_kind_code BETWEEN 0 AND 255)
 ) WITHOUT ROWID, STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_locks_reclaim_expired ON {{schema}}_locks (expires_at_utc);
 
@@ -295,6 +324,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.namespaces (
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     version integer DEFAULT 0 NOT NULL
+    , CONSTRAINT ck_namespaces_namespace_status_code_byte CHECK (namespace_status_code BETWEEN 0 AND 255)
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_namespaces_name ON {{schema}}_namespaces (namespace_name);
 
@@ -317,7 +347,9 @@ CREATE TABLE IF NOT EXISTS {{schema}}.calendars (
     published_at_utc integer NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
     , CONSTRAINT ck_calendars_version CHECK (version > 0)
+    , CONSTRAINT ck_calendars_calendar_role_code_byte CHECK (calendar_role_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_calendars_definition_format_id_byte CHECK (definition_format_id BETWEEN 0 AND 255)
+    , CONSTRAINT ck_calendars_calendar_status_code_byte CHECK (calendar_status_code BETWEEN 0 AND 255)
     , CONSTRAINT fk_calendars_namespaces FOREIGN KEY (namespace_id) REFERENCES {{schema}}_namespaces (namespace_id)
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_calendars_namespace_name_version ON {{schema}}_calendars (namespace_id, calendar_name, version);
@@ -335,6 +367,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.schedules_state (
     version integer DEFAULT 0 NOT NULL
     , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id)
     , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
+    , CONSTRAINT ck_schedules_state_evaluation_status_code_byte CHECK (evaluation_status_code BETWEEN 0 AND 255)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_schedules_state_namespace_next ON {{schema}}_schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_schedules_state_due ON {{schema}}_schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL;
@@ -356,6 +389,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.steps (
     , CONSTRAINT ck_steps_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_steps_result_succeeded CHECK (result_format_id = 0 OR step_status_code = 100)
     , CONSTRAINT ck_steps_recorded_execution CHECK (step_status_code <> 10 OR recorded_execution_number IS NULL)
+    , CONSTRAINT ck_steps_step_status_code_byte CHECK (step_status_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_steps_result_format_id_byte CHECK (result_format_id BETWEEN 0 AND 255)
 ) STRICT;
 
@@ -369,6 +403,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.tags (
     , CONSTRAINT pk_tags PRIMARY KEY (entity_code, entity_id, tag_name)
     , CONSTRAINT ck_tags_entity_id CHECK (entity_id > 0)
     , CONSTRAINT ck_tags_value_search CHECK ((tag_value IS NULL AND tag_value_search IS NULL) OR (tag_value IS NOT NULL AND tag_value_search IS NOT NULL))
+    , CONSTRAINT ck_tags_entity_code_byte CHECK (entity_code BETWEEN 0 AND 255)
 ) WITHOUT ROWID, STRICT;
 
 -- tenants
@@ -381,6 +416,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.tenants (
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     version integer DEFAULT 0 NOT NULL
+    , CONSTRAINT ck_tenants_tenant_status_code_byte CHECK (tenant_status_code BETWEEN 0 AND 255)
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_tenants_name ON {{schema}}_tenants (tenant_name);
 
@@ -422,7 +458,13 @@ CREATE TABLE IF NOT EXISTS {{schema}}.schedules (
     , CONSTRAINT ck_schedules_bounds CHECK (start_at_utc IS NULL OR end_before_utc IS NULL OR start_at_utc < end_before_utc)
     , CONSTRAINT ck_schedules_input_pair CHECK ((input_format_id IS NULL AND input IS NULL) OR (input_format_id = 0 AND input IS NULL) OR (input_format_id IS NOT NULL AND input_format_id <> 0 AND input IS NOT NULL))
     , CONSTRAINT ck_schedules_dynamic_payload CHECK (job_id IS NULL OR (tenant_id IS NULL AND input_format_id IS NULL))
+    , CONSTRAINT ck_schedules_schedule_origin_code_byte CHECK (schedule_origin_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_schedules_expression_kind_code_byte CHECK (expression_kind_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_schedules_misfire_strategy_code_byte CHECK (misfire_strategy_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_schedules_full_behavior_code_byte CHECK (full_behavior_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_schedules_expire_action_code_byte CHECK (expire_action_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_schedules_input_format_id_byte CHECK (input_format_id BETWEEN 0 AND 255)
+    , CONSTRAINT ck_schedules_schedule_status_code_byte CHECK (schedule_status_code BETWEEN 0 AND 255)
     , CONSTRAINT fk_schedules_definitions FOREIGN KEY (definition_id) REFERENCES {{schema}}_definitions (definition_id)
     , CONSTRAINT fk_schedules_tenants FOREIGN KEY (tenant_id) REFERENCES {{schema}}_tenants (tenant_id)
 ) STRICT;
@@ -448,6 +490,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.workers (
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     version integer DEFAULT 0 NOT NULL
     , CONSTRAINT ck_workers_max_concurrent_executors CHECK (max_concurrent_executors > 0)
+    , CONSTRAINT ck_workers_worker_status_code_byte CHECK (worker_status_code BETWEEN 0 AND 255)
     , CONSTRAINT fk_workers_namespaces FOREIGN KEY (namespace_id) REFERENCES {{schema}}_namespaces (namespace_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_workers_namespace_status_last_seen ON {{schema}}_workers (namespace_id, worker_status_code, last_seen_at_utc);
@@ -852,5 +895,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261217131851_init', {{content_hash}})
+VALUES ('M20261217133308_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

@@ -124,10 +124,10 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
 
     public override void EmitProviderColumnChecks(StringBuilder sb, EntityModel e)
     {
-        // Postgres has no tinyint; emit a range CHECK 0..255 for every plain Byte column so out-of-range
-        // ids fail at the DB layer. A code column carries no CHECK: it stores any id, and a reader decodes
-        // one it does not know as the family's id-0 member (CONTRIBUTING.md, Schema migrations).
-        foreach (var c in e.Columns.Where(c => c.Kind == DbKind.Byte && !c.IsCoded))
+        // Postgres has no tinyint; emit a range CHECK 0..255 for every Byte column, a code among them, so an id no
+        // byte holds fails at the DB layer as SQL Server's tinyint fails it. Within the range a code column stores any
+        // id, and a reader decodes one it does not know as the family's id-0 member (CONTRIBUTING.md, Schema migrations).
+        foreach (var c in e.Columns.Where(c => c.Kind == DbKind.Byte))
         {
             sb.AppendLine(
                 CultureInfo.InvariantCulture,

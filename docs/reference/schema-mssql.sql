@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261217131851_init has no upgrade path: provision a new one.
+-- init migration other than M20261217133308_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261217131851_init')
+    WHERE name NOT IN ('M20261217133308_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261217131851_init =====
+-- ===== BEGIN M20261217133308_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -261,6 +261,7 @@ CREATE TABLE acta.events (
     details varbinary(max) NULL
     , CONSTRAINT pk_events PRIMARY KEY (worker_id, namespace_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
+    , CONSTRAINT ck_events_job_lineage CHECK (entity_code <> 4 OR lineage_root_job_id IS NOT NULL)
 ) WITH (DATA_COMPRESSION = ROW);
 ALTER TABLE acta.events SET (LOCK_ESCALATION = DISABLE);
 CREATE INDEX ix_events_alertable_failures ON acta.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code IN (9, 10, 13) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
@@ -289,7 +290,7 @@ CREATE TABLE acta.jobs (
     tenant_id int NULL,
     schedule_id int NULL,
     idempotency_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-    correlation_key nvarchar(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    correlation_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     concurrency_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     input_format_id tinyint NOT NULL,
     input varbinary(max) NULL,
@@ -629,7 +630,7 @@ EXEC(N'CREATE TYPE acta.enqueue_jobs AS TABLE (
     namespace_name             VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     job_name                   VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     idempotency_key            NVARCHAR(128)    COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-    correlation_key            NVARCHAR(64)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    correlation_key            NVARCHAR(128)    COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     job_priority_code_override TINYINT          NULL,
     input_format_id            TINYINT          NOT NULL,
     input                      VARBINARY(MAX)   NULL,
@@ -1327,7 +1328,7 @@ BEGIN
                     CAST(NULL AS INT) AS definition_id,
                     CAST(NULL AS BIGINT) AS parent_job_id,
                     CAST(NULL AS INT) AS tenant_id,
-                    CAST(NULL AS NVARCHAR(64)) AS correlation_key,
+                    CAST(NULL AS NVARCHAR(128)) AS correlation_key,
                     CAST(NULL AS NVARCHAR(128)) AS concurrency_key,
                     CAST(NULL AS TINYINT) AS input_format_id,
                     CAST(NULL AS VARBINARY(MAX)) AS input,
@@ -2298,7 +2299,7 @@ CREATE OR ALTER PROCEDURE acta.enqueue_job
     @p_namespace_name VARCHAR(128) = NULL,
     @p_job_name VARCHAR(128) = NULL,
     @p_idempotency_key NVARCHAR(128) = NULL,
-    @p_correlation_key NVARCHAR(64) = NULL,
+    @p_correlation_key NVARCHAR(128) = NULL,
     @p_job_priority_code_override TINYINT = NULL,
     @p_input_format_id TINYINT = NULL,
     @p_input VARBINARY(MAX) = NULL,
@@ -2326,7 +2327,7 @@ BEGIN
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
         DECLARE @ns_id INT, @ns_status TINYINT, @def_id INT, @def_priority SMALLINT;
         DECLARE @def_event_recording TINYINT, @def_status TINYINT, @def_tenant_req TINYINT;
-        DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr NVARCHAR(64), @parent_tenant INT;
+        DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr NVARCHAR(128), @parent_tenant INT;
         DECLARE @existing_id BIGINT, @existing_ref UNIQUEIDENTIFIER, @existing_tenant INT, @job_id BIGINT;
         DECLARE @lane VARCHAR(128), @lane_id BIGINT, @lane_position BIGINT, @ancestor_lane_hits INT;
 
@@ -3153,7 +3154,7 @@ BEGIN
                 DECLARE @parents TABLE (
                     ordinal INT PRIMARY KEY,
                     lineage_root_job_id BIGINT NOT NULL,
-                    correlation_key NVARCHAR(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+                    correlation_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                     tenant_id INT NULL
                 );
 
@@ -5685,11 +5686,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261217131851_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261217133308_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261217131851_init', NULL);
+VALUES ('M20261217133308_init', NULL);
 GO
--- ===== END M20261217131851_init =====
+-- ===== END M20261217133308_init =====
 GO
 COMMIT TRANSACTION;
 GO

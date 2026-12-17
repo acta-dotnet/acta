@@ -19,7 +19,7 @@ internal static class SqlServerTableParameters
         new("namespace_name", SqlDbType.VarChar, 128),
         new("job_name", SqlDbType.VarChar, 128),
         new("idempotency_key", SqlDbType.NVarChar, 128),
-        new("correlation_key", SqlDbType.NVarChar, 64),
+        new("correlation_key", SqlDbType.NVarChar, 128),
         new("job_priority_code_override", SqlDbType.TinyInt),
         new("input_format_id", SqlDbType.TinyInt),
         new("input", SqlDbType.VarBinary, -1),

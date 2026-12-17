@@ -667,7 +667,7 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   written in a step.
 - Keys (idempotency, concurrency, lock, alert deduplication, correlation) are any text, as a
   customer's name is: surrounding whitespace is trimmed and the rest is kept exactly, with no case
-  folding or normalization, at most 128 UTF-16 units (64 for a correlation key), which is what
+  folding or normalization, at most 128 UTF-16 units, which is what
   `string.Length` counts. Only an empty key, a control character (a tab or a line break inside
   it), and half of a surrogate pair are refused. `Order-1` and `order-1` are two keys, so lowercase or normalize an id yourself when its
   source treats such variants as one.

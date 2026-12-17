@@ -41,20 +41,20 @@ public sealed partial class PgAlertableEventsPlanTests : ActaStorageTestBase<PgC
             seed.CommandText = $"""
                 INSERT INTO {schema}.events (
                     namespace_id, worker_id, created_at_utc, entity_code, entity_id,
-                    event_code, definition_id, execution_number, duration_ms, wait_ms
+                    event_code, definition_id, lineage_root_job_id, execution_number, duration_ms, wait_ms
                 )
                 SELECT
                     @ns, 1, TIMESTAMPTZ '2026-01-01T00:00:00Z' + (g * INTERVAL '1 second'), 4, @job,
-                    11, @def, 1, 5, 1
+                    11, @def, @job, 1, 5, 1
                 FROM generate_series(1, 600) AS g;
 
                 INSERT INTO {schema}.events (
                     namespace_id, worker_id, created_at_utc, entity_code, entity_id,
-                    event_code, definition_id, execution_number, duration_ms, wait_ms
+                    event_code, definition_id, lineage_root_job_id, execution_number, duration_ms, wait_ms
                 )
                 VALUES
-                    (@ns, 1, TIMESTAMPTZ '2026-01-01T01:00:00Z', 4, @job, 9, @def, 1, 5, 1),
-                    (@ns, 1, TIMESTAMPTZ '2026-01-01T01:00:01Z', 4, @job, 11, @def, 2, 5, 1);
+                    (@ns, 1, TIMESTAMPTZ '2026-01-01T01:00:00Z', 4, @job, 9, @def, @job, 1, 5, 1),
+                    (@ns, 1, TIMESTAMPTZ '2026-01-01T01:00:01Z', 4, @job, 11, @def, @job, 2, 5, 1);
 
                 ANALYZE {schema}.events;
                 ANALYZE {schema}.definitions;

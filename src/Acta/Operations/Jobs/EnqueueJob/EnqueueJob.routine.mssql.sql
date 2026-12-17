@@ -6,7 +6,7 @@ CREATE OR ALTER PROCEDURE {{schema}}.enqueue_job
     @p_namespace_name VARCHAR(128) = NULL,
     @p_job_name VARCHAR(128) = NULL,
     @p_idempotency_key NVARCHAR(128) = NULL,
-    @p_correlation_key NVARCHAR(64) = NULL,
+    @p_correlation_key NVARCHAR(128) = NULL,
     @p_job_priority_code_override TINYINT = NULL,
     @p_input_format_id TINYINT = NULL,
     @p_input VARBINARY(MAX) = NULL,
@@ -34,7 +34,7 @@ BEGIN
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
         DECLARE @ns_id INT, @ns_status TINYINT, @def_id INT, @def_priority SMALLINT;
         DECLARE @def_event_recording TINYINT, @def_status TINYINT, @def_tenant_req TINYINT;
-        DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr NVARCHAR(64), @parent_tenant INT;
+        DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr NVARCHAR(128), @parent_tenant INT;
         DECLARE @existing_id BIGINT, @existing_ref UNIQUEIDENTIFIER, @existing_tenant INT, @job_id BIGINT;
         DECLARE @lane VARCHAR(128), @lane_id BIGINT, @lane_position BIGINT, @ancestor_lane_hits INT;
 

@@ -219,7 +219,7 @@ public static class PostgresMigrations
                 input_format_id smallint NOT NULL,
                 input bytea NULL,
                 idempotency_key varchar(128) NULL,
-                correlation_key varchar(64) NULL,
+                correlation_key varchar(128) NULL,
                 concurrency_key varchar(128) NULL,
                 lane_name varchar(128) NULL,
                 job_priority_code smallint NULL,

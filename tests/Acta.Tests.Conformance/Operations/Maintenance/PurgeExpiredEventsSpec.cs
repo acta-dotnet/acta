@@ -124,6 +124,7 @@ public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixt
                     NamespaceId = ns,
                     EntityCode = EntityKind.Job,
                     EntityId = job,
+                    LineageRootJobId = job,
                 },
                 details: null,
                 ct,

@@ -62,11 +62,10 @@ frozen, and a change to it is kept minimal ([naming conventions](../CONTRIBUTING
 | A new table | Allowed |
 | A new nullable column | Allowed |
 | A new index | Allowed |
-| A longer text column | Allowed |
 | A routine body or a view body | Allowed |
 | A new code | Allowed |
 | Renaming or dropping a column | Not allowed |
-| Changing a column's type | Not allowed |
+| Changing a column's type or its length | Not allowed |
 | Renumbering or reinterpreting a code | Not allowed |
 | Changing a stored name's form or meaning | Not allowed |
 | Breaking a stored serialized contract | Not allowed |

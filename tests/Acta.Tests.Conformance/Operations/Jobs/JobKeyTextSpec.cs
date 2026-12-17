@@ -66,11 +66,11 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         }
     }
 
-    [Fact(DisplayName = "Correlation keys of 64 units that differ in the last character filter apart")]
+    [Fact(DisplayName = "Correlation keys of 128 units that differ in the last character filter apart")]
     public async Task Correlation_keys_in_any_script_filter_apart()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (one, other) = Pair(NameSyntax.DefaultMaxLength);
+        var (one, other) = Pair(NameSyntax.ExtendedMaxLength);
 
         var first = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), CorrelationKey: one), ct);
         var second = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), CorrelationKey: other), ct);
@@ -83,11 +83,11 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             [.. (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, CorrelationKey: filter), ct)).Items.Select(j => j.JobId)];
     }
 
-    [Fact(DisplayName = "A child enqueued by its parent's id takes the parent's correlation key of 64 units whole")]
+    [Fact(DisplayName = "A child enqueued by its parent's id takes the parent's correlation key of 128 units whole")]
     public async Task A_child_inherits_a_correlation_key_in_any_script_whole()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (correlation, _) = Pair(NameSyntax.DefaultMaxLength);
+        var (correlation, _) = Pair(NameSyntax.ExtendedMaxLength);
         var parent = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), CorrelationKey: correlation),
             ct
@@ -135,7 +135,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var (one, other) = Pair(IdempotencyKey.MaxLength);
-        var (correlation, _) = Pair(NameSyntax.DefaultMaxLength);
+        var (correlation, _) = Pair(NameSyntax.ExtendedMaxLength);
         var stored = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), IdempotencyKey: one), ct);
 
         var batch = await Jobs.EnqueueJobsAsync(
@@ -184,7 +184,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         var (one, other) = Pair(NameSyntax.ExtendedMaxLength);
-        var (correlation, _) = Pair(NameSyntax.DefaultMaxLength);
+        var (correlation, _) = Pair(NameSyntax.ExtendedMaxLength);
         var locks = Services.GetRequiredService<LocksOperations>();
         var held = (
             await locks.AcquireLockSlotAsync(NamespaceId, one, limit: 1, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)
@@ -323,7 +323,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var table = "acta_outbox_keys_" + TestId;
         await Fixture.ApplyOutboxDdlAsync(table);
         var (idempotency, concurrency) = Pair(IdempotencyKey.MaxLength);
-        var (correlation, _) = Pair(NameSyntax.DefaultMaxLength);
+        var (correlation, _) = Pair(NameSyntax.ExtendedMaxLength);
         var request = new EnqueueJobRequest(
             TestNamespace,
             "add-numbers",

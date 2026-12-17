@@ -14,13 +14,13 @@ test('outer whitespace is trimmed and case is kept', () => {
   assert.deepEqual(checkKey('auth0|Abc', 'idempotency'), { value: 'auth0|Abc', error: null });
 });
 
-test('the normalized length boundary is 128 for an idempotency key and 64 for a correlation key', () => {
+test('the normalized length boundary is 128 for an idempotency key and for a correlation key', () => {
   const idempotency = 'k'.repeat(KEY_LIMITS.idempotency);
   const correlation = 'c'.repeat(KEY_LIMITS.correlation);
   assert.equal(checkKey(` ${idempotency} `, 'idempotency').value, idempotency);
   assert.equal(checkKey(`${correlation}`, 'correlation').value, correlation);
   assert.equal(checkKey(idempotency + 'x', 'idempotency').error, 'Key length 129 exceeds the 128-char limit.');
-  assert.equal(checkKey(correlation + 'x', 'correlation').error, 'Key length 65 exceeds the 64-char limit.');
+  assert.equal(checkKey(correlation + 'x', 'correlation').error, 'Key length 129 exceeds the 128-char limit.');
 });
 
 test('a key is any text: inner spaces and any script are kept as typed', () => {
@@ -57,5 +57,5 @@ test('a concurrency key keeps its case, may start with sys., and is at most 128 
 
 test('the hint names the limit of each kind', () => {
   assert.match(keyHint('idempotency'), /128/);
-  assert.match(keyHint('correlation'), /64/);
+  assert.match(keyHint('correlation'), /128/);
 });

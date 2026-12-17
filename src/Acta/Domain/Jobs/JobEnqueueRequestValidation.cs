@@ -28,11 +28,7 @@ internal static class JobEnqueueRequestValidation
                 : IdempotencyKey.Canonicalize(request.IdempotencyKey, Field(paramName, nameof(EnqueueJobRequest.IdempotencyKey))),
             CorrelationKey = request.CorrelationKey is null
                 ? null
-                : KeySyntax.Canonicalize(
-                    request.CorrelationKey,
-                    Field(paramName, nameof(EnqueueJobRequest.CorrelationKey)),
-                    NameSyntax.DefaultMaxLength
-                ),
+                : KeySyntax.Canonicalize(request.CorrelationKey, Field(paramName, nameof(EnqueueJobRequest.CorrelationKey))),
             ConcurrencyKey = request.ConcurrencyKey is null
                 ? null
                 : KeySyntax.Canonicalize(request.ConcurrencyKey, Field(paramName, nameof(EnqueueJobRequest.ConcurrencyKey))),

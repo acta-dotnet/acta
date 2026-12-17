@@ -267,6 +267,7 @@ public sealed class GetDefinitionPerformanceSpec : ActaStorageTestBase<Conforman
                 NamespaceId = TestNamespaceId,
                 EntityCode = EntityKind.Job,
                 EntityId = JobIdValue,
+                LineageRootJobId = JobIdValue,
                 DefinitionId = definitionId ?? DefId,
                 ExecutionNumber = 1,
                 DurationMs = durationMs,

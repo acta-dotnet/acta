@@ -1288,7 +1288,7 @@
             "in": "query",
             "description": "Only jobs stamped with this correlation key.",
             "schema": {
-              "maxLength": 64,
+              "maxLength": 128,
               "type": "string"
             }
           },
@@ -9918,9 +9918,9 @@
             "nullable": true
           },
           "correlationKey": {
-            "maxLength": 64,
+            "maxLength": 128,
             "type": "string",
-            "description": "A key of the caller's that ties this job to related work, copied onto the job's events: any text as an idempotency key is, of at most 64 UTF-16 code units.",
+            "description": "A key of the caller's that ties this job to related work, copied onto the job's events: any text as an idempotency key is, of at most 128 UTF-16 code units.",
             "nullable": true
           },
           "tenantName": {

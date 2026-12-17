@@ -23,7 +23,7 @@ internal sealed class EnqueueJobRequest
 
     /// <summary>
     /// A key of the caller's that ties this job to related work, copied onto the job's events: any text as an
-    /// idempotency key is, of at most 64 UTF-16 code units.
+    /// idempotency key is, of at most 128 UTF-16 code units.
     /// </summary>
     public string? CorrelationKey { get; init; }
 

@@ -726,6 +726,10 @@
         {
           "Name": "ck_events_details_pair",
           "Sql": "(details_format_id = 0 AND details IS NULL) OR (details_format_id \u003C\u003E 0 AND details IS NOT NULL)"
+        },
+        {
+          "Name": "ck_events_job_lineage",
+          "Sql": "entity_code \u003C\u003E 4 OR lineage_root_job_id IS NOT NULL"
         }
       ],
       "ForeignKeys": [],
@@ -777,7 +781,7 @@
         },
         {
           "Name": "correlation_key",
-          "Signature": "UnicodeString|64|0|0|True|None||coded=False|codeKind=|caseExact=True"
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=True"
         },
         {
           "Name": "concurrency_key",
@@ -1664,12 +1668,12 @@
       "arm_or_consume_job_sleep_timer": "c541ed95f18a55d61c6768408b1b49600c0535306f326d320d458f4613d3fb2d",
       "calendars_view": "314ec8c4c397e5b8b2defb2610497a973ab803501f8599f005ad0a8fee837878",
       "checkpoints_view": "e53b422039940fc968e8ca0906ed305b3d9e0181839823ec4d34e5eb9e69b672",
-      "claim_jobs": "99173d4b6a157549cf9a0c7977d203d29a26521c328aecf3926022535d6ef232",
+      "claim_jobs": "b1eb7bb4f790631ea474c1dc1e42aa232752c07aa2eb59eb6c09004533e69162",
       "complete_executions": "07c70b38b4feece553a3fcb3f2aace0cb1569ff6894126cfd502ff65ec7cc042",
       "definitions_view": "dacd3c68cf15d40203239a870dd2963562ed8d8acdc71187f701b11092c0ed90",
       "deployments_view": "96fc0284fb1f47ce344419e633b8f89ade24ded7c4a118d0a514015548affa63",
-      "enqueue_job": "9f50c912ab7e8e4621436960c2b1ace4a674831a6347935809928f9733250144",
-      "enqueue_jobs": "89d313112e0611e039480a55ac3f250003b320fec921c19420e8d256c1ce1767",
+      "enqueue_job": "d995ed67001297a7b14b5966339f80aaecc0289726d7f77700862dd7bc450173",
+      "enqueue_jobs": "21512867eda876805d5a4e5b2faaf760c57ac1f7e7b002f2fb8f36d86bea41a1",
       "events_view": "6000441652d185b0848cb2d147a9bbc494ed65cc6917cab7d6d6f06eb6babeb4",
       "extend_worker_leases": "8bad78fa4dfce61e98a122cc3a6c403ddd08a2dfbbacdb9e0f6160bf393356bc",
       "jobs_view": "318b4265b787dec200b90b1ad67da2bd02e2362e9d03ce9f48fbb2708bc94247",

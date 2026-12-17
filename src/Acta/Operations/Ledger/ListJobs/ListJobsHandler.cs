@@ -16,7 +16,7 @@ internal sealed class ListJobsHandler(GetJobIdHandler getJobId, IDbSession sessi
         var tenantName = QueryValidation.ValidateExtendedName(query.TenantName, nameof(query.TenantName));
         var tags = TagFilterJson.Normalize(query.Tags, nameof(ListJobsQuery));
         var lane = QueryValidation.ValidateExtendedName(query.Lane, nameof(query.Lane));
-        var correlationKey = QueryValidation.ValidateKey(query.CorrelationKey, nameof(query.CorrelationKey), NameSyntax.DefaultMaxLength);
+        var correlationKey = QueryValidation.ValidateKey(query.CorrelationKey, nameof(query.CorrelationKey), NameSyntax.ExtendedMaxLength);
 
         // A parent that is not there has no children: answered before the cursor is read.
         long? parentJobId = null;

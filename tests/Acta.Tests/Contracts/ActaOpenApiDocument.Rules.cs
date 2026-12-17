@@ -74,7 +74,7 @@ internal static partial class ActaOpenApiDocument
         new("EnqueueJobRequest", "jobName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: NamePattern(), ReservesSystem: true),
         // A key is any text, so it carries a length and no pattern; what the server refuses beyond that is in its description.
         new("EnqueueJobRequest", "idempotencyKey", MaxLength: IdempotencyKey.MaxLength, ReservesSystem: true),
-        new("EnqueueJobRequest", "correlationKey", MaxLength: NameSyntax.DefaultMaxLength),
+        new("EnqueueJobRequest", "correlationKey", MaxLength: NameSyntax.ExtendedMaxLength),
         new("EnqueueJobRequest", "tenantName", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: DataNamePattern(), ReservesSystem: true),
         new("EnqueueJobRequest", "delaySeconds", Minimum: 0),
         new("EnqueueJobRequest", "lane", MaxLength: NameSyntax.ExtendedMaxLength, Pattern: DataNamePattern(), ReservesSystem: true),
@@ -197,7 +197,7 @@ internal static partial class ActaOpenApiDocument
             "jobNamespace" => NameSyntax.DefaultMaxLength,
             "jobName" or "tenantName" or "lane" => NameSyntax.ExtendedMaxLength,
             "idempotencyKey" => IdempotencyKey.MaxLength,
-            "correlationKey" => NameSyntax.DefaultMaxLength,
+            "correlationKey" => NameSyntax.ExtendedMaxLength,
             ReasonMember => ReasonMaxLength,
             "nameContains" => route?.TrimEnd('/').Split('/')[^1] switch
             {

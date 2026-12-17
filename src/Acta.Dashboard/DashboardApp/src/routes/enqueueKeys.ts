@@ -1,13 +1,13 @@
 // The dashboard's copy of the key rules the enqueue path enforces (KeySyntax and IdempotencyKey in Acta): a key is
 // any text, trimmed and kept exact, without a control character or half of a surrogate pair, is at most 128 UTF-16 code units (a string's
-// length here as in .NET) as an idempotency or concurrency key and 64 as a correlation key, and an idempotency key never
+// length here as in .NET), and an idempotency key never
 // starts with the reserved `sys.` prefix. The form
 // checks before it sends, in the server's words, so a pasted key is never cut or quietly dropped; the server stays
 // authoritative on what it stores. Pure functions, so node --test runs them.
 
 export type KeyKind = 'idempotency' | 'correlation' | 'concurrency';
 
-export const KEY_LIMITS: Record<KeyKind, number> = { idempotency: 128, correlation: 64, concurrency: 128 };
+export const KEY_LIMITS: Record<KeyKind, number> = { idempotency: 128, correlation: 128, concurrency: 128 };
 
 export interface KeyCheck {
   /** The key as the server would store it, or null when the field is empty or its text is not a key. */

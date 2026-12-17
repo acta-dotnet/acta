@@ -235,6 +235,7 @@ public sealed class AlertProjectionDrainSpec : ActaRuntimeTestBase<ConformanceFi
                     NamespaceId = NamespaceId,
                     EntityCode = EntityKind.Job,
                     EntityId = subject.JobId,
+                    LineageRootJobId = subject.JobId,
                     DefinitionId = subject.DefinitionId,
                     ExecutionNumber = i + 1,
                     EventMessage = "staged backlog",

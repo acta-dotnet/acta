@@ -93,7 +93,7 @@ public sealed class JobEnqueueRequestValidationTests
             new EnqueueJobRequest(Ns, Name) { Lane = "order_" },
             new EnqueueJobRequest(Ns, Name, ConcurrencyKey: new string('x', NameSyntax.ExtendedMaxLength + 1)),
             new EnqueueJobRequest(Ns, Name, TenantName: " "),
-            new EnqueueJobRequest(Ns, Name, CorrelationKey: new string('c', NameSyntax.DefaultMaxLength + 1)),
+            new EnqueueJobRequest(Ns, Name, CorrelationKey: new string('c', NameSyntax.ExtendedMaxLength + 1)),
             new EnqueueJobRequest(Ns, Name, Tags: [new TagInput("bad tag", null)]),
             new EnqueueJobRequest(Ns, Name, Tags: [new TagInput("env_", null)]),
             new EnqueueJobRequest(Ns, Name, Tags: [new TagInput("Sys.Prod", "blue")]),

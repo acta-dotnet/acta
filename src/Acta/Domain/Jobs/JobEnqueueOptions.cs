@@ -29,7 +29,7 @@ public sealed class JobEnqueueOptions
 
     /// <summary>
     /// Correlation id for cross-system tracing: a W3C trace id or a caller's own custom value, at most
-    /// 64 chars. <c>null</c> = uncorrelated.
+    /// 128 chars. <c>null</c> = uncorrelated.
     /// </summary>
     public string? CorrelationKey { get; init; }
 

@@ -177,7 +177,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 namespace_name             VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
                 job_name                   VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
                 idempotency_key            NVARCHAR(128)    COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-                correlation_key            NVARCHAR(64)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+                correlation_key            NVARCHAR(128)    COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 job_priority_code_override TINYINT          NULL,
                 input_format_id            TINYINT          NOT NULL,
                 input                      VARBINARY(MAX)   NULL,

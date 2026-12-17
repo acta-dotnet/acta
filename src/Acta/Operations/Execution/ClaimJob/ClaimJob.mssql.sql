@@ -22,7 +22,7 @@ BEGIN TRY
             definition_id INT NOT NULL,
             parent_job_id BIGINT NULL,
             tenant_id INT NULL,
-            correlation_key NVARCHAR(64) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+            correlation_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
             concurrency_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
             input_format_id TINYINT NOT NULL,
             input VARBINARY(MAX) NULL,

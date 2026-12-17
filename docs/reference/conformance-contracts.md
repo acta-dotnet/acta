@@ -1153,8 +1153,8 @@
 - **Guarantees:**
   - Idempotency keys of 128 units that differ in the last character are two jobs, each found by its own key
   - Keys that differ by an inner space, a tab, an accent's form or one emoji are each a job of their own
-  - Correlation keys of 64 units that differ in the last character filter apart
-  - A child enqueued by its parent's id takes the parent's correlation key of 64 units whole
+  - Correlation keys of 128 units that differ in the last character filter apart
+  - A child enqueued by its parent's id takes the parent's correlation key of 128 units whole
   - An expired wait on a child names the child's key of 128 units whole in its event
   - A batch keeps keys of 128 units that differ in the last character apart, and matches a stored one
   - A held concurrency key keeps its own job out and lets in the job whose key differs in the last character
@@ -3128,6 +3128,7 @@
   - ck_jobs_state_counters rejects an UPDATE to a negative failure_count
   - ck_jobs_state_inflight_leased, ck_jobs_state_result_idle, and ck_jobs_state_ready_due bind a status to its columns, and ck_jobs_state_result_pair refuses half a result
   - A code column stores an id this build does not know, and ck_checkpoints_kind_shape still binds the kinds it names
+  - A code no byte holds is refused on every provider, and so is a job's event without its lineage root
   - Consumer payload format 255 remains storable
   - ck_checkpoints_kind_shape rejects every mismatched kind/status/due shape on INSERT and on UPDATE
   - ck_steps_result_succeeded admits a stored result only on a Succeeded row

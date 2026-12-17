@@ -33,9 +33,9 @@ public sealed class SqliteEventsClusterPlanTests : ActaStorageTestBase<SqliteCon
                 )
                 INSERT INTO {eventsTable} (
                     namespace_id, worker_id, created_at_utc, entity_code, entity_id,
-                    event_code, definition_id, execution_number, duration_ms, wait_ms
+                    event_code, definition_id, lineage_root_job_id, execution_number, duration_ms, wait_ms
                 )
-                SELECT @ns, 1, 1767225600000 + n * 1000, 4, @job, 11, @def, 1, 5, 1
+                SELECT @ns, 1, 1767225600000 + n * 1000, 4, @job, 11, @def, @job, 1, 5, 1
                 FROM cnt;
 
                 ANALYZE {eventsTable};

@@ -65,6 +65,8 @@ namespace Acta;
     Name = "ck_events_details_pair",
     Sql = "(details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL)"
 )]
+// A root job's own row stores no lineage root; its events store the job's id, so a writer that forgot the fallback fails here.
+[DbCheck(Name = "ck_events_job_lineage", Sql = "entity_code <> 4 OR lineage_root_job_id IS NOT NULL")]
 internal sealed class EventEntity : IEntity<long>
 {
     /// <summary>

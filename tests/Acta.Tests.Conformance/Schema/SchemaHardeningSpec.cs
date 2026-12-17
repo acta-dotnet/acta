@@ -303,6 +303,34 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         );
     }
 
+    [Fact(DisplayName = "A code no byte holds is refused on every provider, and so is a job's event without its lineage root")]
+    public async Task A_code_out_of_a_bytes_range_and_a_job_event_without_a_lineage_root_are_refused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enq = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))), ct);
+
+        foreach (var code in new[] { 256, -1 })
+        {
+            await Assert.ThrowsAnyAsync<DbException>(() =>
+                Db.ExecuteRawAsync(
+                    $"UPDATE {{schema}}.jobs SET event_recording_code = {code} WHERE job_id = @p_job_id",
+                    ct,
+                    ("@p_job_id", enq.JobId)
+                )
+            );
+        }
+
+        var noted = new EventEntity
+        {
+            EventCode = EventCode.JobNoteRecorded,
+            NamespaceId = Runtime.RegisteredNamespaceIds[TestNamespace],
+            EntityCode = EntityKind.Job,
+            EntityId = enq.JobId,
+            EventMessage = "staged",
+        };
+        await Assert.ThrowsAnyAsync<DbException>(() => Db.From<EventEntity>().InsertAsync<long>(noted, ct));
+    }
+
     [Fact(DisplayName = "Consumer payload format 255 remains storable")]
     public async Task Consumer_payload_format_255_is_accepted()
     {

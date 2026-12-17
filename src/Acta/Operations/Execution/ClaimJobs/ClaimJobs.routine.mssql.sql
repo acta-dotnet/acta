@@ -250,7 +250,7 @@ BEGIN
                     CAST(NULL AS INT) AS definition_id,
                     CAST(NULL AS BIGINT) AS parent_job_id,
                     CAST(NULL AS INT) AS tenant_id,
-                    CAST(NULL AS NVARCHAR(64)) AS correlation_key,
+                    CAST(NULL AS NVARCHAR(128)) AS correlation_key,
                     CAST(NULL AS NVARCHAR(128)) AS concurrency_key,
                     CAST(NULL AS TINYINT) AS input_format_id,
                     CAST(NULL AS VARBINARY(MAX)) AS input,

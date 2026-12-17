@@ -82,6 +82,7 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
                 NamespaceId = TestNamespaceId,
                 EntityCode = EntityKind.Job,
                 EntityId = jobId,
+                LineageRootJobId = jobId,
                 DefinitionId = DefId,
                 ExecutionNumber = executionNumber,
                 EventMessage = "staged",

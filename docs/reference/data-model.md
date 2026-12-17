@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **269 columns**, **45 indexes**, **44 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **269 columns**, **45 indexes**, **45 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -325,6 +325,7 @@ The append-only event history: what happened to an entity, named by `EventCode` 
 | Name | SQL expression |
 |---|---|
 | `ck_events_details_pair` | `(details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL)` |
+| `ck_events_job_lineage` | `entity_code <> 4 OR lineage_root_job_id IS NOT NULL` |
 
 ---
 
@@ -348,7 +349,7 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 | `tenant_id`<a id="column-acta-jobs--tenant-id"></a> | `Int32` | · | yes | · | · | Optional customer / business entity this Job is about, resolved from the enqueue `TenantName` against the `tenants` catalog. NULL when the enqueue supplied no tenant (and for system Jobs). Immutable after enqueue; child Jobs inherit the parent's tenant unless they supply their own. Audit / query / runtime scope only, never a claim or scheduling scope. |
 | `schedule_id`<a id="column-acta-jobs--schedule-id"></a> | `Int32` | · | yes | · | · | The schedule that admitted this root: provenance, never ownership, so no foreign key ties the two. NULL on every kind but occurrence (`ck_jobs_occurrence_schedule`). Set at INSERT, never mutated. |
 | `idempotency_key`<a id="column-acta-jobs--idempotency-key"></a> | `UnicodeString` | 128 | yes | · | case-exact | Idempotency key on enqueue and a stable address for `IJobs.GetIdAsync`, compared exactly; user keys cannot start with `"sys."` in any case. Root jobs are unique per namespace (`ux_jobs_idempotency_key_root`) and children per direct parent (`ux_jobs_idempotency_key_child`). A permanent job carries no key, so an ordinary job keyed by the job's name is unrelated to it; a per-occurrence root carries `sys.occurrence.{hash}.{instant}`, and a manually triggered one `sys.manual.{firing}`. |
-| `correlation_key`<a id="column-acta-jobs--correlation-key"></a> | `UnicodeString` | 64 | yes | · | case-exact | Correlation key threading related jobs across systems, a case-sensitive key like the idempotency key: the caller's own value, or the W3C traceparent of the job's enqueue span, which a traced application that gives no key stores. A child given none inherits its parent's. At most 64 chars; null = uncorrelated. |
+| `correlation_key`<a id="column-acta-jobs--correlation-key"></a> | `UnicodeString` | 128 | yes | · | case-exact | Correlation key threading related jobs across systems, a case-sensitive key like the idempotency key: the caller's own value, or the W3C traceparent of the job's enqueue span, which a traced application that gives no key stores. A child given none inherits its parent's. At most 128 chars; null = uncorrelated. |
 | `concurrency_key`<a id="column-acta-jobs--concurrency-key"></a> | `UnicodeString` | 128 | yes | · | case-exact | Named concurrency key, a case-sensitive key like the idempotency key. Enforced by execution-time lock slot leases (concurrency rows of `locks` named for the key) the runner takes after claim; a claimed loser re-arms Ready after the fixed bounce delay. The key alone admits one at a time; the definition's `concurrency_limit` widens it to that many lock slots. |
 | `input_format_id`<a id="column-acta-jobs--input-format-id"></a> | `Byte` | · | no | · | [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) | Format-id selector for this row's input. `0` means no input (`JobPayloadFormat.None`); the `ck_jobs_input_pair` CHECK enforces that `input_format_id = 0` holds exactly when `input IS NULL`. |
 | `input`<a id="column-acta-jobs--input"></a> | `BinaryPayload` | max | yes | · | · | Encoded input payload. NULL when `InputFormatId` is `0` (no input); non-NULL otherwise (may be an empty byte sequence for a legitimately empty `bytes` payload). Format governed by `InputFormatId`. |

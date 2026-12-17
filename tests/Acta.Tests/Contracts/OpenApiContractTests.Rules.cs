@@ -71,8 +71,8 @@ public sealed partial class OpenApiContractTests
         },
         new("EnqueueJobRequest", "correlationKey", HttpMethod.Post, "jobs", v => Enqueue("\"correlationKey\":{v}", v))
         {
-            Taken = [Text(64), "\"trace 42 \\u6ce8\\u6587\""],
-            Refused = [Text(65)],
+            Taken = [Text(128), "\"trace 42 \\u6ce8\\u6587\""],
+            Refused = [Text(129)],
             ServerRefused = ["\"nul\\u0000key\""],
         },
         new("EnqueueJobRequest", "tenantName", HttpMethod.Post, "jobs", v => Enqueue("\"tenantName\":{v}", v))

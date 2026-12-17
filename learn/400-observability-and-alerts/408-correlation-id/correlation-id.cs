@@ -31,7 +31,7 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-// The caller supplies a correlation id - a W3C trace id or any opaque string up to 64 chars.
+// The caller supplies a correlation id - a W3C trace id or any opaque string up to 128 chars.
 // A child started with no explicit correlation id inherits the parent's automatically.
 var correlationKey = $"trace-{Guid.NewGuid():N}";
 Console.WriteLine($"enqueueing parent with CorrelationKey={correlationKey}");

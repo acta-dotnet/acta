@@ -8,7 +8,12 @@
 
 **Raise a signal before its wait's deadline**: the deadline is now the cutoff. A raise at or after it answers `Rejected` with `Reason` `wait-expired`, also while the job has not woken yet; before, such a raise won until the job re-entered, so an approval could land after its deadline whenever the job was slow to wake. A signal raised before the deadline is delivered however late the job reads it, and a child that lands between the deadline and its parent's re-entry still counts.
 
-**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job` and `enqueue_jobs` changed, and routines ship in the baseline, so the baseline is re-cut. A database stamped by rc.17 is refused at startup with the drop-and-provision message.
+**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs` and `reclaim_stuck_jobs` changed and `jobs.correlation_key` is longer, and both ship in the baseline, so the baseline is re-cut. A database stamped by rc.17 is refused at startup with the drop-and-provision message. An outbox table a release candidate created keeps its shorter `correlation_key`: drop it and create it again.
+
+### Additions
+
+- A correlation key holds up to 128 UTF-16 units, as every other key does. It held 64, which a key composed of two ids did not fit. The lengths of the key and name columns are final at 1.0: the freeze policy no longer lists a longer text column among the changes a 1.x release may make, because PostgreSQL does not alter a column a view selects and the views are the published contract.
+- The schema refuses two rows that no engine path writes and that hand-written SQL could: a code outside 0 to 255 on PostgreSQL and SQLite, as SQL Server's `tinyint` always did, and a job's event without its `lineage_root_job_id`. A read fails on the first and the lineage reads miss the second, so each now fails at its write. A code column still takes any id in the range, so a newer build's code is stored as before.
 
 ### Fixes
 

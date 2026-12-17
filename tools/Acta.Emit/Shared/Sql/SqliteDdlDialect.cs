@@ -93,10 +93,9 @@ internal sealed class SqliteDdlDialect : SqlDdlDialect
 
     public override void EmitProviderColumnChecks(StringBuilder sb, EntityModel e)
     {
-        // SQLite stores all integers as 64-bit; emit the 0..255 range CHECK for plain Byte columns so
-        // out-of-range ids fail at the DB layer (parity with the Postgres smallint range check). A code
-        // column carries no CHECK, as on Postgres.
-        foreach (var c in e.Columns.Where(c => c.Kind == DbKind.Byte && !c.IsCoded))
+        // SQLite stores all integers as 64-bit; emit the 0..255 range CHECK for every Byte column, a code
+        // among them, so out-of-range ids fail at the DB layer (parity with the Postgres smallint range check).
+        foreach (var c in e.Columns.Where(c => c.Kind == DbKind.Byte))
         {
             sb.AppendLine(
                 CultureInfo.InvariantCulture,
