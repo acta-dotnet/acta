@@ -1274,6 +1274,12 @@
   - An execution that yields on a sleep records its wait, the execution its wake resumes records its own from the wake instant, and the sleep's own event records none
   - An operator's pause and resume of a job that never ran record no wait
 
+### A reclaim or a cancel that meets a completion in flight leaves its outcome
+- **Contract:** A reclaim passes by a job whose completion holds its row and a cancel waits for that completion and is refused, so the job ends as the completion landed it.
+- **Guarantees:**
+  - A reclaim passes by a job whose completion is in flight, and the completion lands uncharged
+  - A cancel that waited on a job's completion is refused, and the job stays succeeded
+
 ### A handler write from an attempt that no longer holds its job changes nothing
 - **Contract:** A write from a superseded attempt, on any worker, changes nothing, while the current attempt's writes and completion land and the stale one stops uncharged.
 - **Guarantees:**
@@ -1301,10 +1307,11 @@
   - A superseded alert resolve leaves the open alert intact, while the current attempt resolves it
   - A superseded lock acquire takes no lock, while the current attempt acquires it
 
-### A handler write that waited on its job's reclaim changes nothing
-- **Contract:** A fenced handler write that waited on a transaction taking its attempt's job is refused when that transaction commits, and writes nothing.
+### A write that waited on a reclaim or a cancel of its job changes nothing
+- **Contract:** A handler write or a completion that waited on a reclaim or a cancel of its attempt's job is refused when that transaction commits, and changes nothing.
 - **Guarantees:**
-  - A fenced write that waited on a reclaim of its attempt is refused and writes nothing
+  - A fenced write that waited on a reclaim or a cancel of its job is refused and writes nothing
+  - A completion that waited on a reclaim or a cancel of its job settles nothing
 
 ### An attempt reads its firing's envelope under its fence
 - **Contract:** The envelope read answers the firing the fenced attempt holds, and nothing for a lost fence or an ordinary job.
