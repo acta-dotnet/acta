@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.0.0
+
+### What a consumer must change
+
+**Give each pass of a loop its own step name**: a step name names one step of the job. A `RunStepAsync` called for a name whose body is still running, as `Task.WhenAll` over `ctx.RunStepAsync("send", ...)` does, now throws `StepFailedException` before the second body, and the job fails at once; before, both bodies ran, the second record was refused, and a retry replayed the first result into every call. `ACTA0158` warns at build when a step in a loop, or in a lambda handed to LINQ, `Parallel` or `ForEach`, has a name with nothing of the pass in it, which also catches the `foreach` form, where only the first pass's body ever ran. Name the step for its item: `$"send-{line.Id}"`.
+
 ## 1.0.0-rc.17
 
 Tagged 2026-12-17.

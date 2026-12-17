@@ -3310,6 +3310,12 @@
   - A null step replays as null after a restart, and runs again after the job resets its state
   - A step that returned null and is replayed as a non-nullable value type fails the job for good as a contract mismatch
 
+### A step name called again while its body runs is refused
+- **Contract:** A name called while its body runs is refused before the second body and fails the job, other names overlap, and a repeat in turn replays.
+- **Guarantees:**
+  - A step name called again while its body runs is refused before the second body, and the job fails at once
+  - Two names run together both run, and one name called twice in turn runs once and replays
+
 ### RunStepAsync runs once, replays results, and runs again on the job's retry
 - **Contract:** A step runs once and replay-skips a success, a throwing body spends the job's budget, a wait in a body charges nothing, and an at-most-once failure is final.
 - **Guarantees:**

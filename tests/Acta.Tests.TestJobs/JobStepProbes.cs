@@ -6,6 +6,9 @@ namespace TestJobs;
 /// <summary>Input of the null-step reset probe: whether it resets its state as its last action.</summary>
 public sealed record NullStepReset(bool ResetAtEnd);
 
+/// <summary>Input of the step-pair probe: the two step names, and whether the second is called while the first's body runs.</summary>
+public sealed record StepPair(string First, string Second, bool Together);
+
 /// <summary>
 /// Durable-step probe handlers. Handlers restart from the top on every attempt; step bodies
 /// count their invocations in <see cref="BodyInvocations"/> (keyed by job id, unique per run) so a
@@ -60,6 +63,37 @@ public static class JobStepProbes
 
     private static int RecordStepInvocation(long jobId, string step) =>
         StepBodyInvocations.AddOrUpdate((jobId, step), 1, static (_, n) => n + 1);
+
+    // Two steps of one attempt. Together, the first is held in its body until the second has been called.
+    [Job("job-step-pair", MaxAttempts = 3, Backoff = "0s")]
+    public static async Task StepPair(StepPair pair, JobContext ctx, CancellationToken ct)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = ctx.RunStepAsync(pair.First, async step =>
+        {
+            RecordStepInvocation(ctx.JobId, step.Name);
+            entered.SetResult();
+            await release.Task;
+        });
+        if (pair.Together)
+        {
+            await entered.Task;
+        }
+        else
+        {
+            release.SetResult();
+            await first;
+        }
+
+        var second = ctx.RunStepAsync(pair.Second, step =>
+        {
+            RecordStepInvocation(ctx.JobId, step.Name);
+            return Task.CompletedTask;
+        });
+        release.TrySetResult();
+        await Task.WhenAll(first, second);
+    }
 
     // A wait inside an ordinary step: the first pass suspends at the wait, and the replay runs the body again up to
     // the wait, which returns because the signal is set.

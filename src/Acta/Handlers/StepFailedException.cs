@@ -3,9 +3,10 @@ namespace Acta;
 /// <summary>
 /// Thrown from <c>ctx.RunStepAsync</c> when a step fails for good: an <c>AtMostOnce</c> body threw, so its row is terminal
 /// <c>Failed</c> and the body is not invoked again; or a step's result could not be recorded (not serializable, too large
-/// to store), which leaves the step started. An ordinary exception, not a control signal: left uncaught it fails the job at
-/// once (<c>non-retryable-exception</c>), since a retry would throw again or run a finished body twice, or a handler
-/// catches it to compensate and continue. A replay of a failed step re-throws until a restart clears it.
+/// to store), which leaves the step started; or the step's name was called again while its body ran, before the second
+/// body. An ordinary exception, not a control signal: left uncaught it fails the job at once
+/// (<c>non-retryable-exception</c>), since a retry would throw again or run a finished body twice, or a handler catches
+/// it to compensate and continue. A replay of a failed step re-throws until a restart clears it.
 /// </summary>
 public sealed class StepFailedException : ActaException
 {

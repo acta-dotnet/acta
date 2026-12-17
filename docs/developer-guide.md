@@ -170,6 +170,17 @@ Execution is at-least-once: a crash, a lease expiry, a failed completion write, 
 
 Names given to steps, signals, timers, variables, children, and child groups are persisted keys: renaming one makes a new one (see [renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)). Durable state belongs to the job, not to one fire, so a permanent job's succeeded step replays its stored result on the next fire; a handler that must start clean calls `ctx.ResetStateAsync`.
 
+A step name names one step of the job, so a step that runs once for each item takes the item into its name:
+
+```csharp
+foreach (var line in order.Lines)
+{
+    await ctx.RunStepAsync($"send-{line.Id}", step => mail.SendAsync(line, step.IdempotencyKey, ct));
+}
+```
+
+Under one name for every item, `"send"`, only the first item is sent: each later pass finds the step recorded and returns its result without running its body. Run together (`Task.WhenAll`), the second call finds the name still running and throws `StepFailedException` before its body, which ends the job. `ACTA0158` warns at build when a step in a loop has a name with nothing of the pass in it.
+
 Retention follows the same rule. By default (`ScheduledDelivery.PerOccurrence`), each admitted occurrence is a fresh root job (`JobKind.Occurrence`) with the definition's default input (`new TInput()` serialized when the definition deploys, or a dynamic schedule's own input; the occurrence instant is `ctx.TriggeringSchedules[0].OccurrenceAtUtc`), its own steps, children, retries, and retention, and `MaxOutstanding` bounds how many of one schedule's roots may be unsettled at once ([delivery and capacity](./scheduling.md#delivery-and-capacity)). By contrast, a definition that opts into `ScheduledDelivery.Permanent` reuses one permanent job across firings: it keeps its steps for as long as its definition is live ([retention](./operator-guide.md#retention)), and holds the direct children it started until it has finished and is due, which an `Idle` permanent job never is, so a child or a step it names per period is never deleted while it runs.
 
 ```csharp
@@ -205,7 +216,7 @@ catch (Exception ex) when (ctx.EndsJob(ex))
 }
 ```
 
-`ctx.EndsJob(ex)` answers what the worker will do with the exception: true for `ctx.FailAsync` and `CancelAsync`, an expired wait, an interrupted step, a non-retryable exception (`StepFailedException`, which an at-most-once body that threw and any step whose result could not be recorded raise, `NotSupportedException`, `NotImplementedException`, a waited job's failure, timeout or missing result rethrown by `ThrowIfFailed`, `ThrowIfAnyFailed` or `ValueOrThrow`, and a type the application declared with `DoNotRetry`), and any other error when `IsLastAttempt` is true; false for a wait, sleep, reschedule or pause, which end only the attempt, and for the exception of a cancelled attempt.
+`ctx.EndsJob(ex)` answers what the worker will do with the exception: true for `ctx.FailAsync` and `CancelAsync`, an expired wait, an interrupted step, a non-retryable exception (`StepFailedException`, which an at-most-once body that threw, any step whose result could not be recorded and a step name called again while its body runs raise, `NotSupportedException`, `NotImplementedException`, a waited job's failure, timeout or missing result rethrown by `ThrowIfFailed`, `ThrowIfAnyFailed` or `ValueOrThrow`, and a type the application declared with `DoNotRetry`), and any other error when `IsLastAttempt` is true; false for a wait, sleep, reschedule or pause, which end only the attempt, and for the exception of a cancelled attempt.
 
 Compensation in a catch is best effort. A worker crash or a lost lease on the last attempt skips the catch block, and a reclaim can spend the budget and fail the job with no handler code running, so the compensation is an idempotent step of its own. Work whose compensation must happen runs the risky part as a child job, and the parent compensates when the child lands `Failed`: `WaitChildAsync` survives crashes.
 
@@ -795,6 +806,7 @@ The generator reports these at build time. All are errors unless noted, and an e
 | `ACTA0155` | A job whose class, the classes it is nested in, and the assembly declare no namespace, in a project where other classes do. No manifest is generated. |
 | `ACTA0156` | Two namespaces of one project whose manifests take one name once case is ignored, such as `a.b` and `a-b` (`ABJobs`). No manifest is generated. |
 | `ACTA0157` | A bounded signal or child wait outcome (`SignalWaitOutcome`, `JobOutcome`, `ChildrenWaitOutcome`, `MapOutcome`) is discarded without inspecting timeout/failure (`_ = await ...` silences intentionally). |
+| `ACTA0158` | A `RunStepAsync` in a loop, or in a lambda handed to LINQ, `Parallel` or `ForEach`, whose name is the same on every pass (warning): only one pass's body takes effect. Put what tells the passes apart into the name. |
 
 Placement on anything but a method (for example a request DTO) is rejected by `[AttributeUsage(AttributeTargets.Method)]` at compile time, not by a diagnostic.
 

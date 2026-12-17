@@ -282,6 +282,16 @@ internal static class ManifestDiagnostics
         helpLinkUri: HelpBase + "acta0157"
     );
 
+    internal static readonly DiagnosticDescriptor RepeatedStepName = new(
+        id: "ACTA0158",
+        title: "A step in a loop needs a name for each pass",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0158"
+    );
+
     /// <summary>
     /// ACTA0101: duplicate [Job] name within the manifest.
     /// </summary>

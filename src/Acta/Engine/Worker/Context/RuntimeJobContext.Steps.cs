@@ -21,6 +21,12 @@ internal sealed partial class RuntimeJobContext
     /// </summary>
     private HashSet<string>? _storedSteps;
 
+    /// <summary>
+    /// Names whose call is between its start and its record in this execution. A second call for one of them is refused
+    /// before its body runs: a step name names one step of the job, so two bodies under it would both take effect.
+    /// </summary>
+    private HashSet<string>? _runningSteps;
+
     /// <summary>The job's count of state resets, which a step's idempotency key is made from: 0 on a job that never reset.</summary>
     private long _resetCount;
     private StepFailure? _stepFailure;
@@ -204,8 +210,9 @@ internal sealed partial class RuntimeJobContext
     ) => RunStepImplAsync(name, body, storeResult: true, atMostOnce, ct);
 
     /// <summary>
-    /// Durable step orchestration: answer a recorded step, else run the body and record the success. An ordinary step no
-    /// row holds has no start, and the record is its one write; an at-most-once step, and any step with a row, asks
+    /// Durable step orchestration: answer a recorded step, refuse a name already running, else run the body and record
+    /// the success. An ordinary step no row holds has no start, and the record is its one write; an at-most-once step,
+    /// and any step with a row, asks
     /// <c>start_job_step</c> first (invoke, replay, failed, or interrupted). An ordinary body's failure propagates and
     /// fails the attempt, so the job's retry runs it again; an at-most-once body's failure is recorded terminal first,
     /// unless its outcome is unknown. A debugger stops on the failure once, where the attempt ends.
@@ -237,52 +244,73 @@ internal sealed partial class RuntimeJobContext
         long resetCount;
         lock (_preloadGate)
         {
+            if (!(_runningSteps ??= new HashSet<string>(StringComparer.Ordinal)).Add(name))
+            {
+                // Not retried: a retry would replay the first call's result into every call of the name.
+                RecordStep("failed");
+                throw new StepFailedException(
+                    name,
+                    "it is already running in this attempt. A step name names one step of its job, so each parallel "
+                        + $"item needs a name of its own, such as '{name}-42'"
+                );
+            }
+
             stored = _storedSteps?.Contains(name) == true;
             resetCount = _resetCount;
         }
 
-        StartJobStepResponse? start = null;
-        if (atMostOnce || stored)
-        {
-            start = await FencedAsync(() => executionStore.StartJobStepAsync(Fence, name, atMostOnce, ct));
-            RememberStored(name, resetCount);
-            switch (start.Outcome)
-            {
-                case StartJobStepOutcomeCode.ReplaySuccess:
-                    RecordStep("reused");
-                    return storeResult ? DeserializeStepResult<TResult>(name, start.ResultFormatId, start.Result) : default!;
-                case StartJobStepOutcomeCode.Failed:
-                    throw new StepFailedException(name, start.FailureMessage);
-                case StartJobStepOutcomeCode.Interrupted:
-                    // An AtMostOnce step re-entered before its outcome was recorded: the row was terminalized
-                    // Interrupted by start_job_step. Do NOT run the body; the outcome is ambiguous (ran 0 or 1
-                    // times) and the handler must reconcile externally.
-                    RecordStep("interrupted");
-                    throw new StepInterruptedException(name);
-                case StartJobStepOutcomeCode.Invoke:
-                case StartJobStepOutcomeCode.InvokeAgain:
-                    break;
-                default:
-                    throw new InvalidOperationException(
-                        $"start_job_step returned an unknown outcome for job {JobRef.Bare}, step '{name}'."
-                    );
-            }
-        }
-
-        using var span = JobTrace.StartStep(JobRef, JobNamespace, JobName, name);
         try
         {
-            return await InvokeStepAsync(name, body, storeResult, atMostOnce, start, resetCount, ct);
+            StartJobStepResponse? start = null;
+            if (atMostOnce || stored)
+            {
+                start = await FencedAsync(() => executionStore.StartJobStepAsync(Fence, name, atMostOnce, ct));
+                RememberStored(name, resetCount);
+                switch (start.Outcome)
+                {
+                    case StartJobStepOutcomeCode.ReplaySuccess:
+                        RecordStep("reused");
+                        return storeResult ? DeserializeStepResult<TResult>(name, start.ResultFormatId, start.Result) : default!;
+                    case StartJobStepOutcomeCode.Failed:
+                        throw new StepFailedException(name, start.FailureMessage);
+                    case StartJobStepOutcomeCode.Interrupted:
+                        // An AtMostOnce step re-entered before its outcome was recorded: the row was terminalized
+                        // Interrupted by start_job_step. Do NOT run the body; the outcome is ambiguous (ran 0 or 1
+                        // times) and the handler must reconcile externally.
+                        RecordStep("interrupted");
+                        throw new StepInterruptedException(name);
+                    case StartJobStepOutcomeCode.Invoke:
+                    case StartJobStepOutcomeCode.InvokeAgain:
+                        break;
+                    default:
+                        throw new InvalidOperationException(
+                            $"start_job_step returned an unknown outcome for job {JobRef.Bare}, step '{name}'."
+                        );
+                }
+            }
+
+            using var span = JobTrace.StartStep(JobRef, JobNamespace, JobName, name);
+            try
+            {
+                return await InvokeStepAsync(name, body, storeResult, atMostOnce, start, resetCount, ct);
+            }
+            catch (Exception ex)
+                when (span is not null
+                    && ex is not (JobControlException or ExecutionFencedException)
+                    && (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                )
+            {
+                // The step's own failure, by the rule InvokeStepAsync fails a body by.
+                JobTrace.Fail(span, ex);
+                throw;
+            }
         }
-        catch (Exception ex)
-            when (span is not null
-                && ex is not (JobControlException or ExecutionFencedException)
-                && (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-            )
+        finally
         {
-            // The step's own failure, by the rule InvokeStepAsync fails a body by.
-            JobTrace.Fail(span, ex);
-            throw;
+            lock (_preloadGate)
+            {
+                _runningSteps.Remove(name);
+            }
         }
     }
 

@@ -338,3 +338,23 @@ joined.ThrowIfAnyFailed();
 
 _ = await ctx.WaitSignalAsync("optional", TimeSpan.FromMinutes(1));
 ```
+
+## ACTA0158 <a id="acta0158"></a>
+
+**A step in a loop has the same name on every pass.** A step name names one step of the job. A `RunStepAsync` inside a
+`for`, `foreach`, `while` or `do` loop, or inside a lambda handed to LINQ, `Parallel`, `List<T>.ForEach` or
+`Array.ForEach`, whose name is a constant or an interpolation with no hole, runs one body for all passes. Passes that
+run in turn replay the first pass's result without running their body. Passes that run together find the name still
+running: the second call throws `StepFailedException` before its body, and the job fails.
+
+Put what tells the passes apart into the name. A name built wholly at run time is not checked.
+
+```csharp
+foreach (var line in order.Lines)
+{
+    await ctx.RunStepAsync($"send-{line.Id}", step => mail.SendAsync(line, step.IdempotencyKey, ct));
+}
+
+await Task.WhenAll(order.Lines.Select(line =>
+    ctx.RunStepAsync($"send-{line.Id}", step => mail.SendAsync(line, step.IdempotencyKey, ct))));
+```

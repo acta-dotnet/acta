@@ -269,7 +269,10 @@ public static class ShippingHandlers
 ## Steps
 
 `await ctx.RunStepAsync("name", step => ...)` is a named run-once step. On re-entry a completed step
-returns its recorded result instead of running the body. No call on `ctx` takes a token: each is cancelled with the
+returns its recorded result instead of running the body. A name names one step of the job, so a step in a loop takes
+the item into its name (`$"send-{line.Id}"`): under one name the first pass's result is replayed for every later pass,
+and a name called again while its body runs throws `StepFailedException` and ends the job (`ACTA0158` warns at build).
+No call on `ctx` takes a token: each is cancelled with the
 attempt. Every body takes the step alone and uses the handler's `ct`, the attempt's one token. That promise
 has three conditions:
 

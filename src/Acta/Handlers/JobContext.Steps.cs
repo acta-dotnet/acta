@@ -8,12 +8,12 @@ public abstract partial class JobContext
     private readonly AsyncLocal<string?> _atMostOnceStep = new();
 
     /// <summary>
-    /// Runs <paramref name="body"/> as a durable step named <paramref name="name"/> (kebab-case, unique per Job): the first
-    /// pass records the outcome, and a replay of a succeeded step returns without re-running it. A body that throws fails the
-    /// attempt, which the parent <c>[Job]</c>'s <c>MaxAttempts</c> and <c>Backoff</c> retry. A crash between the effect and its
-    /// record re-runs the body, as does the resume after a wait inside it: send <see cref="StepContext.IdempotencyKey"/> with
-    /// the effect. <paramref name="atMostOnce"/>, read on every pass, runs it zero or one times: a throw is final, a replay that
-    /// finds it started but unrecorded throws <see cref="StepInterruptedException"/>, and a call in it that can suspend the job throws.
+    /// Runs <paramref name="body"/> as a durable step named <paramref name="name"/> (kebab-case, one step per Job: a call while
+    /// its body runs throws <see cref="StepFailedException"/>): the first pass records the outcome, and a replay of a succeeded
+    /// step returns without re-running it. A body that throws fails the attempt, which the <c>[Job]</c>'s retries run again. A
+    /// crash between the effect and its record re-runs the body, as does the resume after a wait inside it: send
+    /// <see cref="StepContext.IdempotencyKey"/> with the effect. <paramref name="atMostOnce"/>, read on every pass, runs it zero
+    /// or one times: a throw is final, an unrecorded start throws <see cref="StepInterruptedException"/>, and a suspending call throws.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
     public async Task RunStepAsync(string name, Func<StepContext, Task> body, bool atMostOnce = false)
