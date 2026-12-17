@@ -88,6 +88,26 @@ public abstract class OutboxRelayIntegrationBase : ActaRuntimeTestBase<Conforman
     private protected async Task<int> CountLedgerJobsAsync(int namespaceId, string idempotencyKey, CancellationToken ct) =>
         await Db.From<JobEntity>().Where(j => j.NamespaceId == namespaceId && j.IdempotencyKey == idempotencyKey).CountAsync(ct);
 
+    /// <summary>
+    /// The idempotency keys of this test's ledger jobs that <paramref name="ours"/> keeps, in the order they landed. A
+    /// lane's position orders two jobs that landed inside one step of the database's clock: their stamps are then equal,
+    /// and an id promises no order. Jobs of different lanes with one stamp come in no order.
+    /// </summary>
+    private protected async Task<List<string>> LedgerKeysInLandingOrderAsync(Func<JobEntity, bool> ours, CancellationToken ct)
+    {
+        var jobs = await Db.From<JobEntity>().Where(j => j.NamespaceId == NamespaceId).ToListAsync(ct);
+        var states = await Db.From<JobStateEntity>().Where(r => r.NamespaceId == NamespaceId).ToListAsync(ct);
+        var positions = states.ToDictionary(r => r.Id, r => r.LanePosition);
+        return
+        [
+            .. jobs.Where(ours)
+                .OrderBy(j => j.CreatedAtUtc)
+                .ThenBy(j => positions.GetValueOrDefault(j.Id))
+                .ThenBy(j => j.Id)
+                .Select(j => j.IdempotencyKey!),
+        ];
+    }
+
     // A ledger job stands in for the sys.outbox slot (these specs drive the relay composition directly);
     // the jobs_state row backs the evidence event join.
     private protected async Task<long> SeedSlotJobAsync(CancellationToken ct)

@@ -76,7 +76,10 @@ public sealed class OutboxLaneProducersSpec : OutboxRelayIntegrationBase
 
         await open.CommitAsync();
         await RelayUntilAsync(expectedCount: 3, ct);
-        Assert.Equal(Keys("b1", "b2", "a1"), await RelayedAsync(ct));
+        // The held lane's row landed last and may carry the free lane's stamp, so only the free lane's order is read.
+        var relayed = await RelayedAsync(ct);
+        Assert.Equal(Keys("b1", "b2", "a1").Order(), relayed.Order());
+        Assert.Equal(Keys("b1", "b2"), relayed.Where(key => key != Key("a1")));
     }
 
     private void SkipOnSqlite() =>
@@ -99,12 +102,8 @@ public sealed class OutboxLaneProducersSpec : OutboxRelayIntegrationBase
         );
 
     // This test's relayed jobs in ledger order, which is the order the relay enqueued them.
-    private async Task<List<string>> RelayedAsync(CancellationToken ct)
-    {
-        var jobs = await Db.From<JobEntity>().Where(j => j.NamespaceId == NamespaceId).ToListAsync(ct);
-        var ours = jobs.Where(j => j.IdempotencyKey?.EndsWith(TestId, StringComparison.Ordinal) == true);
-        return [.. ours.InStampOrder().Select(j => j.IdempotencyKey!)];
-    }
+    private Task<List<string>> RelayedAsync(CancellationToken ct) =>
+        LedgerKeysInLandingOrderAsync(j => j.IdempotencyKey?.EndsWith(TestId, StringComparison.Ordinal) == true, ct);
 
     private List<string> Keys(params string[] labels) => [.. labels.Select(Key)];
 

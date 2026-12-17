@@ -161,8 +161,7 @@ public sealed class OutboxLaneHoldSpec : OutboxRelayIntegrationBase
         );
 
         var keys = labels.Select(Key).ToList();
-        var jobs = await Db.From<JobEntity>().Where(j => j.NamespaceId == NamespaceId).ToListAsync(ct);
-        Assert.Equal(keys, jobs.Where(j => keys.Contains(j.IdempotencyKey!)).InStampOrder().Select(j => j.IdempotencyKey));
+        Assert.Equal(keys, await LedgerKeysInLandingOrderAsync(j => keys.Contains(j.IdempotencyKey!), ct));
     }
 
     private Task<IReadOnlyList<ClaimOutboxRow>> ClaimRowsAsync(Guid token, CancellationToken ct) =>
