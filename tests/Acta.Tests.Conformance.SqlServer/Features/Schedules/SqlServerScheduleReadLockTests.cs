@@ -23,6 +23,9 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Schedules;
 public sealed class SqlServerScheduleReadLockTests
     : ActaRuntimeTestBase<SqlServerConformanceFixture, JobsOf<SqlServerScheduleReadLockTests>>
 {
+    // Each fact holds an uncommitted schedule while a read passes it, which would stall any spec whose statement scans schedules.
+    protected override bool OwnSchema => true;
+
     [Fact(DisplayName = "A deploy's schedule-state read waits on no other namespace's uncommitted schedule")]
     public async Task Schedule_state_read_seeks_its_own_namespace()
     {

@@ -11,6 +11,9 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Alerts;
 /// </summary>
 public sealed class SqlServerRaiseAlertLockTests : ActaStorageTestBase<SqlServerConformanceFixture>
 {
+    // The fact holds a raise open on one alert identity, which would stall any spec that scans alerts.
+    protected override bool OwnSchema => true;
+
     [Fact(DisplayName = "A raise held open on one alert identity leaves the next identity in its key gap free to raise")]
     public async Task Held_raise_does_not_block_the_neighbouring_identity()
     {

@@ -1,8 +1,10 @@
+using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
+using Acta.Tests.Conformance.Testing;
 
 namespace Acta.Testing;
 
@@ -43,7 +45,7 @@ internal sealed class DbFrom<TEntity>
     }
 
     public Task<IReadOnlyList<TEntity>> ToListAsync(CancellationToken ct) =>
-        RunAsync<IReadOnlyList<TEntity>>(
+        ReadAsync<IReadOnlyList<TEntity>>(
             AppendSelect,
             async (cmd, token) =>
             {
@@ -59,7 +61,7 @@ internal sealed class DbFrom<TEntity>
         );
 
     public Task<TEntity?> SingleOrDefaultAsync(CancellationToken ct) =>
-        RunAsync<TEntity?>(
+        ReadAsync<TEntity?>(
             AppendSelect,
             async (cmd, token) =>
             {
@@ -77,7 +79,7 @@ internal sealed class DbFrom<TEntity>
         );
 
     public Task<int> CountAsync(CancellationToken ct) =>
-        RunAsync(
+        ReadAsync(
             (sb, _) => sb.Append("SELECT COUNT(*) FROM ").Append(QualifyTable()),
             async (cmd, token) => Convert.ToInt32(await cmd.ExecuteScalarAsync(token), CultureInfo.InvariantCulture),
             ct
@@ -222,6 +224,45 @@ internal sealed class DbFrom<TEntity>
         return _session.RunWithRetryAsync(token => RunAsync(head, static (cmd, t) => cmd.ExecuteNonQueryAsync(t), token), ct);
     }
 
+    /// <summary>
+    /// A read of the last committed rows. On SQL Server with read-committed snapshot off it runs under snapshot
+    /// isolation, so it reads what it reads with the option on: a spec's own look at the ledger then neither waits on
+    /// a row another spec holds nor deadlocks with a writer, and the product's statements alone run on locking reads.
+    /// </summary>
+    private async Task<T> ReadAsync<T>(
+        Action<StringBuilder, DbCommand> head,
+        Func<DbCommand, CancellationToken, Task<T>> run,
+        CancellationToken ct
+    )
+    {
+        if (_session.Provider != DbProvider.SqlServer || !IntegrationConfig.SqlServerRcsiOff)
+        {
+            return await RunAsync(head, run, ct);
+        }
+
+        await using var conn = await _session.OpenConnectionAsync(ct);
+        try
+        {
+            await using var tx = await conn.BeginTransactionAsync(IsolationLevel.Snapshot, ct);
+            await using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            Compose(cmd, head);
+            var result = await run(cmd, ct);
+            await tx.CommitAsync(ct);
+            return result;
+        }
+        finally
+        {
+            // The level outlives its transaction on the session, and the pool hands the session to the product next.
+            if (conn.State == ConnectionState.Open)
+            {
+                await using var reset = conn.CreateCommand();
+                reset.CommandText = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
+                await reset.ExecuteNonQueryAsync(CancellationToken.None);
+            }
+        }
+    }
+
     /// <summary>Runs the statement <paramref name="head"/> starts and the accumulated filter ends, on a connection of its own.</summary>
     private async Task<T> RunAsync<T>(
         Action<StringBuilder, DbCommand> head,
@@ -231,11 +272,16 @@ internal sealed class DbFrom<TEntity>
     {
         await using var conn = await _session.OpenConnectionAsync(ct);
         await using var cmd = conn.CreateCommand();
+        Compose(cmd, head);
+        return await run(cmd, ct);
+    }
+
+    private void Compose(DbCommand cmd, Action<StringBuilder, DbCommand> head)
+    {
         var sb = new StringBuilder();
         head(sb, cmd);
         AppendWhere(sb, cmd);
         cmd.CommandText = sb.ToString();
-        return await run(cmd, ct);
     }
 
     private void AppendSelect(StringBuilder sb, DbCommand _) =>

@@ -19,6 +19,9 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Jobs;
 [Collection(SchemaDdlAlone.Name)]
 public sealed class SqlServerLaneIsolationTests : ActaRuntimeTestBase<SqlServerConformanceFixture, JobsOf<SqlServerLaneIsolationTests>>
 {
+    // A fact holds an uncommitted lane while a list reads past it, which would stall any spec that scans lanes or jobs.
+    protected override bool OwnSchema => true;
+
     // Unpooled: SQL Server keeps a connection's isolation level across pool reuse, and these tests change it.
     private static string ConnectionString =>
         new SqlConnectionStringBuilder(IntegrationConfig.SqlServerConnectionString!)

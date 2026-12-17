@@ -12,6 +12,9 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Locks;
 /// </summary>
 public sealed class SqlServerReserveRateLockTests : ActaStorageTestBase<SqlServerConformanceFixture>
 {
+    // The fact holds a reservation open while a neighbour reserves, which would stall any spec that scans locks.
+    protected override bool OwnSchema => true;
+
     private const int IntervalMilliseconds = 60_000;
     private const int GraceSeconds = RuntimeJobContext.RateReservationGraceSeconds;
 

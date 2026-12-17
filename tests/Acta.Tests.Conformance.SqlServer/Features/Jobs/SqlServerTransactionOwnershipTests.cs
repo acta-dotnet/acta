@@ -18,6 +18,9 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Jobs;
 public sealed class SqlServerTransactionOwnershipTests
     : ActaRuntimeTestBase<SqlServerConformanceFixture, JobsOf<SqlServerTransactionOwnershipTests>>
 {
+    // A fact holds a caller's uncommitted job until an owned enqueue waits on its key, which would stall any spec that scans jobs.
+    protected override bool OwnSchema => true;
+
     private const string ProbeTable = "acta_txn_own_probe";
 
     [Fact(DisplayName = "The enqueue procedure joins the caller transaction and does not commit it")]

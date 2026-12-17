@@ -235,6 +235,11 @@ internal static class LockWaitProbe
         CancellationToken ct
     )
     {
+        if (provider == DbProvider.SqlServer && blockerSession is { } holder)
+        {
+            return await CountSqlServerWaitersBehindAsync(connection, sqlFragment, kind, holder, ct);
+        }
+
         await using var cmd = connection.CreateCommand();
         if (provider == DbProvider.SqlServer)
         {
@@ -243,9 +248,8 @@ internal static class LockWaitProbe
             // from the session's input buffer.
             cmd.CommandText =
                 "SELECT COUNT_BIG(*) FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_input_buffer(r.session_id, r.request_id) b "
-                + "WHERE r.session_id <> @@SPID AND r.wait_type LIKE 'LCK%' AND r.wait_resource LIKE @p_resource AND b.event_info LIKE @p_sql"
-                + (blockerSession is null ? "" : " AND r.blocking_session_id = @p_blocker");
-            AddParameter(cmd, "@p_resource", kind == LockWait.ApplicationLock ? "APPLICATION%" : "%KEY: %");
+                + "WHERE r.session_id <> @@SPID AND r.wait_type LIKE 'LCK%' AND r.wait_resource LIKE @p_resource AND b.event_info LIKE @p_sql";
+            AddParameter(cmd, "@p_resource", SqlServerResource(kind));
         }
         else if (IntegrationConfig.PostgresServer == PgServer.CockroachDb)
         {
@@ -309,6 +313,66 @@ internal static class LockWaitProbe
         }
 
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static string SqlServerResource(LockWait kind) => kind == LockWait.ApplicationLock ? "APPLICATION%" : "%KEY: %";
+
+    /// <summary>
+    /// Counts the sessions that run the fragment and wait on a lock <paramref name="holder"/> holds, at once or behind
+    /// other waiters. SQL Server names as a waiter's blocker the session ahead of it in the lock's queue, and under
+    /// optimized locking every wait on a row of one transaction queues on that transaction's one XACT lock, so another
+    /// spec's read of the shared schema can stand between the waiter and the holder.
+    /// </summary>
+    private static async Task<long> CountSqlServerWaitersBehindAsync(
+        DbConnection connection,
+        string sqlFragment,
+        LockWait kind,
+        int holder,
+        CancellationToken ct
+    )
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            "SELECT r.session_id, r.blocking_session_id, "
+            + "CASE WHEN r.wait_type LIKE 'LCK%' AND r.wait_resource LIKE @p_resource AND b.event_info LIKE @p_sql THEN 1 ELSE 0 END "
+            + "FROM sys.dm_exec_requests r OUTER APPLY sys.dm_exec_input_buffer(r.session_id, r.request_id) b "
+            + "WHERE r.session_id <> @@SPID AND r.blocking_session_id > 0";
+        AddParameter(cmd, "@p_resource", SqlServerResource(kind));
+        AddParameter(cmd, "@p_sql", $"%{sqlFragment}%");
+
+        var aheadOf = new Dictionary<int, int>();
+        var running = new List<int>();
+        await using (var reader = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+            {
+                var session = Convert.ToInt32(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture);
+                aheadOf[session] = Convert.ToInt32(reader.GetValue(1), System.Globalization.CultureInfo.InvariantCulture);
+                if (Convert.ToInt32(reader.GetValue(2), System.Globalization.CultureInfo.InvariantCulture) == 1)
+                {
+                    running.Add(session);
+                }
+            }
+        }
+
+        long waiting = 0;
+        foreach (var waiter in running)
+        {
+            var session = waiter;
+            // A queue holds each session once, so the walk ends within their count, also on the cycle a deadlock leaves.
+            for (var hops = 0; hops < aheadOf.Count && aheadOf.TryGetValue(session, out var ahead); hops++)
+            {
+                if (ahead == holder)
+                {
+                    waiting++;
+                    break;
+                }
+
+                session = ahead;
+            }
+        }
+
+        return waiting;
     }
 
     private static async Task<string> DescribeYugabyteWaitAsync(

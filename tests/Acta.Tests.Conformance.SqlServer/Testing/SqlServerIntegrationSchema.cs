@@ -105,7 +105,9 @@ public sealed class SqlServerIntegrationSchema : IIntegrationSchema
                 await using var rcsi = conn.CreateCommand();
                 rcsi.CommandText =
                     "IF (SELECT is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID()) = 1 "
-                    + "ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE;";
+                    + "ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE; "
+                    // The specs' own reads of the ledger ask for snapshot isolation by name (DbFrom.ReadAsync).
+                    + "ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;";
                 await rcsi.ExecuteNonQueryAsync();
                 // ROLLBACK IMMEDIATE ended the provisioning's pooled sessions; drop them so no spec draws a dead one.
                 SqlConnection.ClearAllPools();

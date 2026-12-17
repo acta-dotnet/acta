@@ -16,6 +16,9 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Execution;
 public sealed class SqlServerCompletionWaitLockTests
     : ActaRuntimeTestBase<SqlServerConformanceFixture, JobsOf<SqlServerCompletionWaitLockTests>>
 {
+    // A fact holds a job's rows until a raise waits on them, which would stall any spec that scans jobs.
+    protected override bool OwnSchema => true;
+
     private SignalsOperations Signals => Services.GetRequiredService<SignalsOperations>();
 
     [Fact(DisplayName = "A wait landing held open leaves the key gap after its awaited checkpoint free for another checkpoint's insert")]
