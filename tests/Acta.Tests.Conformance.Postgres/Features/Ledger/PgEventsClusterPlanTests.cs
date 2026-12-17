@@ -130,28 +130,6 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
             Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
         }
 
-        // 4. One job's timeline seeks ix_events_entity_timeline by the one id, as it did before the list took children: the
-        //    children arm is gone from the plan.
-        var jobTimelinePlanJson = await ExplainListEventsAsync(conn, listSql, null, take: 20, jobId: parentId, ct: ct);
-        using (var jobDoc = JsonDocument.Parse(jobTimelinePlanJson))
-        {
-            var nodes = Nodes(jobDoc.RootElement[0].GetProperty("Plan")).ToList();
-            var seek = Assert.Single(nodes, n => Text(n, "Index Name") == "ix_events_entity_timeline");
-            Assert.DoesNotContain("ANY", Text(seek, "Index Cond"), StringComparison.Ordinal);
-            Assert.DoesNotContain(nodes, n => Text(n, "Subplan Name").Length > 0);
-            Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
-        }
-
-        // 5. The job with its direct children seeks the same index by the list of their ids, and sorts what it read.
-        var familyPlanJson = await ExplainListEventsAsync(conn, listSql, null, take: 20, jobId: parentId, includeChildren: true, ct: ct);
-        using (var familyDoc = JsonDocument.Parse(familyPlanJson))
-        {
-            var nodes = Nodes(familyDoc.RootElement[0].GetProperty("Plan")).ToList();
-            var seek = Assert.Single(nodes, n => Text(n, "Index Name") == "ix_events_entity_timeline");
-            Assert.Contains("entity_id = ANY", Text(seek, "Index Cond"), StringComparison.Ordinal);
-            Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
-        }
-
         // 3. General Worker-filtered query (auto-scoped by ListEventsHandler to worker.JobNamespace) must seek pk_events.
         var workerTimelinePlanJson = await ExplainListEventsAsync(conn, listSql, TestNamespace, workerId: 1, take: 20, ct: ct);
         using (var workerDoc = JsonDocument.Parse(workerTimelinePlanJson))
@@ -187,6 +165,51 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
                 nodes.Count(n => Text(n, "Index Name") == "pk_events") >= 2,
                 $"Expected pk_events to serve both staging scan and DELETE in PurgeExpiredEvents:\n{purgePlanJson}"
             );
+            Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
+        }
+
+        // 6. One job's timeline, alone and with its direct children, seeks ix_events_entity_timeline. The seed above gives
+        //    one job nearly every event, where a ledger holds a few events for each of many jobs: this insert makes it so,
+        //    since the children's ids are not known when the statement is planned and their share of the table is
+        //    estimated from the events of an average job. It runs here, after the reads above, whose plans stand on the
+        //    first seed's statistics.
+        await using (var manyJobs = conn.CreateCommand())
+        {
+            manyJobs.CommandText = $"""
+                INSERT INTO {schema}.events (
+                    namespace_id, worker_id, created_at_utc, entity_code, entity_id,
+                    event_code, definition_id, lineage_root_job_id, execution_number, duration_ms, wait_ms
+                )
+                SELECT
+                    1, 1, TIMESTAMPTZ '2026-01-03T00:00:00Z' + (g * INTERVAL '1 second'), 4, 9000000000 + g / 4,
+                    11, @def, 9000000000 + g / 4, 1, 5, 1
+                FROM generate_series(1, 4000) AS g;
+
+                ANALYZE {schema}.events;
+                """;
+            manyJobs.Parameters.AddWithValue("def", defId);
+            await manyJobs.ExecuteNonQueryAsync(ct);
+        }
+
+        // The one job is sought by the one id, as it was before the list took children: the children arm is gone from
+        // the plan.
+        var jobTimelinePlanJson = await ExplainListEventsAsync(conn, listSql, null, take: 20, jobId: parentId, ct: ct);
+        using (var jobDoc = JsonDocument.Parse(jobTimelinePlanJson))
+        {
+            var nodes = Nodes(jobDoc.RootElement[0].GetProperty("Plan")).ToList();
+            var seek = Assert.Single(nodes, n => Text(n, "Index Name") == "ix_events_entity_timeline");
+            Assert.DoesNotContain("ANY", Text(seek, "Index Cond"), StringComparison.Ordinal);
+            Assert.DoesNotContain(nodes, n => Text(n, "Subplan Name").Length > 0);
+            Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
+        }
+
+        // The job with its direct children seeks the same index by the list of their ids, and sorts what it read.
+        var familyPlanJson = await ExplainListEventsAsync(conn, listSql, null, take: 20, jobId: parentId, includeChildren: true, ct: ct);
+        using (var familyDoc = JsonDocument.Parse(familyPlanJson))
+        {
+            var nodes = Nodes(familyDoc.RootElement[0].GetProperty("Plan")).ToList();
+            var seek = Assert.Single(nodes, n => Text(n, "Index Name") == "ix_events_entity_timeline");
+            Assert.Contains("entity_id = ANY", Text(seek, "Index Cond"), StringComparison.Ordinal);
             Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
         }
     }

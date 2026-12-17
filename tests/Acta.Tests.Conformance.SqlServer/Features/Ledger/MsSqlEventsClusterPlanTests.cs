@@ -25,7 +25,6 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
     {
         var ct = TestContext.Current.CancellationToken;
         var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "mssql-events-cluster-def", AlertProfile.OnFailure, ct);
-        var (jobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
         var (parentId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
         var (childId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
 
@@ -37,7 +36,8 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         await AssertPhysicalMetadataAsync(conn, schema, ct);
 
         // The schema outlives a run, so the table is emptied first. The namespace read holds one event in fifty of a table
-        // large enough that scanning it costs more than seeking, as in a ledger with history.
+        // large enough that scanning it costs more than seeking, as in a ledger with history. The events name a job that
+        // has no row in jobs: step 5 says why.
         await using (var seed = conn.CreateCommand())
         {
             seed.CommandText = $"""
@@ -57,10 +57,10 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
                     (n % 4) + 1,
                     DATEADD(SECOND, n, CAST('2026-01-01T00:00:00' AS DATETIME2(3))),
                     4,
-                    @job,
+                    8000000000,
                     11,
                     @def,
-                    @job,
+                    8000000000,
                     1,
                     5,
                     1
@@ -69,7 +69,6 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
                 UPDATE STATISTICS {schema}.events WITH FULLSCAN;
                 """;
             seed.Parameters.AddWithValue("@ns", TestNamespaceId);
-            seed.Parameters.AddWithValue("@job", jobId);
             seed.Parameters.AddWithValue("@def", defId);
             await seed.ExecuteNonQueryAsync(ct);
         }
@@ -99,10 +98,11 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         AssertHasEventsSeek(purgePlans, "[pk_events]");
 
         // 5. One job's timeline, alone and with its direct children, seeks ix_events_entity_timeline with zero scans on events.
-        //    Its rows are seeded here, after the reads above, whose plans stand on the first seed's statistics. The first
-        //    seed gives one job every event, where a ledger holds a few events for each of many jobs: the second insert
-        //    makes it so, since the children's ids are not known when the statement is planned and their share of the
-        //    table is estimated from the events of an average job.
+        //    Its rows are seeded here, after the reads above, whose plans stand on the first seed's statistics. The
+        //    children's ids are not known when the statement is planned, so their share of the table is estimated from the
+        //    events of an average row of jobs. A ledger holds a few events for each of many jobs: the second insert makes
+        //    it so, and the first seed's events name no row of jobs, where one of the three jobs here holding them would
+        //    make the average job a third of the table and the plan a scan.
         await using (var family = conn.CreateCommand())
         {
             family.CommandText = $"""
