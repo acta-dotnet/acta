@@ -1,6 +1,6 @@
 # Working on Acta
 
-Acta is a durable job engine for .NET: jobs, schedules, steps, waits, and alerts are rows in the application's own SQL database. This file covers working on the repo. Consumers of Acta: read [llms.txt](./llms.txt). Setup and workflows: [CONTRIBUTING.md](./CONTRIBUTING.md).
+Acta is a durable job engine for .NET: jobs, schedules, steps, waits, and alerts are rows in the application's own SQL database. This file covers working on the repo. Consumers of Acta: read [site/llms.txt](./site/llms.txt). Setup and workflows: [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## Verify
 
@@ -13,7 +13,7 @@ Acta is a durable job engine for .NET: jobs, schedules, steps, waits, and alerts
 - Dashboard UI and UX follow [src/Acta.Dashboard/DESIGN.md](./src/Acta.Dashboard/DESIGN.md). Read it before changing dashboard screens or shared components, and update the specification alongside adopted design changes.
 - Comments: one-home-per-fact convention in CONTRIBUTING.md, "C# comment style". Enforced by `CommentStyleTests`.
 - Tests: before writing or changing one, read CONTRIBUTING.md, "Tests that run in parallel" and "Tests and time". An identifier comes from `Unique(...)` or from the database.
-- SQL: CONTRIBUTING.md, "SQL style". Naming: CONTRIBUTING.md, "Naming conventions".
+- SQL: CONTRIBUTING.md, "SQL style". An operation's three dialect files are read and changed together: open all three before editing one, and keep their comments the same. Naming: CONTRIBUTING.md, "Naming conventions".
 - Layout: CONTRIBUTING.md, "Source layout". Architecture tests allow no known violations; fix the code, never loosen the test.
 
 ## Working agreements

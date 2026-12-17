@@ -12,6 +12,8 @@
 
 **Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs` and `reclaim_stuck_jobs` changed, `jobs.correlation_key` is longer and tables gained checks, and all of it ships in the baseline, so the baseline is re-cut. A database stamped by rc.17 is refused at startup with the drop-and-provision message. An outbox table a release candidate created keeps its shorter `correlation_key`: drop it and create it again.
 
+**Read `llms.txt` from the site or from a package**: the repository holds one copy, `site/llms.txt`, served at useacta.net/llms.txt and packed into every package as before. The copy at the repository root is gone, so a link to it there no longer resolves. Its long bullets are now a sentence and sub-points each, with no word changed, so an assistant finds one fact on one line.
+
 ### Additions
 
 - A correlation key holds up to 128 UTF-16 units, as every other key does. It held 64, which a key composed of two ids did not fit. The lengths of the key and name columns are final at 1.0: the freeze policy no longer lists a longer text column among the changes a 1.x release may make, because PostgreSQL does not alter a column a view selects and the views are the published contract.

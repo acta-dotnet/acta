@@ -6,9 +6,8 @@ namespace Acta.Tests.Contracts;
 
 /// <summary>
 /// Keeps repository documentation synchronized with generated artifacts and shipped migrations: every file
-/// under <c>docs/reference/</c> is indexed in <c>CONTRIBUTING.md</c>, every migration stem named in
-/// <c>docs/operator-guide.md</c> matches the shipped baseline across all three providers, and
-/// <c>llms.txt</c> stays identical to <c>site/llms.txt</c>.
+/// under <c>docs/reference/</c> is indexed in <c>CONTRIBUTING.md</c>, and every migration stem named in
+/// <c>docs/operator-guide.md</c> matches the shipped baseline across all three providers.
 /// </summary>
 public sealed partial class DocsReferenceSyncTests
 {
@@ -69,16 +68,6 @@ public sealed partial class DocsReferenceSyncTests
         );
     }
 
-    [Fact]
-    public void Root_and_site_llms_txt_are_identical()
-    {
-        var repoRoot = IntegrationConfig.FindRepoRoot();
-        var rootText = Normalize(File.ReadAllText(Path.Combine(repoRoot, "llms.txt")));
-        var siteText = Normalize(File.ReadAllText(Path.Combine(repoRoot, "site", "llms.txt")));
-
-        Assert.Equal(rootText, siteText);
-    }
-
     private static string[] MigrationStems(string repoRoot, string provider) =>
         [
             .. Directory
@@ -87,8 +76,6 @@ public sealed partial class DocsReferenceSyncTests
                 .OfType<string>()
                 .Order(StringComparer.Ordinal),
         ];
-
-    private static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
     [GeneratedRegex(@"M\d{14}_[a-z0-9_]+")]
     private static partial Regex MigrationStemRegex();

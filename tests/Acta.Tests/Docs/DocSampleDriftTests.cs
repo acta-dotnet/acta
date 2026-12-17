@@ -4,7 +4,7 @@ namespace Acta.Tests.Docs;
 
 /// <summary>
 /// Drift gates over the code samples a newcomer meets first: the one-program-behind-every-door
-/// invariant, the two copies of llms.txt, and the job-name rule.
+/// invariant and the job-name rule.
 /// </summary>
 public sealed class DocSampleDriftTests
 {
@@ -53,21 +53,6 @@ public sealed class DocSampleDriftTests
 
         Assert.Equal(3, shared.Count);
         Assert.All(shared, program => Assert.Equal(shared[0], program));
-    }
-
-    [Fact]
-    public void The_site_copy_of_llms_txt_matches_the_repository_root_copy()
-    {
-        // Raw bytes, not normalized text: the site copy is a copy, so a byte-order mark or a line-ending
-        // change is drift too. This is the one comparison in the file that is literal.
-        var root = File.ReadAllBytes(Path.Combine(DocSampleExtraction.RepoRoot, "llms.txt"));
-        var site = File.ReadAllBytes(Path.Combine(DocSampleExtraction.RepoRoot, "site", "llms.txt"));
-
-        Assert.True(
-            root.AsSpan().SequenceEqual(site),
-            $"site/llms.txt has drifted from the repository root llms.txt ({root.Length} bytes vs {site.Length}); "
-                + "the published copy must be a byte-for-byte copy."
-        );
     }
 
     [Fact]

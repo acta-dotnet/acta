@@ -10,7 +10,7 @@
        packed copy opens with the package version and the commit it was built from, so an agent
        reading it inside a package knows which Acta it describes. -->
   <PropertyGroup>
-    <_LlmsTxt>$(MSBuildThisFileDirectory)llms.txt</_LlmsTxt>
+    <_LlmsTxt>$(MSBuildThisFileDirectory)site/llms.txt</_LlmsTxt>
     <BeforePack>$(BeforePack);PackLlmsTxt;PackReadme</BeforePack>
   </PropertyGroup>
   <UsingTask

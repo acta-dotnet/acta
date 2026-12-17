@@ -508,7 +508,23 @@ tier would defeat the reason it exists.
 Hand-written SQL (every `*.sql` under `src/Acta/Operations/`; the
 generated provider `Migrations` and `docs/reference` files are emitter-owned) is maintained in one block
 style across all three dialects. No formatter owns it; `SqlStyleTests` enforces the machine-checkable floor (uppercase
-line-leading keywords, no tabs, no trailing whitespace) and the rest is convention. By example:
+line-leading keywords, no tabs, no trailing whitespace) and the rest is convention.
+
+An operation's SQL is one piece of behavior written three times: `X.pg.sql`, `X.mssql.sql` and `X.sqlite.sql`, or their
+`.routine.` forms. The three are read and changed together:
+
+- Before changing one file, open the other two. A defect in one dialect is looked for in the others before it is fixed
+  in the one, and the fix lands in all three in the same commit.
+- When a dialect needs no change, its file says why at the place the step would stand, such as
+  `-- SQLite runs one writer, so the read and the write cannot be split.` The reason is then read where the next
+  person looks for the missing step.
+- The three files carry the same comments in the same order, word for word where the step is the same. A step that
+  only one dialect has carries a comment that gives that dialect's reason. A reader who compares two of the files then
+  sees the differences between the dialects and nothing else.
+
+`DialectParityTests` holds the columns an operation returns to the same names and order in every dialect.
+
+The block style, by example:
 
 ```sql
 SELECT
@@ -594,7 +610,7 @@ restates code loses nothing - the code still says it. The homes, in order of pre
    because `///` has no valid target there (CS1587). On a wire DTO such a note on one member
    belongs in that member's `<summary>` (or `<param>` on a positional record).
 4. **A doc file.** Anything needing paragraphs goes to this file or `docs/architecture-decisions.md` (contributors) or
-   `llms.txt` (consumers).
+   `site/llms.txt` (consumers).
 
 Never, anywhere: restating what adjacent code visibly does, section banner comments, naming
 history, notes addressed to a reviewer, narration of the change being made.
@@ -1057,7 +1073,7 @@ Definitions the boxes rest on: a worker is one process runtime registered for on
 | `JsonContextOrderingTests` | every `JsonSerializerContext` across `src/` and `tools/` sorts `[JsonSerializable]` alphabetically with zero duplicates |
 | `SuppressionPolicyTests` | zero `[SuppressMessage]`, zero `#pragma warning disable`, and zero `unsafe` in `src/` |
 | `CommentStyleTests` | plain-ASCII comments, no stale markers, no history narration, no `<remarks>` on internal types, and no `//` on declarations across all `src/` projects, plus 8-line XML doc cap on core and SQL providers |
-| `DocsReferenceSyncTests` | every `docs/reference/*` file is listed in `CONTRIBUTING.md`, `docs/operator-guide.md` migration stems match the shipped baseline across all three providers, and `llms.txt` matches `site/llms.txt` |
+| `DocsReferenceSyncTests` | every `docs/reference/*` file is listed in `CONTRIBUTING.md`, and `docs/operator-guide.md` migration stems match the shipped baseline across all three providers |
 | `ExceptionBaseTests` | every exception type a shipped assembly defines, public or not, derives from `ActaException` |
 
 Every rule holds with no known exception: a single violation fails its test.
@@ -1106,7 +1122,7 @@ push the packages to nuget.org through Trusted Publishing (the `publish-nuget` j
 ### Two commits
 
 - The certified commit, A, is the last commit that touches code, schema, routines, tests, tools, anvil, project files, or a generated artifact. Every suite, the benchmark round, and the certification run against exactly A.
-- The tag commit, B, adds only documentation after A: the benchmark report, the release notes' evidence paragraph, and the release-notes header flip. `A..B` touches only `docs/`, `site/`, `README.md`, and `llms.txt`.
+- The tag commit, B, adds only documentation after A: the benchmark report, the release notes' evidence paragraph, and the release-notes header flip. `A..B` touches only `docs/`, `site/`, and `README.md`.
 - A defect found by any of A's runs abandons A: the fix makes a new candidate, and every piece of evidence is re-run against it. A fix that touches only `tests/` keeps the evidence, since the certification and the benchmark round measured the same binaries: the fix becomes A without a re-run, and the release notes say what it changed. A fix that touches only `tools/Acta.Verify` keeps the engine evidence the same way: the cases it affects are rerun with the fixed bench against the same engine, and the evidence paragraph names those reruns. A database the fix affects is run again whole (`acta-verify release --db <database>` on the fixed commit), and `publish --rerun` takes that run as the database's results when it passed there, on the same machine, both runs built from clean trees, on a commit that differs from the first run's only in `tools/Acta.Verify` and `tests/`, and the first run found no failure there.
 
 ### Benchmark and conformance evidence
@@ -1134,7 +1150,7 @@ dotnet run -c Release --project tools/Acta.Verify -- release --db all --output a
 - Flip its header from "(unreleased)" to "Tagged <date>" in B, before tagging: the tag captures the header forever.
 - Review the README, the guides, and known limitations against the release, including the stability statement.
 - Read each sentence on the site that says what the release run checks beside the check it names in `tools/Acta.Verify/Certification/certify.sql`: it claims what the check's comment claims, and carries the blind spot the comment states.
-- Set the header of `llms.txt` to the release and the date it was verified, and copy it to `site/llms.txt`.
+- Set the header of `site/llms.txt` to the release and the date it was verified.
 
 ### After publishing
 
